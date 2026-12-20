@@ -225,7 +225,7 @@ final class GesNetworkLeaseViews {
 
     private func send(_ record: GesNetworkLeaseRecord, _ kind: Request, _ operand: GesValue, _ overwrite: Bool) -> Bool {
         do {
-            let operation = try GesChangeOperation(verb: kind == .giveBack ? .remove : .set, typeName: record.lease.typeName, entry: record.lease, field: nil, operand: operand)
+            let operation = try GesChangeOperation(verb: kind == .giveBack ? .remove : .set, typeName: record.lease.typeName, entry: record.lease, path: nil, operand: operand)
             try connection.sendChangeRequest(transaction, nil, [operation], overwrite)
         } catch {
             // The connection has no session or its send queue no room.

@@ -332,7 +332,7 @@ def step(raw):
         if not isinstance(operations, list):
             raise InvalidDocument('A change step lists operations')
         for item in operations:
-            closed(item, {'verb', 'type', 'projection', 'entry', 'field', 'index', 'operand', 'base'}, 'change operation')
+            closed(item, {'verb', 'type', 'projection', 'entry', 'path', 'operand', 'base'}, 'change operation')
             view(item, {})
             text(item.get('verb'), 'change verb')
             text(item.get('type'), 'handle type')
@@ -342,14 +342,13 @@ def step(raw):
                 key(item['entry'].get('id'), 'handle id')
                 if 'part' in item['entry']:
                     key(item['entry']['part'], 'handle part')
-            if 'field' in item:
-                text(item['field'], 'change field')
-            if 'index' in item:
-                integer(item['index'], 'change index', 0, 2**31 - 1)
+            if 'path' in item and not isinstance(item['path'], str):
+                # Any text, since an adapter refuses one that is no path.
+                raise InvalidDocument('A change path is a text')
             if 'operand' in item:
                 text(item['operand'], 'change operand')
             if 'base' in item:
-                change_checks.base(item['base'], item['verb'], 'A change operation')
+                change_checks.base(item['base'], item['verb'], item.get('path'), 'A change operation')
         return {'action': name, 'side': side(value.get('side')), 'transaction': integer(value.get('transaction'), 'transaction', -2**63, 2**63 - 1),
                 'operations': operations, **({'overwrite': True} if value.get('overwrite') else {}), **({'key': value['key']} if 'key' in value else {})}
     if name == 'answer':

@@ -402,8 +402,8 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, projection: Strong, entry: "@Target:4", field: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
-          - { verb: add, type: Target, projection: Strong, entry: "@Target:4", field: strength, value: { type: ":Number.int64", value: "1" } }
+          - { verb: set, type: Target, projection: Strong, entry: "@Target:4", path: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
+          - { verb: add, type: Target, projection: Strong, entry: "@Target:4", path: strength, value: { type: ":Number.int64", value: "1" } }
           - { verb: remove, type: Target, projection: Strong, entry: "@Target:4" }
   blind:
     input:
@@ -413,7 +413,7 @@ steps:
       - id: 2
         route: owner
         operations:
-          - { verb: set, type: Target, projection: Named, entry: "@Target:3", field: label, value: { type: ":Text", value: "Omega" } }
+          - { verb: set, type: Target, projection: Named, entry: "@Target:3", path: label, value: { type: ":Text", value: "Omega" } }
   plain:
     input:
       args:
@@ -422,7 +422,7 @@ steps:
       - id: 3
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: label, value: { type: ":Text", value: "Omega" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: label, value: { type: ":Text", value: "Omega" } }
 ```
 
 ---
@@ -491,8 +491,8 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:4", field: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
-          - { verb: set, type: Target, entry: "@Target:4", field: label, value: { type: ":Text", value: "Psi" } }
+          - { verb: set, type: Target, entry: "@Target:4", path: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
+          - { verb: set, type: Target, entry: "@Target:4", path: label, value: { type: ":Text", value: "Psi" } }
           - { verb: remove, type: Target, entry: "@Target:4" }
   guard:
     input:
@@ -502,7 +502,7 @@ steps:
       - id: 2
         route: owner
         operations:
-          - { verb: set, type: Guard, entry: "@Guard:4", field: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
+          - { verb: set, type: Guard, entry: "@Guard:4", path: label, value: { type: ":Text", value: "Omega" }, base: "bytes:44a88c2e0c" }
   blind:
     input:
       args:
@@ -511,7 +511,7 @@ steps:
       - id: 3
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: { type: ":Number.int64", value: "1" } }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: { type: ":Number.int64", value: "1" } }
 ```
 
 ---

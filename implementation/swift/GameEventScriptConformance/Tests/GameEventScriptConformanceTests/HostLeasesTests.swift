@@ -165,12 +165,12 @@ final class HostLeasesTests: XCTestCase {
 private func entry(_ id: Int64) -> GesHandle { try! GesHandle(typeName: "Workflow", id: .integer(id)) }
 
 private func take(_ id: Int64) -> GesChangeRequest {
-    let operation = try! GesChangeOperation(verb: .set, typeName: "WorkflowLease", entry: GesHandle(typeName: "WorkflowLease", keyedBy: entry(id)), field: nil)
+    let operation = try! GesChangeOperation(verb: .set, typeName: "WorkflowLease", entry: GesHandle(typeName: "WorkflowLease", keyedBy: entry(id)), path: nil)
     return try! GesChangeRequest(author: 1, transaction: 1, operations: [operation])
 }
 
 private func remove(_ id: Int64) -> GesChangeRequest {
-    try! GesChangeRequest(author: 1, transaction: 1, operations: [GesChangeOperation(verb: .remove, typeName: "Workflow", entry: entry(id), field: nil)])
+    try! GesChangeRequest(author: 1, transaction: 1, operations: [GesChangeOperation(verb: .remove, typeName: "Workflow", entry: entry(id), path: nil)])
 }
 
 private final class Policy: GesLeasePolicy, GesStoreListener {

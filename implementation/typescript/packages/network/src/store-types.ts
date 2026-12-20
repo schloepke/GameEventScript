@@ -173,13 +173,14 @@ export interface GesChangeOperation {
     readonly projection?: string;
     /** The entry; for `removeAll` optionally a root of the type, else required. Its version and projection are ignored. */
     readonly entry?: GesHandle;
-    /** The field of the state, such as `mass`, also where the view renames it; absent for the whole entry. */
-    readonly field?: string;
-    /** The one-based List element index, 0 or absent for the field itself. */
-    readonly index?: number;
+    /**
+     * The place in the state the verb changes (specs/HostRuntime.md#change-paths), such as `mass`, `card.bio`, `tags[2]` or
+     * `steps[3].name`, in the names of the state also where the view renames a field; absent for the whole entry.
+     */
+    readonly path?: string;
     /** The operand; Nothing or absent for none. */
     readonly operand?: GesValue;
-    /** The base of a `set`, `removeFirst` or `remove`. */
+    /** The base of a `set`, `removeFirst` or `remove`, and of every verb below a List element. */
     readonly base?: GesChangeBase;
 }
 

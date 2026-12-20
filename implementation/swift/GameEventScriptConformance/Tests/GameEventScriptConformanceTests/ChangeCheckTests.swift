@@ -28,7 +28,7 @@ final class ChangeCheckTests: XCTestCase {
             author: 2,
             transaction: transaction,
             operations: [
-                GesChangeOperation(verb: .set, typeName: type, entry: GesHandle(typeName: type, id: .integer(1)), field: "speed", operand: .float(speed), base: base)
+                GesChangeOperation(verb: .set, typeName: type, entry: GesHandle(typeName: type, id: .integer(1)), path: "speed", operand: .float(speed), base: base)
             ]
         )
     }
@@ -38,7 +38,7 @@ final class ChangeCheckTests: XCTestCase {
         let movers = Movers()
         movers.states[try Self.entry(1)] = Self.motion(0.5)
         let reader = Reader(type, movers)
-        let read = try GesChangeBase(of: type, state: Self.motion(0.5), field: "speed")
+        let read = try GesChangeBase(of: type, state: Self.motion(0.5), path: "speed")
 
         let result = try GesChangeCheck.check(Self.set(1, 0.25, read), reader: reader)
 
@@ -65,9 +65,9 @@ final class ChangeCheckTests: XCTestCase {
         _ = try host.start()
         let sink = Answers()
         let requests = [
-            try Self.set(1, 0.25, GesChangeBase(of: type, state: Self.motion(0.5), field: "speed")),
-            try Self.set(2, 0.25, GesChangeBase(of: type, state: Self.motion(0.75), field: "speed")),
-            try Self.set(3, 0.5, GesChangeBase(of: type, state: Self.motion(0.75), field: "speed")),
+            try Self.set(1, 0.25, GesChangeBase(of: type, state: Self.motion(0.5), path: "speed")),
+            try Self.set(2, 0.25, GesChangeBase(of: type, state: Self.motion(0.75), path: "speed")),
+            try Self.set(3, 0.5, GesChangeBase(of: type, state: Self.motion(0.75), path: "speed")),
             try Self.set(4, 2, nil),
             try Self.set(5, 0.25, nil, type: "Drone"),
         ]
@@ -128,7 +128,7 @@ final class ChangeCheckTests: XCTestCase {
         let type = try Self.mover()
         let movers = Movers()
         movers.states[try Self.entry(1)] = Self.motion(0.5)
-        let stale = try GesChangeBase(of: type, state: Self.motion(0.75), field: "speed")
+        let stale = try GesChangeBase(of: type, state: Self.motion(0.75), path: "speed")
         let result = try GesChangeCheck.check(Self.set(1, 0.25, stale), reader: Reader(type, movers))
         XCTAssertEqual(result.reason, .conflict)
         XCTAssertEqual(result.issues, [try GesChangeIssue(operation: 0, detail: "conflict")])

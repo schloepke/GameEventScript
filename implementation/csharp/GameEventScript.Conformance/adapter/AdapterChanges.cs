@@ -364,8 +364,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
             var item = new Dictionary<string, object> { ["verb"] = char.ToLowerInvariant(verb[0]) + verb[1..], ["type"] = operation.TypeName };
             if (operation.Projection.Length > 0) item["projection"] = operation.Projection;
             if (operation.Entry is { } entry) item["entry"] = entry.ToString();
-            if (operation.Field is { } field) item["field"] = field;
-            if (operation.Index != 0) item["index"] = operation.Index;
+            if (operation.Path is { } path) item["path"] = path;
             if (operation.Verb is not (GesChangeVerb.RemoveFirst or GesChangeVerb.Remove or GesChangeVerb.RemoveAll)) item["value"] = RuntimeValues.Encode(operation.Operand);
             if (operation.Base is { } @base) item["base"] = GameEventScriptConformanceChangeRequests.BaseText(@base);
             return item;

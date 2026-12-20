@@ -396,7 +396,7 @@ enum SchemaApiObservations {
     private static func changeBase(_ handle: GesHandleType, _ input: Input) throws -> String {
         do {
             let state = try RuntimeValues.decode(try input.required("state"))
-            guard let base = try GesChangeBase(of: handle, state: state, field: input["field"]?.stringValue, index: integer(input["index"]) ?? 0) else { return "none" }
+            guard let base = try GesChangeBase(of: handle, state: state, path: input["path"]?.stringValue) else { return "none" }
             switch base.kind {
             case .absent: return "absent"
             case .bytes: return "bytes:" + hexadecimal(base.bytes)

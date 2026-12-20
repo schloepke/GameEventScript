@@ -75,7 +75,7 @@ networkApi:
     - {"advance": 5000}
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"late\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"late\""}]}}
     - {"advance": 6000}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
@@ -105,7 +105,7 @@ network:
     - "client packet 05020000040000000303090100"
     - "server packet 050300000000000000000400000003030b0100"
     - "client change sent"
-    - "client packet 05030100000000000000040100003636050100010200010102020000287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d00"
+    - "client packet 050301000000000000000401000035350501000102000101020200287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d00"
     - "lease asked @Workflow:1 session 1 party 2 idle 10000000"
     - "lease created @WorkflowLease:1"
     - "server packet 05030100010001000000040100002b2b0c0101010202000a6361b3a802f55cd5ae06101c88a1e216320fe11cc0cfe1d791eed08a1200fd00020700040200000606060100000000"
@@ -114,7 +114,7 @@ network:
     - "client cacheAdded 1"
     - "client changeAnswered 2 1 applied -"
     - "client change sent"
-    - "client packet 05030200010001000000040200004242050200010200010102020000347b2276616c7565223a7b2274797065223a22546167222c2276616c7565223a226163746564227d2c2276657273696f6e223a317d00"
+    - "client packet 050302000100010000000402000041410502000102000101020200347b2276616c7565223a7b2274797065223a22546167222c2276616c7565223a226163746564227d2c2276657273696f6e223a317d00"
     - "server packet 05030200020003000000040300000606060200000000"
     - "client changeAnswered 2 2 applied -"
     - "lease session 2"
@@ -130,11 +130,11 @@ network:
     - "client storeChange created 1"
     - "client cacheAdded 1"
     - "client change sent"
-    - "client packet 0503030003000700000003030000464605030001010001010202046e616d6500347b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a226c617465227d2c2276657273696f6e223a317d00"
+    - "client packet 0503030003000700000003030000454505030001010001010202046e616d65347b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a226c617465227d2c2276657273696f6e223a317d00"
     - "server packet 050304000300070000000306000014140603066c656173656400000100066c6561736564"
     - "client changeAnswered 1 3 leased - issues 0:leased"
     - "client change sent"
-    - "client packet 0503040004000f000000040400003636050400010208010102020000287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d00"
+    - "client packet 0503040004000f0000000404000035350504000102080101020200287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d00"
     - "server packet 0503050004000f000000040700000606060400000000"
     - "client changeAnswered 2 4 applied -"
 ```
@@ -177,12 +177,12 @@ networkApi:
     - {"lease": {"request": {"session": 2, "operations": [{"verb": "set", "type": "WorkflowLease", "entry": "@WorkflowLease:2"}]}}}
     - {"advance": 9000}
     - {"advance": 10000}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"mine\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"mine\""}]}}
     - {"advance": 11000}
     - {"advance": 12000}
     - {"advance": 13000}
     - {"advance": 14000}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "field": "name", "operand": "\"theirs\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "path": "name", "operand": "\"theirs\""}]}}
     - {"advance": 15000}
     - {"advance": 16000}
     - {"advance": 17000}
@@ -197,7 +197,7 @@ networkApi:
     - {"advance": 24000}
     - {"advance": 25000}
     - {"advance": 26000}
-    - {"change": {"side": "client", "transaction": 6, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "field": "name", "operand": "\"now mine\""}]}}
+    - {"change": {"side": "client", "transaction": 6, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "path": "name", "operand": "\"now mine\""}]}}
     - {"advance": 27000}
     - {"advance": 28000}
     - {"advance": 29000}
@@ -233,7 +233,7 @@ network:
     - "client cacheAdded 2"
     - "client change sent"
     - "server changeRequested 1 2 2 1"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"mine\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"mine\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"mine\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 1 2 applied -"
     - "client change sent"
@@ -254,7 +254,7 @@ network:
     - "client changeAnswered 2 5 applied -"
     - "client change sent"
     - "server changeRequested 1 2 6 1"
-    - "server operation set Workflow 2 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"now mine\"},\"version\":1}"
+    - "server operation set Workflow 2 name {\"value\":{\"type\":\"Text\",\"value\":\"now mine\"},\"version\":1}"
     - "server proposal 2 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"now mine\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 1 6 applied -"
     - "client cache WorkflowLease 2"
@@ -370,9 +370,9 @@ networkApi:
     - {"advance": 7000}
     - {"advance": 8000}
     - {"lease": {"open": true}}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"saved\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"saved\""}]}}
     - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "remove", "type": "WorkflowLease", "entry": {"type": "WorkflowLease", "id": 1}}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"after\""}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"after\""}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
@@ -381,7 +381,7 @@ networkApi:
     - {"advance": 13000}
     - {"advance": 14000}
     - {"advance": 15000}
-    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"blocked\""}]}}
+    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"blocked\""}]}}
     - {"advance": 16000}
     - {"advance": 17000}
     - {"advance": 18000}
@@ -390,7 +390,7 @@ networkApi:
     - {"advance": 20000}
     - {"advance": 21000}
     - {"advance": 22000}
-    - {"change": {"side": "client", "transaction": 6, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"free\""}]}}
+    - {"change": {"side": "client", "transaction": 6, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"free\""}]}}
     - {"advance": 23000}
     - {"advance": 24000}
     - {"advance": 25000}
@@ -425,10 +425,10 @@ network:
     - "client cacheRemoved 1 missing"
     - "client changeAnswered 2 3 applied -"
     - "server changeRequested 1 2 2 1"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"saved\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"saved\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"saved\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "server changeRequested 1 2 4 1"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"after\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"after\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"after\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 1 2 applied -"
     - "client changeAnswered 1 4 applied -"
@@ -447,7 +447,7 @@ network:
     - "client cacheRemoved 1 missing"
     - "client change sent"
     - "server changeRequested 1 2 6 1"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"free\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"free\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"free\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 1 6 applied -"
 ```
@@ -489,17 +489,17 @@ networkApi:
     - {"advance": 6000}
     - {"advance": 7000}
     - {"advance": 8000}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "field": "name", "operand": "\"two\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 3}, "field": "name", "operand": "\"three\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "path": "name", "operand": "\"two\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 3}, "path": "name", "operand": "\"three\""}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
     - {"advance": 12000}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 3}, "field": "name", "operand": "\"three\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"one\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "field": "name", "operand": "\"two\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 3}, "path": "name", "operand": "\"three\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"one\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "path": "name", "operand": "\"two\""}]}}
     - {"advance": 13000}
     - {"advance": 14000}
     - {"advance": 15000}
     - {"advance": 16000}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Step", "entry": {"type": "Step", "id": 1, "part": 1}, "operand": ":Record(\"Step\", [title: \"s\"])"}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"one\""}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Step", "entry": {"type": "Step", "id": 1, "part": 1}, "operand": ":Record(\"Step\", [title: \"s\"])"}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"one\""}]}}
     - {"advance": 17000}
     - {"advance": 18000}
     - {"advance": 19000}
@@ -548,8 +548,8 @@ network:
     - "client changeAnswered 2 1 applied -"
     - "client change sent"
     - "server changeRequested 1 2 2 2"
-    - "server operation set Workflow 2 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"two\"},\"version\":1}"
-    - "server operation set Workflow 3 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"three\"},\"version\":1}"
+    - "server operation set Workflow 2 name {\"value\":{\"type\":\"Text\",\"value\":\"two\"},\"version\":1}"
+    - "server operation set Workflow 3 name {\"value\":{\"type\":\"Text\",\"value\":\"three\"},\"version\":1}"
     - "client change sent"
     - "client changeAnswered 1 3 leased - issues 1:leased"
     - "client change sent"
@@ -560,7 +560,7 @@ network:
     - "client changeAnswered 1 6 leased - issues 0:leased"
     - "client change sent"
     - "server changeRequested 0 2 7 1"
-    - "server operation set Note 1 - 0 {\"value\":{\"entries\":[{\"key\":\"text\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Note\",\"type\":\"Record\"},\"version\":1}"
+    - "server operation set Note 1 - {\"value\":{\"entries\":[{\"key\":\"text\",\"value\":{\"type\":\"Text\",\"value\":\"n\"}}],\"name\":\"Note\",\"type\":\"Record\"},\"version\":1}"
 ```
 
 ---
@@ -642,7 +642,7 @@ networkApi:
     - {"advance": 40000}
     - {"advance": 41000}
     - {"advance": 42000}
-    - {"change": {"side": "client", "transaction": 10, "operations": [{"verb": "set", "type": "WorkflowLease", "entry": {"type": "WorkflowLease", "id": 1}, "operand": "9", "field": "user"}]}}
+    - {"change": {"side": "client", "transaction": 10, "operations": [{"verb": "set", "type": "WorkflowLease", "entry": {"type": "WorkflowLease", "id": 1}, "operand": "9", "path": "user"}]}}
     - {"advance": 43000}
     - {"advance": 44000}
     - {"advance": 45000}
@@ -1035,12 +1035,12 @@ networkApi:
     - {"advance": 7000}
     - {"advance": 8000}
     - {"advance": 9000}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 2}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 10000}
     - {"advance": 11000}
     - {"advance": 12000}
     - {"advance": 13000}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 4}, "field": "name", "operand": "\"x\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 4}, "path": "name", "operand": "\"x\""}, {"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 14000}
     - {"advance": 15000}
     - {"advance": 16000}
@@ -1093,7 +1093,7 @@ networkApi:
     - {"advance": 52000}
     - {"advance": 53000}
     - {"advance": 54000}
-    - {"change": {"side": "client", "transaction": 13, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 13, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 55000}
     - {"advance": 56000}
     - {"advance": 57000}
@@ -1182,13 +1182,13 @@ networkApi:
     - {"advance": 4000}
     - {"lease": {"open": true}}
     - {"lease": {"request": {"session": 2, "operations": [{"verb": "set", "type": "WorkflowLease", "entry": "@WorkflowLease:1"}]}}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
     - {"advance": 8000}
     - {"lease": {"release": "@Workflow:1"}}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
@@ -1215,7 +1215,7 @@ network:
     - "lease released 1"
     - "client change sent"
     - "server changeRequested 0 2 2 1"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 0 2 applied -"
 ```
@@ -1449,24 +1449,24 @@ networkApi:
     - {"advance": 3000}
     - {"advance": 4000}
     - {"lease": {"open": true}}
-    - {"change": {"side": "client", "transaction": 1, "key": "\"save\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"first\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "key": "\"save\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"first\""}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
     - {"advance": 8000}
     - {"lease": {"request": {"session": 2, "operations": [{"verb": "set", "type": "WorkflowLease", "entry": "@WorkflowLease:1"}]}}}
-    - {"change": {"side": "client", "transaction": 2, "key": "\"save\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"first\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "key": "\"save\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"first\""}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
     - {"advance": 12000}
-    - {"change": {"side": "client", "transaction": 3, "key": "\"new\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"other\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "key": "\"new\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"other\""}]}}
     - {"advance": 13000}
     - {"advance": 14000}
     - {"advance": 15000}
     - {"advance": 16000}
     - {"lease": {"release": "@Workflow:1"}}
-    - {"change": {"side": "client", "transaction": 4, "key": "\"new\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"other\""}]}}
+    - {"change": {"side": "client", "transaction": 4, "key": "\"new\"", "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"other\""}]}}
     - {"advance": 17000}
     - {"advance": 18000}
     - {"advance": 19000}
@@ -1486,7 +1486,7 @@ network:
     - "lease session 2"
     - "client change sent"
     - "server changeRequested 1 2 1 1 key save"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"first\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"first\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"first\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 1 1 applied -"
     - "lease asked @Workflow:1 session 2 party 2 idle 10000000"
@@ -1494,7 +1494,7 @@ network:
     - "lease accepted"
     - "client change sent"
     - "server changeRequested 1 2 2 1 key save"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"first\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"first\"},\"version\":1}"
     - "client changeAnswered 1 2 applied -"
     - "client change sent"
     - "client changeAnswered 1 3 leased - issues 0:leased"
@@ -1502,7 +1502,7 @@ network:
     - "lease released 1"
     - "client change sent"
     - "server changeRequested 1 2 4 1 key new"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"other\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"other\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"other\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 1 4 applied -"
 ```
@@ -1608,7 +1608,7 @@ networkApi:
     - {"advance": 1040000}
     - {"advance": 1050000}
     - {"lease": {"holder": "@Workflow:1"}}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"back\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"back\""}]}}
     - {"advance": 1055000}
     - {"advance": 1060000}
 ```
@@ -1640,7 +1640,7 @@ network:
     - "lease holder @Workflow:1 session 1 :Record(\"WorkflowLease\", [team: 0, user: 7])"
     - "client change sent"
     - "server changeRequested 1 2 2 1"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"back\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"back\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"back\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}],\"name\":\"Workflow\",\"type\":\"Record\"},\"version\":1} name"
     - "client changeAnswered 1 2 applied -"
 ```
@@ -1688,7 +1688,7 @@ networkApi:
     - {"advance": 6030000}
     - {"advance": 6040000}
     - {"advance": 6050000}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"late\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"late\""}]}}
     - {"advance": 6055000}
     - {"advance": 6060000}
     - {"read": {"side": "client", "type": "WorkflowLease"}}

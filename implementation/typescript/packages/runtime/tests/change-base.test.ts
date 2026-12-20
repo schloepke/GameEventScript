@@ -30,8 +30,8 @@ const layout = GesSchemaLayout.parse(
 const motion = (speed: number): GesValue => GesValue.record("Motion", [["speed", GesValue.float(speed)], ["turn", GesValue.float(0.5)]]);
 
 test("-0 has the base of 0", () => {
-    assert.deepEqual(GesChangeBase.of(layout, "Mover", motion(-0), { field: "speed" }), { kind: "bytes", bytes: new Uint8Array(8) });
-    assert.deepEqual(GesChangeBase.of(layout, "Mover", motion(0), { field: "speed" }), { kind: "bytes", bytes: new Uint8Array(8) });
+    assert.deepEqual(GesChangeBase.of(layout, "Mover", motion(-0), "speed"), { kind: "bytes", bytes: new Uint8Array(8) });
+    assert.deepEqual(GesChangeBase.of(layout, "Mover", motion(0), "speed"), { kind: "bytes", bytes: new Uint8Array(8) });
     const whole = GesChangeBase.of(layout, "Mover", motion(-0));
     assert.equal(whole?.kind, "hash");
     assert.deepEqual(whole, GesChangeBase.of(layout, "Mover", motion(0)));
@@ -44,11 +44,11 @@ test("the layout must hold the handle type and its state", () => {
 });
 
 test("arguments are checked", () => {
-    assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), { field: "speed", index: -1 }), GesApiError);
-    assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), { field: "speed", index: 1.5 }), GesApiError);
-    assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), { index: 1 }), GesApiError);
+    assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), "speed[0]"), GesApiError);
+    assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), "speed[1.5]"), GesApiError);
+    assert.throws(() => GesChangeBase.of(layout, "Mover", motion(0), ""), GesApiError);
     assert.throws(() => GesChangeBase.of(layout, "Mover", GesValue.record("Other", [["speed", GesValue.float(0)]])), GesApiError);
     assert.throws(() => GesChangeBase.of(layout, "Mover", GesValue.record("Motion", [["speed", GesValue.float(0.5)]])), /lacks 'turn'/);
-    assert.notEqual(GesChangeBase.of(layout, "Mover", GesValue.record("Motion", [["speed", GesValue.float(0.5)]]), { field: "speed" }), undefined);
-    assert.deepEqual(GesChangeBase.of(layout, "Mover", GesValue.nothing, { field: "speed" }), { kind: "absent" });
+    assert.notEqual(GesChangeBase.of(layout, "Mover", GesValue.record("Motion", [["speed", GesValue.float(0.5)]]), "speed"), undefined);
+    assert.deepEqual(GesChangeBase.of(layout, "Mover", GesValue.nothing, "speed"), { kind: "absent" });
 });

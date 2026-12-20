@@ -50,19 +50,19 @@ stepActions:
     - submitChangeRequest:
         author: 3
         transaction: 1
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "7" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 2
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "90" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "90" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 3
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: "7" }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }
       expectResult: true
 ```
 
@@ -136,17 +136,17 @@ stepActions:
     - submitChangeRequest:
         author: 2
         transaction: 1
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "90" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "90" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 2
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "60" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "60" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 3
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "20" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "20" }]
       expectResult: true
 ```
 
@@ -223,12 +223,12 @@ stepActions:
     - submitChangeRequest:
         author: 2
         transaction: 1
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "500" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "500" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 2
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "5" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "5" }]
       expectResult: true
 ```
 
@@ -290,7 +290,7 @@ stepActions:
     - submitChangeRequest:
         author: 2
         transaction: 1
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "5" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "5" }]
       expectResult: true
 ```
 
@@ -419,25 +419,25 @@ stepActions:
         author: 2
         transaction: 1
         key: "'deny'"
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "1" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 2
         key: "7"
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "2" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "2" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 3
         key: "'ok'"
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "3" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 4
         key: "'deny'"
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "4" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "4" }]
       expectResult: true
 ```
 

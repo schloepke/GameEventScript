@@ -303,19 +303,20 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   stay in the host. The network guide shows both ways, a host without a Program pumped beside a server end and the
   direct call, in C# and Swift. Conformance: `runtime.change-checks` (the action `checkChangeRequest` beside the same
   submissions) and `network.stores` `change-request-owner-host` (an `own` step with `decide: host`).
-- A writer without a script host computes change bases as a host does: C# `GesChangeBase.Of(type, state, field, index)`,
-  Swift `GesChangeBase(of:state:field:index:)` and TypeScript `GesChangeBase.of(layout, typeName, state, { field, index
-  })` in the entry point `@gameeventscript/runtime/encode` give the base of an entry, a field or a List element from the
-  state the writer read: `Absent` for Nothing, up to 8 encoded bytes or their FNV-1a 64 hash, the hash of the
+- A writer without a script host computes change bases as a host does: C# `GesChangeBase.Of(type, state, path)`,
+  Swift `GesChangeBase(of:state:path:)` and TypeScript `GesChangeBase.of(layout, typeName, state, path)` in the entry
+  point `@gameeventscript/runtime/encode` give the base of an entry or a place in it, such as `card.bio`, from the state
+  the writer read; below a List element (`steps[3].name`) it is that of the whole element. It is `Absent` for Nothing and
+  below an optional record the state does not hold, up to 8 encoded bytes or their FNV-1a 64 hash, the hash of the
   normalized value JSON for a state that reaches parameters, and none for a computed or unknown field, an element beyond
   the List or a value that does not encode. A whole-entry base needs the state as the owner holds it: a Map or Record
   that lacks a stored field other than an optional one, such as a draft of the edited fields, is an argument error, as is
-  a projection's Record, since the left-out fields would take their defaults and give a base that never matches; a field
-  base of a projection's Record works for the fields the projection takes by name, also in the JSON form. The TypeScript type
+  a projection's Record, since the left-out fields would take their defaults and give a base that never matches; the base
+  of a path in a projection's Record works for the fields the projection takes by name, also in the JSON form. The TypeScript type
   `GesChangeBase` moves from `@gameeventscript/network` to `@gameeventscript/runtime` (type only, so neither bundle
   grows); `test-typescript.sh` adds a third size budget, runtime, network client and encoder at most 62 KiB. The element
   base of a fixed List that the state holds shorter is its fill default, in hosts too, where it had none. Conformance:
-  `api.change-bases` (37 vectors) for C#, Swift and the TypeScript client (optional capability `change-bases`).
+  `api.change-bases` (75 vectors) for C#, Swift and the TypeScript client (optional capability `change-bases`).
 - A tag set is a type value of its own name, as a named type is: a `:Type` field takes `type: :WorkflowActor` for
   `tags :WorkflowActor as (...)`, `value of` takes one of its members, and `:Type named` and `:Type of :WorkflowActor`
   take it too (`:Type of` a tag set was `schema.unknownName`). Documents, stores and `parse` also read a List type as a
@@ -1177,7 +1178,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   registers for a received store, the owner reports `ChangeRequested` events with the request and answers through
   `ChangeAnswers` or `AnswerChange`, and the writer reports `ChangeAnswered` for `ReceiveChangeAnswer`. A store that does
   not accept changes answers `#noRight` and one without a resolver `#notOwned` at once; `Own` needs a party of at
-  least 1 on a store that accepts changes. Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
+  least 1 on a store that accepts changes. An operation names the place in the entry's state it changes as one text, its
+  `Path` (Swift and TypeScript `path`): a field `health`, an element `tags[2]`, a place inside a record `card.bio` or in
+  an element `steps[3].name`, at most 16 names and indices, none for the whole entry (specs/HostRuntime.md#change-paths).
+  Frames carry the same text, and one that is no path closes the connection with `network.malformed`. Owner hosts and
+  `GesChangeCheck` still reject a path that goes on below a field or an element with `#fieldRule`. Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
 - Generated typed ends report the store events of their network's `owns` routes: `OnStoreUpdated` (Swift
   `storeUpdated`) on the side that holds a store the other side owns, `OnChangeRequested` and `OnCompensationRequested`
   on an owner that accepts changes, and `OnChangeAnswered` and `OnCompensationAnswered` on the side whose changes it

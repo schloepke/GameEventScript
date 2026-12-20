@@ -470,18 +470,18 @@ handles:
   validators: { Bag: undecided }
 stepActions:
   remove:
-    - submitChangeRequest: { author: 2, transaction: 11, key: "'k'", operations: [{ verb: set, type: Audit, entry: "@Audit:1", field: label, value: "'bye'" }, { verb: remove, type: Account, entry: "@Account:1" }] }
+    - submitChangeRequest: { author: 2, transaction: 11, key: "'k'", operations: [{ verb: set, type: Audit, entry: "@Audit:1", path: label, value: "'bye'" }, { verb: remove, type: Account, entry: "@Account:1" }] }
       expectResult: true
   every:
     - submitChangeRequest: { author: 2, transaction: 12, operations: [{ verb: removeAll, type: Account }] }
       expectResult: true
   orphan:
-    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Audit, entry: "@Audit:7", field: label, value: "'x'" }, { verb: set, type: Inventory, entry: "@Inventory:7", field: label, value: "'x'" }] }
+    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Audit, entry: "@Audit:7", path: label, value: "'x'" }, { verb: set, type: Inventory, entry: "@Inventory:7", path: label, value: "'x'" }] }
       expectResult: true
   retry:
     - submitChangeRequest: { author: 2, transaction: 14, operations: [{ verb: removeAll, type: Invoice, entry: "@Account:1" }] }
       expectResult: true
-    - submitChangeRequest: { author: 2, transaction: 15, key: "'k'", operations: [{ verb: set, type: Audit, entry: "@Audit:1", field: label, value: "'bye'" }, { verb: remove, type: Account, entry: "@Account:1" }] }
+    - submitChangeRequest: { author: 2, transaction: 15, key: "'k'", operations: [{ verb: set, type: Audit, entry: "@Audit:1", path: label, value: "'bye'" }, { verb: remove, type: Account, entry: "@Account:1" }] }
       expectResult: true
 ```
 
@@ -600,13 +600,13 @@ stepActions:
     - compensateChangeRequest: { author: 2, transaction: 11, type: Account }
       expectResult: true
   create:
-    - submitChangeRequest: { author: 2, transaction: 12, operations: [{ verb: set, type: Account, entry: "@Account:5", field: name, value: "'five'" }] }
+    - submitChangeRequest: { author: 2, transaction: 12, operations: [{ verb: set, type: Account, entry: "@Account:5", path: name, value: "'five'" }] }
       expectResult: true
-    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Account, entry: "@Account:6", field: name, value: "'six'" }] }
+    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Account, entry: "@Account:6", path: name, value: "'six'" }] }
       expectResult: true
-    - submitChangeRequest: { author: 2, transaction: 14, operations: [{ verb: set, type: Invoice, entry: "@Invoice:5/0", field: label, value: "'x'" }] }
+    - submitChangeRequest: { author: 2, transaction: 14, operations: [{ verb: set, type: Invoice, entry: "@Invoice:5/0", path: label, value: "'x'" }] }
       expectResult: true
-    - submitChangeRequest: { author: 2, transaction: 15, operations: [{ verb: set, type: Audit, entry: "@Audit:6", field: label, value: "'x'" }] }
+    - submitChangeRequest: { author: 2, transaction: 15, operations: [{ verb: set, type: Audit, entry: "@Audit:6", path: label, value: "'x'" }] }
       expectResult: true
   undo:
     - compensateChangeRequest: { author: 2, transaction: 12, type: Account }

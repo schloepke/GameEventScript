@@ -119,7 +119,7 @@ final class NetworkAcceptanceTests: XCTestCase {
         }
         XCTAssertEqual(requests.count, 1)
         XCTAssertEqual(requests.first?.operations.first?.projection, "Named")
-        XCTAssertEqual(requests.first?.operations.first?.field, "label")
+        XCTAssertEqual(requests.first?.operations.first?.path, "label")
     }
 
     func testAnAcceptanceWaitsBehindTheEventsReceivedBeforeIt() throws {

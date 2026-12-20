@@ -69,8 +69,10 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   projection it carries, which decoding takes from the field. A `GesSubscriptionTarget` may name a view;
   `GesNetworkConnection.subscribeStore(target)` refuses an unlisted one with `notShared`, without asking the owner. The
   entries of a projection among several views carry no version. `requestChange` of a cache changes through its view; an
-  operation's `projection` names another one, and `field` is the field of the state, also where the view renames it
-  ([rights to change](../../specs/Network.md#rights-to-change)).
+  operation's `projection` names another one, and `path` names the place in the state, also where the view renames it
+  ([change paths](../../specs/HostRuntime.md#change-paths), [rights to change](../../specs/Network.md#rights-to-change)).
+  It is one text: `"hp"`, `"tags[2]"` with the one-based element, or a nested place such as `"card.bio"` or
+  `"steps[3].name"`, which an owner rejects with `fieldRule` so far; no `path` means the whole entry.
 - A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose
   `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, entry hash and
   native version (the content hash for a type versioned by `hash(#ges)`). `GesStaticStore` (phase C) implements the same interface.
@@ -85,7 +87,7 @@ const stop = cache.listen((event) => {
 });
 cache.fetch("fleet");                                  // index of module fleet, then the missing entries
 cache.subscribe(GesSubscriptionTarget.store("Unit"));  // pushed changes from now on
-cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: GesHandle.parse("@Unit:fleet.alpha"), field: "hp", operand: GesValue.integer(5n) }]);
+cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: GesHandle.parse("@Unit:fleet.alpha"), path: "hp", operand: GesValue.integer(5n) }]);
 // later: connection.nextEvent() (or the client end's poll) delivers storeUpdated / changeAnswered to the listener
 ```
 
@@ -152,8 +154,8 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
   handles, tags, flags, quantities and message sets with their parameters, and the same `wire.*` codes and paths for a
   value that does not fit. It is an entry point of its own so that a client that only receives does not bundle it
   (about 2.5 KB min+gzip on top of the runtime). Box, Disc and Poly fields encode with `wire.typeMismatch`.
-- `GesChangeBase.of(layout, typeName, state, { field, index })` in the same entry point computes the
-  [change base](../../specs/HostRuntime.md#change-bases) of an entry, field or List element from the state a client read,
+- `GesChangeBase.of(layout, typeName, state, path)` in the same entry point computes the
+  [change base](../../specs/HostRuntime.md#change-bases) of an entry or a place in it from the state a client read,
   as C# `GesChangeBase.Of` and a host do: up to 8 encoded bytes, else their FNV-1a 64 hash, or for a state that reaches
   a parameter the hash of its normalized value JSON. The layout must hold the handle type and its state schema
   (`--root <Network> --root <State>`). A whole-entry base needs every stored field of the state, optional ones aside;

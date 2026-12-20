@@ -203,9 +203,9 @@ public sealed class GesHostLeasesTests
     private static GesHandle Entry(long id) => GesHandle.Create("Workflow", GesValue.GesInteger(id));
 
     private static GesChangeRequest Take(long id)
-        => new(1, 1, [new GesChangeOperation(GesChangeVerb.Set, "WorkflowLease", GesHandle.CreateKeyed("WorkflowLease", Entry(id)), null, 0, default)]);
+        => new(1, 1, [new GesChangeOperation(GesChangeVerb.Set, "WorkflowLease", GesHandle.CreateKeyed("WorkflowLease", Entry(id)), null, default)]);
 
-    private static GesChangeRequest Remove(long id) => new(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(id), null, 0, default)]);
+    private static GesChangeRequest Remove(long id) => new(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(id), null, default)]);
 
     private sealed class Policy : IGesLeasePolicy, IGesStoreListener
     {

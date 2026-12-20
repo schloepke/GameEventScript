@@ -483,7 +483,7 @@ internal partial class GesVirtualMachine
         if (field == WholeRecord)
         {
             if (value.IsNothing) storage.Reject(GesTransactionReason.TypeMismatch);
-            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, null, 0, value, RoutedBase(storage, routed, entry, in Register(instruction.YRegister), null, 0), view));
+            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, default(GesChangePath), value, RoutedBase(storage, routed, entry, in Register(instruction.YRegister), default), view));
             return;
         }
 
@@ -513,8 +513,9 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, routed.FieldNames[field], index, written ? default : value,
-            RoutedBase(storage, routed, entry, in Register(instruction.YRegister), routed.FieldNames[field], index), view));
+        var path = new GesChangePath(routed.FieldNames[field], index);
+        storage.Record(routed, new GesChangeOperation(GesChangeVerb.Set, routed.Type.Name, entry, path, written ? default : value,
+            RoutedBase(storage, routed, entry, in Register(instruction.YRegister), path), view));
     }
 
     private void RecordArithmetic(GesStorage storage, GesRoutedType routed, in GesBytecodeInstruction instruction)
@@ -542,7 +543,7 @@ internal partial class GesVirtualMachine
             GesTransactionOperator.Raise => GesChangeVerb.Raise,
             _ => GesChangeVerb.Lower,
         };
-        storage.Record(routed, new GesChangeOperation(verb, routed.Type.Name, entry, routed.FieldNames[field], index, Register(instruction.AU), null,
+        storage.Record(routed, new GesChangeOperation(verb, routed.Type.Name, entry, new GesChangePath(routed.FieldNames[field], index), Register(instruction.AU), null,
             RoutedView(routed, in Register(instruction.YRegister))));
     }
 
@@ -555,13 +556,13 @@ internal partial class GesVirtualMachine
                 // The owner's defaults apply; the writer keeps none.
                 return;
             case GesTransactionVerbKind.RemoveStore:
-                storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveAll, name, null, null, 0, default));
+                storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveAll, name, null, default(GesChangePath), default, null, ""));
                 return;
             case GesTransactionVerbKind.RemoveEntry:
                 if (RoutedEntry(storage, routed, in Register(instruction.YRegister)) is { } key)
                 {
                     var keyView = RoutedView(routed, in Register(instruction.YRegister));
-                    storage.Record(routed, new GesChangeOperation(GesChangeVerb.Remove, name, key, null, 0, default, RoutedBase(storage, routed, key, in Register(instruction.YRegister), null, 0), keyView));
+                    storage.Record(routed, new GesChangeOperation(GesChangeVerb.Remove, name, key, default(GesChangePath), default, RoutedBase(storage, routed, key, in Register(instruction.YRegister), default), keyView));
                 }
 
                 return;
@@ -573,7 +574,7 @@ internal partial class GesVirtualMachine
                     return;
                 }
 
-                storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveAll, name, root.HasVersion || !root.Ref.IsNothing || root.Projection.Length > 0 ? root.WithView(default, "") : root, null, 0, default));
+                storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveAll, name, root.HasVersion || !root.Ref.IsNothing || root.Projection.Length > 0 ? root.WithView(default, "") : root, default(GesChangePath), default, null, ""));
                 return;
         }
 
@@ -586,16 +587,17 @@ internal partial class GesVirtualMachine
         }
 
         var view = RoutedView(routed, in Register(instruction.YRegister));
+        var path = new GesChangePath(routed.FieldNames[field]);
         if (kind == GesTransactionVerbKind.Append)
         {
             ref readonly var value = ref Register(instruction.AU);
             if (value.IsNothing) storage.Reject(GesTransactionReason.TypeMismatch);
-            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Append, name, entry, routed.FieldNames[field], 0, value, null, view));
+            else storage.Record(routed, new GesChangeOperation(GesChangeVerb.Append, name, entry, path, value, null, view));
             return;
         }
 
-        storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveFirst, name, entry, routed.FieldNames[field], 0, default,
-            RoutedBase(storage, routed, entry, in Register(instruction.YRegister), routed.FieldNames[field], 0), view));
+        storage.Record(routed, new GesChangeOperation(GesChangeVerb.RemoveFirst, name, entry, path, default,
+            RoutedBase(storage, routed, entry, in Register(instruction.YRegister), path), view));
     }
 
     // The base an operation on a `conflicts keep` or `without overwrite` type carries (specs/HostRuntime.md#change-bases): the value the running
@@ -603,30 +605,31 @@ internal partial class GesVirtualMachine
     // block, for a path an earlier operation of the block touched, or without a visible read of the entry. Through a projected
     // handle the base comes from the state read through it, which proves no absence and holds no whole entry; with a single
     // view the full state the invocation read serves it too.
-    private GesChangeBase? RoutedBase(GesStorage storage, GesRoutedType routed, GesHandle entry, in GesValue target, string? field, int index)
+    private GesChangeBase? RoutedBase(GesStorage storage, GesRoutedType routed, GesHandle entry, in GesValue target, in GesChangePath path)
     {
-        if ((routed.Type.Conflicts != GesConflictPolicy.Keep && !routed.Type.ForbidsOverwrite) || storage.Overwrite || storage.Touched(routed.Type.Name, entry, field, index)) return null;
+        if ((routed.Type.Conflicts != GesConflictPolicy.Keep && !routed.Type.ForbidsOverwrite) || storage.Overwrite || storage.Touched(routed.Type.Name, entry, path)) return null;
         var projection = target.ObjectValue is GesHandle handle ? handle.Projection : "";
         var views = projection.Length > 0 && GameEventScriptHost.HasViews(routed);
         if (!views && _handleStates is not null && _handleStates.TryGetValue(entry, out var read))
         {
             if (read.NotVisible) return null;
-            return read.State.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(routed.Type, read.State, field, index);
+            return read.State.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(routed.Type, read.State, path);
         }
 
-        return projection.Length > 0 && field is not null ? RoutedViewBase(routed, entry, projection, field, index) : null;
+        return projection.Length > 0 && !path.IsEntry ? RoutedViewBase(routed, entry, projection, path) : null;
     }
 
     // The base of a field of the state a projection takes, from the projected state the invocation read.
-    private GesChangeBase? RoutedViewBase(GesRoutedType routed, GesHandle entry, string view, string field, int index)
+    private GesChangeBase? RoutedViewBase(GesRoutedType routed, GesHandle entry, string view, in GesChangePath path)
     {
         if (_handleStates is null || routed.Type.FindProjection(view) is not { } projection || !_handleStates.TryGetValue(entry.WithView(default, view), out var read)) return null;
+        var field = path.Name!;
         var taken = projection.Declaration.FieldOf(routed.Type.Resolved.State!, field);
         if (taken < 0 || read.State.AsMap() is not { } fields) return null;
         // A field the view names as the state does is read with its siblings, as in the full state.
         var name = projection.Declaration.Fields[taken].Name;
-        if (string.Equals(name, field, StringComparison.Ordinal)) return GesSchemaValues.ChangeBase(routed.Type, read.State, field, index);
-        return fields.Get(name) is { } value ? GesSchemaValues.ChangeBase(routed.Type, GesValue.GesMap(new GesValueMap([field], [value])), field, index) : null;
+        if (string.Equals(name, field, StringComparison.Ordinal)) return GesSchemaValues.ChangeBase(routed.Type, read.State, path);
+        return fields.Get(name) is { } value ? GesSchemaValues.ChangeBase(routed.Type, GesValue.GesMap(new GesValueMap([field], [value])), path) : null;
     }
 
     // The view a change through a handle names (specs/HostRuntime.md#several-views): its projection on a type whose owner shares

@@ -213,8 +213,7 @@ public sealed partial class GesNetworkConnection
                 GesEntryDelta.WriteIdentity(_storeFrame, entry);
             }
 
-            _storeFrame.WriteText(operation.Field ?? string.Empty);
-            _storeFrame.WriteVarint((ulong)operation.Index);
+            _storeFrame.WriteText(operation.Path ?? string.Empty);
             _storeFrame.WriteText(operation.Operand.ToJson());
             WriteBase(operation.Base);
         }
@@ -348,11 +347,10 @@ public sealed partial class GesNetworkConnection
                 RootEntry when verb == (byte)GesChangeVerb.RemoveAll && link.Type.Root is { } root => GesEntryDelta.ReadIdentity(ref cursor, root),
                 _ => throw new GesWireException(GesWireException.TypeMismatch, "entry"),
             };
-            var field = cursor.ReadText(link.FrameLimit);
-            var element = checked((int)cursor.ReadVarint());
+            var path = cursor.ReadText(link.FrameLimit);
             var operand = GesValue.FromJson(cursor.ReadText(link.FrameLimit));
             var @base = ReadBase(ref cursor);
-            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, field.Length == 0 ? null : field, element, operand, @base, link.Projection?.Name ?? ""));
+            _changeOperations.Add(new GesChangeOperation((GesChangeVerb)verb, link.Type.Name, entry, path.Length == 0 ? null : path, operand, @base, link.Projection?.Name ?? ""));
             _changeStores.Add(store);
         }
 
@@ -406,7 +404,7 @@ public sealed partial class GesNetworkConnection
         return true;
     }
 
-    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a shown field of
+    // Owner: grants the operations on one store that accepts changes. Through a projection an operation changes a place in a shown field of
     // an entry that exists. The entry must be visible through the view and pass the rule for changes; a missing entry is the
     // host's to judge, but one the request creates must pass the rules as the request leaves it.
     private bool CheckRights(Link link, GesHandleBinding binding, int index, bool[] rights)
@@ -419,7 +417,7 @@ public sealed partial class GesNetworkConnection
             if (_changeStores[position] != index) continue;
             var operation = _changeOperations[position];
             rights[position] = link.Projection is not { } projection
-                || operation.Field is { } field && projection.Declaration.FieldOf(state, field) >= 0;
+                || operation.Target.Name is { } field && projection.Declaration.FieldOf(state, field) >= 0;
             if (!rights[position]) continue;
             if (operation.Verb != GesChangeVerb.RemoveAll)
             {

@@ -479,7 +479,7 @@ public sealed partial class GameEventScriptHost
             var store = storage.Store(operation.TypeName)!;
             var entry = operation.Entry!;
             var entryText = GesHandle.FromWire(entry.TypeName, entry.Id, default, entry.Part, entry.IsKeyed).ToString();
-            var path = operation.Field is not { } field ? string.Empty : operation.Index > 0 ? $"{field}[{operation.Index}]" : field;
+            var path = operation.Path ?? string.Empty;
             var part = entryText.Substring(1) + "/" + path;
             if (System.Text.Encoding.UTF8.GetByteCount(part) > GesHandleType.ConflictPartLength)
             {
@@ -492,7 +492,7 @@ public sealed partial class GameEventScriptHost
             var slot = store.Find(entry);
             var fields = new GesValue[GesInternalStore.ConflictFields.Length];
             fields[0] = GesValue.GesInteger(request.Author);
-            if (!ConflictText(GesSchemaValues.BaseValue(store.Type, operation.Base, operation.Field, operation.Index), out fields[1]) ||
+            if (!ConflictText(GesSchemaValues.BaseValue(store.Type, operation.Base, operation.Target), out fields[1]) ||
                 !ConflictText(PathValue(slot >= 0 ? store.Record(slot) : default, operation), out fields[2]) ||
                 !ConflictText(PathValue(storage.StagedState(store, entry), operation), out fields[5]))
             {
@@ -532,14 +532,16 @@ public sealed partial class GameEventScriptHost
     }
 
     // The value of an operation's path in an entry state: the state, a field or one list element; Nothing when it is absent.
+    // The checks reject a path that goes on below a field, so no conflict holds one.
     private static GesValue PathValue(in GesValue state, GesChangeOperation operation)
     {
-        if (state.IsNothing || operation.Field is not { } field) return state;
+        if (state.IsNothing || operation.Target.Name is not { } field) return state;
         var value = state.AsMap()?.Get(field) ?? default;
-        if (operation.Index == 0) return value;
+        var index = operation.Target.Index;
+        if (index == 0) return value;
         if (value.ValueKind != GesBytecodeTypeKind.List) return default;
         var list = value.AsList();
-        return operation.Index <= list.Length ? list[operation.Index - 1] : default;
+        return index <= list.Length ? list[index - 1] : default;
     }
 
     // The printed text of a parked value, Nothing for an absent one; false when it prints longer than the host's limit.

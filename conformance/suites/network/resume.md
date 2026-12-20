@@ -982,7 +982,7 @@ networkApi:
     - {"own": {"side": "server", "type": "Unit", "party": 2, "decide": "host", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
     - {"advance": 5000}
     - {"advance": 10000}
-    - {"change": {"side": "client", "transaction": 7, "key": "\"order-1\"", "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "9"}]}}
+    - {"change": {"side": "client", "transaction": 7, "key": "\"order-1\"", "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "9"}]}}
     - {"advance": 11000}
     - {"dropTransport": true}
     - {"advance": 12000}
@@ -1008,7 +1008,7 @@ network:
     - "client reconnected resumed none"
     - "server resumed none"
     - "server changeRequested 0 2 7 1 key order-1"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"9\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"9\"},\"version\":1}"
     - "server proposal fleet.alpha {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"9\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1} mass"
     - "client changeAnswered 0 7 applied -"
   client: {"state": "connected", "queuedSendBytes": 0}

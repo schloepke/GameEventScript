@@ -56,8 +56,8 @@ stepActions:
         author: 2
         transaction: 11
         operations:
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
-          - { verb: set, type: Target, entry: "@Target:4", field: label, value: "'Delta'" }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }
+          - { verb: set, type: Target, entry: "@Target:4", path: label, value: "'Delta'" }
           - { verb: remove, type: Target, entry: "@Target:5" }
       expectResult: true
   undo:
@@ -140,8 +140,8 @@ stepActions:
         author: 2
         transaction: 11
         operations:
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
-          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: "8" }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: "8" }
       expectResult: true
   undo:
     - reportChanges:
@@ -215,8 +215,8 @@ stepActions:
         author: 2
         transaction: 11
         operations:
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }
-          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: "8" }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: "8" }
       expectResult: true
   undo:
     - reportChanges:
@@ -287,12 +287,12 @@ stepActions:
     - submitChangeRequest:
         author: 2
         transaction: 1
-        operations: [{ verb: set, type: Unit, entry: "@Unit:1", field: hp, value: "10" }]
+        operations: [{ verb: set, type: Unit, entry: "@Unit:1", path: hp, value: "10" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 2
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "7" }]
       expectResult: true
     - compensateChangeRequest: { author: 2, transaction: 1, type: Unit }
       expectResult: true
@@ -368,7 +368,7 @@ stepActions:
     - submitChangeRequest:
         author: 2
         transaction: 1
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "1" }]
       expectResult: true
     - compensateChangeRequest: { author: 2, transaction: 1, type: Target }
       expectResult: true
@@ -430,7 +430,7 @@ stepActions:
     - submitChangeRequest:
         author: 4
         transaction: 9
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "8" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "8" }]
       expectResult: true
     - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
       expectResult: true
@@ -491,7 +491,7 @@ stepActions:
     - submitChangeRequest:
         author: 2
         transaction: 1
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "1" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "1" }]
       expectResult: true
   undo:
     - compensateChangeRequest: { author: 2, transaction: 1, type: Target }
@@ -567,8 +567,8 @@ stepActions:
         author: 2
         transaction: 1
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }
-          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: "8" }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: "7" }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: "8" }
       expectResult: true
   undo:
     - compensateChangeRequest: { author: 2, transaction: 1, type: Target }
@@ -643,8 +643,8 @@ stepActions:
         author: 2
         transaction: 1
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: "7" }
-          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: "8" }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: "7" }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: "8" }
       expectResult: true
   undo:
     - compensateChangeRequest: { author: 2, transaction: 1, type: Target }
@@ -716,13 +716,13 @@ stepActions:
         author: 2
         transaction: 11
         key: "'order-1'"
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 12
         key: "'order-1'"
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }]
       expectResult: true
   undo:
     - compensateChangeRequest: { author: 2, transaction: 12, type: Target }
@@ -796,7 +796,7 @@ stepActions:
     - submitChangeRequest:
         author: 4
         transaction: 9
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "9" }]
       expectResult: true
     - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
       expectResult: true
@@ -875,7 +875,7 @@ stepActions:
     - submitChangeRequest:
         author: 4
         transaction: 9
-        operations: [{ verb: set, type: Target, entry: "@Target:3", field: strength, value: "9" }]
+        operations: [{ verb: set, type: Target, entry: "@Target:3", path: strength, value: "9" }]
       expectResult: true
     - compensateChangeRequest: { author: 4, transaction: 9, type: Target }
       expectResult: true
@@ -955,25 +955,25 @@ stepActions:
         author: 2
         transaction: 11
         key: "'order-1'"
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 12
         key: "'order-1'"
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 12
         key: "'order-1'"
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }]
       expectResult: true
     - submitChangeRequest:
         author: 2
         transaction: 13
         key: "'order-1'"
-        operations: [{ verb: add, type: Target, entry: "@Target:3", field: strength, value: "3" }]
+        operations: [{ verb: add, type: Target, entry: "@Target:3", path: strength, value: "3" }]
       expectResult: true
   undo:
     - compensateChangeRequest: { author: 2, transaction: 13, type: Target }

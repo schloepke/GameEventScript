@@ -357,9 +357,9 @@ stepActions:
     - {"lease": {"open": true}}
     - {"lease": {"open": true}}
     - {"lease": {"request": {"session": 1, "operations": [{"verb": "set", "type": "DocLease", "entry": "@DocLease:1"}]}}}
-    - {"submitChangeRequest": {"author": 2, "transaction": 1, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "field": "hits", "value": "1"}], "session": 1}}
-    - {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:2", "field": "hits", "value": "1"}], "session": 2}}
-    - {"submitChangeRequest": {"author": 2, "transaction": 3, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:2", "field": "hits", "value": "1"}, {"verb": "add", "type": "Doc", "entry": "@Doc:1", "field": "hits", "value": "1"}, {"verb": "set", "type": "Page", "entry": "@Page:1/2", "field": "text", "value": "'x'"}, {"verb": "set", "type": "Note", "entry": "@Note:1", "field": "text", "value": "'x'"}], "session": 2}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 1, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "path": "hits", "value": "1"}], "session": 1}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:2", "path": "hits", "value": "1"}], "session": 2}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 3, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:2", "path": "hits", "value": "1"}, {"verb": "add", "type": "Doc", "entry": "@Doc:1", "path": "hits", "value": "1"}, {"verb": "set", "type": "Page", "entry": "@Page:1/2", "path": "text", "value": "'x'"}, {"verb": "set", "type": "Note", "entry": "@Note:1", "path": "text", "value": "'x'"}], "session": 2}}
     - {"submitChangeRequest": {"author": 2, "transaction": 4, "operations": [{"verb": "remove", "type": "Doc", "entry": "@Doc:1"}]}}
     - {"submitChangeRequest": {"author": 2, "transaction": 5, "operations": [{"verb": "removeAll", "type": "Doc"}], "session": 2}}
     - {"submitChangeRequest": {"author": 2, "transaction": 6, "operations": [{"verb": "removeAll", "type": "Doc"}], "session": 1}}
@@ -423,10 +423,10 @@ stepActions:
     - {"submitChangeRequest": {"author": 2, "transaction": 1, "operations": [{"verb": "set", "type": "Doc", "entry": "@Doc:1", "value": ":Record(\"Doc\", [name: \"d1\", hits: 0])"}]}}
     - {"lease": {"release": "@Doc:1"}}
   taken:
-    - {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "field": "hits", "value": "1"}], "session": 1}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "path": "hits", "value": "1"}], "session": 1}}
     - {"lease": {"request": {"session": 2, "operations": [{"verb": "set", "type": "DocLease", "entry": "@DocLease:1"}]}}}
   closed:
-    - {"submitChangeRequest": {"author": 2, "transaction": 3, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "field": "hits", "value": "1"}], "session": 2}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 3, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "path": "hits", "value": "1"}], "session": 2}}
     - {"lease": {"close": 2}}
     - {"lease": {"request": {"session": 1, "operations": [{"verb": "set", "type": "DocLease", "entry": "@DocLease:1"}]}}}
 ```
@@ -496,10 +496,10 @@ stepActions:
   leased:
     - {"lease": {"open": true}}
     - {"lease": {"request": {"session": 1, "operations": [{"verb": "set", "type": "DocLease", "entry": "@DocLease:1"}]}}}
-    - {"submitChangeRequest": {"author": 2, "transaction": 1, "operations": [{"verb": "set", "type": "Doc", "entry": "@Doc:1", "field": "name", "value": "'x'"}], "key": "'k'"}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 1, "operations": [{"verb": "set", "type": "Doc", "entry": "@Doc:1", "path": "name", "value": "'x'"}], "key": "'k'"}}
   repeat:
     - {"lease": {"release": "@Doc:1"}}
-    - {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"verb": "set", "type": "Doc", "entry": "@Doc:1", "field": "name", "value": "'x'"}], "key": "'k'"}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"verb": "set", "type": "Doc", "entry": "@Doc:1", "path": "name", "value": "'x'"}], "key": "'k'"}}
 ```
 
 ### Source code under test
@@ -890,7 +890,7 @@ stepActions:
   apply:
     - {"submitChangeRequest": {"author": 2, "transaction": 1, "operations": [{"verb": "set", "type": "Doc", "entry": "@Doc:1", "value": ":Record(\"Doc\", [name: \"d1\", hits: 0])"}]}}
     - {"submitChangeRequest": {"author": 2, "transaction": 2, "operations": [{"verb": "set", "type": "Doc", "entry": "@Doc:2", "value": ":Record(\"Doc\", [name: \"d2\", hits: 0])"}]}}
-    - {"submitChangeRequest": {"author": 2, "transaction": 3, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "field": "hits", "value": "3"}, {"verb": "add", "type": "Doc", "entry": "@Doc:2", "field": "hits", "value": "4"}, {"verb": "set", "type": "Page", "entry": "@Page:1/1", "field": "text", "value": "'x'"}]}}
+    - {"submitChangeRequest": {"author": 2, "transaction": 3, "operations": [{"verb": "add", "type": "Doc", "entry": "@Doc:1", "path": "hits", "value": "3"}, {"verb": "add", "type": "Doc", "entry": "@Doc:2", "path": "hits", "value": "4"}, {"verb": "set", "type": "Page", "entry": "@Page:1/1", "path": "text", "value": "'x'"}]}}
   undo:
     - {"lease": {"open": true}}
     - {"lease": {"request": {"session": 1, "operations": [{"verb": "set", "type": "DocLease", "entry": "@DocLease:1"}]}}}

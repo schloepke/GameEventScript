@@ -697,14 +697,13 @@ export class StoreLinks {
                 readKey(cursor, cursor.byte(), link.type.id);
                 if (cursor.byte() !== 2) throw new GesWireError(GesWireError.typeMismatch, "part");
             } else if (entry !== 0) throw new GesWireError(GesWireError.typeMismatch, "entry");
-            const field = cursor.text(link.frameLimit);
-            const element = cursor.varint();
+            const path = cursor.text(link.frameLimit) || undefined;
             GesValue.fromJson(cursor.text(link.frameLimit));
             const base = cursor.byte();
             if (base === 2) cursor.bytes(cursor.count(8));
             else if (base === 3) cursor.bytes(8);
             else if (base > 3) throw new GesWireError(GesWireError.typeMismatch, "base");
-            checkOperation(changeVerbs[verb]!, entry !== 0, field.length > 0, element, base !== 0);
+            checkOperation(changeVerbs[verb]!, entry !== 0, path, base !== 0);
         }
         if (!cursor.atEnd || transaction < 1n) return this.fail(GesNetworkCodes.malformed);
         this.frame.clear();
@@ -1299,13 +1298,11 @@ export class StoreLinks {
             if (operation === operations[0] && link !== own) throw new GesApiError("The first operation changes another store.");
             const verb = changeVerbs.indexOf(operation.verb);
             const entry = operation.entry;
-            const field = operation.field ?? "";
-            const element = operation.index ?? 0;
+            const path = operation.path;
             if (verb < 0) throw new GesApiError("The verb " + operation.verb + " is not defined.");
-            if (!Number.isSafeInteger(element) || element < 0 || element > 0x7fffffff) throw new GesApiError("A list element index is one-based; 0 names the field itself.");
             if (entry !== undefined && entry.typeName !== operation.typeName && !(operation.verb === "removeAll" && entry.typeName === link.type.root && !entry.hasPart))
                 throw new GesApiError("The entry is a handle of @" + entry.typeName + ", not of @" + operation.typeName + ".");
-            checkOperation(operation.verb, entry !== undefined, field.length > 0, BigInt(element), operation.base !== undefined);
+            checkOperation(operation.verb, entry !== undefined, path, operation.base !== undefined);
             frame.varint(link.store.index);
             frame.byte(verb);
             if (entry === undefined) frame.byte(0);
@@ -1313,8 +1310,7 @@ export class StoreLinks {
                 frame.byte(entry.typeName === operation.typeName ? 1 : 2);
                 writeIdentity(frame, entry);
             }
-            frame.text(field);
-            frame.varint(element);
+            frame.text(path ?? "");
             frame.text((operation.operand ?? GesValue.nothing).toJson());
             writeBase(frame, operation);
         }
@@ -1338,15 +1334,21 @@ export class StoreLinks {
 }
 
 // The rules of an operation's parts, as C# GesChangeOperation's constructor: every verb but removeAll needs an entry,
-// set and the removals may name no field, only set, remove and removeAll may lack one, an element index needs a field
-// and a verb that takes one, and only set, removeFirst and remove carry a base.
-function checkOperation(verb: string, hasEntry: boolean, hasField: boolean, element: bigint, hasBase: boolean): void {
+// only set has an entry without a path, the removals take no path, append and removeFirst change a List and no element, and
+// only set, removeFirst and remove carry a base, or every verb below an element.
+function checkOperation(verb: string, hasEntry: boolean, path: string | undefined, hasBase: boolean): void {
     const whole = verb === "remove" || verb === "removeAll";
     if (verb !== "removeAll" && !hasEntry) throw new GesApiError("The verb " + verb + " needs an entry.");
-    if (!hasField ? !whole && verb !== "set" : whole) throw new GesApiError(whole ? "The verb " + verb + " takes no field." : "The verb " + verb + " needs a field.");
-    if (element > 0x7fffffffn) throw new GesApiError("The list element index is too large.");
-    if (element > 0n && (!hasField || verb === "append" || verb === "removeFirst")) throw new GesApiError("The verb " + verb + " takes no list element index here.");
-    if (hasBase && verb !== "set" && verb !== "removeFirst" && verb !== "remove") throw new GesApiError("The verb " + verb + " carries no base.");
+    if (path === undefined ? !whole && verb !== "set" : whole) throw new GesApiError("The verb " + verb + (whole ? " takes no path." : " needs a path."));
+    if (path !== undefined && !isChangePath(path)) throw new GesApiError("The text is no change path.");
+    if (path?.endsWith("]") && (verb === "append" || verb === "removeFirst")) throw new GesApiError("The verb " + verb + " takes the path of a List.");
+    if (hasBase && verb !== "set" && verb !== "removeFirst" && verb !== "remove" && !path?.includes("].")) throw new GesApiError("The verb " + verb + " carries no base.");
+}
+
+// Whether a text is the one spelling of a change path (specs/HostRuntime.md#change-paths): at most 16 names and indices, the
+// indices from 1 to 2^31 - 1. A part after "[" starts with an index, the first one with a name.
+function isChangePath(path: string): boolean {
+    return /^(?:(?:^|\.)[a-z][A-Za-z\d]*(?:\[[1-9]\d*\])?)+$/.test(path) && path.split(/[.[]/).length <= 16 && !path.split("[").some((part) => parseInt(part) > 0x7fffffff);
 }
 
 // The idempotency key of a request: a Text of 1 to 128 UTF-8 bytes, or an integral Number without unit.

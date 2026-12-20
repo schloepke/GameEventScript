@@ -32,7 +32,7 @@ public sealed class GesLeasesTests
         Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => new GesLeases(Type, clock, policy, 0));
         Assert.ThrowsExactly<ArgumentException>(() => leases.Request(Set(1), 1));
         var session = leases.OpenSession();
-        var other = new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(1), null, 0, default)]);
+        var other = new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(1), null, default)]);
         Assert.ThrowsExactly<ArgumentException>(() => leases.Request(other, session));
         leases.Close(session);
         Assert.ThrowsExactly<ArgumentException>(() => leases.Request(Set(1), session));
@@ -189,7 +189,7 @@ public sealed class GesLeasesTests
         var session = leases.OpenSession();
         for (var id = 0; id < 8; id++) leases.Request(Set(id), session);
         var entry = Entry(3);
-        var request = new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", entry, null, 0, default)]);
+        var request = new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", entry, null, default)]);
 
         void Round()
         {
@@ -225,9 +225,9 @@ public sealed class GesLeasesTests
     private static GesValue Record(string holder) => GesValue.GesRecord("WorkflowLease", ["holder"], [GesValue.GesText(holder)]);
 
     private static GesChangeRequest Set(long id, GesValue operand = default, bool overwrite = false)
-        => new(1, 1, [new GesChangeOperation(GesChangeVerb.Set, "WorkflowLease", Lease(id), null, 0, operand)], overwrite);
+        => new(1, 1, [new GesChangeOperation(GesChangeVerb.Set, "WorkflowLease", Lease(id), null, operand)], overwrite);
 
-    private static GesChangeRequest Remove(long id) => new(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "WorkflowLease", Lease(id), null, 0, default)]);
+    private static GesChangeRequest Remove(long id) => new(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "WorkflowLease", Lease(id), null, default)]);
 
     private class Recorder : IGesStoreListener
     {
@@ -424,7 +424,7 @@ public sealed class GesLeasesTests
                 for (var session = 0L; session <= _last; session++)
                 {
                     Assert.AreEqual(expected is null || expected.Session == session, _leases.MayChange(Entry(entry), session), at);
-                    var request = new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(entry), null, 0, default)]);
+                    var request = new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(entry), null, default)]);
                     Assert.HasCount(expected is null || expected.Session == session ? 0 : 1, _leases.Check(request, session), at);
                 }
             }

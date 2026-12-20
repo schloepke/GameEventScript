@@ -391,7 +391,7 @@ extension GesVirtualMachine {
             if value.isNothing {
                 storage.reject(.typeMismatch)
             } else {
-                storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, nil, 0, value, try routedBase(storage, routed, entry, self.value(Int(instruction.word2)), nil, 0), view: view))
+                storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, .entry, value, try routedBase(storage, routed, entry, self.value(Int(instruction.word2)), .entry), view: view))
             }
             return
         }
@@ -416,8 +416,8 @@ extension GesVirtualMachine {
             return
         }
 
-        let name = routed.fieldNames[Int(field)]
-        storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, name, index, written ? .nothing : value, try routedBase(storage, routed, entry, self.value(Int(instruction.word2)), name, index), view: view))
+        let path = GesChangePath(routed.fieldNames[Int(field)], index)
+        storage.record(routed, GesChangeOperation(recorded: .set, routed.type.name, entry, path, written ? .nothing : value, try routedBase(storage, routed, entry, self.value(Int(instruction.word2)), path), view: view))
     }
 
     private func recordArithmetic(_ storage: GesStorage, _ routed: GesRoutedType, _ instruction: GesBytecodeInstruction) throws {
@@ -443,7 +443,7 @@ extension GesVirtualMachine {
             default: .lower
             }
         let view = try Self.routedView(routed, value(Int(instruction.word2)))
-        storage.record(routed, GesChangeOperation(recorded: verb, routed.type.name, entry, routed.fieldNames[field], index, value(Int(instruction.a)), view: view))
+        storage.record(routed, GesChangeOperation(recorded: verb, routed.type.name, entry, GesChangePath(routed.fieldNames[field], index), value(Int(instruction.a)), view: view))
     }
 
     private func recordVerb(_ storage: GesStorage, _ routed: GesRoutedType, _ kind: GesTransactionVerbKind, _ instruction: GesBytecodeInstruction) throws {
@@ -454,12 +454,12 @@ extension GesVirtualMachine {
             // The owner's defaults apply; the writer keeps none.
             return
         case .removeStore:
-            storage.record(routed, GesChangeOperation(recorded: .removeAll, name, nil, nil, 0, .nothing))
+            storage.record(routed, GesChangeOperation(recorded: .removeAll, name, nil, .entry, .nothing))
             return
         case .removeEntry:
             if let key = Self.routedEntry(storage, routed, value(y)) {
                 let view = try Self.routedView(routed, value(y))
-                storage.record(routed, GesChangeOperation(recorded: .remove, name, key, nil, 0, .nothing, try routedBase(storage, routed, key, value(y), nil, 0), view: view))
+                storage.record(routed, GesChangeOperation(recorded: .remove, name, key, .entry, .nothing, try routedBase(storage, routed, key, value(y), .entry), view: view))
             }
             return
         case .removeParts:
@@ -468,7 +468,7 @@ extension GesVirtualMachine {
                 return
             }
             let key = root.hasVersion || !root.ref.isNothing || !root.projection.isEmpty ? root.withView(.nothing, "") : root
-            storage.record(routed, GesChangeOperation(recorded: .removeAll, name, key, nil, 0, .nothing))
+            storage.record(routed, GesChangeOperation(recorded: .removeAll, name, key, .entry, .nothing))
             return
         default: break
         }
@@ -481,17 +481,18 @@ extension GesVirtualMachine {
         }
 
         let view = try Self.routedView(routed, value(y))
+        let path = GesChangePath(routed.fieldNames[field])
         if kind == .append {
             let value = self.value(Int(instruction.a))
             if value.isNothing {
                 storage.reject(.typeMismatch)
             } else {
-                storage.record(routed, GesChangeOperation(recorded: .append, name, entry, routed.fieldNames[field], 0, value, view: view))
+                storage.record(routed, GesChangeOperation(recorded: .append, name, entry, path, value, view: view))
             }
             return
         }
 
-        storage.record(routed, GesChangeOperation(recorded: .removeFirst, name, entry, routed.fieldNames[field], 0, .nothing, try routedBase(storage, routed, entry, value(y), routed.fieldNames[field], 0), view: view))
+        storage.record(routed, GesChangeOperation(recorded: .removeFirst, name, entry, path, .nothing, try routedBase(storage, routed, entry, value(y), path), view: view))
     }
 
     // The base an operation on a `conflicts keep` or `without overwrite` type carries (specs/HostRuntime.md#change-bases): the value the running
@@ -499,28 +500,28 @@ extension GesVirtualMachine {
     // block, for a path an earlier operation of the block touched, or without a visible read of the entry. Through a projected
     // handle the base comes from the state read through it, which proves no absence and holds no whole entry; with a single
     // view the full state the invocation read serves it too.
-    private func routedBase(_ storage: GesStorage, _ routed: GesRoutedType, _ entry: GesHandle, _ target: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
-        if (routed.type.conflicts != .keep && !routed.type.forbidsOverwrite) || storage.overwrite || storage.touched(routed.type.name, entry, field, index) { return nil }
+    private func routedBase(_ storage: GesStorage, _ routed: GesRoutedType, _ entry: GesHandle, _ target: GesValue, _ path: GesChangePath) throws -> GesChangeBase? {
+        if (routed.type.conflicts != .keep && !routed.type.forbidsOverwrite) || storage.overwrite || storage.touched(routed.type.name, entry, path) { return nil }
         let projection = target.handleValue?.projection ?? ""
         let views = try !projection.isEmpty && GameEventScriptHost.hasViews(routed)
         if !views, let read = handleStates[GesHandleStateComparer(entry)] {
             if read.notVisible { return nil }
-            return read.state.isNothing ? .absent : try GesSchemaValues.changeBase(routed.type, read.state, field, index)
+            return read.state.isNothing ? .absent : try GesSchemaValues.changeBase(routed.type, read.state, path)
         }
         if projection.isEmpty { return nil }
-        return try field.flatMap { try routedViewBase(routed, entry, projection, $0, index) }
+        return try path.name.flatMap { try routedViewBase(routed, entry, projection, $0, path) }
     }
 
     // The base of a field of the state a projection takes, from the projected state the invocation read.
-    private func routedViewBase(_ routed: GesRoutedType, _ entry: GesHandle, _ view: String, _ field: String, _ index: Int) throws -> GesChangeBase? {
+    private func routedViewBase(_ routed: GesRoutedType, _ entry: GesHandle, _ view: String, _ field: String, _ path: GesChangePath) throws -> GesChangeBase? {
         guard let projection = routed.type.findProjection(view), let read = handleStates[GesHandleStateComparer(entry.withView(.nothing, view))],
             let state = routed.type.resolved.state, let taken = projection.declaration.fieldOf(state, field), let fields = read.state.asMap
         else { return nil }
         // A field the view names as the state does is read with its siblings, as in the full state.
         let name = projection.declaration.fields[taken].name
-        if GesText.scalarEqual(name, field) { return try GesSchemaValues.changeBase(routed.type, read.state, field, index) }
+        if GesText.scalarEqual(name, field) { return try GesSchemaValues.changeBase(routed.type, read.state, path) }
         guard let value = fields.get(name) else { return nil }
-        return try GesSchemaValues.changeBase(routed.type, .map(GesValueMap(canonicalKeys: [field], values: [value])), field, index)
+        return try GesSchemaValues.changeBase(routed.type, .map(GesValueMap(canonicalKeys: [field], values: [value])), path)
     }
 
     // The view a change through a handle names (specs/HostRuntime.md#several-views): its projection on a type whose owner

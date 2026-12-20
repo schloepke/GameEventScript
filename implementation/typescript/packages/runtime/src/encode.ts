@@ -481,49 +481,46 @@ type GesChangeBase = ChangeBase;
 
 /**
  * Computes change bases (specs/HostRuntime.md#change-bases) as C# `GesChangeBase.Of` and Swift
- * `GesChangeBase(of:state:field:index:)`, and as a host computes them for the operations it routes.
+ * `GesChangeBase(of:state:path:)`, and as a host computes them for the operations it routes.
  */
 const GesChangeBase = {
     /**
-     * The base of an entry, a field or one List element of a handle type from the state the writer read, for the `base`
-     * of a change operation (`GesChangeOperation` of `@gameeventscript/network`). The state is the value read before the
-     * change, not the edited copy, and always the whole state that holds the field: defaults, sibling defaults and the
-     * filling of fixed Lists come from it. A field base also comes from a copy that holds only some fields, such as a
-     * projection's Record, for a field the copy takes by its bare name; a whole-entry base needs the full state as the owner
-     * holds it: a Map or Record that holds every stored field of the state schema, where only an optional field may be left
-     * out. Which
-     * operations carry a base, and that only the first operation on a path does, remain the caller's choice.
+     * The base of an entry of a handle type or of a place in it from the state the writer read, for the `base` of a change
+     * operation (`GesChangeOperation` of `@gameeventscript/network`). The state is the value read before the change, not the
+     * edited copy, and always the whole state: defaults, sibling defaults and the filling of fixed Lists come from it. The
+     * base of a path also comes from a copy that holds only some fields, such as a projection's Record, for a top-level field
+     * the copy takes by its bare name; a whole-entry base needs the full state as the owner holds it: a Map or Record that
+     * holds every stored field of the state schema, where only an optional field may be left out. Below a List element the
+     * base is that of the whole element, which this function finds itself: pass the path of the operation. Which operations
+     * carry a base, and that only the first operation on a path does, remain the caller's choice.
      *
      * The layout is a generation layout that holds the handle type and its state schema as a type, as
      * `ges schema layout --root <Network> --root <State>` writes it. A state schema that reaches parameters gives the hash
      * of the normalized state's value JSON, as it does in every port.
      * @param typeName The handle type's name, without `@`.
      * @param state The state the writer read; Nothing for an entry it read as missing, which gives `absent`.
-     * @param options `field` for a field or element base, absent for the whole entry; `index`, the one-based List element
-     * of an element base, 0 or absent for the field itself.
-     * @returns The base; undefined when the state has no base there: a field that is no stored field of the state schema,
-     * such as a computed field, an element beyond the List or of a field that is no List, or a value that cannot be encoded.
+     * @param path The `path` of the operation, such as `card.bio`; absent for the whole entry.
+     * @returns The base, `absent` also below an optional record the state does not hold; undefined when the state has no base
+     * there: a name that is no stored field, such as a computed field, a path through something other than a record or one
+     * element of a List, an element beyond the List, or a value that cannot be encoded.
      * @throws {@link GesApiError} when the layout holds no such handle type or not its state schema, the type has no state,
-     * the index is negative, fractional or given without a field, or a whole-entry base is asked of a Record of another
-     * type, such as a projection's, or of a Map or Record that lacks a stored field that is not optional, such as a draft of
+     * the path is no change path, or a whole-entry base is asked of a Record of another type, such as a projection's, or of a Map or Record that lacks a stored field that is not optional, such as a draft of
      * the edited fields, either of which would give a base that never matches.
      */
-    of(layout: GesSchemaLayout, typeName: string, state: GesValue, options: { readonly field?: string; readonly index?: number } = {}): GesChangeBase | undefined {
-        const { field, index = 0 } = options;
-        if (!Number.isSafeInteger(index) || index < 0) throw new GesApiError("An element index is one-based, or 0 for the field itself.");
-        if (index > 0 && field === undefined) throw new GesApiError("An element base needs the field of the List.");
+    of(layout: GesSchemaLayout, typeName: string, state: GesValue, path?: string): GesChangeBase | undefined {
+        if (path !== undefined && !isChangePath(path)) throw new GesApiError("The text is no change path.");
         const stateName = layout.handleType(typeName).state;
         if (stateName === "") throw new GesApiError("'@" + typeName + "' has no state.");
         if (!layout.hasType(stateName)) throw new GesApiError("The layout holds no state ':" + stateName + "' of '@" + typeName + "'; generate it with --root " + stateName + ".");
         if (state.isNothing) return { kind: "absent" };
         const name = state.customTypeName;
-        if (field === undefined && name !== undefined && name !== stateName)
+        if (path === undefined && name !== undefined && name !== stateName)
             throw new GesApiError("A whole-entry base needs the state ':" + stateName + "', not a value of ':" + name + "'.");
         const schema = layout.schema(stateName);
         // A whole-entry base encodes the state as the owner holds it, with every stored field present; a field a partial Map
         // or Record leaves out would take its default here and give a base the owner never computes.
         const fields = state.asMap;
-        if (field === undefined && fields !== undefined)
+        if (path === undefined && fields !== undefined)
             for (let node = 0; node < schema.nodes.length; node = schema.nodes[node]!.next) {
                 const declared = schema.nodes[node]!;
                 if (!declared.optional && !fields.containsKey(declared.name))
@@ -533,7 +530,7 @@ const GesChangeBase = {
         // does has no parameterless binding, and its bases hash the normalized state's JSON.
         const json = (layout.type(stateName)["bindingHashDepends"] as unknown[] | undefined ?? []).length > 0;
         try {
-            return json ? jsonBase(schema, state, field, index) : wireBase(schema, state, field, index);
+            return json ? jsonBase(schema, state, path) : wireBase(schema, state, path);
         } catch (error) {
             if (error instanceof GesWireError || error instanceof GesMessageFormatError) return undefined;
             throw error;
@@ -541,24 +538,74 @@ const GesChangeBase = {
     },
 };
 
-// The top-level field of the name, or -1.
-function fieldNode(nodes: readonly SchemaNode[], field: string): number {
-    for (let index = 0; index < nodes.length; index = nodes[index]!.next) if (nodes[index]!.name === field) return index;
-    return -1;
+// Whether a text is the one spelling of a change path (specs/HostRuntime.md#change-paths): at most 16 names and indices, the
+// indices from 1 to 2^31 - 1. A part after "[" starts with an index, the first one with a name.
+function isChangePath(path: string): boolean {
+    return /^(?:(?:^|\.)[a-z][A-Za-z\d]*(?:\[[1-9]\d*\])?)+$/.test(path) && path.split(/[.[]/).length <= 16 && !path.split("[").some((part) => parseInt(part) > 0x7fffffff);
 }
 
-function wireBase(schema: GesBoundSchema, state: GesValue, field: string | undefined, index: number): GesChangeBase | undefined {
+// Whether a node is a record of one schema, through which a change path goes on.
+function isRecord(node: SchemaNode): boolean {
+    return node.kind === NodeKind.Group && node.shape === NodeShape.Plain && node.schemaName !== "";
+}
+
+interface Place {
+    readonly node: number;
+    /** The value the state holds there, or Nothing. */
+    readonly value: GesValue;
+    /** Whether the state holds neither a value nor a default. */
+    readonly missing: boolean;
+    /** The one-based element of the List there; 0 without one. */
+    readonly index: number;
+}
+
+// The place whose base a path has: the first List element on the path, else its end, which only records precede. Absent below
+// an optional record the state lacks, undefined without such a place.
+function basePlace(nodes: readonly SchemaNode[], state: GesValue, path: string): Place | "absent" | undefined {
+    const [names, element] = path.split("[") as [string, string?];
+    const index = element === undefined ? 0 : parseInt(element);
+    let start = 0;
+    let end = nodes.length;
+    let node = -1;
+    let value = state;
+    let missing = false;
+    let absent = false;
+    for (const name of names.split(".")) {
+        if (node >= 0) {
+            const record = nodes[node]!;
+            if (!isRecord(record)) return undefined;
+            if (!absent && value.isNothing) {
+                if (!record.optional) return undefined;
+                absent = true;
+            }
+            start = node + 1;
+            end = record.next;
+        }
+        for (node = start; node < end && nodes[node]!.name !== name; ) node = nodes[node]!.next;
+        if (node >= end) return undefined;
+        if (absent) continue;
+        const fields = value.asMap;
+        if (fields === undefined) return undefined;
+        const [last, held_] = held(nodes, start, end, fields, node);
+        missing = last >= 0;
+        value = missing ? GesValue.nothing : held_;
+    }
+    if (index > 0 && nodes[node]!.kind !== NodeKind.List) return undefined;
+    return absent ? "absent" : { node, value, missing, index };
+}
+
+function wireBase(schema: GesBoundSchema, state: GesValue, path: string | undefined): GesChangeBase | undefined {
     const nodes = schema.nodes;
     let node = -1;
     let value = state;
-    if (field !== undefined) {
-        const fields = state.asMap;
-        node = fieldNode(nodes, field);
-        if (fields === undefined || node < 0) return undefined;
-        const [last, held_] = held(nodes, 0, nodes.length, fields, node);
-        value = last >= 0 ? GesValue.nothing : held_;
+    if (path !== undefined) {
+        const place = basePlace(nodes, state, path);
+        if (place === undefined) return undefined;
+        if (place === "absent") return { kind: "absent" };
+        ({ node, value } = place);
+        const index = place.index;
         if (index > 0) {
-            if (nodes[node]!.kind !== NodeKind.List || value.k !== Kind.List) return undefined;
+            if (value.k !== Kind.List) return undefined;
             // A fixed List that holds fewer elements is filled with its default, as its encoding is.
             const items = filledState(nodes, node, value).asList;
             if (index > items.length) return undefined;
@@ -584,18 +631,18 @@ function wireBase(schema: GesBoundSchema, state: GesValue, field: string | undef
     }
 }
 
-function jsonBase(schema: GesBoundSchema, state: GesValue, field: string | undefined, index: number): GesChangeBase | undefined {
+function jsonBase(schema: GesBoundSchema, state: GesValue, path: string | undefined): GesChangeBase | undefined {
     const nodes = schema.nodes;
     let value: GesValue;
-    if (field === undefined) value = normalized(nodes, 0, nodes.length, state.asMap ?? mismatch(""), schema.name);
+    if (path === undefined) value = normalized(nodes, 0, nodes.length, state.asMap ?? mismatch(""), schema.name);
     else {
         // The field alone normalizes as the whole state would, so that a copy with only some fields gives the same base.
-        const fields = state.asMap;
-        const node = fieldNode(nodes, field);
-        if (fields === undefined || node < 0) return undefined;
-        const [last, held_] = held(nodes, 0, nodes.length, fields, node);
-        if (last >= 0 && !nodes[node]!.optional) return undefined;
-        value = last >= 0 || (held_.isNothing && nodes[node]!.optional) ? GesValue.nothing : element(nodes, node, filledState(nodes, node, held_));
+        const place = basePlace(nodes, state, path);
+        if (place === undefined) return undefined;
+        if (place === "absent") return { kind: "absent" };
+        const { node, index } = place;
+        if (place.missing && !nodes[node]!.optional) return undefined;
+        value = place.value.isNothing && nodes[node]!.optional ? GesValue.nothing : element(nodes, node, filledState(nodes, node, place.value));
         if (index > 0) {
             if (value.k !== Kind.List || index > value.asList.length) return undefined;
             value = value.asList[index - 1]!;
@@ -643,13 +690,12 @@ function element(nodes: readonly SchemaNode[], index: number, value: GesValue): 
     const alternatives: number[] = [];
     if (node.kind === NodeKind.Union) for (let alternative = index + 1; alternative < node.next; alternative = nodes[alternative]!.next) alternatives.push(alternative);
     else alternatives.push(index);
-    const record = (candidate: SchemaNode): boolean => candidate.kind === NodeKind.Group && candidate.shape === NodeShape.Plain && candidate.schemaName !== "";
     for (const alternative of alternatives) {
         const candidate = nodes[alternative]!;
         const map = value.asMap;
-        if (record(candidate) && map !== undefined) {
+        if (isRecord(candidate) && map !== undefined) {
             const name = value.customTypeName;
-            const chosen = name === undefined ? alternative : (alternatives.find((other) => record(nodes[other]!) && nodes[other]!.schemaName === name) ?? alternative);
+            const chosen = name === undefined ? alternative : (alternatives.find((other) => isRecord(nodes[other]!) && nodes[other]!.schemaName === name) ?? alternative);
             return normalized(nodes, chosen + 1, nodes[chosen]!.next, map, nodes[chosen]!.schemaName);
         }
         if (candidate.kind === NodeKind.List && candidate.shape === NodeShape.Plain && candidate.depthLimit === 0 && value.k === Kind.List)
@@ -666,7 +712,7 @@ function element(nodes: readonly SchemaNode[], index: number, value: GesValue): 
         }
     }
     // A field that only takes Records accepts no other value; other values are hashed as they are.
-    if (value.asMap === undefined && alternatives.every((alternative) => record(nodes[alternative]!))) mismatch(node.path);
+    if (value.asMap === undefined && alternatives.every((alternative) => isRecord(nodes[alternative]!))) mismatch(node.path);
     return value;
 }
 

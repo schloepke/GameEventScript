@@ -60,7 +60,7 @@ public sealed class GesNetworkRootTests
         client.Removed.Clear();
 
         var answers = new Answers();
-        host.SubmitChangeRequest(new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Account", First, null, 0, default)]), answers);
+        host.SubmitChangeRequest(new GesChangeRequest(1, 1, [new GesChangeOperation(GesChangeVerb.Remove, "Account", First, null, default)]), answers);
         host.ExecuteFrame(10_000);
         Assert.AreEqual(GesTransactionReason.None, answers.Last!.Reason);
         Assert.IsGreaterThan(65536L, owner.QueuedSendBytes, "The removals take more than one frame.");
@@ -95,12 +95,12 @@ public sealed class GesNetworkRootTests
         var inventory = GesHandle.Create("Inventory", First.Id);
 
         Assert.AreEqual(GesTransactionReason.None, Decide(1, Label("bow")));
-        Assert.AreEqual(GesTransactionReason.None, Decide(2, new(GesChangeVerb.Remove, "Inventory", inventory, null, 0, default), Label("new")));
-        Assert.AreEqual(GesTransactionReason.None, Decide(3, new GesChangeOperation(GesChangeVerb.Remove, "Inventory", inventory, null, 0, default)));
+        Assert.AreEqual(GesTransactionReason.None, Decide(2, new(GesChangeVerb.Remove, "Inventory", inventory, null, default), Label("new")));
+        Assert.AreEqual(GesTransactionReason.None, Decide(3, new GesChangeOperation(GesChangeVerb.Remove, "Inventory", inventory, null, default)));
         // Once it is gone, creating it again needs the root.
         Assert.AreEqual(GesTransactionReason.MissingRoot, Decide(4, Label("last")));
 
-        GesChangeOperation Label(string label) => new(GesChangeVerb.Set, "Inventory", inventory, "label", 0, GesValue.GesText(label));
+        GesChangeOperation Label(string label) => new(GesChangeVerb.Set, "Inventory", inventory, "label", GesValue.GesText(label));
 
         GesTransactionReason Decide(long transaction, params GesChangeOperation[] operations)
         {

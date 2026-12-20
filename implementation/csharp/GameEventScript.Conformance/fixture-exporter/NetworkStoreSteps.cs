@@ -186,7 +186,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                 {
                     var entry = operation.Entry is { } handle ? Identity(handle) : "-";
                     var baseText = operation.Base is { } @base ? " " + BaseText(@base) : "";
-                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Path ?? "-"} {operation.Operand.ToJson()}{baseText}");
                 }
 
                 if (_decider is { } decider) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));
@@ -224,7 +224,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                 {
                     var entry = operation.Entry is { } handle ? Identity(handle) : "-";
                     var baseText = operation.Base is { } @base ? " " + BaseText(@base) : "";
-                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Path ?? "-"} {operation.Operand.ToJson()}{baseText}");
                 }
 
                 if (_decider is { } decider) trace.AddRange(decider.Decide(name, request, client.ChangeAnswers));
@@ -358,7 +358,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
         _ => $"entry {target.TypeName}{ViewText(target.Projection)} {Identity(target.Handle!)}"
     };
 
-    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base", "projection"}: the operand is a GES literal.
+    // An operation of {"verb", "type", "entry", "path", "operand", "base", "projection"}: the operand is a GES literal.
     private GesChangeOperation Operation(JsonElement raw)
     {
         var verb = Enum.Parse<GesChangeVerb>(raw.GetProperty("verb").GetString()!, true);
@@ -367,8 +367,7 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
             verb,
             raw.GetProperty("type").GetString()!,
             entry,
-            raw.TryGetProperty("field", out var field) ? field.GetString() : null,
-            raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
+            raw.TryGetProperty("path", out var path) ? path.GetString() : null,
             raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing(),
             raw.TryGetProperty("base", out var @base) ? ParseBase(@base.GetString()!) : null,
             View(raw));

@@ -70,7 +70,7 @@ final class NetworkRootTests: XCTestCase {
         removed.removeAll()
 
         let answers = Answers()
-        let operation = try GesChangeOperation(verb: .remove, typeName: "Account", entry: Self.first, field: nil)
+        let operation = try GesChangeOperation(verb: .remove, typeName: "Account", entry: Self.first, path: nil)
         host.submitChangeRequest(try GesChangeRequest(author: 1, transaction: 1, operations: [operation]), sink: answers)
         _ = try host.executeFrame(opcodeBudget: 10_000)
         XCTAssertEqual(answers.last?.reason, GesTransactionReason.none)
@@ -91,7 +91,7 @@ final class NetworkRootTests: XCTestCase {
         let inventory = try GesHandle(typeName: "Inventory", id: Self.first.id)
 
         func label(_ text: String) throws -> GesChangeOperation {
-            try GesChangeOperation(verb: .set, typeName: "Inventory", entry: inventory, field: "label", operand: .text(text))
+            try GesChangeOperation(verb: .set, typeName: "Inventory", entry: inventory, path: "label", operand: .text(text))
         }
 
         func decide(_ transaction: Int64, _ operations: GesChangeOperation...) throws -> GesTransactionReason? {
@@ -101,7 +101,7 @@ final class NetworkRootTests: XCTestCase {
             return answers.last?.reason
         }
 
-        let remove = try GesChangeOperation(verb: .remove, typeName: "Inventory", entry: inventory, field: nil)
+        let remove = try GesChangeOperation(verb: .remove, typeName: "Inventory", entry: inventory, path: nil)
         XCTAssertEqual(try decide(1, label("bow")), GesTransactionReason.none)
         XCTAssertEqual(try decide(2, remove, label("new")), GesTransactionReason.none)
         XCTAssertEqual(try decide(3, remove), GesTransactionReason.none)

@@ -313,7 +313,7 @@ public sealed class GesNetworkLeaseTests
                         desk.Pair.Client.Connection.ChangeRoute.Send(step + 1, default, Request(entry, step + 1).Operations, pick % 8 > 3);
                         break;
                     case 2:
-                        desk.Pair.Client.Connection.ChangeRoute.Send(step + 1, default, [new GesChangeOperation(GesChangeVerb.Remove, "WorkflowLease", Request(entry, 1).Operations[0].Entry, null, 0, default)], false);
+                        desk.Pair.Client.Connection.ChangeRoute.Send(step + 1, default, [new GesChangeOperation(GesChangeVerb.Remove, "WorkflowLease", Request(entry, 1).Operations[0].Entry, null, default)], false);
                         break;
                     case 3 or 4:
                         _ = desk.Leases.Request(Request(entry, 1, overwrite: pick % 8 > 2), other);
@@ -553,7 +553,7 @@ public sealed class GesNetworkLeaseTests
             Assert.HasCount(2, client.Events);
 
             // The host's own transaction removes a leased entry, which ends its lease for the client and the host once.
-            Send(4, new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(1), null, 0, default));
+            Send(4, new GesChangeOperation(GesChangeVerb.Remove, "Workflow", Entry(1), null, default));
             Assert.AreEqual(GesTransactionReason.None, client.Answer);
             Assert.IsNull(leases.Holder(Entry(1)));
             Assert.HasCount(3, client.Events);
@@ -587,7 +587,7 @@ public sealed class GesNetworkLeaseTests
             }
         }
 
-        static GesChangeOperation Rename(int id) => new(GesChangeVerb.Set, "Workflow", Entry(id), "name", 0, GesValue.GesText("next"));
+        static GesChangeOperation Rename(int id) => new(GesChangeVerb.Set, "Workflow", Entry(id), "name", GesValue.GesText("next"));
     }
 
     private static GesHandle Entry(int id) => GesHandle.Create("Workflow", GesValue.GesInteger(id));
@@ -597,7 +597,7 @@ public sealed class GesNetworkLeaseTests
     private static GesValue User(int user) => GesValue.GesMap(("user", GesValue.GesInteger(user)));
 
     private static GesChangeRequest Request(int entry, long transaction, bool overwrite = false)
-        => new(1, transaction, [new GesChangeOperation(GesChangeVerb.Set, "WorkflowLease", GesHandle.Create("WorkflowLease", GesValue.GesInteger(entry)), null, 0, default)], overwrite);
+        => new(1, transaction, [new GesChangeOperation(GesChangeVerb.Set, "WorkflowLease", GesHandle.Create("WorkflowLease", GesValue.GesInteger(entry)), null, default)], overwrite);
 
     private static void Move(GesNetworkConnection from, GesNetworkConnection to)
     {

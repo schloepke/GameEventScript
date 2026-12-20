@@ -210,7 +210,7 @@ final class GenericServerTests: XCTestCase {
         try until { try cache() == "1 one, 2 two" }
 
         let entry = try GesHandle(typeName: store, id: .integer(2))
-        let rename = try GesChangeOperation(verb: .set, typeName: store, entry: entry, field: "name", operand: .text("new"))
+        let rename = try GesChangeOperation(verb: .set, typeName: store, entry: entry, path: "name", operand: .text("new"))
         try pair.client.connection.changeRoute.send(1, key: nil, operations: [rename], overwrite: false)
         try until { try answers.count == 1 && cache() == "1 one, 2 new" }
         XCTAssertEqual(answers, ["1 none"])

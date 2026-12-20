@@ -100,6 +100,9 @@ internal static class GesText
         return true;
     }
 
+    // Field and tag names share one grammar.
+    internal static bool IsFieldName(ReadOnlySpan<char> value) => IsTagName(value);
+
     internal static ReadOnlySpan<char> TrimAsciiWhitespace(ReadOnlySpan<char> value)
     {
         var start = 0;

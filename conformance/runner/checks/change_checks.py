@@ -25,15 +25,18 @@ COMPENSATION_REASONS = ('conflict', 'expired', 'notFound', 'notCompensable', 'un
 OPERAND_VERBS = ('set', 'add', 'subtract', 'scale', 'raise', 'lower', 'append')
 # Verbs whose operation may carry a base (specs/HostRuntime.md#change-bases).
 BASE_VERBS = ('set', 'removeFirst', 'remove')
+# A path (specs/HostRuntime.md#change-paths), up to its number of parts; below a List element every verb may carry a base.
+CHANGE_PATH = re.compile(r'(?:(?:^|\.)[a-z][A-Za-z0-9]*(?:\[[1-9][0-9]*\])?)+\Z')
+BELOW_ELEMENT = re.compile(r'[^\[]*\[[0-9]+\]\.')
 # A base: `absent`, up to 8 bytes as `bytes:` and lowercase hex, or the 64-bit hash as `hash:` and 16 lowercase hex digits.
 BASE = re.compile(r'absent\Z|bytes:(?:[0-9a-f]{2}){0,8}\Z|hash:[0-9a-f]{16}\Z')
 
 
-def base(raw, verb, label):
+def base(raw, verb, path, label):
     if not isinstance(raw, str) or not BASE.fullmatch(raw):
         raise InvalidDocument(label + ' base is absent, bytes:<hex of at most 8 bytes> or hash:<16 hex digits>')
-    if verb not in BASE_VERBS:
-        raise InvalidDocument(label + ' has a base only with set, removeFirst or remove')
+    if verb not in BASE_VERBS and not (isinstance(path, str) and BELOW_ELEMENT.match(path)):
+        raise InvalidDocument(label + ' has a base only with set, removeFirst or remove, or below a List element')
 
 
 def issues(raw, label):
@@ -86,21 +89,19 @@ def integer(raw, label, minimum):
 
 
 def operation(raw):
-    closed(raw, {'verb', 'type', 'entry', 'field', 'index', 'value', 'base'}, 'change operation')
+    closed(raw, {'verb', 'type', 'entry', 'path', 'value', 'base'}, 'change operation')
     if raw.get('verb') not in VERBS:
         raise InvalidDocument('A change operation has a verb of ' + ', '.join(VERBS))
     if not isinstance(raw.get('type'), str) or not TYPE_NAME.fullmatch(raw['type']):
         raise InvalidDocument('A change operation names a handle type without @')
     if 'entry' in raw and (not isinstance(raw['entry'], str) or not HANDLE.fullmatch(raw['entry'])):
         raise InvalidDocument('A change operation entry is a handle in its text form')
-    if 'field' in raw and (not isinstance(raw['field'], str) or not raw['field']):
-        raise InvalidDocument('A change operation field is a name')
-    if 'index' in raw:
-        integer(raw['index'], 'A change operation index', 1)
+    if 'path' in raw and (not isinstance(raw['path'], str) or not CHANGE_PATH.fullmatch(raw['path'])):
+        raise InvalidDocument('A change operation path names fields and one-based elements')
     if 'value' in raw and not isinstance(raw['value'], str):
         raise InvalidDocument('A change operation value is a strict literal text')
     if 'base' in raw:
-        base(raw['base'], raw['verb'], 'A change operation')
+        base(raw['base'], raw['verb'], raw.get('path'), 'A change operation')
 
 
 def request(raw, session=False):
@@ -296,7 +297,7 @@ def sends(raw, value):
             raise InvalidDocument('A change send has operations')
         normalized = []
         for raw_operation in operations:
-            closed(raw_operation, {'verb', 'type', 'projection', 'entry', 'field', 'index', 'value', 'base'}, 'sent change operation')
+            closed(raw_operation, {'verb', 'type', 'projection', 'entry', 'path', 'value', 'base'}, 'sent change operation')
             if 'projection' in raw_operation and (not isinstance(raw_operation['projection'], str) or not TYPE_NAME.fullmatch(raw_operation['projection'])):
                 raise InvalidDocument('A sent operation names its view without :')
             operation({key: item for key, item in raw_operation.items() if key not in ('value', 'projection')})

@@ -102,7 +102,7 @@ test("a subscription belongs to the view it names", () => {
 test("a change request belongs to the view of its cache", () => {
     const office = connected();
     const archived = office.workflowAsArchivedWorkflowStore;
-    const operation = { verb: "set", typeName: "Workflow", entry: workflow(""), field: "title", operand: GesValue.text("x") } as const;
+    const operation = { verb: "set", typeName: "Workflow", entry: workflow(""), path: "title", operand: GesValue.text("x") } as const;
     archived.requestChange(1n, [operation, { ...operation, projection: "WorkflowPublic" }]);
     office.workflowStore.requestChange(2n, [{ ...operation, projection: "Workflow" }]);
     const refused = (send: () => void) => assert.throws(send, (error) => error instanceof GesApiError && error.reason === "invalidArgument");

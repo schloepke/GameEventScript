@@ -256,7 +256,7 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     }
 
     private static func operation(_ item: Input) throws -> GesChangeOperation {
-        try Validation.fields(item, ["verb", "type"], optional: ["entry", "field", "index", "value", "base"])
+        try Validation.fields(item, ["verb", "type"], optional: ["entry", "path", "value", "base"])
         let verb: GesChangeVerb
         switch try item.text("verb").lowercased() {
         case "set": verb = .set
@@ -272,22 +272,17 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
         default: throw ConformanceExecutionError.invalidInput("Invalid change verb.")
         }
         let entry = try item["entry"].map { try GesHandle(parsing: $0.stringValue ?? "") }
-        let field = try item["field"].map { value -> String in
-            guard let text = value.stringValue else { throw ConformanceExecutionError.invalidInput("Invalid change field.") }
+        let path = try item["path"].map { value -> String in
+            guard let text = value.stringValue else { throw ConformanceExecutionError.invalidInput("Invalid change path.") }
             return text
         }
-        let index =
-            try item["index"].map { value -> Int in
-                guard let number = value.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid change index.") }
-                return number
-            } ?? 0
         var operand = GesValue.nothing
         if item["value"] != nil {
             guard let value = try GesValue(strictLiteral: item.text("value")) else { throw ConformanceExecutionError.invalidInput("The change operand is no data literal.") }
             operand = value
         }
         let base = try item["base"].map { try parseBase($0.stringValue ?? "") }
-        return try GesChangeOperation(verb: verb, typeName: item.text("type"), entry: entry, field: field, index: index, operand: operand, base: base)
+        return try GesChangeOperation(verb: verb, typeName: item.text("type"), entry: entry, path: path, operand: operand, base: base)
     }
 
     // A base in its text form: `absent`, `bytes:` with lowercase hex or `hash:` with 16 lowercase hex digits.
@@ -405,8 +400,7 @@ private final class ScriptedRoute: GesChangeRoute {
         var item: [String: Any] = ["verb": String(describing: operation.verb), "type": operation.typeName]
         if !operation.projection.isEmpty { item["projection"] = operation.projection }
         if let entry = operation.entry { item["entry"] = entry.description }
-        if let field = operation.field { item["field"] = field }
-        if operation.index != 0 { item["index"] = operation.index }
+        if let path = operation.path { item["path"] = path }
         switch operation.verb {
         case .removeFirst, .remove, .removeAll: break
         default: item["value"] = try RuntimeValues.encode(operation.operand)

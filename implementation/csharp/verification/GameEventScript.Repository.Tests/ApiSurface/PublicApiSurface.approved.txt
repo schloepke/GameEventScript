@@ -514,7 +514,7 @@ sealed class GameEventScript.Api.GesChangeBase
   method System.Int32 GetHashCode()
   method static GameEventScript.Api.GesChangeBase FromBytes(System.ReadOnlySpan<System.Byte> bytes)
   method static GameEventScript.Api.GesChangeBase FromHash(System.UInt64 hash)
-  method static GameEventScript.Api.GesChangeBase Of(GameEventScript.Api.GesHandleType type, GameEventScript.Runtime.Values.GesValue state, System.String field, System.Int32 index)
+  method static GameEventScript.Api.GesChangeBase Of(GameEventScript.Api.GesHandleType type, GameEventScript.Runtime.Values.GesValue state, System.String path)
   property GameEventScript.Api.GesChangeBase Absent { get }
   property GameEventScript.Api.GesChangeBaseKind Kind { get }
   property System.ReadOnlySpan<System.Byte> Bytes { get }
@@ -552,13 +552,12 @@ struct GameEventScript.Api.GesChangeIssue
   property System.Int32 Operation { get }
   property System.String Detail { get }
 sealed class GameEventScript.Api.GesChangeOperation
-  ctor GesChangeOperation(GameEventScript.Api.GesChangeVerb verb, System.String typeName, GameEventScript.Api.GesHandle entry, System.String field, System.Int32 index, GameEventScript.Runtime.Values.GesValue operand, GameEventScript.Api.GesChangeBase base, System.String projection)
+  ctor GesChangeOperation(GameEventScript.Api.GesChangeVerb verb, System.String typeName, GameEventScript.Api.GesHandle entry, System.String path, GameEventScript.Runtime.Values.GesValue operand, GameEventScript.Api.GesChangeBase base, System.String projection)
   property GameEventScript.Api.GesChangeBase Base { get }
   property GameEventScript.Api.GesChangeVerb Verb { get }
   property GameEventScript.Api.GesHandle Entry { get }
   property GameEventScript.Runtime.Values.GesValue Operand { get }
-  property System.Int32 Index { get }
-  property System.String Field { get }
+  property System.String Path { get }
   property System.String Projection { get }
   property System.String TypeName { get }
 sealed class GameEventScript.Api.GesChangeProposal

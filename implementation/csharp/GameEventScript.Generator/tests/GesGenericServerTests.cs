@@ -202,7 +202,7 @@ public sealed class GesGenericServerTests
         Until(() => Cache() == "1 one, 2 two");
 
         var entry = GesHandle.Create(store, GesValue.GesInteger(2));
-        pair.Client.Connection.ChangeRoute.Send(1, default, [new GesChangeOperation(GesChangeVerb.Set, store, entry, "name", 0, GesValue.GesText("new"))], false);
+        pair.Client.Connection.ChangeRoute.Send(1, default, [new GesChangeOperation(GesChangeVerb.Set, store, entry, "name", GesValue.GesText("new"))], false);
         Until(() => answers.Lines.Count == 1 && Cache() == "1 one, 2 new");
         CollectionAssert.AreEqual(new[] { "1 None" }, answers.Lines);
 

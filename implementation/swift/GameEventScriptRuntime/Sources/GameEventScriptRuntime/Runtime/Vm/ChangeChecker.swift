@@ -150,7 +150,7 @@ final class GesChangeChecker {
 
     // The base of an operation's path in an entry state; absent for a missing entry, nil when the value cannot be encoded.
     private static func pathBase(_ store: GesInternalStore, _ state: GesValue, _ operation: GesChangeOperation) throws -> GesChangeBase? {
-        state.isNothing ? .absent : try GesSchemaValues.changeBase(store.type, state, operation.field, operation.index)
+        state.isNothing ? .absent : try GesSchemaValues.changeBase(store.type, state, operation.target)
     }
 
     // Stages one operation as the transaction block verb of the same name does.
@@ -174,12 +174,19 @@ final class GesChangeChecker {
             break
         }
 
+        // The owner writes fields and their elements; a path that goes on below one breaks a rule of the operation itself.
+        let path = operation.target
+        if path.isNested {
+            storage.reject(.fieldRule)
+            return
+        }
+
         let key = operation.entry!
         if try !shadow(store, key) { return }
         try checkBase(operationIndex, store, operation)
         let row = storage.upsert(store, key)
         let operand = operation.operand
-        guard let name = operation.field else {
+        guard let name = path.name else {
             if !storage.readRecord(row, operand) { storage.reject(.typeMismatch) }
             return
         }
@@ -191,8 +198,8 @@ final class GesChangeChecker {
         }
 
         let slot = storage.field(row, field)
-        if operation.index > 0 {
-            guard let position = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(operation.index))) else { return }
+        if path.index > 0 {
+            guard let position = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(path.index))) else { return }
             var copy = slot.listValue!
             if operation.verb == .set {
                 if operand.isNothing {
@@ -318,13 +325,11 @@ final class GesChangeChecker {
         return true
     }
 
-    // The fields the request's field operations name for one entry, as `field` or `field[index]`, distinct, in request
-    // order.
+    // The fields the request's field operations name for one entry, as their paths, distinct, in request order.
     static func changedFields(_ request: GesChangeRequest, _ entry: GesHandle) -> [String] {
         var fields: [String] = []
         for operation in request.operations {
-            guard let field = operation.field, let key = operation.entry, key == entry else { continue }
-            let path = operation.index > 0 ? "\(field)[\(operation.index)]" : field
+            guard let path = operation.path, let key = operation.entry, key == entry else { continue }
             if !fields.contains(path) { fields.append(path) }
         }
         return fields

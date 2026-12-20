@@ -580,10 +580,10 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}]}}
     - {"advance": 1000}
     - {"dropTransport": true}
-    - {"change": {"side": "client", "transaction": 8, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"delta\""}]}}
+    - {"change": {"side": "client", "transaction": 8, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"delta\""}]}}
     - {"advance": 2000}
     - {"advance": 2000}
     - {"accept": true}
@@ -601,7 +601,7 @@ network:
     - "client connected"
     - "client change sent"
     - "server changeRequested 0 2 7 1"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
     - "client reconnecting 1 1000 network.transportClosed local \"\""
     - "server closed network.transportClosed local \"\""
     - "client change sent"

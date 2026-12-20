@@ -1055,7 +1055,7 @@ value the cast to the field's type turns into `nothing` rejects the block with `
 `status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner or its participant), `reason`
 (`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (the number of
 conflicts the owner [parked](#parked-conflicts), else 0), `issues` (a List of `ChangeIssue` Records, one per operation a
-rejected change request names, each with the `entry` handle, the `path` Text `field`, `field[index]` or empty for the
+rejected change request names, each with the `entry` handle, the [`path`](HostRuntime.md#change-paths) Text such as `strength` or `tags[2]`, empty for the
 whole entry, and the `detail` tag or `nothing`, else empty, [answer issues](HostRuntime.md#answer-issues)), `orphanType` (after `#missingRoot` the Text name of
 the type whose entry would have no root, else `nothing`) and
 `compensated` (true once the owner undid a change request

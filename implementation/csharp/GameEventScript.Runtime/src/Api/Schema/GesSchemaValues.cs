@@ -1491,15 +1491,16 @@ public static class GesSchemaValues
         return builder.ToString();
     }
 
-    // The base of an entry's state, of one of its fields or of one list element (specs/HostRuntime.md#change-bases): the
-    // canonical wire bytes through the state schema bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the
-    // hash of the normalized state's JSON when the schema needs parameters. Null when the value cannot be encoded, the field
-    // is no stored field of the state or the element is beyond the list. GesChangeBase.Of is the public form.
-    internal static GesChangeBase? ChangeBase(GesHandleType type, GesValue state, string? field, int index)
+    // The base of an entry's state or of a place in it (specs/HostRuntime.md#change-bases), which is the value at the path or,
+    // when an index stands on the path, the element of the first one: the canonical wire bytes through the state schema bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the
+    // hash of the normalized state's JSON when the schema needs parameters. Absent below an optional record that is absent; null
+    // when the value cannot be encoded, the state has no such place or the element is beyond the list. GesChangeBase.Of is the
+    // public form.
+    internal static GesChangeBase? ChangeBase(GesHandleType type, GesValue state, in GesChangePath path)
     {
         try
         {
-            return type.BaseSchema is { } schema ? WireBase(schema, state, field, index) : JsonBase(type, state, field, index);
+            return type.BaseSchema is { } schema ? WireBase(schema, state, path) : JsonBase(type, state, path);
         }
         catch (Exception exception) when (exception is GesWireException or GesMessageFormatException)
         {
@@ -1507,25 +1508,21 @@ public static class GesSchemaValues
         }
     }
 
-    // The value a byte base encodes, as ChangeBase wrote it through the state schema: the entry, a field or one list
-    // element. Nothing for a hashed or absent base, a type without a parameterless schema or bytes that do not decode.
-    internal static GesValue BaseValue(GesHandleType type, GesChangeBase? @base, string? field, int index)
+    // The value a byte base encodes, as ChangeBase wrote it through the state schema: the entry or the place of its base.
+    // Nothing for a hashed or absent base, a type without a parameterless schema or bytes that do not decode.
+    internal static GesValue BaseValue(GesHandleType type, GesChangeBase? @base, in GesChangePath path)
     {
         if (@base is not { Kind: GesChangeBaseKind.Bytes } || type.BaseSchema is not { } schema) return default;
         try
         {
             var bytes = @base.Bytes;
-            if (field is null) return Decode(schema, bytes).Value;
-            var node = -1;
-            for (var candidate = 0; candidate < schema.Nodes.Length; candidate = schema.Nodes[candidate].Next)
-                if (schema.Nodes[candidate].Name == field)
-                {
-                    node = candidate;
-                    break;
-                }
-
+            if (path.IsEntry) return Decode(schema, bytes).Value;
+            var node = FieldNode(schema, 0, schema.Nodes.Length, path.Name!);
+            var last = path.BaseStep;
+            for (var step = 1; step <= last && node >= 0; step++)
+                node = IsRecord(in schema.Nodes[node]) ? FieldNode(schema, node + 1, schema.Nodes[node].Next, path.Step(step).Name) : -1;
             if (node < 0) return default;
-            if (index > 0) node++;
+            if (path.Step(last).Index > 0) node++;
             var reader = new GesSchemaReader(schema, bytes, node);
             return DecodeNode(ref reader, schema, node);
         }
@@ -1535,26 +1532,57 @@ public static class GesSchemaValues
         }
     }
 
-    private static GesChangeBase? WireBase(GesBoundSchema schema, GesValue state, string? field, int index)
+    // The node of a field among the fields from start to end; -1 without one.
+    private static int FieldNode(GesBoundSchema schema, int start, int end, string name)
+    {
+        for (var candidate = start; candidate < end; candidate = schema.Nodes[candidate].Next)
+            if (schema.Nodes[candidate].Name == name) return candidate;
+        return -1;
+    }
+
+    // Whether a change path goes on through a field: a record of one schema, also an optional one.
+    private static bool IsRecord(in GesSchemaNode node) => node.Kind == GesSchemaNodeKind.Group && node.ValueKind == GesSchemaTypeKind.Reference;
+
+    private static GesChangeBase? WireBase(GesBoundSchema schema, GesValue state, in GesChangePath path)
     {
         var node = -1;
         var value = state;
-        if (field is not null)
+        if (!path.IsEntry)
         {
-            if (state.MaterializedMap() is not { } fields) return null;
-            for (var candidate = 0; candidate < schema.Nodes.Length; candidate = schema.Nodes[candidate].Next)
-                if (schema.Nodes[candidate].Name == field)
+            var start = 0;
+            var end = schema.Nodes.Length;
+            var last = path.BaseStep;
+            var absent = false;
+            for (var step = 0; ; step++)
+            {
+                node = FieldNode(schema, start, end, step == 0 ? path.Name! : path.Step(step).Name);
+                if (node < 0) return null;
+                if (!absent)
                 {
-                    node = candidate;
-                    break;
+                    if (value.MaterializedMap() is not { } fields) return null;
+                    if (Held(schema, start, end, fields, node, out value) >= 0) value = default;
                 }
 
-            if (node < 0) return null;
-            if (Held(schema, 0, schema.Nodes.Length, fields, node, out value) >= 0) value = default;
+                if (step == last) break;
+                ref readonly var record = ref schema.Nodes[node];
+                if (!IsRecord(in record)) return null;
+                if (!absent && value.IsNothing)
+                {
+                    if (!record.Optional) return null;
+                    absent = true;
+                }
+
+                start = node + 1;
+                end = record.Next;
+            }
+
+            var index = path.Step(last).Index;
+            if (index > 0 && schema.Nodes[node].Kind != GesSchemaNodeKind.List) return null;
+            if (absent) return GesChangeBase.Absent;
             if (index > 0)
             {
                 ref readonly var list = ref schema.Nodes[node];
-                if (list.Kind != GesSchemaNodeKind.List || value.ValueKind != GesBytecodeTypeKind.List) return null;
+                if (value.ValueKind != GesBytecodeTypeKind.List) return null;
                 var items = value.AsList();
                 // A fixed List that holds fewer elements is filled with its default, as its encoding is.
                 if (list.Fixed && items.Length < list.MaxCount && list.Default is { Kind: not GesSchemaDefaultKind.Field } fallback)
@@ -1592,25 +1620,53 @@ public static class GesSchemaValues
         }
     }
 
-    private static GesChangeBase? JsonBase(GesHandleType type, GesValue state, string? field, int index)
+    private static GesChangeBase? JsonBase(GesHandleType type, GesValue state, in GesChangePath path)
     {
         if (type.Resolved.State is not { } stateSchema) return null;
         GesValue value;
-        if (field is null) value = NormalizeState(stateSchema, state, "", type.Declarations);
+        if (path.IsEntry) value = NormalizeState(stateSchema, state, "", type.Declarations);
         else
         {
             // The field alone normalizes as the whole state would, so a field base also comes from a copy that holds only
             // some of the fields, such as a projection's; a computed or undeclared field has none.
-            if (state.AsMap() is not { } fields || Array.Find(stateSchema.Fields, candidate => candidate.Name == field) is not { } declared) return null;
-            if (!HeldState(stateSchema, declared, fields, out var held))
+            var schema = stateSchema;
+            GesResolvedField declared;
+            var held = state;
+            var last = path.BaseStep;
+            var absent = false;
+            for (var step = 0; ; step++)
             {
-                if (declared.Marker != GesSchemaFieldMarker.Optional) return null;
-                held = default;
+                var name = path.Step(step).Name;
+                if (Array.Find(schema.Fields, candidate => candidate.Name == name) is not { } found) return null;
+                declared = found;
+                var optional = declared.Marker == GesSchemaFieldMarker.Optional;
+                if (!absent)
+                {
+                    if (held.AsMap() is not { } fields) return null;
+                    if (!HeldState(schema, declared, fields, out held))
+                    {
+                        if (!optional) return null;
+                        held = default;
+                    }
+                }
+
+                if (step == last) break;
+                if (declared.Alternatives is not [{ Kind: GesSchemaTypeKind.Reference, Reference: { Kind: GesSchemaKind.Schema } next }]) return null;
+                if (!absent && held.IsNothing)
+                {
+                    if (!optional) return null;
+                    absent = true;
+                }
+
+                schema = next;
             }
 
+            var index = path.Step(last).Index;
+            if (index > 0 && declared.Alternatives is not [{ Kind: GesSchemaTypeKind.List }]) return null;
+            if (absent) return GesChangeBase.Absent;
             value = held.Kind == GesBytecodeTypeKind.Nothing && declared.Marker == GesSchemaFieldMarker.Optional
                 ? default
-                : StateElement(declared.Alternatives, FillState(declared, held), field, type.Declarations, false);
+                : StateElement(declared.Alternatives, FillState(declared, held), declared.Name, type.Declarations, false);
             if (index > 0)
             {
                 if (value.ValueKind != GesBytecodeTypeKind.List) return null;

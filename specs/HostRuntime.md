@@ -1094,8 +1094,8 @@ A `GesChangeRequest` holds the `Author` party, the author's own `Transaction` id
 idempotency `Key`, a Text or Number as a [block key](Language.md#transaction-keys) is (C# Nothing, Swift nil, for none;
 the constructor rejects another value and normalizes an integral Float to Int64). Each
 `GesChangeOperation` has a `Verb` (`Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`, `RemoveFirst`,
-`Remove`, `RemoveAll`), a `TypeName` without `@`, an optional `Entry` handle, an optional `Field` name, a one-based
-`Index` (0 for none), the `Operand` and the `Projection` whose [view](Network.md#rights-to-change) a network sends it through,
+`Remove`, `RemoveAll`), a `TypeName` without `@`, an optional `Entry` handle, the optional [`Path`](#change-paths) of a
+place in the entry's state, the `Operand` and the `Projection` whose [view](Network.md#rights-to-change) a network sends it through,
 empty for none, which no host reads *(Since: Unreleased)*. `RemoveAll` without an entry removes every entry of the type, with a root
 handle every part of the root. A request may also name its sender's session in [leases](#leases-in-a-host) the host enforces *(Since: Unreleased)*.
 
@@ -1123,8 +1123,9 @@ the route and the other checks:
    entries loaded as a block loads them (`#sourceFailed` when it fails or hides one). Operands are not cast as a
    script's values are: a field the record lacks, a value of another kind and a value outside the field's rule are
    `#fieldRule`; arithmetic on a non-number and a List verb on a field that is no List are `#typeMismatch`; an index beyond
-   the List, `Append` beyond `max` and `RemoveFirst` on an empty List are `#indexOutOfBounds`. A result that is not a
-   number is a dropped write, as in a block. Before it stages an operation with a base, the host compares the base with
+   the List, `Append` beyond `max` and `RemoveFirst` on an empty List are `#indexOutOfBounds`. A [path](#change-paths) that
+   goes on below a field or an element is `#fieldRule` whatever its base: the host applies no such operation yet. A result
+   that is not a number is a dropped write, as in a block. Before it stages an operation with a base, the host compares the base with
    the one its committed value of the same path gives (`Absent` for a missing entry); a mismatch is decided after the
    replay, below.
 5. *Bases.* A mismatched path whose staged value gives the same base as the committed one is *merged away*: the request
@@ -1158,8 +1159,8 @@ deliveries is a matter for the type's validator.
 
 **Participants.** A participant receives a `GesChangeProposal` with the transaction id, the request and the `Changes`,
 one `GesChangeEntry` per entry the request writes, in the order of the first operation on it: the `Entry` handle, the `Current` and `Proposed`
-records (Nothing for an absent entry) and the `Fields`, the distinct paths `field` or `field[index]` the request's
-field operations name for the entry, empty when it creates or removes the whole entry. The host stages nothing; its
+records (Nothing for an absent entry) and the `Fields`, the distinct [paths](#change-paths) the request's
+operations name for the entry, empty when it creates or removes the whole entry. The host stages nothing; its
 log shows the transaction as `#pending`. The participant decides at once or returns no decision and answers later with
 `AnswerChangeRequest(id, decision)` (Swift `answerChangeRequest(_:decision:)`, throwing), which returns whether the
 request was still pending and rejects a decision with an issue for an operation the request does not have as an invalid
@@ -1182,8 +1183,8 @@ in block order, takes the next transaction id, logs it as `#pending` and calls `
 on the route before the handler continues, with the block's [key](Language.md#transaction-keys) (Nothing, Swift nil,
 for none) and its `overwrite` flag; a repeat of a keyed block sends nothing; the operations are valid only during the call. A block that also writes a type of
 another source or route is `#severalSources`, and while `MaxPendingTransactions` transactions are pending the block is
-`#pendingLimit`, both without a send. A record write records `Set` without a field, a field write `Set` with the field
-and the index of a list element, `remove` records `Remove` and `remove all` `RemoveAll`; operands are the script's
+`#pendingLimit`, both without a send. A record write records `Set` without a path, a field write `Set` with the path of the field
+or of one list element, `remove` records `Remove` and `remove all` `RemoveAll`; operands are the script's
 values, checked only for an index that is a positive integer (`#typeMismatch`, `#indexOutOfBounds`) and a value
 where the verb needs one (`#typeMismatch`). The owner's checks decide the rest.
 
@@ -1196,6 +1197,33 @@ It returns whether the transaction was still pending,
 and the route may call it during `Send`. A route that throws settles the transaction as `#unreachable`. The timeout and
 `Reset` apply as to a participant's request, and the owner's changes arrive through the type's cache like any other
 change.
+
+### Change paths
+
+> **Since: Unreleased**
+
+The `Path` of an operation names the place in the entry's state that its verb changes, as one text; without a path the
+operation concerns the whole entry.
+
+```text
+path = name [ "[" index "]" ] { "." name [ "[" index "]" ] }
+```
+
+`health` is a field, `tags[2]` an element of a List, `card.bio` a field of a record and `steps[3].name` a field of an
+element. `name` is a field name of the state or of a record in it, in the names of the state also where a
+[projection](Network.md#rights-to-change) renames a field, and `index` the one-based position in a List, a decimal number from 1 to
+2³¹−1 without sign or leading zero. A path has at most 16 parts, its names and indices counted alone. Each path has exactly
+one spelling, so equal texts are equal paths. The same spelling stands in the changes of a
+[proposal](#change-requests), the [issues](#answer-issues) and the keys of [parked conflicts](#parked-conflicts).
+
+A path goes on through a record, also an optional one, and through one element of a List. Everything else only ends
+it: a union, a Map, a handle, a List inside a List, whose elements have no path, and a Vector, Point, Box, Disc or Poly.
+A computed field has no path.
+
+The constructor of an operation checks the text and that it fits the verb. Any other text, the empty one included, is an
+argument error. `Set` takes a path or none, `Remove` and `RemoveAll` take none, every other verb needs one, and the path of
+`Append` and `RemoveFirst` ends at a field, not at an element. Whether the state has the place is the owner's
+[check](#change-requests).
 
 ### Change checks
 
@@ -1252,7 +1280,7 @@ decides nothing, as described for each.
 
 The log's `issues` field of a [transaction](#transaction-log) lists them as Records of type `ChangeIssue` with the
 fields `detail`, the tag or absent, `entry`, the handle the operation names or absent for a `RemoveAll` of the whole
-type, and `path`, the operation's field as `field` or `field[index]` for a List element and the empty Text for the
+type, and `path`, the operation's [path](#change-paths), the empty Text for the
 whole entry. An owner host and a writer host that [sent](#change-requests) the block show the same issues.
 
 What needs state stays with the caller: a host keeps the [keys](#idempotency-keys), the queue and its limits, the
@@ -1413,55 +1441,70 @@ answers `#conflict`. This also holds for an entry that the sender of the compens
 
 > **Since: Unreleased**
 
-A routed operation may carry a *base*, the value its writer read before it changed the entry, field or list element, so
-that the owner can find a concurrent change by another writer. Only `Set`, `RemoveFirst` and `Remove` carry one, and only
+An operation may carry a *base*, the value its writer read before it changed the entry or a place in it, so
+that the owner can find a concurrent change by another writer. Only `Set`, `RemoveFirst` and `Remove` carry one, and, on a
+[path](#change-paths) that goes on below a List element, every verb with a path. A routed block sends them only
 on a type declared `conflicts keep` or `without overwrite` ([Schemas](Schemas.md#handles)); operations on every other
 type, every operation of a `transaction overwrite` block and every other verb carry none. The owner checks every base it
 receives, whatever its type declares ([change requests](#change-requests)). The request's `Overwrite` flag marks an
 overwrite block.
 
-The base comes from the entry state the running handler invocation read: the entry for a whole-record `Set` and a
-`Remove`, the field for a field `Set` and a `RemoveFirst`, the element for a `Set` with an index. An operation on an entry
+The base is the one of the operation's *base path*: its path, cut after the first index.
+
+| Path | Base |
+| --- | --- |
+| none | the whole entry |
+| only records on the way, as `card.bio` | the value there |
+| ends at its first index, as `card.tags[2]` | the element |
+| goes on below an index, as `steps[3].name` or `steps[3].badges[1]` | the whole element at the first index, `steps[3]` |
+| below an optional record the state does not hold, or in an entry read as missing | `Absent` |
+
+Below an element the base covers the whole element, since an index may name another element once somebody inserted or
+removed one before it: the base of `steps[3].name` alone could match a step the writer never read.
+
+The base comes from the entry state the running handler invocation read. An operation on an entry
 the invocation did not read, or read without seeing it, carries no base; a read that found the entry missing gives the
 form *absent*. When the handle reads through a projection, also that of the only [view](#several-views) its owner shares,
-and the invocation read no full state of the entry, the base of a field or an element comes from the projection's state; a field the
+and the invocation read no full state of the entry, the base of a path comes from the projection's state; a field the
 projection does not take by its name and a whole entry then have none. Only the first operation of a block on a path carries a base, since later ones build on it: a path is
-touched by an earlier operation on the same type that is a `RemoveAll`, or on the same entry with no field on either side,
+touched by an earlier operation on the same type that is a `RemoveAll`, or on the same entry with no path on either side,
 or on the same field with no index on either side or the same index.
 
 A base is a `GesChangeBase` of one of three forms:
 
 | Form | Value |
 | --- | --- |
-| `Absent` | the writer read the entry as missing |
+| `Absent` | the writer read the entry, or the optional record that would hold the place, as missing |
 | `Bytes` | the value's canonical encoding, at most 8 bytes |
 | `Hash` | the FNV-1a 64 hash of a longer canonical encoding |
 
-The canonical encoding of an entry, field or element is its [wire encoding](Schemas.md#wire-format) through the type's
-state schema bound without parameters, of the state alone or of the field's or element's node on its own, starting at
+The canonical encoding of an entry or a place in it is its [wire encoding](Schemas.md#wire-format) through the type's
+state schema bound without parameters, of the state alone or of the place's node on its own, starting at
 bit 0 and padded to whole bytes; field rules normalize it, so −0 and 0 or a Quantity in another unit of the same value
 encode alike. A state schema that needs parameters to bind encodes nothing: its bases always take the `Hash` form, the
 hash of the UTF-8 [value JSON](MessageFormat.md), its numbers written by the
 [number writing rule](MessageFormat.md#number-writing), of the state normalized as for comparison (defaults applied, absent
-optional and computed fields left out), of the field's value or of the element. A value that cannot be encoded, a field
-the schema lacks, a computed field, an element beyond the List and an element of a field that is no List carry no base.
-The state that a base comes from is always the whole state that holds the field: a field the state leaves out takes its
+optional and computed fields left out) or of the place's value. A value that cannot be encoded, a name the schema lacks up to
+the end of the base path, a computed field, a path through anything but a record or an element, an element beyond the List and
+an element of a field that is no List carry no base.
+The state that a base comes from is always the whole state: a field the state or a record in it leaves out takes its
 default, a sibling default reads the sibling, and a fixed List shorter than its count is filled with its default before
-its field or element base is taken. In the hashed form a field normalizes on its own as it would within the whole state.
+its base or that of an element is taken. In the hashed form a place normalizes on its own as it would within the whole state.
 
 > **Since: Unreleased** — public base computation
 
 The function is public, so that a writer without a script host computes the same bases as a host: C#
-`GesChangeBase.Of(type, state, field, index)`, Swift `GesChangeBase(of:state:field:index:)` and TypeScript
-`GesChangeBase.of(layout, typeName, state, { field, index })` ([PublicApi](PublicApi.md#change-requests)). It takes the
-state the writer read, not its edited copy, and gives `Absent` for Nothing and no base where the rules above give none.
+`GesChangeBase.Of(type, state, path)`, Swift `GesChangeBase(of:state:path:)` and TypeScript
+`GesChangeBase.of(layout, typeName, state, path)` ([PublicApi](PublicApi.md#change-requests)). It takes the
+state the writer read, not its edited copy, and the path of the operation, which it cuts itself, and gives
+`Absent` for Nothing and no base where the rules above give none.
 A whole-entry base takes the state as the owner holds it, with defaults applied: a Map or Record of the state that lacks
 a stored field is an argument error, since the field would take its default and give a base the owner never computes from
 its stored value; only an optional field may be left out or hold Nothing, as the owner's state leaves it out. A
-whole-entry base of a Record of another type, such as a projection's, is an argument error too, as is a negative index or
-an index without a field and a type without state; a field base of a projection's Record is the base of the full state for
-every field the projection takes by its bare name ([Schemas](Schemas.md#projections)). Which operations carry a base,
-and that only the first operation on a path does, stays with the caller: it applies the rules of the first two
+whole-entry base of a Record of another type, such as a projection's, is an argument error too, as is a text that is no
+[change path](#change-paths) and a type without state; the base of a path in a projection's Record is the base of the full
+state for every top-level field the projection takes by its bare name
+([Schemas](Schemas.md#projections)). Which operations carry a base, and that only the first operation on a path does, stays with the caller: it applies the rules of the first two
 paragraphs itself. TypeScript binds the state schema from a generation layout that holds the handle type and its state
 as a type; a state that reaches no parameter encodes there exactly as without parameters, and one that reaches a
 parameter, as its layout's `bindingHashDepends` lists, takes the `Hash` form of its JSON.
@@ -1478,8 +1521,8 @@ the number of entries. A request with a conflict on any other type, and one whos
 `#conflict` and parks nothing.
 
 An entry is keyed by the owner's transaction id of the request with the part `'<Type>:<id>[/<part>]/<path>'`, the entry
-handle without `@` and the path, so `@Conflict:7/'Target:3/strength'`; paths take the form `field`, `field[index]`, or
-are empty for the whole entry. Two operations on one path park one entry. Its state is a Record of type `Conflict`:
+handle without `@` and the path, so `@Conflict:7/'Target:3/strength'`; the [path](#change-paths)
+is empty for the whole entry. Two operations on one path park one entry. Its state is a Record of type `Conflict`:
 
 | Field | Value |
 | --- | --- |

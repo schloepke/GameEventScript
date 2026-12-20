@@ -155,7 +155,7 @@ public final class GesLeases {
         // A listener that heard of an ended lease may have closed the session.
         guard let sender = sessions[session] else { return Self.refused }
         let operation = request.operations[0]
-        guard request.operations.count == 1, operation.field == nil, operation.base == nil, let entry = operation.entry else { return Self.refused }
+        guard request.operations.count == 1, operation.target.isEntry, operation.base == nil, let entry = operation.entry else { return Self.refused }
         let current = find(entry)
         if operation.verb == .remove {
             if let current, current.session === sender { end([current]) }

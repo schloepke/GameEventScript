@@ -181,7 +181,7 @@ public sealed class GesNetworkAcceptanceTests
             if (next.Kind == GesNetworkEventKind.ChangeRequested) requests.Add(next.ChangeRequest!);
         Assert.HasCount(1, requests);
         Assert.AreEqual("Named", requests[0].Operations[0].Projection);
-        Assert.AreEqual("label", requests[0].Operations[0].Field);
+        Assert.AreEqual("label", requests[0].Operations[0].Path);
     }
 
     private static (GesNetworkSimulator Loop, GameEventScriptHost Host, List<string> Seen, Objects Objects) Start(

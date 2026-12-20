@@ -488,12 +488,12 @@ stepActions:
     - submitChangeRequest: { author: 2, transaction: 11, operations: [{ verb: remove, type: Account, entry: "@Account:1" }] }
       expectResult: true
   orphan:
-    - submitChangeRequest: { author: 2, transaction: 12, key: "'k'", operations: [{ verb: set, type: Badge, entry: "@Badge:5", field: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", field: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", field: label, value: "'y'" }] }
+    - submitChangeRequest: { author: 2, transaction: 12, key: "'k'", operations: [{ verb: set, type: Badge, entry: "@Badge:5", path: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", path: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", path: label, value: "'y'" }] }
       expectResult: true
   retry:
-    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Account, entry: "@Account:5", field: name, value: "'five'" }] }
+    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Account, entry: "@Account:5", path: name, value: "'five'" }] }
       expectResult: true
-    - submitChangeRequest: { author: 2, transaction: 14, key: "'k'", operations: [{ verb: set, type: Badge, entry: "@Badge:5", field: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", field: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", field: label, value: "'y'" }] }
+    - submitChangeRequest: { author: 2, transaction: 14, key: "'k'", operations: [{ verb: set, type: Badge, entry: "@Badge:5", path: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", path: label, value: "'x'" }, { verb: set, type: Seat, entry: "@Seat:5/1", path: label, value: "'y'" }] }
       expectResult: true
 ```
 
@@ -603,11 +603,11 @@ stepActions:
     - compensateChangeRequest: { author: 2, transaction: 11, type: Account }
       expectResult: true
   create:
-    - submitChangeRequest: { author: 2, transaction: 12, operations: [{ verb: set, type: Account, entry: "@Account:5", field: name, value: "'five'" }] }
+    - submitChangeRequest: { author: 2, transaction: 12, operations: [{ verb: set, type: Account, entry: "@Account:5", path: name, value: "'five'" }] }
       expectResult: true
-    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Account, entry: "@Account:6", field: name, value: "'six'" }] }
+    - submitChangeRequest: { author: 2, transaction: 13, operations: [{ verb: set, type: Account, entry: "@Account:6", path: name, value: "'six'" }] }
       expectResult: true
-    - submitChangeRequest: { author: 2, transaction: 14, operations: [{ verb: set, type: Personal, entry: "@Personal:5", field: mail, value: "'x'" }] }
+    - submitChangeRequest: { author: 2, transaction: 14, operations: [{ verb: set, type: Personal, entry: "@Personal:5", path: mail, value: "'x'" }] }
       expectResult: true
   undo:
     - compensateChangeRequest: { author: 2, transaction: 12, type: Account }

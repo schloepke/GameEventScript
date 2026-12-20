@@ -21,19 +21,19 @@ final class ChangeBaseTests: XCTestCase {
 
     func testNegativeZeroHasTheBaseOfZero() throws {
         let type = try Self.mover()
-        XCTAssertEqual(try GesChangeBase(of: type, state: Self.motion(0), field: "speed"), try GesChangeBase(of: type, state: Self.motion(-0.0), field: "speed"))
+        XCTAssertEqual(try GesChangeBase(of: type, state: Self.motion(0), path: "speed"), try GesChangeBase(of: type, state: Self.motion(-0.0), path: "speed"))
         XCTAssertEqual(try GesChangeBase(of: type, state: Self.motion(0)), try GesChangeBase(of: type, state: Self.motion(-0.0)))
         XCTAssertEqual(try GesChangeBase(of: type, state: Self.motion(-0.0))?.kind, .hash)
-        XCTAssertEqual(try GesChangeBase(of: type, state: Self.motion(-0.0), field: "speed")?.bytes, [UInt8](repeating: 0, count: 8))
+        XCTAssertEqual(try GesChangeBase(of: type, state: Self.motion(-0.0), path: "speed")?.bytes, [UInt8](repeating: 0, count: 8))
     }
 
     func testArgumentsAreChecked() throws {
         let type = try Self.mover()
-        XCTAssertThrowsError(try GesChangeBase(of: type, state: Self.motion(0.5), field: "speed", index: -1))
-        XCTAssertThrowsError(try GesChangeBase(of: type, state: Self.motion(0.5), index: 1))
+        XCTAssertThrowsError(try GesChangeBase(of: type, state: Self.motion(0.5), path: "speed[0]"))
+        XCTAssertThrowsError(try GesChangeBase(of: type, state: Self.motion(0.5), path: ""))
         XCTAssertThrowsError(try GesChangeBase(of: type, state: .record(typeName: "Other", [(key: "speed", value: .float(0.5))])))
         XCTAssertThrowsError(try GesChangeBase(of: type, state: .record(typeName: "Motion", [(key: "speed", value: .float(0.5))])))
-        XCTAssertNotNil(try GesChangeBase(of: type, state: .record(typeName: "Motion", [(key: "speed", value: .float(0.5))]), field: "speed"))
-        XCTAssertEqual(try GesChangeBase(of: type, state: .nothing, field: "speed"), .absent)
+        XCTAssertNotNil(try GesChangeBase(of: type, state: .record(typeName: "Motion", [(key: "speed", value: .float(0.5))]), path: "speed"))
+        XCTAssertEqual(try GesChangeBase(of: type, state: .nothing, path: "speed"), .absent)
     }
 }

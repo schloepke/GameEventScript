@@ -182,7 +182,7 @@ test("a cache before the handshake asks nothing", () => {
     assert.throws(() => cache.requestChange(1, []), (error) => error instanceof GesApiError && error.reason === "invalidArgument");
     const unit = GesHandle.create("Unit", GesValue.text("a"));
     assert.throws(
-        () => cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: unit, field: "hp", operand: GesValue.integer(1n) }]),
+        () => cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: unit, path: "hp", operand: GesValue.integer(1n) }]),
         (error) => error instanceof GesApiError && error.reason === "invalidOperation",
     );
     assert.throws(() => cache.resolve([GesHandle.create("Move", GesValue.text("a"))]), (error) => error instanceof GesApiError);
@@ -313,7 +313,7 @@ test("a change request reaches the owner and its answer arrives as an event", ()
     const server = connected();
     const cache = server.client.store("Unit");
     const unit = GesHandle.create("Unit", GesValue.text("a"));
-    cache.requestChange(4, [{ verb: "set", typeName: "Unit", entry: unit, field: "hp", operand: GesValue.integer(9n) }]);
+    cache.requestChange(4, [{ verb: "set", typeName: "Unit", entry: unit, path: "hp", operand: GesValue.integer(9n) }]);
     const frames = server.frames();
     assert.equal(frames.length, 1);
     assert.equal(frames[0]![0], 5);
@@ -373,7 +373,7 @@ test("a store event taken without notifying reaches no listener", () => {
     const cache = server.client.store("Unit");
     const heard: string[] = [];
     const stop = cache.listen((event) => heard.push(event.kind));
-    cache.requestChange(4, [{ verb: "set", typeName: "Unit", entry: GesHandle.create("Unit", GesValue.text("a")), field: "hp", operand: GesValue.integer(9n) }]);
+    cache.requestChange(4, [{ verb: "set", typeName: "Unit", entry: GesHandle.create("Unit", GesValue.text("a")), path: "hp", operand: GesValue.integer(9n) }]);
     server.frames();
     server.store([6, 4, ...text("refused"), ...text("busy"), 0, 0]);
     // A client end that skips the events after its handler closed the session takes them like this.

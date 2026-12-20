@@ -1365,7 +1365,7 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "3"}]}}
+    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "3"}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"answer": {"side": "server", "reason": "applied"}}
@@ -1384,8 +1384,8 @@ network:
     - "client connected"
     - "client change sent"
     - "server changeRequested 1 2 7 2"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
-    - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server operation add Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 7 applied -"
 ```
@@ -1414,12 +1414,12 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "decide": "host", "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "6", "base": "bytes:0700"}]}}
+    - {"change": {"side": "client", "transaction": 7, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "6", "base": "bytes:0700"}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
     - {"advance": 4000}
-    - {"change": {"side": "client", "transaction": 8, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "6", "base": "bytes:0500"}]}}
+    - {"change": {"side": "client", "transaction": 8, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "6", "base": "bytes:0500"}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
@@ -1437,11 +1437,11 @@ network:
     - "client connected"
     - "client change sent"
     - "server changeRequested 0 2 7 1"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0700"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0700"
     - "client changeAnswered 0 7 conflict - issues 0:conflict"
     - "client change sent"
     - "server changeRequested 0 2 8 1"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0500"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"},\"version\":1} bytes:0500"
     - "server proposal fleet.alpha {\"value\":{\"entries\":[{\"key\":\"mass\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"6\"}},{\"key\":\"name\",\"value\":{\"type\":\"Text\",\"value\":\"alpha\"}}],\"name\":\"Composition\",\"type\":\"Record\"},\"version\":1} mass"
     - "client changeAnswered 0 8 applied -"
 ```
@@ -1467,7 +1467,7 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 9, "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\"", "base": "bytes:2a0b"}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "3"}, {"verb": "remove", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.beta"}, "base": "hash:c78c9e1549f60040"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.gamma"}, "field": "mass", "operand": "1", "base": "absent"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.delta"}, "field": "mass", "operand": "2", "base": "bytes:"}]}}
+    - {"change": {"side": "client", "transaction": 9, "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\"", "base": "bytes:2a0b"}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "3"}, {"verb": "remove", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.beta"}, "base": "hash:c78c9e1549f60040"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.gamma"}, "path": "mass", "operand": "1", "base": "absent"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.delta"}, "path": "mass", "operand": "2", "base": "bytes:"}]}}
     - {"advance": 1000}
     - {"advance": 2000}
 ```
@@ -1483,11 +1483,11 @@ network:
     - "client connected"
     - "client change sent"
     - "server changeRequested 1 2 9 5 overwrite"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1} bytes:2a0b"
-    - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
-    - "server operation remove Unit fleet.beta - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1} hash:c78c9e1549f60040"
-    - "server operation set Unit fleet.gamma mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1} absent"
-    - "server operation set Unit fleet.delta mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1} bytes:"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1} bytes:2a0b"
+    - "server operation add Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
+    - "server operation remove Unit fleet.beta - {\"value\":{\"type\":\"Nothing\"},\"version\":1} hash:c78c9e1549f60040"
+    - "server operation set Unit fleet.gamma mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1} absent"
+    - "server operation set Unit fleet.delta mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1} bytes:"
 ```
 
 ---
@@ -1515,9 +1515,9 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 9, "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\"", "base": "hash:fa710cfbf691d390"}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "3"}, {"verb": "remove", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.beta"}, "base": "hash:a376206ed6b739c8"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.gamma"}, "field": "mass", "operand": "1", "base": "absent"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.delta"}, "field": "mass", "operand": "2", "base": "bytes:2a0b"}]}}
+    - {"change": {"side": "client", "transaction": 9, "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\"", "base": "hash:fa710cfbf691d390"}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "3"}, {"verb": "remove", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.beta"}, "base": "hash:a376206ed6b739c8"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.gamma"}, "path": "mass", "operand": "1", "base": "absent"}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.delta"}, "path": "mass", "operand": "2", "base": "bytes:2a0b"}]}}
     - {"transmit": "client"}
-    - {"receive": {"side": "server", "bytes": "0502000002000000a303a30305090105000001000b666c6565742e616c70686102046e616d6500357b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22627261766f227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000101000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2233227d2c2276657273696f6e223a317d00000801000a666c6565742e62657461020000287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d03c839b7d66e2076a3000001000b666c6565742e67616d6d6102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d01000001000b666c6565742e64656c746102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d02022a0b"}}
+    - {"receive": {"side": "server", "bytes": "05020000020000009e039e0305090105000001000b666c6565742e616c70686102046e616d65357b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22627261766f227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000101000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2233227d2c2276657273696f6e223a317d00000801000a666c6565742e626574610200287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d03c839b7d66e2076a3000001000b666c6565742e67616d6d6102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d01000001000b666c6565742e64656c746102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d02022a0b"}}
 ```
 
 ### Expectation
@@ -1532,13 +1532,62 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 0502000002000000a303a30305090105000001000b666c6565742e616c70686102046e616d6500357b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22627261766f227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000101000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2233227d2c2276657273696f6e223a317d00000801000a666c6565742e62657461020000287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d03c839b7d66e2076a3000001000b666c6565742e67616d6d6102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d01000001000b666c6565742e64656c746102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d02022a0b"
+    - "client packet 05020000020000009e039e0305090105000001000b666c6565742e616c70686102046e616d65357b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22627261766f227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000101000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2233227d2c2276657273696f6e223a317d00000801000a666c6565742e626574610200287b2276616c7565223a7b2274797065223a224e6f7468696e67227d2c2276657273696f6e223a317d03c839b7d66e2076a3000001000b666c6565742e67616d6d6102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d01000001000b666c6565742e64656c746102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d02022a0b"
     - "server changeRequested 0 2 9 5 overwrite"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1} hash:fa710cfbf691d390"
-    - "server operation add Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
-    - "server operation remove Unit fleet.beta - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1} hash:a376206ed6b739c8"
-    - "server operation set Unit fleet.gamma mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1} absent"
-    - "server operation set Unit fleet.delta mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1} bytes:2a0b"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1} hash:fa710cfbf691d390"
+    - "server operation add Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"version\":1}"
+    - "server operation remove Unit fleet.beta - {\"value\":{\"type\":\"Nothing\"},\"version\":1} hash:a376206ed6b739c8"
+    - "server operation set Unit fleet.gamma mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1} absent"
+    - "server operation set Unit fleet.delta mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1} bytes:2a0b"
+```
+
+---
+
+## Test: A change request carries paths as one text
+
+Each operation writes its [change path](../../../specs/HostRuntime.md#change-paths) as one text: a field of a record, an
+element below an element and a List below an element, where every verb carries a base. A connection checks only the
+spelling: `crew` and `steps` are no fields of the state. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-pinned-paths
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 9, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "crew.captain", "operand": "\"Ann\"", "base": "absent"}, {"verb": "add", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "steps[3].badges[12]", "operand": "1", "base": "hash:fa710cfbf691d390"}, {"verb": "append", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "steps[3].tags", "operand": "\"x\"", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000009702970205090003000001000b666c6565742e616c706861020c637265772e6361707461696e337b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22416e6e227d2c2276657273696f6e223a317d01000101000b666c6565742e616c706861021373746570735b335d2e6261646765735b31325d3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000601000b666c6565742e616c706861020d73746570735b335d2e74616773317b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a2278227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000009702970205090003000001000b666c6565742e616c706861020c637265772e6361707461696e337b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22416e6e227d2c2276657273696f6e223a317d01000101000b666c6565742e616c706861021373746570735b335d2e6261646765735b31325d3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d0390d391f6fb0c71fa000601000b666c6565742e616c706861020d73746570735b335d2e74616773317b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a2278227d2c2276657273696f6e223a317d02012a"
+    - "server changeRequested 0 2 9 3"
+    - "server operation set Unit fleet.alpha crew.captain {\"value\":{\"type\":\"Text\",\"value\":\"Ann\"},\"version\":1} absent"
+    - "server operation add Unit fleet.alpha steps[3].badges[12] {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1} hash:fa710cfbf691d390"
+    - "server operation append Unit fleet.alpha steps[3].tags {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1} bytes:2a"
 ```
 
 ---
@@ -1566,10 +1615,10 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "key": "'ab'", "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"change": {"side": "client", "transaction": 4, "key": "'ab'", "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
-    - {"change": {"side": "client", "transaction": 5, "key": "-2", "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "2"}]}}
+    - {"change": {"side": "client", "transaction": 5, "key": "-2", "overwrite": true, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "2"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
 ```
@@ -1586,13 +1635,13 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 05020000020000005e5e0504020002616201000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "client packet 05020000020000005d5d0504020002616201000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 4 1 key ab"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
     - "client change sent"
-    - "client packet 050201000201000064640505030108feffffffffffffff01000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d00"
+    - "client packet 050201000201000063630505030108feffffffffffffff01000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2232227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 5 1 overwrite key -2"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"},\"version\":1}"
 ```
 
 ---
@@ -1619,9 +1668,9 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
     - {"transmit": "client"}
-    - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d04012a"}}
+    - {"receive": {"side": "server", "bytes": "05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d04012a"}}
 ```
 
 ### Expectation
@@ -1636,8 +1685,413 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
     - "server closed network.malformed local \"wire.typeMismatch at 'base'\""
+```
+
+---
+
+## Test: A path of 17 parts in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-seventeen-parts
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "0502000002000000787805040001000001000b666c6565742e616c7068610221612e622e632e642e652e662e672e682e692e6a2e6b2e6c2e6d2e6e2e6f2e702e713d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: An element 0 in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `mass[0]`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-zero-index
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005e5e05040001000001000b666c6565742e616c70686102076d6173735b305d3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: An index with a leading zero in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `mass[01]`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-leading-zero
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005f5f05040001000001000b666c6565742e616c70686102086d6173735b30315d3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: An index without an end in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `mass[`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-open-bracket
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040001000001000b666c6565742e616c70686102056d6173735b3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: An empty name in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `mass..name`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-empty-name
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "0502000002000000616105040001000001000b666c6565742e616c706861020a6d6173732e2e6e616d653d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: An index without a name in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `[1]`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-no-name
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005a5a05040001000001000b666c6565742e616c70686102035b315d3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: An element of an element in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `mass[1][2]`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-double-index
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "0502000002000000616105040001000001000b666c6565742e616c706861020a6d6173735b315d5b325d3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: A trailing dot in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `mass.`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-trailing-dot
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040001000001000b666c6565742e616c70686102056d6173732e3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
+```
+
+---
+
+## Test: An index above 2³¹−1 in a change request is malformed
+
+The client's request, as its last packet shows, reaches the owner with the path `mass[2147483648]`, which is no
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: change-request-malformed-path-index-too-large
+networkApi:
+  sources: ["schema :Composition as { name: :Text max 16, mass: :Number integer between 0 and 999 default 5 }\nhandle @Unit of :Composition with id :Text max 32 versioned by hash(#ges)\nwire schema :Look as { unit: @Unit }\nnetwork :Game as {\n  server sends :Look reliable\n  server owns @Unit accepting changes from client\n}\n"]
+  network: "Game"
+  token: ""
+  link: "none"
+  steps:
+    - {"transmit": "client"}
+    - {"deliver": {"side": "server", "packets": [0]}}
+    - {"accept": true}
+    - {"transmit": "server"}
+    - {"deliver": {"side": "client", "packets": [0]}}
+    - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "0502000002000000676705040001000001000b666c6565742e616c70686102106d6173735b323134373438333634385d3d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e0158c58327d5630d7a0145c807af9068592c8080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "client change sent"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "server closed network.malformed local \"\""
 ```
 
 ---
@@ -1664,9 +2118,9 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
     - {"transmit": "client"}
-    - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040401000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
+    - {"receive": {"side": "server", "bytes": "05020000020000005b5b05040401000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
 ```
 
 ### Expectation
@@ -1681,7 +2135,7 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
     - "server closed network.malformed local \"\""
 ```
 
@@ -1710,7 +2164,7 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1", "base": "bytes:2a"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1", "base": "bytes:2a"}]}}
     - {"transmit": "client"}
     - {"receive": {"side": "server", "bytes": "05020000020000005c5c05040201000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"}}
 ```
@@ -1727,7 +2181,7 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 05020000020000005c5c05040001000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
+    - "client packet 05020000020000005b5b05040001000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d02012a"
     - "server closed network.malformed local \"wire.typeMismatch at 'key'\""
 ```
 
@@ -1751,7 +2205,7 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"answer": {"side": "server", "reason": "refused", "detail": "busy"}}
@@ -1770,7 +2224,7 @@ network:
     - "client connected"
     - "client change sent"
     - "server changeRequested 1 2 3 1"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 3 refused busy"
 ```
@@ -1795,7 +2249,7 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"answer": {"side": "server", "reason": "conflict", "conflicts": 2}}
@@ -1814,7 +2268,7 @@ network:
     - "client connected"
     - "client change sent"
     - "server changeRequested 1 2 3 1"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 3 conflict - 2"
 ```
@@ -1845,7 +2299,7 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"answer": {"side": "server", "reason": "refused", "detail": "invalid", "issues": [{"operation": 0, "detail": "nameEmpty"}, {"operation": 1}]}}
@@ -1865,10 +2319,10 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "client packet 0502000002000000a101a10105040002000001000b666c6565742e616c70686102046e616d65307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 4 2"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
     - "server answer queued"
     - "server packet 050300000000000000000200000021210604077265667573656407696e76616c6964000200096e616d65456d7074790100"
     - "client changeAnswered 0 4 refused invalid issues 0:nameEmpty,1:-"
@@ -1900,7 +2354,7 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"answer": {"side": "server", "reason": "applied", "issues": [{"operation": 0}]}}
@@ -1925,10 +2379,10 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "client packet 0502000002000000a101a10105040002000001000b666c6565742e616c70686102046e616d65307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 4 2"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
     - "server error invalidArgument"
     - "server error invalidArgument"
     - "server error invalidArgument"
@@ -1963,7 +2417,7 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"receive": {"side": "client", "bytes": "050300000000000000000200000013130604076170706c69656400000101046c617465"}}
@@ -1981,10 +2435,10 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "client packet 0502000002000000a101a10105040002000001000b666c6565742e616c70686102046e616d65307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 4 2"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
     - "client closed network.malformed local \"\""
 ```
 
@@ -2011,7 +2465,7 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"receive": {"side": "client", "bytes": "050300000000000000000200000021210604077265667573656407696e76616c6964000200096e616d65456d7074790000"}}
@@ -2029,10 +2483,10 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "client packet 0502000002000000a101a10105040002000001000b666c6565742e616c70686102046e616d65307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 4 2"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
     - "client closed network.malformed local \"\""
 ```
 
@@ -2059,7 +2513,7 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"receive": {"side": "client", "bytes": "050300000000000000000200000021210604077265667573656407696e76616c6964000200094e616d65456d7074790100"}}
@@ -2077,10 +2531,10 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "client packet 0502000002000000a101a10105040002000001000b666c6565742e616c70686102046e616d65307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 4 2"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
     - "client closed network.malformed local \"\""
 ```
 
@@ -2107,7 +2561,7 @@ networkApi:
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "mass", "operand": "1"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"\""}, {"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "mass", "operand": "1"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"receive": {"side": "client", "bytes": "050300000000000000000200000021210604077265667573656407696e76616c6964000300096e616d65456d7074790100"}}
@@ -2125,10 +2579,10 @@ network:
     - "server packet 03018080018080048080802001"
     - "client connected"
     - "client change sent"
-    - "client packet 0502000002000000a301a30105040002000001000b666c6565742e616c70686102046e616d6500307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d617373003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
+    - "client packet 0502000002000000a101a10105040002000001000b666c6565742e616c70686102046e616d65307b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a22227d2c2276657273696f6e223a317d00000001000b666c6565742e616c70686102046d6173733d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2231227d2c2276657273696f6e223a317d00"
     - "server changeRequested 0 2 4 2"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
-    - "server operation set Unit fleet.alpha mass 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha mass {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"},\"version\":1}"
     - "client closed network.malformed local \"wire.truncated at ''\""
 ```
 
@@ -2151,7 +2605,7 @@ networkApi:
     - {"advance": 0}
     - {"accept": true}
     - {"advance": 0}
-    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Drone", "entry": {"type": "Drone", "id": 4}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Drone", "entry": {"type": "Drone", "id": 4}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
 ```
@@ -2188,7 +2642,7 @@ networkApi:
     - {"advance": 0}
     - {"accept": true}
     - {"advance": 0}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
 ```
@@ -2227,7 +2681,7 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "party": 2, "objects": [{"id": "fleet.alpha", "state": ":Record(\"Composition\", [name: \"alpha\"])"}]}}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"answer": {"side": "server", "reason": "applied"}}
@@ -2258,7 +2712,7 @@ network:
     - "client connected"
     - "client change sent"
     - "server changeRequested 1 2 3 1"
-    - "server operation set Unit fleet.alpha name 0 {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
+    - "server operation set Unit fleet.alpha name {\"value\":{\"type\":\"Text\",\"value\":\"bravo\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 3 applied -"
     - "client compensation sent"
@@ -2332,8 +2786,8 @@ networkApi:
     - {"accept": true}
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Unit", "objects": []}}
-    - {"change": {"side": "server", "transaction": 1, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
-    - {"change": {"side": "client", "transaction": 0, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "field": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "server", "transaction": 1, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}]}}
+    - {"change": {"side": "client", "transaction": 0, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": "fleet.alpha"}, "path": "name", "operand": "\"bravo\""}]}}
     - {"answer": {"side": "server", "reason": "applied"}}
 ```
 

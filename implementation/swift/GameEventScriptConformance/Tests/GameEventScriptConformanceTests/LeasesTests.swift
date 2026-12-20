@@ -226,7 +226,7 @@ private func lease(_ id: Int64) -> GesHandle { try! GesHandle(typeName: "Workflo
 private func record(_ holder: String) -> GesValue { .record(typeName: "WorkflowLease", keys: ["holder"], values: [.text(holder)]) }
 
 private func change(_ verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle, _ operand: GesValue = .nothing, overwrite: Bool = false) -> GesChangeRequest {
-    let operation = try! GesChangeOperation(verb: verb, typeName: typeName, entry: entry, field: nil, index: 0, operand: operand)
+    let operation = try! GesChangeOperation(verb: verb, typeName: typeName, entry: entry, path: nil, operand: operand)
     return try! GesChangeRequest(author: 1, transaction: 1, operations: [operation], overwrite: overwrite)
 }
 

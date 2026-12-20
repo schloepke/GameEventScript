@@ -923,12 +923,12 @@ when all of the following hold:
 3. The rule of `accepting changes from client where rule`, if any, is true for the entry. It is tested like a visibility rule on the
    entry's current full state with the connection's party values, so a resolver that answers with the view's Record closes
    the connection with `network.storeFailed`.
-4. Through a projection the operation writes a field of the state that the view takes at its root, by its name or renamed. A field the view
+4. Through a projection the operation writes a field of the state, or a place in one, that the view takes at its root, by its name or renamed. A field the view
    takes from inside a Record (`icon: look.icon`) gives no right to that Record, and no projection gives the right to set or
    remove a whole entry, to `removeAll` or to create an entry, since each writes fields the view does not show.
 
-An operation names the **field of the state**, also where a view renames it: through `as { label: title }` a change of the label
-writes `title`. Scripts already send this name, and the owner's host, its checks and its log know no other.
+An operation's [path](HostRuntime.md#change-paths) names the **field of the state**, also where a view renames it: through
+`as { label: title }` a change of the label writes `title`. Scripts already send this name, and the owner's host, its checks and its log know no other.
 
 **Entries that come and go.** Only the state before the request counts for an entry that exists, so a change that takes it out
 of the view, such as archiving it, is allowed. An entry that is missing has no state to test. Through the full state the
@@ -1857,7 +1857,7 @@ byte:
 | `2` resolve request | receiver | varint count; per object its identity |
 | `3` entries | owner | varint count; per object an [entry](Schemas.md#entry-deltas) |
 | `4` forget | receiver | varint count, at least 1; per object its identity |
-| `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block, bit `2` for a key); with bit `2` the key, a kind byte (`0` Text, `1` Number) and a varint length followed by the UTF-8 bytes of a Text of 1 to 128 bytes or the 8 bytes Little Endian of an Int64; varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the field text (empty for none), the varint index, the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
+| `5` change request | receiver | varint transaction id, at least 1; a flags byte (bit `1` for an overwrite block, bit `2` for a key); with bit `2` the key, a kind byte (`0` Text, `1` Number) and a varint length followed by the UTF-8 bytes of a Text of 1 to 128 bytes or the 8 bytes Little Endian of an Int64; varint count, at least 1; per operation the varint store index, the verb byte (`0` `set` to `9` `removeAll` in the order of `GesChangeVerb`), an entry byte (`0` none, `1` an identity of the store's type, `2` an identity of its root, for `removeAll` only) followed by the identity, the [path](HostRuntime.md#change-paths) text (empty for the whole entry), the operand as [value JSON](MessageFormat.md) text and the [base](HostRuntime.md#change-bases) form byte (`0` none, `1` absent, `2` bytes followed by a varint count of at most 8 and the bytes, `3` hash followed by its 8 bytes Little Endian) |
 | `6` change answer | owner | varint transaction id; the reason tag without `#`, empty when applied; the detail tag without `#`, empty for none; varint number of [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless the reason is `conflict`; varint number of [issues](HostRuntime.md#answer-issues), 0 when applied; per issue the varint operation position and its detail tag without `#`, empty for none |
 | `7` compensation | receiver | varint transaction id of the request to compensate, at least 1 |
 | `8` compensation answer | owner | varint transaction id; the reason tag without `#`, empty when compensated: `conflict`, `expired`, `notFound`, `notCompensable`, `ownerLimit` or `unreachable` |
@@ -1875,7 +1875,8 @@ wait for room in the send queue.
 A change request on a channel other than its first operation's store, naming a store this side does not own, an unknown
 verb or entry byte, a flags byte with a bit other than `1` and `2`, a key of an unknown kind, an empty Text key or one of more than 128
 bytes, a Number key whose length is not 8, an unknown base form, a base on a verb that carries none or of more
-than 8 bytes, a root identity on another verb or on a type without a root, an operand that is no value, a
+than 8 bytes, a root identity on another verb or on a type without a root, a text that is no [change path](HostRuntime.md#change-paths) or a path that
+does not fit the verb, an operand that is no value, a
 transaction id of 0 or no operation closes the owner with `network.malformed`; so does an answer with an unknown reason,
 a transaction id of 0, a detail that is no tag name or comes with an application, or issues that come with an
 application, name an operation above 2³¹−1, do not name their operations in strictly ascending order or have a detail

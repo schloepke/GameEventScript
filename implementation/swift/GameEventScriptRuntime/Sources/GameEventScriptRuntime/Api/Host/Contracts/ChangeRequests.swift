@@ -37,7 +37,7 @@ public enum GesChangeBaseKind: Sendable {
     case hash
 }
 
-/// The value a writer read before it changed an entry, field or list element (specs/HostRuntime.md#change-bases): the
+/// The value a writer read before it changed an entry or a place in it (specs/HostRuntime.md#change-bases): the
 /// owner compares it with the current value to find concurrent changes.
 public struct GesChangeBase: Hashable, Sendable {
     /// The most bytes a `GesChangeBaseKind.bytes` base holds.
@@ -75,46 +75,45 @@ public struct GesChangeBase: Hashable, Sendable {
         self.init(kind: .hash, bytes: [], hash: hash)
     }
 
-    /// Computes the base of an entry, a field or one list element from the state a writer read, exactly as a host computes
+    /// Computes the base of an entry or of a place in it from the state a writer read, exactly as a host computes
     /// the bases of the operations it routes (specs/HostRuntime.md#change-bases), so that a writer without a script host
     /// can send them with its own `GesChangeOperation`s.
     ///
-    /// The state is the value read before the change, not the edited copy, and always the whole state that holds the
-    /// field: defaults, sibling defaults and the filling of fixed Lists come from it. A field base also comes from a copy
-    /// that holds only some fields, such as a projection's Record, for a field the copy takes by its bare name; a
-    /// whole-entry base needs the full state as the owner holds it: a Map or Record that holds every stored field of the
-    /// state schema, where only an optional field may be left out. Which operations carry a base, and that only the first operation on a path
-    /// does, remain the caller's choice.
+    /// The state is the value read before the change, not the edited copy, and always the whole state: defaults, sibling
+    /// defaults and the filling of fixed Lists come from it. The base of a path also comes from a copy that holds only some
+    /// fields, such as a projection's Record, for a top-level field the copy takes by its bare name; a whole-entry base needs
+    /// the full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where only an
+    /// optional field may be left out. Below a List element the base is that of the whole element, which this initializer
+    /// finds itself: pass the path of the operation. Which operations carry a base, and that only the first operation on a
+    /// path does, remain the caller's choice.
     ///
     /// - Parameters:
     ///   - type: The handle type of the entry.
     ///   - state: The state the writer read; Nothing for an entry it read as missing, which gives ``absent``.
-    ///   - field: The field of a field or element base; nil for the whole entry.
-    ///   - index: The one-based List element of an element base; 0 for the field itself.
-    /// - Returns: The canonical encoding, or its hash, of the state, the field or the element; nil when the state has no
-    ///   base there: a field that is no stored field of the state schema, such as a computed field, an element beyond the
-    ///   List or of a field that is no List, or a value that cannot be encoded.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the type has no state, the index is negative or given without a
-    ///   field, or a whole-entry base is asked of a Record of another type, such as a projection's, or of a Map or Record
+    ///   - path: The ``GesChangeOperation/path`` of the operation, such as `card.bio`; nil for the whole entry.
+    /// - Returns: The canonical encoding, or its hash, of the state, the value at the path or the first List element on it,
+    ///   ``absent`` also below an optional record the state does not hold; nil when the state has no base there: a name that is
+    ///   no stored field, such as a computed field, a path through something other than a record or one element of a List, an
+    ///   element beyond the List, or a value that cannot be encoded.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the path is no change path, the type has no state, or a whole-entry base is asked of a Record of another type, such as a projection's, or of a Map or Record
     ///   that lacks a stored field that is not optional, such as a draft of the edited fields, either of which would give a
     ///   base that never matches; an external value's getter failure as it is thrown.
-    public init?(of type: GesHandleType, state: GesValue, field: String? = nil, index: Int = 0) throws {
-        if index < 0 { throw GesApiError.invalidArgument("An element index is one-based, or 0 for the field itself.") }
-        if index > 0 && field == nil { throw GesApiError.invalidArgument("An element base needs the field of the List.") }
+    public init?(of type: GesHandleType, state: GesValue, path: String? = nil) throws {
+        let target = try GesChangeOperation.parsed(path)
         guard let schema = type.resolved.state else { throw GesApiError.invalidArgument("'@\(type.name)' has no state.") }
         if state.isNothing {
             self = .absent
             return
         }
-        if field == nil, let name = state.customTypeName, name != schema.name {
+        if path == nil, let name = state.customTypeName, name != schema.name {
             throw GesApiError.invalidArgument("A whole-entry base needs the state ':\(schema.name)', not a value of ':\(name)'.")
         }
         // A whole-entry base encodes the state as the owner holds it, with every stored field present; a field a partial Map
         // or Record leaves out would take its default here and give a base the owner never computes.
-        if field == nil, let fields = state.asMap, let lacking = schema.fields.first(where: { $0.marker != .optional && !fields.containsKey($0.name) }) {
+        if path == nil, let fields = state.asMap, let lacking = schema.fields.first(where: { $0.marker != .optional && !fields.containsKey($0.name) }) {
             throw GesApiError.invalidArgument("A whole-entry base needs every stored field of ':\(schema.name)'; the state lacks '\(lacking.name)'.")
         }
-        guard let base = try GesSchemaValues.changeBase(type, state, field, index) else { return nil }
+        guard let base = try GesSchemaValues.changeBase(type, state, target) else { return nil }
         self = base
     }
 
@@ -124,7 +123,7 @@ public struct GesChangeBase: Hashable, Sendable {
     }
 }
 
-/// One operation of a `GesChangeRequest`: a verb on one entry, field or list element of a handle type.
+/// One operation of a `GesChangeRequest`: a verb on one entry of a handle type or on a place in its state.
 public struct GesChangeOperation {
     /// The verb.
     public let verb: GesChangeVerb
@@ -132,10 +131,8 @@ public struct GesChangeOperation {
     public let typeName: String
     /// The entry, without version, ref or projection; for `GesChangeVerb.removeAll` the root or nil.
     public let entry: GesHandle?
-    /// The field name, or nil.
-    public let field: String?
-    /// The one-based list element index; 0 for the field itself.
-    public let index: Int
+    // The parsed path.
+    let target: GesChangePath
     /// The operand; Nothing for verbs without one.
     public let operand: GesValue
     /// The value the writer read before the operation, or nil when it carries none.
@@ -145,6 +142,13 @@ public struct GesChangeOperation {
     /// store and leaves the full state empty. The checks of a host do not read it.
     public let projection: String
 
+    /// The place in the entry's state the operation changes, such as `card.bio` or `tags[2]` (specs/HostRuntime.md#change-paths),
+    /// or nil for the whole entry. The text of a path of several parts is built on each call.
+    public var path: String? { target.text }
+
+    /// The top-level field of the path, whose right the connection checks; nil for the whole entry.
+    @_spi(Network) public var topField: String? { target.name }
+
     /// Creates an operation.
     ///
     /// - Parameters:
@@ -152,39 +156,38 @@ public struct GesChangeOperation {
     ///   - typeName: The handle type the operation changes, without `@`.
     ///   - entry: The entry; its version, ref and projection are ignored. `GesChangeVerb.removeAll` takes nil for the
     ///     whole type or a handle of the type's root for that root's parts.
-    ///   - field: The field name; nil for a whole-entry `set`, `remove` and `removeAll`.
-    ///   - index: The one-based list element the verb changes; 0 for the field itself.
+    ///   - path: The place in the entry's state the verb changes (specs/HostRuntime.md#change-paths), such as `health`,
+    ///     `card.bio`, `tags[2]` or `steps[3].name`; nil for a whole-entry `set`, `remove` and `removeAll`.
     ///   - operand: The value the verb writes or combines; Nothing for verbs without one.
     ///   - base: The value the writer read before the operation; nil for none. Only `set`, `removeFirst` and `remove`
-    ///     carry one.
+    ///     carry one, and below a List element every verb, whose base is that of the whole element.
     ///   - projection: The name of the view whose rights the operation uses, without `:`: a projection, or the state schema
-    ///     for the full state; empty to name none (specs/Network.md#rights-to-change). `field` names a field of the state, also
-    ///     through a projection that renames it.
-    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the entry, field or index does not fit the verb, the entry
-    ///   names another type, or the verb carries no base.
+    ///     for the full state; empty to name none (specs/Network.md#rights-to-change). `path` names a place of the state, also
+    ///     through a projection that renames the field.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the path is no change path, the entry or path does not fit the verb,
+    ///   the entry names another type, or the verb carries no base there.
     public init(
         verb: GesChangeVerb,
         typeName: String,
         entry: GesHandle?,
-        field: String?,
-        index: Int = 0,
+        path: String?,
         operand: GesValue = .nothing,
         base: GesChangeBase? = nil,
         projection: String = ""
     ) throws(GesApiError) {
-        if index < 0 { throw .invalidArgument("A list element index is one-based; 0 names the field itself.") }
+        let target = try Self.parsed(path)
         let whole = verb == .remove || verb == .removeAll
         if verb != .removeAll {
             guard let entry else { throw .invalidArgument("The verb \(verb) needs an entry.") }
             if entry.typeName != typeName { throw .invalidArgument("The entry is a handle of @\(entry.typeName), not of @\(typeName).") }
         }
-        if field == nil ? !whole && verb != .set : whole {
-            throw .invalidArgument(whole ? "The verb \(verb) takes no field." : "The verb \(verb) needs a field.")
+        if path == nil ? !whole && verb != .set : whole {
+            throw .invalidArgument(whole ? "The verb \(verb) takes no path." : "The verb \(verb) needs a path.")
         }
-        if index > 0 && (field == nil || verb == .append || verb == .removeFirst) {
-            throw .invalidArgument("The verb \(verb) takes no list element index here.")
+        if (verb == .append || verb == .removeFirst) && target.endsInElement {
+            throw .invalidArgument("The verb \(verb) takes the path of a List, not of an element.")
         }
-        if base != nil && !Self.carriesBase(verb) { throw .invalidArgument("The verb \(verb) carries no base.") }
+        if base != nil && !Self.carriesBase(verb, target) { throw .invalidArgument("The verb \(verb) carries no base here.") }
         self.verb = verb
         self.typeName = typeName
         if let entry, entry.hasVersion || !entry.ref.isNothing || !entry.projection.isEmpty {
@@ -192,25 +195,31 @@ public struct GesChangeOperation {
         } else {
             self.entry = entry
         }
-        self.field = field
-        self.index = index
+        self.target = target
         self.operand = operand
         self.base = base
         self.projection = projection
     }
 
     // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
-    static func carriesBase(_ verb: GesChangeVerb) -> Bool {
-        verb == .set || verb == .removeFirst || verb == .remove
+    // Below a List element every verb does: its index may name another element by then.
+    private static func carriesBase(_ verb: GesChangeVerb, _ target: GesChangePath) -> Bool {
+        verb == .set || verb == .removeFirst || verb == .remove || target.isBelowElement
     }
 
-    // An operation a routed block records, whose entry, field and index already fit the verb.
-    init(recorded verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle?, _ field: String?, _ index: Int, _ operand: GesValue, _ base: GesChangeBase? = nil, view: String = "") {
+    // The parsed path of an argument; the whole entry for nil.
+    static func parsed(_ path: String?) throws(GesApiError) -> GesChangePath {
+        guard let path else { return .entry }
+        guard let target = GesChangePath.parse(path) else { throw .invalidArgument("The text is no change path, such as 'card.bio' or 'tags[2]'.") }
+        return target
+    }
+
+    // An operation a routed block records, whose entry and path already fit the verb.
+    init(recorded verb: GesChangeVerb, _ typeName: String, _ entry: GesHandle?, _ target: GesChangePath, _ operand: GesValue, _ base: GesChangeBase? = nil, view: String = "") {
         self.verb = verb
         self.typeName = typeName
         self.entry = entry
-        self.field = field
-        self.index = index
+        self.target = target
         self.operand = operand
         self.base = base
         projection = view

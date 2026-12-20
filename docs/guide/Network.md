@@ -799,7 +799,7 @@ A client without a script host, such as a TypeScript client, builds the operatio
 `requestChange`. On a type declared `conflicts keep` or `without overwrite` each `set`, `removeFirst` and `remove` should
 carry the base of what the client read, so that the owner finds concurrent changes; `GesChangeBase.of` from
 `@gameeventscript/runtime/encode` computes it exactly as a host does (C# `GesChangeBase.Of`, Swift
-`GesChangeBase(of:state:field:index:)`). The layout must hold the state schema as a type, so generate it with the network
+`GesChangeBase(of:state:path:)`). The layout must hold the state schema as a type, so generate it with the network
 and the state as roots, for example `ges schema layout game.gess --root Game --root UnitState`:
 
 ```ts
@@ -807,14 +807,20 @@ import { GesChangeBase } from "@gameeventscript/runtime/encode";
 
 const read = units.entry("u1")!; // the entry as read, before the edit
 units.requestChange(transaction, [
-    { verb: "set", typeName: "Unit", entry: read.handle, field: "name", operand: GesValue.text("Scout"),
-      base: GesChangeBase.of(layout, "Unit", read.value, { field: "name" }) },
+    { verb: "set", typeName: "Unit", entry: read.handle, path: "name", operand: GesValue.text("Scout"),
+      base: GesChangeBase.of(layout, "Unit", read.value, "name") },
 ]);
 ```
 
-Pass the state the client read, not the edited copy. Only the first operation on a path carries a base: none after a
-`removeAll` of the type, after an operation on the same entry without a field, on the same field without an index or on
-the same element. A client that holds only a projection (`owns ... as :P`) computes field bases for the fields `:P` takes
+The `path` names the place in the unit's state as one text: `"name"` a field, `"tags[2]"` the second element of a List,
+`"card.bio"` a field inside a record and `"steps[3].name"` a field of an element. Without a `path` the operation concerns
+the whole entry. Hosts still reject a path that goes on below a field, such as the last two, with `#fieldRule`; a server
+that decides requests itself may take them. [Change paths](../../specs/HostRuntime.md#change-paths) defines the spelling.
+
+Pass the state the client read, not the edited copy, and the same path for the operation and its base. Only the first
+operation on a path carries a base: none after a
+`removeAll` of the type, after an operation on the same entry without a path, on the same field without an index or on
+the same element. A client that holds only a projection (`owns ... as :P`) computes bases for the fields `:P` takes
 by their bare name; it cannot compute a whole-entry base, which `GesChangeBase.of` rejects, as it rejects one of a
 draft or any other Map that lacks a stored field: the base of a whole entry needs every field the owner holds. [Change
 bases](../../specs/HostRuntime.md#change-bases) defines the forms.
@@ -833,7 +839,7 @@ sealed class ProfileRules : IGesChangeValidator
         for (var index = 0; index < request.Operations.Count; index++)
         {
             var operation = request.Operations[index];
-            if (operation.Field == "displayName" && operation.Operand.ValueKind == GesBytecodeTypeKind.Text
+            if (operation.Path == "displayName" && operation.Operand.ValueKind == GesBytecodeTypeKind.Text
                 && operation.Operand.AsText().Length == 0)
                 issues.Add(new GesChangeIssue(index, "displayNameEmpty"));
         }

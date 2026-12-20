@@ -25,7 +25,7 @@ public sealed class GesChangeCheckTests
     private static GesHandle Entry(long id) => GesHandle.Create("Mover", GesValue.GesInteger(id));
 
     private static GesChangeRequest Set(long transaction, double speed, GesChangeBase? @base, string type = "Mover")
-        => new(2, transaction, [new GesChangeOperation(GesChangeVerb.Set, type, GesHandle.Create(type, GesValue.GesInteger(1)), "speed", 0, GesValue.GesFloat(speed), @base)]);
+        => new(2, transaction, [new GesChangeOperation(GesChangeVerb.Set, type, GesHandle.Create(type, GesValue.GesInteger(1)), "speed", GesValue.GesFloat(speed), @base)]);
 
     [TestMethod]
     public void CheckProposesWithoutChangingTheOwnersState()

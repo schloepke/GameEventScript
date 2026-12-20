@@ -96,7 +96,7 @@ extension GameEventScriptHost {
         if image.before.isNothing || image.after.isNothing || image.operations.isEmpty { return nil }
         compensationDeltas.removeAll(keepingCapacity: true)
         for operation in image.operations {
-            guard operation.verb == .add || operation.verb == .subtract, let name = operation.field, operation.index == 0, operation.entry != nil,
+            guard operation.verb == .add || operation.verb == .subtract, let name = operation.target.name, operation.target.index == 0, !operation.target.isNested, operation.entry != nil,
                 let (value, unit) = operation.operand.integerOperand
             else { return nil }
             var amount = value

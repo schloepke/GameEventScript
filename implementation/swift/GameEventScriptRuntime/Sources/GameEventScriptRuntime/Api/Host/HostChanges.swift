@@ -401,7 +401,7 @@ extension GameEventScriptHost {
             let store = storage.store(operation.typeName)!
             let entry = operation.entry!
             let entryText = GesHandle.fromWire(typeName: entry.typeName, id: entry.id, version: .nothing, part: entry.part, isKeyed: entry.isKeyed).description
-            let path = operation.field.map { operation.index > 0 ? "\($0)[\(operation.index)]" : $0 } ?? ""
+            let path = operation.path ?? ""
             let part = String(entryText.dropFirst()) + "/" + path
             if part.utf8.count > GesHandleType.conflictPartLength {
                 storage.reject(.ownerLimit)
@@ -410,7 +410,7 @@ extension GameEventScriptHost {
             let key = GesHandle.fromWire(typeName: GesHandleType.conflictTypeName, id: root, version: .nothing, part: .text(part), isKeyed: true)
             if entries.contains(where: { $0.key == key }) { continue }
             let slot = store.find(entry)
-            let base = try GesSchemaValues.baseValue(store.type, operation.base, operation.field, operation.index)
+            let base = try GesSchemaValues.baseValue(store.type, operation.base, operation.target)
             guard let baseText = try conflictText(base),
                 let currentText = try conflictText(Self.pathValue(slot >= 0 ? store.record(slot) : .nothing, operation)),
                 let proposedText = try conflictText(Self.pathValue(storage.stagedState(store, entry), operation))
@@ -445,13 +445,15 @@ extension GameEventScriptHost {
     }
 
     // The value of an operation's path in an entry state: the state, a field or one list element; Nothing when it is absent.
+    // The checks reject a path that goes on below a field, so no conflict holds one.
     private static func pathValue(_ state: GesValue, _ operation: GesChangeOperation) -> GesValue {
-        guard !state.isNothing, let field = operation.field else { return state }
+        guard !state.isNothing, let field = operation.target.name else { return state }
         let value = state.asMap?.get(field) ?? .nothing
-        if operation.index == 0 { return value }
+        let index = operation.target.index
+        if index == 0 { return value }
         guard value.valueKind == .list else { return .nothing }
         let list = value.asList
-        return operation.index <= list.count ? list[operation.index - 1] : .nothing
+        return index <= list.count ? list[index - 1] : .nothing
     }
 
     // The printed text of a parked value, Nothing for an absent one; nil when it prints longer than the host's limit.

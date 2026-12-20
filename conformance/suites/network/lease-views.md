@@ -60,7 +60,7 @@ networkApi:
     - {"advance": 12000}
     - {"leaseView": {"view": "b", "type": "WorkflowLease", "entry": "@WorkflowLease:1"}}
     - {"leaseView": {"view": "b", "call": "acted"}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"new\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"new\""}]}}
     - {"advance": 14000}
     - {"advance": 16000}
     - {"advance": 18000}
@@ -110,7 +110,7 @@ network:
     - "client view b acted false"
     - "client change sent"
     - "server changeRequested 0 2 1 1"
-    - "server operation set Workflow 1 name 0 {\"value\":{\"type\":\"Text\",\"value\":\"new\"},\"version\":1}"
+    - "server operation set Workflow 1 name {\"value\":{\"type\":\"Text\",\"value\":\"new\"},\"version\":1}"
     - "client view a acted false"
     - "client view a acted true"
     - "client view b acted false"
@@ -171,7 +171,7 @@ networkApi:
     - {"advance": 22000}
     - {"advance": 24000}
     - {"lease": {"request": {"session": 2, "overwrite": true, "operations": [{"verb": "set", "type": "WorkflowLease", "entry": "@WorkflowLease:1"}]}}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "field": "name", "operand": "\"new\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Workflow", "entry": {"type": "Workflow", "id": 1}, "path": "name", "operand": "\"new\""}]}}
     - {"advance": 26000}
     - {"advance": 28000}
     - {"advance": 30000}
@@ -794,25 +794,25 @@ network:
     - "client view a free"
     - "client view a acquire true"
     - "server changeRequested 1 2 4611686018427387904 1"
-    - "server operation set WorkflowLease 1 - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
+    - "server operation set WorkflowLease 1 - {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 4611686018427387904 applied -"
     - "client view a mine"
     - "client view a acted true"
     - "server changeRequested 1 2 4611686018427387905 1"
-    - "server operation set WorkflowLease 1 - 0 {\"value\":{\"type\":\"Tag\",\"value\":\"acted\"},\"version\":1}"
+    - "server operation set WorkflowLease 1 - {\"value\":{\"type\":\"Tag\",\"value\":\"acted\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 4611686018427387905 leased -"
     - "client view a free lost refused"
     - "client view a acquire true"
     - "server changeRequested 1 2 4611686018427387906 1"
-    - "server operation set WorkflowLease 1 - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
+    - "server operation set WorkflowLease 1 - {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 4611686018427387906 applied -"
     - "client view a mine"
     - "client view a acted true"
     - "server changeRequested 1 2 4611686018427387907 1"
-    - "server operation set WorkflowLease 1 - 0 {\"value\":{\"type\":\"Tag\",\"value\":\"acted\"},\"version\":1}"
+    - "server operation set WorkflowLease 1 - {\"value\":{\"type\":\"Tag\",\"value\":\"acted\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 4611686018427387907 indexOutOfBounds -"
     - "client view a free lost refused"

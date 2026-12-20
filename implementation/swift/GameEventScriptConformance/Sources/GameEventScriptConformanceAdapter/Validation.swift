@@ -96,7 +96,7 @@ enum Validation {
                     )
                     if api["contentHash"] != nil && api["contentHash"] != .null { try value(api.required("contentHash")) }
                     if let base = api["changeBase"], base != .null {
-                        try Self.fields(base, ["state", "field", "index"])
+                        try Self.fields(base, ["state", "path"])
                         try value(base.required("state"))
                     }
                     if let leases = api["leases"], leases != .null { try LeaseObservations.validate(leases) }

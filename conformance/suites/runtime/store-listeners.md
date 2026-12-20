@@ -128,7 +128,7 @@ stepActions:
         author: 2
         transaction: 11
         operations:
-          - { verb: add, type: Target, entry: "@Target:4", field: strength, value: "3" }
+          - { verb: add, type: Target, entry: "@Target:4", path: strength, value: "3" }
           - { verb: remove, type: Target, entry: "@Target:5" }
       expectResult: true
   undo:

@@ -406,7 +406,7 @@ final class NetworkLeaseTests: XCTestCase {
                 switch pick / 8 % 11 {
                 case 0, 1: try desk.pair.client.connection.changeRoute.send(step, key: nil, operations: request(id, step).operations, overwrite: pick % 8 > 3)
                 case 2:
-                    let release = try GesChangeOperation(verb: .remove, typeName: "WorkflowLease", entry: request(id, 1).operations[0].entry, field: nil)
+                    let release = try GesChangeOperation(verb: .remove, typeName: "WorkflowLease", entry: request(id, 1).operations[0].entry, path: nil)
                     try desk.pair.client.connection.changeRoute.send(step, key: nil, operations: [release], overwrite: false)
                 case 3, 4: _ = try desk.leases.request(request(id, 1, overwrite: pick % 8 > 2), session: other)
                 case 5: desk.leases.release(entry(id))
@@ -487,8 +487,8 @@ final class NetworkLeaseTests: XCTestCase {
                 }
             }
 
-            func send(_ transaction: Int64, _ verb: GesChangeVerb, _ id: Int64, _ field: String? = nil, _ operand: GesValue = .nothing) throws {
-                let operation = try GesChangeOperation(verb: verb, typeName: "Workflow", entry: entry(id), field: field, operand: operand)
+            func send(_ transaction: Int64, _ verb: GesChangeVerb, _ id: Int64, _ path: String? = nil, _ operand: GesValue = .nothing) throws {
+                let operation = try GesChangeOperation(verb: verb, typeName: "Workflow", entry: entry(id), path: path, operand: operand)
                 try pair.client.connection.changeRoute.send(transaction, key: nil, operations: [operation], overwrite: false)
                 try poll()
             }
@@ -531,7 +531,7 @@ private func state(_ name: String) -> GesValue { .record(typeName: "Workflow", k
 private func user(_ id: Int64) -> GesValue { .map(keys: ["user"], values: [.integer(id)]) }
 
 private func request(_ id: Int64, _ transaction: Int64, overwrite: Bool = false) throws -> GesChangeRequest {
-    let operation = try GesChangeOperation(verb: .set, typeName: "WorkflowLease", entry: GesHandle(typeName: "WorkflowLease", id: .integer(id)), field: nil)
+    let operation = try GesChangeOperation(verb: .set, typeName: "WorkflowLease", entry: GesHandle(typeName: "WorkflowLease", id: .integer(id)), path: nil)
     return try GesChangeRequest(author: 1, transaction: transaction, operations: [operation], overwrite: overwrite)
 }
 

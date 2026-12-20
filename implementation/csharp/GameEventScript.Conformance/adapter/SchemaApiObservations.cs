@@ -56,7 +56,7 @@ internal static class SchemaApiObservations
         if (input.GetProperty("contentHash").ValueKind != JsonValueKind.Null) _ = ValueApiObservations.Construct(input.GetProperty("contentHash"));
         if (input.GetProperty("changeBase") is { ValueKind: JsonValueKind.Object } changeBase)
         {
-            RuntimeValues.Fields(changeBase, "state", "field", "index");
+            RuntimeValues.Fields(changeBase, "state", "path");
             _ = ValueApiObservations.Construct(changeBase.GetProperty("state"));
         }
 
@@ -561,8 +561,8 @@ internal static class SchemaApiObservations
     {
         try
         {
-            var field = input.GetProperty("field").GetString();
-            var @base = GesChangeBase.Of(handle, ValueApiObservations.Construct(input.GetProperty("state")), field, input.GetProperty("index").GetInt32());
+            var path = input.GetProperty("path").GetString();
+            var @base = GesChangeBase.Of(handle, ValueApiObservations.Construct(input.GetProperty("state")), path);
             return @base?.Kind switch
             {
                 null => "none",

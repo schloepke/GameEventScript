@@ -963,7 +963,7 @@ class ClientStores {
         return GesSubscriptionTarget.store(type.name, view(step));
     }
 
-    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base", "projection"}; the operand's value comes from the fixture.
+    // An operation of {"verb", "type", "entry", "path", "operand", "base", "projection"}; the operand's value comes from the fixture.
     private operation(raw: JsonObject): GesChangeOperation {
         const verbText = text(raw["verb"]).toLowerCase();
         const verb = verbs.find((candidate) => candidate.toLowerCase() === verbText);
@@ -978,8 +978,7 @@ class ClientStores {
             verb,
             typeName: text(raw["type"]),
             ...("entry" in raw ? { entry: this.handle(raw["entry"] as JsonObject) } : {}),
-            ...("field" in raw ? { field: text(raw["field"]) } : {}),
-            ...("index" in raw ? { index: integer(raw["index"]) } : {}),
+            ...("path" in raw ? { path: text(raw["path"]) } : {}),
             ...(operand !== undefined ? { operand } : {}),
             ...("base" in raw ? { base: changeBase(text(raw["base"])) } : {}),
             ...("projection" in raw ? { projection: view(raw) } : {}),

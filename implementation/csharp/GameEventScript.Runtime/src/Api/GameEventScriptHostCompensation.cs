@@ -129,7 +129,7 @@ public sealed partial class GameEventScriptHost
         deltas.Clear();
         foreach (var operation in image.Operations)
         {
-            if (operation.Verb is not (GesChangeVerb.Add or GesChangeVerb.Subtract) || operation.Field is not { } name || operation.Index != 0 ||
+            if (operation.Verb is not (GesChangeVerb.Add or GesChangeVerb.Subtract) || operation.Target is not { Name: { } name, Index: 0, IsNested: false } ||
                 operation.Entry is null || operation.Operand.Kind != GesBytecodeTypeKind.Integer) return null;
             var amount = operation.Operand.IntegerValue;
             if (operation.Verb == GesChangeVerb.Subtract)

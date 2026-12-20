@@ -78,12 +78,8 @@ function bytes(text: string): Uint8Array {
 // A base in its text form: absent, bytes: and the hex digits, hash: and 16 hex digits, none, or invalidArgument.
 function base(layout: GesSchemaLayout, handle: string, input: JsonObject): string {
     try {
-        const field = input["field"];
-        const index = input["index"];
-        const found = GesChangeBase.of(layout, handle, construct(input["state"]!), {
-            ...(typeof field === "string" ? { field } : {}),
-            ...(typeof index === "number" ? { index } : {}),
-        });
+        const path = input["path"];
+        const found = GesChangeBase.of(layout, handle, construct(input["state"]!), typeof path === "string" ? path : undefined);
         if (found === undefined) return "none";
         if (found.kind === "absent") return "absent";
         return found.kind === "bytes" ? "bytes:" + hex(found.bytes) : "hash:" + found.hash.toString(16).padStart(16, "0");

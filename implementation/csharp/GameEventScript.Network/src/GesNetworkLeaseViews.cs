@@ -130,7 +130,7 @@ internal sealed class GesNetworkLeaseViews(GesNetworkConnection connection)
 
     private bool Send(GesNetworkLeaseRecord record, Request kind, GesValue operand, bool overwrite)
     {
-        var operation = new GesChangeOperation(kind == Request.Return ? GesChangeVerb.Remove : GesChangeVerb.Set, record.Lease.TypeName, record.Lease, null, 0, operand);
+        var operation = new GesChangeOperation(kind == Request.Return ? GesChangeVerb.Remove : GesChangeVerb.Set, record.Lease.TypeName, record.Lease, null, operand);
         if (!connection.SendLeaseRequest(_transaction, operation, overwrite)) return false;
         _open.Add(_transaction++, (record, kind));
         return true;

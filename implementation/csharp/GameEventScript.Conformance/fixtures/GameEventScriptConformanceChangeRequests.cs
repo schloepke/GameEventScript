@@ -24,17 +24,16 @@ internal static class GameEventScriptConformanceChangeRequests
 
     private static GesChangeOperation Operation(JsonElement item)
     {
-        if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("verb" or "type" or "entry" or "field" or "index" or "value" or "base")))
+        if (item.ValueKind != JsonValueKind.Object || item.EnumerateObject().Any(p => p.Name is not ("verb" or "type" or "entry" or "path" or "value" or "base")))
             throw new ArgumentException("Invalid change operation.");
         var verb = Enum.Parse<GesChangeVerb>(item.GetProperty("verb").GetString()!, ignoreCase: true);
         var entry = item.TryGetProperty("entry", out var handle) ? GesHandle.Parse(handle.GetString()!) : null;
-        var field = item.TryGetProperty("field", out var name) ? name.GetString() : null;
-        var index = item.TryGetProperty("index", out var position) ? position.GetInt32() : 0;
+        var path = item.TryGetProperty("path", out var place) ? place.GetString() : null;
         var operand = item.TryGetProperty("value", out var text)
             ? GesValue.ParseLiteralStrict(text.GetString()!) ?? throw new ArgumentException("The change operand is no data literal.")
             : default;
         var @base = item.TryGetProperty("base", out var raw) ? ParseBase(raw.GetString()!) : null;
-        return new GesChangeOperation(verb, item.GetProperty("type").GetString()!, entry, field, index, operand, @base);
+        return new GesChangeOperation(verb, item.GetProperty("type").GetString()!, entry, path, operand, @base);
     }
 
     // A base in its text form: `absent`, `bytes:` with lowercase hex or `hash:` with 16 lowercase hex digits.

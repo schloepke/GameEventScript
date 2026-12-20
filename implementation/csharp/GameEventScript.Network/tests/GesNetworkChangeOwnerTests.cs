@@ -34,7 +34,7 @@ public sealed class GesNetworkChangeOwnerTests
 
     // A client without a host sends a field write based on what it read.
     private static void SendHealth(GesNetworkPair pair, long transaction, long health, GesValue read)
-        => pair.Client.Connection.ChangeRoute.Send(transaction, default, [new GesChangeOperation(GesChangeVerb.Set, "Unit", Scout, "health", 0, GesValue.GesInteger(health),
+        => pair.Client.Connection.ChangeRoute.Send(transaction, default, [new GesChangeOperation(GesChangeVerb.Set, "Unit", Scout, "health", GesValue.GesInteger(health),
             GesChangeBase.Of(Unit, read, "health"))], false);
 
     [TestMethod]
@@ -160,7 +160,7 @@ public sealed class GesNetworkChangeOwnerTests
         Assert.IsTrue(units[Scout].EqualsValue(State("Scout", 10)));
         Assert.AreEqual(1, units.Commits);
 
-        static GesChangeOperation Health(long health) => new(GesChangeVerb.Set, "Unit", Scout, "health", 0, GesValue.GesInteger(health));
+        static GesChangeOperation Health(long health) => new(GesChangeVerb.Set, "Unit", Scout, "health", GesValue.GesInteger(health));
 
         GesChangeRequest Received(long transaction, long health)
         {

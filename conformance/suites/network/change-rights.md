@@ -48,32 +48,32 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Flow", "party": 2, "decide": "host", "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
     - {"setParty": {"side": "server", "values": "user: 7"}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"uno\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"uno\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
     - {"advance": 4000}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "owner", "operand": "9"}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "owner", "operand": "9"}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
     - {"advance": 8000}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "secret", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "secret", "operand": "\"x\""}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
     - {"advance": 12000}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "look", "operand": ":Record(\"Look\", [icon: \"x\", tone: \"y\"])"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "look", "operand": ":Record(\"Look\", [icon: \"x\", tone: \"y\"])"}]}}
     - {"advance": 13000}
     - {"advance": 14000}
     - {"advance": 15000}
     - {"advance": 16000}
-    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "label", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "label", "operand": "\"x\""}]}}
     - {"advance": 17000}
     - {"advance": 18000}
     - {"advance": 19000}
     - {"advance": 20000}
-    - {"change": {"side": "client", "transaction": 6, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "nick", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 6, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "nick", "operand": "\"x\""}]}}
     - {"advance": 21000}
     - {"advance": 22000}
     - {"advance": 23000}
@@ -92,12 +92,12 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 1 2 1 1"
-    - "server operation set Flow(:Board) 1 title 0 {\"value\":{\"type\":\"Text\",\"value\":\"uno\"},\"version\":1}"
+    - "server operation set Flow(:Board) 1 title {\"value\":{\"type\":\"Text\",\"value\":\"uno\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"uno\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} title"
     - "client changeAnswered 1 1 applied -"
     - "client change sent"
     - "server changeRequested 1 2 2 1"
-    - "server operation set Flow(:Board) 1 owner 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"9\"},\"version\":1}"
+    - "server operation set Flow(:Board) 1 owner {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"9\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"9\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} owner"
     - "client changeAnswered 1 2 applied -"
     - "client change sent"
@@ -108,7 +108,7 @@ network:
     - "client changeAnswered 1 5 noRight - issues 0:noRight"
     - "client change sent"
     - "server changeRequested 1 2 6 1"
-    - "server operation set Flow(:Board) 1 nick 0 {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server operation set Flow(:Board) 1 nick {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} nick"
     - "client changeAnswered 1 6 applied -"
 ```
@@ -152,7 +152,7 @@ networkApi:
     - {"advance": 10000}
     - {"advance": 11000}
     - {"advance": 12000}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 5}, "field": "title", "operand": "\"five\""}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 5}, "path": "title", "operand": "\"five\""}]}}
     - {"advance": 13000}
     - {"advance": 14000}
     - {"advance": 15000}
@@ -203,7 +203,7 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Flow", "party": 2, "decide": "host", "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
     - {"setParty": {"side": "server", "values": "user: 7"}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 2}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 3}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 4}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 5}, "field": "title", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 2}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 3}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 4}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 5}, "path": "title", "operand": "\"x\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
@@ -249,18 +249,18 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Flow", "party": 2, "decide": "host", "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
     - {"setParty": {"side": "server", "values": "user: 7"}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Names", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Names", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
     - {"advance": 4000}
     - {"setParty": {"side": "server", "values": "isAdmin: true"}}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 3}, "field": "secret", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 3}, "path": "secret", "operand": "\"x\""}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
     - {"advance": 8000}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 4}, "field": "archived", "operand": "false"}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "secret", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 4}, "path": "archived", "operand": "false"}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "secret", "operand": "\"x\""}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
@@ -282,7 +282,7 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 0 2 2 1"
-    - "server operation set Flow 3 secret 0 {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server operation set Flow 3 secret {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
     - "server proposal 3 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"8\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"three\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} secret"
     - "client changeAnswered 0 2 applied -"
     - "client change sent"
@@ -314,23 +314,23 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Flow", "party": 2, "decide": "host", "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
     - {"setParty": {"side": "server", "values": "isAdmin: true"}}
-    - {"change": {"side": "client", "transaction": 1, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "archived", "operand": "true"}]}}
+    - {"change": {"side": "client", "transaction": 1, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "archived", "operand": "true"}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
     - {"advance": 4000}
     - {"storeChanged": {"side": "server", "type": "Flow", "set": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 45}]}}
-    - {"change": {"side": "client", "transaction": 2, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "archived", "operand": "true"}]}}
+    - {"change": {"side": "client", "transaction": 2, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "archived", "operand": "true"}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
     - {"advance": 8000}
-    - {"change": {"side": "client", "transaction": 3, "key": "\"archive-2\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "archived", "operand": "true"}]}}
+    - {"change": {"side": "client", "transaction": 3, "key": "\"archive-2\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "archived", "operand": "true"}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
     - {"advance": 12000}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "archived", "operand": "true"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "archived", "operand": "true"}]}}
     - {"advance": 13000}
     - {"advance": 14000}
     - {"advance": 15000}
@@ -349,13 +349,13 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 0 2 1 1 key archive-1"
-    - "server operation set Flow 1 archived 0 {\"value\":{\"type\":\"Boolean\",\"value\":true},\"version\":1}"
+    - "server operation set Flow 1 archived {\"value\":{\"type\":\"Boolean\",\"value\":true},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":true}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"one\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} archived"
     - "client changeAnswered 0 1 applied -"
     - "server storeChanged"
     - "client change sent"
     - "server changeRequested 0 2 2 1 key archive-1"
-    - "server operation set Flow 1 archived 0 {\"value\":{\"type\":\"Boolean\",\"value\":true},\"version\":1}"
+    - "server operation set Flow 1 archived {\"value\":{\"type\":\"Boolean\",\"value\":true},\"version\":1}"
     - "client changeAnswered 0 2 applied -"
     - "client change sent"
     - "client changeAnswered 0 3 noRight - issues 0:noRight"
@@ -387,14 +387,14 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Flow", "party": 2, "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
     - {"setParty": {"side": "server", "values": "isAdmin: true"}}
-    - {"change": {"side": "client", "transaction": 1, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "archived", "operand": "true"}]}}
+    - {"change": {"side": "client", "transaction": 1, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "archived", "operand": "true"}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"answer": {"side": "server", "reason": "applied"}}
     - {"advance": 3000}
     - {"advance": 4000}
     - {"storeChanged": {"side": "server", "type": "Flow", "set": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 45}]}}
-    - {"change": {"side": "client", "transaction": 2, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "field": "archived", "operand": "true"}]}}
+    - {"change": {"side": "client", "transaction": 2, "key": "\"archive-1\"", "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 1}, "path": "archived", "operand": "true"}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
@@ -413,7 +413,7 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 0 2 1 1 key archive-1"
-    - "server operation set Flow 1 archived 0 {\"value\":{\"type\":\"Boolean\",\"value\":true},\"version\":1}"
+    - "server operation set Flow 1 archived {\"value\":{\"type\":\"Boolean\",\"value\":true},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 0 1 applied -"
     - "server storeChanged"
@@ -454,17 +454,17 @@ networkApi:
     - {"advance": 6000}
     - {"advance": 7000}
     - {"advance": 8000}
-    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "operand": ":Record(\"Flow\", [title: \"six\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])"}, {"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "field": "owner", "operand": "7"}]}}
+    - {"change": {"side": "client", "transaction": 3, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "operand": ":Record(\"Flow\", [title: \"six\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])"}, {"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "path": "owner", "operand": "7"}]}}
     - {"advance": 9000}
     - {"advance": 10000}
     - {"advance": 11000}
     - {"advance": 12000}
-    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "operand": ":Record(\"Flow\", [title: \"six\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])"}, {"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "field": "owner", "operand": "8"}]}}
+    - {"change": {"side": "client", "transaction": 4, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "operand": ":Record(\"Flow\", [title: \"six\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])"}, {"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 6}, "path": "owner", "operand": "8"}]}}
     - {"advance": 13000}
     - {"advance": 14000}
     - {"advance": 15000}
     - {"advance": 16000}
-    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 5}, "field": "title", "operand": "\"five\""}]}}
+    - {"change": {"side": "client", "transaction": 5, "operations": [{"verb": "set", "type": "Flow", "entry": {"type": "Flow", "id": 5}, "path": "title", "operand": "\"five\""}]}}
     - {"advance": 17000}
     - {"advance": 18000}
     - {"advance": 19000}
@@ -483,22 +483,22 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 0 2 1 1"
-    - "server operation set Flow 5 - 0 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"five\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1}"
+    - "server operation set Flow 5 - {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"five\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1}"
     - "server proposal 5 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"five\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} -"
     - "client changeAnswered 0 1 applied -"
     - "client change sent"
     - "client changeAnswered 0 2 noRight - issues 0:noRight"
     - "client change sent"
     - "server changeRequested 0 2 3 2"
-    - "server operation set Flow 6 - 0 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"8\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"six\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1}"
-    - "server operation set Flow 6 owner 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"},\"version\":1}"
+    - "server operation set Flow 6 - {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"8\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"six\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1}"
+    - "server operation set Flow 6 owner {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"},\"version\":1}"
     - "server proposal 6 {\"value\":{\"entries\":[{\"key\":\"archived\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"look\",\"value\":{\"entries\":[{\"key\":\"icon\",\"value\":{\"type\":\"Text\",\"value\":\"leaf\"}},{\"key\":\"tone\",\"value\":{\"type\":\"Text\",\"value\":\"red\"}}],\"name\":\"Look\",\"type\":\"Record\"}},{\"key\":\"nick\",\"value\":{\"type\":\"Text\",\"value\":\"nick\"}},{\"key\":\"owner\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}},{\"key\":\"secret\",\"value\":{\"type\":\"Text\",\"value\":\"classified\"}},{\"key\":\"shared\",\"value\":{\"type\":\"Boolean\",\"value\":false}},{\"key\":\"title\",\"value\":{\"type\":\"Text\",\"value\":\"six\"}}],\"name\":\"Flow\",\"type\":\"Record\"},\"version\":1} owner"
     - "client changeAnswered 0 3 applied -"
     - "client change sent"
     - "client changeAnswered 0 4 noRight - issues 0:noRight,1:noRight"
     - "client change sent"
     - "server changeRequested 0 2 5 1"
-    - "server operation set Flow 5 title 0 {\"value\":{\"type\":\"Text\",\"value\":\"five\"},\"version\":1}"
+    - "server operation set Flow 5 title {\"value\":{\"type\":\"Text\",\"value\":\"five\"},\"version\":1}"
     - "client changeAnswered 0 5 fieldRule - issues 0:fieldRule"
 ```
 
@@ -554,7 +554,7 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 0 2 1 1"
-    - "server operation remove Flow 1 - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
+    - "server operation remove Flow 1 - {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"type\":\"Nothing\"},\"version\":1} -"
     - "client changeAnswered 0 1 applied -"
     - "client change sent"
@@ -562,7 +562,7 @@ network:
     - "server storeChanged"
     - "client change sent"
     - "server changeRequested 0 2 3 1"
-    - "server operation removeAll Flow - - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
+    - "server operation removeAll Flow - - {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"type\":\"Nothing\"},\"version\":1} -"
     - "server proposal 4 {\"value\":{\"type\":\"Nothing\"},\"version\":1} -"
     - "client changeAnswered 0 3 applied -"
@@ -632,12 +632,12 @@ networkApi:
     - {"advance": 0}
     - {"accept": true}
     - {"advance": 0}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "secret", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "secret", "operand": "\"x\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
     - {"advance": 4000}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Names", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Names", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"x\""}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
@@ -683,7 +683,7 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Flow", "party": 2, "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
     - {"setParty": {"side": "server", "values": "user: 7"}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"uno\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"uno\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"answer": {"side": "server", "reason": "refused", "detail": "later", "issues": [{"operation": 0, "detail": "title"}]}}
@@ -709,7 +709,7 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 1 2 1 1"
-    - "server operation set Flow(:Board) 1 title 0 {\"value\":{\"type\":\"Text\",\"value\":\"uno\"},\"version\":1}"
+    - "server operation set Flow(:Board) 1 title {\"value\":{\"type\":\"Text\",\"value\":\"uno\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 1 refused later issues 0:title"
     - "client compensation sent"
@@ -742,7 +742,7 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Flow", "party": 2, "objects": [{"id": 1, "state": ":Record(\"Flow\", [title: \"one\", secret: \"classified\", nick: \"nick\", owner: 7, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 41}, {"id": 2, "state": ":Record(\"Flow\", [title: \"two\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: true, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 42}, {"id": 3, "state": ":Record(\"Flow\", [title: \"three\", secret: \"classified\", nick: \"nick\", owner: 8, archived: false, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 43}, {"id": 4, "state": ":Record(\"Flow\", [title: \"four\", secret: \"classified\", nick: \"nick\", owner: 7, archived: true, shared: false, look: :Record(\"Look\", [icon: \"leaf\", tone: \"red\"])])", "revision": 44}]}}
     - {"setParty": {"side": "server", "values": "user: 7"}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "title", "operand": "\"uno\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "title", "operand": "\"uno\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"answer": {"side": "server", "reason": "leased", "issues": [{"operation": 0, "detail": "leased"}]}}
@@ -762,7 +762,7 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 1 2 1 1"
-    - "server operation set Flow(:Board) 1 title 0 {\"value\":{\"type\":\"Text\",\"value\":\"uno\"},\"version\":1}"
+    - "server operation set Flow(:Board) 1 title {\"value\":{\"type\":\"Text\",\"value\":\"uno\"},\"version\":1}"
     - "server answer queued"
     - "client changeAnswered 1 1 leased - issues 0:leased"
 ```
@@ -800,12 +800,12 @@ networkApi:
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "owner", "operand": "8", "base": "bytes:0900"}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "owner", "operand": "8", "base": "bytes:0900"}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"transmit": "server"}
     - {"deliver": {"side": "client", "packets": [0]}}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "field": "secret", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 3}, "field": "title", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 1}, "path": "secret", "operand": "\"x\""}, {"verb": "set", "type": "Flow", "projection": "Board", "entry": {"type": "Flow", "id": 3}, "path": "title", "operand": "\"x\""}]}}
     - {"transmit": "client"}
     - {"deliver": {"side": "server", "packets": [0]}}
     - {"transmit": "server"}
@@ -831,13 +831,13 @@ network:
     - "client cacheAdded 1"
     - "client cacheAdded 2"
     - "client change sent"
-    - "client packet 0503010000000000000003010000535305010001010001010202056f776e6572003d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2238227d2c2276657273696f6e223a317d02020900"
+    - "client packet 0503010000000000000003010000525205010001010001010202056f776e65723d7b2276616c7565223a7b2274797065223a224e756d626572222c22756e6974223a22222c2276616c7565223a2238227d2c2276657273696f6e223a317d02020900"
     - "server changeRequested 1 2 1 1"
-    - "server operation set Flow(:Board) 1 owner 0 {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"8\"},\"version\":1} bytes:0900"
+    - "server operation set Flow(:Board) 1 owner {\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"8\"},\"version\":1} bytes:0900"
     - "server packet 05030100010001000000030200001818060108636f6e666c6963740000010008636f6e666c696374"
     - "client changeAnswered 1 1 conflict - issues 0:conflict"
     - "client change sent"
-    - "client packet 050302000100010000000302000085018501050200020100010102020673656372657400317b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a2278227d2c2276657273696f6e223a317d00010001010602057469746c6500317b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a2278227d2c2276657273696f6e223a317d00"
+    - "client packet 0503020001000100000003020000830183010502000201000101020206736563726574317b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a2278227d2c2276657273696f6e223a317d00010001010602057469746c65317b2276616c7565223a7b2274797065223a2254657874222c2276616c7565223a2278227d2c2276657273696f6e223a317d00"
     - "server packet 05030200020003000000030300001f1f0602076e6f526967687400000200076e6f526967687401076e6f5269676874"
     - "client changeAnswered 1 2 noRight - issues 0:noRight,1:noRight"
 ```
@@ -862,12 +862,12 @@ networkApi:
     - {"advance": 0}
     - {"accept": true}
     - {"advance": 0}
-    - {"change": {"side": "server", "transaction": 1, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": 1}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "server", "transaction": 1, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": 1}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
     - {"advance": 4000}
-    - {"change": {"side": "server", "transaction": 2, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": 1}, "field": "name", "operand": "\"x\""}, {"verb": "set", "type": "Drone", "entry": {"type": "Drone", "id": 1}, "field": "name", "operand": "\"x\""}]}}
+    - {"change": {"side": "server", "transaction": 2, "operations": [{"verb": "set", "type": "Unit", "entry": {"type": "Unit", "id": 1}, "path": "name", "operand": "\"x\""}, {"verb": "set", "type": "Drone", "entry": {"type": "Drone", "id": 1}, "path": "name", "operand": "\"x\""}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}

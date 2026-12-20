@@ -101,10 +101,10 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "2" } }
-          - { verb: append, type: Target, entry: "@Target:3", field: tags, value: { type: ":Text", value: "x" } }
-          - { verb: removeFirst, type: Target, entry: "@Target:3", field: tags }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "2" } }
+          - { verb: append, type: Target, entry: "@Target:3", path: tags, value: { type: ":Text", value: "x" } }
+          - { verb: removeFirst, type: Target, entry: "@Target:3", path: tags }
           - { verb: remove, type: Target, entry: "@Target:4" }
   answer:
     local:
@@ -182,7 +182,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
   answer:
     input:
       args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }]
@@ -353,7 +353,7 @@ steps:
       - id: 1
         route: fail
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
   answer:
     local: []
 ```
@@ -422,7 +422,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
   early:
     local: []
   expire:
@@ -557,7 +557,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
   again:
     input:
       args: [{ name: target, value: { type: ":Handle", value: "@Target:3" } }]
@@ -570,7 +570,7 @@ steps:
       - id: 3
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
 ```
 
 ---
@@ -649,16 +649,16 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" }, base: "bytes:2a" }
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "2" } }
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "9" } }
-          - { verb: set, type: Target, entry: "@Target:3", field: label, value: { type: ":Text", value: "B" }, base: "bytes:25880d0e2d0c" }
-          - { verb: set, type: Target, entry: "@Target:3", field: tags, index: 2, value: { type: ":Text", value: "x" }, base: "bytes:223606" }
-          - { verb: removeFirst, type: Target, entry: "@Target:3", field: tags }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" }, base: "bytes:2a" }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "2" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "9" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: label, value: { type: ":Text", value: "B" }, base: "bytes:25880d0e2d0c" }
+          - { verb: set, type: Target, entry: "@Target:3", path: "tags[2]", value: { type: ":Text", value: "x" }, base: "bytes:223606" }
+          - { verb: removeFirst, type: Target, entry: "@Target:3", path: tags }
           - { verb: remove, type: Target, entry: "@Target:4", base: "hash:c78c9e1549f60040" }
-          - { verb: set, type: Target, entry: "@Target:5", field: strength, value: { type: ":Number.int64", value: "1" }, base: absent }
-          - { verb: set, type: Target, entry: "@Target:6", field: strength, value: { type: ":Number.int64", value: "3" } }
-          - { verb: removeFirst, type: Target, entry: "@Target:7", field: tags, base: "bytes:093d" }
+          - { verb: set, type: Target, entry: "@Target:5", path: strength, value: { type: ":Number.int64", value: "1" }, base: absent }
+          - { verb: set, type: Target, entry: "@Target:6", path: strength, value: { type: ":Number.int64", value: "3" } }
+          - { verb: removeFirst, type: Target, entry: "@Target:7", path: tags, base: "bytes:093d" }
     local:
       - name: Out
         args:
@@ -736,9 +736,9 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Gauge, entry: "@Gauge:1", field: level, value: { type: ":Number.binary64", value: "0.5" }, base: "hash:fa710cfbf691d390" }
-          - { verb: set, type: Gauge, entry: "@Gauge:1", field: spot, value: { type: ":Point", x: "1", y: "1", z: "1", unit: ":meter" }, base: "hash:79337790e8bb24ab" }
-          - { verb: set, type: Gauge, entry: "@Gauge:1", field: marks, index: 2, value: { type: ":Number.int64", value: "1" }, base: "hash:a00dc20b2dcc2e6a" }
+          - { verb: set, type: Gauge, entry: "@Gauge:1", path: level, value: { type: ":Number.binary64", value: "0.5" }, base: "hash:fa710cfbf691d390" }
+          - { verb: set, type: Gauge, entry: "@Gauge:1", path: spot, value: { type: ":Point", x: "1", y: "1", z: "1", unit: ":meter" }, base: "hash:79337790e8bb24ab" }
+          - { verb: set, type: Gauge, entry: "@Gauge:1", path: "marks[2]", value: { type: ":Number.int64", value: "1" }, base: "hash:a00dc20b2dcc2e6a" }
           - { verb: remove, type: Gauge, entry: "@Gauge:2", base: "hash:a376206ed6b739c8" }
     local:
       - name: Out
@@ -817,7 +817,7 @@ steps:
         route: owner
         overwrite: true
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "43" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "43" } }
           - { verb: remove, type: Target, entry: "@Target:3" }
   plain:
     input:
@@ -827,7 +827,7 @@ steps:
       - id: 2
         route: owner
         operations:
-          - { verb: set, type: Plain, entry: "@Plain:3", field: strength, value: { type: ":Number.int64", value: "43" } }
+          - { verb: set, type: Plain, entry: "@Plain:3", path: strength, value: { type: ":Number.int64", value: "43" } }
 ```
 
 ---
@@ -891,8 +891,8 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" }, base: "bytes:2a" }
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "1" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" }, base: "bytes:2a" }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "1" } }
           - { verb: remove, type: Target, entry: "@Target:4", base: absent }
 ```
 
@@ -967,12 +967,12 @@ steps:
         route: owner
         key: { type: ":Text", value: "order-1" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
       - id: 2
         route: owner
         key: { type: ":Number.int64", value: "5" }
         operations:
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "1" } }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "1" } }
   expire:
     local: []
     changeSends: []
@@ -989,7 +989,7 @@ steps:
         route: owner
         key: { type: ":Text", value: "order-1" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
 ```
 
 
@@ -1055,7 +1055,7 @@ steps:
         route: owner
         key: { type: ":Text", value: "order-1" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
   answer:
     local:
       - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }
@@ -1076,7 +1076,7 @@ steps:
         route: owner
         key: { type: ":Text", value: "order-1" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
 ```
 
 ---
@@ -1148,7 +1148,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   expire:
     input:
@@ -1256,12 +1256,12 @@ steps:
         route: owner
         key: { type: ":Text", value: "kept" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
       - id: 2
         route: owner
         key: { type: ":Text", value: "undone" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "8" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "8" } }
     compensations: []
   expire:
     local: []
@@ -1276,12 +1276,12 @@ steps:
         route: owner
         key: { type: ":Text", value: "kept" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
       - id: 4
         route: owner
         key: { type: ":Text", value: "undone" }
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "8" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "8" } }
     compensations: []
   late:
     local: []
@@ -1360,7 +1360,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   expire:
     input:
@@ -1465,7 +1465,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   expire:
     input:
@@ -1579,7 +1579,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   expire:
     input:
@@ -1681,11 +1681,11 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
       - id: 2
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: { type: ":Number.int64", value: "8" } }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: { type: ":Number.int64", value: "8" } }
     compensations: []
   expire:
     input:
@@ -1770,7 +1770,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   write2:
     input:
@@ -1780,7 +1780,7 @@ steps:
       - id: 2
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:4", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:4", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   expire:
     input:
@@ -1869,7 +1869,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   expire:
     input:
@@ -1955,7 +1955,7 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "7" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "7" } }
     compensations: []
   expire:
     input:
@@ -2058,13 +2058,13 @@ steps:
       - id: 1
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: label, value: { type: ":Text", value: "Q" } }
-          - { verb: add, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "2" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: label, value: { type: ":Text", value: "Q" } }
+          - { verb: add, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "2" } }
           - { verb: remove, type: Target, entry: "@Target:4" }
       - id: 2
         route: owner
         operations:
-          - { verb: set, type: Target, entry: "@Target:3", field: strength, value: { type: ":Number.int64", value: "9" } }
+          - { verb: set, type: Target, entry: "@Target:3", path: strength, value: { type: ":Number.int64", value: "9" } }
   answer:
     local:
       - { name: Failed, args: [{ name: t, value: { type: ":Handle", value: "@Transaction:1" } }] }

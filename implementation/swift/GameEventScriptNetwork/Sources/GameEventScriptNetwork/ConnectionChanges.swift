@@ -171,8 +171,7 @@ extension GesNetworkConnection {
             } else {
                 storeFrame.writeByte(Self.noEntry)
             }
-            storeFrame.writeText(operation.field ?? "")
-            storeFrame.writeVarint(UInt64(operation.index))
+            storeFrame.writeText(operation.path ?? "")
             storeFrame.writeText(try operation.operand.json())
             writeBase(operation.base)
         }
@@ -306,8 +305,7 @@ extension GesNetworkConnection {
             default:
                 return fail(GesNetworkCodes.malformed)
             }
-            let field = try cursor.readText(Int64(link.frameLimit))
-            guard let element = Int(exactly: try cursor.readVarint()) else { return fail(GesNetworkCodes.malformed) }
+            let path = try cursor.readText(Int64(link.frameLimit))
             let operand = try GesValue(json: try cursor.readText(Int64(link.frameLimit)))
             let base = try Self.readBase(&cursor)
             operations.append(
@@ -315,8 +313,7 @@ extension GesNetworkConnection {
                     verb: Self.verbs[Int(verb)],
                     typeName: link.type.name,
                     entry: entry,
-                    field: field.isEmpty ? nil : field,
-                    index: element,
+                    path: path.isEmpty ? nil : path,
                     operand: operand,
                     base: base,
                     projection: link.projection?.name ?? ""
@@ -395,7 +392,7 @@ extension GesNetworkConnection {
         var asked = false
         for position in stores.indices where stores[position] == index {
             let operation = operations[position]
-            if link.projection != nil && !(operation.field.map(link.store.showsField) ?? false) {
+            if link.projection != nil && !(operation.topField.map(link.store.showsField) ?? false) {
                 rights[position] = false
                 continue
             }

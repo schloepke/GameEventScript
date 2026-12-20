@@ -121,14 +121,12 @@ def visible_input(raw):
 
 
 def change_base_input(raw):
-    closed(raw, {'state', 'field', 'index'}, 'change base input')
+    closed(raw, {'state', 'path'}, 'change base input')
     if 'state' not in raw:
         raise InvalidDocument('A change base needs the state the writer read')
-    if 'field' in raw:
-        text(raw['field'], 'change base field')
-    if 'index' in raw and type(raw['index']) is not int:
-        raise InvalidDocument('A change base index is an integer')
-    return {'state': input_value(raw['state']), 'field': raw.get('field'), 'index': raw.get('index', 0)}
+    if 'path' in raw and not isinstance(raw['path'], str):
+        raise InvalidDocument('A change base path is a text')
+    return {'state': input_value(raw['state']), 'path': raw.get('path')}
 
 
 def prepare(case):

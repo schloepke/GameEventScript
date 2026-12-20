@@ -584,8 +584,8 @@ embedding's `SubmitChangeRequest` call does, with the adapter's recording answer
 `{ author: 2, transaction: 11, operations: [...] }` with `author` (a positive party id), `transaction` (the author's
 positive transaction id) and a nonempty `operations` list in block order. Each operation has `verb`, one of `set`, `add`,
 `subtract`, `scale`, `raise`, `lower`, `append`, `removeFirst`, `remove` and `removeAll`, and `type`, a handle type name
-without `@`; optionally `entry` (a handle's text form), `field` (a field name), `index` (a one-based list position) and
-`value` (a strict literal of the operand) and, on `set`, `removeFirst` and `remove`, `base`, the operation's
+without `@`; optionally `entry` (a handle's text form), `path` (a [change path](../HostRuntime.md#change-paths) such as `"tags[2]"`) and
+`value` (a strict literal of the operand) and, on `set`, `removeFirst` and `remove` or below a List element, `base`, the operation's
 [base](../HostRuntime.md#change-bases) as `absent`, `bytes:<hex>` (at most 8 bytes in lowercase hexadecimal, possibly
 none) or `hash:<16 hex digits>`. The map may add `overwrite: true` for a `transaction overwrite` block. It reports true; the host answers at its next pump, or at once when its queue
 is full.
@@ -827,10 +827,10 @@ and `issues`, exactly when the rejection carries [issues](../HostRuntime.md#answ
 `receiveChangeAnswer`. A
 proposal has `id`, `author`, `transaction` and a nonempty `entries` list; each entry has `entry` (a handle's text
 form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absent entry, in the
-[portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct field paths the request changes,
-`field` or `field[index]`, empty for a created or removed entry. A send is one request the host sent through a route:
+[portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct [paths](../HostRuntime.md#change-paths) the request changes,
+empty for a created or removed entry. A send is one request the host sent through a route:
 `id` (the host's transaction id), `route` (the route's name) and a nonempty `operations` list in block order, each with
-`verb`, `type` and the optional `entry`, `field` and `index` of a submitted operation, `projection` exactly when it names a
+`verb`, `type` and the optional `entry` and `path` of a submitted operation, `projection` exactly when it names a
 view, and `value`, the operand in the
 portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`, and `base` in the
 text form of `submitChangeRequest` exactly when the operation carries one; `overwrite: true` appears exactly for an

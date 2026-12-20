@@ -543,12 +543,12 @@ networkApi:
     - {"advance": 0}
     - {"own": {"side": "server", "type": "Personal", "objects": [{"id": 1, "state": ":Record(\"Personal\", [mail: \"a\", score: 1])", "revision": 1}, {"id": 2, "state": ":Record(\"Personal\", [mail: \"b\", score: 1])", "revision": 1}], "party": 2, "decide": "host"}}
     - {"setParty": {"side": "server", "values": "account: @Account:1"}}
-    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Personal", "entry": {"type": "Personal", "id": 1}, "field": "mail", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 1, "operations": [{"verb": "set", "type": "Personal", "entry": {"type": "Personal", "id": 1}, "path": "mail", "operand": "\"x\""}]}}
     - {"advance": 1000}
     - {"advance": 2000}
     - {"advance": 3000}
     - {"advance": 4000}
-    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Personal", "entry": {"type": "Personal", "id": 2}, "field": "mail", "operand": "\"x\""}]}}
+    - {"change": {"side": "client", "transaction": 2, "operations": [{"verb": "set", "type": "Personal", "entry": {"type": "Personal", "id": 2}, "path": "mail", "operand": "\"x\""}]}}
     - {"advance": 5000}
     - {"advance": 6000}
     - {"advance": 7000}
@@ -572,7 +572,7 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 3 2 1 1"
-    - "server operation set Personal 1 mail 0 {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
+    - "server operation set Personal 1 mail {\"value\":{\"type\":\"Text\",\"value\":\"x\"},\"version\":1}"
     - "server proposal 1 {\"value\":{\"entries\":[{\"key\":\"mail\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":\"score\",\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}}],\"name\":\"Personal\",\"type\":\"Record\"},\"version\":1} mail"
     - "client changeAnswered 3 1 applied -"
     - "client change sent"
@@ -650,12 +650,12 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 4 2 1 1"
-    - "server operation set Seat 1 5 - 0 {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"new\"}},{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}}],\"name\":\"Seat\",\"type\":\"Record\"},\"version\":1}"
+    - "server operation set Seat 1 5 - {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"new\"}},{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}}],\"name\":\"Seat\",\"type\":\"Record\"},\"version\":1}"
     - "server proposal 1 5 {\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"new\"}},{\"key\":\"locked\",\"value\":{\"type\":\"Boolean\",\"value\":false}}],\"name\":\"Seat\",\"type\":\"Record\"},\"version\":1} -"
     - "client changeAnswered 4 1 applied -"
     - "client change sent"
     - "server changeRequested 4 2 2 1"
-    - "server operation remove Seat 1 0 - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
+    - "server operation remove Seat 1 0 - {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
     - "server proposal 1 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1} -"
     - "client changeAnswered 4 2 applied -"
     - "client change sent"
@@ -727,7 +727,7 @@ network:
     - "server setParty"
     - "client change sent"
     - "server changeRequested 4 2 1 1"
-    - "server operation removeAll Seat 1 - 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
+    - "server operation removeAll Seat 1 - {\"value\":{\"type\":\"Nothing\"},\"version\":1}"
     - "server proposal 1 0 {\"value\":{\"type\":\"Nothing\"},\"version\":1} -"
     - "server proposal 1 1 {\"value\":{\"type\":\"Nothing\"},\"version\":1} -"
     - "client changeAnswered 4 1 applied -"

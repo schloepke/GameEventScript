@@ -173,7 +173,7 @@ class NetworkInputTests(unittest.TestCase):
                 prepare(self.case('handshake-loopback', steps=[step]))
 
     def test_change_steps_reach_the_adapter(self):
-        operation = {'verb': 'set', 'type': 'Unit', 'entry': {'type': 'Unit', 'id': 1}, 'field': 'hp', 'index': 0, 'operand': '2'}
+        operation = {'verb': 'set', 'type': 'Unit', 'entry': {'type': 'Unit', 'id': 1}, 'path': 'hp', 'operand': '2'}
         steps = prepare(self.case('handshake-loopback', steps=[
             {'change': {'side': 'client', 'transaction': 1, 'operations': [operation]}},
             {'answer': {'side': 'server', 'reason': 'refused', 'detail': 'busy'}}]))['steps']
@@ -193,7 +193,7 @@ class NetworkInputTests(unittest.TestCase):
         for step in ({'change': {'side': 'client', 'transaction': 1}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set'}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'operand': 2}]}},
-                     {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'index': -1}]}},
+                     {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'path': 1}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'projection': 1}]}},
                      {'change': {'side': 'client', 'transaction': 1, 'operations': [{'verb': 'set', 'type': 'Unit', 'entry': {'id': 1}}]}},
                      {'change': {'side': 'client', 'transaction': 1.5, 'operations': []}},

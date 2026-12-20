@@ -118,12 +118,14 @@ final class GesStorage {
 
     // Whether an earlier operation of the running block touched the path or a path that contains or lies within it; only the
     // first operation on a path carries a base, later ones build on it (specs/HostRuntime.md#change-bases).
-    func touched(_ typeName: String, _ entry: GesHandle, _ field: String?, _ index: Int) -> Bool {
+    func touched(_ typeName: String, _ entry: GesHandle, _ path: GesChangePath) -> Bool {
         for operation in operations where operation.typeName == typeName {
             if operation.verb == .removeAll { return true }
             if entry != operation.entry { continue }
-            guard let other = operation.field, let field else { return true }
-            if other == field && (operation.index == 0 || index == 0 || operation.index == index) { return true }
+            // A block records only fields and elements of fields.
+            let other = operation.target
+            if other.isEntry || path.isEntry { return true }
+            if other.name == path.name && (other.index == 0 || path.index == 0 || other.index == path.index) { return true }
         }
         return false
     }
@@ -1082,7 +1084,7 @@ final class GesLoggedIssues {
     }
 
     // The `@Transaction` field: a List of `ChangeIssue` Records with the operation's entry, Nothing for a `removeAll` of the
-    // whole store, its path as `field`, `field[index]` or empty for the whole entry, and the detail tag or Nothing.
+    // whole store, its path or the empty Text for the whole entry, and the detail tag or Nothing.
     func value() -> GesValue {
         .list(
             issues.map { issue in
@@ -1090,16 +1092,10 @@ final class GesLoggedIssues {
                 let values: [GesValue] = [
                     issue.detail.map { try! GesValue.tag($0) } ?? .nothing,
                     operation.entry.map { .handle($0) } ?? .nothing,
-                    .text(Self.path(operation)),
+                    .text(operation.path ?? ""),
                 ]
                 return .record(typeName: "ChangeIssue", fields: GesValueMap(canonicalKeys: Self.fieldNames, values: values))
             }
         )
-    }
-
-    // The path of an operation as `field`, `field[index]`, or empty for the whole entry.
-    static func path(_ operation: GesChangeOperation) -> String {
-        guard let field = operation.field else { return "" }
-        return operation.index > 0 ? "\(field)[\(operation.index)]" : field
     }
 }

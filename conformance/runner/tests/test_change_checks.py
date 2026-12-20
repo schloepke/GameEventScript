@@ -23,7 +23,7 @@ class ChangeCheckTests(unittest.TestCase):
 
     def test_submit_and_answer_actions(self):
         request = {'author': 2, 'transaction': 11,
-                   'operations': [{'verb': 'set', 'type': 'Target', 'entry': '@Target:3', 'field': 'strength', 'value': '7'},
+                   'operations': [{'verb': 'set', 'type': 'Target', 'entry': '@Target:3', 'path': 'strength', 'value': '7'},
                                   {'verb': 'removeAll', 'type': 'Target'}]}
         answer = {'id': 1, 'decision': {'reject': 'refused'}}
         self.assertEqual([{'operation': 'submitChangeRequest', 'target': request},
@@ -35,13 +35,21 @@ class ChangeCheckTests(unittest.TestCase):
                        {'submitChangeRequest': {'author': 2, 'transaction': 1, 'operations': [{'verb': 'move', 'type': 'Target'}]}},
                        {'submitChangeRequest': {'author': 2, 'transaction': 1, 'operations': [{'verb': 'set', 'type': '@Target'}]}},
                        {'submitChangeRequest': {'author': 2, 'transaction': 1,
-                                                'operations': [{'verb': 'set', 'type': 'Target', 'index': 0}]}},
+                                                'operations': [{'verb': 'set', 'type': 'Target', 'path': 'tags[0]'}]}},
                        {'submitChangeRequest': {'author': 2, 'transaction': 1,
                                                 'operations': [{'verb': 'set', 'type': 'Target', 'value': 7}]}},
                        {'answerChangeRequest': {'id': 1, 'decision': 'later'}},
                        {'answerChangeRequest': {'id': -1, 'decision': 'accept'}}):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 actions([broken], {'main'}, [], set())
+
+    def test_paths_have_one_spelling_and_below_an_element_every_verb_a_base(self):
+        for path, verb in (('card.bio', 'set'), ('tags[2]', 'set'), ('steps[3].badges[12]', 'add'), ('steps[3].tags', 'append')):
+            change_checks.operation({'verb': verb, 'type': 'Target', 'entry': '@Target:3', 'path': path, 'value': '1', 'base': 'absent'})
+        for path, verb in (('', 'set'), ('tags[01]', 'set'), ('tags[1][2]', 'set'), ('card.', 'set'), ('[1]', 'set'), ('Card', 'set'),
+                           ('card.level', 'add'), ('tags[2]', 'add')):
+            with self.subTest(path=path, verb=verb), self.assertRaises(InvalidDocument):
+                change_checks.operation({'verb': verb, 'type': 'Target', 'entry': '@Target:3', 'path': path, 'value': '1', 'base': 'absent'})
 
     def test_answers_carry_a_reason_exactly_when_rejected(self):
         valid = [{'id': 0, 'author': 2, 'transaction': 1, 'status': 'rejected', 'reason': 'ownerLimit'},
@@ -104,7 +112,7 @@ class ChangeCheckTests(unittest.TestCase):
         for broken in ([], {'@Target': 'north'}, {'Target': 'North'}, {'Target': 3}):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.routes(broken)
-        sent = {'id': 2, 'route': 'north', 'operations': [{'verb': 'set', 'type': 'Target', 'entry': '@Target:3', 'field': 'strength', 'value': 7},
+        sent = {'id': 2, 'route': 'north', 'operations': [{'verb': 'set', 'type': 'Target', 'entry': '@Target:3', 'path': 'strength', 'value': 7},
                                                           {'verb': 'remove', 'type': 'Target', 'projection': 'Named', 'entry': '@Target:4'}]}
         change_checks.validate({'changeSends': [sent]}, identity)
         for broken in (dict(sent, id=0), dict(sent, route='North'), dict(sent, operations=[]),

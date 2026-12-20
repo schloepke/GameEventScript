@@ -547,7 +547,7 @@ internal static class NetworkApiObservations
                 {
                     var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
                     var baseText = operation.Base is { } @base ? " " + GameEventScriptConformanceChangeRequests.BaseText(@base) : "";
-                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                    trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Path ?? "-"} {operation.Operand.ToJson()}{baseText}");
                 }
 
                 if (deciders.TryGetValue(name, out var decider)) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));
@@ -958,7 +958,7 @@ internal static class NetworkApiObservations
         _ => "invalidRoute"
     };
 
-    // An operation of {"verb", "type", "entry", "field", "index", "operand", "base", "projection"}: the operand is a GES literal.
+    // An operation of {"verb", "type", "entry", "path", "operand", "base", "projection"}: the operand is a GES literal.
     private static GesChangeOperation Operation(GesSchemaSet set, JsonElement raw)
     {
         var verb = Enum.Parse<GesChangeVerb>(raw.GetProperty("verb").GetString()!, true);
@@ -967,8 +967,7 @@ internal static class NetworkApiObservations
             verb,
             raw.GetProperty("type").GetString()!,
             entry,
-            raw.TryGetProperty("field", out var field) ? field.GetString() : null,
-            raw.TryGetProperty("index", out var index) ? index.GetInt32() : 0,
+            raw.TryGetProperty("path", out var path) ? path.GetString() : null,
             raw.TryGetProperty("operand", out var operand) ? GesValue.ParseLiteral(operand.GetString()!) : GesValue.GesNothing(),
             raw.TryGetProperty("base", out var @base) ? GameEventScriptConformanceChangeRequests.ParseBase(@base.GetString()!) : null,
             View(raw));
@@ -1043,7 +1042,7 @@ internal static class NetworkApiObservations
                     {
                         var entry = operation.Entry is { } handle ? Key(handle.Id) + (handle.HasPart ? " " + Key(handle.Part) : "") : "-";
                         var baseText = operation.Base is { } @base ? " " + GameEventScriptConformanceChangeRequests.BaseText(@base) : "";
-                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Field ?? "-"} {operation.Index} {operation.Operand.ToJson()}{baseText}");
+                        trace.Add($"{name} operation {Camel(operation.Verb.ToString())} {operation.TypeName}{ViewText(operation.Projection)} {entry} {operation.Path ?? "-"} {operation.Operand.ToJson()}{baseText}");
                     }
 
                     if (deciders.TryGetValue(name, out var decider)) trace.AddRange(decider.Decide(name, request, connection.ChangeAnswers));

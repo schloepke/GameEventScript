@@ -32,8 +32,8 @@ final class NetworkChangeOwnerTests: XCTestCase {
 
     // A client without a host sends a field write based on what it read.
     private static func sendHealth(_ pair: GesNetworkPair, _ transaction: Int64, _ health: Int64, read: GesValue) throws {
-        let base = try GesChangeBase(of: unit, state: read, field: "health")
-        let operation = try GesChangeOperation(verb: .set, typeName: "Unit", entry: scout, field: "health", operand: .integer(health), base: base)
+        let base = try GesChangeBase(of: unit, state: read, path: "health")
+        let operation = try GesChangeOperation(verb: .set, typeName: "Unit", entry: scout, path: "health", operand: .integer(health), base: base)
         try pair.client.connection.changeRoute.send(transaction, key: nil, operations: [operation], overwrite: false)
     }
 
@@ -91,7 +91,7 @@ final class NetworkChangeOwnerTests: XCTestCase {
         var answers: [String] = []
 
         func send(_ transaction: Int64, _ key: GesValue?, _ health: Int64) throws -> GesChangeRequest? {
-            let operation = try GesChangeOperation(verb: .set, typeName: "Unit", entry: Self.scout, field: "health", operand: .integer(health))
+            let operation = try GesChangeOperation(verb: .set, typeName: "Unit", entry: Self.scout, path: "health", operand: .integer(health))
             try pair.client.connection.changeRoute.send(transaction, key: key, operations: [operation], overwrite: false)
             try pair.client.poll { _ in }
             var received: GesChangeRequest?

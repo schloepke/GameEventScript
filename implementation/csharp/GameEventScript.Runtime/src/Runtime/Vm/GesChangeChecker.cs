@@ -179,7 +179,7 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
 
     // The base of an operation's path in an entry state; absent for a missing entry, null when the value cannot be encoded.
     private static GesChangeBase? PathBase(GesInternalStore store, GesValue state, GesChangeOperation operation) =>
-        state.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(store.Type, state, operation.Field, operation.Index);
+        state.IsNothing ? GesChangeBase.Absent : GesSchemaValues.ChangeBase(store.Type, state, operation.Target);
 
     // Stages one operation as the transaction block verb of the same name does.
     private void Replay(int operationIndex, GesChangeOperation operation)
@@ -205,12 +205,20 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
                 return;
         }
 
+        // The owner writes fields and their elements; a path that goes on below one breaks a rule of the operation itself.
+        var path = operation.Target;
+        if (path.IsNested)
+        {
+            storage.Reject(GesTransactionReason.FieldRule);
+            return;
+        }
+
         var key = operation.Entry!;
         if (!Shadow(store, key)) return;
         CheckBase(operationIndex, store, operation);
         var row = storage.Upsert(store, key);
         var operand = operation.Operand;
-        if (operation.Field is not { } name)
+        if (path.Name is not { } name)
         {
             var fields = storage.Fields(row);
             var scratch = storage.Scratch(fields.Length);
@@ -228,9 +236,9 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
 
         ref var slot = ref storage.Field(row, field);
         var element = default(GesValue);
-        if (operation.Index > 0)
+        if (path.Index > 0)
         {
-            element.SetInteger(operation.Index);
+            element.SetInteger(path.Index);
             if (GesVirtualMachine.ElementIndex(storage, in slot, in element) is not { } position) return;
             switch (operation.Verb)
             {
@@ -409,14 +417,13 @@ internal sealed class GesChangeChecker(GesStorage storage, Dictionary<string, Ge
         return true;
     }
 
-    // The fields the request's field operations name for one entry, as `field` or `field[index]`, distinct, in request order.
+    // The fields the request's field operations name for one entry, as their paths, distinct, in request order.
     internal static IReadOnlyList<string> ChangedFields(GesChangeRequest request, GesHandle entry)
     {
         List<string>? fields = null;
         foreach (var operation in request.Operations)
         {
-            if (operation.Field is not { } field || operation.Entry is not { } key || !key.Equals(entry)) continue;
-            var path = operation.Index > 0 ? $"{field}[{operation.Index}]" : field;
+            if (operation.Path is not { } path || operation.Entry is not { } key || !key.Equals(entry)) continue;
             fields ??= [];
             if (!fields.Contains(path)) fields.Add(path);
         }

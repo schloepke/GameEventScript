@@ -179,7 +179,7 @@ public sealed class GesLeases
         // A listener that heard of an ended lease may have closed the session.
         if (!_sessions.TryGetValue(session, out var sender)) return Refused;
         var operation = request.Operations[0];
-        if (request.Operations.Count > 1 || operation.Field is not null || operation.Base is not null || operation.Entry is not { } entry) return Refused;
+        if (request.Operations.Count > 1 || !operation.Target.IsEntry || operation.Base is not null || operation.Entry is not { } entry) return Refused;
         var current = Find(entry);
         if (operation.Verb == GesChangeVerb.Remove)
         {

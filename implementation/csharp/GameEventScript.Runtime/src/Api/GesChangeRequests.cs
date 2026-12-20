@@ -57,7 +57,7 @@ public enum GesChangeBaseKind
 }
 
 /// <summary>
-/// The value a writer read before it changed an entry, field or list element (specs/HostRuntime.md#change-bases): the owner
+/// The value a writer read before it changed an entry or a place in it (specs/HostRuntime.md#change-bases): the owner
 /// compares it with the current value to find concurrent changes.
 /// </summary>
 public sealed class GesChangeBase : IEquatable<GesChangeBase>
@@ -90,50 +90,53 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
     public static GesChangeBase FromHash(ulong hash) => new(GesChangeBaseKind.Hash, [], hash);
 
     /// <summary>
-    /// Computes the base of an entry, a field or one list element from the state a writer read, exactly as a host computes
+    /// Computes the base of an entry or of a place in it from the state a writer read, exactly as a host computes
     /// the bases of the operations it routes (specs/HostRuntime.md#change-bases), so that a writer without a script host
     /// can send them with its own <see cref="GesChangeOperation"/>s.
     /// </summary>
     /// <remarks>
-    /// The state is the value read before the change, not the edited copy, and always the whole state that holds the field:
-    /// defaults, sibling defaults and the filling of fixed Lists come from it. A field base also comes from a copy that
-    /// holds only some fields, such as a projection's Record, for a field the copy takes by its bare name; a whole-entry base
-    /// needs the full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where
-    /// only an optional field may be left out. Which operations carry a base, and that only the first operation on a path does, remain the
-    /// caller's choice.
+    /// The state is the value read before the change, not the edited copy, and always the whole state: defaults, sibling
+    /// defaults and the filling of fixed Lists come from it. The base of a path also comes from a copy that holds only some
+    /// fields, such as a projection's Record, for a top-level field the copy takes by its bare name; a whole-entry base needs the
+    /// full state as the owner holds it: a Map or Record that holds every stored field of the state schema, where only an
+    /// optional field may be left out. Below a List element the base is that of the whole element, which the method finds itself:
+    /// pass the path of the operation. Which operations carry a base, and that only the first operation on a path does, remain
+    /// the caller's choice.
     /// </remarks>
     /// <param name="type">The handle type of the entry.</param>
     /// <param name="state">The state the writer read; Nothing for an entry it read as missing.</param>
-    /// <param name="field">The field of a field or element base; <see langword="null"/> for the whole entry.</param>
-    /// <param name="index">The one-based List element of an element base; 0 for the field itself.</param>
+    /// <param name="path">
+    /// The <see cref="GesChangeOperation.Path"/> of the operation, such as <c>card.bio</c>; <see langword="null"/> for the whole
+    /// entry.
+    /// </param>
     /// <returns>
-    /// <see cref="Absent"/> for a Nothing state; otherwise the canonical encoding, or its hash, of the state, the field or the
-    /// element. <see langword="null"/> when the state has no base there: a field that is no stored field of the state schema,
-    /// such as a computed field, an element beyond the List or of a field that is no List, or a value that cannot be encoded.
+    /// <see cref="Absent"/> for a Nothing state and for a path below an optional record the state does not hold; otherwise the
+    /// canonical encoding, or its hash, of the state, the value at the path or the first List element on it.
+    /// <see langword="null"/> when the state has no base there: a name that is no stored field, such as a computed field, a path
+    /// through something other than a record or one element of a List, an element beyond the List, or a value that cannot be
+    /// encoded.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="type"/> is <see langword="null"/>.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is negative.</exception>
     /// <exception cref="ArgumentException">
-    /// The type has no state, an index is given without a field, or a whole-entry base is asked of a Record of another type,
+    /// The path is no change path, the type has no state, or a whole-entry base is asked of a Record of another type,
     /// such as a projection's, or of a Map or Record that lacks a stored field that is not optional, such as a draft of the
     /// edited fields, either of which would give a base that never matches.
     /// </exception>
-    public static GesChangeBase? Of(GesHandleType type, GesValue state, string? field = null, int index = 0)
+    public static GesChangeBase? Of(GesHandleType type, GesValue state, string? path = null)
     {
         if (type is null) throw new ArgumentNullException(nameof(type));
-        if (index < 0) throw new ArgumentOutOfRangeException(nameof(index), index, "An element index is one-based, or 0 for the field itself.");
-        if (index > 0 && field is null) throw new ArgumentException("An element base needs the field of the List.", nameof(index));
+        var target = GesChangeOperation.Parsed(path);
         if (type.Resolved.State is not { } schema) throw new ArgumentException($"'@{type.Name}' has no state.", nameof(type));
         if (state.IsNothing) return Absent;
-        if (field is null && state.CustomTypeName is { } name && name != schema.Name)
+        if (path is null && state.CustomTypeName is { } name && name != schema.Name)
             throw new ArgumentException($"A whole-entry base needs the state ':{schema.Name}', not a value of ':{name}'.", nameof(state));
         // A whole-entry base encodes the state as the owner holds it, with every stored field present; a field a partial Map
         // or Record leaves out would take its default here and give a base the owner never computes.
-        if (field is null && state.AsMap() is { } fields)
+        if (path is null && state.AsMap() is { } fields)
             foreach (var declared in schema.Fields)
                 if (declared.Marker != GesSchemaFieldMarker.Optional && !fields.ContainsKey(declared.Name))
                     throw new ArgumentException($"A whole-entry base needs every stored field of ':{schema.Name}'; the state lacks '{declared.Name}'.", nameof(state));
-        return GesSchemaValues.ChangeBase(type, state, field, index);
+        return GesSchemaValues.ChangeBase(type, state, target);
     }
 
     /// <summary>The most bytes a <see cref="GesChangeBaseKind.Bytes"/> base holds.</summary>
@@ -165,7 +168,7 @@ public sealed class GesChangeBase : IEquatable<GesChangeBase>
     }
 }
 
-/// <summary>One operation of a <see cref="GesChangeRequest"/>: a verb on one entry, field or list element of a handle type.</summary>
+/// <summary>One operation of a <see cref="GesChangeRequest"/>: a verb on one entry of a handle type or on a place in its state.</summary>
 public sealed class GesChangeOperation
 {
     /// <summary>Creates an operation.</summary>
@@ -175,29 +178,33 @@ public sealed class GesChangeOperation
     /// The entry; its version, ref and projection are ignored. <see cref="GesChangeVerb.RemoveAll"/> takes
     /// <see langword="null"/> for the whole type or a handle of the type's root for that root's parts.
     /// </param>
-    /// <param name="field">The field name; <see langword="null"/> for a whole-entry <see cref="GesChangeVerb.Set"/>, <see cref="GesChangeVerb.Remove"/> and <see cref="GesChangeVerb.RemoveAll"/>.</param>
-    /// <param name="index">The one-based list element the verb changes; 0 for the field itself.</param>
+    /// <param name="path">
+    /// The place in the entry's state the verb changes (specs/HostRuntime.md#change-paths), such as <c>health</c>,
+    /// <c>card.bio</c>, <c>tags[2]</c> or <c>steps[3].name</c>; <see langword="null"/> for a whole-entry
+    /// <see cref="GesChangeVerb.Set"/>, <see cref="GesChangeVerb.Remove"/> and <see cref="GesChangeVerb.RemoveAll"/>.
+    /// </param>
     /// <param name="operand">The value the verb writes or combines; Nothing for verbs without one.</param>
     /// <param name="base">
     /// The value the writer read before the operation; <see langword="null"/> for none. Only <see cref="GesChangeVerb.Set"/>,
-    /// <see cref="GesChangeVerb.RemoveFirst"/> and <see cref="GesChangeVerb.Remove"/> carry one.
+    /// <see cref="GesChangeVerb.RemoveFirst"/> and <see cref="GesChangeVerb.Remove"/> carry one, and below a List element every
+    /// verb, whose base is that of the whole element.
     /// </param>
     /// <param name="projection">
     /// The name of the view whose rights the operation uses, without <c>:</c>: a projection, or the state schema for the full
-    /// state; empty to name none (specs/Network.md#rights-to-change). <paramref name="field"/> names a field of the state, also
-    /// through a projection that renames it.
+    /// state; empty to name none (specs/Network.md#rights-to-change). <paramref name="path"/> names a place of the state, also
+    /// through a projection that renames the field.
     /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="typeName"/> or <paramref name="projection"/> is <see langword="null"/>.</exception>
     /// <exception cref="ArgumentException">
-    /// The verb is undefined, the entry, field or index does not fit the verb, the entry names another type, or the verb
-    /// carries no base.
+    /// The verb is undefined, the path is no change path, the entry or path does not fit the verb, the entry names another
+    /// type, or the verb carries no base there.
     /// </exception>
-    public GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, string? field, int index, GesValue operand, GesChangeBase? @base = null, string projection = "")
+    public GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, string? path, GesValue operand, GesChangeBase? @base = null, string projection = "")
     {
         if (typeName is null) throw new ArgumentNullException(nameof(typeName));
         if (projection is null) throw new ArgumentNullException(nameof(projection));
         if (verb is < GesChangeVerb.Set or > GesChangeVerb.RemoveAll) throw new ArgumentException($"The verb {verb} is not defined.", nameof(verb));
-        if (index < 0) throw new ArgumentException("A list element index is one-based; 0 names the field itself.", nameof(index));
+        var target = Parsed(path);
         var whole = verb is GesChangeVerb.Remove or GesChangeVerb.RemoveAll;
         if (verb != GesChangeVerb.RemoveAll)
         {
@@ -206,23 +213,40 @@ public sealed class GesChangeOperation
                 throw new ArgumentException($"The entry is a handle of @{entry.TypeName}, not of @{typeName}.", nameof(entry));
         }
 
-        if (field is null ? !whole && verb != GesChangeVerb.Set : whole)
-            throw new ArgumentException(whole ? $"The verb {verb} takes no field." : $"The verb {verb} needs a field.", nameof(field));
-        if (index > 0 && (field is null || verb is GesChangeVerb.Append or GesChangeVerb.RemoveFirst))
-            throw new ArgumentException($"The verb {verb} takes no list element index here.", nameof(index));
-        if (@base is not null && !CarriesBase(verb)) throw new ArgumentException($"The verb {verb} carries no base.", nameof(@base));
+        if (path is null ? !whole && verb != GesChangeVerb.Set : whole)
+            throw new ArgumentException(whole ? $"The verb {verb} takes no path." : $"The verb {verb} needs a path.", nameof(path));
+        if (verb is GesChangeVerb.Append or GesChangeVerb.RemoveFirst && target.EndsInElement)
+            throw new ArgumentException($"The verb {verb} takes the path of a List, not of an element.", nameof(path));
+        if (@base is not null && !CarriesBase(verb, target)) throw new ArgumentException($"The verb {verb} carries no base here.", nameof(@base));
         Verb = verb;
         TypeName = typeName;
         Entry = entry is not null && (entry.HasVersion || !entry.Ref.IsNothing || entry.Projection.Length > 0) ? entry.WithView(default, "") : entry;
-        Field = field;
-        Index = index;
+        (_name, _index, _rest) = (target.Name, target.Index, target.Rest);
         Operand = operand;
         Base = @base;
         Projection = projection;
     }
 
+    // An operation a routed block records, whose entry and path already fit the verb.
+    internal GesChangeOperation(GesChangeVerb verb, string typeName, GesHandle? entry, in GesChangePath target, in GesValue operand, GesChangeBase? @base, string projection)
+    {
+        Verb = verb;
+        TypeName = typeName;
+        Entry = entry;
+        (_name, _index, _rest) = (target.Name, target.Index, target.Rest);
+        Operand = operand;
+        Base = @base;
+        Projection = projection;
+    }
+
+    // The parsed path of an argument; the default path, the whole entry, for null.
+    internal static GesChangePath Parsed(string? path) =>
+        path is null ? default : GesChangePath.Parse(path) ?? throw new ArgumentException("The text is no change path, such as 'card.bio' or 'tags[2]'.", nameof(path));
+
     // The verbs that replace or remove one value, whose writer's read the owner can check (specs/HostRuntime.md#change-bases).
-    internal static bool CarriesBase(GesChangeVerb verb) => verb is GesChangeVerb.Set or GesChangeVerb.RemoveFirst or GesChangeVerb.Remove;
+    // Below a List element every verb does: its index may name another element by then.
+    private static bool CarriesBase(GesChangeVerb verb, in GesChangePath target) =>
+        verb is GesChangeVerb.Set or GesChangeVerb.RemoveFirst or GesChangeVerb.Remove || target.IsBelowElement;
 
     /// <summary>Gets the verb.</summary>
     public GesChangeVerb Verb { get; }
@@ -233,11 +257,19 @@ public sealed class GesChangeOperation
     /// <summary>Gets the entry, without version, ref or projection; for <see cref="GesChangeVerb.RemoveAll"/> the root or <see langword="null"/>.</summary>
     public GesHandle? Entry { get; }
 
-    /// <summary>Gets the field name, or <see langword="null"/>.</summary>
-    public string? Field { get; }
+    /// <summary>
+    /// Gets the place in the entry's state the operation changes, such as <c>card.bio</c> or <c>tags[2]</c>
+    /// (specs/HostRuntime.md#change-paths), or <see langword="null"/> for the whole entry. The text of a path of several parts is
+    /// built on each call.
+    /// </summary>
+    public string? Path => Target.Text;
 
-    /// <summary>Gets the one-based list element index; 0 for the field itself.</summary>
-    public int Index { get; }
+    // The parsed path, whose parts the operation holds itself: the index shares a word with the verb.
+    internal GesChangePath Target => new(_name, _index, _rest);
+
+    private readonly string? _name;
+    private readonly int _index;
+    private readonly GesChangePathStep[]? _rest;
 
     /// <summary>Gets the operand; Nothing for verbs without one.</summary>
     public GesValue Operand { get; }

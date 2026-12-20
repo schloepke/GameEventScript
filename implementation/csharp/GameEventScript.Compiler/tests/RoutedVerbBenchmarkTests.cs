@@ -1,0 +1,137 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System.Diagnostics;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+
+namespace GameEventScript.Tests.Native.Compiler;
+
+// The cost of one committed block with top-level verbs on a type another host owns, whose operations go to a route that
+// answers at once: without bases, and on a type `without overwrite`, whose operations carry the bases of the state read. The
+// allocated bytes per block are ratchets; times are printed, not asserted. Mirrors the Swift tests.
+[TestClass]
+[DoNotParallelize]
+public sealed class RoutedVerbBenchmarkTests
+{
+    private const int BlocksPerMessage = 64;
+    private const int WarmupMessages = 6000;
+    private const int MeasuredMessages = 400;
+    private const int Samples = 7;
+
+    private const string State = """
+        schema :Ship as {
+          speed: :Number integer between 0 and 1000
+          heading: :Number integer between 0 and 1000
+          name: :Text max 20
+          tags: :List(:Number integer between 0 and 1000) max 8
+        }
+        handle @Ship of :Ship with id :Number integer between 0 and 65535
+        """;
+
+    private const string Script = """
+        module main
+        on Steer(ship as @Ship, speed as :Number) {
+            if ship.speed < 0 { emit Out(value: 0) }
+            for step in (from 1 to 64) as :Range {
+                transaction {
+                    set ship.speed to speed
+                    add step to ship.heading
+                    set ship.tags[2] to step
+                    append step to ship.tags
+                }
+            }
+        }
+        """;
+
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    [DataRow("", 720)]
+    [DataRow(" without overwrite", 990)]
+    public void RoutedTopLevelVerbsCost(string clause, int byteBudget)
+    {
+        var type = GesSchemaSet.Parse([new GesSchemaSource("ships.gess", State + clause)]).HandleTypes.Single(type => type.Name == "Ship");
+        var program = new GesProgramBuilder().WithHandleTypes([type], GesHandleAccess.AcceptsChanges).AddScript(Script).Compile();
+        var route = new Route();
+        var host = GameEventScriptHost.CreateBuilder().WithHandleResolver(type, new Resolver()).WithChangeRoute(type, route).Build();
+        route.Host = host;
+        host.Load(program);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        var ship = GesValue.GesHandle(GesHandle.Create("Ship", GesValue.GesInteger(1)));
+
+        void Run(int messages)
+        {
+            for (var message = 0; message < messages; message++)
+            {
+                host.Receive(GameEventScriptMessage.Create("Steer", [new("ship", ship), new("speed", GesValue.GesInteger(message % 100))]));
+                host.RunToCompletion();
+            }
+        }
+
+        Run(WarmupMessages);
+        Assert.AreEqual(WarmupMessages * BlocksPerMessage, route.Blocks);
+        Assert.AreEqual(clause.Length == 0 ? 0 : 2 * WarmupMessages * BlocksPerMessage, route.Bases);
+        var times = new long[Samples];
+        long bytes = 0;
+        for (var sample = 0; sample < Samples; sample++)
+        {
+            bytes = GC.GetAllocatedBytesForCurrentThread();
+            var start = Stopwatch.GetTimestamp();
+            Run(MeasuredMessages);
+            times[sample] = Stopwatch.GetTimestamp() - start;
+            bytes = GC.GetAllocatedBytesForCurrentThread() - bytes;
+        }
+
+        Array.Sort(times);
+        const double blocks = MeasuredMessages * BlocksPerMessage;
+        var microseconds = times[Samples / 2] * 1_000_000.0 / Stopwatch.Frequency / blocks;
+        var fastest = times[0] * 1_000_000.0 / Stopwatch.Frequency / blocks;
+        Console.WriteLine($"Routed block{clause} (C#): median {microseconds:0.000} µs, fastest {fastest:0.000} µs, {bytes / blocks:0.0} bytes per block of 4 verbs");
+        Assert.IsLessThanOrEqualTo(byteBudget, bytes / blocks);
+    }
+
+    private sealed class Resolver : IGesHandleResolver
+    {
+        private static readonly GesValue Value = GesValue.GesRecord(
+            "Ship",
+            ("speed", GesValue.GesInteger(5)),
+            ("heading", GesValue.GesInteger(90)),
+            ("name", GesValue.GesText("Nautilus")),
+            ("tags", GesValue.GesList([GesValue.GesInteger(1), GesValue.GesInteger(2)])));
+
+        public GesHandleAuthority Authority => GesHandleAuthority.Cache;
+
+        public void Resolve(GesHandleResolveCall call) => call.SetState(Value);
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => null;
+    }
+
+    // Answers each block at once, so that no transaction stays pending.
+    private sealed class Route : IGesChangeRoute
+    {
+        public GameEventScriptHost? Host { get; set; }
+
+        public int Blocks { get; private set; }
+
+        public int Bases { get; private set; }
+
+        public void Send(long transactionId, GesValue key, IReadOnlyList<GesChangeOperation> operations, bool overwrite)
+        {
+            Blocks++;
+            for (var index = 0; index < operations.Count; index++)
+                if (operations[index].Base is not null) Bases++;
+            Host!.ReceiveChangeAnswer(transactionId, GesTransactionReason.None);
+        }
+
+        public void Compensate(long transactionId, string typeName) => throw new InvalidOperationException("No change is compensated.");
+
+        public bool Subscribe(GesSubscriptionTarget target) => true;
+
+        public void Unsubscribe(GesSubscriptionTarget target)
+        {
+        }
+
+        public bool SubscribesStore(string typeName, string projection) => false;
+    }
+}

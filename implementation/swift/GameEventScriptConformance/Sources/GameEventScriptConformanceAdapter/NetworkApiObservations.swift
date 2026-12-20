@@ -522,7 +522,7 @@ enum NetworkApiObservations {
         for operation in request.operations {
             let entry = operation.entry.map { key($0.id) + ($0.hasPart ? " " + key($0.part) : "") } ?? "-"
             let operand = (try? operation.operand.json()) ?? "?"
-            trace.append("\(name) operation \(operation.verb) \(operation.typeName)\(viewText(operation.projection)) \(entry) \(operation.field ?? "-") \(operation.index) \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
+            trace.append("\(name) operation \(operation.verb) \(operation.typeName)\(viewText(operation.projection)) \(entry) \(operation.path ?? "-") \(operand)\(operation.base.map { " " + AdapterChanges.baseText($0) } ?? "")")
         }
     }
 
@@ -802,7 +802,7 @@ enum NetworkApiObservations {
         return (0..<length).map { UInt8(($0 + seed) % 251) }
     }
 
-    // An operation of {"verb", "type", "entry", "field", "index", "operand"}: the operand is a GES literal.
+    // An operation of {"verb", "type", "entry", "path", "operand"}: the operand is a GES literal.
     private static func operation(_ set: GesSchemaSet, _ raw: Input) throws -> GesChangeOperation {
         let name = try raw.text("verb")
         guard let verb = verbs.first(where: { "\($0)".lowercased() == name.lowercased() }) else { throw GesApiError.invalidArgument("No such verb.") }
@@ -811,8 +811,7 @@ enum NetworkApiObservations {
             verb: verb,
             typeName: raw.text("type"),
             entry: entry,
-            field: raw["field"]?.stringValue,
-            index: Int(try raw["index"].map(integer) ?? 0),
+            path: raw["path"]?.stringValue,
             operand: raw["operand"] == nil ? .nothing : try GesValue(literal: raw.text("operand")),
             base: try raw["base"].map { try AdapterChanges.parseBase($0.stringValue ?? "") },
             projection: raw["projection"]?.stringValue ?? ""

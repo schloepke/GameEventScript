@@ -113,15 +113,17 @@ internal sealed class GesStorage
 
     // Whether an earlier operation of the running block touched the path or a path that contains or lies within it; only the
     // first operation on a path carries a base, later ones build on it (specs/HostRuntime.md#change-bases).
-    internal bool Touched(string typeName, GesHandle entry, string? field, int index)
+    internal bool Touched(string typeName, GesHandle entry, in GesChangePath path)
     {
         foreach (var operation in _operations)
         {
             if (!string.Equals(operation.TypeName, typeName, StringComparison.Ordinal)) continue;
             if (operation.Verb == GesChangeVerb.RemoveAll) return true;
             if (!entry.Equals(operation.Entry)) continue;
-            if (operation.Field is null || field is null) return true;
-            if (string.Equals(operation.Field, field, StringComparison.Ordinal) && (operation.Index == 0 || index == 0 || operation.Index == index)) return true;
+            // A block records only fields and elements of fields.
+            var other = operation.Target;
+            if (other.IsEntry || path.IsEntry) return true;
+            if (string.Equals(other.Name, path.Name, StringComparison.Ordinal) && (other.Index == 0 || path.Index == 0 || other.Index == path.Index)) return true;
         }
 
         return false;
@@ -1225,7 +1227,7 @@ internal sealed class GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<Ges
     }
 
     // The `@Transaction` field: a List of `ChangeIssue` Records with the operation's entry, Nothing for a `removeAll` of the
-    // whole store, its path as `field`, `field[index]` or empty for the whole entry, and the detail tag or Nothing.
+    // whole store, its path or the empty Text for the whole entry, and the detail tag or Nothing.
     internal GesValue Value()
     {
         var items = new GesValue[Issues.Count];
@@ -1236,7 +1238,7 @@ internal sealed class GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<Ges
             var values = new GesValue[3];
             if (issue.Detail is { } detail) values[0] = GesValue.GesTag(detail);
             if (operation.Entry is { } entry) values[1] = GesValue.GesHandle(entry);
-            values[2] = GesValue.GesText(Path(operation));
+            values[2] = GesValue.GesText(operation.Path ?? string.Empty);
             var record = new GesValue();
             record.SetRecord("ChangeIssue", new GesValueMap(FieldNames, values));
             items[index] = record;
@@ -1244,8 +1246,4 @@ internal sealed class GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<Ges
 
         return GesValue.GesList(items);
     }
-
-    // The path of an operation as `field`, `field[index]`, or empty for the whole entry.
-    internal static string Path(GesChangeOperation operation)
-        => operation.Field is not { } field ? string.Empty : operation.Index > 0 ? $"{field}[{operation.Index}]" : field;
 }

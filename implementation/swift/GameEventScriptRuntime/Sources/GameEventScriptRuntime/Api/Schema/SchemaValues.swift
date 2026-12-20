@@ -978,15 +978,15 @@ public enum GesSchemaValues {
         }
     }
 
-    // The base of an entry's state, of one of its fields or of one list element (specs/HostRuntime.md#change-bases): the
-    // canonical wire bytes through the state schema bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the
-    // hash of the normalized state's JSON when the schema needs parameters. Nil when the value cannot be encoded, the field
-    // is no stored field of the state or the element is beyond the list. GesChangeBase.init(of:state:field:index:) is the
-    // public form.
-    static func changeBase(_ type: GesHandleType, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
+    // The base of an entry's state or of a place in it (specs/HostRuntime.md#change-bases), which is the value at the path or,
+    // when an index stands on the path, the element of the first one: the canonical wire bytes through the state schema
+    // bound without parameters, hashed with FNV-1a 64 above 8 bytes, or the hash of the normalized state's JSON when the
+    // schema needs parameters. Absent below an optional record that is absent; nil when the value cannot be encoded, the
+    // state has no such place or the element is beyond the list. GesChangeBase.init(of:state:path:) is the public form.
+    static func changeBase(_ type: GesHandleType, _ state: GesValue, _ path: GesChangePath) throws -> GesChangeBase? {
         do {
-            if let schema = type.baseSchema { return try wireBase(schema, state, field, index) }
-            return try jsonBase(type, state, field, index)
+            if let schema = type.baseSchema { return try wireBase(schema, state, path) }
+            return try jsonBase(type, state, path)
         } catch is GesWireError {
             return nil
         } catch is GesMessageFormatError {
@@ -994,24 +994,19 @@ public enum GesSchemaValues {
         }
     }
 
-    // The value a byte base encodes, as changeBase wrote it through the state schema: the entry, a field or one list
-    // element. Nothing for a hashed or absent base, a type without a parameterless schema or bytes that do not decode.
-    static func baseValue(_ type: GesHandleType, _ base: GesChangeBase?, _ field: String?, _ index: Int) throws -> GesValue {
+    // The value a byte base encodes, as changeBase wrote it through the state schema: the entry or the place of its
+    // base. Nothing for a hashed or absent base, a type without a parameterless schema or bytes that do not decode.
+    static func baseValue(_ type: GesHandleType, _ base: GesChangeBase?, _ path: GesChangePath) throws -> GesValue {
         guard let base, base.kind == .bytes, let schema = type.baseSchema else { return .nothing }
         do {
-            guard let field else { return try decode(schema, base.bytes).value }
-            var node = -1
-            var candidate = 0
-            while candidate < schema.nodes.count {
-                if schema.infos[candidate].name == field {
-                    node = candidate
-                    break
-                }
-                candidate = schema.nodes[candidate].next
+            guard let name = path.name else { return try decode(schema, base.bytes).value }
+            guard var node = fieldNode(schema, 0, schema.nodes.count, name) else { return .nothing }
+            let last = path.baseStep
+            for step in stride(from: 1, through: last, by: 1) {
+                guard isRecord(schema, node), let inner = fieldNode(schema, node + 1, schema.nodes[node].next, path.step(step).name) else { return .nothing }
+                node = inner
             }
-            if node < 0 { return .nothing }
-            if index > 0 { node += 1 }
-            let start = node
+            let start = path.step(last).index > 0 ? node + 1 : node
             return try base.bytes.withUnsafeBytes { bytes in
                 var reader = GesSchemaReader(schema, data: bytes, start: start)
                 return try decodeNode(&reader, schema, start)
@@ -1023,23 +1018,50 @@ public enum GesSchemaValues {
         }
     }
 
-    private static func wireBase(_ schema: GesBoundSchema, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
+    // The node of a field among the fields from start to end; nil without one.
+    private static func fieldNode(_ schema: GesBoundSchema, _ start: Int, _ end: Int, _ name: String) -> Int? {
+        var candidate = start
+        while candidate < end {
+            if schema.infos[candidate].name == name { return candidate }
+            candidate = schema.nodes[candidate].next
+        }
+        return nil
+    }
+
+    // Whether a change path goes on through a field: a record of one schema, also an optional one.
+    private static func isRecord(_ schema: GesBoundSchema, _ node: Int) -> Bool {
+        schema.nodes[node].kind == .group && schema.infos[node].valueKind == .reference
+    }
+
+    private static func wireBase(_ schema: GesBoundSchema, _ state: GesValue, _ path: GesChangePath) throws -> GesChangeBase? {
         var node = -1
         var value = state
-        if let field {
-            guard let fields = try state.materializedMap() else { return nil }
-            var candidate = 0
-            while candidate < schema.nodes.count {
-                if schema.infos[candidate].name == field {
-                    node = candidate
-                    break
+        if !path.isEntry {
+            var start = 0
+            var end = schema.nodes.count
+            let last = path.baseStep
+            var absent = false
+            for step in 0...last {
+                if step > 0 {
+                    guard isRecord(schema, node) else { return nil }
+                    if !absent && value.isNothing {
+                        if !schema.nodes[node].optional { return nil }
+                        absent = true
+                    }
+                    start = node + 1
+                    end = schema.nodes[node].next
                 }
-                candidate = schema.nodes[candidate].next
+                guard let found = fieldNode(schema, start, end, step == 0 ? path.name! : path.step(step).name) else { return nil }
+                node = found
+                if absent { continue }
+                guard let fields = try value.materializedMap() else { return nil }
+                if try held(schema, start, end, fields, node, &value) != nil { value = .nothing }
             }
-            if node < 0 { return nil }
-            if try held(schema, 0, schema.nodes.count, fields, node, &value) != nil { value = .nothing }
+            let index = path.step(last).index
+            if index > 0 && schema.nodes[node].kind != .list { return nil }
+            if absent { return .absent }
             if index > 0 {
-                guard schema.nodes[node].kind == .list, value.valueKind == .list else { return nil }
+                guard value.valueKind == .list else { return nil }
                 var items = Array(value.asList)
                 // A fixed List that holds fewer elements is filled with its default, as its encoding is.
                 if schema.nodes[node].fixed, Int64(items.count) < schema.nodes[node].maxCount, let fallback = schema.infos[node].defaultValue, fallback.kind != .field {
@@ -1077,21 +1099,43 @@ public enum GesSchemaValues {
         }
     }
 
-    private static func jsonBase(_ type: GesHandleType, _ state: GesValue, _ field: String?, _ index: Int) throws -> GesChangeBase? {
+    private static func jsonBase(_ type: GesHandleType, _ state: GesValue, _ path: GesChangePath) throws -> GesChangeBase? {
         guard let stateSchema = type.resolved.state else { return nil }
         var value: GesValue
-        if let field {
+        if !path.isEntry {
             // The field alone normalizes as the whole state would, so a field base also comes from a copy that holds only
             // some of the fields, such as a projection's; a computed or undeclared field has none.
-            guard let fields = state.asMap, let declared = stateSchema.fields.first(where: { $0.name == field }) else { return nil }
-            let held: GesValue
-            if let given = heldState(stateSchema, declared, fields) {
-                held = given
-            } else {
-                if declared.marker != .optional { return nil }
-                held = .nothing
+            var schema = stateSchema
+            var found: GesResolvedField?
+            var held = state
+            let last = path.baseStep
+            var absent = false
+            for step in 0...last {
+                if let record = found {
+                    guard record.alternatives.count == 1, record.alternatives[0].kind == .reference, let next = record.alternatives[0].reference, next.kind == .schema else { return nil }
+                    if !absent && held.isNothing {
+                        if record.marker != .optional { return nil }
+                        absent = true
+                    }
+                    schema = next
+                }
+                let name = path.step(step).name
+                guard let field = schema.fields.first(where: { $0.name == name }) else { return nil }
+                found = field
+                if absent { continue }
+                guard let fields = held.asMap else { return nil }
+                if let given = heldState(schema, field, fields) {
+                    held = given
+                } else {
+                    if field.marker != .optional { return nil }
+                    held = .nothing
+                }
             }
-            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), field, type.declarations, false)
+            let declared = found!
+            let index = path.step(last).index
+            if index > 0 && !(declared.alternatives.count == 1 && declared.alternatives[0].kind == .list) { return nil }
+            if absent { return .absent }
+            value = held.isNothing && declared.marker == .optional ? .nothing : try stateElement(declared.alternatives, fillState(declared, held), declared.name, type.declarations, false)
             if index > 0 {
                 guard value.valueKind == .list else { return nil }
                 let items = Array(value.asList)

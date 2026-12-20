@@ -302,9 +302,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_value_api_order_equality_and_defensive_storage_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'valueApi' and 'literal' not in c.metadata['valueApi']]
-        self.assertEqual(49, len(cases))
+        self.assertEqual(52, len(cases))
         observed = execute(self.command, requests(cases))
-        self.assertEqual(49, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(52, verify(cases, observed)['summary']['passed'])
         mapping = next(c for c in cases if c.id.endswith('map-ordering-and-copy'))
         actual = observed['observations'][mapping.id]['value']
         actual['normalized']['entries'].reverse()

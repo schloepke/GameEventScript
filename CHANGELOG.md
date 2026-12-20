@@ -1395,6 +1395,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Generated Swift code of three computed fields compiles, and without warnings: `not not x` gave `!!x`, an `integer` field
   read behind an optional record, as `spare.width` of `spare: :Lane optional`, called `map` on an `Int`, and a sum whose
   projection does not read its variable, as `items[:sum n => 2]`, had an unused variable.
+- Generated code compiles when a field or type is named like something that code needs for itself. C# wire code declared a
+  member twice for a Text field `same`, `busy`, `holds` or `readFields`, a computed field `busy` and a Text `nameLength` beside a Text
+  `name`; C# models failed for a field `call` with `--bindings` and a type `:ArgumentException`, Swift ones for a field `await`,
+  a packed field `container` and a type `:Encoder`. Private names derived from a declared one now end it with
+  an underscore, so that they never equal an internal name (specs/Schemas.md#private-names). Public generated names, hashes
+  and layouts are unchanged.
+- Generated Swift code of a computed field that reads a Poly compiles with Swift 6.1 (`ambiguous use of 'readPoly'`).
 - The root Swift package and the local SwiftBridge and NetworkSockets packages declare the minimums iOS 13, tvOS 13 and
   watchOS 6 beside macOS 10.15. 0.6.0 declared only macOS, so Xcode 26 (Swift 6.2 and 6.3) built iOS, tvOS and watchOS
   for its toolchain minimums iOS 12, tvOS 12 and watchOS 5, and `GameEventScriptNetworkSockets` failed there because its

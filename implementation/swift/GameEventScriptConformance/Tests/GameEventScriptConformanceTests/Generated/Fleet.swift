@@ -311,15 +311,15 @@ extension Generated {
 
         /// The field `flag`.
         @exclusivity(unchecked) var flag: Banner = Banner()
-        @exclusivity(unchecked) private var __shipsPool: [Ship] = []
+        @exclusivity(unchecked) private var __ships_Pool: [Ship] = []
 
         /// Sets `ships` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setShipsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.ships.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                self.ships.append(self.__shipsPool[position])
+                if position == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                self.ships.append(self.__ships_Pool[position])
             }
         }
 
@@ -410,8 +410,8 @@ extension Generated {
                 if count > 48 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.ships.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                    let item = self.__shipsPool[position]
+                    if position == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                    let item = self.__ships_Pool[position]
                     try item.__readFields(&reader, paths, at + 3)
                     self.ships.append(item)
                 }
@@ -447,7 +447,7 @@ extension Generated {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__shipsPool { item.__mark(busy) }
+            for item in self.__ships_Pool { item.__mark(busy) }
             self.flag.__mark(busy)
         }
 
@@ -578,8 +578,8 @@ extension Generated {
                     if count > 48 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                     self.ships.removeAll(keepingCapacity: true)
                     for position in 0..<count {
-                        if position == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                        let item = self.__shipsPool[position]
+                        if position == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                        let item = self.__ships_Pool[position]
                         try item.__readFields(&reader, paths, at + 3)
                         self.ships.append(item)
                     }
@@ -621,8 +621,8 @@ extension Generated {
                         other += 1
                     }
                     reader.seek(to: start)
-                    if self.__shipsPool.isEmpty { self.__shipsPool.append(Ship()) }
-                    try self.__shipsPool[0].__readFields(&reader, paths, at + 3)
+                    if self.__ships_Pool.isEmpty { self.__ships_Pool.append(Ship()) }
+                    try self.__ships_Pool[0].__readFields(&reader, paths, at + 3)
                 }
             }
             var changedLeft = try reader.read(6, path: paths[at + 1])
@@ -642,8 +642,8 @@ extension Generated {
                 let element = held[Int(position)]
                 let order = try element.__keyOrder(paths, at + 3)
                 while addedLeft > 0 && addedOrder < order {
-                    if self.ships.count == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                    let item = self.__shipsPool[self.ships.count]
+                    if self.ships.count == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                    let item = self.__ships_Pool[self.ships.count]
                     reader.seek(to: addedCursor)
                     try item.__readFields(&reader, paths, at + 3)
                     addedCursor = reader.bitPosition
@@ -655,8 +655,8 @@ extension Generated {
                     if position == nextChanged { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 1]) }
                     nextRemoved = try Self.__nextPosition(&reader, &removedCursor, &removedLeft, 6, paths[at + 1])
                 } else if position == nextChanged {
-                    if self.ships.count == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                    let item = self.__shipsPool[self.ships.count]
+                    if self.ships.count == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                    let item = self.__ships_Pool[self.ships.count]
                     reader.seek(to: changedCursor)
                     if !(try item.__readDelta(element, &reader, paths, at + 3, true)) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 2]) }
                     changedCursor = reader.bitPosition
@@ -665,8 +665,8 @@ extension Generated {
                     nextChanged = try Self.__nextPosition(&reader, &changedCursor, &changedLeft, 6, paths[at + 1])
                     if nextChanged <= before { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 1]) }
                 } else {
-                    if self.ships.count == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                    let item = self.__shipsPool[self.ships.count]
+                    if self.ships.count == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                    let item = self.__ships_Pool[self.ships.count]
                     item.copy(from: element)
                     self.ships.append(item)
                 }
@@ -674,8 +674,8 @@ extension Generated {
             // A changed position beyond the baseline was never reached.
             if nextChanged != UInt64.max { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 1]) }
             while addedLeft > 0 {
-                if self.ships.count == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                let item = self.__shipsPool[self.ships.count]
+                if self.ships.count == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                let item = self.__ships_Pool[self.ships.count]
                 reader.seek(to: addedCursor)
                 try item.__readFields(&reader, paths, at + 3)
                 addedCursor = reader.bitPosition
@@ -749,8 +749,8 @@ extension Generated {
             self.tick = other.tick
             self.ships.removeAll(keepingCapacity: true)
             for index1 in 0..<other.ships.count {
-                if index1 == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                let item1 = self.__shipsPool[index1]
+                if index1 == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                let item1 = self.__ships_Pool[index1]
                 item1.copy(from: other.ships[index1])
                 self.ships.append(item1)
             }
@@ -986,8 +986,8 @@ extension Generated {
                 } else {
                     self.ships.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.ships.count {
-                        if index1 == self.__shipsPool.count { self.__shipsPool.append(Ship()) }
-                        let item1 = self.__shipsPool[index1]
+                        if index1 == self.__ships_Pool.count { self.__ships_Pool.append(Ship()) }
+                        let item1 = self.__ships_Pool[index1]
                         item1.copy(from: baseline.ships[index1])
                         self.ships.append(item1)
                     }

@@ -107,10 +107,10 @@ extension FillsModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues18c87126382f0aed {
-        static let GearFields = ["weapons", "ranks", "marks", "flags", "levels", "scales", "names"]
+        static let Gear__Fields = ["weapons", "ranks", "marks", "flags", "levels", "scales", "names"]
 
         static func value(_ record: Gear, stored: Bool) -> GesValue {
-            .record(typeName: "Gear", keys: GearFields, values: [
+            .record(typeName: "Gear", keys: Gear__Fields, values: [
                 .list(record.weapons.map { __GesModels18c87126382f0aed.tag($0) }),
                 .list(record.ranks.map { __GesModels18c87126382f0aed.tag($0) }),
                 .list(record.marks.map { __GesModels18c87126382f0aed.tag($0) }),
@@ -128,7 +128,7 @@ extension FillsModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Gear__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Gear", fieldNames: __GesModelValues18c87126382f0aed.GearFields, fieldKinds: [.nested, .nested, .nested, .nested, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Gear", fieldNames: __GesModelValues18c87126382f0aed.Gear__Fields, fieldKinds: [.nested, .nested, .nested, .nested, .nested, .nested, .nested])
 
             let record: Gear
             let presentFieldCount: Int
@@ -178,7 +178,7 @@ extension FillsModel {
 
         static func readGear(_ value: GesValue, _ path: String) throws(GesWireError) -> Gear {
             if let source = value.recordSource as? Gear__Source { return source.record }
-            guard let fields = recordFields(value, "Gear", GearFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Gear", Gear__Fields) else { throw failure(value, path) }
             let value0 = fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0) })
             let field0 = try readList(value0, fieldPath(path, "weapons")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModels18c87126382f0aed.tag(x0).flatMap(Gear.WeaponsItemTag.init(rawValue:)), x0, p0) }
             let value1 = fields.get("ranks") ?? .list((0..<2).map { _ -> Rank in .guest }.map { __GesModels18c87126382f0aed.tag($0) })
@@ -199,7 +199,7 @@ extension FillsModel {
         static func decodeGear(_ value: GesValue) -> Gear? {
             if let source = value.recordSource as? Gear__Source { return source.record }
             guard
-                let fields = recordFields(value, "Gear", GearFields),
+                let fields = recordFields(value, "Gear", Gear__Fields),
                 let field0 = __GesModels18c87126382f0aed.list(fields.get("weapons") ?? .list((0..<2).map { _ -> Gear.WeaponsItemTag in .none }.map { __GesModels18c87126382f0aed.tag($0) }), { __GesModels18c87126382f0aed.tag($0).flatMap(Gear.WeaponsItemTag.init(rawValue:)) }),
                 let field1 = __GesModels18c87126382f0aed.list(fields.get("ranks") ?? .list((0..<2).map { _ -> Rank in .guest }.map { __GesModels18c87126382f0aed.tag($0) }), { __GesModels18c87126382f0aed.tag($0).flatMap(Rank.init(rawValue:)) }),
                 let field2 = __GesModels18c87126382f0aed.list(fields.get("marks") ?? .list((0..<2).map { _ -> String in "mark" }.map { __GesModels18c87126382f0aed.tag($0) }), { __GesModels18c87126382f0aed.tag($0) }),

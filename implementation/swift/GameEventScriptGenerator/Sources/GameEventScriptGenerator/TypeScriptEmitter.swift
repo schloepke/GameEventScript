@@ -26,12 +26,6 @@ final class GesTypeScriptEmitter {
         "readDelta", "wireEquals", "copyFrom", "quantize", "constructor",
     ]
 
-    // The internal members of generated records, which only the method of a computed field's exact value could also take.
-    static let `internal` = [
-        "__paths", "__writeFields", "__readFields", "__same", "__quantize", "__writeDelta", "__readDelta", "__key", "__keyOrder", "__readKey",
-        "__readKeyOrder", "__isProjection",
-    ]
-
     // Static members that every class has; a schema constant of such a name collides.
     static let staticReserved = ["name", "length", "prototype", "caller", "arguments"]
 
@@ -178,10 +172,7 @@ extension GesTypeScriptEmitter {
         }
         Self.fieldNames(type, &names)
         for (tag, tagName, _) in type.tags { names.append((GesSchemaPlanner.camel(tagName), "the tag #" + tag)) }
-        if !type.isItem && !type.layout.computed.isEmpty {
-            for member in Self.internal { names.append((member, "the generated member " + member)) }
-            GesComputedEmitter.names(type.layout.computed, type.name, swift: true, &names)
-        }
+        if !type.isItem { GesComputedEmitter.names(type.layout.computed, type.name, swift: true, &names) }
         try GesSchemaPlanner.unique(name, names)
         if !type.isItem {
             var statics: Names = [("schemaHash", "the schema hash"), ("bindingHash", "the binding hash"), ("maxByteCount", "the largest encoding"), ("readKey", "the generated member readKey")]
@@ -258,7 +249,9 @@ extension GesTypeScriptEmitter {
             code.line("/** `\(GesSchemaPlanner.constantSource(constant))` */")
             let value = GesSchemaPlanner.constantValue(constant)
             let big = constant.integer && isBeyondSafe(value)
-            code.line("static readonly \(constant.name): \(big ? "bigint" : "number") = \(value)\(big ? "n" : "");")
+            // A class body admits a static field of this name only as a computed key.
+            let name = constant.name == "constructor" ? "[\"constructor\"]" : constant.name
+            code.line("static readonly \(name): \(big ? "bigint" : "number") = \(value)\(big ? "n" : "");")
         }
     }
 
@@ -1070,16 +1063,35 @@ extension GesTypeScriptEmitter {
         return false
     }
 
+    // Whether code reads a name, rather than holding it in a string literal, such as a tag, or as a member.
+    static func reads(_ code: String, _ name: String) -> Bool {
+        let source = Array(code.unicodeScalars)
+        var text: [Unicode.Scalar] = []
+        var index = 0
+        while index < source.count {
+            var end = index + 1
+            if source[index] == "\"" {
+                while end < source.count && source[end] != "\"" && source[end] != "\n" { end += source[end] == "\\" ? 2 : 1 }
+                if end < source.count && source[end] == "\"" {
+                    index = end + 1
+                    continue
+                }
+            }
+            text.append(source[index])
+            index += 1
+        }
+        return mentions(text, Array(name.unicodeScalars))
+    }
+
     // Writes a function or method whose parameters that the body does not use start with `_`, as strict compilers require.
     static func function<E: Error>(_ code: inout Code, _ head: String, _ parameters: String, _ result: String, _ body: (inout Code) throws(E) -> Void) throws(E) {
         var inner = GesSchemaPlanner.Code(depth: code.depth + 1)
         try body(&inner)
         let text = inner.text
-        let scalars = Array(text.unicodeScalars)
         var list: [String] = []
         for parameter in split(parameters, ", ") {
             let name = parameter.prefix { $0 != ":" && $0 != " " }
-            list.append(mentions(scalars, Array(String(name).unicodeScalars)) ? parameter : "_" + parameter)
+            list.append(reads(text, String(name)) ? parameter : "_" + parameter)
         }
         code.line("\(head)(\(list.joined(separator: ", ")))\(result) {")
         code.raw(text)

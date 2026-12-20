@@ -154,7 +154,7 @@ extension GesCSharpModelEmitter {
         for line in documentation { code.line(line.replacingAll("The field <c>", with: "The parameter <c>")) }
         code.line("public \(type.name)(\((["Case message"] + parameters).joined(separator: ", ")))")
         code.open("{")
-        code.line("Message = message ?? throw new global::System.ArgumentNullException(nameof(message));")
+        code.line("Message = message ?? throw new global::System.ArgumentNullException(\"message\");")
         for line in assignments { code.line(line) }
         code.close()
         code.blank()
@@ -606,7 +606,7 @@ extension GesCSharpModelEmitter {
         if schemaSet == nil {
             code.line("private static GesSchemaSet? __set;")
             code.blank()
-            code.line("private static GesSchemaSet Set => __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
+            code.line("private static GesSchemaSet __schemas => __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
             code.indent()
             for (index, source) in layout.sources.enumerated() {
                 code.line("new GesSchemaSource(\(literal(source.name)), string.Join(\"\\n\", new[]")
@@ -616,7 +616,7 @@ extension GesCSharpModelEmitter {
             }
             code.dedent()
         }
-        let set = schemaSet.map { $0.qualified + ".Set" } ?? "Set"
+        let set = schemaSet.map { $0.qualified + ".Set" } ?? "__schemas"
         for type in types {
             code.blank()
             code.line("internal static GesSchema \(type.name) => __\(type.name) ??= \(set).Schema(\(literal(type.lookup)));")

@@ -18,12 +18,13 @@ extension GesCSharpEmitter {
     // so that reads allocate nothing once it has grown; a stackalloc would need a small bound that a Text's maximum lacks.
     static func textKeyHelpers(_ code: inout Code, _ type: GesPlanType) {
         let key = type.fields[0].value
-        let storage = "__" + key.base
+        let storage = GesSchemaPlanner.privateName(key.base)
+        let length = GesSchemaPlanner.privateName(key.base, "Length")
         let max = String(key.encoding.maxCount)
         code.blank()
         code.line("internal ReadOnlySpan<byte> __Key(string[] paths, int at)")
         code.open("{")
-        code.line("var text = new ReadOnlySpan<byte>(\(storage), 0, \(storage)Length);")
+        code.line("var text = new ReadOnlySpan<byte>(\(storage), 0, \(length));")
         code.line("if (text.Length > \(max)) \(fail("TooLong", key))")
         code.line(textCheck(key))
         code.line("return text;")
@@ -59,7 +60,7 @@ extension GesCSharpEmitter {
         let width = String(encoding.width)
         let positionWidth = String(encoding.positionWidth)
         let max = String(encoding.maxCount)
-        let pool = "__\(value.base)Pool"
+        let pool = GesSchemaPlanner.privateName(value.base, "Pool")
         let next = nextLevel(element)
         let text = encoding.textKey
         let keyA = "__keyA\(node)"

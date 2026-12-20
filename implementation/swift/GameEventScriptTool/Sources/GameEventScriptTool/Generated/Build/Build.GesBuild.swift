@@ -118,7 +118,7 @@ extension Build {
         var folder: String?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, together: Bool = false, debug: Bool = true, output: String? = nil, folder: String? = nil) {
@@ -201,7 +201,7 @@ extension Build {
         var clean: Bool
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, base: String? = nil, folder: String, clean: Bool = false) {
@@ -307,7 +307,7 @@ extension Build {
         var stores: [String]?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, stores: [String]? = nil) {
@@ -387,7 +387,7 @@ extension Build {
         var output: String
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String, files: [GesBuild_Input] = [], exclude: [String]? = nil, stores: [String]? = nil, output: String) {
@@ -522,7 +522,7 @@ extension Build {
         var folder: String?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String, roots: [String]? = nil, allRoots: Bool? = nil, wire: String? = nil, model: String? = nil, language: GesBuild_Language, namespace: String? = nil, access: GesBuild_Access? = nil, values: Bool? = nil, documents: Bool? = nil, stores: Bool? = nil, bindings: Bool? = nil, checkedExclusivity: Bool? = nil, messageSuffix: String? = nil, split: GesBuild_Split? = nil, schemaSet: String? = nil, useSchemas: String? = nil, useModels: [String]? = nil, models: String? = nil, extendNamespace: String? = nil, imports: [String]? = nil, output: String? = nil, folder: String? = nil) {
@@ -671,7 +671,7 @@ extension Build {
         var output: String
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String, root: String, output: String) {
@@ -738,7 +738,7 @@ extension Build {
         var processes: [GesBuild_Process]
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, build: String? = nil, parameters: [GesBuild_LaunchParameter]? = nil, processes: [GesBuild_Process] = []) {
@@ -800,7 +800,7 @@ extension Build {
         var value: String?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag = .parameter, default: String? = nil, value: String? = nil) {
@@ -882,7 +882,7 @@ extension Build {
         var output: String
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String, roots: [String]? = nil, allRoots: Bool? = nil, wire: String? = nil, model: String? = nil, output: String) {
@@ -1042,7 +1042,7 @@ extension Build {
         var restart: [String]?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, program: String, arguments: [String]? = nil, directory: String? = nil, environment: [String]? = nil, systems: [GesBuild_System]? = nil, rest: Bool = false, restart: [String]? = nil) {
@@ -1129,7 +1129,7 @@ extension Build {
         var checks: Bool
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, program: String, arguments: [String]? = nil, directory: String? = nil, environment: [String]? = nil, inputs: [GesBuild_Input]? = nil, outputs: [String]? = nil, checks: Bool = false) {
@@ -1200,7 +1200,7 @@ extension Build {
         var set: String
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String) {
@@ -1274,7 +1274,7 @@ extension Build {
         var together: Bool
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, after: [String]? = nil, systems: [GesBuild_System]? = nil, set: String? = nil, files: [GesBuild_Input] = [], exclude: [String]? = nil, together: Bool = false) {
@@ -1342,7 +1342,7 @@ extension Build {
         var parameters: GesDataMap?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, files: [GesBuild_Input]? = nil, with: [String]? = nil, parameters: GesDataMap? = nil) {
@@ -1404,7 +1404,7 @@ extension Build {
         var members: [String]?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, includes: [String]? = nil, members: [String]? = nil) {
@@ -1474,7 +1474,7 @@ extension Build {
         var windows: String?
 
         /// The key `name`, which identifies the record in a keyed list.
-        var id: String { name }
+        var id: String { self.name }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(name: String, kind: KindTag, environment: String? = nil, default: String? = nil, macos: String? = nil, linux: String? = nil, windows: String? = nil) {

@@ -8,7 +8,7 @@ import GameEventScriptRuntime
 // bit patterns.
 enum GesSwiftEmitter {
     static let keywords: Set<String> = [
-        "Any", "Protocol", "Self", "Type", "as", "associatedtype", "break", "case", "catch", "class", "continue", "default",
+        "Any", "Protocol", "Self", "Type", "as", "associatedtype", "await", "break", "case", "catch", "class", "continue", "default",
         "defer", "deinit", "do", "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard",
         "if", "import", "in", "init", "inout", "internal", "is", "let", "nil", "open", "operator", "private", "precedencegroup",
         "protocol", "public", "repeat", "rethrows", "return", "self", "static", "struct", "subscript", "super", "switch",
@@ -237,6 +237,19 @@ enum GesSwiftEmitter {
 
     static func name(_ name: String) -> String { keywords.contains(name) ? "`" + name + "`" : name }
 
+    // The argument label of a declaration: Swift needs backticks there only for inout, var and let, and in a call for inout.
+    static func label(_ pascal: String) -> String {
+        let name = GesSchemaPlanner.camel(pascal)
+        return name == "inout" || name == "var" || name == "let" ? "`" + name + "`" : name
+    }
+
+    static func argument(_ pascal: String) -> String { pascal == "Inout" ? "`inout`" : GesSchemaPlanner.camel(pascal) }
+
+    // An initializer's parameter, its label and name, and the value it gives: one named self would hide the record.
+    static func parameter(_ pascal: String) -> String { pascal == "Self" ? "self __self" : label(pascal) }
+
+    static func given(_ pascal: String) -> String { pascal == "Self" ? "__self" : member(pascal) }
+
     static func member(_ pascal: String) -> String { name(GesSchemaPlanner.camel(pascal)) }
 
     static func kind(_ type: GesPlanType) -> String { type.kind == .message ? "message" : "schema" }
@@ -395,11 +408,11 @@ enum GesSwiftEmitter {
         if !GesCSharpEmitter.isPooledList(field) { return }
         let value = field.value
         let list = "self." + member(value.base)
-        let pool = "self.__\(GesSchemaPlanner.camel(value.base))Pool"
+        let pool = "self.\(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool"))"
         code.blank()
         code.line("/// Sets `\(field.layout.name)` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.")
         code.open("\(access)func set\(value.base)Count(_ count: Int) {")
-        code.line("precondition(count >= 0, \"A count is not negative.\")")
+        code.line("Swift.precondition(count >= 0, \"A count is not negative.\")")
         code.line("\(list).removeAll(keepingCapacity: true)")
         code.open("for position in 0..<count {")
         code.line("if position == \(pool).count { \(pool).append(\(elementName(value))()) }")
@@ -473,7 +486,7 @@ enum GesSwiftEmitter {
             code.line("\(stored)\(access)var \(member(value.base)): \(typeName(value)) = \(zero(value))")
             if !value.encoding.poly { return }
             code.line("/// \(summary) as a polygon; reading it allocates.")
-            code.line("\(access)var \(member(value.base + "Poly")): GesPoly { GesPoly(\(member(value.base))) }")
+            code.line("\(access)var \(member(value.base + "Poly")): GesPoly { GesPoly(self.\(member(value.base))) }")
             return
         }
         let bytes = GesSchemaPlanner.camel(value.base) + "UTF8"
@@ -491,7 +504,7 @@ enum GesSwiftEmitter {
         if value.encoding.kind == .union {
             for alternative in value.alternatives { pools(&code, alternative, stored) }
         }
-        if value.encoding.kind == .list && value.element!.isClass { code.line("\(stored)private var __\(GesSchemaPlanner.camel(value.base))Pool: [\(elementName(value))] = []") }
+        if value.encoding.kind == .list && value.element!.isClass { code.line("\(stored)private var \(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool")): [\(elementName(value))] = []") }
     }
 
     static func description(_ value: GesPlanValue) -> String {
@@ -922,7 +935,7 @@ enum GesSwiftEmitter {
             }
             code.open(element.isClass ? "for position in 0..<count {" : "for _ in 0..<count {")
             if element.isClass {
-                let pool = "self.__\(GesSchemaPlanner.camel(value.base))Pool"
+                let pool = "self.\(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool"))"
                 code.line("if position == \(pool).count { \(pool).append(\(name)()) }")
                 code.line("let item = \(pool)[position]")
             } else if value.item != nil || element.encoding.kind == .point || element.encoding.kind == .vector || element.encoding.kind == .schema {

@@ -101,12 +101,12 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         /// <summary>Wraps the record as the external value <c>:UI_Argument</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_ArgumentValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_Argument__Value(this));
 
         /// <summary>Reads a <c>:UI_Argument</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static UI_Argument? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_ArgumentValue held ? held.Record : null;
+        public static UI_Argument? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_Argument__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -226,12 +226,12 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         /// <summary>Wraps the record as the external value <c>:UI_Binding</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_BindingValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_Binding__Value(this));
 
         /// <summary>Reads a <c>:UI_Binding</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static UI_Binding? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_BindingValue held ? held.Record : null;
+        public static UI_Binding? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_Binding__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -383,12 +383,12 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         /// <summary>Wraps the record as the external value <c>:UI_Node</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_NodeValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_Node__Value(this));
 
         /// <summary>Reads a <c>:UI_Node</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static UI_Node? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_NodeValue held ? held.Record : null;
+        public static UI_Node? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_Node__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -501,12 +501,12 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         /// <summary>Wraps the record as the external value <c>:UI_Variable</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_VariableValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_Variable__Value(this));
 
         /// <summary>Reads a <c>:UI_Variable</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static UI_Variable? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_VariableValue held ? held.Record : null;
+        public static UI_Variable? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_Variable__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -627,12 +627,12 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         /// <summary>Wraps the record as the external value <c>:UI_View</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_ViewValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.UI_View__Value(this));
 
         /// <summary>Reads a <c>:UI_View</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static UI_View? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_ViewValue held ? held.Record : null;
+        public static UI_View? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.UI_View__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -685,7 +685,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public GeneratorHandle(long id)
         {
-            if (id < 0 || id > 7) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 7) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
         }
 
@@ -735,8 +735,8 @@ namespace GameEventScript.Tests.Generator.Views.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static GeneratorHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Generator.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Generator.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out GeneratorHandle result)
@@ -770,7 +770,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
     /// </summary>
     internal sealed class GesTypes : IGesExternalTypeCatalog, IGesExternalTypeRegistry
     {
-        private static readonly GesExternalTypeDefinition[] Own = { UI_ArgumentValue.Declaration, UI_BindingValue.Declaration, UI_NodeValue.Declaration, UI_VariableValue.Declaration, UI_ViewValue.Declaration };
+        private static readonly GesExternalTypeDefinition[] Own = { UI_Argument__Value.Declaration, UI_Binding__Value.Declaration, UI_Node__Value.Declaration, UI_Variable__Value.Declaration, UI_View__Value.Declaration };
         private readonly IGesExternalTypeCatalog? _nextCatalog;
         private readonly IGesExternalTypeRegistry? _nextRegistry;
         private readonly List<GesExternalTypeDefinition> _types;
@@ -815,16 +815,16 @@ namespace GameEventScript.Tests.Generator.Views.Model
         public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)
         {
             if (reference is null) throw new global::System.ArgumentNullException(nameof(reference));
-            if (reference.SignatureId == UI_ArgumentValue.Declaration.Constructors[0].SignatureId) return new UI_ArgumentConstructor();
-            if (reference.SignatureId == UI_BindingValue.Declaration.Constructors[0].SignatureId) return new UI_BindingConstructor();
-            if (reference.SignatureId == UI_NodeValue.Declaration.Constructors[0].SignatureId) return new UI_NodeConstructor();
-            if (reference.SignatureId == UI_VariableValue.Declaration.Constructors[0].SignatureId) return new UI_VariableConstructor();
-            if (reference.SignatureId == UI_ViewValue.Declaration.Constructors[0].SignatureId) return new UI_ViewConstructor();
+            if (reference.SignatureId == UI_Argument__Value.Declaration.Constructors[0].SignatureId) return new UI_Argument__Constructor();
+            if (reference.SignatureId == UI_Binding__Value.Declaration.Constructors[0].SignatureId) return new UI_Binding__Constructor();
+            if (reference.SignatureId == UI_Node__Value.Declaration.Constructors[0].SignatureId) return new UI_Node__Constructor();
+            if (reference.SignatureId == UI_Variable__Value.Declaration.Constructors[0].SignatureId) return new UI_Variable__Constructor();
+            if (reference.SignatureId == UI_View__Value.Declaration.Constructors[0].SignatureId) return new UI_View__Constructor();
             return _nextRegistry?.Resolve(reference);
         }
 
         /// <summary>A <c>:UI_Argument</c> held by a script.</summary>
-        internal sealed class UI_ArgumentValue : IGesExternalValue
+        internal sealed class UI_Argument__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -834,7 +834,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
             internal static readonly string[] Names = { "name", "value" };
 
-            internal UI_ArgumentValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Argument record) => Record = record;
+            internal UI_Argument__Value(global::GameEventScript.Tests.Generator.Views.Model.UI_Argument record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Views.Model.UI_Argument Record { get; }
 
@@ -852,25 +852,25 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>Constructs a <c>:UI_Argument</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class UI_ArgumentConstructor : IGesExternalTypeConstructor
+        private sealed class UI_Argument__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => UI_ArgumentValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => UI_Argument__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels4f315fed5fcced65.Known(fields, UI_ArgumentValue.Names)
-                    || !__GesModels4f315fed5fcced65.Text(__GesModels4f315fed5fcced65.Field(fields, "name"), out var name)
-                    || !__GesModels4f315fed5fcced65.Data(__GesModels4f315fed5fcced65.Field(fields, "value"), out var value))
+                    || !__GesModels4f315fed5fcced65.Known(fields, UI_Argument__Value.Names)
+                    || !__GesModels4f315fed5fcced65.Text(__GesModels4f315fed5fcced65.Field(fields, "name"), out var field0)
+                    || !__GesModels4f315fed5fcced65.Data(__GesModels4f315fed5fcced65.Field(fields, "value"), out var field1))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new UI_ArgumentValue(new global::GameEventScript.Tests.Generator.Views.Model.UI_Argument(name, value)));
+                call.SetExternalValue(new UI_Argument__Value(new global::GameEventScript.Tests.Generator.Views.Model.UI_Argument(field0, field1)));
             }
         }
 
@@ -881,7 +881,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>A <c>:UI_Binding</c> held by a script.</summary>
-        internal sealed class UI_BindingValue : IGesExternalValue
+        internal sealed class UI_Binding__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -891,7 +891,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
             internal static readonly string[] Names = { "kind", "event", "events", "held" };
 
-            internal UI_BindingValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Binding record) => Record = record;
+            internal UI_Binding__Value(global::GameEventScript.Tests.Generator.Views.Model.UI_Binding record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Views.Model.UI_Binding Record { get; }
 
@@ -911,27 +911,27 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>Constructs a <c>:UI_Binding</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class UI_BindingConstructor : IGesExternalTypeConstructor
+        private sealed class UI_Binding__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => UI_BindingValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => UI_Binding__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels4f315fed5fcced65.Known(fields, UI_BindingValue.Names)
-                    || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "kind"), out var kind)
-                    || !__GesModels4f315fed5fcced65.Handler(__GesModels4f315fed5fcced65.Field(fields, "event"), out var @event)
-                    || !__GesModels4f315fed5fcced65.HandlerSet(__GesModels4f315fed5fcced65.Field(fields, "events"), out var events)
-                    || !__GesModels4f315fed5fcced65.Data(__GesModels4f315fed5fcced65.Field(fields, "held"), out var held))
+                    || !__GesModels4f315fed5fcced65.Known(fields, UI_Binding__Value.Names)
+                    || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "kind"), out var field0)
+                    || !__GesModels4f315fed5fcced65.Handler(__GesModels4f315fed5fcced65.Field(fields, "event"), out var field1)
+                    || !__GesModels4f315fed5fcced65.HandlerSet(__GesModels4f315fed5fcced65.Field(fields, "events"), out var field2)
+                    || !__GesModels4f315fed5fcced65.Data(__GesModels4f315fed5fcced65.Field(fields, "held"), out var field3))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new UI_BindingValue(new global::GameEventScript.Tests.Generator.Views.Model.UI_Binding(kind, @event, events, held)));
+                call.SetExternalValue(new UI_Binding__Value(new global::GameEventScript.Tests.Generator.Views.Model.UI_Binding(field0, field1, field2, field3)));
             }
         }
 
@@ -942,7 +942,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>A <c>:UI_Node</c> held by a script.</summary>
-        internal sealed class UI_NodeValue : IGesExternalValue
+        internal sealed class UI_Node__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -952,7 +952,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
             internal static readonly string[] Names = { "path", "initial", "send", "arguments", "children" };
 
-            internal UI_NodeValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Node record) => Record = record;
+            internal UI_Node__Value(global::GameEventScript.Tests.Generator.Views.Model.UI_Node record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Views.Model.UI_Node Record { get; }
 
@@ -973,28 +973,28 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>Constructs a <c>:UI_Node</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class UI_NodeConstructor : IGesExternalTypeConstructor
+        private sealed class UI_Node__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => UI_NodeValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => UI_Node__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels4f315fed5fcced65.Known(fields, UI_NodeValue.Names)
-                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "path"), (in GesValue x0, out string y0) => __GesModels4f315fed5fcced65.Text(x0, out y0), out var path)
-                    || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "initial"), (in GesValue x0, out GesDataValue y0) => __GesModels4f315fed5fcced65.Data(x0, out y0), out var initial)
-                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "send"), (in GesValue x0, out GesMessageSignature y0) => __GesModels4f315fed5fcced65.Handler(x0, out y0), out var send)
-                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "arguments"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Argument> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Argument y1) => DecodeUI_Argument(x1, out y1), out y0), out var arguments)
-                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "children"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Node> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Node y1) => DecodeUI_Node(x1, out y1), out y0), out var children))
+                    || !__GesModels4f315fed5fcced65.Known(fields, UI_Node__Value.Names)
+                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "path"), (in GesValue x0, out string y0) => __GesModels4f315fed5fcced65.Text(x0, out y0), out var field0)
+                    || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "initial"), (in GesValue x0, out GesDataValue y0) => __GesModels4f315fed5fcced65.Data(x0, out y0), out var field1)
+                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "send"), (in GesValue x0, out GesMessageSignature y0) => __GesModels4f315fed5fcced65.Handler(x0, out y0), out var field2)
+                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "arguments"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Argument> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Argument y1) => DecodeUI_Argument(x1, out y1), out y0), out var field3)
+                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "children"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Node> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Node y1) => DecodeUI_Node(x1, out y1), out y0), out var field4))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new UI_NodeValue(new global::GameEventScript.Tests.Generator.Views.Model.UI_Node(path, initial, send, arguments, children)));
+                call.SetExternalValue(new UI_Node__Value(new global::GameEventScript.Tests.Generator.Views.Model.UI_Node(field0, field1, field2, field3, field4)));
             }
         }
 
@@ -1005,7 +1005,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>A <c>:UI_Variable</c> held by a script.</summary>
-        internal sealed class UI_VariableValue : IGesExternalValue
+        internal sealed class UI_Variable__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -1015,7 +1015,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
             internal static readonly string[] Names = { "name", "type", "initial" };
 
-            internal UI_VariableValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Variable record) => Record = record;
+            internal UI_Variable__Value(global::GameEventScript.Tests.Generator.Views.Model.UI_Variable record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Views.Model.UI_Variable Record { get; }
 
@@ -1034,26 +1034,26 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>Constructs a <c>:UI_Variable</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class UI_VariableConstructor : IGesExternalTypeConstructor
+        private sealed class UI_Variable__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => UI_VariableValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => UI_Variable__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels4f315fed5fcced65.Known(fields, UI_VariableValue.Names)
-                    || !__GesModels4f315fed5fcced65.Text(__GesModels4f315fed5fcced65.Field(fields, "name"), out var name)
-                    || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "type"), out var type)
-                    || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "initial"), (in GesValue x0, out GesDataValue y0) => __GesModels4f315fed5fcced65.Data(x0, out y0), out var initial))
+                    || !__GesModels4f315fed5fcced65.Known(fields, UI_Variable__Value.Names)
+                    || !__GesModels4f315fed5fcced65.Text(__GesModels4f315fed5fcced65.Field(fields, "name"), out var field0)
+                    || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "type"), out var field1)
+                    || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "initial"), (in GesValue x0, out GesDataValue y0) => __GesModels4f315fed5fcced65.Data(x0, out y0), out var field2))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new UI_VariableValue(new global::GameEventScript.Tests.Generator.Views.Model.UI_Variable(name, type, initial)));
+                call.SetExternalValue(new UI_Variable__Value(new global::GameEventScript.Tests.Generator.Views.Model.UI_Variable(field0, field1, field2)));
             }
         }
 
@@ -1064,7 +1064,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>A <c>:UI_View</c> held by a script.</summary>
-        internal sealed class UI_ViewValue : IGesExternalValue
+        internal sealed class UI_View__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -1074,7 +1074,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
             internal static readonly string[] Names = { "source", "actions", "state", "body" };
 
-            internal UI_ViewValue(global::GameEventScript.Tests.Generator.Views.Model.UI_View record) => Record = record;
+            internal UI_View__Value(global::GameEventScript.Tests.Generator.Views.Model.UI_View record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Views.Model.UI_View Record { get; }
 
@@ -1094,27 +1094,27 @@ namespace GameEventScript.Tests.Generator.Views.Model
         }
 
         /// <summary>Constructs a <c>:UI_View</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class UI_ViewConstructor : IGesExternalTypeConstructor
+        private sealed class UI_View__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => UI_ViewValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => UI_View__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels4f315fed5fcced65.Known(fields, UI_ViewValue.Names)
-                    || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "source"), out var source)
-                    || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "actions"), (in GesValue x0, out GesHandlerSet y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var actions)
-                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "state"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Variable> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable y1) => DecodeUI_Variable(x1, out y1), out y0), out var state)
-                    || !DecodeUI_Node(__GesModels4f315fed5fcced65.Field(fields, "body"), out var body))
+                    || !__GesModels4f315fed5fcced65.Known(fields, UI_View__Value.Names)
+                    || !__GesModels4f315fed5fcced65.Type(__GesModels4f315fed5fcced65.Field(fields, "source"), out var field0)
+                    || !__GesModels4f315fed5fcced65.OptionalValue(__GesModels4f315fed5fcced65.Field(fields, "actions"), (in GesValue x0, out GesHandlerSet y0) => __GesModels4f315fed5fcced65.HandlerSet(x0, out y0), out var field1)
+                    || !__GesModels4f315fed5fcced65.OptionalObject(__GesModels4f315fed5fcced65.Field(fields, "state"), (in GesValue x0, out List<global::GameEventScript.Tests.Generator.Views.Model.UI_Variable> y0) => __GesModels4f315fed5fcced65.List(x0, (in GesValue x1, out global::GameEventScript.Tests.Generator.Views.Model.UI_Variable y1) => DecodeUI_Variable(x1, out y1), out y0), out var field2)
+                    || !DecodeUI_Node(__GesModels4f315fed5fcced65.Field(fields, "body"), out var field3))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new UI_ViewValue(new global::GameEventScript.Tests.Generator.Views.Model.UI_View(source, actions, state, body)));
+                call.SetExternalValue(new UI_View__Value(new global::GameEventScript.Tests.Generator.Views.Model.UI_View(field0, field1, field2, field3)));
             }
         }
 
@@ -1825,7 +1825,7 @@ namespace GameEventScript.Tests.Generator.Views.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

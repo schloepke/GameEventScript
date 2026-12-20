@@ -99,7 +99,7 @@ internal static partial class GesSwiftEmitter
                 break;
         }
 
-        if (PackedFits(packed) is not null) code.Line($"precondition(Self.fits{GesSchemaPlanner.Pascal(member)}(newValue), \"Outside the range of {packed.Field.Name}.\")");
+        if (PackedFits(packed) is not null) code.Line($"Swift.precondition(Self.fits{GesSchemaPlanner.Pascal(member)}(newValue), \"Outside the range of {packed.Field.Name}.\")");
         code.Line(packed.Width == 0
             ? "_ = newValue"
             : $"rawValue = {raw}(truncatingIfNeeded: (UInt64(rawValue) & ~({mask} << {shift})) | (({wire}) << {shift}))");

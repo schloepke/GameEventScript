@@ -197,7 +197,7 @@ public sealed class GesSchemaGenerateTests
         // A packed type that only a field holds gets no wire members.
         StringAssert.Contains(Generate(root + "schema :S as {\n  p: :P\n}\n", "S", GesSchemaLanguage.Swift), "public var encoded: Bool {");
         // A packed schema without fields has keys without a raw type, which Swift requires of an enum without cases.
-        StringAssert.Contains(Generate("packed schema :E as {\n}\n", "E", GesSchemaLanguage.Swift), "private enum CodingKeys: CodingKey {\n");
+        StringAssert.Contains(Generate("packed schema :E as {\n}\n", "E", GesSchemaLanguage.Swift), "private enum __CodingKeys: Swift.CodingKey {\n");
     }
 
     [TestMethod]
@@ -314,6 +314,29 @@ public sealed class GesSchemaGenerateTests
         StringAssert.Contains(swift, "public var selected: Member = .hit");
         Assert.AreEqual("generate.nameCollision", Code(() => Generate("schema :S as {\n  name: :Text max 4\n  nameUtf8: :Boolean\n}\n", "S", GesSchemaLanguage.CSharp)));
         Assert.AreEqual("generate.nameCollision", Code(() => Generate("message M(critical: :Boolean) tags (#critical)\n", "M", GesSchemaLanguage.Swift)));
+    }
+
+    // Only a private name of a declared field holds `_` after its leading two, behind the field's name, which holds none. So no
+    // field name gives a name that the generator itself uses.
+    [TestMethod]
+    public void PrivateNamesOfFieldsNeverMeetInternalOnes()
+    {
+        const string source = "schema :S as {\n  first: :Text max 4\n  second: :List(:Item) max 2\n  third: :Number integer\n  fourth: :Number computed by third * 2 + 1\n"
+            + "  fifth: :Number computed by third + second[:sum item => item.value]\n}\nschema :Item as {\n  id: :Text max 4 key\n  value: :Number integer\n}\n";
+        string[] fields = ["first", "second", "third", "fourth", "fifth", "id", "value"];
+        foreach (var language in new[] { GesSchemaLanguage.CSharp, GesSchemaLanguage.Swift, GesSchemaLanguage.TypeScript })
+        {
+            var derived = 0;
+            foreach (System.Text.RegularExpressions.Match match in System.Text.RegularExpressions.Regex.Matches(Generate(source, "S", language), @"\b__([A-Za-z0-9]+)(_?)"))
+            {
+                var name = char.ToLowerInvariant(match.Groups[1].Value[0]) + match.Groups[1].Value.Substring(1);
+                var marked = match.Groups[2].Length > 0;
+                if (marked) derived++;
+                if (language != GesSchemaLanguage.TypeScript || Array.IndexOf(fields, name) >= 0) Assert.AreEqual(Array.IndexOf(fields, name) >= 0, marked, language + ": " + match.Value);
+            }
+
+            Assert.IsTrue(derived > 0, language.ToString());
+        }
     }
 
     [TestMethod]

@@ -498,17 +498,17 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
             if (!__modelMatches) throw new global::System.InvalidOperationException("The model type Commands was generated from another state of the schema than this wire record.");
             switch (model.Message)
             {
-                case global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Head @head:
+                case global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Head case0:
                     Selected = Member.Head;
-                    Head.CopyFrom(@head.Value);
+                    Head.CopyFrom(case0.Value);
                     break;
-                case global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Cruise @cruise:
+                case global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Cruise case1:
                     Selected = Member.Cruise;
-                    Cruise.CopyFrom(@cruise.Value);
+                    Cruise.CopyFrom(case1.Value);
                     break;
-                case global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Patrol @patrol:
+                case global::GameEventScript.Tests.Generator.Unions.Model.Commands.Case.Patrol case2:
                     Selected = Member.Patrol;
-                    Patrol.CopyFrom(@patrol.Value);
+                    Patrol.CopyFrom(case2.Value);
                     break;
                 default:
                     throw new global::System.ArgumentNullException(nameof(model));
@@ -712,25 +712,25 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
         /// <summary>The value of <c>other</c> when its alternative is <c>Tag</c>.</summary>
         public global::GameEventScript.Tests.Generator.Unions.Wire.DriveSpeed OtherTag;
 
-        private byte[] __OtherText = global::System.Array.Empty<byte>();
-        private int __OtherTextLength;
+        private byte[] __OtherText_ = global::System.Array.Empty<byte>();
+        private int __OtherText_Length;
 
         /// <summary>The value of <c>other</c> when its alternative is <c>Text</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> OtherTextUtf8 => new ReadOnlySpan<byte>(__OtherText, 0, __OtherTextLength);
+        public ReadOnlySpan<byte> OtherTextUtf8 => new ReadOnlySpan<byte>(__OtherText_, 0, __OtherText_Length);
 
         /// <summary>Sets the value of <c>other</c> when its alternative is <c>Text</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetOtherTextUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__OtherText.Length < utf8.Length) global::System.Array.Resize(ref __OtherText, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __OtherText.Length * 2)));
-            utf8.CopyTo(__OtherText);
-            __OtherTextLength = utf8.Length;
+            if (__OtherText_.Length < utf8.Length) global::System.Array.Resize(ref __OtherText_, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __OtherText_.Length * 2)));
+            utf8.CopyTo(__OtherText_);
+            __OtherText_Length = utf8.Length;
         }
 
         /// <summary>The value of <c>other</c> when its alternative is <c>Text</c> as a string; reading and setting it allocate.</summary>
         public string OtherText
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__OtherText, 0, __OtherTextLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__OtherText_, 0, __OtherText_Length);
             set => SetOtherTextUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -884,7 +884,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                 {
                     writer.Write(3, 2);
                     {
-                        var text = new ReadOnlySpan<byte>(__OtherText, 0, __OtherTextLength);
+                        var text = new ReadOnlySpan<byte>(__OtherText_, 0, __OtherText_Length);
                         if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 22]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 22]);
                         writer.Write((ulong)text.Length, 4);
@@ -984,8 +984,8 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                             ReachList.Clear();
                             for (var position = 0; position < count; position++)
                             {
-                                if (position == __ReachListPool.Count) __ReachListPool.Add(new ReachListItem());
-                                var item = __ReachListPool[position];
+                                if (position == __ReachList_Pool.Count) __ReachList_Pool.Add(new ReachListItem());
+                                var item = __ReachList_Pool[position];
                                 item.__ReadFields(ref reader, paths, at + 12);
                                 ReachList.Add(item);
                             }
@@ -1033,11 +1033,11 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                             var count = (int)reader.Read(4, paths[at + 22]);
                             if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 22]);
                             reader.Require(count * 8L, paths[at + 22]);
-                            if (__OtherText.Length < count) global::System.Array.Resize(ref __OtherText, global::System.Math.Max(count, global::System.Math.Min(8, __OtherText.Length * 2)));
-                            var text = new Span<byte>(__OtherText, 0, count);
+                            if (__OtherText_.Length < count) global::System.Array.Resize(ref __OtherText_, global::System.Math.Max(count, global::System.Math.Min(8, __OtherText_.Length * 2)));
+                            var text = new Span<byte>(__OtherText_, 0, count);
                             reader.ReadBytes(text, paths[at + 22]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 22]);
-                            __OtherTextLength = count;
+                            __OtherText_Length = count;
                         }
                         break;
                     }
@@ -1257,7 +1257,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                 }
                 case OtherAlternative.Text:
                 {
-                    if (!new ReadOnlySpan<byte>(__OtherText, 0, __OtherTextLength).SequenceEqual(new ReadOnlySpan<byte>(other.__OtherText, 0, other.__OtherTextLength))) return false;
+                    if (!new ReadOnlySpan<byte>(__OtherText_, 0, __OtherText_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__OtherText_, 0, other.__OtherText_Length))) return false;
                     break;
                 }
             }
@@ -1318,8 +1318,8 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                         ReachList.Clear();
                         for (var index11 = 0; index11 < other.ReachList.Count; index11++)
                         {
-                            if (index11 == __ReachListPool.Count) __ReachListPool.Add(new ReachListItem());
-                            var item11 = __ReachListPool[index11];
+                            if (index11 == __ReachList_Pool.Count) __ReachList_Pool.Add(new ReachListItem());
+                            var item11 = __ReachList_Pool[index11];
                             item11.CopyFrom(other.ReachList[index11]);
                             ReachList.Add(item11);
                         }
@@ -1347,7 +1347,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                 }
                 case OtherAlternative.Text:
                 {
-                    SetOtherTextUtf8(new ReadOnlySpan<byte>(other.__OtherText, 0, other.__OtherTextLength));
+                    SetOtherTextUtf8(new ReadOnlySpan<byte>(other.__OtherText_, 0, other.__OtherText_Length));
                     break;
                 }
             }
@@ -1682,7 +1682,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
             Far,
         }
 
-        private readonly List<ReachListItem> __ReachListPool = new List<ReachListItem>();
+        private readonly List<ReachListItem> __ReachList_Pool = new List<ReachListItem>();
 
         /// <summary>An element of the list.</summary>
         public sealed partial class ReachListItem
@@ -1699,25 +1699,25 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
             /// <summary>The value of <c>[]</c> when its alternative is <c>Tag</c>.</summary>
             public global::GameEventScript.Tests.Generator.Unions.Wire.DriveSpeed ValueTag;
 
-            private byte[] __ValueText = global::System.Array.Empty<byte>();
-            private int __ValueTextLength;
+            private byte[] __ValueText_ = global::System.Array.Empty<byte>();
+            private int __ValueText_Length;
 
             /// <summary>The value of <c>[]</c> when its alternative is <c>Text</c> as UTF-8 bytes.</summary>
-            public ReadOnlySpan<byte> ValueTextUtf8 => new ReadOnlySpan<byte>(__ValueText, 0, __ValueTextLength);
+            public ReadOnlySpan<byte> ValueTextUtf8 => new ReadOnlySpan<byte>(__ValueText_, 0, __ValueText_Length);
 
             /// <summary>Sets the value of <c>[]</c> when its alternative is <c>Text</c> from UTF-8 bytes, which are checked when the record is written.</summary>
             /// <param name="utf8">The bytes.</param>
             public void SetValueTextUtf8(ReadOnlySpan<byte> utf8)
             {
-                if (__ValueText.Length < utf8.Length) global::System.Array.Resize(ref __ValueText, global::System.Math.Max(utf8.Length, global::System.Math.Min(4, __ValueText.Length * 2)));
-                utf8.CopyTo(__ValueText);
-                __ValueTextLength = utf8.Length;
+                if (__ValueText_.Length < utf8.Length) global::System.Array.Resize(ref __ValueText_, global::System.Math.Max(utf8.Length, global::System.Math.Min(4, __ValueText_.Length * 2)));
+                utf8.CopyTo(__ValueText_);
+                __ValueText_Length = utf8.Length;
             }
 
             /// <summary>The value of <c>[]</c> when its alternative is <c>Text</c> as a string; reading and setting it allocate.</summary>
             public string ValueText
             {
-                get => global::System.Text.Encoding.UTF8.GetString(__ValueText, 0, __ValueTextLength);
+                get => global::System.Text.Encoding.UTF8.GetString(__ValueText_, 0, __ValueText_Length);
                 set => SetValueTextUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
             }
 
@@ -1750,7 +1750,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                     {
                         writer.Write(3, 2);
                         {
-                            var text = new ReadOnlySpan<byte>(__ValueText, 0, __ValueTextLength);
+                            var text = new ReadOnlySpan<byte>(__ValueText_, 0, __ValueText_Length);
                             if (text.Length > 4) throw new GesWireException(GesWireException.TooLong, paths[at + 4]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 4]);
                             writer.Write((ulong)text.Length, 3);
@@ -1806,11 +1806,11 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                                 var count = (int)reader.Read(3, paths[at + 4]);
                                 if (count > 4) throw new GesWireException(GesWireException.InvalidCount, paths[at + 4]);
                                 reader.Require(count * 8L, paths[at + 4]);
-                                if (__ValueText.Length < count) global::System.Array.Resize(ref __ValueText, global::System.Math.Max(count, global::System.Math.Min(4, __ValueText.Length * 2)));
-                                var text = new Span<byte>(__ValueText, 0, count);
+                                if (__ValueText_.Length < count) global::System.Array.Resize(ref __ValueText_, global::System.Math.Max(count, global::System.Math.Min(4, __ValueText_.Length * 2)));
+                                var text = new Span<byte>(__ValueText_, 0, count);
                                 reader.ReadBytes(text, paths[at + 4]);
                                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 4]);
-                                __ValueTextLength = count;
+                                __ValueText_Length = count;
                             }
                             break;
                         }
@@ -1894,7 +1894,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                     }
                     case ValueAlternative.Text:
                     {
-                        if (!new ReadOnlySpan<byte>(__ValueText, 0, __ValueTextLength).SequenceEqual(new ReadOnlySpan<byte>(other.__ValueText, 0, other.__ValueTextLength))) return false;
+                        if (!new ReadOnlySpan<byte>(__ValueText_, 0, __ValueText_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__ValueText_, 0, other.__ValueText_Length))) return false;
                         break;
                     }
                 }
@@ -1926,7 +1926,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                     }
                     case ValueAlternative.Text:
                     {
-                        SetValueTextUtf8(new ReadOnlySpan<byte>(other.__ValueText, 0, other.__ValueTextLength));
+                        SetValueTextUtf8(new ReadOnlySpan<byte>(other.__ValueText_, 0, other.__ValueText_Length));
                         break;
                     }
                 }
@@ -1998,25 +1998,25 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
         /// <summary>The value of <c>bearing</c> when its alternative is <c>Degrees</c>, in degree.</summary>
         public double BearingDegrees;
 
-        private byte[] __BearingPoint = global::System.Array.Empty<byte>();
-        private int __BearingPointLength;
+        private byte[] __BearingPoint_ = global::System.Array.Empty<byte>();
+        private int __BearingPoint_Length;
 
         /// <summary>The value of <c>bearing</c> when its alternative is <c>Point</c> as UTF-8 bytes, a tag name without #.</summary>
-        public ReadOnlySpan<byte> BearingPointUtf8 => new ReadOnlySpan<byte>(__BearingPoint, 0, __BearingPointLength);
+        public ReadOnlySpan<byte> BearingPointUtf8 => new ReadOnlySpan<byte>(__BearingPoint_, 0, __BearingPoint_Length);
 
         /// <summary>Sets the value of <c>bearing</c> when its alternative is <c>Point</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetBearingPointUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__BearingPoint.Length < utf8.Length) global::System.Array.Resize(ref __BearingPoint, global::System.Math.Max(utf8.Length, global::System.Math.Min(16, __BearingPoint.Length * 2)));
-            utf8.CopyTo(__BearingPoint);
-            __BearingPointLength = utf8.Length;
+            if (__BearingPoint_.Length < utf8.Length) global::System.Array.Resize(ref __BearingPoint_, global::System.Math.Max(utf8.Length, global::System.Math.Min(16, __BearingPoint_.Length * 2)));
+            utf8.CopyTo(__BearingPoint_);
+            __BearingPoint_Length = utf8.Length;
         }
 
         /// <summary>The value of <c>bearing</c> when its alternative is <c>Point</c> as a string; reading and setting it allocate.</summary>
         public string BearingPoint
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__BearingPoint, 0, __BearingPointLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__BearingPoint_, 0, __BearingPoint_Length);
             set => SetBearingPointUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -2125,7 +2125,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                 {
                     writer.Write(1, 1);
                     {
-                        var text = new ReadOnlySpan<byte>(__BearingPoint, 0, __BearingPointLength);
+                        var text = new ReadOnlySpan<byte>(__BearingPoint_, 0, __BearingPoint_Length);
                         if (text.Length > 16) throw new GesWireException(GesWireException.TooLong, paths[at + 2]);
                         if (!GesWireRules.IsTagName(text)) throw new GesWireException(GesWireException.InvalidTag, paths[at + 2]);
                         writer.Write((ulong)text.Length, 5);
@@ -2235,11 +2235,11 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                             var count = (int)reader.Read(5, paths[at + 2]);
                             if (count > 16) throw new GesWireException(GesWireException.InvalidCount, paths[at + 2]);
                             reader.Require(count * 8L, paths[at + 2]);
-                            if (__BearingPoint.Length < count) global::System.Array.Resize(ref __BearingPoint, global::System.Math.Max(count, global::System.Math.Min(16, __BearingPoint.Length * 2)));
-                            var text = new Span<byte>(__BearingPoint, 0, count);
+                            if (__BearingPoint_.Length < count) global::System.Array.Resize(ref __BearingPoint_, global::System.Math.Max(count, global::System.Math.Min(16, __BearingPoint_.Length * 2)));
+                            var text = new Span<byte>(__BearingPoint_, 0, count);
                             reader.ReadBytes(text, paths[at + 2]);
                             if (!GesWireRules.IsTagName(text)) throw new GesWireException(GesWireException.InvalidTag, paths[at + 2]);
-                            __BearingPointLength = count;
+                            __BearingPoint_Length = count;
                         }
                         break;
                     }
@@ -2466,7 +2466,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                 }
                 case BearingAlternative.Point:
                 {
-                    if (!new ReadOnlySpan<byte>(__BearingPoint, 0, __BearingPointLength).SequenceEqual(new ReadOnlySpan<byte>(other.__BearingPoint, 0, other.__BearingPointLength))) return false;
+                    if (!new ReadOnlySpan<byte>(__BearingPoint_, 0, __BearingPoint_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__BearingPoint_, 0, other.__BearingPoint_Length))) return false;
                     break;
                 }
             }
@@ -2539,7 +2539,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                 }
                 case BearingAlternative.Point:
                 {
-                    SetBearingPointUtf8(new ReadOnlySpan<byte>(other.__BearingPoint, 0, other.__BearingPointLength));
+                    SetBearingPointUtf8(new ReadOnlySpan<byte>(other.__BearingPoint_, 0, other.__BearingPoint_Length));
                     break;
                 }
             }
@@ -3101,8 +3101,8 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                             ReachList.Clear();
                             for (var position = 0; position < count; position++)
                             {
-                                if (position == __ReachListPool.Count) __ReachListPool.Add(new ReachListItem());
-                                var item = __ReachListPool[position];
+                                if (position == __ReachList_Pool.Count) __ReachList_Pool.Add(new ReachListItem());
+                                var item = __ReachList_Pool[position];
                                 item.__ReadFields(ref reader, paths, at + 13);
                                 ReachList.Add(item);
                             }
@@ -3365,8 +3365,8 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                         ReachList.Clear();
                         for (var index12 = 0; index12 < other.ReachList.Count; index12++)
                         {
-                            if (index12 == __ReachListPool.Count) __ReachListPool.Add(new ReachListItem());
-                            var item12 = __ReachListPool[index12];
+                            if (index12 == __ReachList_Pool.Count) __ReachList_Pool.Add(new ReachListItem());
+                            var item12 = __ReachList_Pool[index12];
                             item12.CopyFrom(other.ReachList[index12]);
                             ReachList.Add(item12);
                         }
@@ -3898,7 +3898,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
             Far,
         }
 
-        private readonly List<ReachListItem> __ReachListPool = new List<ReachListItem>();
+        private readonly List<ReachListItem> __ReachList_Pool = new List<ReachListItem>();
 
         /// <summary>An element of the list.</summary>
         public sealed partial class ReachListItem
@@ -3915,25 +3915,25 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
             /// <summary>The value of <c>[]</c> when its alternative is <c>Tag</c>.</summary>
             public global::GameEventScript.Tests.Generator.Unions.Wire.DriveSpeed ValueTag;
 
-            private byte[] __ValueText = global::System.Array.Empty<byte>();
-            private int __ValueTextLength;
+            private byte[] __ValueText_ = global::System.Array.Empty<byte>();
+            private int __ValueText_Length;
 
             /// <summary>The value of <c>[]</c> when its alternative is <c>Text</c> as UTF-8 bytes.</summary>
-            public ReadOnlySpan<byte> ValueTextUtf8 => new ReadOnlySpan<byte>(__ValueText, 0, __ValueTextLength);
+            public ReadOnlySpan<byte> ValueTextUtf8 => new ReadOnlySpan<byte>(__ValueText_, 0, __ValueText_Length);
 
             /// <summary>Sets the value of <c>[]</c> when its alternative is <c>Text</c> from UTF-8 bytes, which are checked when the record is written.</summary>
             /// <param name="utf8">The bytes.</param>
             public void SetValueTextUtf8(ReadOnlySpan<byte> utf8)
             {
-                if (__ValueText.Length < utf8.Length) global::System.Array.Resize(ref __ValueText, global::System.Math.Max(utf8.Length, global::System.Math.Min(4, __ValueText.Length * 2)));
-                utf8.CopyTo(__ValueText);
-                __ValueTextLength = utf8.Length;
+                if (__ValueText_.Length < utf8.Length) global::System.Array.Resize(ref __ValueText_, global::System.Math.Max(utf8.Length, global::System.Math.Min(4, __ValueText_.Length * 2)));
+                utf8.CopyTo(__ValueText_);
+                __ValueText_Length = utf8.Length;
             }
 
             /// <summary>The value of <c>[]</c> when its alternative is <c>Text</c> as a string; reading and setting it allocate.</summary>
             public string ValueText
             {
-                get => global::System.Text.Encoding.UTF8.GetString(__ValueText, 0, __ValueTextLength);
+                get => global::System.Text.Encoding.UTF8.GetString(__ValueText_, 0, __ValueText_Length);
                 set => SetValueTextUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
             }
 
@@ -3966,7 +3966,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                     {
                         writer.Write(3, 2);
                         {
-                            var text = new ReadOnlySpan<byte>(__ValueText, 0, __ValueTextLength);
+                            var text = new ReadOnlySpan<byte>(__ValueText_, 0, __ValueText_Length);
                             if (text.Length > 4) throw new GesWireException(GesWireException.TooLong, paths[at + 4]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 4]);
                             writer.Write((ulong)text.Length, 3);
@@ -4022,11 +4022,11 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                                 var count = (int)reader.Read(3, paths[at + 4]);
                                 if (count > 4) throw new GesWireException(GesWireException.InvalidCount, paths[at + 4]);
                                 reader.Require(count * 8L, paths[at + 4]);
-                                if (__ValueText.Length < count) global::System.Array.Resize(ref __ValueText, global::System.Math.Max(count, global::System.Math.Min(4, __ValueText.Length * 2)));
-                                var text = new Span<byte>(__ValueText, 0, count);
+                                if (__ValueText_.Length < count) global::System.Array.Resize(ref __ValueText_, global::System.Math.Max(count, global::System.Math.Min(4, __ValueText_.Length * 2)));
+                                var text = new Span<byte>(__ValueText_, 0, count);
                                 reader.ReadBytes(text, paths[at + 4]);
                                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 4]);
-                                __ValueTextLength = count;
+                                __ValueText_Length = count;
                             }
                             break;
                         }
@@ -4110,7 +4110,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                     }
                     case ValueAlternative.Text:
                     {
-                        if (!new ReadOnlySpan<byte>(__ValueText, 0, __ValueTextLength).SequenceEqual(new ReadOnlySpan<byte>(other.__ValueText, 0, other.__ValueTextLength))) return false;
+                        if (!new ReadOnlySpan<byte>(__ValueText_, 0, __ValueText_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__ValueText_, 0, other.__ValueText_Length))) return false;
                         break;
                     }
                 }
@@ -4142,7 +4142,7 @@ namespace GameEventScript.Tests.Generator.Unions.Wire
                     }
                     case ValueAlternative.Text:
                     {
-                        SetValueTextUtf8(new ReadOnlySpan<byte>(other.__ValueText, 0, other.__ValueTextLength));
+                        SetValueTextUtf8(new ReadOnlySpan<byte>(other.__ValueText_, 0, other.__ValueText_Length));
                         break;
                     }
                 }

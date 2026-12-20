@@ -370,12 +370,12 @@ extension ScannerModel {
 
         /// Narrows a `:ScannerState` to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.
-        init(_ source: ScannerState) { self = __GesModelValues28d100524ec1ac72.ScannerSweep__ScannerState(source) }
+        init(_ source: ScannerState) { self = __GesModelValues28d100524ec1ac72.ScannerSweep__From__ScannerState(source) }
     }
 
     /// A handle `@Aim`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct AimHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct AimHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -437,15 +437,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Aim` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = AimHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Aim.") }
+            guard let handle = try? GesHandle(parsing: text), let value = AimHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Aim.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -462,7 +462,7 @@ extension ScannerModel {
 
     /// A handle `@Battery`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct BatteryHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct BatteryHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -524,15 +524,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Battery` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = BatteryHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Battery.") }
+            guard let handle = try? GesHandle(parsing: text), let value = BatteryHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Battery.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -549,7 +549,7 @@ extension ScannerModel {
 
     /// A handle `@Contacts`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct ContactsHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ContactsHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -611,15 +611,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Contacts` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ContactsHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Contacts.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ContactsHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Contacts.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -636,7 +636,7 @@ extension ScannerModel {
 
     /// A handle `@Controller`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct ControllerHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ControllerHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -698,15 +698,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Controller` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ControllerHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Controller.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ControllerHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Controller.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -723,7 +723,7 @@ extension ScannerModel {
 
     /// A handle `@Definition`: the identity of an object of `:PartDefinition` outside the host, with its content hash.
     /// Equality, hashing and order use the identity and ignore the version; a Text compares by Unicode scalars.
-    struct DefinitionHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct DefinitionHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: String
 
@@ -792,15 +792,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Definition` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = DefinitionHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Definition.") }
+            guard let handle = try? GesHandle(parsing: text), let value = DefinitionHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Definition.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -818,7 +818,7 @@ extension ScannerModel {
 
     /// A handle `@Drain`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct DrainHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct DrainHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -880,15 +880,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Drain` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = DrainHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Drain.") }
+            guard let handle = try? GesHandle(parsing: text), let value = DrainHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Drain.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -905,7 +905,7 @@ extension ScannerModel {
 
     /// A handle `@Entity`: the identity of an object without state outside the host, with its revision.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct EntityHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct EntityHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: Int64
 
@@ -972,15 +972,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Entity` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = EntityHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Entity.") }
+            guard let handle = try? GesHandle(parsing: text), let value = EntityHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Entity.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -998,7 +998,7 @@ extension ScannerModel {
 
     /// A handle `@Heat`: the identity of an object of `:HeatState` outside the host, keyed by a `@Entity`, with its revision.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct HeatHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct HeatHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1072,15 +1072,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Heat` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = HeatHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Heat.") }
+            guard let handle = try? GesHandle(parsing: text), let value = HeatHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Heat.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1098,7 +1098,7 @@ extension ScannerModel {
 
     /// A handle `@Journal`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct JournalHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct JournalHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1160,15 +1160,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Journal` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = JournalHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Journal.") }
+            guard let handle = try? GesHandle(parsing: text), let value = JournalHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Journal.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1185,7 +1185,7 @@ extension ScannerModel {
 
     /// A handle `@Listener`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct ListenerHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ListenerHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1247,15 +1247,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Listener` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ListenerHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Listener.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ListenerHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Listener.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1272,7 +1272,7 @@ extension ScannerModel {
 
     /// A handle `@Proximity`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct ProximityHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ProximityHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1334,15 +1334,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Proximity` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ProximityHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Proximity.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ProximityHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Proximity.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1359,7 +1359,7 @@ extension ScannerModel {
 
     /// A handle `@Queue`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct QueueHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct QueueHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1421,15 +1421,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Queue` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = QueueHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Queue.") }
+            guard let handle = try? GesHandle(parsing: text), let value = QueueHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Queue.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1446,7 +1446,7 @@ extension ScannerModel {
 
     /// A handle `@Readings`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct ReadingsHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ReadingsHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1508,15 +1508,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Readings` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ReadingsHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Readings.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ReadingsHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Readings.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1533,7 +1533,7 @@ extension ScannerModel {
 
     /// A handle `@Scanner`: the identity of an object of `:ScannerState` outside the host, keyed by a `@Entity`, with its revision.
     /// Equality, hashing and order use the identity and ignore the version and the projection.
-    struct ScannerHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ScannerHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1635,15 +1635,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Scanner` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ScannerHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Scanner.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ScannerHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Scanner.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1661,7 +1661,7 @@ extension ScannerModel {
 
     /// A handle `@Shield`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct ShieldHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ShieldHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1723,15 +1723,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Shield` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ShieldHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Shield.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ShieldHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Shield.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1748,7 +1748,7 @@ extension ScannerModel {
 
     /// A handle `@Signals`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct SignalsHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct SignalsHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1810,15 +1810,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Signals` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = SignalsHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Signals.") }
+            guard let handle = try? GesHandle(parsing: text), let value = SignalsHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Signals.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1835,7 +1835,7 @@ extension ScannerModel {
 
     /// A handle `@Supply`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct SupplyHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct SupplyHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1897,15 +1897,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Supply` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = SupplyHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Supply.") }
+            guard let handle = try? GesHandle(parsing: text), let value = SupplyHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Supply.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -1922,7 +1922,7 @@ extension ScannerModel {
 
     /// A handle `@Turret`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct TurretHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct TurretHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -1984,15 +1984,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Turret` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = TurretHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Turret.") }
+            guard let handle = try? GesHandle(parsing: text), let value = TurretHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Turret.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -2009,7 +2009,7 @@ extension ScannerModel {
 
     /// A handle `@Weapon`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct WeaponHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct WeaponHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -2071,15 +2071,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Weapon` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = WeaponHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Weapon.") }
+            guard let handle = try? GesHandle(parsing: text), let value = WeaponHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Weapon.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -2096,7 +2096,7 @@ extension ScannerModel {
 
     /// A handle `@Wear`: the identity of an object without state outside the host, keyed by a `@Entity`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct WearHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct WearHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: EntityHandle
 
@@ -2158,15 +2158,15 @@ extension ScannerModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Wear` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = WearHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Wear.") }
+            guard let handle = try? GesHandle(parsing: text), let value = WearHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Wear.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -2222,9 +2222,9 @@ extension ScannerModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues28d100524ec1ac72 {
-        static let HeatStateFields = ["temperature", "limit", "ambient", "flow"]
+        static let HeatState__Fields = ["temperature", "limit", "ambient", "flow"]
 
-        static let HeatStateKeys = HeatStateFields + ["margin", "overheated"]
+        static let HeatState__Keys = HeatState__Fields + ["margin", "overheated"]
 
         static func value(_ record: HeatState, stored: Bool) -> GesValue {
             var values: [GesValue] = []
@@ -2233,10 +2233,10 @@ extension ScannerModel {
             values.append(.float(record.limit, unit: .kelvin))
             values.append(.float(record.ambient, unit: .kelvin))
             values.append(.float(record.flow, unit: .watt))
-            if stored { return .record(typeName: "HeatState", keys: HeatStateFields, values: values) }
+            if stored { return .record(typeName: "HeatState", keys: HeatState__Fields, values: values) }
             values.append(GesComputed.gesValue(GesComputed.read(record.margin), .kelvin))
             values.append(GesComputed.gesValue(GesComputed.read(record.overheated), .none))
-            return .record(typeName: "HeatState", keys: HeatStateKeys, values: values)
+            return .record(typeName: "HeatState", keys: HeatState__Keys, values: values)
         }
 
         static func lazyValue(_ record: HeatState) -> GesValue {
@@ -2248,7 +2248,7 @@ extension ScannerModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
         final class HeatState__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "HeatState", fieldNames: __GesModelValues28d100524ec1ac72.HeatStateKeys, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "HeatState", fieldNames: __GesModelValues28d100524ec1ac72.HeatState__Keys, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain])
 
             let record: HeatState
             let presentFieldCount: Int
@@ -2282,7 +2282,7 @@ extension ScannerModel {
 
         static func readHeatState(_ value: GesValue, _ path: String) throws(GesWireError) -> HeatState {
             if let source = value.recordSource as? HeatState__Source { return source.record }
-            guard let fields = recordFields(value, "HeatState", HeatStateFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "HeatState", HeatState__Fields) else { throw failure(value, path) }
             let value0 = fields.get("temperature") ?? .float(290, unit: .kelvin)
             guard let field0 = __GesModels28d100524ec1ac72.number(value0, .kelvin) else { throw failure(value0, fieldPath(path, "temperature")) }
             let value1 = fields.get("limit") ?? .float(400, unit: .kelvin)
@@ -2297,7 +2297,7 @@ extension ScannerModel {
         static func decodeHeatState(_ value: GesValue) -> HeatState? {
             if let source = value.recordSource as? HeatState__Source { return source.record }
             guard
-                let fields = recordFields(value, "HeatState", HeatStateFields),
+                let fields = recordFields(value, "HeatState", HeatState__Fields),
                 let field0 = __GesModels28d100524ec1ac72.number(fields.get("temperature") ?? .float(290, unit: .kelvin), .kelvin),
                 let field1 = __GesModels28d100524ec1ac72.number(fields.get("limit") ?? .float(400, unit: .kelvin), .kelvin),
                 let field2 = __GesModels28d100524ec1ac72.number(fields.get("ambient") ?? .float(290, unit: .kelvin), .kelvin),
@@ -2306,10 +2306,10 @@ extension ScannerModel {
             return HeatState(temperature: field0, limit: field1, ambient: field2, flow: field3)
         }
 
-        static let PartDefinitionFields = ["name", "mass", "range", "cost", "slots"]
+        static let PartDefinition__Fields = ["name", "mass", "range", "cost", "slots"]
 
         static func value(_ record: PartDefinition, stored: Bool) -> GesValue {
-            .record(typeName: "PartDefinition", keys: PartDefinitionFields, values: [
+            .record(typeName: "PartDefinition", keys: PartDefinition__Fields, values: [
                 .text(record.name),
                 .float(record.mass, unit: .kilogram),
                 .float(record.range, unit: .meter),
@@ -2325,7 +2325,7 @@ extension ScannerModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class PartDefinition__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "PartDefinition", fieldNames: __GesModelValues28d100524ec1ac72.PartDefinitionFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "PartDefinition", fieldNames: __GesModelValues28d100524ec1ac72.PartDefinition__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain])
 
             let record: PartDefinition
             let presentFieldCount: Int
@@ -2355,7 +2355,7 @@ extension ScannerModel {
 
         static func readPartDefinition(_ value: GesValue, _ path: String) throws(GesWireError) -> PartDefinition {
             if let source = value.recordSource as? PartDefinition__Source { return source.record }
-            guard let fields = recordFields(value, "PartDefinition", PartDefinitionFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "PartDefinition", PartDefinition__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels28d100524ec1ac72.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "mass", path)
@@ -2372,7 +2372,7 @@ extension ScannerModel {
         static func decodePartDefinition(_ value: GesValue) -> PartDefinition? {
             if let source = value.recordSource as? PartDefinition__Source { return source.record }
             guard
-                let fields = recordFields(value, "PartDefinition", PartDefinitionFields),
+                let fields = recordFields(value, "PartDefinition", PartDefinition__Fields),
                 let field0 = __GesModels28d100524ec1ac72.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModels28d100524ec1ac72.number(fields.get("mass") ?? .nothing, .kilogram),
                 let field2 = __GesModels28d100524ec1ac72.number(fields.get("range") ?? .nothing, .meter),
@@ -2382,12 +2382,12 @@ extension ScannerModel {
             return PartDefinition(name: field0, mass: field1, range: field2, cost: field3, slots: field4)
         }
 
-        static let PartViewFields = ["key", "name", "kind", "mount", "groups", "primary", "facing", "heat", "scanner", "wear", "drain", "supply", "battery", "weapon", "turret", "shield", "proximity", "listener", "controller", "journal", "readings", "contacts", "signals", "queue", "aim", "definition"]
+        static let PartView__Fields = ["key", "name", "kind", "mount", "groups", "primary", "facing", "heat", "scanner", "wear", "drain", "supply", "battery", "weapon", "turret", "shield", "proximity", "listener", "controller", "journal", "readings", "contacts", "signals", "queue", "aim", "definition"]
 
-        static let PartViewAbsentable = [1, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        static let PartView__Absentable = [1, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
 
         static func value(_ record: PartView, stored: Bool) -> GesValue {
-            present("PartView", PartViewFields, [
+            present("PartView", PartView__Fields, [
                 .text(record.key),
                 __GesModels28d100524ec1ac72.present(record.name, { .text($0) }),
                 __GesModels28d100524ec1ac72.tag(record.kind),
@@ -2414,7 +2414,7 @@ extension ScannerModel {
                 __GesModels28d100524ec1ac72.present(record.queue, { $0.toValue(versioned: false) }),
                 __GesModels28d100524ec1ac72.present(record.aim, { $0.toValue(versioned: false) }),
                 record.definition.toValue(versioned: false),
-            ], PartViewAbsentable)
+            ], PartView__Absentable)
         }
 
         static func lazyValue(_ record: PartView) -> GesValue {
@@ -2424,7 +2424,7 @@ extension ScannerModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class PartView__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "PartView", fieldNames: __GesModelValues28d100524ec1ac72.PartViewFields, fieldKinds: [.plain, .plain, .plain, .plain, .nested, .plain, .plain, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle])
+            static let recordShape = try! GesRecordShape(typeName: "PartView", fieldNames: __GesModelValues28d100524ec1ac72.PartView__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .nested, .plain, .plain, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle, .handle])
 
             let record: PartView
             let presentFieldCount: Int
@@ -2545,7 +2545,7 @@ extension ScannerModel {
 
         static func readPartView(_ value: GesValue, _ path: String) throws(GesWireError) -> PartView {
             if let source = value.recordSource as? PartView__Source { return source.record }
-            guard let fields = recordFields(value, "PartView", PartViewFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "PartView", PartView__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "key", path)
             guard let field0 = __GesModels28d100524ec1ac72.text(value0) else { throw failure(value0, fieldPath(path, "key")) }
             let value1 = fields.get("name") ?? .nothing
@@ -2604,7 +2604,7 @@ extension ScannerModel {
         static func decodePartView(_ value: GesValue) -> PartView? {
             if let source = value.recordSource as? PartView__Source { return source.record }
             guard
-                let fields = recordFields(value, "PartView", PartViewFields),
+                let fields = recordFields(value, "PartView", PartView__Fields),
                 let field0 = __GesModels28d100524ec1ac72.text(fields.get("key") ?? .nothing),
                 let field1 = __GesModels28d100524ec1ac72.optional(fields.get("name") ?? .nothing, { __GesModels28d100524ec1ac72.text($0) }),
                 let field2 = __GesModels28d100524ec1ac72.tag(fields.get("kind") ?? .nothing),
@@ -2635,10 +2635,10 @@ extension ScannerModel {
             return PartView(key: field0, name: field1, kind: field2, mount: field3, groups: field4, primary: field5, facing: field6, heat: field7, scanner: field8, wear: field9, drain: field10, supply: field11, battery: field12, weapon: field13, turret: field14, shield: field15, proximity: field16, listener: field17, controller: field18, journal: field19, readings: field20, contacts: field21, signals: field22, queue: field23, aim: field24, definition: field25)
         }
 
-        static let ScannerStateFields = ["bearing", "angle", "distance", "revision", "sweep", "found", "time", "rotor", "placed", "travel", "clockwise", "phase", "arc", "window", "blind", "seed", "origin", "located", "pause"]
+        static let ScannerState__Fields = ["bearing", "angle", "distance", "revision", "sweep", "found", "time", "rotor", "placed", "travel", "clockwise", "phase", "arc", "window", "blind", "seed", "origin", "located", "pause"]
 
         static func value(_ record: ScannerState, stored: Bool) -> GesValue {
-            .record(typeName: "ScannerState", keys: ScannerStateFields, values: [
+            .record(typeName: "ScannerState", keys: ScannerState__Fields, values: [
                 .float(record.bearing, unit: .degree),
                 .float(record.angle, unit: .degree),
                 .float(record.distance, unit: .meter),
@@ -2668,7 +2668,7 @@ extension ScannerModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class ScannerState__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "ScannerState", fieldNames: __GesModelValues28d100524ec1ac72.ScannerStateFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "ScannerState", fieldNames: __GesModelValues28d100524ec1ac72.ScannerState__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain])
 
             let record: ScannerState
             let presentFieldCount: Int
@@ -2712,7 +2712,7 @@ extension ScannerModel {
 
         static func readScannerState(_ value: GesValue, _ path: String) throws(GesWireError) -> ScannerState {
             if let source = value.recordSource as? ScannerState__Source { return source.record }
-            guard let fields = recordFields(value, "ScannerState", ScannerStateFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "ScannerState", ScannerState__Fields) else { throw failure(value, path) }
             let value0 = fields.get("bearing") ?? .float(0, unit: .degree)
             guard let field0 = __GesModels28d100524ec1ac72.number(value0, .degree) else { throw failure(value0, fieldPath(path, "bearing")) }
             let value1 = fields.get("angle") ?? .float(360, unit: .degree)
@@ -2757,7 +2757,7 @@ extension ScannerModel {
         static func decodeScannerState(_ value: GesValue) -> ScannerState? {
             if let source = value.recordSource as? ScannerState__Source { return source.record }
             guard
-                let fields = recordFields(value, "ScannerState", ScannerStateFields),
+                let fields = recordFields(value, "ScannerState", ScannerState__Fields),
                 let field0 = __GesModels28d100524ec1ac72.number(fields.get("bearing") ?? .float(0, unit: .degree), .degree),
                 let field1 = __GesModels28d100524ec1ac72.number(fields.get("angle") ?? .float(360, unit: .degree), .degree),
                 let field2 = __GesModels28d100524ec1ac72.number(fields.get("distance") ?? .float(0, unit: .meter), .meter),
@@ -2781,10 +2781,10 @@ extension ScannerModel {
             return ScannerState(bearing: field0, angle: field1, distance: field2, revision: field3, sweep: field4, found: field5, time: field6, rotor: field7, placed: field8, travel: field9, clockwise: field10, phase: field11, arc: field12, window: field13, blind: field14, seed: field15, origin: field16, located: field17, pause: field18)
         }
 
-        static let ScannerSweepFields = ["bearing", "angle", "origin"]
+        static let ScannerSweep__Fields = ["bearing", "angle", "origin"]
 
         static func value(_ record: ScannerSweep, stored: Bool) -> GesValue {
-            .record(typeName: "ScannerSweep", keys: ScannerSweepFields, values: [
+            .record(typeName: "ScannerSweep", keys: ScannerSweep__Fields, values: [
                 .float(record.bearing, unit: .degree),
                 .float(record.angle, unit: .degree),
                 record.origin.value(unit: .meter),
@@ -2798,7 +2798,7 @@ extension ScannerModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class ScannerSweep__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "ScannerSweep", fieldNames: __GesModelValues28d100524ec1ac72.ScannerSweepFields, fieldKinds: [.plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "ScannerSweep", fieldNames: __GesModelValues28d100524ec1ac72.ScannerSweep__Fields, fieldKinds: [.plain, .plain, .plain])
 
             let record: ScannerSweep
             let presentFieldCount: Int
@@ -2826,7 +2826,7 @@ extension ScannerModel {
 
         static func readScannerSweep(_ value: GesValue, _ path: String) throws(GesWireError) -> ScannerSweep {
             if let source = value.recordSource as? ScannerSweep__Source { return source.record }
-            guard let fields = recordFields(value, "ScannerSweep", ScannerSweepFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "ScannerSweep", ScannerSweep__Fields) else { throw failure(value, path) }
             let value0 = fields.get("bearing") ?? .float(0, unit: .degree)
             guard let field0 = __GesModels28d100524ec1ac72.number(value0, .degree) else { throw failure(value0, fieldPath(path, "bearing")) }
             let value1 = fields.get("angle") ?? .float(360, unit: .degree)
@@ -2839,7 +2839,7 @@ extension ScannerModel {
         static func decodeScannerSweep(_ value: GesValue) -> ScannerSweep? {
             if let source = value.recordSource as? ScannerSweep__Source { return source.record }
             guard
-                let fields = recordFields(value, "ScannerSweep", ScannerSweepFields),
+                let fields = recordFields(value, "ScannerSweep", ScannerSweep__Fields),
                 let field0 = __GesModels28d100524ec1ac72.number(fields.get("bearing") ?? .float(0, unit: .degree), .degree),
                 let field1 = __GesModels28d100524ec1ac72.number(fields.get("angle") ?? .float(360, unit: .degree), .degree),
                 let field2 = GesPoint(fields.get("origin") ?? .nothing, unit: .meter)
@@ -2847,11 +2847,11 @@ extension ScannerModel {
             return ScannerSweep(bearing: field0, angle: field1, origin: field2)
         }
 
-        static let ScannerSweep__ScannerStatePaths = [["bearing"], ["angle"], ["origin"]]
+        static let ScannerSweep__From__ScannerState__Paths = [["bearing"], ["angle"], ["origin"]]
 
-        static func ScannerSweep__ScannerState(_ source: ScannerState) -> ScannerSweep {
+        static func ScannerSweep__From__ScannerState(_ source: ScannerState) -> ScannerSweep {
             // The source holds valid values, so its fields read back.
-            try! readScannerSweep(select(value(source, stored: false), "ScannerSweep", ScannerSweepFields, ScannerSweep__ScannerStatePaths), "")
+            try! readScannerSweep(select(value(source, stored: false), "ScannerSweep", ScannerSweep__Fields, ScannerSweep__From__ScannerState__Paths), "")
         }
 
         // The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.

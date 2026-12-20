@@ -195,7 +195,7 @@ internal static partial class GesCSharpEmitter
     }
 
     // The storage of a Text: `prefix` is empty for this record and "other." or "baseline." for another.
-    private static string Text(GesPlanValue value, string prefix) => $"new ReadOnlySpan<byte>({prefix}__{value.Base}, 0, {prefix}__{value.Base}Length)";
+    private static string Text(GesPlanValue value, string prefix) => $"new ReadOnlySpan<byte>({prefix}{GesSchemaPlanner.Private(value.Base)}, 0, {prefix}{GesSchemaPlanner.Private(value.Base, "Length")})";
 
     private static string Prefix(string target) => target.Contains('.') ? target.Substring(0, target.LastIndexOf('.') + 1) : "";
 
@@ -238,7 +238,7 @@ internal static partial class GesCSharpEmitter
             }
             else
             {
-                code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if (!string.Equals({first}, {second}, StringComparison.Ordinal))" : $"if ({first} != {second})");
+                code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if (!string.Equals({first}, {second}, global::System.StringComparison.Ordinal))" : $"if ({first} != {second})");
                 code.Open("{");
                 if (part.Encoding.Kind == GesLayoutKind.Text)
                 {
@@ -284,7 +284,7 @@ internal static partial class GesCSharpEmitter
             else if (part.Encoding.Kind == GesLayoutKind.Text)
                 code.Line($"{local} = GesWireRules.ReadText(ref reader, {part.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, null, {Path(part)});");
             else Read(code, part, local);
-            code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if (string.Equals({local}, {second}, StringComparison.Ordinal)) {Throw("InvalidDelta", part)}" : $"if ({local} == {second}) {Throw("InvalidDelta", part)}");
+            code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if (string.Equals({local}, {second}, global::System.StringComparison.Ordinal)) {Throw("InvalidDelta", part)}" : $"if ({local} == {second}) {Throw("InvalidDelta", part)}");
             code.Close();
         }
 
@@ -314,7 +314,7 @@ internal static partial class GesCSharpEmitter
                 foreach (var (part, first, second) in HandleMembers(value, a, b))
                 {
                     code.Line(part.Encoding.Kind == GesLayoutKind.Text
-                        ? $"if (!string.Equals({first}, {second}, StringComparison.Ordinal)) return false;"
+                        ? $"if (!string.Equals({first}, {second}, global::System.StringComparison.Ordinal)) return false;"
                         : $"if ({first} != {second}) return false;");
                 }
                 break;
@@ -405,7 +405,7 @@ internal static partial class GesCSharpEmitter
                 break;
             case GesLayoutKind.List:
                 code.Line($"lists?.Add({member});");
-                if (value.Element!.IsClass) code.Line($"for (var index{node} = 0; index{node} < __{value.Base}Pool.Count; index{node}++) __{value.Base}Pool[index{node}].__Mark(busy, lists);");
+                if (value.Element!.IsClass) code.Line($"for (var index{node} = 0; index{node} < {GesSchemaPlanner.Private(value.Base, "Pool")}.Count; index{node}++) {GesSchemaPlanner.Private(value.Base, "Pool")}[index{node}].__Mark(busy, lists);");
                 break;
             case GesLayoutKind.Union:
                 foreach (var alternative in value.Alternatives) Mark(code, alternative, Prefix(member) + alternative.Base);
@@ -452,8 +452,8 @@ internal static partial class GesCSharpEmitter
                 code.Line($"{a}.Clear();");
                 code.Line($"for (var index{node} = 0; index{node} < {b}.Count; index{node}++)");
                 code.Open("{");
-                code.Line($"if (index{node} == __{value.Base}Pool.Count) __{value.Base}Pool.Add(new {ElementName(value)}());");
-                code.Line($"var item{node} = __{value.Base}Pool[index{node}];");
+                code.Line($"if (index{node} == {GesSchemaPlanner.Private(value.Base, "Pool")}.Count) {GesSchemaPlanner.Private(value.Base, "Pool")}.Add(new {ElementName(value)}());");
+                code.Line($"var item{node} = {GesSchemaPlanner.Private(value.Base, "Pool")}[index{node}];");
                 code.Line($"item{node}.CopyFrom({b}[index{node}]);");
                 code.Line($"{a}.Add(item{node});");
                 code.Close();
@@ -673,8 +673,8 @@ internal static partial class GesCSharpEmitter
         {
             code.Line("var paths = __paths;");
             code.Line("const int at = 0;");
-            code.Line($"var count = __ReadKey(ref reader, ref __{key.Base}, paths, at);");
-            code.Line($"if (!new ReadOnlySpan<byte>(__{key.Base}, 0, count).SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.InvalidDelta, paths[0]);");
+            code.Line($"var count = __ReadKey(ref reader, ref {GesSchemaPlanner.Private(key.Base)}, paths, at);");
+            code.Line($"if (!new ReadOnlySpan<byte>({GesSchemaPlanner.Private(key.Base)}, 0, count).SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.InvalidDelta, paths[0]);");
         }
         else if (key is not null)
         {

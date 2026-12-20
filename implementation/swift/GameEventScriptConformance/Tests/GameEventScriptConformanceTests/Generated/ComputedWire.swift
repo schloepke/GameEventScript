@@ -32,7 +32,7 @@ enum ComputedWire {}
 extension ComputedWire {
     /// A handle `@Profile`: the identity of an object of `:ProfileState` outside the host, with its revision.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct ProfileHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ProfileHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: Int64
 
@@ -99,15 +99,15 @@ extension ComputedWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Profile` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ProfileHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Profile.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ProfileHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Profile.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -147,31 +147,31 @@ extension ComputedWire {
 
         /// The field `branches`, at most 3 elements.
         @exclusivity(unchecked) var branches: [Branch] = []
-        @exclusivity(unchecked) private var __branchesPool: [Branch] = []
+        @exclusivity(unchecked) private var __branches_Pool: [Branch] = []
 
         /// Sets `branches` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setBranchesCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.branches.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__branchesPool.count { self.__branchesPool.append(Branch()) }
-                self.branches.append(self.__branchesPool[position])
+                if position == self.__branches_Pool.count { self.__branches_Pool.append(Branch()) }
+                self.branches.append(self.__branches_Pool[position])
             }
         }
 
         /// `below` computed by `branches[:sum branch => branch.size]`; NaN where the expression gives nothing.
-        var below: Double { __belowSum0() }
+        var below: Double { __below_Sum0() }
 
-        private func __belowSum0() -> Double {
+        private func __below_Sum0() -> Double {
             var sum = 0.0
             for item in self.branches { sum += item.size }
             return sum
         }
 
         /// `grand` computed by `branches[:sum branch => branch.branches[:count]]`; NaN where the expression gives nothing.
-        var grand: Double { __grandSum0() }
+        var grand: Double { __grand_Sum0() }
 
-        private func __grandSum0() -> Double {
+        private func __grand_Sum0() -> Double {
             var sum = 0.0
             for item in self.branches { sum += Double(item.branches.count) }
             return sum
@@ -260,8 +260,8 @@ extension ComputedWire {
                 if count > 3 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.branches.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__branchesPool.count { self.__branchesPool.append(Branch()) }
-                    let item = self.__branchesPool[position]
+                    if position == self.__branches_Pool.count { self.__branches_Pool.append(Branch()) }
+                    let item = self.__branches_Pool[position]
                     try item.__readFields(&reader, paths, at + 3, level + 1)
                     self.branches.append(item)
                 }
@@ -273,7 +273,7 @@ extension ComputedWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__branchesPool { item.__mark(busy) }
+            for item in self.__branches_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -327,8 +327,8 @@ extension ComputedWire {
             self.own = other.own
             self.branches.removeAll(keepingCapacity: true)
             for index1 in 0..<other.branches.count {
-                if index1 == self.__branchesPool.count { self.__branchesPool.append(Branch()) }
-                let item1 = self.__branchesPool[index1]
+                if index1 == self.__branches_Pool.count { self.__branches_Pool.append(Branch()) }
+                let item1 = self.__branches_Pool[index1]
                 item1.copy(from: other.branches[index1])
                 self.branches.append(item1)
             }
@@ -504,8 +504,8 @@ extension ComputedWire {
                         if count > 3 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                         self.branches.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__branchesPool.count { self.__branchesPool.append(Branch()) }
-                            let item = self.__branchesPool[position]
+                            if position == self.__branches_Pool.count { self.__branches_Pool.append(Branch()) }
+                            let item = self.__branches_Pool[position]
                             try item.__readFields(&reader, paths, at + 3, level + 1)
                             self.branches.append(item)
                         }
@@ -515,8 +515,8 @@ extension ComputedWire {
                 } else {
                     self.branches.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.branches.count {
-                        if index1 == self.__branchesPool.count { self.__branchesPool.append(Branch()) }
-                        let item1 = self.__branchesPool[index1]
+                        if index1 == self.__branches_Pool.count { self.__branches_Pool.append(Branch()) }
+                        let item1 = self.__branches_Pool[index1]
                         item1.copy(from: baseline.branches[index1])
                         self.branches.append(item1)
                     }
@@ -2026,47 +2026,47 @@ extension ComputedWire {
 
         /// The field `watchers`, at most 3 elements.
         @exclusivity(unchecked) var watchers: [ProfileHandle] = []
-        @exclusivity(unchecked) private var __checksPool: [Check] = []
+        @exclusivity(unchecked) private var __checks_Pool: [Check] = []
 
         /// Sets `checks` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setChecksCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.checks.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__checksPool.count { self.__checksPool.append(Check()) }
-                self.checks.append(self.__checksPool[position])
+                if position == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                self.checks.append(self.__checks_Pool[position])
             }
         }
 
         /// `done` computed by `checks[:count check where check.passed]`; NaN where the expression gives nothing.
-        var done: Double { Double(__doneCount0()) }
+        var done: Double { Double(__done_Count0()) }
 
-        private func __doneCount0() -> Int {
+        private func __done_Count0() -> Int {
             var count = 0
             for item in self.checks where item.passed { count += 1 }
             return count
         }
 
         /// `missing` computed by `checks[:any check where not (check.score has value)]`; false where the expression gives nothing, as a script record reads it.
-        var missing: Bool { __missingAny0() }
+        var missing: Bool { __missing_Any0() }
 
-        private func __missingAny0() -> Bool {
+        private func __missing_Any0() -> Bool {
             for item in self.checks where !item.hasScore { return true }
             return false
         }
 
         /// `scored` computed by `checks[:all check where check.score > limit]`; false where the expression gives nothing, as a script record reads it.
-        var scored: Bool { __scoredAll0() }
+        var scored: Bool { __scored_All0() }
 
-        private func __scoredAll0() -> Bool {
+        private func __scored_All0() -> Bool {
             for item in self.checks where !((item.hasScore ? Double(item.score) : Double.nan) > (self.hasLimit ? Double(self.limit) : Double.nan)) { return false }
             return true
         }
 
         /// `noted` computed by `checks[:count check where check.notes[:sum] > 4 and check.notes[:count] > 1]`; NaN where the expression gives nothing.
-        var noted: Double { Double(__notedCount0()) }
+        var noted: Double { Double(__noted_Count0()) }
 
-        private func __notedCount0() -> Int {
+        private func __noted_Count0() -> Int {
             var count = 0
             for item in self.checks {
                 func itemSum0() -> Double {
@@ -2081,67 +2081,67 @@ extension ComputedWire {
         }
 
         /// `share` computed by `checks[:count check where check.passed] / checks[:count]`; NaN where the expression gives nothing.
-        var share: Double { Double(__shareCount0()) / Double(checks.count) }
+        var share: Double { Double(__share_Count0()) / Double(checks.count) }
 
-        private func __shareCount0() -> Int {
+        private func __share_Count0() -> Int {
             var count = 0
             for item in self.checks where item.passed { count += 1 }
             return count
         }
 
         /// `ready` computed by `not checks[:any check where check.score < 5] and open`; false where the expression gives nothing, as a script record reads it.
-        var ready: Bool { !__readyAny0() && `open` }
+        var ready: Bool { !__ready_Any0() && `open` }
 
-        private func __readyAny0() -> Bool {
+        private func __ready_Any0() -> Bool {
             for item in self.checks where (item.hasScore ? Double(item.score) : Double.nan) < 5.0 { return true }
             return false
         }
 
         /// `opened` computed by `checks[:count check where open]`; NaN where the expression gives nothing.
-        var opened: Double { Double(__openedCount0()) }
+        var opened: Double { Double(__opened_Count0()) }
 
-        private func __openedCount0() -> Int {
+        private func __opened_Count0() -> Int {
             var count = 0
             for _ in self.checks where self.`open` { count += 1 }
             return count
         }
 
         /// `bosses` computed by `ranks[:count rank where rank = #boss]`; NaN where the expression gives nothing.
-        var bosses: Double { Double(__bossesCount0()) }
+        var bosses: Double { Double(__bosses_Count0()) }
 
-        private func __bossesCount0() -> Int {
+        private func __bosses_Count0() -> Int {
             var count = 0
             for item in self.ranks where item.rawValue == 2 { count += 1 }
             return count
         }
 
         /// `watched` computed by `watchers[:any watcher where watcher = owner]`; false where the expression gives nothing, as a script record reads it.
-        var watched: Bool { __watchedAny0() }
+        var watched: Bool { __watched_Any0() }
 
-        private func __watchedAny0() -> Bool {
+        private func __watched_Any0() -> Bool {
             for item in self.watchers where self.hasOwner && item == self.owner { return true }
             return false
         }
 
         /// `high` computed by `levels[:count level where level + 1 > 9007199254740993]`; NaN where the expression gives nothing.
-        var high: Double { GesComputed.number(__high()) }
+        var high: Double { GesComputed.number(__high_()) }
 
         /// The exact GES value of `high`, which other computed fields read.
-        func __high() -> GesComputed.Value { GesComputed.integer(Int64(__highCount0())) }
+        func __high_() -> GesComputed.Value { GesComputed.integer(Int64(__high_Count0())) }
 
-        private func __highCount0() -> Int {
+        private func __high_Count0() -> Int {
             var count = 0
             for item in self.levels where GesComputed.isTrue(GesComputed.compare(GesComputed.add(GesComputed.read(item), GesComputed.integer(1), true, true), GesComputed.integer(9007199254740993), true, 2)) { count += 1 }
             return count
         }
 
         /// `exact` computed by `levels[:all level where level + 1 > 9007199254740993]`; false where the expression gives nothing, as a script record reads it.
-        var exact: Bool { GesComputed.isTrue(__exact()) }
+        var exact: Bool { GesComputed.isTrue(__exact_()) }
 
         /// The exact GES value of `exact`, which other computed fields read.
-        func __exact() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.boolean(__exactAll0())) }
+        func __exact_() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.boolean(__exact_All0())) }
 
-        private func __exactAll0() -> Bool {
+        private func __exact_All0() -> Bool {
             for item in self.levels where !GesComputed.isTrue(GesComputed.compare(GesComputed.add(GesComputed.read(item), GesComputed.integer(1), true, true), GesComputed.integer(9007199254740993), true, 2)) { return false }
             return true
         }
@@ -2273,8 +2273,8 @@ extension ComputedWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 4]) }
                 self.checks.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__checksPool.count { self.__checksPool.append(Check()) }
-                    let item = self.__checksPool[position]
+                    if position == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                    let item = self.__checks_Pool[position]
                     try item.__readFields(&reader, paths, at + 6)
                     self.checks.append(item)
                 }
@@ -2328,7 +2328,7 @@ extension ComputedWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__checksPool { item.__mark(busy) }
+            for item in self.__checks_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -2456,8 +2456,8 @@ extension ComputedWire {
             self.`open` = other.`open`
             self.checks.removeAll(keepingCapacity: true)
             for index4 in 0..<other.checks.count {
-                if index4 == self.__checksPool.count { self.__checksPool.append(Check()) }
-                let item4 = self.__checksPool[index4]
+                if index4 == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                let item4 = self.__checks_Pool[index4]
                 item4.copy(from: other.checks[index4])
                 self.checks.append(item4)
             }
@@ -2809,8 +2809,8 @@ extension ComputedWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 4]) }
                         self.checks.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__checksPool.count { self.__checksPool.append(Check()) }
-                            let item = self.__checksPool[position]
+                            if position == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                            let item = self.__checks_Pool[position]
                             try item.__readFields(&reader, paths, at + 6)
                             self.checks.append(item)
                         }
@@ -2820,8 +2820,8 @@ extension ComputedWire {
                 } else {
                     self.checks.removeAll(keepingCapacity: true)
                     for index4 in 0..<baseline.checks.count {
-                        if index4 == self.__checksPool.count { self.__checksPool.append(Check()) }
-                        let item4 = self.__checksPool[index4]
+                        if index4 == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                        let item4 = self.__checks_Pool[index4]
                         item4.copy(from: baseline.checks[index4])
                         self.checks.append(item4)
                     }
@@ -3248,9 +3248,9 @@ extension ComputedWire {
         var marked: Bool { hasTrim && trim > 1.0 }
 
         /// `load` computed by `cells[:sum cell => cell.draw]`; NaN where the expression gives nothing.
-        var load: Double { __loadSum0() }
+        var load: Double { __load_Sum0() }
 
-        private func __loadSum0() -> Double {
+        private func __load_Sum0() -> Double {
             var sum = 0.0
             for item in self.cells { sum += item.draw }
             return sum
@@ -3266,10 +3266,10 @@ extension ComputedWire {
         var balanced: Bool { GesComputed.equal(energy / duration, power) }
 
         /// `doubled` computed by `ticks * 2 + 1`; NaN where the expression gives nothing.
-        var doubled: Double { GesComputed.number(__doubled()) }
+        var doubled: Double { GesComputed.number(__doubled_()) }
 
         /// The exact GES value of `doubled`, which other computed fields read.
-        func __doubled() -> GesComputed.Value { GesComputed.add(GesComputed.multiply(GesComputed.read(self.ticks), GesComputed.integer(2), true, true, true), GesComputed.integer(1), true, true) }
+        func __doubled_() -> GesComputed.Value { GesComputed.add(GesComputed.multiply(GesComputed.read(self.ticks), GesComputed.integer(2), true, true, true), GesComputed.integer(1), true, true) }
 
         /// `area` computed by `span ^ 2`; NaN where the expression gives nothing.
         var area: Double { GesComputed.power(span, 2.0) }
@@ -3287,10 +3287,10 @@ extension ComputedWire {
         var half: Double { length / 2.0 }
 
         /// `settled` computed by `floor (ticks / 3) + 1`; NaN where the expression gives nothing.
-        var settled: Double { GesComputed.number(__settled()) }
+        var settled: Double { GesComputed.number(__settled_()) }
 
         /// The exact GES value of `settled`, which other computed fields read.
-        func __settled() -> GesComputed.Value { GesComputed.add(GesComputed.floor(GesComputed.divide(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true)), GesComputed.integer(1), true, true) }
+        func __settled_() -> GesComputed.Value { GesComputed.add(GesComputed.floor(GesComputed.divide(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true)), GesComputed.integer(1), true, true) }
 
         /// `fallen` computed by `trim * 2 default `length` + 1`; NaN where the expression gives nothing.
         var fallen: Double {
@@ -3298,16 +3298,16 @@ extension ComputedWire {
         }
 
         /// `stretched` computed by `ticks + trim default ticks * 3`; NaN where the expression gives nothing.
-        var stretched: Double { GesComputed.number(__stretched()) }
+        var stretched: Double { GesComputed.number(__stretched_()) }
 
         /// The exact GES value of `stretched`, which other computed fields read.
-        func __stretched() -> GesComputed.Value { GesComputed.fallback(GesComputed.add(GesComputed.read(self.ticks), (self.hasTrim ? GesComputed.read(self.trim) : GesComputed.nothing), true, true), GesComputed.multiply(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true)) }
+        func __stretched_() -> GesComputed.Value { GesComputed.fallback(GesComputed.add(GesComputed.read(self.ticks), (self.hasTrim ? GesComputed.read(self.trim) : GesComputed.nothing), true, true), GesComputed.multiply(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true)) }
 
         /// `paired` computed by `ticks > trim or ticks < 0 default false`; false where the expression gives nothing, as a script record reads it.
-        var paired: Bool { GesComputed.isTrue(__paired()) }
+        var paired: Bool { GesComputed.isTrue(__paired_()) }
 
         /// The exact GES value of `paired`, which other computed fields read.
-        func __paired() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.fallback(GesComputed.or(GesComputed.compare(GesComputed.read(self.ticks), (self.hasTrim ? GesComputed.read(self.trim) : GesComputed.nothing), true, 2), GesComputed.compare(GesComputed.read(self.ticks), GesComputed.integer(0), true, 0)), GesComputed.boolean(false))) }
+        func __paired_() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.fallback(GesComputed.or(GesComputed.compare(GesComputed.read(self.ticks), (self.hasTrim ? GesComputed.read(self.trim) : GesComputed.nothing), true, 2), GesComputed.compare(GesComputed.read(self.ticks), GesComputed.integer(0), true, 0)), GesComputed.boolean(false))) }
 
         /// Creates a record with every field at its zero value.
         init() {}
@@ -4116,9 +4116,9 @@ extension ComputedWire {
         @exclusivity(unchecked) var card: StepCard = StepCard()
 
         /// `points` computed by `notes[:sum] * 2`; NaN where the expression gives nothing.
-        var points: Double { __pointsSum0() * 2.0 }
+        var points: Double { __points_Sum0() * 2.0 }
 
-        private func __pointsSum0() -> Double {
+        private func __points_Sum0() -> Double {
             var sum = 0.0
             for item in self.notes { sum += Double(item) }
             return sum
@@ -5000,10 +5000,10 @@ extension ComputedWire {
         }
 
         /// `big` computed by `(ticks * 3 > 5 or kind = #boss) and (viewer has value or owner <> viewer) default false`; false where the expression gives nothing, as a script record reads it.
-        var big: Bool { GesComputed.isTrue(__big()) }
+        var big: Bool { GesComputed.isTrue(__big_()) }
 
         /// The exact GES value of `big`, which other computed fields read.
-        func __big() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.fallback(GesComputed.and(GesComputed.or(GesComputed.compare(GesComputed.multiply(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true), GesComputed.integer(5), true, 2), GesComputed.boolean(self.kind.rawValue == 1)), GesComputed.or(GesComputed.boolean(self.hasViewer), (self.hasViewer ? GesComputed.boolean(self.owner != self.viewer) : GesComputed.nothing))), GesComputed.boolean(false))) }
+        func __big_() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.fallback(GesComputed.and(GesComputed.or(GesComputed.compare(GesComputed.multiply(GesComputed.read(self.ticks), GesComputed.integer(3), true, true, true), GesComputed.integer(5), true, 2), GesComputed.boolean(self.kind.rawValue == 1)), GesComputed.or(GesComputed.boolean(self.hasViewer), (self.hasViewer ? GesComputed.boolean(self.owner != self.viewer) : GesComputed.nothing))), GesComputed.boolean(false))) }
 
         /// Creates a record with every field at its zero value.
         init() {}
@@ -5511,40 +5511,40 @@ extension ComputedWire {
                 if let newValue { self.spare = newValue }
             }
         }
-        @exclusivity(unchecked) private var __checksPool: [Check] = []
+        @exclusivity(unchecked) private var __checks_Pool: [Check] = []
 
         /// Sets `checks` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setChecksCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.checks.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__checksPool.count { self.__checksPool.append(Check()) }
-                self.checks.append(self.__checksPool[position])
+                if position == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                self.checks.append(self.__checks_Pool[position])
             }
         }
 
         /// `passed` computed by `checks[:count check where check.passed]`; a whole number, never absent.
-        var passed: Int64 { Int64(__passedCount0()) }
+        var passed: Int64 { Int64(__passed_Count0()) }
 
-        private func __passedCount0() -> Int {
+        private func __passed_Count0() -> Int {
             var count = 0
             for item in self.checks where item.passed { count += 1 }
             return count
         }
 
         /// `noted` computed by `checks[:sum check => check.notes[:count]]`; a whole number, never absent.
-        var noted: Int64 { GesComputed.toInteger(__notedSum0()) }
+        var noted: Int64 { GesComputed.toInteger(__noted_Sum0()) }
 
-        private func __notedSum0() -> Double {
+        private func __noted_Sum0() -> Double {
             var sum = 0.0
             for item in self.checks { sum += Double(item.notes.count) }
             return sum
         }
 
         /// `points` computed by `checks[:sum check => check.notes[:sum] when check.passed, otherwise -1]`; a whole number, never absent.
-        var points: Int64 { GesComputed.toInteger(__pointsSum0()) }
+        var points: Int64 { GesComputed.toInteger(__points_Sum0()) }
 
-        private func __pointsSum0() -> Double {
+        private func __points_Sum0() -> Double {
             var sum = 0.0
             for item in self.checks {
                 func itemSum0() -> Double {
@@ -5568,10 +5568,10 @@ extension ComputedWire {
         var kept: Int64 { GesComputed.toInteger(hasBonus ? Double(bonus) : 5.0) }
 
         /// `clamped` computed by `clamp ticks between 0 and 100`; a whole number, never absent.
-        var clamped: Int64 { GesComputed.wholeNumber(__clamped()) }
+        var clamped: Int64 { GesComputed.wholeNumber(__clamped_()) }
 
         /// The exact GES value of `clamped`, which other computed fields read.
-        func __clamped() -> GesComputed.Value { GesComputed.clamp(GesComputed.read(self.ticks), GesComputed.integer(0), GesComputed.integer(100), true) }
+        func __clamped_() -> GesComputed.Value { GesComputed.clamp(GesComputed.read(self.ticks), GesComputed.integer(0), GesComputed.integer(100), true) }
 
         /// `top` computed by `2147483647 when seed > 0, otherwise -2147483647 - 1`; a whole number, never absent.
         var top: Int64 { GesComputed.toInteger(Double(seed) > 0.0 ? 2147483647.0 : -2147483647.0 - 1.0) }
@@ -5583,16 +5583,16 @@ extension ComputedWire {
         var safe: Int64 { GesComputed.toInteger(Double(seed) > 0.0 ? 9007199254740991.0 : -9007199254740991.0) }
 
         /// `beyond` computed by `9007199254740992 - checks[:count]`; a whole number, never absent.
-        var beyond: Int64 { GesComputed.wholeNumber(__beyond()) }
+        var beyond: Int64 { GesComputed.wholeNumber(__beyond_()) }
 
         /// The exact GES value of `beyond`, which other computed fields read.
-        func __beyond() -> GesComputed.Value { GesComputed.subtract(GesComputed.integer(9007199254740992), GesComputed.integer(Int64(self.checks.count)), true, true) }
+        func __beyond_() -> GesComputed.Value { GesComputed.subtract(GesComputed.integer(9007199254740992), GesComputed.integer(Int64(self.checks.count)), true, true) }
 
         /// `wide` computed by `bonus * 1000000000000000003`; absent where the expression gives nothing.
-        var wide: Int64? { GesComputed.optionalWholeNumber(__wide()) }
+        var wide: Int64? { GesComputed.optionalWholeNumber(__wide_()) }
 
         /// The exact GES value of `wide`, which other computed fields read.
-        func __wide() -> GesComputed.Value { GesComputed.multiply((self.hasBonus ? GesComputed.read(self.bonus) : GesComputed.nothing), GesComputed.integer(1000000000000000003), true, true, true) }
+        func __wide_() -> GesComputed.Value { GesComputed.multiply((self.hasBonus ? GesComputed.read(self.bonus) : GesComputed.nothing), GesComputed.integer(1000000000000000003), true, true, true) }
 
         /// `width` computed by `min of lane.width * 2 and 150m`; a whole number, never absent.
         var width: Int64 { GesComputed.toInteger(GesComputed.min(Double(lane.width) * 2.0, 150.0)) }
@@ -5609,10 +5609,10 @@ extension ComputedWire {
         var share: Double { Double(passed) / Double(checks.count) }
 
         /// `mixed` computed by `beyond + passed + 0.5`; NaN where the expression gives nothing.
-        var mixed: Double { GesComputed.number(__mixed()) }
+        var mixed: Double { GesComputed.number(__mixed_()) }
 
         /// The exact GES value of `mixed`, which other computed fields read.
-        func __mixed() -> GesComputed.Value { GesComputed.add(GesComputed.add(self.__beyond(), GesComputed.read(self.passed), true, true), GesComputed.float(5e-1), true, true) }
+        func __mixed_() -> GesComputed.Value { GesComputed.add(GesComputed.add(self.__beyond_(), GesComputed.read(self.passed), true, true), GesComputed.float(5e-1), true, true) }
 
         /// `halfSpare` computed by `(spare.double + extra * 1m) / 2m`; absent where the expression gives nothing.
         var halfSpare: Double? {
@@ -5620,17 +5620,17 @@ extension ComputedWire {
         }
 
         /// `twice` computed by `not not checks[:any check where check.passed]`; false where the expression gives nothing, as a script record reads it.
-        var twice: Bool { !(!__twiceAny0()) }
+        var twice: Bool { !(!__twice_Any0()) }
 
-        private func __twiceAny0() -> Bool {
+        private func __twice_Any0() -> Bool {
             for item in self.checks where item.passed { return true }
             return false
         }
 
         /// `flat` computed by `checks[:sum check => 2]`; NaN where the expression gives nothing.
-        var flat: Double { __flatSum0() }
+        var flat: Double { __flat_Sum0() }
 
-        private func __flatSum0() -> Double {
+        private func __flat_Sum0() -> Double {
             var sum = 0.0
             for _ in self.checks { sum += 2.0 }
             return sum
@@ -5720,8 +5720,8 @@ extension ComputedWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 0]) }
                 self.checks.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__checksPool.count { self.__checksPool.append(Check()) }
-                    let item = self.__checksPool[position]
+                    if position == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                    let item = self.__checks_Pool[position]
                     try item.__readFields(&reader, paths, at + 2)
                     self.checks.append(item)
                 }
@@ -5756,7 +5756,7 @@ extension ComputedWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__checksPool { item.__mark(busy) }
+            for item in self.__checks_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -5835,8 +5835,8 @@ extension ComputedWire {
             if self === other { return }
             self.checks.removeAll(keepingCapacity: true)
             for index0 in 0..<other.checks.count {
-                if index0 == self.__checksPool.count { self.__checksPool.append(Check()) }
-                let item0 = self.__checksPool[index0]
+                if index0 == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                let item0 = self.__checks_Pool[index0]
                 item0.copy(from: other.checks[index0])
                 self.checks.append(item0)
             }
@@ -6084,8 +6084,8 @@ extension ComputedWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 0]) }
                         self.checks.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__checksPool.count { self.__checksPool.append(Check()) }
-                            let item = self.__checksPool[position]
+                            if position == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                            let item = self.__checks_Pool[position]
                             try item.__readFields(&reader, paths, at + 2)
                             self.checks.append(item)
                         }
@@ -6095,8 +6095,8 @@ extension ComputedWire {
                 } else {
                     self.checks.removeAll(keepingCapacity: true)
                     for index0 in 0..<baseline.checks.count {
-                        if index0 == self.__checksPool.count { self.__checksPool.append(Check()) }
-                        let item0 = self.__checksPool[index0]
+                        if index0 == self.__checks_Pool.count { self.__checks_Pool.append(Check()) }
+                        let item0 = self.__checks_Pool[index0]
                         item0.copy(from: baseline.checks[index0])
                         self.checks.append(item0)
                     }
@@ -6260,48 +6260,48 @@ extension ComputedWire {
 
         /// The field `rows`, at most 4 elements.
         @exclusivity(unchecked) var rows: [RowsItem] = []
-        @exclusivity(unchecked) private var __stepsPool: [Step] = []
-        @exclusivity(unchecked) private var __rowsPool: [RowsItem] = []
+        @exclusivity(unchecked) private var __steps_Pool: [Step] = []
+        @exclusivity(unchecked) private var __rows_Pool: [RowsItem] = []
 
         /// Sets `steps` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setStepsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.steps.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__stepsPool.count { self.__stepsPool.append(Step()) }
-                self.steps.append(self.__stepsPool[position])
+                if position == self.__steps_Pool.count { self.__steps_Pool.append(Step()) }
+                self.steps.append(self.__steps_Pool[position])
             }
         }
 
         /// Sets `rows` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setRowsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.rows.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__rowsPool.count { self.__rowsPool.append(RowsItem()) }
-                self.rows.append(self.__rowsPool[position])
+                if position == self.__rows_Pool.count { self.__rows_Pool.append(RowsItem()) }
+                self.rows.append(self.__rows_Pool[position])
             }
         }
 
         /// `counted` computed by `steps[:sum step => step.notes[:count]]`; NaN where the expression gives nothing.
-        var counted: Double { __countedSum0() }
+        var counted: Double { __counted_Sum0() }
 
-        private func __countedSum0() -> Double {
+        private func __counted_Sum0() -> Double {
             var sum = 0.0
             for item in self.steps { sum += Double(item.notes.count) }
             return sum
         }
 
         /// `summed` computed by `steps[:sum step => step.notes[:sum] + step.points + notes[:sum]]`; NaN where the expression gives nothing.
-        var summed: Double { __summedSum1() }
+        var summed: Double { __summed_Sum1() }
 
-        private func __summedSum0() -> Double {
+        private func __summed_Sum0() -> Double {
             var sum = 0.0
             for item in self.notes { sum += Double(item) }
             return sum
         }
 
-        private func __summedSum1() -> Double {
+        private func __summed_Sum1() -> Double {
             var sum = 0.0
             for item in self.steps {
                 func itemSum0() -> Double {
@@ -6310,15 +6310,15 @@ extension ComputedWire {
                     return total
                 }
 
-                sum += itemSum0() + item.points + __summedSum0()
+                sum += itemSum0() + item.points + __summed_Sum0()
             }
             return sum
         }
 
         /// `chosen` computed by `steps[:sum step => step.notes[:sum] when step.active, otherwise step.ticks[:count]]`; NaN where the expression gives nothing.
-        var chosen: Double { __chosenSum0() }
+        var chosen: Double { __chosen_Sum0() }
 
-        private func __chosenSum0() -> Double {
+        private func __chosen_Sum0() -> Double {
             var sum = 0.0
             for item in self.steps {
                 func itemSum0() -> Double {
@@ -6333,12 +6333,12 @@ extension ComputedWire {
         }
 
         /// `ticked` computed by `steps[:sum step => step.ticks[:sum]]`; NaN where the expression gives nothing.
-        var ticked: Double { GesComputed.number(__ticked()) }
+        var ticked: Double { GesComputed.number(__ticked_()) }
 
         /// The exact GES value of `ticked`, which other computed fields read.
-        func __ticked() -> GesComputed.Value { __tickedSum0() }
+        func __ticked_() -> GesComputed.Value { __ticked_Sum0() }
 
-        private func __tickedSum0() -> GesComputed.Value {
+        private func __ticked_Sum0() -> GesComputed.Value {
             var sum = GesComputed.integer(0)
             var first = true
             for item in self.steps {
@@ -6361,12 +6361,12 @@ extension ComputedWire {
         }
 
         /// `mixed` computed by `steps[:sum step => step.ticks[:sum] + step.ticks[:sum] * notes[:sum]]`; NaN where the expression gives nothing.
-        var mixed: Double { GesComputed.number(__mixed()) }
+        var mixed: Double { GesComputed.number(__mixed_()) }
 
         /// The exact GES value of `mixed`, which other computed fields read.
-        func __mixed() -> GesComputed.Value { __mixedSum1() }
+        func __mixed_() -> GesComputed.Value { __mixed_Sum1() }
 
-        private func __mixedSum0() -> GesComputed.Value {
+        private func __mixed_Sum0() -> GesComputed.Value {
             var sum = GesComputed.integer(0)
             var first = true
             for item in self.notes {
@@ -6377,7 +6377,7 @@ extension ComputedWire {
             return sum
         }
 
-        private func __mixedSum1() -> GesComputed.Value {
+        private func __mixed_Sum1() -> GesComputed.Value {
             var sum = GesComputed.integer(0)
             var first = true
             for item in self.steps {
@@ -6403,7 +6403,7 @@ extension ComputedWire {
                     return total
                 }
 
-                let value = GesComputed.add(itemSum0(), GesComputed.multiply(itemSum1(), __mixedSum0(), true, true, true), true, true)
+                let value = GesComputed.add(itemSum0(), GesComputed.multiply(itemSum1(), __mixed_Sum0(), true, true, true), true, true)
                 sum = first ? value : GesComputed.add(sum, value, true, true)
                 first = false
             }
@@ -6411,18 +6411,18 @@ extension ComputedWire {
         }
 
         /// `partly` computed by `steps[:sum step => step.extra * step.notes[:count]]`; absent where the expression gives nothing.
-        var partly: Double? { GesComputed.optional(__partlySum0()) }
+        var partly: Double? { GesComputed.optional(__partly_Sum0()) }
 
-        private func __partlySum0() -> Double {
+        private func __partly_Sum0() -> Double {
             var sum = 0.0
             for item in self.steps { sum += (item.hasExtra ? Double(item.extra) : Double.nan) * Double(item.notes.count) }
             return sum
         }
 
         /// `pooled` computed by `steps[:sum step => step.card.notes[:sum]]`; NaN where the expression gives nothing.
-        var pooled: Double { __pooledSum0() }
+        var pooled: Double { __pooled_Sum0() }
 
-        private func __pooledSum0() -> Double {
+        private func __pooled_Sum0() -> Double {
             var sum = 0.0
             for item in self.steps {
                 func itemSum0() -> Double {
@@ -6437,18 +6437,18 @@ extension ComputedWire {
         }
 
         /// `cells` computed by `rows[:sum row => row[:count]]`; NaN where the expression gives nothing.
-        var cells: Double { __cellsSum0() }
+        var cells: Double { __cells_Sum0() }
 
-        private func __cellsSum0() -> Double {
+        private func __cells_Sum0() -> Double {
             var sum = 0.0
             for item in self.rows { sum += Double(item.value.count) }
             return sum
         }
 
         /// `total` computed by `rows[:sum row => row[:sum]]`; NaN where the expression gives nothing.
-        var total: Double { __totalSum0() }
+        var total: Double { __total_Sum0() }
 
-        private func __totalSum0() -> Double {
+        private func __total_Sum0() -> Double {
             var sum = 0.0
             for item in self.rows {
                 func itemSum0() -> Double {
@@ -6554,8 +6554,8 @@ extension ComputedWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 2]) }
                 self.steps.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__stepsPool.count { self.__stepsPool.append(Step()) }
-                    let item = self.__stepsPool[position]
+                    if position == self.__steps_Pool.count { self.__steps_Pool.append(Step()) }
+                    let item = self.__steps_Pool[position]
                     try item.__readFields(&reader, paths, at + 4)
                     self.steps.append(item)
                 }
@@ -6565,8 +6565,8 @@ extension ComputedWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 13]) }
                 self.rows.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__rowsPool.count { self.__rowsPool.append(RowsItem()) }
-                    let item = self.__rowsPool[position]
+                    if position == self.__rows_Pool.count { self.__rows_Pool.append(RowsItem()) }
+                    let item = self.__rows_Pool[position]
                     try item.__readFields(&reader, paths, at + 14)
                     self.rows.append(item)
                 }
@@ -6578,8 +6578,8 @@ extension ComputedWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__stepsPool { item.__mark(busy) }
-            for item in self.__rowsPool { item.__mark(busy) }
+            for item in self.__steps_Pool { item.__mark(busy) }
+            for item in self.__rows_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -6650,15 +6650,15 @@ extension ComputedWire {
             self.notes.append(contentsOf: other.notes)
             self.steps.removeAll(keepingCapacity: true)
             for index2 in 0..<other.steps.count {
-                if index2 == self.__stepsPool.count { self.__stepsPool.append(Step()) }
-                let item2 = self.__stepsPool[index2]
+                if index2 == self.__steps_Pool.count { self.__steps_Pool.append(Step()) }
+                let item2 = self.__steps_Pool[index2]
                 item2.copy(from: other.steps[index2])
                 self.steps.append(item2)
             }
             self.rows.removeAll(keepingCapacity: true)
             for index13 in 0..<other.rows.count {
-                if index13 == self.__rowsPool.count { self.__rowsPool.append(RowsItem()) }
-                let item13 = self.__rowsPool[index13]
+                if index13 == self.__rows_Pool.count { self.__rows_Pool.append(RowsItem()) }
+                let item13 = self.__rows_Pool[index13]
                 item13.copy(from: other.rows[index13])
                 self.rows.append(item13)
             }
@@ -6851,8 +6851,8 @@ extension ComputedWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 2]) }
                         self.steps.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__stepsPool.count { self.__stepsPool.append(Step()) }
-                            let item = self.__stepsPool[position]
+                            if position == self.__steps_Pool.count { self.__steps_Pool.append(Step()) }
+                            let item = self.__steps_Pool[position]
                             try item.__readFields(&reader, paths, at + 4)
                             self.steps.append(item)
                         }
@@ -6862,8 +6862,8 @@ extension ComputedWire {
                 } else {
                     self.steps.removeAll(keepingCapacity: true)
                     for index2 in 0..<baseline.steps.count {
-                        if index2 == self.__stepsPool.count { self.__stepsPool.append(Step()) }
-                        let item2 = self.__stepsPool[index2]
+                        if index2 == self.__steps_Pool.count { self.__steps_Pool.append(Step()) }
+                        let item2 = self.__steps_Pool[index2]
                         item2.copy(from: baseline.steps[index2])
                         self.steps.append(item2)
                     }
@@ -6881,8 +6881,8 @@ extension ComputedWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 13]) }
                         self.rows.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__rowsPool.count { self.__rowsPool.append(RowsItem()) }
-                            let item = self.__rowsPool[position]
+                            if position == self.__rows_Pool.count { self.__rows_Pool.append(RowsItem()) }
+                            let item = self.__rows_Pool[position]
                             try item.__readFields(&reader, paths, at + 14)
                             self.rows.append(item)
                         }
@@ -6892,8 +6892,8 @@ extension ComputedWire {
                 } else {
                     self.rows.removeAll(keepingCapacity: true)
                     for index13 in 0..<baseline.rows.count {
-                        if index13 == self.__rowsPool.count { self.__rowsPool.append(RowsItem()) }
-                        let item13 = self.__rowsPool[index13]
+                        if index13 == self.__rows_Pool.count { self.__rows_Pool.append(RowsItem()) }
+                        let item13 = self.__rows_Pool[index13]
                         item13.copy(from: baseline.rows[index13])
                         self.rows.append(item13)
                     }

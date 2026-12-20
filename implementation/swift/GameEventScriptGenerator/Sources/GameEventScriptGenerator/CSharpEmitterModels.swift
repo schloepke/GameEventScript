@@ -116,8 +116,9 @@ extension GesCSharpEmitter {
         code.line("if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type \(model.name) was generated from another state of the schema than this wire record.\");")
         code.line("switch (model.Message)")
         code.open("{")
-        for (member, _) in type.memberPairs {
-            let local = "@" + GesSchemaPlanner.camel(member)
+        for (index, pair) in type.memberPairs.enumerated() {
+            let member = pair.0
+            let local = "case\(index)"
             code.line("case \(name).Case.\(member) \(local):")
             code.indent()
             code.line("Selected = Member.\(member);")

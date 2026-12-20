@@ -52,7 +52,7 @@ struct Cell: Hashable, Sendable, Codable, GesModel {
             Int(Int64(bitPattern: 0 &+ ((UInt64(rawValue) >> 0) & 15)))
         }
         set {
-            precondition(Self.fitsLevel(newValue), "Outside the range of level.")
+            Swift.precondition(Self.fitsLevel(newValue), "Outside the range of level.")
             rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(15 << 0)) | ((UInt64(bitPattern: Int64(newValue)) &- 0) << 0))
         }
     }
@@ -96,7 +96,7 @@ struct Cell: Hashable, Sendable, Codable, GesModel {
             GesWireRules.quantizedValue((UInt64(rawValue) >> 7) & 15, lower: 0, numerator: 1, tenPower: 10.0)
         }
         set {
-            precondition(Self.fitsSlope(newValue), "Outside the range of slope.")
+            Swift.precondition(Self.fitsSlope(newValue), "Outside the range of slope.")
             rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(15 << 7)) | ((try! GesWireRules.quantizedIndex(newValue, lowerValue: Double(bitPattern: 0x0000000000000000), upperValue: Double(bitPattern: 0x3ff0000000000000), tenPower: 10.0, numerator: 1.0, lower: 0, path: "")) << 7))
         }
     }
@@ -110,7 +110,7 @@ struct Cell: Hashable, Sendable, Codable, GesModel {
             MarksFlags(rawValue: (UInt64(rawValue) >> 11) & 3)
         }
         set {
-            precondition(Self.fitsMarks(newValue), "Outside the range of marks.")
+            Swift.precondition(Self.fitsMarks(newValue), "Outside the range of marks.")
             rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(3 << 11)) | ((newValue.rawValue) << 11))
         }
     }
@@ -118,7 +118,7 @@ struct Cell: Hashable, Sendable, Codable, GesModel {
     /// Whether a value fits `marks`, so that setting it does not trap.
     static func fitsMarks(_ value: MarksFlags) -> Bool { value.rawValue <= 3 }
 
-    private enum CodingKeys: String, CodingKey {
+    private enum __CodingKeys: String, Swift.CodingKey {
         case level = "level"
         case `open` = "open"
         case kind = "kind"
@@ -127,32 +127,32 @@ struct Cell: Hashable, Sendable, Codable, GesModel {
     }
 
     /// Decodes the fields by name and checks each as its setter does.
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
+    init(from decoder: any Swift.Decoder) throws {
+        let container = try decoder.container(keyedBy: __CodingKeys.self)
         rawValue = 0
-        let level = try container.decode(Int.self, forKey: .level)
-        guard Self.fitsLevel(level) else { throw DecodingError.dataCorruptedError(forKey: .level, in: container, debugDescription: "Outside the range of level.") }
-        self.level = level
-        let `open` = try container.decode(Bool.self, forKey: .`open`)
-        self.`open` = `open`
-        let kind = try container.decode(KindTag.self, forKey: .kind)
-        self.kind = kind
-        let slope = try container.decode(Double.self, forKey: .slope)
-        guard Self.fitsSlope(slope) else { throw DecodingError.dataCorruptedError(forKey: .slope, in: container, debugDescription: "Outside the range of slope.") }
-        self.slope = slope
-        let marks = try container.decode(MarksFlags.self, forKey: .marks)
-        guard Self.fitsMarks(marks) else { throw DecodingError.dataCorruptedError(forKey: .marks, in: container, debugDescription: "Outside the range of marks.") }
-        self.marks = marks
+        let field0 = try container.decode(Int.self, forKey: .level)
+        guard Self.fitsLevel(field0) else { throw Swift.DecodingError.dataCorruptedError(forKey: .level, in: container, debugDescription: "Outside the range of level.") }
+        self.level = field0
+        let field1 = try container.decode(Bool.self, forKey: .`open`)
+        self.`open` = field1
+        let field2 = try container.decode(KindTag.self, forKey: .kind)
+        self.kind = field2
+        let field3 = try container.decode(Double.self, forKey: .slope)
+        guard Self.fitsSlope(field3) else { throw Swift.DecodingError.dataCorruptedError(forKey: .slope, in: container, debugDescription: "Outside the range of slope.") }
+        self.slope = field3
+        let field4 = try container.decode(MarksFlags.self, forKey: .marks)
+        guard Self.fitsMarks(field4) else { throw Swift.DecodingError.dataCorruptedError(forKey: .marks, in: container, debugDescription: "Outside the range of marks.") }
+        self.marks = field4
     }
 
     /// Encodes the fields by name.
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(level, forKey: .level)
-        try container.encode(`open`, forKey: .`open`)
-        try container.encode(kind, forKey: .kind)
-        try container.encode(slope, forKey: .slope)
-        try container.encode(marks, forKey: .marks)
+    func encode(to encoder: any Swift.Encoder) throws {
+        var container = encoder.container(keyedBy: __CodingKeys.self)
+        try container.encode(self.level, forKey: .level)
+        try container.encode(self.`open`, forKey: .`open`)
+        try container.encode(self.kind, forKey: .kind)
+        try container.encode(self.slope, forKey: .slope)
+        try container.encode(self.marks, forKey: .marks)
     }
 
     /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
@@ -353,7 +353,7 @@ struct Offset: Hashable, Sendable, Codable, GesModel {
             Int(Int64(bitPattern: 18446744073709551608 &+ ((UInt64(rawValue) >> 0) & 15)))
         }
         set {
-            precondition(Self.fitsDelta(newValue), "Outside the range of delta.")
+            Swift.precondition(Self.fitsDelta(newValue), "Outside the range of delta.")
             rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(15 << 0)) | ((UInt64(bitPattern: Int64(newValue)) &- 18446744073709551608) << 0))
         }
     }
@@ -367,7 +367,7 @@ struct Offset: Hashable, Sendable, Codable, GesModel {
             Int(Int64(bitPattern: 10 &+ ((UInt64(rawValue) >> 4) & 3)))
         }
         set {
-            precondition(Self.fitsGear(newValue), "Outside the range of gear.")
+            Swift.precondition(Self.fitsGear(newValue), "Outside the range of gear.")
             rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(3 << 4)) | ((UInt64(bitPattern: Int64(newValue)) &- 10) << 4))
         }
     }
@@ -381,7 +381,7 @@ struct Offset: Hashable, Sendable, Codable, GesModel {
             GesWireRules.quantizedValue((UInt64(rawValue) >> 6) & 7, lower: -2, numerator: 5, tenPower: 10.0)
         }
         set {
-            precondition(Self.fitsLift(newValue), "Outside the range of lift.")
+            Swift.precondition(Self.fitsLift(newValue), "Outside the range of lift.")
             rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(7 << 6)) | ((try! GesWireRules.quantizedIndex(newValue, lowerValue: Double(bitPattern: 0xbff0000000000000), upperValue: Double(bitPattern: 0x3ff0000000000000), tenPower: 10.0, numerator: 5.0, lower: -2, path: "")) << 6))
         }
     }
@@ -409,7 +409,7 @@ struct Offset: Hashable, Sendable, Codable, GesModel {
         }
     }
 
-    private enum CodingKeys: String, CodingKey {
+    private enum __CodingKeys: String, Swift.CodingKey {
         case delta = "delta"
         case gear = "gear"
         case lift = "lift"
@@ -417,29 +417,29 @@ struct Offset: Hashable, Sendable, Codable, GesModel {
     }
 
     /// Decodes the fields by name and checks each as its setter does.
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
+    init(from decoder: any Swift.Decoder) throws {
+        let container = try decoder.container(keyedBy: __CodingKeys.self)
         rawValue = 0
-        let delta = try container.decode(Int.self, forKey: .delta)
-        guard Self.fitsDelta(delta) else { throw DecodingError.dataCorruptedError(forKey: .delta, in: container, debugDescription: "Outside the range of delta.") }
-        self.delta = delta
-        let gear = try container.decode(Int.self, forKey: .gear)
-        guard Self.fitsGear(gear) else { throw DecodingError.dataCorruptedError(forKey: .gear, in: container, debugDescription: "Outside the range of gear.") }
-        self.gear = gear
-        let lift = try container.decode(Double.self, forKey: .lift)
-        guard Self.fitsLift(lift) else { throw DecodingError.dataCorruptedError(forKey: .lift, in: container, debugDescription: "Outside the range of lift.") }
-        self.lift = lift
-        let kind = try container.decode(KindTag.self, forKey: .kind)
-        self.kind = kind
+        let field0 = try container.decode(Int.self, forKey: .delta)
+        guard Self.fitsDelta(field0) else { throw Swift.DecodingError.dataCorruptedError(forKey: .delta, in: container, debugDescription: "Outside the range of delta.") }
+        self.delta = field0
+        let field1 = try container.decode(Int.self, forKey: .gear)
+        guard Self.fitsGear(field1) else { throw Swift.DecodingError.dataCorruptedError(forKey: .gear, in: container, debugDescription: "Outside the range of gear.") }
+        self.gear = field1
+        let field2 = try container.decode(Double.self, forKey: .lift)
+        guard Self.fitsLift(field2) else { throw Swift.DecodingError.dataCorruptedError(forKey: .lift, in: container, debugDescription: "Outside the range of lift.") }
+        self.lift = field2
+        let field3 = try container.decode(KindTag.self, forKey: .kind)
+        self.kind = field3
     }
 
     /// Encodes the fields by name.
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(delta, forKey: .delta)
-        try container.encode(gear, forKey: .gear)
-        try container.encode(lift, forKey: .lift)
-        try container.encode(kind, forKey: .kind)
+    func encode(to encoder: any Swift.Encoder) throws {
+        var container = encoder.container(keyedBy: __CodingKeys.self)
+        try container.encode(self.delta, forKey: .delta)
+        try container.encode(self.gear, forKey: .gear)
+        try container.encode(self.lift, forKey: .lift)
+        try container.encode(self.kind, forKey: .kind)
     }
 
     /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
@@ -533,26 +533,26 @@ struct Pair: Hashable, Sendable, Codable, GesModel {
         }
     }
 
-    private enum CodingKeys: String, CodingKey {
+    private enum __CodingKeys: String, Swift.CodingKey {
         case low = "low"
         case high = "high"
     }
 
     /// Decodes the fields by name and checks each as its setter does.
-    init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
+    init(from decoder: any Swift.Decoder) throws {
+        let container = try decoder.container(keyedBy: __CodingKeys.self)
         rawValue = 0
-        let low = try container.decode(Cell.self, forKey: .low)
-        self.low = low
-        let high = try container.decode(Cell.self, forKey: .high)
-        self.high = high
+        let field0 = try container.decode(Cell.self, forKey: .low)
+        self.low = field0
+        let field1 = try container.decode(Cell.self, forKey: .high)
+        self.high = field1
     }
 
     /// Encodes the fields by name.
-    func encode(to encoder: any Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(low, forKey: .low)
-        try container.encode(high, forKey: .high)
+    func encode(to encoder: any Swift.Encoder) throws {
+        var container = encoder.container(keyedBy: __CodingKeys.self)
+        try container.encode(self.low, forKey: .low)
+        try container.encode(self.high, forKey: .high)
     }
 
     /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
@@ -571,10 +571,10 @@ struct Pair: Hashable, Sendable, Codable, GesModel {
 
 /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
 enum __GesModelValuesccffb4914c9f4f34 {
-    static let CellFields = ["level", "open", "kind", "slope", "marks"]
+    static let Cell__Fields = ["level", "open", "kind", "slope", "marks"]
 
     static func value(_ record: Cell, stored: Bool) -> GesValue {
-        .record(typeName: "Cell", keys: CellFields, values: [
+        .record(typeName: "Cell", keys: Cell__Fields, values: [
             .integer(Int64(record.level), unit: .none),
             .boolean(record.`open`),
             __GesModelsccffb4914c9f4f34.tag(record.kind),
@@ -590,7 +590,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
     // numbers and closed tags convert on each read and whose other fields convert once with it.
     final class Cell__Source: GesRecordSource {
-        static let recordShape = try! GesRecordShape(typeName: "Cell", fieldNames: __GesModelValuesccffb4914c9f4f34.CellFields, fieldKinds: [.plain, .plain, .plain, .plain, .nested])
+        static let recordShape = try! GesRecordShape(typeName: "Cell", fieldNames: __GesModelValuesccffb4914c9f4f34.Cell__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .nested])
 
         let record: Cell
         let presentFieldCount: Int
@@ -620,7 +620,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static func readCell(_ value: GesValue, _ path: String) throws(GesWireError) -> Cell {
         if let source = value.recordSource as? Cell__Source { return source.record }
-        guard let fields = recordFields(value, "Cell", CellFields) else { throw failure(value, path) }
+        guard let fields = recordFields(value, "Cell", Cell__Fields) else { throw failure(value, path) }
         let value0 = try required(fields, "level", path)
         guard let field0 = __GesModelsccffb4914c9f4f34.integer(value0, .none) else { throw failure(value0, fieldPath(path, "level")) }
         guard Cell.fitsLevel(field0) else { throw GesWireError(code: GesWireError.outOfRange, path: fieldPath(path, "level")) }
@@ -640,7 +640,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     static func decodeCell(_ value: GesValue) -> Cell? {
         if let source = value.recordSource as? Cell__Source { return source.record }
         guard
-            let fields = recordFields(value, "Cell", CellFields),
+            let fields = recordFields(value, "Cell", Cell__Fields),
             let field0 = __GesModelsccffb4914c9f4f34.integer(fields.get("level") ?? .nothing, .none), Cell.fitsLevel(field0),
             let field1 = __GesModelsccffb4914c9f4f34.boolean(fields.get("open") ?? .nothing),
             let field2 = __GesModelsccffb4914c9f4f34.tag(fields.get("kind") ?? .nothing).flatMap(Cell.KindTag.init(rawValue:)),
@@ -650,18 +650,18 @@ enum __GesModelValuesccffb4914c9f4f34 {
         return Cell(level: field0, open: field1, kind: field2, slope: field3, marks: field4)
     }
 
-    static let CellMarksFlagsNames = ["seen", "held"]
+    static let CellMarksFlags__Names = ["seen", "held"]
 
-    static func value(_ value: Cell.MarksFlags) -> GesValue { __GesModelsccffb4914c9f4f34.flags(CellMarksFlagsNames, value.rawValue) }
+    static func value(_ value: Cell.MarksFlags) -> GesValue { __GesModelsccffb4914c9f4f34.flags(CellMarksFlags__Names, value.rawValue) }
 
-    static func decodeCellMarksFlags(_ value: GesValue) -> Cell.MarksFlags? { __GesModelsccffb4914c9f4f34.flags(value, CellMarksFlagsNames).map(Cell.MarksFlags.init(rawValue:)) }
+    static func decodeCellMarksFlags(_ value: GesValue) -> Cell.MarksFlags? { __GesModelsccffb4914c9f4f34.flags(value, CellMarksFlags__Names).map(Cell.MarksFlags.init(rawValue:)) }
 
-    static let GridFields = ["name", "cells", "pairs", "origin", "note", "reading", "labels", "depth", "rows", "offset"]
+    static let Grid__Fields = ["name", "cells", "pairs", "origin", "note", "reading", "labels", "depth", "rows", "offset"]
 
-    static let GridAbsentable = [4]
+    static let Grid__Absentable = [4]
 
     static func value(_ record: Grid, stored: Bool) -> GesValue {
-        present("Grid", GridFields, [
+        present("Grid", Grid__Fields, [
             .text(record.name),
             .list(record.cells.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
             .list(record.pairs.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
@@ -672,7 +672,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
             .float(record.depth, unit: .meter),
             .list(record.rows.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
             __GesModelValuesccffb4914c9f4f34.value(record.offset, stored: stored),
-        ], GridAbsentable)
+        ], Grid__Absentable)
     }
 
     static func lazyValue(_ record: Grid) -> GesValue {
@@ -684,7 +684,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
     // numbers and closed tags convert on each read and whose other fields convert once with it.
     final class Grid__Source: GesRecordSource {
-        static let recordShape = try! GesRecordShape(typeName: "Grid", fieldNames: __GesModelValuesccffb4914c9f4f34.GridFields, fieldKinds: [.plain, .nested, .nested, .nested, .plain, .nested, .nested, .plain, .nested, .nested])
+        static let recordShape = try! GesRecordShape(typeName: "Grid", fieldNames: __GesModelValuesccffb4914c9f4f34.Grid__Fields, fieldKinds: [.plain, .nested, .nested, .nested, .plain, .nested, .nested, .plain, .nested, .nested])
 
         let record: Grid
         let presentFieldCount: Int
@@ -746,7 +746,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static func readGrid(_ value: GesValue, _ path: String) throws(GesWireError) -> Grid {
         if let source = value.recordSource as? Grid__Source { return source.record }
-        guard let fields = recordFields(value, "Grid", GridFields) else { throw failure(value, path) }
+        guard let fields = recordFields(value, "Grid", Grid__Fields) else { throw failure(value, path) }
         let value0 = try required(fields, "name", path)
         guard let field0 = __GesModelsccffb4914c9f4f34.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
         let value1 = try required(fields, "cells", path)
@@ -773,7 +773,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     static func decodeGrid(_ value: GesValue) -> Grid? {
         if let source = value.recordSource as? Grid__Source { return source.record }
         guard
-            let fields = recordFields(value, "Grid", GridFields),
+            let fields = recordFields(value, "Grid", Grid__Fields),
             let field0 = __GesModelsccffb4914c9f4f34.text(fields.get("name") ?? .nothing),
             let field1 = __GesModelsccffb4914c9f4f34.list(fields.get("cells") ?? .nothing, { __GesModelValuesccffb4914c9f4f34.decodeCell($0) }),
             let field2 = __GesModelsccffb4914c9f4f34.list(fields.get("pairs") ?? .nothing, { __GesModelValuesccffb4914c9f4f34.decodePair($0) }),
@@ -801,10 +801,10 @@ enum __GesModelValuesccffb4914c9f4f34 {
         return nil
     }
 
-    static let Grid_RowFields = ["index", "cells"]
+    static let Grid_Row__Fields = ["index", "cells"]
 
     static func value(_ record: Grid_Row, stored: Bool) -> GesValue {
-        .record(typeName: "Grid_Row", keys: Grid_RowFields, values: [
+        .record(typeName: "Grid_Row", keys: Grid_Row__Fields, values: [
             .integer(Int64(record.index), unit: .none),
             .list(record.cells.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
         ])
@@ -817,7 +817,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
     // numbers and closed tags convert on each read and whose other fields convert once with it.
     final class Grid_Row__Source: GesRecordSource {
-        static let recordShape = try! GesRecordShape(typeName: "Grid_Row", fieldNames: __GesModelValuesccffb4914c9f4f34.Grid_RowFields, fieldKinds: [.plain, .nested])
+        static let recordShape = try! GesRecordShape(typeName: "Grid_Row", fieldNames: __GesModelValuesccffb4914c9f4f34.Grid_Row__Fields, fieldKinds: [.plain, .nested])
 
         let record: Grid_Row
         let presentFieldCount: Int
@@ -844,7 +844,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static func readGrid_Row(_ value: GesValue, _ path: String) throws(GesWireError) -> Grid_Row {
         if let source = value.recordSource as? Grid_Row__Source { return source.record }
-        guard let fields = recordFields(value, "Grid_Row", Grid_RowFields) else { throw failure(value, path) }
+        guard let fields = recordFields(value, "Grid_Row", Grid_Row__Fields) else { throw failure(value, path) }
         let value0 = try required(fields, "index", path)
         guard let field0 = __GesModelsccffb4914c9f4f34.integer(value0, .none) else { throw failure(value0, fieldPath(path, "index")) }
         let value1 = try required(fields, "cells", path)
@@ -855,17 +855,17 @@ enum __GesModelValuesccffb4914c9f4f34 {
     static func decodeGrid_Row(_ value: GesValue) -> Grid_Row? {
         if let source = value.recordSource as? Grid_Row__Source { return source.record }
         guard
-            let fields = recordFields(value, "Grid_Row", Grid_RowFields),
+            let fields = recordFields(value, "Grid_Row", Grid_Row__Fields),
             let field0 = __GesModelsccffb4914c9f4f34.integer(fields.get("index") ?? .nothing, .none),
             let field1 = __GesModelsccffb4914c9f4f34.list(fields.get("cells") ?? .nothing, { __GesModelValuesccffb4914c9f4f34.decodeCell($0) })
         else { return nil }
         return Grid_Row(index: field0, cells: field1)
     }
 
-    static let OffsetFields = ["delta", "gear", "lift", "kind"]
+    static let Offset__Fields = ["delta", "gear", "lift", "kind"]
 
     static func value(_ record: Offset, stored: Bool) -> GesValue {
-        .record(typeName: "Offset", keys: OffsetFields, values: [
+        .record(typeName: "Offset", keys: Offset__Fields, values: [
             .integer(Int64(record.delta), unit: .none),
             .integer(Int64(record.gear), unit: .none),
             .float(record.lift, unit: .meter),
@@ -880,7 +880,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
     // numbers and closed tags convert on each read and whose other fields convert once with it.
     final class Offset__Source: GesRecordSource {
-        static let recordShape = try! GesRecordShape(typeName: "Offset", fieldNames: __GesModelValuesccffb4914c9f4f34.OffsetFields, fieldKinds: [.plain, .plain, .plain, .plain])
+        static let recordShape = try! GesRecordShape(typeName: "Offset", fieldNames: __GesModelValuesccffb4914c9f4f34.Offset__Fields, fieldKinds: [.plain, .plain, .plain, .plain])
 
         let record: Offset
         let presentFieldCount: Int
@@ -905,7 +905,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static func readOffset(_ value: GesValue, _ path: String) throws(GesWireError) -> Offset {
         if let source = value.recordSource as? Offset__Source { return source.record }
-        guard let fields = recordFields(value, "Offset", OffsetFields) else { throw failure(value, path) }
+        guard let fields = recordFields(value, "Offset", Offset__Fields) else { throw failure(value, path) }
         let value0 = try required(fields, "delta", path)
         guard let field0 = __GesModelsccffb4914c9f4f34.integer(value0, .none) else { throw failure(value0, fieldPath(path, "delta")) }
         guard Offset.fitsDelta(field0) else { throw GesWireError(code: GesWireError.outOfRange, path: fieldPath(path, "delta")) }
@@ -923,7 +923,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     static func decodeOffset(_ value: GesValue) -> Offset? {
         if let source = value.recordSource as? Offset__Source { return source.record }
         guard
-            let fields = recordFields(value, "Offset", OffsetFields),
+            let fields = recordFields(value, "Offset", Offset__Fields),
             let field0 = __GesModelsccffb4914c9f4f34.integer(fields.get("delta") ?? .nothing, .none), Offset.fitsDelta(field0),
             let field1 = __GesModelsccffb4914c9f4f34.integer(fields.get("gear") ?? .nothing, .none), Offset.fitsGear(field1),
             let field2 = __GesModelsccffb4914c9f4f34.number(fields.get("lift") ?? .nothing, .meter), Offset.fitsLift(field2),
@@ -932,10 +932,10 @@ enum __GesModelValuesccffb4914c9f4f34 {
         return Offset(delta: field0, gear: field1, lift: field2, kind: field3)
     }
 
-    static let PairFields = ["low", "high"]
+    static let Pair__Fields = ["low", "high"]
 
     static func value(_ record: Pair, stored: Bool) -> GesValue {
-        .record(typeName: "Pair", keys: PairFields, values: [
+        .record(typeName: "Pair", keys: Pair__Fields, values: [
             __GesModelValuesccffb4914c9f4f34.value(record.low, stored: stored),
             __GesModelValuesccffb4914c9f4f34.value(record.high, stored: stored),
         ])
@@ -948,7 +948,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
     // numbers and closed tags convert on each read and whose other fields convert once with it.
     final class Pair__Source: GesRecordSource {
-        static let recordShape = try! GesRecordShape(typeName: "Pair", fieldNames: __GesModelValuesccffb4914c9f4f34.PairFields, fieldKinds: [.nested, .nested])
+        static let recordShape = try! GesRecordShape(typeName: "Pair", fieldNames: __GesModelValuesccffb4914c9f4f34.Pair__Fields, fieldKinds: [.nested, .nested])
 
         let record: Pair
         let presentFieldCount: Int
@@ -978,7 +978,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static func readPair(_ value: GesValue, _ path: String) throws(GesWireError) -> Pair {
         if let source = value.recordSource as? Pair__Source { return source.record }
-        guard let fields = recordFields(value, "Pair", PairFields) else { throw failure(value, path) }
+        guard let fields = recordFields(value, "Pair", Pair__Fields) else { throw failure(value, path) }
         let value0 = try required(fields, "low", path)
         let field0 = try readCell(value0, fieldPath(path, "low"))
         let value1 = try required(fields, "high", path)
@@ -989,7 +989,7 @@ enum __GesModelValuesccffb4914c9f4f34 {
     static func decodePair(_ value: GesValue) -> Pair? {
         if let source = value.recordSource as? Pair__Source { return source.record }
         guard
-            let fields = recordFields(value, "Pair", PairFields),
+            let fields = recordFields(value, "Pair", Pair__Fields),
             let field0 = __GesModelValuesccffb4914c9f4f34.decodeCell(fields.get("low") ?? .nothing),
             let field1 = __GesModelValuesccffb4914c9f4f34.decodeCell(fields.get("high") ?? .nothing)
         else { return nil }

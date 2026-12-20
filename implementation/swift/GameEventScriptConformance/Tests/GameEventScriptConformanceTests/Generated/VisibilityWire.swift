@@ -19,7 +19,7 @@ enum VisibilityWire {}
 extension VisibilityWire {
     /// A handle `@Guild`: the identity of an object of `:Guild` outside the host.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct GuildHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct GuildHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: Int64
 
@@ -74,15 +74,15 @@ extension VisibilityWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Guild` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = GuildHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Guild.") }
+            guard let handle = try? GesHandle(parsing: text), let value = GuildHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Guild.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -99,7 +99,7 @@ extension VisibilityWire {
 
     /// A handle `@Hand`: the identity of an object of `:Hand` outside the host, with its revision.
     /// Equality, hashing and order use the identity and ignore the version; a Text compares by Unicode scalars.
-    struct HandHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct HandHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: String
 
@@ -168,15 +168,15 @@ extension VisibilityWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Hand` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = HandHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Hand.") }
+            guard let handle = try? GesHandle(parsing: text), let value = HandHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Hand.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -194,7 +194,7 @@ extension VisibilityWire {
 
     /// A handle `@Member`: the identity of an object of `:Profile` outside the host.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct MemberHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct MemberHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: Int64
 
@@ -249,15 +249,15 @@ extension VisibilityWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Member` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = MemberHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Member.") }
+            guard let handle = try? GesHandle(parsing: text), let value = MemberHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Member.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -274,7 +274,7 @@ extension VisibilityWire {
 
     /// A handle `@Note`: the identity of an object of `:Note` outside the host.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct NoteHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct NoteHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: Int64
 
@@ -329,15 +329,15 @@ extension VisibilityWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Note` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = NoteHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Note.") }
+            guard let handle = try? GesHandle(parsing: text), let value = NoteHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Note.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -354,7 +354,7 @@ extension VisibilityWire {
 
     /// A handle `@Profile`: the identity of an object of `:Profile` outside the host, with its revision.
     /// Equality, hashing and order use the identity and ignore the version; a Text compares by Unicode scalars.
-    struct ProfileHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct ProfileHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: String
 
@@ -423,15 +423,15 @@ extension VisibilityWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Profile` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = ProfileHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Profile.") }
+            guard let handle = try? GesHandle(parsing: text), let value = ProfileHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Profile.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -449,7 +449,7 @@ extension VisibilityWire {
 
     /// A handle `@Quest`: the identity of an object of `:Quest` outside the host, keyed by a `@Guild`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct QuestHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct QuestHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: GuildHandle
 
@@ -511,15 +511,15 @@ extension VisibilityWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Quest` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = QuestHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Quest.") }
+            guard let handle = try? GesHandle(parsing: text), let value = QuestHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Quest.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -536,7 +536,7 @@ extension VisibilityWire {
 
     /// A handle `@Seat`: the identity of an object of `:Quest` outside the host, keyed by a `@Profile`.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct SeatHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct SeatHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The root, without a version.
         let root: ProfileHandle
 
@@ -598,15 +598,15 @@ extension VisibilityWire {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Seat` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = SeatHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Seat.") }
+            guard let handle = try? GesHandle(parsing: text), let value = SeatHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Seat.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -3175,10 +3175,10 @@ extension VisibilityWire {
         ///   - party: The party values of the other side.
         /// - Returns: Whether the other side sees the entry.
         static func isGuildVisible(_ state: Guild, handle: GuildHandle, party: Party) -> Bool {
-            GesComputed.isTrue(GesComputed.or(GesComputed.or(GesComputed.compare(GesComputed.add(GesComputed.read(state.ticks), GesComputed.integer(1), true, true), GesComputed.read(party.level), true, 2), GesComputed.compare(__isGuildVisibleSum0(state), GesComputed.integer(10), true, 2)), GesComputed.read(party.admin)))
+            GesComputed.isTrue(GesComputed.or(GesComputed.or(GesComputed.compare(GesComputed.add(GesComputed.read(state.ticks), GesComputed.integer(1), true, true), GesComputed.read(party.level), true, 2), GesComputed.compare(__isGuildVisible_Sum0(state), GesComputed.integer(10), true, 2)), GesComputed.read(party.admin)))
         }
 
-        private static func __isGuildVisibleSum0(_ state: Guild) -> GesComputed.Value {
+        private static func __isGuildVisible_Sum0(_ state: Guild) -> GesComputed.Value {
             var sum = GesComputed.integer(0)
             var first = true
             for item in state.bonus {
@@ -3208,10 +3208,10 @@ extension VisibilityWire {
         ///   - party: The party values of the other side.
         /// - Returns: Whether the other side sees the entry.
         static func isMemberVisible(_ state: Profile, handle: MemberHandle, party: Party) -> Bool {
-            party.admin == true || party.team != nil && (state.card.team.rawValue == 0 && party.team!.rawValue == 0 || state.card.team.rawValue == 1 && party.team!.rawValue == 1) && Double(state.level) >= (party.level.map { Double($0) } ?? Double.nan) || state.hasRank && party.rank != nil && state.rank.rawValue == party.rank!.rawValue || state.reach <= (party.reach ?? Double.nan) && state.share >= (party.share ?? Double.nan) || (party.rank != nil ? party.rank!.rawValue == 0 : nil) == false && state.veteran && __isMemberVisibleSum0(state) > 100.0
+            party.admin == true || party.team != nil && (state.card.team.rawValue == 0 && party.team!.rawValue == 0 || state.card.team.rawValue == 1 && party.team!.rawValue == 1) && Double(state.level) >= (party.level.map { Double($0) } ?? Double.nan) || state.hasRank && party.rank != nil && state.rank.rawValue == party.rank!.rawValue || state.reach <= (party.reach ?? Double.nan) && state.share >= (party.share ?? Double.nan) || (party.rank != nil ? party.rank!.rawValue == 0 : nil) == false && state.veteran && __isMemberVisible_Sum0(state) > 100.0
         }
 
-        private static func __isMemberVisibleSum0(_ state: Profile) -> Double {
+        private static func __isMemberVisible_Sum0(_ state: Profile) -> Double {
             var sum = 0.0
             for item in state.scores { sum += Double(item) }
             return sum
@@ -3247,10 +3247,10 @@ extension VisibilityWire {
         ///   - party: The party values of the other side.
         /// - Returns: Whether the other side sees the entry.
         static func isSeatVisible(_ state: Quest, handle: SeatHandle, party: Party) -> Bool {
-            GesComputed.isTrue(GesComputed.or(GesComputed.or(GesComputed.compare(GesComputed.add(__isSeatVisibleSum0(state), GesComputed.read(handle.part), true, true), GesComputed.integer(10), true, 2), GesComputed.and(GesComputed.boolean(state.hasRival), GesComputed.equal((state.hasRival ? GesComputed.read(state.rival.part) : GesComputed.nothing), GesComputed.read(party.level), true, false))), GesComputed.and((party.viewer != nil ? GesComputed.boolean(handle.root.id.utf8.elementsEqual(party.viewer!.id.utf8)) : GesComputed.nothing), GesComputed.boolean(party.quest != nil))))
+            GesComputed.isTrue(GesComputed.or(GesComputed.or(GesComputed.compare(GesComputed.add(__isSeatVisible_Sum0(state), GesComputed.read(handle.part), true, true), GesComputed.integer(10), true, 2), GesComputed.and(GesComputed.boolean(state.hasRival), GesComputed.equal((state.hasRival ? GesComputed.read(state.rival.part) : GesComputed.nothing), GesComputed.read(party.level), true, false))), GesComputed.and((party.viewer != nil ? GesComputed.boolean(handle.root.id.utf8.elementsEqual(party.viewer!.id.utf8)) : GesComputed.nothing), GesComputed.boolean(party.quest != nil))))
         }
 
-        private static func __isSeatVisibleSum0(_ state: Quest) -> GesComputed.Value {
+        private static func __isSeatVisible_Sum0(_ state: Quest) -> GesComputed.Value {
             var sum = GesComputed.integer(0)
             var first = true
             for item in state.bonus {

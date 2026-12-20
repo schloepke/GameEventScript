@@ -384,7 +384,7 @@ internal static partial class GesSwiftEmitter
                 code.Line($"{Target(value.Base)}.__mark(busy)");
                 break;
             case GesLayoutKind.List when value.Element!.IsClass:
-                code.Line($"for item in self.__{GesSchemaPlanner.Camel(value.Base)}Pool {{ item.__mark(busy) }}");
+                code.Line($"for item in self.{GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool")} {{ item.__mark(busy) }}");
                 break;
             case GesLayoutKind.Union:
                 foreach (var alternative in value.Alternatives) Mark(code, alternative);
@@ -422,7 +422,7 @@ internal static partial class GesSwiftEmitter
                 code.Line($"{a}.copy(from: {b})");
                 break;
             case GesLayoutKind.List when value.Element!.IsClass:
-                var pool = $"self.__{GesSchemaPlanner.Camel(value.Base)}Pool";
+                var pool = "self." + GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool");
                 code.Line($"{a}.removeAll(keepingCapacity: true)");
                 code.Open($"for index{node} in 0..<{b}.count {{");
                 code.Line($"if index{node} == {pool}.count {{ {pool}.append({ElementName(value)}()) }}");

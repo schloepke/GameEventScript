@@ -70,6 +70,7 @@ extension GesComputedEmitter {
         case .`self`: GesComputedReach(text: rule!.handle)
         case .party: rule!.parties[node.path[0]]!
         case .meta: metaReach(node, root)
+        case .item where node.path.isEmpty && element.isEmpty: access.element("item", elements.owner, elements.path)
         default: access.reach(self.root(node, root), owner(node), node.path)
         }
     }

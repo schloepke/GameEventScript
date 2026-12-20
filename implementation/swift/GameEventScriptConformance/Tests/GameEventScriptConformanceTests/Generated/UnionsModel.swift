@@ -397,10 +397,10 @@ extension UnionsModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValuesb26a808bdb3d5314 {
-        static let BoundFields = ["low", "high"]
+        static let Bound__Fields = ["low", "high"]
 
         static func value(_ record: Bound, stored: Bool) -> GesValue {
-            .record(typeName: "Bound", keys: BoundFields, values: [
+            .record(typeName: "Bound", keys: Bound__Fields, values: [
                 .integer(Int64(record.low), unit: .none),
                 .integer(Int64(record.high), unit: .none),
             ])
@@ -413,7 +413,7 @@ extension UnionsModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Bound__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Bound", fieldNames: __GesModelValuesb26a808bdb3d5314.BoundFields, fieldKinds: [.plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Bound", fieldNames: __GesModelValuesb26a808bdb3d5314.Bound__Fields, fieldKinds: [.plain, .plain])
 
             let record: Bound
             let presentFieldCount: Int
@@ -436,7 +436,7 @@ extension UnionsModel {
 
         static func readBound(_ value: GesValue, _ path: String) throws(GesWireError) -> Bound {
             if let source = value.recordSource as? Bound__Source { return source.record }
-            guard let fields = recordFields(value, "Bound", BoundFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Bound", Bound__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "low", path)
             guard let field0 = __GesModelsb26a808bdb3d5314.integer(value0, .none) else { throw failure(value0, fieldPath(path, "low")) }
             let value1 = try required(fields, "high", path)
@@ -447,7 +447,7 @@ extension UnionsModel {
         static func decodeBound(_ value: GesValue) -> Bound? {
             if let source = value.recordSource as? Bound__Source { return source.record }
             guard
-                let fields = recordFields(value, "Bound", BoundFields),
+                let fields = recordFields(value, "Bound", Bound__Fields),
                 let field0 = __GesModelsb26a808bdb3d5314.integer(fields.get("low") ?? .nothing, .none),
                 let field1 = __GesModelsb26a808bdb3d5314.integer(fields.get("high") ?? .nothing, .none)
             else { return nil }
@@ -477,10 +477,10 @@ extension UnionsModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let CruiseFields = ["speed", "reach", "other"]
+        static let Cruise__Fields = ["speed", "reach", "other"]
 
         static func readCruise(_ value: GesValue, _ path: String) throws(GesWireError) -> Cruise {
-            guard let fields = recordFields(value, "Cruise", CruiseFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Cruise", Cruise__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "speed", path)
             guard let field0 = __GesModelValuesb26a808bdb3d5314.decodeSpeed(value0) else { throw failure(value0, fieldPath(path, "speed")) }
             let value1 = fields.get("reach") ?? .nothing
@@ -502,7 +502,7 @@ extension UnionsModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "speed", fieldPath(path, "speed")), try argument(arguments, 1, arguments.count, "reach", fieldPath(path, "reach")), try argument(arguments, 2, arguments.count, "other", fieldPath(path, "other"))]
             guard arguments.count == 3 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readCruise(.record(typeName: "Cruise", keys: CruiseFields, values: values), path)
+            return try readCruise(.record(typeName: "Cruise", keys: Cruise__Fields, values: values), path)
         }
 
         static func value(_ value: Speed) -> GesValue {
@@ -573,10 +573,10 @@ extension UnionsModel {
             return nil
         }
 
-        static let HeadFields = ["bearing", "speed", "turnSpeed", "restoreSpeed"]
+        static let Head__Fields = ["bearing", "speed", "turnSpeed", "restoreSpeed"]
 
         static func readHead(_ value: GesValue, _ path: String) throws(GesWireError) -> Head {
-            guard let fields = recordFields(value, "Head", HeadFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Head", Head__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "bearing", path)
             guard let field0 = __GesModelValuesb26a808bdb3d5314.decodeBearing(value0) else { throw failure(value0, fieldPath(path, "bearing")) }
             let value1 = fields.get("speed") ?? .nothing
@@ -600,7 +600,7 @@ extension UnionsModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "bearing", fieldPath(path, "bearing")), try argument(arguments, 1, arguments.count, "speed", fieldPath(path, "speed")), try argument(arguments, 2, arguments.count, "turnSpeed", fieldPath(path, "turnSpeed")), try argument(arguments, 3, arguments.count, "restoreSpeed", fieldPath(path, "restoreSpeed"))]
             guard arguments.count == 4 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readHead(.record(typeName: "Head", keys: HeadFields, values: values), path)
+            return try readHead(.record(typeName: "Head", keys: Head__Fields, values: values), path)
         }
 
         static func value(_ value: Bearing) -> GesValue {
@@ -616,10 +616,10 @@ extension UnionsModel {
             return nil
         }
 
-        static let PatrolFields = ["legs", "reach", "course"]
+        static let Patrol__Fields = ["legs", "reach", "course"]
 
         static func readPatrol(_ value: GesValue, _ path: String) throws(GesWireError) -> Patrol {
-            guard let fields = recordFields(value, "Patrol", PatrolFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Patrol", Patrol__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "legs", path)
             let field0 = try readList(value0, fieldPath(path, "legs")) { (x0: GesValue, p0: String) throws(GesWireError) in try require(__GesModelValuesb26a808bdb3d5314.decodeSpeed(x0), x0, p0) }
             let value1 = try required(fields, "reach", path)
@@ -641,7 +641,7 @@ extension UnionsModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "legs", fieldPath(path, "legs")), try argument(arguments, 1, arguments.count, "reach", fieldPath(path, "reach")), try argument(arguments, 2, arguments.count, "course", fieldPath(path, "course"))]
             guard arguments.count == 3 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readPatrol(.record(typeName: "Patrol", keys: PatrolFields, values: values), path)
+            return try readPatrol(.record(typeName: "Patrol", keys: Patrol__Fields, values: values), path)
         }
 
         static func value(_ value: Reach, stored: Bool = false) -> GesValue {
@@ -749,7 +749,7 @@ extension UnionsModel {
 
     /// The schemas of the model messages and sets of this file, which the lenient read completes messages against.
     enum __GesModelSchemasb26a808bdb3d5314 {
-        static let set = Result<GesSchemaSet, any Error> {
+        private static let __schemas = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [
                 GesSchemaSource(name: "unions.gess", text: [
                     "// Copyright 2026 Stephan Schl\u{F6}pke",
@@ -776,19 +776,19 @@ extension UnionsModel {
             ])
         }
 
-        private static let __Commands = Result<GesSchema, any Error> { try set.get().schema("Commands") }
+        private static let __Commands = Result<GesSchema, any Error> { try __schemas.get().schema("Commands") }
 
         static func commands() throws -> GesSchema { try __Commands.get() }
 
-        private static let __Cruise = Result<GesSchema, any Error> { try set.get().schema("Cruise") }
+        private static let __Cruise = Result<GesSchema, any Error> { try __schemas.get().schema("Cruise") }
 
         static func cruise() throws -> GesSchema { try __Cruise.get() }
 
-        private static let __Head = Result<GesSchema, any Error> { try set.get().schema("Head") }
+        private static let __Head = Result<GesSchema, any Error> { try __schemas.get().schema("Head") }
 
         static func head() throws -> GesSchema { try __Head.get() }
 
-        private static let __Patrol = Result<GesSchema, any Error> { try set.get().schema("Patrol") }
+        private static let __Patrol = Result<GesSchema, any Error> { try __schemas.get().schema("Patrol") }
 
         static func patrol() throws -> GesSchema { try __Patrol.get() }
     }

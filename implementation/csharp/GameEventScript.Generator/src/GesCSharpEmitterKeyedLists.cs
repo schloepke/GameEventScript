@@ -25,12 +25,13 @@ internal static partial class GesCSharpEmitter
     private static void TextKeyHelpers(GesSchemaPlanner.Code code, GesPlanType type)
     {
         var key = type.Fields[0].Value;
-        var storage = "__" + key.Base;
+        var storage = GesSchemaPlanner.Private(key.Base);
+        var length = GesSchemaPlanner.Private(key.Base, "Length");
         var max = key.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture);
         code.Blank();
         code.Line("internal ReadOnlySpan<byte> __Key(string[] paths, int at)");
         code.Open("{");
-        code.Line($"var text = new ReadOnlySpan<byte>({storage}, 0, {storage}Length);");
+        code.Line($"var text = new ReadOnlySpan<byte>({storage}, 0, {length});");
         code.Line($"if (text.Length > {max}) {Throw("TooLong", key)}");
         code.Line(TextCheck(key));
         code.Line("return text;");
@@ -66,7 +67,7 @@ internal static partial class GesCSharpEmitter
         var width = encoding.Width.ToString(CultureInfo.InvariantCulture);
         var positionWidth = encoding.PositionWidth.ToString(CultureInfo.InvariantCulture);
         var max = encoding.MaxCount.ToString(CultureInfo.InvariantCulture);
-        var pool = $"__{value.Base}Pool";
+        var pool = GesSchemaPlanner.Private(value.Base, "Pool");
         var next = NextLevel(element);
         var depth = value.Depth.ToString(CultureInfo.InvariantCulture);
         var text = encoding.TextKey;

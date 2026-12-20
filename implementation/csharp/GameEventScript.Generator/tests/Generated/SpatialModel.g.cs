@@ -108,12 +108,12 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         /// <summary>Wraps the record as the external value <c>:Arena</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ArenaValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.Arena__Value(this));
 
         /// <summary>Reads a <c>:Arena</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Arena? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ArenaValue held ? held.Record : null;
+        public static Arena? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.Arena__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -198,108 +198,108 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         public List<Post> Posts { get; set; }
 
         /// <summary><c>size</c> computed by <c>:Vector(x: (arena.columns - 1) * arena.spacing, y: (arena.rows - 1) * arena.spacing, z: 0m)</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Size => GesComputed.RequiredVector(__Size());
+        public GesVector Size => GesComputed.RequiredVector(__Size_());
 
         /// <summary>The GES value of <c>size</c>, which other computed fields read.</summary>
-        internal GesVector? __Size() => GesComputed.Vector(GesComputed.Multiply(GesComputed.Subtract(GesComputed.Read(this.Arena.Columns), GesComputed.Integer(1), true, true), GesComputed.Read(this.Arena.Spacing), true, true, true), GesComputed.Multiply(GesComputed.Subtract(GesComputed.Read(this.Arena.Rows), GesComputed.Integer(1), true, true), GesComputed.Read(this.Arena.Spacing), true, true, true), GesComputed.Integer(0));
+        internal GesVector? __Size_() => GesComputed.Vector(GesComputed.Multiply(GesComputed.Subtract(GesComputed.Read(this.Arena.Columns), GesComputed.Integer(1), true, true), GesComputed.Read(this.Arena.Spacing), true, true, true), GesComputed.Multiply(GesComputed.Subtract(GesComputed.Read(this.Arena.Rows), GesComputed.Integer(1), true, true), GesComputed.Read(this.Arena.Spacing), true, true, true), GesComputed.Integer(0));
 
         /// <summary><c>bounds</c> computed by <c>:Box(lower: origin, upper: origin + size)</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesBox Bounds => GesComputed.RequiredBox(__Bounds());
+        public GesBox Bounds => GesComputed.RequiredBox(__Bounds_());
 
         /// <summary>The GES value of <c>bounds</c>, which other computed fields read.</summary>
-        internal GesBox? __Bounds() => GesComputed.Box(this.Origin, GesComputed.MovePoint(this.Origin, this.__Size()));
+        internal GesBox? __Bounds_() => GesComputed.Box(this.Origin, GesComputed.MovePoint(this.Origin, this.__Size_()));
 
         /// <summary><c>middle</c> computed by <c>bounds.center</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesPoint Middle => GesComputed.RequiredPoint(__Middle());
+        public GesPoint Middle => GesComputed.RequiredPoint(__Middle_());
 
         /// <summary>The GES value of <c>middle</c>, which other computed fields read.</summary>
-        internal GesPoint? __Middle() => GesComputed.BoxCenter(this.__Bounds());
+        internal GesPoint? __Middle_() => GesComputed.BoxCenter(this.__Bounds_());
 
         /// <summary><c>area</c> computed by <c>size.x * size.y</c>; NaN where the expression gives nothing.</summary>
-        public double Area => GesComputed.Number(__Area());
+        public double Area => GesComputed.Number(__Area_());
 
         /// <summary>The exact GES value of <c>area</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Area() => GesComputed.Multiply(GesComputed.Axis(this.__Size(), 0), GesComputed.Axis(this.__Size(), 1), true, true, true);
+        internal GesComputed.Value __Area_() => GesComputed.Multiply(GesComputed.Axis(this.__Size_(), 0), GesComputed.Axis(this.__Size_(), 1), true, true, true);
 
         /// <summary><c>diagonal</c> computed by <c>abs size</c>; NaN where the expression gives nothing.</summary>
-        public double Diagonal => GesComputed.Number(__Diagonal());
+        public double Diagonal => GesComputed.Number(__Diagonal_());
 
         /// <summary>The exact GES value of <c>diagonal</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Diagonal() => GesComputed.Length(this.__Size());
+        internal GesComputed.Value __Diagonal_() => GesComputed.Length(this.__Size_());
 
         /// <summary><c>shifted</c> computed by <c>origin + drift</c>; absent where the expression gives nothing.</summary>
-        public GesPoint? Shifted => __Shifted();
+        public GesPoint? Shifted => __Shifted_();
 
         /// <summary>The GES value of <c>shifted</c>, which other computed fields read.</summary>
-        internal GesPoint? __Shifted() => GesComputed.MovePoint(this.Origin, this.Drift);
+        internal GesPoint? __Shifted_() => GesComputed.MovePoint(this.Origin, this.Drift);
 
         /// <summary><c>moved</c> computed by <c>origin + drift default origin</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesPoint Moved => GesComputed.RequiredPoint(__Moved());
+        public GesPoint Moved => GesComputed.RequiredPoint(__Moved_());
 
         /// <summary>The GES value of <c>moved</c>, which other computed fields read.</summary>
-        internal GesPoint? __Moved() => (GesComputed.MovePoint(this.Origin, this.Drift) ?? this.Origin);
+        internal GesPoint? __Moved_() => (GesComputed.MovePoint(this.Origin, this.Drift) ?? this.Origin);
 
         /// <summary><c>drifting</c> computed by <c>drift has value</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Drifting => GesComputed.IsTrue(__Drifting());
+        public bool Drifting => GesComputed.IsTrue(__Drifting_());
 
         /// <summary>The exact GES value of <c>drifting</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Drifting() => GesComputed.CastBoolean(GesComputed.Boolean(this.Drift != null));
+        internal GesComputed.Value __Drifting_() => GesComputed.CastBoolean(GesComputed.Boolean(this.Drift != null));
 
         /// <summary><c>half</c> computed by <c>size / 2</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Half => GesComputed.RequiredVector(__Half());
+        public GesVector Half => GesComputed.RequiredVector(__Half_());
 
         /// <summary>The GES value of <c>half</c>, which other computed fields read.</summary>
-        internal GesVector? __Half() => GesComputed.ScaleDown(this.__Size(), GesComputed.Integer(2));
+        internal GesVector? __Half_() => GesComputed.ScaleDown(this.__Size_(), GesComputed.Integer(2));
 
         /// <summary><c>back</c> computed by <c>-(size * 50%)</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Back => GesComputed.RequiredVector(__Back());
+        public GesVector Back => GesComputed.RequiredVector(__Back_());
 
         /// <summary>The GES value of <c>back</c>, which other computed fields read.</summary>
-        internal GesVector? __Back() => GesComputed.NegateVector(GesComputed.Scale(this.__Size(), GesComputed.Percentage(5e-1)));
+        internal GesVector? __Back_() => GesComputed.NegateVector(GesComputed.Scale(this.__Size_(), GesComputed.Percentage(5e-1)));
 
         /// <summary><c>span</c> computed by <c>bounds.upper - bounds.lower</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Span => GesComputed.RequiredVector(__Span());
+        public GesVector Span => GesComputed.RequiredVector(__Span_());
 
         /// <summary>The GES value of <c>span</c>, which other computed fields read.</summary>
-        internal GesVector? __Span() => GesComputed.PointDifference(GesComputed.BoxUpper(this.__Bounds()), GesComputed.BoxLower(this.__Bounds()));
+        internal GesVector? __Span_() => GesComputed.PointDifference(GesComputed.BoxUpper(this.__Bounds_()), GesComputed.BoxLower(this.__Bounds_()));
 
         /// <summary><c>around</c> computed by <c>:Box(center: middle, size: span)</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesBox Around => GesComputed.RequiredBox(__Around());
+        public GesBox Around => GesComputed.RequiredBox(__Around_());
 
         /// <summary>The GES value of <c>around</c>, which other computed fields read.</summary>
-        internal GesBox? __Around() => GesComputed.BoxAround(this.__Middle(), this.__Span());
+        internal GesBox? __Around_() => GesComputed.BoxAround(this.__Middle_(), this.__Span_());
 
         /// <summary><c>zone</c> computed by <c>:Disc(center: middle, radius: diagonal / 2)</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesDisc Zone => GesComputed.RequiredDisc(__Zone());
+        public GesDisc Zone => GesComputed.RequiredDisc(__Zone_());
 
         /// <summary>The GES value of <c>zone</c>, which other computed fields read.</summary>
-        internal GesDisc? __Zone() => GesComputed.Disc(this.__Middle(), GesComputed.Divide(this.__Diagonal(), GesComputed.Integer(2), true, true, true));
+        internal GesDisc? __Zone_() => GesComputed.Disc(this.__Middle_(), GesComputed.Divide(this.__Diagonal_(), GesComputed.Integer(2), true, true, true));
 
         /// <summary><c>ring</c> computed by <c>:Disc(radius: 3m)</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesDisc Ring => GesComputed.RequiredDisc(__Ring());
+        public GesDisc Ring => GesComputed.RequiredDisc(__Ring_());
 
         /// <summary>The GES value of <c>ring</c>, which other computed fields read.</summary>
-        internal GesDisc? __Ring() => GesComputed.DiscAround(GesComputed.Integer(3));
+        internal GesDisc? __Ring_() => GesComputed.DiscAround(GesComputed.Integer(3));
 
         /// <summary><c>reach</c> computed by <c>zone.radius</c>; NaN where the expression gives nothing.</summary>
-        public double Reach => GesComputed.Number(__Reach());
+        public double Reach => GesComputed.Number(__Reach_());
 
         /// <summary>The exact GES value of <c>reach</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Reach() => GesComputed.Radius(this.__Zone());
+        internal GesComputed.Value __Reach_() => GesComputed.Radius(this.__Zone_());
 
         /// <summary><c>outline</c> computed by <c>:Poly(points: [origin, :Point(x: size.x, y: 0m), :Point(size.x, size.y)])</c>; without points where the expression gives nothing.</summary>
-        public GesPoly Outline => GesComputed.RequiredPoly(__Outline());
+        public GesPoly Outline => GesComputed.RequiredPoly(__Outline_());
 
         /// <summary>The GES value of <c>outline</c>, which other computed fields read.</summary>
-        internal GesPoly? __Outline() => GesComputed.Poly(this.Origin, GesComputed.Point(GesComputed.Axis(this.__Size(), 0), GesComputed.Integer(0), GesComputed.Integer(0)), GesComputed.Point(GesComputed.Axis(this.__Size(), 0), GesComputed.Axis(this.__Size(), 1), GesComputed.Integer(0)));
+        internal GesPoly? __Outline_() => GesComputed.Poly(this.Origin, GesComputed.Point(GesComputed.Axis(this.__Size_(), 0), GesComputed.Integer(0), GesComputed.Integer(0)), GesComputed.Point(GesComputed.Axis(this.__Size_(), 0), GesComputed.Axis(this.__Size_(), 1), GesComputed.Integer(0)));
 
         /// <summary><c>path</c> computed by <c>:Poly(points: marks)</c>; without points where the expression gives nothing.</summary>
-        public GesPoly Path => GesComputed.RequiredPoly(__Path());
+        public GesPoly Path => GesComputed.RequiredPoly(__Path_());
 
         /// <summary>The GES value of <c>path</c>, which other computed fields read.</summary>
-        internal GesPoly? __Path() => __PathPoints0();
+        internal GesPoly? __Path_() => __Path_Points0();
 
-        private GesPoly? __PathPoints0()
+        private GesPoly? __Path_Points0()
         {
             var points = new List<GesPoint>();
             foreach (var item in this.Marks)
@@ -312,12 +312,12 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         }
 
         /// <summary><c>fence</c> computed by <c>:Poly(points: posts[:select post =&gt; :Point(x: post.x, y: post.y)])</c>; without points where the expression gives nothing.</summary>
-        public GesPoly Fence => GesComputed.RequiredPoly(__Fence());
+        public GesPoly Fence => GesComputed.RequiredPoly(__Fence_());
 
         /// <summary>The GES value of <c>fence</c>, which other computed fields read.</summary>
-        internal GesPoly? __Fence() => __FencePoints0();
+        internal GesPoly? __Fence_() => __Fence_Points0();
 
-        private GesPoly? __FencePoints0()
+        private GesPoly? __Fence_Points0()
         {
             var points = new List<GesPoint>();
             foreach (var item in this.Posts)
@@ -330,16 +330,16 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         }
 
         /// <summary><c>corners</c> computed by <c>outline.points[:count]</c>; NaN where the expression gives nothing.</summary>
-        public double Corners => GesComputed.Number(__Corners());
+        public double Corners => GesComputed.Number(__Corners_());
 
         /// <summary>The exact GES value of <c>corners</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Corners() => GesComputed.PointCount(this.__Outline());
+        internal GesComputed.Value __Corners_() => GesComputed.PointCount(this.__Outline_());
 
         /// <summary><c>pick</c> computed by <c>size when arena.columns &gt; 1, otherwise half</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Pick => GesComputed.RequiredVector(__Pick());
+        public GesVector Pick => GesComputed.RequiredVector(__Pick_());
 
         /// <summary>The GES value of <c>pick</c>, which other computed fields read.</summary>
-        internal GesVector? __Pick() => (GesComputed.IsTrue(GesComputed.Compare(GesComputed.Read(this.Arena.Columns), GesComputed.Integer(1), true, 2)) ? this.__Size() : this.__Half());
+        internal GesVector? __Pick_() => (GesComputed.IsTrue(GesComputed.Compare(GesComputed.Read(this.Arena.Columns), GesComputed.Integer(1), true, 2)) ? this.__Size_() : this.__Half_());
 
         /// <summary>Compares every field by value.</summary>
         /// <param name="other">The other record.</param>
@@ -387,12 +387,12 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         /// <summary>Wraps the record as the external value <c>:Ground</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.GroundValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.Ground__Value(this));
 
         /// <summary>Reads a <c>:Ground</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Ground? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.GroundValue held ? held.Record : null;
+        public static Ground? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.Ground__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -498,12 +498,12 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         /// <summary>Wraps the record as the external value <c>:Post</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.PostValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.Post__Value(this));
 
         /// <summary>Reads a <c>:Post</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Post? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.PostValue held ? held.Record : null;
+        public static Post? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.Post__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -530,7 +530,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
     /// </summary>
     internal sealed class GesTypes : IGesExternalTypeCatalog, IGesExternalTypeRegistry
     {
-        private static readonly GesExternalTypeDefinition[] Own = { ArenaValue.Declaration, PostValue.Declaration, GroundValue.Declaration };
+        private static readonly GesExternalTypeDefinition[] Own = { Arena__Value.Declaration, Post__Value.Declaration, Ground__Value.Declaration };
         private readonly IGesExternalTypeCatalog? _nextCatalog;
         private readonly IGesExternalTypeRegistry? _nextRegistry;
         private readonly List<GesExternalTypeDefinition> _types;
@@ -575,14 +575,14 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)
         {
             if (reference is null) throw new global::System.ArgumentNullException(nameof(reference));
-            if (reference.SignatureId == ArenaValue.Declaration.Constructors[0].SignatureId) return new ArenaConstructor();
-            if (reference.SignatureId == PostValue.Declaration.Constructors[0].SignatureId) return new PostConstructor();
-            if (reference.SignatureId == GroundValue.Declaration.Constructors[0].SignatureId) return new GroundConstructor();
+            if (reference.SignatureId == Arena__Value.Declaration.Constructors[0].SignatureId) return new Arena__Constructor();
+            if (reference.SignatureId == Post__Value.Declaration.Constructors[0].SignatureId) return new Post__Constructor();
+            if (reference.SignatureId == Ground__Value.Declaration.Constructors[0].SignatureId) return new Ground__Constructor();
             return _nextRegistry?.Resolve(reference);
         }
 
         /// <summary>A <c>:Arena</c> held by a script.</summary>
-        internal sealed class ArenaValue : IGesExternalValue
+        internal sealed class Arena__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -592,7 +592,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
             internal static readonly string[] Names = { "columns", "rows", "spacing" };
 
-            internal ArenaValue(global::GameEventScript.Tests.Generator.Spatial.Model.Arena record) => Record = record;
+            internal Arena__Value(global::GameEventScript.Tests.Generator.Spatial.Model.Arena record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Spatial.Model.Arena Record { get; }
 
@@ -611,26 +611,26 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         }
 
         /// <summary>Constructs a <c>:Arena</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class ArenaConstructor : IGesExternalTypeConstructor
+        private sealed class Arena__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => ArenaValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => Arena__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels8e3847bedb6a3e80.Known(fields, ArenaValue.Names)
-                    || !__GesModels8e3847bedb6a3e80.Integer(__GesModels8e3847bedb6a3e80.Field(fields, "columns"), GesQuantityUnit.UnitNone, out var columns)
-                    || !__GesModels8e3847bedb6a3e80.Integer(__GesModels8e3847bedb6a3e80.Field(fields, "rows"), GesQuantityUnit.UnitNone, out var rows)
-                    || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "spacing"), GesQuantityUnit.UnitMeter, out var spacing))
+                    || !__GesModels8e3847bedb6a3e80.Known(fields, Arena__Value.Names)
+                    || !__GesModels8e3847bedb6a3e80.Integer(__GesModels8e3847bedb6a3e80.Field(fields, "columns"), GesQuantityUnit.UnitNone, out var field0)
+                    || !__GesModels8e3847bedb6a3e80.Integer(__GesModels8e3847bedb6a3e80.Field(fields, "rows"), GesQuantityUnit.UnitNone, out var field1)
+                    || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "spacing"), GesQuantityUnit.UnitMeter, out var field2))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new ArenaValue(new global::GameEventScript.Tests.Generator.Spatial.Model.Arena(columns, rows, spacing)));
+                call.SetExternalValue(new Arena__Value(new global::GameEventScript.Tests.Generator.Spatial.Model.Arena(field0, field1, field2)));
             }
         }
 
@@ -641,7 +641,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         }
 
         /// <summary>A <c>:Post</c> held by a script.</summary>
-        internal sealed class PostValue : IGesExternalValue
+        internal sealed class Post__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -651,7 +651,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
             internal static readonly string[] Names = { "x", "y" };
 
-            internal PostValue(global::GameEventScript.Tests.Generator.Spatial.Model.Post record) => Record = record;
+            internal Post__Value(global::GameEventScript.Tests.Generator.Spatial.Model.Post record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Spatial.Model.Post Record { get; }
 
@@ -669,25 +669,25 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         }
 
         /// <summary>Constructs a <c>:Post</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class PostConstructor : IGesExternalTypeConstructor
+        private sealed class Post__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => PostValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => Post__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels8e3847bedb6a3e80.Known(fields, PostValue.Names)
-                    || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "x"), GesQuantityUnit.UnitMeter, out var x)
-                    || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "y"), GesQuantityUnit.UnitMeter, out var y))
+                    || !__GesModels8e3847bedb6a3e80.Known(fields, Post__Value.Names)
+                    || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "x"), GesQuantityUnit.UnitMeter, out var field0)
+                    || !__GesModels8e3847bedb6a3e80.Number(__GesModels8e3847bedb6a3e80.Field(fields, "y"), GesQuantityUnit.UnitMeter, out var field1))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new PostValue(new global::GameEventScript.Tests.Generator.Spatial.Model.Post(x, y)));
+                call.SetExternalValue(new Post__Value(new global::GameEventScript.Tests.Generator.Spatial.Model.Post(field0, field1)));
             }
         }
 
@@ -698,7 +698,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
         }
 
         /// <summary>A <c>:Ground</c> held by a script.</summary>
-        internal sealed class GroundValue : IGesExternalValue
+        internal sealed class Ground__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -708,7 +708,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
             internal static readonly string[] Names = { "arena", "origin", "drift", "marks", "posts" };
 
-            internal GroundValue(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record) => Record = record;
+            internal Ground__Value(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Spatial.Model.Ground Record { get; }
 
@@ -723,54 +723,54 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
                 "drift" => Record.Drift is { } v0 ? v0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing(),
                 "marks" => __GesModels8e3847bedb6a3e80.List(Record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter)),
                 "posts" => __GesModels8e3847bedb6a3e80.List(Record.Posts, x0 => x0.ToExternalValue()),
-                "size" => GesComputed.ToGesValue(Record.__Size(), GesQuantityUnit.UnitMeter),
-                "bounds" => GesComputed.ToGesValue(Record.__Bounds(), GesQuantityUnit.UnitMeter),
-                "middle" => GesComputed.ToGesValue(Record.__Middle(), GesQuantityUnit.UnitMeter),
-                "area" => GesComputed.ToGesValue(Record.__Area(), GesQuantityUnit.UnitSquareMeter),
-                "diagonal" => GesComputed.ToGesValue(Record.__Diagonal(), GesQuantityUnit.UnitMeter),
-                "shifted" => GesComputed.ToGesValue(Record.__Shifted(), GesQuantityUnit.UnitMeter),
-                "moved" => GesComputed.ToGesValue(Record.__Moved(), GesQuantityUnit.UnitMeter),
-                "drifting" => GesComputed.ToGesValue(Record.__Drifting(), GesQuantityUnit.UnitNone),
-                "half" => GesComputed.ToGesValue(Record.__Half(), GesQuantityUnit.UnitMeter),
-                "back" => GesComputed.ToGesValue(Record.__Back(), GesQuantityUnit.UnitMeter),
-                "span" => GesComputed.ToGesValue(Record.__Span(), GesQuantityUnit.UnitMeter),
-                "around" => GesComputed.ToGesValue(Record.__Around(), GesQuantityUnit.UnitMeter),
-                "zone" => GesComputed.ToGesValue(Record.__Zone(), GesQuantityUnit.UnitMeter),
-                "ring" => GesComputed.ToGesValue(Record.__Ring(), GesQuantityUnit.UnitMeter),
-                "reach" => GesComputed.ToGesValue(Record.__Reach(), GesQuantityUnit.UnitMeter),
-                "outline" => GesComputed.ToGesValue(Record.__Outline(), GesQuantityUnit.UnitMeter),
-                "path" => GesComputed.ToGesValue(Record.__Path(), GesQuantityUnit.UnitMeter),
-                "fence" => GesComputed.ToGesValue(Record.__Fence(), GesQuantityUnit.UnitMeter),
-                "corners" => GesComputed.ToGesValue(Record.__Corners(), GesQuantityUnit.UnitNone),
-                "pick" => GesComputed.ToGesValue(Record.__Pick(), GesQuantityUnit.UnitMeter),
+                "size" => GesComputed.ToGesValue(Record.__Size_(), GesQuantityUnit.UnitMeter),
+                "bounds" => GesComputed.ToGesValue(Record.__Bounds_(), GesQuantityUnit.UnitMeter),
+                "middle" => GesComputed.ToGesValue(Record.__Middle_(), GesQuantityUnit.UnitMeter),
+                "area" => GesComputed.ToGesValue(Record.__Area_(), GesQuantityUnit.UnitSquareMeter),
+                "diagonal" => GesComputed.ToGesValue(Record.__Diagonal_(), GesQuantityUnit.UnitMeter),
+                "shifted" => GesComputed.ToGesValue(Record.__Shifted_(), GesQuantityUnit.UnitMeter),
+                "moved" => GesComputed.ToGesValue(Record.__Moved_(), GesQuantityUnit.UnitMeter),
+                "drifting" => GesComputed.ToGesValue(Record.__Drifting_(), GesQuantityUnit.UnitNone),
+                "half" => GesComputed.ToGesValue(Record.__Half_(), GesQuantityUnit.UnitMeter),
+                "back" => GesComputed.ToGesValue(Record.__Back_(), GesQuantityUnit.UnitMeter),
+                "span" => GesComputed.ToGesValue(Record.__Span_(), GesQuantityUnit.UnitMeter),
+                "around" => GesComputed.ToGesValue(Record.__Around_(), GesQuantityUnit.UnitMeter),
+                "zone" => GesComputed.ToGesValue(Record.__Zone_(), GesQuantityUnit.UnitMeter),
+                "ring" => GesComputed.ToGesValue(Record.__Ring_(), GesQuantityUnit.UnitMeter),
+                "reach" => GesComputed.ToGesValue(Record.__Reach_(), GesQuantityUnit.UnitMeter),
+                "outline" => GesComputed.ToGesValue(Record.__Outline_(), GesQuantityUnit.UnitMeter),
+                "path" => GesComputed.ToGesValue(Record.__Path_(), GesQuantityUnit.UnitMeter),
+                "fence" => GesComputed.ToGesValue(Record.__Fence_(), GesQuantityUnit.UnitMeter),
+                "corners" => GesComputed.ToGesValue(Record.__Corners_(), GesQuantityUnit.UnitNone),
+                "pick" => GesComputed.ToGesValue(Record.__Pick_(), GesQuantityUnit.UnitMeter),
                 "fields" => __GesModels8e3847bedb6a3e80.Fields(Names, this),
                 _ => null
             };
         }
 
         /// <summary>Constructs a <c>:Ground</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class GroundConstructor : IGesExternalTypeConstructor
+        private sealed class Ground__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => GroundValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => Ground__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels8e3847bedb6a3e80.Known(fields, GroundValue.Names)
-                    || !DecodeArena(__GesModels8e3847bedb6a3e80.Field(fields, "arena"), out var arena)
-                    || !__GesModels8e3847bedb6a3e80.Point(__GesModels8e3847bedb6a3e80.Field(fields, "origin"), GesQuantityUnit.UnitMeter, out var origin)
-                    || !__GesModels8e3847bedb6a3e80.OptionalValue(__GesModels8e3847bedb6a3e80.Field(fields, "drift"), (in GesValue x0, out GesVector y0) => __GesModels8e3847bedb6a3e80.Vector(x0, GesQuantityUnit.UnitMeter, out y0), out var drift)
-                    || !__GesModels8e3847bedb6a3e80.List(__GesModels8e3847bedb6a3e80.Field(fields, "marks"), (in GesValue x0, out GesPoint y0) => __GesModels8e3847bedb6a3e80.Point(x0, GesQuantityUnit.UnitMeter, out y0), out var marks)
-                    || !__GesModels8e3847bedb6a3e80.List(__GesModels8e3847bedb6a3e80.Field(fields, "posts"), (in GesValue x0, out global::GameEventScript.Tests.Generator.Spatial.Model.Post y0) => DecodePost(x0, out y0), out var posts))
+                    || !__GesModels8e3847bedb6a3e80.Known(fields, Ground__Value.Names)
+                    || !DecodeArena(__GesModels8e3847bedb6a3e80.Field(fields, "arena"), out var field0)
+                    || !__GesModels8e3847bedb6a3e80.Point(__GesModels8e3847bedb6a3e80.Field(fields, "origin"), GesQuantityUnit.UnitMeter, out var field1)
+                    || !__GesModels8e3847bedb6a3e80.OptionalValue(__GesModels8e3847bedb6a3e80.Field(fields, "drift"), (in GesValue x0, out GesVector y0) => __GesModels8e3847bedb6a3e80.Vector(x0, GesQuantityUnit.UnitMeter, out y0), out var field2)
+                    || !__GesModels8e3847bedb6a3e80.List(__GesModels8e3847bedb6a3e80.Field(fields, "marks"), (in GesValue x0, out GesPoint y0) => __GesModels8e3847bedb6a3e80.Point(x0, GesQuantityUnit.UnitMeter, out y0), out var field3)
+                    || !__GesModels8e3847bedb6a3e80.List(__GesModels8e3847bedb6a3e80.Field(fields, "posts"), (in GesValue x0, out global::GameEventScript.Tests.Generator.Spatial.Model.Post y0) => DecodePost(x0, out y0), out var field4))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new GroundValue(new global::GameEventScript.Tests.Generator.Spatial.Model.Ground(arena, origin, drift, marks, posts)));
+                call.SetExternalValue(new Ground__Value(new global::GameEventScript.Tests.Generator.Spatial.Model.Ground(field0, field1, field2, field3, field4)));
             }
         }
 
@@ -876,26 +876,26 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
             values[3] = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
             values[4] = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => Value(x0, stored));
             if (stored) return Present("Ground", GroundFields, values, GroundAbsentable);
-            values[5] = GesComputed.ToGesValue(record.__Size(), GesQuantityUnit.UnitMeter);
-            values[6] = GesComputed.ToGesValue(record.__Bounds(), GesQuantityUnit.UnitMeter);
-            values[7] = GesComputed.ToGesValue(record.__Middle(), GesQuantityUnit.UnitMeter);
-            values[8] = GesComputed.ToGesValue(record.__Area(), GesQuantityUnit.UnitSquareMeter);
-            values[9] = GesComputed.ToGesValue(record.__Diagonal(), GesQuantityUnit.UnitMeter);
-            values[10] = GesComputed.ToGesValue(record.__Shifted(), GesQuantityUnit.UnitMeter);
-            values[11] = GesComputed.ToGesValue(record.__Moved(), GesQuantityUnit.UnitMeter);
-            values[12] = GesComputed.ToGesValue(record.__Drifting(), GesQuantityUnit.UnitNone);
-            values[13] = GesComputed.ToGesValue(record.__Half(), GesQuantityUnit.UnitMeter);
-            values[14] = GesComputed.ToGesValue(record.__Back(), GesQuantityUnit.UnitMeter);
-            values[15] = GesComputed.ToGesValue(record.__Span(), GesQuantityUnit.UnitMeter);
-            values[16] = GesComputed.ToGesValue(record.__Around(), GesQuantityUnit.UnitMeter);
-            values[17] = GesComputed.ToGesValue(record.__Zone(), GesQuantityUnit.UnitMeter);
-            values[18] = GesComputed.ToGesValue(record.__Ring(), GesQuantityUnit.UnitMeter);
-            values[19] = GesComputed.ToGesValue(record.__Reach(), GesQuantityUnit.UnitMeter);
-            values[20] = GesComputed.ToGesValue(record.__Outline(), GesQuantityUnit.UnitMeter);
-            values[21] = GesComputed.ToGesValue(record.__Path(), GesQuantityUnit.UnitMeter);
-            values[22] = GesComputed.ToGesValue(record.__Fence(), GesQuantityUnit.UnitMeter);
-            values[23] = GesComputed.ToGesValue(record.__Corners(), GesQuantityUnit.UnitNone);
-            values[24] = GesComputed.ToGesValue(record.__Pick(), GesQuantityUnit.UnitMeter);
+            values[5] = GesComputed.ToGesValue(record.__Size_(), GesQuantityUnit.UnitMeter);
+            values[6] = GesComputed.ToGesValue(record.__Bounds_(), GesQuantityUnit.UnitMeter);
+            values[7] = GesComputed.ToGesValue(record.__Middle_(), GesQuantityUnit.UnitMeter);
+            values[8] = GesComputed.ToGesValue(record.__Area_(), GesQuantityUnit.UnitSquareMeter);
+            values[9] = GesComputed.ToGesValue(record.__Diagonal_(), GesQuantityUnit.UnitMeter);
+            values[10] = GesComputed.ToGesValue(record.__Shifted_(), GesQuantityUnit.UnitMeter);
+            values[11] = GesComputed.ToGesValue(record.__Moved_(), GesQuantityUnit.UnitMeter);
+            values[12] = GesComputed.ToGesValue(record.__Drifting_(), GesQuantityUnit.UnitNone);
+            values[13] = GesComputed.ToGesValue(record.__Half_(), GesQuantityUnit.UnitMeter);
+            values[14] = GesComputed.ToGesValue(record.__Back_(), GesQuantityUnit.UnitMeter);
+            values[15] = GesComputed.ToGesValue(record.__Span_(), GesQuantityUnit.UnitMeter);
+            values[16] = GesComputed.ToGesValue(record.__Around_(), GesQuantityUnit.UnitMeter);
+            values[17] = GesComputed.ToGesValue(record.__Zone_(), GesQuantityUnit.UnitMeter);
+            values[18] = GesComputed.ToGesValue(record.__Ring_(), GesQuantityUnit.UnitMeter);
+            values[19] = GesComputed.ToGesValue(record.__Reach_(), GesQuantityUnit.UnitMeter);
+            values[20] = GesComputed.ToGesValue(record.__Outline_(), GesQuantityUnit.UnitMeter);
+            values[21] = GesComputed.ToGesValue(record.__Path_(), GesQuantityUnit.UnitMeter);
+            values[22] = GesComputed.ToGesValue(record.__Fence_(), GesQuantityUnit.UnitMeter);
+            values[23] = GesComputed.ToGesValue(record.__Corners_(), GesQuantityUnit.UnitNone);
+            values[24] = GesComputed.ToGesValue(record.__Pick_(), GesQuantityUnit.UnitMeter);
             return Present("Ground", GroundKeys, values, GroundAbsentable);
         }
 
@@ -944,26 +944,26 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
                 Value2 = record.Drift is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
                 Value3 = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
                 Value4 = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => Value(x0, false));
-                Computed0 = GesComputed.ToGesValue(record.__Size(), GesQuantityUnit.UnitMeter);
-                Computed1 = GesComputed.ToGesValue(record.__Bounds(), GesQuantityUnit.UnitMeter);
-                Computed2 = GesComputed.ToGesValue(record.__Middle(), GesQuantityUnit.UnitMeter);
-                Computed3 = GesComputed.ToGesValue(record.__Area(), GesQuantityUnit.UnitSquareMeter);
-                Computed4 = GesComputed.ToGesValue(record.__Diagonal(), GesQuantityUnit.UnitMeter);
-                Computed5 = GesComputed.ToGesValue(record.__Shifted(), GesQuantityUnit.UnitMeter);
-                Computed6 = GesComputed.ToGesValue(record.__Moved(), GesQuantityUnit.UnitMeter);
-                Computed7 = GesComputed.ToGesValue(record.__Drifting(), GesQuantityUnit.UnitNone);
-                Computed8 = GesComputed.ToGesValue(record.__Half(), GesQuantityUnit.UnitMeter);
-                Computed9 = GesComputed.ToGesValue(record.__Back(), GesQuantityUnit.UnitMeter);
-                Computed10 = GesComputed.ToGesValue(record.__Span(), GesQuantityUnit.UnitMeter);
-                Computed11 = GesComputed.ToGesValue(record.__Around(), GesQuantityUnit.UnitMeter);
-                Computed12 = GesComputed.ToGesValue(record.__Zone(), GesQuantityUnit.UnitMeter);
-                Computed13 = GesComputed.ToGesValue(record.__Ring(), GesQuantityUnit.UnitMeter);
-                Computed14 = GesComputed.ToGesValue(record.__Reach(), GesQuantityUnit.UnitMeter);
-                Computed15 = GesComputed.ToGesValue(record.__Outline(), GesQuantityUnit.UnitMeter);
-                Computed16 = GesComputed.ToGesValue(record.__Path(), GesQuantityUnit.UnitMeter);
-                Computed17 = GesComputed.ToGesValue(record.__Fence(), GesQuantityUnit.UnitMeter);
-                Computed18 = GesComputed.ToGesValue(record.__Corners(), GesQuantityUnit.UnitNone);
-                Computed19 = GesComputed.ToGesValue(record.__Pick(), GesQuantityUnit.UnitMeter);
+                Computed0 = GesComputed.ToGesValue(record.__Size_(), GesQuantityUnit.UnitMeter);
+                Computed1 = GesComputed.ToGesValue(record.__Bounds_(), GesQuantityUnit.UnitMeter);
+                Computed2 = GesComputed.ToGesValue(record.__Middle_(), GesQuantityUnit.UnitMeter);
+                Computed3 = GesComputed.ToGesValue(record.__Area_(), GesQuantityUnit.UnitSquareMeter);
+                Computed4 = GesComputed.ToGesValue(record.__Diagonal_(), GesQuantityUnit.UnitMeter);
+                Computed5 = GesComputed.ToGesValue(record.__Shifted_(), GesQuantityUnit.UnitMeter);
+                Computed6 = GesComputed.ToGesValue(record.__Moved_(), GesQuantityUnit.UnitMeter);
+                Computed7 = GesComputed.ToGesValue(record.__Drifting_(), GesQuantityUnit.UnitNone);
+                Computed8 = GesComputed.ToGesValue(record.__Half_(), GesQuantityUnit.UnitMeter);
+                Computed9 = GesComputed.ToGesValue(record.__Back_(), GesQuantityUnit.UnitMeter);
+                Computed10 = GesComputed.ToGesValue(record.__Span_(), GesQuantityUnit.UnitMeter);
+                Computed11 = GesComputed.ToGesValue(record.__Around_(), GesQuantityUnit.UnitMeter);
+                Computed12 = GesComputed.ToGesValue(record.__Zone_(), GesQuantityUnit.UnitMeter);
+                Computed13 = GesComputed.ToGesValue(record.__Ring_(), GesQuantityUnit.UnitMeter);
+                Computed14 = GesComputed.ToGesValue(record.__Reach_(), GesQuantityUnit.UnitMeter);
+                Computed15 = GesComputed.ToGesValue(record.__Outline_(), GesQuantityUnit.UnitMeter);
+                Computed16 = GesComputed.ToGesValue(record.__Path_(), GesQuantityUnit.UnitMeter);
+                Computed17 = GesComputed.ToGesValue(record.__Fence_(), GesQuantityUnit.UnitMeter);
+                Computed18 = GesComputed.ToGesValue(record.__Corners_(), GesQuantityUnit.UnitNone);
+                Computed19 = GesComputed.ToGesValue(record.__Pick_(), GesQuantityUnit.UnitMeter);
                 PresentFieldCount = 20 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1);
             }
 
@@ -1264,7 +1264,7 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

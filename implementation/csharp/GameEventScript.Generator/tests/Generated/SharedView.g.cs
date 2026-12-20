@@ -483,22 +483,22 @@ namespace GameEventScript.Tests.Generator.Shared.View
             GesComputed.PositiveZero(GesComputed.Clamp(CornerRadius, 0.0, GesComputed.Min(Length / 2.0, Width / 2.0)));
 
         /// <summary><c>innerHalfLength</c> computed by <c>max of `length` / 2 - corner and 0m</c>; NaN where the expression gives nothing.</summary>
-        public double InnerHalfLength => GesComputed.Number(__InnerHalfLength());
+        public double InnerHalfLength => GesComputed.Number(__InnerHalfLength_());
 
         /// <summary>The exact GES value of <c>innerHalfLength</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __InnerHalfLength() => GesComputed.Extreme(GesComputed.Subtract(GesComputed.Divide(GesComputed.Read(this.Length), GesComputed.Integer(2), true, true, true), GesComputed.Read(this.Corner), true, true), GesComputed.Integer(0), true, true);
+        internal GesComputed.Value __InnerHalfLength_() => GesComputed.Extreme(GesComputed.Subtract(GesComputed.Divide(GesComputed.Read(this.Length), GesComputed.Integer(2), true, true, true), GesComputed.Read(this.Corner), true, true), GesComputed.Integer(0), true, true);
 
         /// <summary><c>innerHalfWidth</c> computed by <c>max of width / 2 - corner and 0m</c>; NaN where the expression gives nothing.</summary>
-        public double InnerHalfWidth => GesComputed.Number(__InnerHalfWidth());
+        public double InnerHalfWidth => GesComputed.Number(__InnerHalfWidth_());
 
         /// <summary>The exact GES value of <c>innerHalfWidth</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __InnerHalfWidth() => GesComputed.Extreme(GesComputed.Subtract(GesComputed.Divide(GesComputed.Read(this.Width), GesComputed.Integer(2), true, true, true), GesComputed.Read(this.Corner), true, true), GesComputed.Integer(0), true, true);
+        internal GesComputed.Value __InnerHalfWidth_() => GesComputed.Extreme(GesComputed.Subtract(GesComputed.Divide(GesComputed.Read(this.Width), GesComputed.Integer(2), true, true, true), GesComputed.Read(this.Corner), true, true), GesComputed.Integer(0), true, true);
 
         /// <summary><c>reach</c> computed by <c>sqrt (innerHalfLength ^ 2 + innerHalfWidth ^ 2) + corner</c>; NaN where the expression gives nothing.</summary>
-        public double Reach => GesComputed.Number(__Reach());
+        public double Reach => GesComputed.Number(__Reach_());
 
         /// <summary>The exact GES value of <c>reach</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Reach() => GesComputed.Add(GesComputed.SquareRoot(GesComputed.Add(GesComputed.Power(this.__InnerHalfLength(), GesComputed.Integer(2)), GesComputed.Power(this.__InnerHalfWidth(), GesComputed.Integer(2)), true, true)), GesComputed.Read(this.Corner), true, true);
+        internal GesComputed.Value __Reach_() => GesComputed.Add(GesComputed.SquareRoot(GesComputed.Add(GesComputed.Power(this.__InnerHalfLength_(), GesComputed.Integer(2)), GesComputed.Power(this.__InnerHalfWidth_(), GesComputed.Integer(2)), true, true)), GesComputed.Read(this.Corner), true, true);
 
         /// <summary>Compares every field by value.</summary>
         /// <param name="other">The other record.</param>
@@ -691,8 +691,8 @@ namespace GameEventScript.Tests.Generator.Shared.View
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared length.</exception>
         public MapHandle(string id)
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
-            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id is null) throw new global::System.ArgumentNullException(nameof(id));
+            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
         }
 
@@ -702,13 +702,13 @@ namespace GameEventScript.Tests.Generator.Shared.View
         /// <summary>Compares the identity.</summary>
         /// <param name="other">The other handle.</param>
         /// <returns>Whether both name the same object.</returns>
-        public bool Equals(MapHandle other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public bool Equals(MapHandle other) => string.Equals(Id, other.Id, global::System.StringComparison.Ordinal);
 
         /// <inheritdoc />
         public override bool Equals(object? obj) => obj is MapHandle other && Equals(other);
 
         /// <inheritdoc />
-        public override int GetHashCode() => (Id is null ? 0 : StringComparer.Ordinal.GetHashCode(Id));
+        public override int GetHashCode() => (Id is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode(Id));
 
         /// <summary>Orders by identity: the id, a Text by Unicode scalars.</summary>
         /// <param name="other">The other handle.</param>
@@ -742,8 +742,8 @@ namespace GameEventScript.Tests.Generator.Shared.View
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static MapHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Map.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Map.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out MapHandle result)
@@ -761,7 +761,7 @@ namespace GameEventScript.Tests.Generator.Shared.View
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -1174,9 +1174,9 @@ namespace GameEventScript.Tests.Generator.Shared.View
             values[2] = GesValue.GesFloat(record.CornerRadius, GesQuantityUnit.UnitMeter);
             if (stored) return GesValue.GesRecord("Footprint", FootprintFields, values);
             values[3] = GesComputed.ToGesValue(GesComputed.Read(record.Corner), GesQuantityUnit.UnitMeter);
-            values[4] = GesComputed.ToGesValue(record.__InnerHalfLength(), GesQuantityUnit.UnitMeter);
-            values[5] = GesComputed.ToGesValue(record.__InnerHalfWidth(), GesQuantityUnit.UnitMeter);
-            values[6] = GesComputed.ToGesValue(record.__Reach(), GesQuantityUnit.UnitMeter);
+            values[4] = GesComputed.ToGesValue(record.__InnerHalfLength_(), GesQuantityUnit.UnitMeter);
+            values[5] = GesComputed.ToGesValue(record.__InnerHalfWidth_(), GesQuantityUnit.UnitMeter);
+            values[6] = GesComputed.ToGesValue(record.__Reach_(), GesQuantityUnit.UnitMeter);
             return GesValue.GesRecord("Footprint", FootprintKeys, values);
         }
 
@@ -1206,9 +1206,9 @@ namespace GameEventScript.Tests.Generator.Shared.View
                 Field1 = record.Width;
                 Field2 = record.CornerRadius;
                 Computed0 = GesComputed.ToGesValue(GesComputed.Read(record.Corner), GesQuantityUnit.UnitMeter);
-                Computed1 = GesComputed.ToGesValue(record.__InnerHalfLength(), GesQuantityUnit.UnitMeter);
-                Computed2 = GesComputed.ToGesValue(record.__InnerHalfWidth(), GesQuantityUnit.UnitMeter);
-                Computed3 = GesComputed.ToGesValue(record.__Reach(), GesQuantityUnit.UnitMeter);
+                Computed1 = GesComputed.ToGesValue(record.__InnerHalfLength_(), GesQuantityUnit.UnitMeter);
+                Computed2 = GesComputed.ToGesValue(record.__InnerHalfWidth_(), GesQuantityUnit.UnitMeter);
+                Computed3 = GesComputed.ToGesValue(record.__Reach_(), GesQuantityUnit.UnitMeter);
                 PresentFieldCount = 7;
             }
 
@@ -1536,7 +1536,7 @@ namespace GameEventScript.Tests.Generator.Shared.View
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

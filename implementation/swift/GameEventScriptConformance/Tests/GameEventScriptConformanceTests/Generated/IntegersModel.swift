@@ -217,7 +217,7 @@ extension IntegersModel {
                 Int(Int64(bitPattern: 18446744071562067968 &+ ((UInt64(rawValue) >> 0) & 4294967295)))
             }
             set {
-                precondition(Self.fitsNarrow(newValue), "Outside the range of narrow.")
+                Swift.precondition(Self.fitsNarrow(newValue), "Outside the range of narrow.")
                 rawValue = UInt64(truncatingIfNeeded: (UInt64(rawValue) & ~(4294967295 << 0)) | ((UInt64(bitPattern: Int64(newValue)) &- 18446744071562067968) << 0))
             }
         }
@@ -231,7 +231,7 @@ extension IntegersModel {
                 Int64(bitPattern: 0 &+ ((UInt64(rawValue) >> 32) & 4294967295))
             }
             set {
-                precondition(Self.fitsWide(newValue), "Outside the range of wide.")
+                Swift.precondition(Self.fitsWide(newValue), "Outside the range of wide.")
                 rawValue = UInt64(truncatingIfNeeded: (UInt64(rawValue) & ~(4294967295 << 32)) | ((UInt64(bitPattern: Int64(newValue)) &- 0) << 32))
             }
         }
@@ -239,28 +239,28 @@ extension IntegersModel {
         /// Whether a value fits `wide`, so that setting it does not trap.
         static func fitsWide(_ value: Int64) -> Bool { value >= 0 && UInt64(bitPattern: Int64(value)) &- 0 <= 4294967295 }
 
-        private enum CodingKeys: String, CodingKey {
+        private enum __CodingKeys: String, Swift.CodingKey {
             case narrow = "narrow"
             case wide = "wide"
         }
 
         /// Decodes the fields by name and checks each as its setter does.
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
+        init(from decoder: any Swift.Decoder) throws {
+            let container = try decoder.container(keyedBy: __CodingKeys.self)
             rawValue = 0
-            let narrow = try container.decode(Int.self, forKey: .narrow)
-            guard Self.fitsNarrow(narrow) else { throw DecodingError.dataCorruptedError(forKey: .narrow, in: container, debugDescription: "Outside the range of narrow.") }
-            self.narrow = narrow
-            let wide = try container.decode(Int64.self, forKey: .wide)
-            guard Self.fitsWide(wide) else { throw DecodingError.dataCorruptedError(forKey: .wide, in: container, debugDescription: "Outside the range of wide.") }
-            self.wide = wide
+            let field0 = try container.decode(Int.self, forKey: .narrow)
+            guard Self.fitsNarrow(field0) else { throw Swift.DecodingError.dataCorruptedError(forKey: .narrow, in: container, debugDescription: "Outside the range of narrow.") }
+            self.narrow = field0
+            let field1 = try container.decode(Int64.self, forKey: .wide)
+            guard Self.fitsWide(field1) else { throw Swift.DecodingError.dataCorruptedError(forKey: .wide, in: container, debugDescription: "Outside the range of wide.") }
+            self.wide = field1
         }
 
         /// Encodes the fields by name.
-        func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(narrow, forKey: .narrow)
-            try container.encode(wide, forKey: .wide)
+        func encode(to encoder: any Swift.Encoder) throws {
+            var container = encoder.container(keyedBy: __CodingKeys.self)
+            try container.encode(self.narrow, forKey: .narrow)
+            try container.encode(self.wide, forKey: .wide)
         }
 
         /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many
@@ -279,7 +279,7 @@ extension IntegersModel {
 
     /// A handle `@Slot`: the identity of an object without state outside the host.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct SlotHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct SlotHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: Int64
 
@@ -334,15 +334,15 @@ extension IntegersModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Slot` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = SlotHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Slot.") }
+            guard let handle = try? GesHandle(parsing: text), let value = SlotHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Slot.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -359,12 +359,12 @@ extension IntegersModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues9148ff68226d4428 {
-        static let CountsFields = ["full", "above", "below", "unbounded", "maybe", "small", "large", "narrow", "wide"]
+        static let Counts__Fields = ["full", "above", "below", "unbounded", "maybe", "small", "large", "narrow", "wide"]
 
-        static let CountsAbsentable = [4]
+        static let Counts__Absentable = [4]
 
         static func value(_ record: Counts, stored: Bool) -> GesValue {
-            present("Counts", CountsFields, [
+            present("Counts", Counts__Fields, [
                 .integer(Int64(record.full), unit: .none),
                 .integer(record.above, unit: .none),
                 .integer(record.below, unit: .none),
@@ -374,7 +374,7 @@ extension IntegersModel {
                 .list(record.large.map { .integer($0, unit: .none) }),
                 __GesModels9148ff68226d4428.handleMap(record.narrow, { $0.toValue(versioned: false) }, { .integer(Int64($0), unit: .none) }),
                 __GesModels9148ff68226d4428.handleMap(record.wide, { $0.toValue(versioned: false) }, { .integer($0, unit: .none) }),
-            ], CountsAbsentable)
+            ], Counts__Absentable)
         }
 
         static func lazyValue(_ record: Counts) -> GesValue {
@@ -384,7 +384,7 @@ extension IntegersModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Counts__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Counts", fieldNames: __GesModelValues9148ff68226d4428.CountsFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Counts", fieldNames: __GesModelValues9148ff68226d4428.Counts__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested, .nested])
 
             let record: Counts
             let presentFieldCount: Int
@@ -428,7 +428,7 @@ extension IntegersModel {
 
         static func readCounts(_ value: GesValue, _ path: String) throws(GesWireError) -> Counts {
             if let source = value.recordSource as? Counts__Source { return source.record }
-            guard let fields = recordFields(value, "Counts", CountsFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Counts", Counts__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "full", path)
             guard let field0 = __GesModels9148ff68226d4428.integer(value0, .none) else { throw failure(value0, fieldPath(path, "full")) }
             let value1 = try required(fields, "above", path)
@@ -453,7 +453,7 @@ extension IntegersModel {
         static func decodeCounts(_ value: GesValue) -> Counts? {
             if let source = value.recordSource as? Counts__Source { return source.record }
             guard
-                let fields = recordFields(value, "Counts", CountsFields),
+                let fields = recordFields(value, "Counts", Counts__Fields),
                 let field0 = __GesModels9148ff68226d4428.integer(fields.get("full") ?? .nothing, .none),
                 let field1 = __GesModels9148ff68226d4428.integer64(fields.get("above") ?? .nothing, .none),
                 let field2 = __GesModels9148ff68226d4428.integer64(fields.get("below") ?? .nothing, .none),
@@ -467,10 +467,10 @@ extension IntegersModel {
             return Counts(full: field0, above: field1, below: field2, unbounded: field3, maybe: field4, small: field5, large: field6, narrow: field7, wide: field8)
         }
 
-        static let TalliesFields = ["round"]
+        static let Tallies__Fields = ["round"]
 
         static func readTallies(_ value: GesValue, _ path: String, _ message: Tallies.Case) throws(GesWireError) -> Tallies {
-            guard let fields = recordFields(value, "Tallies", TalliesFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Tallies", Tallies__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "round", path)
             guard let field0 = __GesModels9148ff68226d4428.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "round")) }
             return Tallies(round: field0, message)
@@ -501,7 +501,7 @@ extension IntegersModel {
             let values: [GesValue] = [try argument(arguments, 0, last, "round", fieldPath(path, "round"))]
             guard last == 1 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
             let held = try readTalliesCase(carried, fieldPath(path, "message"))
-            return try readTallies(.record(typeName: "Tallies", keys: TalliesFields, values: values), path, held)
+            return try readTallies(.record(typeName: "Tallies", keys: Tallies__Fields, values: values), path, held)
         }
 
         static func readTalliesCase(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Tallies.Case {
@@ -509,10 +509,10 @@ extension IntegersModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let TallyFields = ["narrow", "wide"]
+        static let Tally__Fields = ["narrow", "wide"]
 
         static func readTally(_ value: GesValue, _ path: String) throws(GesWireError) -> Tally {
-            guard let fields = recordFields(value, "Tally", TallyFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Tally", Tally__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "narrow", path)
             guard let field0 = __GesModels9148ff68226d4428.integer(value0, .none) else { throw failure(value0, fieldPath(path, "narrow")) }
             let value1 = try required(fields, "wide", path)
@@ -532,13 +532,13 @@ extension IntegersModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "narrow", fieldPath(path, "narrow")), try argument(arguments, 1, arguments.count, "wide", fieldPath(path, "wide"))]
             guard arguments.count == 2 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readTally(.record(typeName: "Tally", keys: TallyFields, values: values), path)
+            return try readTally(.record(typeName: "Tally", keys: Tally__Fields, values: values), path)
         }
 
-        static let WordFields = ["narrow", "wide"]
+        static let Word__Fields = ["narrow", "wide"]
 
         static func value(_ record: Word, stored: Bool) -> GesValue {
-            .record(typeName: "Word", keys: WordFields, values: [
+            .record(typeName: "Word", keys: Word__Fields, values: [
                 .integer(Int64(record.narrow), unit: .none),
                 .integer(record.wide, unit: .none),
             ])
@@ -551,7 +551,7 @@ extension IntegersModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Word__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Word", fieldNames: __GesModelValues9148ff68226d4428.WordFields, fieldKinds: [.plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Word", fieldNames: __GesModelValues9148ff68226d4428.Word__Fields, fieldKinds: [.plain, .plain])
 
             let record: Word
             let presentFieldCount: Int
@@ -574,7 +574,7 @@ extension IntegersModel {
 
         static func readWord(_ value: GesValue, _ path: String) throws(GesWireError) -> Word {
             if let source = value.recordSource as? Word__Source { return source.record }
-            guard let fields = recordFields(value, "Word", WordFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Word", Word__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "narrow", path)
             guard let field0 = __GesModels9148ff68226d4428.integer(value0, .none) else { throw failure(value0, fieldPath(path, "narrow")) }
             guard Word.fitsNarrow(field0) else { throw GesWireError(code: GesWireError.outOfRange, path: fieldPath(path, "narrow")) }
@@ -587,7 +587,7 @@ extension IntegersModel {
         static func decodeWord(_ value: GesValue) -> Word? {
             if let source = value.recordSource as? Word__Source { return source.record }
             guard
-                let fields = recordFields(value, "Word", WordFields),
+                let fields = recordFields(value, "Word", Word__Fields),
                 let field0 = __GesModels9148ff68226d4428.integer(fields.get("narrow") ?? .nothing, .none), Word.fitsNarrow(field0),
                 let field1 = __GesModels9148ff68226d4428.integer64(fields.get("wide") ?? .nothing, .none), Word.fitsWide(field1)
             else { return nil }
@@ -667,7 +667,7 @@ extension IntegersModel {
 
     /// The schemas of the model messages and sets of this file, which the lenient read completes messages against.
     enum __GesModelSchemas9148ff68226d4428 {
-        static let set = Result<GesSchemaSet, any Error> {
+        private static let __schemas = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [
                 GesSchemaSource(name: "integers.gess", text: [
                     "// Copyright 2026 Stephan Schl\u{F6}pke",
@@ -705,11 +705,11 @@ extension IntegersModel {
             ])
         }
 
-        private static let __Tallies = Result<GesSchema, any Error> { try set.get().schema("Tallies") }
+        private static let __Tallies = Result<GesSchema, any Error> { try __schemas.get().schema("Tallies") }
 
         static func tallies() throws -> GesSchema { try __Tallies.get() }
 
-        private static let __Tally = Result<GesSchema, any Error> { try set.get().schema("Tally") }
+        private static let __Tally = Result<GesSchema, any Error> { try __schemas.get().schema("Tally") }
 
         static func tally() throws -> GesSchema { try __Tally.get() }
     }

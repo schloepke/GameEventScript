@@ -104,14 +104,14 @@ final class GesComputedEmitter {
         return swift ? GesSchemaPlanner.camel(pascal) : pascal
     }
 
-    static func method(_ name: String, _ type: String, swift: Bool) -> String { "__" + property(name, type, swift: swift) }
+    static func method(_ name: String, _ type: String, swift: Bool) -> String { GesSchemaPlanner.privateName(property(name, type, swift: swift)) }
 
-    /// The names a type's computed fields add, for the collision check of its members.
+    /// The properties a type's computed fields add, for the collision check of its members; the names of their methods and
+    /// helpers can meet no other name.
     static func names(_ computed: [GesSchemaComputedFieldInfo], _ type: String, swift: Bool, _ names: inout [(name: String, origin: String)]) {
         for field in computed {
             let what = field.projection.isEmpty ? "the computed field " + field.name : "the rule test of :" + field.projection
             names.append((property(field.name, type, swift: swift), what))
-            names.append((method(field.name, type, swift: swift), "the value of " + what))
         }
     }
 
@@ -335,7 +335,7 @@ final class GesComputedEmitter {
     /// Adds the body of an aggregate over a list as a helper method of the record, or over a list of an element as a local
     /// function of the selector's loop, and gives the call. `body` holds the lines between the braces.
     func helper(_ kind: String, _ type: String, local: Bool, _ body: [String]) -> String {
-        let name = local ? "\(camelCase ? "item" : "Item")\(kind)\(locals.count)" : "__\(field)\(kind)\(sums.count)"
+        let name = local ? "\(camelCase ? "item" : "Item")\(kind)\(locals.count)" : GesSchemaPlanner.privateName(field, "\(kind)\(sums.count)")
         var text: String
         if !local {
             text = helperHead(name, type)

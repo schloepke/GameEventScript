@@ -42,9 +42,10 @@ internal static partial class GesSwiftEmitter
         foreach (var field in type.Fields)
         {
             var typeName = TypeName(field.Value);
-            if (field.Optional) parameters.Add($"{Member(field.Base)}: {typeName}? = nil");
-            else if (field.Layout.Default is { } fallback) parameters.Add($"{Member(field.Base)}: {typeName} = {ArgumentDefault(field.Value, fallback)}");
-            else parameters.Add($"{Member(field.Base)}: {typeName}");
+            var parameter = field.Base == "Self" ? Parameter(field.Base) : Member(field.Base);
+            if (field.Optional) parameters.Add($"{parameter}: {typeName}? = nil");
+            else if (field.Layout.Default is { } fallback) parameters.Add($"{parameter}: {typeName} = {ArgumentDefault(field.Value, fallback)}");
+            else parameters.Add($"{parameter}: {typeName}");
         }
 
         code.Blank();
@@ -52,9 +53,9 @@ internal static partial class GesSwiftEmitter
         code.Open($"{access}init({string.Join(", ", parameters)}) {{");
         foreach (var field in type.Fields)
         {
-            var name = Member(field.Base);
-            if (!field.Optional) code.Line($"self.{name} = {name}");
-            else code.Line($"if let {name} {{ self.has{field.Base} = true; self.{name} = {name} }}");
+            var (name, given) = (Member(field.Base), Given(field.Base));
+            if (!field.Optional) code.Line($"self.{name} = {given}");
+            else code.Line($"if let {given} {{ self.has{field.Base} = true; self.{name} = {given} }}");
         }
 
         code.Close();

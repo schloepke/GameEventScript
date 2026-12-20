@@ -61,14 +61,14 @@ public sealed class GesComputedGeneratedCodeTests
         foreach (var line in lines) StringAssert.Contains(code, line);
 
         // An integer field without a range may hold whole numbers beyond 2^53, which the virtual machine multiplies exactly.
-        StringAssert.Contains(code, "public double Doubled => GesComputed.Number(__Doubled());");
+        StringAssert.Contains(code, "public double Doubled => GesComputed.Number(__Doubled_());");
 
         // Functions call the platform's math as the virtual machine does, the square root directly.
         StringAssert.Contains(code, "public double Side => global::System.Math.Sqrt(Area);");
         StringAssert.Contains(code, "public double Lean => GesComputed.Sine(GesComputed.Radians(Heading));");
         StringAssert.Contains(code, "public double Half => Length / 2.0;");
-        StringAssert.Contains(code, "public double Settled => GesComputed.Number(__Settled());");
-        Assert.IsFalse(code.Contains("internal double __Power", StringComparison.Ordinal), "A static field has no exact-value method.");
+        StringAssert.Contains(code, "public double Settled => GesComputed.Number(__Settled_());");
+        Assert.IsFalse(code.Contains("internal double __Power_", StringComparison.Ordinal), "A static field has no exact-value method.");
 
         // A fallback or right side that is not a literal is evaluated only when the left side does not decide.
         StringAssert.Contains(code, "(((HasTrim ? Trim : double.NaN) * 2.0) switch { var _held0 when !double.IsNaN(_held0) => _held0, _ => Length + 1.0 })");

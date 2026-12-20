@@ -33,13 +33,6 @@ internal sealed partial class GesTypeScriptEmitter
         "readDelta", "wireEquals", "copyFrom", "quantize", "constructor"
     ];
 
-    // The internal members of generated records, which only the method of a computed field's exact value could also take.
-    private static readonly string[] Internal =
-    [
-        "__paths", "__writeFields", "__readFields", "__same", "__quantize", "__writeDelta", "__readDelta", "__key", "__keyOrder", "__readKey",
-        "__readKeyOrder", "__isProjection"
-    ];
-
     // Static members that every class has; a schema constant of such a name collides.
     private static readonly string[] StaticReserved = ["name", "length", "prototype", "caller", "arguments"];
 
@@ -175,11 +168,7 @@ internal sealed partial class GesTypeScriptEmitter
         else names.Add(("constructor", "the generated member constructor"));
         FieldNames(type, names);
         foreach (var (tag, tagName, _) in type.Tags) names.Add((GesSchemaPlanner.Camel(tagName), "the tag #" + tag));
-        if (!type.IsItem && type.Layout.Computed.Length > 0)
-        {
-            foreach (var member in Internal) names.Add((member, "the generated member " + member));
-            GesComputedEmitter.Names(type.Layout.Computed, type.Name, swift: true, names);
-        }
+        if (!type.IsItem) GesComputedEmitter.Names(type.Layout.Computed, type.Name, swift: true, names);
 
         GesSchemaPlanner.Unique(name, names);
         if (!type.IsItem)
@@ -271,7 +260,9 @@ internal sealed partial class GesTypeScriptEmitter
             code.Line($"/** `{GesSchemaPlanner.ConstantSource(constant)}` */");
             var value = GesSchemaPlanner.ConstantValue(constant);
             var big = constant.Integer && BigInteger.Abs(BigInteger.Parse(value, CultureInfo.InvariantCulture)) > MaxSafe;
-            code.Line($"static readonly {constant.Name}: {(big ? "bigint" : "number")} = {value}{(big ? "n" : "")};");
+            // A class body admits a static field of this name only as a computed key.
+            var name = constant.Name == "constructor" ? "[\"constructor\"]" : constant.Name;
+            code.Line($"static readonly {name}: {(big ? "bigint" : "number")} = {value}{(big ? "n" : "")};");
         }
     }
 
@@ -1152,6 +1143,9 @@ internal sealed partial class GesTypeScriptEmitter
 
     private static bool Identifier(string text) => Regex.IsMatch(text, "^[A-Za-z_$][A-Za-z0-9_$]*$");
 
+    // Whether code reads a name, rather than holding it in a string literal, such as a tag, or as a member.
+    internal static bool Reads(string code, string name) => Regex.IsMatch(Regex.Replace(code, @"""(?:[^""\\\n]|\\.)*""", ""), $@"(?<![\w$.]){Regex.Escape(name)}(?![\w$])");
+
     // Writes a function or method whose parameters that the body does not use start with `_`, as strict compilers require.
     internal static void Function(GesSchemaPlanner.Code code, string head, string parameters, string result, Action<GesSchemaPlanner.Code> body)
     {
@@ -1162,7 +1156,7 @@ internal sealed partial class GesTypeScriptEmitter
         foreach (var parameter in parameters.Length == 0 ? [] : parameters.Split([", "], StringSplitOptions.None))
         {
             var name = parameter.Substring(0, parameter.IndexOfAny([':', ' ']));
-            list.Add(Regex.IsMatch(text, $@"(?<![\w$.]){Regex.Escape(name)}(?![\w$])") ? parameter : "_" + parameter);
+            list.Add(Reads(text, name) ? parameter : "_" + parameter);
         }
 
         code.Line($"{head}({string.Join(", ", list)}){result} {{");

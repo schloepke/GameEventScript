@@ -157,10 +157,12 @@ extension GesTypeScriptModelEmitter {
         code.close("};")
         code.blank()
         code.line("/** The handlers of the messages a `\(name)` carries, one per member, which `dispatch` calls. */")
-        code.open("export interface \(handlers)<R> {")
+        code.open("export interface \(handlers)<__R> {")
         for member in type.members {
             code.line("/** Handles the message `\(member)`. */")
-            code.line("\(Self.member(member))(value: \(layout.memberType(member)), set: \(name)): R;")
+            // A bare `new` would be a construct signature.
+            let handler = member == "New" ? "\"new\"" : Self.member(member)
+            code.line("\(handler)(value: \(layout.memberType(member)), set: \(name)): __R;")
         }
         code.close()
         code.blank()
@@ -176,7 +178,7 @@ extension GesTypeScriptModelEmitter {
         code.line("/** The carried message. */")
         code.line("message: \(caseType);")
         constructor(&code, type, fields, caseType)
-        var parameters = fields.isEmpty ? "" : ", fields: ConstructorParameters<typeof " + name + ">[1] = {}"
+        var parameters = fields.isEmpty ? "" : ", fields: ConstructorParameters<typeof " + name + ">[1] = " + Self.empty(fields)
         let required = fields.contains { GesModelPlanner.sibling(fields, $0) == nil && $0.field.defaultValue == nil && Self.zero($0.value) == nil && !$0.value.nullable }
         if required { parameters = ", fields: ConstructorParameters<typeof " + name + ">[1]" }
         for member in type.members {
@@ -216,7 +218,7 @@ extension GesTypeScriptModelEmitter {
         code.line("}")
         code.blank()
         code.line("/** Calls the handler of the carried message's member with the message and this set, and returns its result. */")
-        code.open("dispatch<R>(handlers: \(handlers)<R>): R {")
+        code.open("dispatch<__R>(handlers: \(handlers)<__R>): __R {")
         code.line("const carried = this.message;")
         code.line("switch (carried.member) {")
         for member in type.members {
@@ -230,7 +232,7 @@ extension GesTypeScriptModelEmitter {
         code.line(" * Reads a GES message of this set and calls the handler of its member.")
         code.line(" * @throws {@link GesWireError} for a message that does not convert, before any handler runs.")
         code.line(" */")
-        code.line("static dispatch<R>(message: GameEventScriptMessage, handlers: \(handlers)<R>): R {")
+        code.line("static dispatch<__R>(message: GameEventScriptMessage, handlers: \(handlers)<__R>): __R {")
         code.line("    return \(name).fromMessage(message).dispatch(handlers);")
         code.line("}")
         code.blank()

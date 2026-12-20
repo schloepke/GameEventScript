@@ -212,7 +212,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <param name="round">The parameter <c>round</c>.</param>
         public Tallies(Case message, long round)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
             Round = round;
         }
 
@@ -522,7 +522,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             readonly get => unchecked((long)(18446744071562067968UL + (((ulong)_raw >> 0) & 4294967295UL)));
             set
             {
-                if (value < -2147483648L || unchecked((ulong)value - 18446744071562067968UL) > 4294967295UL) throw new ArgumentOutOfRangeException(nameof(value), value, "Outside the range of narrow.");
+                if (value < -2147483648L || unchecked((ulong)value - 18446744071562067968UL) > 4294967295UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "Outside the range of narrow.");
                 _raw = unchecked((ulong)(((ulong)_raw & ~(4294967295UL << 0)) | (unchecked((ulong)value - 18446744071562067968UL) << 0)));
             }
         }
@@ -545,7 +545,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             readonly get => unchecked((long)(0UL + (((ulong)_raw >> 32) & 4294967295UL)));
             set
             {
-                if (value < 0L || unchecked((ulong)value - 0UL) > 4294967295UL) throw new ArgumentOutOfRangeException(nameof(value), value, "Outside the range of wide.");
+                if (value < 0L || unchecked((ulong)value - 0UL) > 4294967295UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "Outside the range of wide.");
                 _raw = unchecked((ulong)(((ulong)_raw & ~(4294967295UL << 32)) | (unchecked((ulong)value - 0UL) << 32)));
             }
         }
@@ -610,7 +610,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public SlotHandle(long id)
         {
-            if (id < 0 || id > 15) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 15) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
         }
 
@@ -660,8 +660,8 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static SlotHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Slot.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Slot.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out SlotHandle result)
@@ -1042,7 +1042,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
         private static GesSchema? __Tally;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
             new GesSchemaSource("integers.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1078,9 +1078,9 @@ namespace GameEventScript.Tests.Generator.Integers.Model
                 "",
             })));
 
-        internal static GesSchema Tallies => __Tallies ??= Set.Schema("Tallies");
+        internal static GesSchema Tallies => __Tallies ??= __schemas.Schema("Tallies");
 
-        internal static GesSchema Tally => __Tally ??= Set.Schema("Tally");
+        internal static GesSchema Tally => __Tally ??= __schemas.Schema("Tally");
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>
@@ -1178,7 +1178,7 @@ namespace GameEventScript.Tests.Generator.Integers.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

@@ -1461,10 +1461,10 @@ extension TagSetsModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValuesb67582d408af0e3a {
-        static let HaltFields: [String] = []
+        static let Halt__Fields: [String] = []
 
         static func readHalt(_ value: GesValue, _ path: String) throws(GesWireError) -> Halt {
-            guard recordFields(value, "Halt", HaltFields) != nil else { throw failure(value, path) }
+            guard recordFields(value, "Halt", Halt__Fields) != nil else { throw failure(value, path) }
             return Halt()
         }
 
@@ -1480,7 +1480,7 @@ extension TagSetsModel {
             let arguments = message.arguments
             let values: [GesValue] = []
             guard arguments.count == 0 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readHalt(.record(typeName: "Halt", keys: HaltFields, values: values), path)
+            return try readHalt(.record(typeName: "Halt", keys: Halt__Fields, values: values), path)
         }
 
         static func message(_ value: Orders.Case) -> GameEventScriptMessage {
@@ -1504,10 +1504,10 @@ extension TagSetsModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let ReachFields = ["medium", "mode"]
+        static let Reach__Fields = ["medium", "mode"]
 
         static func value(_ record: Reach, stored: Bool) -> GesValue {
-            .record(typeName: "Reach", keys: ReachFields, values: [
+            .record(typeName: "Reach", keys: Reach__Fields, values: [
                 __GesModelsb67582d408af0e3a.tag(record.medium),
                 __GesModelsb67582d408af0e3a.tag(record.mode),
             ])
@@ -1520,7 +1520,7 @@ extension TagSetsModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Reach__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Reach", fieldNames: __GesModelValuesb67582d408af0e3a.ReachFields, fieldKinds: [.plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Reach", fieldNames: __GesModelValuesb67582d408af0e3a.Reach__Fields, fieldKinds: [.plain, .plain])
 
             let record: Reach
             let presentFieldCount: Int
@@ -1543,7 +1543,7 @@ extension TagSetsModel {
 
         static func readReach(_ value: GesValue, _ path: String) throws(GesWireError) -> Reach {
             if let source = value.recordSource as? Reach__Source { return source.record }
-            guard let fields = recordFields(value, "Reach", ReachFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Reach", Reach__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "medium", path)
             guard let field0 = __GesModelsb67582d408af0e3a.tag(value0).flatMap(Medium.init(rawValue:)) else { throw failure(value0, fieldPath(path, "medium")) }
             let value1 = try required(fields, "mode", path)
@@ -1554,17 +1554,17 @@ extension TagSetsModel {
         static func decodeReach(_ value: GesValue) -> Reach? {
             if let source = value.recordSource as? Reach__Source { return source.record }
             guard
-                let fields = recordFields(value, "Reach", ReachFields),
+                let fields = recordFields(value, "Reach", Reach__Fields),
                 let field0 = __GesModelsb67582d408af0e3a.tag(fields.get("medium") ?? .nothing).flatMap(Medium.init(rawValue:)),
                 let field1 = __GesModelsb67582d408af0e3a.tag(fields.get("mode") ?? .nothing).flatMap(Reach.ModeTag.init(rawValue:))
             else { return nil }
             return Reach(medium: field0, mode: field1)
         }
 
-        static let ScanFields = ["medium"]
+        static let Scan__Fields = ["medium"]
 
         static func readScan(_ value: GesValue, _ path: String) throws(GesWireError) -> Scan {
-            guard let fields = recordFields(value, "Scan", ScanFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Scan", Scan__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "medium", path)
             guard let field0 = __GesModelsb67582d408af0e3a.tag(value0).flatMap(Medium.init(rawValue:)) else { throw failure(value0, fieldPath(path, "medium")) }
             return Scan(medium: field0)
@@ -1582,13 +1582,13 @@ extension TagSetsModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "medium", fieldPath(path, "medium"))]
             guard arguments.count == 1 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readScan(.record(typeName: "Scan", keys: ScanFields, values: values), path)
+            return try readScan(.record(typeName: "Scan", keys: Scan__Fields, values: values), path)
         }
 
-        static let WideFields = ["word", "overWord", "overByte"]
+        static let Wide__Fields = ["word", "overWord", "overByte"]
 
         static func value(_ record: Wide, stored: Bool) -> GesValue {
-            .record(typeName: "Wide", keys: WideFields, values: [
+            .record(typeName: "Wide", keys: Wide__Fields, values: [
                 __GesModelsb67582d408af0e3a.tag(record.word),
                 __GesModelsb67582d408af0e3a.tag(record.overWord),
                 __GesModelsb67582d408af0e3a.tag(record.overByte),
@@ -1602,7 +1602,7 @@ extension TagSetsModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Wide__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Wide", fieldNames: __GesModelValuesb67582d408af0e3a.WideFields, fieldKinds: [.plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Wide", fieldNames: __GesModelValuesb67582d408af0e3a.Wide__Fields, fieldKinds: [.plain, .plain, .plain])
 
             let record: Wide
             let presentFieldCount: Int
@@ -1626,7 +1626,7 @@ extension TagSetsModel {
 
         static func readWide(_ value: GesValue, _ path: String) throws(GesWireError) -> Wide {
             if let source = value.recordSource as? Wide__Source { return source.record }
-            guard let fields = recordFields(value, "Wide", WideFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Wide", Wide__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "word", path)
             guard let field0 = __GesModelsb67582d408af0e3a.tag(value0).flatMap(Word.init(rawValue:)) else { throw failure(value0, fieldPath(path, "word")) }
             let value1 = try required(fields, "overWord", path)
@@ -1639,7 +1639,7 @@ extension TagSetsModel {
         static func decodeWide(_ value: GesValue) -> Wide? {
             if let source = value.recordSource as? Wide__Source { return source.record }
             guard
-                let fields = recordFields(value, "Wide", WideFields),
+                let fields = recordFields(value, "Wide", Wide__Fields),
                 let field0 = __GesModelsb67582d408af0e3a.tag(fields.get("word") ?? .nothing).flatMap(Word.init(rawValue:)),
                 let field1 = __GesModelsb67582d408af0e3a.tag(fields.get("overWord") ?? .nothing).flatMap(OverWord.init(rawValue:)),
                 let field2 = __GesModelsb67582d408af0e3a.tag(fields.get("overByte") ?? .nothing).flatMap(OverByte.init(rawValue:))
@@ -1699,7 +1699,7 @@ extension TagSetsModel {
 
     /// The schemas of the model messages and sets of this file, which the lenient read completes messages against.
     enum __GesModelSchemasb67582d408af0e3a {
-        static let set = Result<GesSchemaSet, any Error> {
+        private static let __schemas = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [
                 GesSchemaSource(name: "tagsets.gess", text: [
                     "// Copyright 2026 Stephan Schl\u{F6}pke",
@@ -1754,15 +1754,15 @@ extension TagSetsModel {
             ])
         }
 
-        private static let __Halt = Result<GesSchema, any Error> { try set.get().schema("Halt") }
+        private static let __Halt = Result<GesSchema, any Error> { try __schemas.get().schema("Halt") }
 
         static func halt() throws -> GesSchema { try __Halt.get() }
 
-        private static let __Orders = Result<GesSchema, any Error> { try set.get().schema("Orders") }
+        private static let __Orders = Result<GesSchema, any Error> { try __schemas.get().schema("Orders") }
 
         static func orders() throws -> GesSchema { try __Orders.get() }
 
-        private static let __Scan = Result<GesSchema, any Error> { try set.get().schema("Scan") }
+        private static let __Scan = Result<GesSchema, any Error> { try __schemas.get().schema("Scan") }
 
         static func scan() throws -> GesSchema { try __Scan.get() }
     }

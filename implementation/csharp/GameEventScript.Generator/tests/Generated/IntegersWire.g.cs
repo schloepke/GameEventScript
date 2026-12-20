@@ -1418,9 +1418,9 @@ namespace GameEventScript.Tests.Generator.Integers.Wire
             if (!__modelMatches) throw new global::System.InvalidOperationException("The model type Tallies was generated from another state of the schema than this wire record.");
             switch (model.Message)
             {
-                case global::GameEventScript.Tests.Generator.Integers.Model.Tallies.Case.Tally @tally:
+                case global::GameEventScript.Tests.Generator.Integers.Model.Tallies.Case.Tally case0:
                     Selected = Member.Tally;
-                    Tally.CopyFrom(@tally.Value);
+                    Tally.CopyFrom(case0.Value);
                     break;
                 default:
                     throw new global::System.ArgumentNullException(nameof(model));

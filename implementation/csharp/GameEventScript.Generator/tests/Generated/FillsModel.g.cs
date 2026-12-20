@@ -441,7 +441,7 @@ namespace GameEventScript.Tests.Generator.Fills.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

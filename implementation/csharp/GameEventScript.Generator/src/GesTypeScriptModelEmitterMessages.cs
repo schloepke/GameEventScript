@@ -180,11 +180,12 @@ internal sealed partial class GesTypeScriptModelEmitter
         code.Close("};");
         code.Blank();
         code.Line($"/** The handlers of the messages a `{name}` carries, one per member, which `dispatch` calls. */");
-        code.Open($"export interface {handlers}<R> {{");
+        code.Open($"export interface {handlers}<__R> {{");
         foreach (var member in type.Members)
         {
             code.Line($"/** Handles the message `{member}`. */");
-            code.Line($"{Member(member)}(value: {_layout.MemberType(member)}, set: {name}): R;");
+            // A bare `new` would be a construct signature.
+            code.Line($"{(member == "New" ? "\"new\"" : Member(member))}(value: {_layout.MemberType(member)}, set: {name}): __R;");
         }
 
         code.Close();
@@ -203,7 +204,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         code.Line("/** The carried message. */");
         code.Line($"message: {caseType};");
         Constructor(code, type, fields, caseType);
-        var parameters = fields.Count > 0 ? ", fields: ConstructorParameters<typeof " + name + ">[1] = {}" : "";
+        var parameters = fields.Count > 0 ? ", fields: ConstructorParameters<typeof " + name + ">[1] = " + Empty(fields) : "";
         var required = fields.Exists(field => GesModelPlanner.Sibling(fields, field) is null && field.Field.Default is null && Zero(field.Value) is null && !field.Value.Nullable);
         if (required) parameters = ", fields: ConstructorParameters<typeof " + name + ">[1]";
         foreach (var member in type.Members)
@@ -242,7 +243,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         code.Line("}");
         code.Blank();
         code.Line("/** Calls the handler of the carried message's member with the message and this set, and returns its result. */");
-        code.Open($"dispatch<R>(handlers: {handlers}<R>): R {{");
+        code.Open($"dispatch<__R>(handlers: {handlers}<__R>): __R {{");
         code.Line("const carried = this.message;");
         code.Line("switch (carried.member) {");
         foreach (var member in type.Members)
@@ -258,7 +259,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         code.Line(" * Reads a GES message of this set and calls the handler of its member.");
         code.Line(" * @throws {@link GesWireError} for a message that does not convert, before any handler runs.");
         code.Line(" */");
-        code.Line($"static dispatch<R>(message: GameEventScriptMessage, handlers: {handlers}<R>): R {{");
+        code.Line($"static dispatch<__R>(message: GameEventScriptMessage, handlers: {handlers}<__R>): __R {{");
         code.Line($"    return {name}.fromMessage(message).dispatch(handlers);");
         code.Line("}");
         code.Blank();

@@ -1,0 +1,87 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+// Names that generated code also needs for itself: internal members and helpers, locals, keywords and platform types. Every
+// schema here must generate C#, Swift and TypeScript that compiles (specs/Schemas.md#private-names).
+
+tags :Encoder as (#stored, #value, #self)
+
+wire(names) model(names) schema :Stored as {
+  let constructor be 3
+  same: :Text max 4
+  busy: :Text max 4 optional
+  holds: :Bytes max 4
+  sharingLists: :List(:Argument) max 3
+  readFields: :Text max 4
+  writeFields: :List(:Argument) max 3 optional
+  mark: :List(:Text max 4) max 3
+  paths: :Tag(#stored, #set)
+  key: :Bytes max 4
+  t: :Text max 4
+  tLength: :Text max 4
+  list: :List(:Argument) max 3
+  listPool: :Text max 4
+  kind: :Encoder
+  math: :Math optional
+}
+
+wire(names) model(names) schema :Computed as {
+  n: :Number integer
+  numbers: :List(:Number integer) max 4
+  digits: :List(:Number integer between 0 and 9) max 4
+  same: :Number computed by n * 2 + 1
+  busy: :Number computed by n + 1
+  sharingLists: :Number computed by numbers[:sum number => number * 2]
+  holds: :Number computed by n - 2
+  mark: :Boolean computed by n * 3 > 5
+  paths: :Number computed by same + busy
+  key: :Number integer computed by digits[:count digit where digit > 3]
+  readFields: :Number computed by numbers[:count number where number > 3]
+  writeFields: :Boolean computed by numbers[:any number where number > 9007199254740992]
+  value: :Number computed by digits[:sum]
+  quantized: :Number computed by value * n
+}
+
+// Names of locals, of keywords and of members that every object has.
+wire(names) model(names) schema :Local as {
+  call: :Number integer between 0 and 9 default 1
+  record: :Text max 4 default "x"
+  self: :Number integer between 0 and 9 default 2
+  get: :Number integer between 0 and 9 optional
+  let: :Number integer between 0 and 9 default 3
+  var: :Number integer between 0 and 9 default 4
+  inout: :Number integer between 0 and 9 default 5
+  await: :Text max 4 optional
+  precondition: :Number integer between 0 and 9 default 6
+  isPrototypeOf: :Number integer between 0 and 9 optional
+  memberwiseClone: :Number integer between 0 and 9 default 7
+  valueOf: :Text max 4 optional
+}
+
+wire(names) model(names) packed schema :Packed as {
+  container: :Number integer between 0 and 9
+  encoder: :Boolean
+  decoder: :Boolean
+  self: :Number integer between 0 and 3
+}
+
+wire(names) model(names) schema :Keyed as { entries: :List(:CodingKey) max 3 }
+
+schema :CodingKey as {
+  set: :Text max 4 key
+  stored: :Number integer between 0 and 9
+}
+
+// Types named like those of the platforms, and like the helpers of another type.
+schema :Argument as { exception: :Text max 4 }
+schema :Math as { stringComparison: @ArgumentException optional, keys: :StoredKeys, names: :StoredFields optional }
+schema :StoredKeys as { stringComparison: :Text max 4 }
+schema :StoredFields as { n: :Number integer between 0 and 9 optional }
+handle @ArgumentException of :Math with id :Text max 8
+
+// Messages named like members and parameters of a set, whose parameter is an operator of C#.
+message New(set: :Number integer between 0 and 9)
+message Model(value: :Text max 4)
+message Get() tags (#stored)
+message R(message: :Number integer between 0 and 9 default 1)
+wire(names) model(names) messages Commands(nameof: :Number integer between 0 and 9) as (New, Model, Get, R)

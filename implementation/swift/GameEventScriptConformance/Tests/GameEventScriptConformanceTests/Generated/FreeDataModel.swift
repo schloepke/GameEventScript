@@ -52,11 +52,11 @@ extension FreeDataModel {
         }
 
         /// The record as the external value `:Program` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.ProgramValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Program__Value(self)) }
 
         /// Reads a `:Program` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.ProgramValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Program__Value else { return nil }
             self = held.record
         }
 
@@ -127,11 +127,11 @@ extension FreeDataModel {
         }
 
         /// The record as the external value `:Scene` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.SceneValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Scene__Value(self)) }
 
         /// Reads a `:Scene` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.SceneValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Scene__Value else { return nil }
             self = held.record
         }
 
@@ -179,7 +179,7 @@ extension FreeDataModel {
         let types: [GesExternalTypeDefinition]
         private let nextCatalog: (any GesExternalTypeCatalog)?
         private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [ProgramValue.definition, SceneValue.definition]
+        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [Program__Value.definition, Scene__Value.definition]
 
         /// Creates the set in front of another catalog and registry.
         /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
@@ -202,14 +202,14 @@ extension FreeDataModel {
         /// Resolves the constructor of a generated type, or asks the next registry.
         func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
             switch reference.signatureID {
-            case ProgramValue.definition.constructors[0].signatureID: return ProgramConstructor()
-            case SceneValue.definition.constructors[0].signatureID: return SceneConstructor()
+            case Program__Value.definition.constructors[0].signatureID: return Program__Constructor()
+            case Scene__Value.definition.constructors[0].signatureID: return Scene__Constructor()
             default: return try nextRegistry?.resolve(reference)
             }
         }
 
         /// A `:Program` held by a script.
-        final class ProgramValue: GesExternalValue {
+        final class Program__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Program",
                 fields: [try! .init(name: "script", kind: .text), try! .init(name: "extra", kind: .map), try! .init(name: "layers", kind: .list), try! .init(name: "pick", typeName: "Value"), try! .init(name: "data", kind: .map), try! .init(name: "args", kind: .list), try! .init(name: "steps", kind: .list), try! .init(name: "fields", kind: .map)],
@@ -238,24 +238,24 @@ extension FreeDataModel {
         }
 
         /// Constructs a `:Program` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct ProgramConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { ProgramValue.definition.constructors[0] }
+        private struct Program__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Program__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModelsde0f9d8828ecec6c.known(fields, ProgramValue.names),
-                    let script = __GesModelsde0f9d8828ecec6c.text(fields.get("script") ?? .nothing),
-                    let extra = __GesModelsde0f9d8828ecec6c.optional(fields.get("extra") ?? .nothing, { GesDataMap(value: $0) }),
-                    let layers = __GesModelsde0f9d8828ecec6c.list(fields.get("layers") ?? .nothing, { GesDataMap(value: $0) }),
-                    let pick = GesTypes.decodeProgramPickAlternative(fields.get("pick") ?? .nothing),
-                    let data = GesDataMap(value: fields.get("data") ?? GesDataMap.empty.toValue()),
-                    let args = GesDataList(value: fields.get("args") ?? .list([])),
-                    let steps = __GesModelsde0f9d8828ecec6c.list(fields.get("steps") ?? .list([]), { __GesModelsde0f9d8828ecec6c.integer64($0, .none) })
+                    let fields = call.arguments[0].asMap, __GesModelsde0f9d8828ecec6c.known(fields, Program__Value.names),
+                    let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("script") ?? .nothing),
+                    let field1 = __GesModelsde0f9d8828ecec6c.optional(fields.get("extra") ?? .nothing, { GesDataMap(value: $0) }),
+                    let field2 = __GesModelsde0f9d8828ecec6c.list(fields.get("layers") ?? .nothing, { GesDataMap(value: $0) }),
+                    let field3 = GesTypes.decodeProgramPickAlternative(fields.get("pick") ?? .nothing),
+                    let field4 = GesDataMap(value: fields.get("data") ?? GesDataMap.empty.toValue()),
+                    let field5 = GesDataList(value: fields.get("args") ?? .list([])),
+                    let field6 = __GesModelsde0f9d8828ecec6c.list(fields.get("steps") ?? .list([]), { __GesModelsde0f9d8828ecec6c.integer64($0, .none) })
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(ProgramValue(Program(script: script, extra: extra, layers: layers, pick: pick, data: data, args: args, steps: steps)))
+                try call.setExternalValue(Program__Value(Program(script: field0, extra: field1, layers: field2, pick: field3, data: field4, args: field5, steps: field6)))
             }
         }
 
@@ -273,7 +273,7 @@ extension FreeDataModel {
         }
 
         /// A `:Scene` held by a script.
-        final class SceneValue: GesExternalValue {
+        final class Scene__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Scene",
                 fields: [try! .init(name: "name", kind: .text), try! .init(name: "notes", kind: .list), try! .init(name: "programs", kind: .list), try! .init(name: "fields", kind: .map)],
@@ -298,32 +298,32 @@ extension FreeDataModel {
         }
 
         /// Constructs a `:Scene` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct SceneConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { SceneValue.definition.constructors[0] }
+        private struct Scene__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Scene__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModelsde0f9d8828ecec6c.known(fields, SceneValue.names),
-                    let name = __GesModelsde0f9d8828ecec6c.text(fields.get("name") ?? .nothing),
-                    let notes = __GesModelsde0f9d8828ecec6c.optional(fields.get("notes") ?? .nothing, { GesDataList(value: $0) }),
-                    let programs = __GesModelsde0f9d8828ecec6c.list(fields.get("programs") ?? .list([]), { Program(externalValue: $0) })
+                    let fields = call.arguments[0].asMap, __GesModelsde0f9d8828ecec6c.known(fields, Scene__Value.names),
+                    let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("name") ?? .nothing),
+                    let field1 = __GesModelsde0f9d8828ecec6c.optional(fields.get("notes") ?? .nothing, { GesDataList(value: $0) }),
+                    let field2 = __GesModelsde0f9d8828ecec6c.list(fields.get("programs") ?? .list([]), { Program(externalValue: $0) })
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(SceneValue(Scene(name: name, notes: notes, programs: programs)))
+                try call.setExternalValue(Scene__Value(Scene(name: field0, notes: field1, programs: field2)))
             }
         }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValuesde0f9d8828ecec6c {
-        static let ProgramFields = ["script", "extra", "layers", "pick", "data", "args", "steps"]
+        static let Program__Fields = ["script", "extra", "layers", "pick", "data", "args", "steps"]
 
-        static let ProgramAbsentable = [1]
+        static let Program__Absentable = [1]
 
         static func value(_ record: Program, stored: Bool) -> GesValue {
-            present("Program", ProgramFields, [
+            present("Program", Program__Fields, [
                 .text(record.script),
                 __GesModelsde0f9d8828ecec6c.present(record.extra, { $0.toValue() }),
                 .list(record.layers.map { $0.toValue() }),
@@ -331,7 +331,7 @@ extension FreeDataModel {
                 record.data.toValue(),
                 record.args.toValue(),
                 .list(record.steps.map { .integer($0, unit: .none) }),
-            ], ProgramAbsentable)
+            ], Program__Absentable)
         }
 
         static func lazyValue(_ record: Program) -> GesValue {
@@ -341,7 +341,7 @@ extension FreeDataModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Program__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Program", fieldNames: __GesModelValuesde0f9d8828ecec6c.ProgramFields, fieldKinds: [.plain, .nested, .nested, .nested, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Program", fieldNames: __GesModelValuesde0f9d8828ecec6c.Program__Fields, fieldKinds: [.plain, .nested, .nested, .nested, .nested, .nested, .nested])
 
             let record: Program
             let presentFieldCount: Int
@@ -391,7 +391,7 @@ extension FreeDataModel {
 
         static func readProgram(_ value: GesValue, _ path: String) throws(GesWireError) -> Program {
             if let source = value.recordSource as? Program__Source { return source.record }
-            guard let fields = recordFields(value, "Program", ProgramFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Program", Program__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "script", path)
             guard let field0 = __GesModelsde0f9d8828ecec6c.text(value0) else { throw failure(value0, fieldPath(path, "script")) }
             let value1 = fields.get("extra") ?? .nothing
@@ -412,7 +412,7 @@ extension FreeDataModel {
         static func decodeProgram(_ value: GesValue) -> Program? {
             if let source = value.recordSource as? Program__Source { return source.record }
             guard
-                let fields = recordFields(value, "Program", ProgramFields),
+                let fields = recordFields(value, "Program", Program__Fields),
                 let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("script") ?? .nothing),
                 let field1 = __GesModelsde0f9d8828ecec6c.optional(fields.get("extra") ?? .nothing, { GesDataMap(value: $0) }),
                 let field2 = __GesModelsde0f9d8828ecec6c.list(fields.get("layers") ?? .nothing, { GesDataMap(value: $0) }),
@@ -437,16 +437,16 @@ extension FreeDataModel {
             return nil
         }
 
-        static let SceneFields = ["name", "notes", "programs"]
+        static let Scene__Fields = ["name", "notes", "programs"]
 
-        static let SceneAbsentable = [1]
+        static let Scene__Absentable = [1]
 
         static func value(_ record: Scene, stored: Bool) -> GesValue {
-            present("Scene", SceneFields, [
+            present("Scene", Scene__Fields, [
                 .text(record.name),
                 __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() }),
                 .list(record.programs.map { __GesModelValuesde0f9d8828ecec6c.value($0, stored: stored) }),
-            ], SceneAbsentable)
+            ], Scene__Absentable)
         }
 
         static func lazyValue(_ record: Scene) -> GesValue {
@@ -456,7 +456,7 @@ extension FreeDataModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Scene__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Scene", fieldNames: __GesModelValuesde0f9d8828ecec6c.SceneFields, fieldKinds: [.plain, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Scene", fieldNames: __GesModelValuesde0f9d8828ecec6c.Scene__Fields, fieldKinds: [.plain, .nested, .nested])
 
             let record: Scene
             let presentFieldCount: Int
@@ -490,7 +490,7 @@ extension FreeDataModel {
 
         static func readScene(_ value: GesValue, _ path: String) throws(GesWireError) -> Scene {
             if let source = value.recordSource as? Scene__Source { return source.record }
-            guard let fields = recordFields(value, "Scene", SceneFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Scene", Scene__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModelsde0f9d8828ecec6c.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = fields.get("notes") ?? .nothing
@@ -503,7 +503,7 @@ extension FreeDataModel {
         static func decodeScene(_ value: GesValue) -> Scene? {
             if let source = value.recordSource as? Scene__Source { return source.record }
             guard
-                let fields = recordFields(value, "Scene", SceneFields),
+                let fields = recordFields(value, "Scene", Scene__Fields),
                 let field0 = __GesModelsde0f9d8828ecec6c.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModelsde0f9d8828ecec6c.optional(fields.get("notes") ?? .nothing, { GesDataList(value: $0) }),
                 let field2 = __GesModelsde0f9d8828ecec6c.list(fields.get("programs") ?? .list([]), { __GesModelValuesde0f9d8828ecec6c.decodeProgram($0) })

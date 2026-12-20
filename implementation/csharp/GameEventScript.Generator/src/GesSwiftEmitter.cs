@@ -15,7 +15,7 @@ internal static partial class GesSwiftEmitter
 {
     internal static readonly HashSet<string> Keywords = new(StringComparer.Ordinal)
     {
-        "Any", "Protocol", "Self", "Type", "as", "associatedtype", "break", "case", "catch", "class", "continue", "default",
+        "Any", "Protocol", "Self", "Type", "as", "associatedtype", "await", "break", "case", "catch", "class", "continue", "default",
         "defer", "deinit", "do", "else", "enum", "extension", "fallthrough", "false", "fileprivate", "for", "func", "guard",
         "if", "import", "in", "init", "inout", "internal", "is", "let", "nil", "open", "operator", "private", "precedencegroup",
         "protocol", "public", "repeat", "rethrows", "return", "self", "static", "struct", "subscript", "super", "switch",
@@ -215,6 +215,20 @@ internal static partial class GesSwiftEmitter
     private static string Name(string name) => Keywords.Contains(name) ? "`" + name + "`" : name;
 
     private static string Member(string pascal) => Name(GesSchemaPlanner.Camel(pascal));
+
+    // The argument label of a declaration: Swift needs backticks there only for inout, var and let, and in a call for inout.
+    internal static string Label(string pascal)
+    {
+        var name = GesSchemaPlanner.Camel(pascal);
+        return name is "inout" or "var" or "let" ? "`" + name + "`" : name;
+    }
+
+    internal static string Argument(string pascal) => pascal == "Inout" ? "`inout`" : GesSchemaPlanner.Camel(pascal);
+
+    // An initializer's parameter, its label and name, and the value it gives: one named self would hide the record.
+    internal static string Parameter(string pascal) => pascal == "Self" ? "self __self" : Label(pascal);
+
+    internal static string Given(string pascal) => pascal == "Self" ? "__self" : Member(pascal);
 
     // The byte storage of a Text or Bytes value in `owner`, "self" or another record.
     internal static string Storage(GesPlanValue value, string owner)
@@ -441,7 +455,7 @@ internal static partial class GesSwiftEmitter
             code.Line($"{stored}{access}var {Member(value.Base)}: {TypeName(value)} = {Zero(value)}");
             if (!value.Encoding.Poly) return;
             code.Line($"/// {summary} as a polygon; reading it allocates.");
-            code.Line($"{access}var {Member(value.Base + "Poly")}: GesPoly {{ GesPoly({Member(value.Base)}) }}");
+            code.Line($"{access}var {Member(value.Base + "Poly")}: GesPoly {{ GesPoly(self.{Member(value.Base)}) }}");
             return;
         }
 
@@ -461,11 +475,11 @@ internal static partial class GesSwiftEmitter
         if (!GesCSharpEmitter.IsPooledList(field)) return;
         var value = field.Value;
         var list = "self." + Member(value.Base);
-        var pool = $"self.__{GesSchemaPlanner.Camel(value.Base)}Pool";
+        var pool = "self." + GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool");
         code.Blank();
         code.Line($"/// Sets `{field.Layout.Name}` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.");
         code.Open($"{access}func set{value.Base}Count(_ count: Int) {{");
-        code.Line("precondition(count >= 0, \"A count is not negative.\")");
+        code.Line("Swift.precondition(count >= 0, \"A count is not negative.\")");
         code.Line($"{list}.removeAll(keepingCapacity: true)");
         code.Open("for position in 0..<count {");
         code.Line($"if position == {pool}.count {{ {pool}.append({ElementName(value)}()) }}");
@@ -490,7 +504,7 @@ internal static partial class GesSwiftEmitter
     {
         if (value.Encoding.Kind == GesLayoutKind.Union)
             foreach (var alternative in value.Alternatives) Pools(code, alternative, stored);
-        if (value.Encoding.Kind == GesLayoutKind.List && value.Element!.IsClass) code.Line($"{stored}private var __{GesSchemaPlanner.Camel(value.Base)}Pool: [{ElementName(value)}] = []");
+        if (value.Encoding.Kind == GesLayoutKind.List && value.Element!.IsClass) code.Line($"{stored}private var {GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool")}: [{ElementName(value)}] = []");
     }
 
     private static string Description(GesPlanValue value)
@@ -976,7 +990,7 @@ internal static partial class GesSwiftEmitter
                 code.Open(element.IsClass ? "for position in 0..<count {" : "for _ in 0..<count {");
                 if (element.IsClass)
                 {
-                    var pool = $"self.__{GesSchemaPlanner.Camel(value.Base)}Pool";
+                    var pool = "self." + GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool");
                     code.Line($"if position == {pool}.count {{ {pool}.append({name}()) }}");
                     code.Line($"let item = {pool}[position]");
                 }

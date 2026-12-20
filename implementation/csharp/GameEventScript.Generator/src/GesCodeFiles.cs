@@ -78,7 +78,7 @@ internal static partial class GesCodeFiles
         }
 
         Outside(code, document.Units);
-        return code.ToString();
+        return Hiding(document, code.ToString());
     }
 
     // The Swift namespace and the units in it. Its components are declared as enums, an extension of those that another
@@ -226,7 +226,7 @@ internal static partial class GesCodeFiles
 
         if (space) code.Close();
         Outside(code, units);
-        return code.ToString();
+        return Hiding(document, code.ToString());
     }
 
     // The namespace and the shared declarations; null when there is neither.
@@ -255,7 +255,31 @@ internal static partial class GesCodeFiles
         }
 
         Outside(code, outside);
-        return code.ToString();
+        return Hiding(document, code.ToString());
+    }
+
+    // The members that every C# object has and a declared name may take without a conflict: a public member of such a name hides
+    // the inherited one, which C# only warns about.
+    private static readonly string[] Inherited = ["Equals", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"];
+
+    // The text of a file, in C# with the warning about hidden members disabled where a member of it hides one.
+    private static string Hiding(GesCodeDocument document, string text)
+    {
+        if (document.Swift || document.TypeScript) return text;
+        foreach (var line in text.Split('\n'))
+        {
+            var start = line.TrimStart(' ');
+            if (!start.StartsWith("public ", StringComparison.Ordinal) && !start.StartsWith("internal ", StringComparison.Ordinal)) continue;
+            foreach (var name in Inherited)
+            {
+                var member = " " + name;
+                if (!start.EndsWith(member, StringComparison.Ordinal) && !start.Contains(member + " ", StringComparison.Ordinal) && !start.Contains(member + ";", StringComparison.Ordinal)) continue;
+                var head = text.IndexOf("#nullable enable\n", StringComparison.Ordinal);
+                return text.Insert(head, "#pragma warning disable CS0108 // A member hides one that every object has.\n");
+            }
+        }
+
+        return text;
     }
 
     private static void Outside(GesSchemaPlanner.Code code, List<GesCodeUnit> units)

@@ -130,12 +130,12 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         /// <summary>Wraps the record as the external value <c>:Reach</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ReachValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.Reach__Value(this));
 
         /// <summary>Reads a <c>:Reach</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Reach? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ReachValue held ? held.Record : null;
+        public static Reach? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.Reach__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -304,12 +304,12 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         /// <summary>Wraps the record as the external value <c>:Zone</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ZoneValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.Zone__Value(this));
 
         /// <summary>Reads a <c>:Zone</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Zone? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ZoneValue held ? held.Record : null;
+        public static Zone? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.Zone__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -361,7 +361,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
     /// </summary>
     internal sealed class GesTypes : IGesExternalTypeCatalog, IGesExternalTypeRegistry
     {
-        private static readonly GesExternalTypeDefinition[] Own = { ReachValue.Declaration, ZoneValue.Declaration };
+        private static readonly GesExternalTypeDefinition[] Own = { Reach__Value.Declaration, Zone__Value.Declaration };
         private readonly IGesExternalTypeCatalog? _nextCatalog;
         private readonly IGesExternalTypeRegistry? _nextRegistry;
         private readonly List<GesExternalTypeDefinition> _types;
@@ -406,13 +406,13 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)
         {
             if (reference is null) throw new global::System.ArgumentNullException(nameof(reference));
-            if (reference.SignatureId == ReachValue.Declaration.Constructors[0].SignatureId) return new ReachConstructor();
-            if (reference.SignatureId == ZoneValue.Declaration.Constructors[0].SignatureId) return new ZoneConstructor();
+            if (reference.SignatureId == Reach__Value.Declaration.Constructors[0].SignatureId) return new Reach__Constructor();
+            if (reference.SignatureId == Zone__Value.Declaration.Constructors[0].SignatureId) return new Zone__Constructor();
             return _nextRegistry?.Resolve(reference);
         }
 
         /// <summary>A <c>:Reach</c> held by a script.</summary>
-        internal sealed class ReachValue : IGesExternalValue
+        internal sealed class Reach__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -422,7 +422,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
             internal static readonly string[] Names = { "zone", "free", "aura", "mark", "pick", "rings" };
 
-            internal ReachValue(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record) => Record = record;
+            internal Reach__Value(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Geometry.Model.Reach Record { get; }
 
@@ -444,29 +444,29 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         }
 
         /// <summary>Constructs a <c>:Reach</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class ReachConstructor : IGesExternalTypeConstructor
+        private sealed class Reach__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => ReachValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => Reach__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels8946028ff0621cf2.Known(fields, ReachValue.Names)
-                    || !__GesModels8946028ff0621cf2.Disc(__GesModels8946028ff0621cf2.Field(fields, "zone"), GesQuantityUnit.UnitMeter, out var zone)
-                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "free"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitNone, out y0), out var free)
-                    || !__GesModels8946028ff0621cf2.Disc(__GesModels8946028ff0621cf2.Field(fields, "aura"), GesQuantityUnit.UnitMeter, out var aura)
-                    || !__GesModels8946028ff0621cf2.Disc(__GesModels8946028ff0621cf2.Field(fields, "mark"), GesQuantityUnit.UnitMeter, out var mark)
-                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "pick"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var pick)
-                    || !__GesModels8946028ff0621cf2.List(__GesModels8946028ff0621cf2.Field(fields, "rings"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var rings))
+                    || !__GesModels8946028ff0621cf2.Known(fields, Reach__Value.Names)
+                    || !__GesModels8946028ff0621cf2.Disc(__GesModels8946028ff0621cf2.Field(fields, "zone"), GesQuantityUnit.UnitMeter, out var field0)
+                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "free"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitNone, out y0), out var field1)
+                    || !__GesModels8946028ff0621cf2.Disc(__GesModels8946028ff0621cf2.Field(fields, "aura"), GesQuantityUnit.UnitMeter, out var field2)
+                    || !__GesModels8946028ff0621cf2.Disc(__GesModels8946028ff0621cf2.Field(fields, "mark"), GesQuantityUnit.UnitMeter, out var field3)
+                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "pick"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var field4)
+                    || !__GesModels8946028ff0621cf2.List(__GesModels8946028ff0621cf2.Field(fields, "rings"), (in GesValue x0, out GesDisc y0) => __GesModels8946028ff0621cf2.Disc(x0, GesQuantityUnit.UnitMeter, out y0), out var field5))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new ReachValue(new global::GameEventScript.Tests.Generator.Geometry.Model.Reach(zone, free, aura, mark, pick, rings)));
+                call.SetExternalValue(new Reach__Value(new global::GameEventScript.Tests.Generator.Geometry.Model.Reach(field0, field1, field2, field3, field4, field5)));
             }
         }
 
@@ -477,7 +477,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         }
 
         /// <summary>A <c>:Zone</c> held by a script.</summary>
-        internal sealed class ZoneValue : IGesExternalValue
+        internal sealed class Zone__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -487,7 +487,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
             internal static readonly string[] Names = { "id", "area", "bounds", "outline", "free", "pick", "rings" };
 
-            internal ZoneValue(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record) => Record = record;
+            internal Zone__Value(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.Geometry.Model.Zone Record { get; }
 
@@ -510,30 +510,30 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
         }
 
         /// <summary>Constructs a <c>:Zone</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class ZoneConstructor : IGesExternalTypeConstructor
+        private sealed class Zone__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => ZoneValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => Zone__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModels8946028ff0621cf2.Known(fields, ZoneValue.Names)
-                    || !__GesModels8946028ff0621cf2.Integer(__GesModels8946028ff0621cf2.Field(fields, "id"), GesQuantityUnit.UnitNone, out var id)
-                    || !__GesModels8946028ff0621cf2.Box(__GesModels8946028ff0621cf2.Field(fields, "area"), GesQuantityUnit.UnitMeter, out var area)
-                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "bounds"), (in GesValue x0, out GesBox y0) => __GesModels8946028ff0621cf2.Box(x0, GesQuantityUnit.UnitNone, out y0), out var bounds)
-                    || !__GesModels8946028ff0621cf2.Poly(__GesModels8946028ff0621cf2.Field(fields, "outline"), GesQuantityUnit.UnitMeter, out var outline)
-                    || !__GesModels8946028ff0621cf2.Poly(__GesModels8946028ff0621cf2.Field(fields, "free"), GesQuantityUnit.UnitNone, out var free)
-                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "pick"), (in GesValue x0, out GesBox y0) => __GesModels8946028ff0621cf2.Box(x0, GesQuantityUnit.UnitMeter, out y0), out var pick)
-                    || !__GesModels8946028ff0621cf2.List(__GesModels8946028ff0621cf2.Field(fields, "rings"), (in GesValue x0, out GesPoly y0) => __GesModels8946028ff0621cf2.Poly(x0, GesQuantityUnit.UnitMeter, out y0), out var rings))
+                    || !__GesModels8946028ff0621cf2.Known(fields, Zone__Value.Names)
+                    || !__GesModels8946028ff0621cf2.Integer(__GesModels8946028ff0621cf2.Field(fields, "id"), GesQuantityUnit.UnitNone, out var field0)
+                    || !__GesModels8946028ff0621cf2.Box(__GesModels8946028ff0621cf2.Field(fields, "area"), GesQuantityUnit.UnitMeter, out var field1)
+                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "bounds"), (in GesValue x0, out GesBox y0) => __GesModels8946028ff0621cf2.Box(x0, GesQuantityUnit.UnitNone, out y0), out var field2)
+                    || !__GesModels8946028ff0621cf2.Poly(__GesModels8946028ff0621cf2.Field(fields, "outline"), GesQuantityUnit.UnitMeter, out var field3)
+                    || !__GesModels8946028ff0621cf2.Poly(__GesModels8946028ff0621cf2.Field(fields, "free"), GesQuantityUnit.UnitNone, out var field4)
+                    || !__GesModels8946028ff0621cf2.OptionalValue(__GesModels8946028ff0621cf2.Field(fields, "pick"), (in GesValue x0, out GesBox y0) => __GesModels8946028ff0621cf2.Box(x0, GesQuantityUnit.UnitMeter, out y0), out var field5)
+                    || !__GesModels8946028ff0621cf2.List(__GesModels8946028ff0621cf2.Field(fields, "rings"), (in GesValue x0, out GesPoly y0) => __GesModels8946028ff0621cf2.Poly(x0, GesQuantityUnit.UnitMeter, out y0), out var field6))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new ZoneValue(new global::GameEventScript.Tests.Generator.Geometry.Model.Zone(id, area, bounds, outline, free, pick, rings)));
+                call.SetExternalValue(new Zone__Value(new global::GameEventScript.Tests.Generator.Geometry.Model.Zone(field0, field1, field2, field3, field4, field5, field6)));
             }
         }
 
@@ -1038,7 +1038,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

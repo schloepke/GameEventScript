@@ -17,7 +17,10 @@ final class GesTypeScriptModelEmitter {
     static let support = "__GesModels"
 
     // The members of every model record, which no field may take.
-    static let reserved = ["constructor", "equals", "toGesValue", "toStoredValue", "toJson", "__value"]
+    static let reserved = ["constructor", "equals", "toGesValue", "toStoredValue", "toJson"]
+
+    // The members that every object literal inherits.
+    private static let inherited = ["hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf"]
 
     // Static members that every class has; a schema constant of such a name collides.
     static let staticReserved = ["name", "length", "prototype", "caller", "arguments"]
@@ -152,6 +155,11 @@ final class GesTypeScriptModelEmitter {
 
     static func member(_ pascal: String) -> String { GesSchemaPlanner.camel(pascal) }
 
+    // The object that gives no field: `{}` inherits members, so a field with the name of one needs an object without them.
+    static func empty(_ fields: [GesModelPlanField]) -> String {
+        fields.contains { inherited.contains(member($0.base)) } ? "Object.create(null)" : "{}"
+    }
+
     static func quote(_ text: String) -> String { GesTypeScriptEmitter.quote(text) }
 
     static func n(_ value: Int) -> String { String(value) }
@@ -167,32 +175,6 @@ final class GesTypeScriptModelEmitter {
     private static func isIdentifierStart(_ scalar: Unicode.Scalar) -> Bool {
         let value = scalar.value
         return (value >= 65 && value <= 90) || (value >= 97 && value <= 122) || value == 95 || value == 36
-    }
-
-    // Whether a text names `name` as a whole word: not after a word character, `$` or `.`, and not before a word character or
-    // `$`, as the regular expression `(?<![\w$.])name(?![\w$])` of the C# generator finds it.
-    static func mentions(_ text: String, _ name: String) -> Bool {
-        let source = Array(text.unicodeScalars)
-        let pattern = Array(name.unicodeScalars)
-        if pattern.isEmpty || pattern.count > source.count { return false }
-
-        func word(_ scalar: Unicode.Scalar) -> Bool {
-            scalar.value == 95 || scalar.properties.isAlphabetic || scalar.properties.numericType == .decimal || scalar.properties.generalCategory == .nonspacingMark
-                || scalar.properties.generalCategory == .spacingMark || scalar.properties.generalCategory == .connectorPunctuation
-        }
-
-        var index = 0
-        while index + pattern.count <= source.count {
-            if source[index..<(index + pattern.count)].elementsEqual(pattern) {
-                let before = index == 0 ? nil : source[index - 1]
-                let after = index + pattern.count < source.count ? source[index + pattern.count] : nil
-                let startOk = before.map { !(word($0) || $0 == "$" || $0 == ".") } ?? true
-                let endOk = after.map { !(word($0) || $0 == "$") } ?? true
-                if startOk && endOk { return true }
-            }
-            index += 1
-        }
-        return false
     }
 
     // A comment's text, which must not end the comment early.
@@ -385,7 +367,7 @@ final class GesTypeScriptModelEmitter {
         let x = "x" + Self.n(depth)
         let p = "p" + Self.n(depth)
         let body = read(value, owner, x, p, depth + 1)
-        let path = Self.mentions(body, p) ? p : "_" + p
+        let path = GesTypeScriptEmitter.reads(body, p) ? p : "_" + p
         return "(\(x): GesValue, \(path): string) => \(body)"
     }
 
@@ -454,8 +436,8 @@ final class GesTypeScriptModelEmitter {
         }
         for conversion in type.conversions { statics.append(("from" + conversion.source, "the conversion from :" + conversion.source)) }
         for field in fields where field.field.defaultValue?.kind == .record {
-            statics.append(("__default" + field.base, "the record default of " + field.field.name))
-            statics.append(("__held" + field.base, "the record default of " + field.field.name))
+            statics.append((GesSchemaPlanner.privateName(field.base, "default"), "the record default of " + field.field.name))
+            statics.append((GesSchemaPlanner.privateName(field.base, "held"), "the record default of " + field.field.name))
         }
         for constant in type.constants {
             if Self.staticReserved.contains(constant.name) {
@@ -538,7 +520,7 @@ final class GesTypeScriptModelEmitter {
         code.line(" */")
         var list: [String] = []
         if let carried { list.append("message: \(carried)") }
-        if !fields.isEmpty { list.append("fields: { \(parameters.joined(separator: "; ")) }\(required ? "" : " = {}")") }
+        if !fields.isEmpty { list.append("fields: { \(parameters.joined(separator: "; ")) }\(required ? "" : " = " + Self.empty(fields))") }
         code.open("constructor(\(list.joined(separator: ", "))) {")
         if carried != nil { code.line("this.message = message;") }
         for index in GesModelPlanner.readOrder(fields) {
@@ -715,7 +697,7 @@ final class GesTypeScriptModelEmitter {
         switch fallback.kind {
         case .field: return "\(key) ?? value\(Self.n(GesModelPlanner.sibling(fields, field)!))"
         case .tag where !GesModelPlanner.fill(field.value, fallback): return "\(key) ?? \(Self.support).tagValue(\(Self.quote(fallback.value)))"
-        case .record: return "\(key) ?? \(type.name).__default\(field.base)"
+        case .record: return "\(key) ?? \(type.name).\(GesSchemaPlanner.privateName(field.base, "default"))"
         case .empty: return "\(key) ?? \(field.value.kind == .map ? "GesValue.map([])" : "GesValue.list([])")"
         default: return "\(key) ?? \(encode(field.value, type.name, native(field.value, fallback, type.name), "false", 0, false))"
         }
@@ -728,11 +710,11 @@ final class GesTypeScriptModelEmitter {
             guard let fallback = field.field.defaultValue, fallback.kind == .record else { continue }
             let value = encode(field.value, type.name, native(field.value, fallback, type.name), "false", 0, false)
             code.blank()
-            code.line("private static __held\(field.base): GesValue | undefined;")
+            code.line("private static \(GesSchemaPlanner.privateName(field.base, "held")): GesValue | undefined;")
             code.blank()
             code.line("/** @internal The value of the record default of `\(field.field.name)`, built once. */")
-            code.open("static get __default\(field.base)(): GesValue {")
-            code.line("return (\(type.name).__held\(field.base) ??= \(value));")
+            code.open("static get \(GesSchemaPlanner.privateName(field.base, "default"))(): GesValue {")
+            code.line("return (\(type.name).\(GesSchemaPlanner.privateName(field.base, "held")) ??= \(value));")
             code.close()
         }
     }
@@ -856,7 +838,7 @@ final class GesTypeScriptModelEmitter {
         var list: [String] = []
         for parameter in split(parameters, ", ") {
             let name = String(parameter.prefix { $0 != ":" && $0 != " " })
-            list.append(mentions(text, name) ? parameter : "_" + parameter)
+            list.append(GesTypeScriptEmitter.reads(text, name) ? parameter : "_" + parameter)
         }
         code.line("\(head)(\(list.joined(separator: ", ")))\(result) {")
         code.raw(text)

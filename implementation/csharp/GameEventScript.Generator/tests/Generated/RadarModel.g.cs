@@ -78,16 +78,16 @@ namespace GameEventScript.Tests.Generator.Radar.Model
         public double Needed => GesComputed.Equal(PerPower.Full, 0.0) ? 0.0 : 100.0 / PerPower.Full;
 
         /// <summary><c>beam</c> computed by <c>:Vector(x: perPower.full, y: perPower.focus) * power</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Beam => GesComputed.RequiredVector(__Beam());
+        public GesVector Beam => GesComputed.RequiredVector(__Beam_());
 
         /// <summary>The GES value of <c>beam</c>, which other computed fields read.</summary>
-        internal GesVector? __Beam() => GesComputed.Scale(GesComputed.Vector(GesComputed.Read(this.PerPower.Full), GesComputed.Read(this.PerPower.Focus), GesComputed.Integer(0)), GesComputed.Read(this.Power));
+        internal GesVector? __Beam_() => GesComputed.Scale(GesComputed.Vector(GesComputed.Read(this.PerPower.Full), GesComputed.Read(this.PerPower.Focus), GesComputed.Integer(0)), GesComputed.Read(this.Power));
 
         /// <summary><c>spread</c> computed by <c>beam / 4kW</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Spread => GesComputed.RequiredVector(__Spread());
+        public GesVector Spread => GesComputed.RequiredVector(__Spread_());
 
         /// <summary>The GES value of <c>spread</c>, which other computed fields read.</summary>
-        internal GesVector? __Spread() => GesComputed.ScaleDown(this.__Beam(), GesComputed.Integer(4000));
+        internal GesVector? __Spread_() => GesComputed.ScaleDown(this.__Beam_(), GesComputed.Integer(4000));
 
         /// <summary>Compares every field by value.</summary>
         /// <param name="other">The other record.</param>
@@ -315,8 +315,8 @@ namespace GameEventScript.Tests.Generator.Radar.Model
             values[3] = GesComputed.ToGesValue(GesComputed.Read(record.Range), GesQuantityUnit.UnitMeter);
             values[4] = GesComputed.ToGesValue(GesComputed.Read(record.Measured), GesQuantityUnit.UnitMeterPerWatt);
             values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Needed), GesQuantityUnit.UnitWatt);
-            values[6] = GesComputed.ToGesValue(record.__Beam(), GesQuantityUnit.UnitMeter);
-            values[7] = GesComputed.ToGesValue(record.__Spread(), GesQuantityUnit.UnitMeterPerWatt);
+            values[6] = GesComputed.ToGesValue(record.__Beam_(), GesQuantityUnit.UnitMeter);
+            values[7] = GesComputed.ToGesValue(record.__Spread_(), GesQuantityUnit.UnitMeterPerWatt);
             return GesValue.GesRecord("Radar", RadarKeys, values);
         }
 
@@ -349,8 +349,8 @@ namespace GameEventScript.Tests.Generator.Radar.Model
                 Computed0 = GesComputed.ToGesValue(GesComputed.Read(record.Range), GesQuantityUnit.UnitMeter);
                 Computed1 = GesComputed.ToGesValue(GesComputed.Read(record.Measured), GesQuantityUnit.UnitMeterPerWatt);
                 Computed2 = GesComputed.ToGesValue(GesComputed.Read(record.Needed), GesQuantityUnit.UnitWatt);
-                Computed3 = GesComputed.ToGesValue(record.__Beam(), GesQuantityUnit.UnitMeter);
-                Computed4 = GesComputed.ToGesValue(record.__Spread(), GesQuantityUnit.UnitMeterPerWatt);
+                Computed3 = GesComputed.ToGesValue(record.__Beam_(), GesQuantityUnit.UnitMeter);
+                Computed4 = GesComputed.ToGesValue(record.__Spread_(), GesQuantityUnit.UnitMeterPerWatt);
                 PresentFieldCount = 7 + (Value2.IsNothing ? 0 : 1);
             }
 
@@ -699,7 +699,7 @@ namespace GameEventScript.Tests.Generator.Radar.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

@@ -867,7 +867,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <param name="source">The value to narrow.</param>
         /// <returns>The projected value.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
-        public static ScannerSweep From(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerState source) => __GesModelValues28d100524ec1ac72.ScannerSweep__ScannerState(source ?? throw new ArgumentNullException(nameof(source)));
+        public static ScannerSweep From(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerState source) => __GesModelValues28d100524ec1ac72.ScannerSweep__From__ScannerState(source ?? throw new global::System.ArgumentNullException(nameof(source)));
     }
 
     /// <summary>A handle <c>@Aim</c>: the identity of an object without state outside the host, keyed by a <c>@Entity</c>.
@@ -880,7 +880,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public AimHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -938,8 +938,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static AimHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Aim.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Aim.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out AimHandle result)
@@ -976,7 +976,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public BatteryHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -1034,8 +1034,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static BatteryHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Battery.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Battery.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out BatteryHandle result)
@@ -1072,7 +1072,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public ContactsHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -1130,8 +1130,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ContactsHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Contacts.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Contacts.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ContactsHandle result)
@@ -1168,7 +1168,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public ControllerHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -1226,8 +1226,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ControllerHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Controller.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Controller.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ControllerHandle result)
@@ -1265,8 +1265,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared length.</exception>
         public DefinitionHandle(string id, GesHash32? version = null)
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
-            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id is null) throw new global::System.ArgumentNullException(nameof(id));
+            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
         }
@@ -1284,13 +1284,13 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <summary>Compares the identity.</summary>
         /// <param name="other">The other handle.</param>
         /// <returns>Whether both name the same object.</returns>
-        public bool Equals(DefinitionHandle other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public bool Equals(DefinitionHandle other) => string.Equals(Id, other.Id, global::System.StringComparison.Ordinal);
 
         /// <inheritdoc />
         public override bool Equals(object? obj) => obj is DefinitionHandle other && Equals(other);
 
         /// <inheritdoc />
-        public override int GetHashCode() => (Id is null ? 0 : StringComparer.Ordinal.GetHashCode(Id));
+        public override int GetHashCode() => (Id is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode(Id));
 
         /// <summary>Orders by identity: the id, a Text by Unicode scalars.</summary>
         /// <param name="other">The other handle.</param>
@@ -1331,8 +1331,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static DefinitionHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Definition.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Definition.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out DefinitionHandle result)
@@ -1353,7 +1353,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -1389,7 +1389,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public DrainHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -1447,8 +1447,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static DrainHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Drain.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Drain.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out DrainHandle result)
@@ -1485,7 +1485,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public EntityHandle(long id, long? version = null)
         {
-            if (id < 0 || id > 65535) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 65535) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
         }
@@ -1543,8 +1543,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static EntityHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Entity.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Entity.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out EntityHandle result)
@@ -1585,7 +1585,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public HeatHandle(EntityHandle root, long part, long? version = null)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
             Version = version;
@@ -1651,8 +1651,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static HeatHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Heat.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Heat.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out HeatHandle result)
@@ -1693,7 +1693,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public JournalHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -1751,8 +1751,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static JournalHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Journal.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Journal.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out JournalHandle result)
@@ -1789,7 +1789,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public ListenerHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -1847,8 +1847,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ListenerHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Listener.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Listener.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ListenerHandle result)
@@ -1885,7 +1885,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public ProximityHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -1943,8 +1943,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ProximityHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Proximity.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Proximity.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ProximityHandle result)
@@ -1981,7 +1981,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public QueueHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2039,8 +2039,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static QueueHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Queue.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Queue.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out QueueHandle result)
@@ -2077,7 +2077,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public ReadingsHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2135,8 +2135,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ReadingsHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Readings.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Readings.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ReadingsHandle result)
@@ -2174,7 +2174,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public ScannerHandle(EntityHandle root, long part, long? version = null)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
             Version = version;
@@ -2209,8 +2209,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the type declares no projection of that name.</exception>
         public ScannerHandle WithProjection(string projection)
         {
-            if (projection is null) throw new ArgumentNullException(nameof(projection));
-            if (projection.Length > 0 && !IsProjection(projection)) throw new ArgumentException($"'{projection}' is no projection of @Scanner.", nameof(projection));
+            if (projection is null) throw new global::System.ArgumentNullException(nameof(projection));
+            if (projection.Length > 0 && !IsProjection(projection)) throw new global::System.ArgumentException($"'{projection}' is no projection of @Scanner.", nameof(projection));
             return new ScannerHandle(this, projection.Length == 0 ? null : projection);
         }
 
@@ -2271,8 +2271,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ScannerHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Scanner.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Scanner.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ScannerHandle result)
@@ -2318,7 +2318,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public ShieldHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2376,8 +2376,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ShieldHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Shield.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Shield.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ShieldHandle result)
@@ -2414,7 +2414,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public SignalsHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2472,8 +2472,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static SignalsHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Signals.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Signals.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out SignalsHandle result)
@@ -2510,7 +2510,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public SupplyHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2568,8 +2568,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static SupplyHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Supply.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Supply.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out SupplyHandle result)
@@ -2606,7 +2606,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public TurretHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2664,8 +2664,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static TurretHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Turret.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Turret.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out TurretHandle result)
@@ -2702,7 +2702,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public WeaponHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2760,8 +2760,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static WeaponHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Weapon.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Weapon.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out WeaponHandle result)
@@ -2798,7 +2798,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public WearHandle(EntityHandle root, long part)
         {
-            if (part < 0 || part > 63) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 63) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -2856,8 +2856,8 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static WearHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Wear.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Wear.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out WearHandle result)
@@ -3652,10 +3652,10 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
             return true;
         }
 
-        private static readonly string[][] ScannerSweep__ScannerStatePaths = { new[] { "bearing" }, new[] { "angle" }, new[] { "origin" } };
+        private static readonly string[][] ScannerSweep__From__ScannerState__Paths = { new[] { "bearing" }, new[] { "angle" }, new[] { "origin" } };
 
-        internal static global::GameEventScript.Tests.Generator.Scanner.Model.ScannerSweep ScannerSweep__ScannerState(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerState source)
-            => ReadScannerSweep(Select(Value(source, false), "ScannerSweep", ScannerSweepFields, ScannerSweep__ScannerStatePaths), "");
+        internal static global::GameEventScript.Tests.Generator.Scanner.Model.ScannerSweep ScannerSweep__From__ScannerState(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerState source)
+            => ReadScannerSweep(Select(Value(source, false), "ScannerSweep", ScannerSweepFields, ScannerSweep__From__ScannerState__Paths), "");
 
         // The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.
         private static GesValue Select(in GesValue source, string name, string[] names, string[][] paths)
@@ -3815,7 +3815,7 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

@@ -170,7 +170,7 @@ extension GesCSharpEmitter {
     }
 
     // The storage of a Text: `prefix` is empty for this record and "other." or "baseline." for another.
-    private static func text(_ value: GesPlanValue, _ prefix: String) -> String { "new ReadOnlySpan<byte>(\(prefix)__\(value.base), 0, \(prefix)__\(value.base)Length)" }
+    private static func text(_ value: GesPlanValue, _ prefix: String) -> String { "new ReadOnlySpan<byte>(\(prefix)\(GesSchemaPlanner.privateName(value.base)), 0, \(prefix)\(GesSchemaPlanner.privateName(value.base, "Length")))" }
 
     private static func prefix(_ target: String) -> String {
         guard let dot = target.lastIndex(of: ".") else { return "" }
@@ -210,7 +210,7 @@ extension GesCSharpEmitter {
                     write(&code, part, "version" + partNode)
                 }
             } else {
-                code.line(part.encoding.kind == .text ? "if (!string.Equals(\(first), \(second), StringComparison.Ordinal))" : "if (\(first) != \(second))")
+                code.line(part.encoding.kind == .text ? "if (!string.Equals(\(first), \(second), global::System.StringComparison.Ordinal))" : "if (\(first) != \(second))")
                 code.open("{")
                 if part.encoding.kind == .text {
                     code.line("if (\(first) is null) \(fail("TypeMismatch", part))")
@@ -252,7 +252,7 @@ extension GesCSharpEmitter {
             } else {
                 read(&code, part, local)
             }
-            code.line(part.encoding.kind == .text ? "if (string.Equals(\(local), \(second), StringComparison.Ordinal)) \(fail("InvalidDelta", part))" : "if (\(local) == \(second)) \(fail("InvalidDelta", part))")
+            code.line(part.encoding.kind == .text ? "if (string.Equals(\(local), \(second), global::System.StringComparison.Ordinal)) \(fail("InvalidDelta", part))" : "if (\(local) == \(second)) \(fail("InvalidDelta", part))")
             code.close()
         }
         code.line("\(a) = \(handleConstruction(value, versioned: members.contains { $0.part.base == "Version" }, swift: false));")
@@ -273,7 +273,7 @@ extension GesCSharpEmitter {
             for axis in value.axes { same(&code, axis, a + "." + axis.base, b + "." + axis.base) }
         case .handle:
             for (part, first, second) in handleMembers(value, a, b) {
-                code.line(part.encoding.kind == .text ? "if (!string.Equals(\(first), \(second), StringComparison.Ordinal)) return false;" : "if (\(first) != \(second)) return false;")
+                code.line(part.encoding.kind == .text ? "if (!string.Equals(\(first), \(second), global::System.StringComparison.Ordinal)) return false;" : "if (\(first) != \(second)) return false;")
             }
         case .box, .disc:
             for corner in value.corners { same(&code, corner, a + "." + corner.base, b + "." + corner.base) }
@@ -352,7 +352,7 @@ extension GesCSharpEmitter {
         case .list:
             code.line("lists?.Add(\(member));")
             if value.element!.isClass {
-                code.line("for (var index\(node) = 0; index\(node) < __\(value.base)Pool.Count; index\(node)++) __\(value.base)Pool[index\(node)].__Mark(busy, lists);")
+                code.line("for (var index\(node) = 0; index\(node) < \(GesSchemaPlanner.privateName(value.base, "Pool")).Count; index\(node)++) \(GesSchemaPlanner.privateName(value.base, "Pool"))[index\(node)].__Mark(busy, lists);")
             }
         case .union:
             for alternative in value.alternatives { mark(&code, alternative, prefix(member) + alternative.base) }
@@ -393,8 +393,8 @@ extension GesCSharpEmitter {
             code.line("\(a).Clear();")
             code.line("for (var index\(node) = 0; index\(node) < \(b).Count; index\(node)++)")
             code.open("{")
-            code.line("if (index\(node) == __\(value.base)Pool.Count) __\(value.base)Pool.Add(new \(elementName(value))());")
-            code.line("var item\(node) = __\(value.base)Pool[index\(node)];")
+            code.line("if (index\(node) == \(GesSchemaPlanner.privateName(value.base, "Pool")).Count) \(GesSchemaPlanner.privateName(value.base, "Pool")).Add(new \(elementName(value))());")
+            code.line("var item\(node) = \(GesSchemaPlanner.privateName(value.base, "Pool"))[index\(node)];")
             code.line("item\(node).CopyFrom(\(b)[index\(node)]);")
             code.line("\(a).Add(item\(node));")
             code.close()
@@ -586,8 +586,8 @@ extension GesCSharpEmitter {
         if let key, GesSchemaPlanner.textKey(type) {
             code.line("var paths = __paths;")
             code.line("const int at = 0;")
-            code.line("var count = __ReadKey(ref reader, ref __\(key.base), paths, at);")
-            code.line("if (!new ReadOnlySpan<byte>(__\(key.base), 0, count).SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.InvalidDelta, paths[0]);")
+            code.line("var count = __ReadKey(ref reader, ref \(GesSchemaPlanner.privateName(key.base)), paths, at);")
+            code.line("if (!new ReadOnlySpan<byte>(\(GesSchemaPlanner.privateName(key.base)), 0, count).SequenceEqual(baseline.__Key(paths, at))) throw new GesWireException(GesWireException.InvalidDelta, paths[0]);")
         } else if let key {
             code.line("var paths = __paths;")
             code.line("const int at = 0;")

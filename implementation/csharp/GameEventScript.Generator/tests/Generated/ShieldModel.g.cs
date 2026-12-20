@@ -25,7 +25,7 @@ namespace GameEventScript.Tests.Generator.Shield.Model
         /// <param name="message">The carried message.</param>
         public DroneCommands(Case message)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
         }
 
         /// <summary>The carried message.</summary>
@@ -171,7 +171,7 @@ namespace GameEventScript.Tests.Generator.Shield.Model
         /// <param name="message">The carried message.</param>
         public ShieldCommands(Case message)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
         }
 
         /// <summary>The carried message.</summary>
@@ -552,7 +552,7 @@ namespace GameEventScript.Tests.Generator.Shield.Model
         private static GesSchema? __ShieldMessage;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
             new GesSchemaSource("shield.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -568,11 +568,11 @@ namespace GameEventScript.Tests.Generator.Shield.Model
                 "",
             })));
 
-        internal static GesSchema DroneCommands => __DroneCommands ??= Set.Schema("DroneCommands");
+        internal static GesSchema DroneCommands => __DroneCommands ??= __schemas.Schema("DroneCommands");
 
-        internal static GesSchema ShieldCommands => __ShieldCommands ??= Set.Schema("ShieldCommands");
+        internal static GesSchema ShieldCommands => __ShieldCommands ??= __schemas.Schema("ShieldCommands");
 
-        internal static GesSchema ShieldMessage => __ShieldMessage ??= Set.Schema("Shield()");
+        internal static GesSchema ShieldMessage => __ShieldMessage ??= __schemas.Schema("Shield()");
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>
@@ -670,7 +670,7 @@ namespace GameEventScript.Tests.Generator.Shield.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

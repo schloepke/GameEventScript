@@ -331,7 +331,7 @@ extension GesSwiftEmitter {
         case .schema where value.isClass:
             code.line("\(target(value.base)).__mark(busy)")
         case .list where value.element!.isClass:
-            code.line("for item in self.__\(GesSchemaPlanner.camel(value.base))Pool { item.__mark(busy) }")
+            code.line("for item in self.\(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool")) { item.__mark(busy) }")
         case .union:
             for alternative in value.alternatives { mark(&code, alternative) }
         default:
@@ -362,7 +362,7 @@ extension GesSwiftEmitter {
         case .schema where value.isClass:
             code.line("\(a).copy(from: \(b))")
         case .list where value.element!.isClass:
-            let pool = "self.__\(GesSchemaPlanner.camel(value.base))Pool"
+            let pool = "self.\(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool"))"
             code.line("\(a).removeAll(keepingCapacity: true)")
             code.open("for index\(node) in 0..<\(b).count {")
             code.line("if index\(node) == \(pool).count { \(pool).append(\(elementName(value))()) }")

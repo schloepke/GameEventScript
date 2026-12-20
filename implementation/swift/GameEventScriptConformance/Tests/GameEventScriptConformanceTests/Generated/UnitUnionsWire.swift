@@ -1104,7 +1104,7 @@ extension UnitUnionsWire.UI_Panel {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> UnitUnionsModel.UI_Panel {
-        precondition(UnitUnionsModel.UI_Panel.schemaHash == Self.schemaHash, "The model type UI_Panel was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnitUnionsModel.UI_Panel.schemaHash == Self.schemaHash, "The model type UI_Panel was generated from another state of the schema than this wire record.")
         let field0: UnitUnionsModel.UI_Size
         switch self.width {
         case .displayPoint:
@@ -1168,7 +1168,7 @@ extension UnitUnionsWire.UI_Panel {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: UnitUnionsModel.UI_Panel) {
-        precondition(UnitUnionsModel.UI_Panel.schemaHash == Self.schemaHash, "The model type UI_Panel was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnitUnionsModel.UI_Panel.schemaHash == Self.schemaHash, "The model type UI_Panel was generated from another state of the schema than this wire record.")
         switch model.width {
         case .displayPoint(let alternative0):
             self.width = .displayPoint

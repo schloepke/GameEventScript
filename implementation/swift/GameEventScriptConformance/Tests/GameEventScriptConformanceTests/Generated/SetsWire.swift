@@ -1150,7 +1150,7 @@ extension SetsWire.DroneCommands {
     /// Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> SetsModel.DroneCommands {
-        precondition(SetsModel.DroneCommands.schemaHash == Self.schemaHash, "The model type DroneCommands was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.DroneCommands.schemaHash == Self.schemaHash, "The model type DroneCommands was generated from another state of the schema than this wire record.")
         let message: SetsModel.DroneCommands.Case
         switch selected {
         case .moveTo: message = .moveTo(self.moveTo.toModel())
@@ -1177,7 +1177,7 @@ extension SetsWire.DroneCommands {
     /// Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: SetsModel.DroneCommands) {
-        precondition(SetsModel.DroneCommands.schemaHash == Self.schemaHash, "The model type DroneCommands was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.DroneCommands.schemaHash == Self.schemaHash, "The model type DroneCommands was generated from another state of the schema than this wire record.")
         switch model.message {
         case .moveTo(let value):
             selected = .moveTo
@@ -1215,7 +1215,7 @@ extension SetsWire.DroneId {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> SetsModel.DroneId {
-        precondition(SetsModel.DroneId.schemaHash == Self.schemaHash, "The model type DroneId was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.DroneId.schemaHash == Self.schemaHash, "The model type DroneId was generated from another state of the schema than this wire record.")
         let field0: Int
         field0 = Int(self.id)
         return SetsModel.DroneId(id: field0)
@@ -1224,7 +1224,7 @@ extension SetsWire.DroneId {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: SetsModel.DroneId) {
-        precondition(SetsModel.DroneId.schemaHash == Self.schemaHash, "The model type DroneId was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.DroneId.schemaHash == Self.schemaHash, "The model type DroneId was generated from another state of the schema than this wire record.")
         self.id = Int64(model.id)
     }
 }
@@ -1241,7 +1241,7 @@ extension SetsWire.Land {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> SetsModel.Land {
-        precondition(SetsModel.Land.schemaHash == Self.schemaHash, "The model type Land was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.Land.schemaHash == Self.schemaHash, "The model type Land was generated from another state of the schema than this wire record.")
         let field0: Bool
         field0 = self.slow
         return SetsModel.Land(slow: field0)
@@ -1250,7 +1250,7 @@ extension SetsWire.Land {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: SetsModel.Land) {
-        precondition(SetsModel.Land.schemaHash == Self.schemaHash, "The model type Land was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.Land.schemaHash == Self.schemaHash, "The model type Land was generated from another state of the schema than this wire record.")
         self.slow = model.slow
     }
 }
@@ -1267,7 +1267,7 @@ extension SetsWire.MoveTo {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> SetsModel.MoveTo {
-        precondition(SetsModel.MoveTo.schemaHash == Self.schemaHash, "The model type MoveTo was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.MoveTo.schemaHash == Self.schemaHash, "The model type MoveTo was generated from another state of the schema than this wire record.")
         let field0: GesPoint
         field0 = self.target
         let field1: String?
@@ -1282,7 +1282,7 @@ extension SetsWire.MoveTo {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: SetsModel.MoveTo) {
-        precondition(SetsModel.MoveTo.schemaHash == Self.schemaHash, "The model type MoveTo was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.MoveTo.schemaHash == Self.schemaHash, "The model type MoveTo was generated from another state of the schema than this wire record.")
         self.target = model.target
         if let present0 = model.note {
             self.hasNote = true
@@ -1306,7 +1306,7 @@ extension SetsWire.Squads {
     /// Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> SetsModel.Squads {
-        precondition(SetsModel.Squads.schemaHash == Self.schemaHash, "The model type Squads was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.Squads.schemaHash == Self.schemaHash, "The model type Squads was generated from another state of the schema than this wire record.")
         let message: SetsModel.Squads.Case
         switch selected {
         case .stop: message = .stop(self.stop.toModel())
@@ -1330,7 +1330,7 @@ extension SetsWire.Squads {
     /// Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: SetsModel.Squads) {
-        precondition(SetsModel.Squads.schemaHash == Self.schemaHash, "The model type Squads was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.Squads.schemaHash == Self.schemaHash, "The model type Squads was generated from another state of the schema than this wire record.")
         switch model.message {
         case .stop(let value):
             selected = .stop
@@ -1363,14 +1363,14 @@ extension SetsWire.Stop {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> SetsModel.Stop {
-        precondition(SetsModel.Stop.schemaHash == Self.schemaHash, "The model type Stop was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.Stop.schemaHash == Self.schemaHash, "The model type Stop was generated from another state of the schema than this wire record.")
         return SetsModel.Stop()
     }
 
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: SetsModel.Stop) {
-        precondition(SetsModel.Stop.schemaHash == Self.schemaHash, "The model type Stop was generated from another state of the schema than this wire record.")
+        Swift.precondition(SetsModel.Stop.schemaHash == Self.schemaHash, "The model type Stop was generated from another state of the schema than this wire record.")
     }
 }
 

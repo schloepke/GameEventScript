@@ -41,12 +41,13 @@ extension GesSwiftEmitter {
         var parameters: [String] = []
         for field in type.fields {
             let typeName = typeName(field.value)
+            let parameter = field.base == "Self" ? parameter(field.base) : member(field.base)
             if field.optional {
-                parameters.append("\(member(field.base)): \(typeName)? = nil")
+                parameters.append("\(parameter): \(typeName)? = nil")
             } else if let fallback = field.layout.defaultValue {
-                parameters.append("\(member(field.base)): \(typeName) = \(argumentDefault(field.value, fallback)!)")
+                parameters.append("\(parameter): \(typeName) = \(argumentDefault(field.value, fallback)!)")
             } else {
-                parameters.append("\(member(field.base)): \(typeName)")
+                parameters.append("\(parameter): \(typeName)")
             }
         }
         code.blank()
@@ -54,10 +55,11 @@ extension GesSwiftEmitter {
         code.open("\(access)init(\(parameters.joined(separator: ", "))) {")
         for field in type.fields {
             let name = member(field.base)
+            let given = given(field.base)
             if !field.optional {
-                code.line("self.\(name) = \(name)")
+                code.line("self.\(name) = \(given)")
             } else {
-                code.line("if let \(name) { self.has\(field.base) = true; self.\(name) = \(name) }")
+                code.line("if let \(given) { self.has\(field.base) = true; self.\(name) = \(given) }")
             }
         }
         code.close()

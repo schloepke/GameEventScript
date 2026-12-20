@@ -32,25 +32,25 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             "label",
         };
 
-        private byte[] __Label = global::System.Array.Empty<byte>();
-        private int __LabelLength;
+        private byte[] __Label_ = global::System.Array.Empty<byte>();
+        private int __Label_Length;
 
         /// <summary>The field <c>label</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> LabelUtf8 => new ReadOnlySpan<byte>(__Label, 0, __LabelLength);
+        public ReadOnlySpan<byte> LabelUtf8 => new ReadOnlySpan<byte>(__Label_, 0, __Label_Length);
 
         /// <summary>Sets the field <c>label</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetLabelUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Label.Length < utf8.Length) global::System.Array.Resize(ref __Label, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Label.Length * 2)));
-            utf8.CopyTo(__Label);
-            __LabelLength = utf8.Length;
+            if (__Label_.Length < utf8.Length) global::System.Array.Resize(ref __Label_, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Label_.Length * 2)));
+            utf8.CopyTo(__Label_);
+            __Label_Length = utf8.Length;
         }
 
         /// <summary>The field <c>label</c> as a string; reading and setting it allocate.</summary>
         public string Label
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Label, 0, __LabelLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Label_, 0, __Label_Length);
             set => SetLabelUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -100,7 +100,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         internal void __WriteFields(ref GesBitWriter writer, string[] paths, int at)
         {
             {
-                var text = new ReadOnlySpan<byte>(__Label, 0, __LabelLength);
+                var text = new ReadOnlySpan<byte>(__Label_, 0, __Label_Length);
                 if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                 writer.Write((ulong)text.Length, 4);
@@ -114,11 +114,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 var count = (int)reader.Read(4, paths[at + 0]);
                 if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                 reader.Require(count * 8L, paths[at + 0]);
-                if (__Label.Length < count) global::System.Array.Resize(ref __Label, global::System.Math.Max(count, global::System.Math.Min(8, __Label.Length * 2)));
-                var text = new Span<byte>(__Label, 0, count);
+                if (__Label_.Length < count) global::System.Array.Resize(ref __Label_, global::System.Math.Max(count, global::System.Math.Min(8, __Label_.Length * 2)));
+                var text = new Span<byte>(__Label_, 0, count);
                 reader.ReadBytes(text, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                __LabelLength = count;
+                __Label_Length = count;
             }
         }
 
@@ -133,13 +133,13 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         private bool __Same0(Panel_Badge baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Label, 0, __LabelLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Label, 0, baseline.__LabelLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Label_, 0, __Label_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Label_, 0, baseline.__Label_Length))) return false;
             return true;
         }
 
         internal bool __Same(Panel_Badge other, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Label, 0, __LabelLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Label, 0, other.__LabelLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Label_, 0, __Label_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Label_, 0, other.__Label_Length))) return false;
             return true;
         }
 
@@ -148,7 +148,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         public void CopyFrom(Panel_Badge other)
         {
             if (ReferenceEquals(this, other)) return;
-            SetLabelUtf8(new ReadOnlySpan<byte>(other.__Label, 0, other.__LabelLength));
+            SetLabelUtf8(new ReadOnlySpan<byte>(other.__Label_, 0, other.__Label_Length));
         }
 
         internal void __Quantize(string[] paths, int at)
@@ -245,7 +245,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 if (!__Same0(baseline, paths, at))
                 {
                     {
-                        var text = new ReadOnlySpan<byte>(__Label, 0, __LabelLength);
+                        var text = new ReadOnlySpan<byte>(__Label_, 0, __Label_Length);
                         if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                         writer.Write((ulong)text.Length, 4);
@@ -282,18 +282,18 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         var count = (int)reader.Read(4, paths[at + 0]);
                         if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                         reader.Require(count * 8L, paths[at + 0]);
-                        if (__Label.Length < count) global::System.Array.Resize(ref __Label, global::System.Math.Max(count, global::System.Math.Min(8, __Label.Length * 2)));
-                        var text = new Span<byte>(__Label, 0, count);
+                        if (__Label_.Length < count) global::System.Array.Resize(ref __Label_, global::System.Math.Max(count, global::System.Math.Min(8, __Label_.Length * 2)));
+                        var text = new Span<byte>(__Label_, 0, count);
                         reader.ReadBytes(text, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                        __LabelLength = count;
+                        __Label_Length = count;
                     }
                     if (__Same0(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 0]);
                     changed = true;
                 }
                 else
                 {
-                    SetLabelUtf8(new ReadOnlySpan<byte>(baseline.__Label, 0, baseline.__LabelLength));
+                    SetLabelUtf8(new ReadOnlySpan<byte>(baseline.__Label_, 0, baseline.__Label_Length));
                 }
                 ordinal++;
             }
@@ -336,25 +336,25 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             "level",
         };
 
-        private byte[] __Name = global::System.Array.Empty<byte>();
-        private int __NameLength;
+        private byte[] __Name_ = global::System.Array.Empty<byte>();
+        private int __Name_Length;
 
         /// <summary>The field <c>name</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> NameUtf8 => new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+        public ReadOnlySpan<byte> NameUtf8 => new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
 
         /// <summary>Sets the field <c>name</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetNameUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Name.Length < utf8.Length) global::System.Array.Resize(ref __Name, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Name.Length * 2)));
-            utf8.CopyTo(__Name);
-            __NameLength = utf8.Length;
+            if (__Name_.Length < utf8.Length) global::System.Array.Resize(ref __Name_, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Name_.Length * 2)));
+            utf8.CopyTo(__Name_);
+            __Name_Length = utf8.Length;
         }
 
         /// <summary>The field <c>name</c> as a string; reading and setting it allocate.</summary>
         public string Name
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Name, 0, __NameLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Name_, 0, __Name_Length);
             set => SetNameUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -407,7 +407,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         internal void __WriteFields(ref GesBitWriter writer, string[] paths, int at)
         {
             {
-                var text = new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+                var text = new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
                 if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                 writer.Write((ulong)text.Length, 4);
@@ -422,11 +422,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 var count = (int)reader.Read(4, paths[at + 0]);
                 if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                 reader.Require(count * 8L, paths[at + 0]);
-                if (__Name.Length < count) global::System.Array.Resize(ref __Name, global::System.Math.Max(count, global::System.Math.Min(8, __Name.Length * 2)));
-                var text = new Span<byte>(__Name, 0, count);
+                if (__Name_.Length < count) global::System.Array.Resize(ref __Name_, global::System.Math.Max(count, global::System.Math.Min(8, __Name_.Length * 2)));
+                var text = new Span<byte>(__Name_, 0, count);
                 reader.ReadBytes(text, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                __NameLength = count;
+                __Name_Length = count;
             }
             {
                 var index = reader.Read(7, paths[at + 1]);
@@ -446,7 +446,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         private bool __Same0(Panel_Entry baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Name, 0, __NameLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Name, 0, baseline.__NameLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Name_, 0, __Name_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Name_, 0, baseline.__Name_Length))) return false;
             return true;
         }
 
@@ -466,7 +466,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         internal bool __Same(Panel_Entry other, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Name, 0, __NameLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Name, 0, other.__NameLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Name_, 0, __Name_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Name_, 0, other.__Name_Length))) return false;
             if (__Wire1(Level, paths, at) != __Wire1(other.Level, paths, at)) return false;
             return true;
         }
@@ -476,7 +476,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         public void CopyFrom(Panel_Entry other)
         {
             if (ReferenceEquals(this, other)) return;
-            SetNameUtf8(new ReadOnlySpan<byte>(other.__Name, 0, other.__NameLength));
+            SetNameUtf8(new ReadOnlySpan<byte>(other.__Name_, 0, other.__Name_Length));
             Level = other.Level;
         }
 
@@ -575,7 +575,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 if (!__Same0(baseline, paths, at))
                 {
                     {
-                        var text = new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+                        var text = new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
                         if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                         writer.Write((ulong)text.Length, 4);
@@ -630,18 +630,18 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         var count = (int)reader.Read(4, paths[at + 0]);
                         if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                         reader.Require(count * 8L, paths[at + 0]);
-                        if (__Name.Length < count) global::System.Array.Resize(ref __Name, global::System.Math.Max(count, global::System.Math.Min(8, __Name.Length * 2)));
-                        var text = new Span<byte>(__Name, 0, count);
+                        if (__Name_.Length < count) global::System.Array.Resize(ref __Name_, global::System.Math.Max(count, global::System.Math.Min(8, __Name_.Length * 2)));
+                        var text = new Span<byte>(__Name_, 0, count);
                         reader.ReadBytes(text, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                        __NameLength = count;
+                        __Name_Length = count;
                     }
                     if (__Same0(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 0]);
                     changed = true;
                 }
                 else
                 {
-                    SetNameUtf8(new ReadOnlySpan<byte>(baseline.__Name, 0, baseline.__NameLength));
+                    SetNameUtf8(new ReadOnlySpan<byte>(baseline.__Name_, 0, baseline.__Name_Length));
                 }
                 ordinal++;
             }
@@ -719,25 +719,25 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             "alarms",
         };
 
-        private byte[] __Title = global::System.Array.Empty<byte>();
-        private int __TitleLength;
+        private byte[] __Title_ = global::System.Array.Empty<byte>();
+        private int __Title_Length;
 
         /// <summary>The field <c>title</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> TitleUtf8 => new ReadOnlySpan<byte>(__Title, 0, __TitleLength);
+        public ReadOnlySpan<byte> TitleUtf8 => new ReadOnlySpan<byte>(__Title_, 0, __Title_Length);
 
         /// <summary>Sets the field <c>title</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetTitleUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Title.Length < utf8.Length) global::System.Array.Resize(ref __Title, global::System.Math.Max(utf8.Length, global::System.Math.Min(16, __Title.Length * 2)));
-            utf8.CopyTo(__Title);
-            __TitleLength = utf8.Length;
+            if (__Title_.Length < utf8.Length) global::System.Array.Resize(ref __Title_, global::System.Math.Max(utf8.Length, global::System.Math.Min(16, __Title_.Length * 2)));
+            utf8.CopyTo(__Title_);
+            __Title_Length = utf8.Length;
         }
 
         /// <summary>The field <c>title</c> as a string; reading and setting it allocate.</summary>
         public string Title
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Title, 0, __TitleLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Title_, 0, __Title_Length);
             set => SetTitleUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -753,25 +753,25 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         /// <summary>Whether <c>note</c> is present.</summary>
         public bool HasNote;
 
-        private byte[] __Note = global::System.Array.Empty<byte>();
-        private int __NoteLength;
+        private byte[] __Note_ = global::System.Array.Empty<byte>();
+        private int __Note_Length;
 
         /// <summary>The field <c>note</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> NoteUtf8 => new ReadOnlySpan<byte>(__Note, 0, __NoteLength);
+        public ReadOnlySpan<byte> NoteUtf8 => new ReadOnlySpan<byte>(__Note_, 0, __Note_Length);
 
         /// <summary>Sets the field <c>note</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetNoteUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Note.Length < utf8.Length) global::System.Array.Resize(ref __Note, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Note.Length * 2)));
-            utf8.CopyTo(__Note);
-            __NoteLength = utf8.Length;
+            if (__Note_.Length < utf8.Length) global::System.Array.Resize(ref __Note_, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Note_.Length * 2)));
+            utf8.CopyTo(__Note_);
+            __Note_Length = utf8.Length;
         }
 
         /// <summary>The field <c>note</c> as a string; reading and setting it allocate.</summary>
         public string Note
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Note, 0, __NoteLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Note_, 0, __Note_Length);
             set => SetNoteUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -784,25 +784,25 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         /// <summary>The value of <c>reading</c> when its alternative is <c>Number</c>.</summary>
         public long ReadingNumber;
 
-        private byte[] __ReadingCode = global::System.Array.Empty<byte>();
-        private int __ReadingCodeLength;
+        private byte[] __ReadingCode_ = global::System.Array.Empty<byte>();
+        private int __ReadingCode_Length;
 
         /// <summary>The value of <c>reading</c> when its alternative is <c>Code</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> ReadingCodeUtf8 => new ReadOnlySpan<byte>(__ReadingCode, 0, __ReadingCodeLength);
+        public ReadOnlySpan<byte> ReadingCodeUtf8 => new ReadOnlySpan<byte>(__ReadingCode_, 0, __ReadingCode_Length);
 
         /// <summary>Sets the value of <c>reading</c> when its alternative is <c>Code</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetReadingCodeUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__ReadingCode.Length < utf8.Length) global::System.Array.Resize(ref __ReadingCode, global::System.Math.Max(utf8.Length, global::System.Math.Min(4, __ReadingCode.Length * 2)));
-            utf8.CopyTo(__ReadingCode);
-            __ReadingCodeLength = utf8.Length;
+            if (__ReadingCode_.Length < utf8.Length) global::System.Array.Resize(ref __ReadingCode_, global::System.Math.Max(utf8.Length, global::System.Math.Min(4, __ReadingCode_.Length * 2)));
+            utf8.CopyTo(__ReadingCode_);
+            __ReadingCode_Length = utf8.Length;
         }
 
         /// <summary>The value of <c>reading</c> when its alternative is <c>Code</c> as a string; reading and setting it allocate.</summary>
         public string ReadingCode
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__ReadingCode, 0, __ReadingCodeLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__ReadingCode_, 0, __ReadingCode_Length);
             set => SetReadingCodeUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -817,8 +817,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Entries.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __EntriesPool.Count) __EntriesPool.Add(new Panel_Entry());
-                Entries.Add(__EntriesPool[position]);
+                if (position == __Entries_Pool.Count) __Entries_Pool.Add(new Panel_Entry());
+                Entries.Add(__Entries_Pool[position]);
             }
         }
 
@@ -868,7 +868,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         internal void __WriteFields(ref GesBitWriter writer, string[] paths, int at)
         {
             {
-                var text = new ReadOnlySpan<byte>(__Title, 0, __TitleLength);
+                var text = new ReadOnlySpan<byte>(__Title_, 0, __Title_Length);
                 if (text.Length > 16) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                 writer.Write((ulong)text.Length, 5);
@@ -884,7 +884,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             {
                 writer.Write(1, 1);
                 {
-                    var text = new ReadOnlySpan<byte>(__Note, 0, __NoteLength);
+                    var text = new ReadOnlySpan<byte>(__Note_, 0, __Note_Length);
                     if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 6]);
                     if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 6]);
                     writer.Write((ulong)text.Length, 4);
@@ -911,7 +911,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 {
                     writer.Write(1, 2);
                     {
-                        var text = new ReadOnlySpan<byte>(__ReadingCode, 0, __ReadingCodeLength);
+                        var text = new ReadOnlySpan<byte>(__ReadingCode_, 0, __ReadingCode_Length);
                         if (text.Length > 4) throw new GesWireException(GesWireException.TooLong, paths[at + 13]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 13]);
                         writer.Write((ulong)text.Length, 3);
@@ -939,11 +939,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 var count = (int)reader.Read(5, paths[at + 0]);
                 if (count > 16) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                 reader.Require(count * 8L, paths[at + 0]);
-                if (__Title.Length < count) global::System.Array.Resize(ref __Title, global::System.Math.Max(count, global::System.Math.Min(16, __Title.Length * 2)));
-                var text = new Span<byte>(__Title, 0, count);
+                if (__Title_.Length < count) global::System.Array.Resize(ref __Title_, global::System.Math.Max(count, global::System.Math.Min(16, __Title_.Length * 2)));
+                var text = new Span<byte>(__Title_, 0, count);
                 reader.ReadBytes(text, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                __TitleLength = count;
+                __Title_Length = count;
             }
             {
                 var index = reader.Read(2, paths[at + 1]);
@@ -973,11 +973,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                     var count = (int)reader.Read(4, paths[at + 6]);
                     if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 6]);
                     reader.Require(count * 8L, paths[at + 6]);
-                    if (__Note.Length < count) global::System.Array.Resize(ref __Note, global::System.Math.Max(count, global::System.Math.Min(8, __Note.Length * 2)));
-                    var text = new Span<byte>(__Note, 0, count);
+                    if (__Note_.Length < count) global::System.Array.Resize(ref __Note_, global::System.Math.Max(count, global::System.Math.Min(8, __Note_.Length * 2)));
+                    var text = new Span<byte>(__Note_, 0, count);
                     reader.ReadBytes(text, paths[at + 6]);
                     if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 6]);
-                    __NoteLength = count;
+                    __Note_Length = count;
                 }
             }
             {
@@ -986,8 +986,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 Entries.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __EntriesPool.Count) __EntriesPool.Add(new Panel_Entry());
-                    var item = __EntriesPool[position];
+                    if (position == __Entries_Pool.Count) __Entries_Pool.Add(new Panel_Entry());
+                    var item = __Entries_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 9);
                     Entries.Add(item);
                 }
@@ -1013,11 +1013,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                             var count = (int)reader.Read(3, paths[at + 13]);
                             if (count > 4) throw new GesWireException(GesWireException.InvalidCount, paths[at + 13]);
                             reader.Require(count * 8L, paths[at + 13]);
-                            if (__ReadingCode.Length < count) global::System.Array.Resize(ref __ReadingCode, global::System.Math.Max(count, global::System.Math.Min(4, __ReadingCode.Length * 2)));
-                            var text = new Span<byte>(__ReadingCode, 0, count);
+                            if (__ReadingCode_.Length < count) global::System.Array.Resize(ref __ReadingCode_, global::System.Math.Max(count, global::System.Math.Min(4, __ReadingCode_.Length * 2)));
+                            var text = new Span<byte>(__ReadingCode_, 0, count);
                             reader.ReadBytes(text, paths[at + 13]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 13]);
-                            __ReadingCodeLength = count;
+                            __ReadingCode_Length = count;
                         }
                         break;
                     }
@@ -1034,7 +1034,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         {
             __Busy = busy;
             lists?.Add(Entries);
-            for (var index7 = 0; index7 < __EntriesPool.Count; index7++) __EntriesPool[index7].__Mark(busy, lists);
+            for (var index7 = 0; index7 < __Entries_Pool.Count; index7++) __Entries_Pool[index7].__Mark(busy, lists);
         }
 
         internal bool __Holds(HashSet<object> lists)
@@ -1049,13 +1049,13 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         private bool __Same0(Panel_Report baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Title, 0, __TitleLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Title, 0, baseline.__TitleLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Title_, 0, __Title_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Title_, 0, baseline.__Title_Length))) return false;
             return true;
         }
 
         private bool __Same6(Panel_Report baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Note, 0, __NoteLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Note, 0, baseline.__NoteLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Note_, 0, __Note_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Note_, 0, baseline.__Note_Length))) return false;
             return true;
         }
 
@@ -1071,7 +1071,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         private bool __Same13(Panel_Report baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__ReadingCode, 0, __ReadingCodeLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__ReadingCode, 0, baseline.__ReadingCodeLength))) return false;
+            if (!new ReadOnlySpan<byte>(__ReadingCode_, 0, __ReadingCode_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__ReadingCode_, 0, baseline.__ReadingCode_Length))) return false;
             return true;
         }
 
@@ -1163,7 +1163,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         internal bool __Same(Panel_Report other, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Title, 0, __TitleLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Title, 0, other.__TitleLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Title_, 0, __Title_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Title_, 0, other.__Title_Length))) return false;
             if (__Wire1(Status, paths, at) != __Wire1(other.Status, paths, at)) return false;
             if (__Wire2(Load, paths, at) != __Wire2(other.Load, paths, at)) return false;
             if (__Wire4(Spot.X, paths, at) != __Wire4(other.Spot.X, paths, at)) return false;
@@ -1171,7 +1171,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             if (HasNote != other.HasNote) return false;
             if (HasNote)
             {
-                if (!new ReadOnlySpan<byte>(__Note, 0, __NoteLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Note, 0, other.__NoteLength))) return false;
+                if (!new ReadOnlySpan<byte>(__Note_, 0, __Note_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Note_, 0, other.__Note_Length))) return false;
             }
             if (Entries.Count != other.Entries.Count) return false;
             for (var index7 = 0; index7 < Entries.Count; index7++)
@@ -1188,7 +1188,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 }
                 case ReadingAlternative.Code:
                 {
-                    if (!new ReadOnlySpan<byte>(__ReadingCode, 0, __ReadingCodeLength).SequenceEqual(new ReadOnlySpan<byte>(other.__ReadingCode, 0, other.__ReadingCodeLength))) return false;
+                    if (!new ReadOnlySpan<byte>(__ReadingCode_, 0, __ReadingCode_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__ReadingCode_, 0, other.__ReadingCode_Length))) return false;
                     break;
                 }
             }
@@ -1201,19 +1201,19 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         public void CopyFrom(Panel_Report other)
         {
             if (ReferenceEquals(this, other)) return;
-            SetTitleUtf8(new ReadOnlySpan<byte>(other.__Title, 0, other.__TitleLength));
+            SetTitleUtf8(new ReadOnlySpan<byte>(other.__Title_, 0, other.__Title_Length));
             Status = other.Status;
             Load = other.Load;
             Spot = other.Spot;
             HasNote = other.HasNote;
-            SetNoteUtf8(new ReadOnlySpan<byte>(other.__Note, 0, other.__NoteLength));
+            SetNoteUtf8(new ReadOnlySpan<byte>(other.__Note_, 0, other.__Note_Length));
             if (!ReferenceEquals(Entries, other.Entries))
             {
                 Entries.Clear();
                 for (var index7 = 0; index7 < other.Entries.Count; index7++)
                 {
-                    if (index7 == __EntriesPool.Count) __EntriesPool.Add(new Panel_Entry());
-                    var item7 = __EntriesPool[index7];
+                    if (index7 == __Entries_Pool.Count) __Entries_Pool.Add(new Panel_Entry());
+                    var item7 = __Entries_Pool[index7];
                     item7.CopyFrom(other.Entries[index7]);
                     Entries.Add(item7);
                 }
@@ -1228,7 +1228,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 }
                 case ReadingAlternative.Code:
                 {
-                    SetReadingCodeUtf8(new ReadOnlySpan<byte>(other.__ReadingCode, 0, other.__ReadingCodeLength));
+                    SetReadingCodeUtf8(new ReadOnlySpan<byte>(other.__ReadingCode_, 0, other.__ReadingCode_Length));
                     break;
                 }
             }
@@ -1339,7 +1339,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 if (!__Same0(baseline, paths, at))
                 {
                     {
-                        var text = new ReadOnlySpan<byte>(__Title, 0, __TitleLength);
+                        var text = new ReadOnlySpan<byte>(__Title_, 0, __Title_Length);
                         if (text.Length > 16) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                         writer.Write((ulong)text.Length, 5);
@@ -1447,7 +1447,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                     if (HasNote)
                     {
                         {
-                            var text = new ReadOnlySpan<byte>(__Note, 0, __NoteLength);
+                            var text = new ReadOnlySpan<byte>(__Note_, 0, __Note_Length);
                             if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 6]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 6]);
                             writer.Write((ulong)text.Length, 4);
@@ -1463,7 +1463,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                     if (!__Same6(baseline, paths, at))
                     {
                         {
-                            var text = new ReadOnlySpan<byte>(__Note, 0, __NoteLength);
+                            var text = new ReadOnlySpan<byte>(__Note_, 0, __Note_Length);
                             if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 6]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 6]);
                             writer.Write((ulong)text.Length, 4);
@@ -1518,7 +1518,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                             {
                                 writer.Write(1, 2);
                                 {
-                                    var text = new ReadOnlySpan<byte>(__ReadingCode, 0, __ReadingCodeLength);
+                                    var text = new ReadOnlySpan<byte>(__ReadingCode_, 0, __ReadingCode_Length);
                                     if (text.Length > 4) throw new GesWireException(GesWireException.TooLong, paths[at + 13]);
                                     if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 13]);
                                     writer.Write((ulong)text.Length, 3);
@@ -1562,7 +1562,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                                 if (!__Same13(baseline, paths, at))
                                 {
                                     {
-                                        var text = new ReadOnlySpan<byte>(__ReadingCode, 0, __ReadingCodeLength);
+                                        var text = new ReadOnlySpan<byte>(__ReadingCode_, 0, __ReadingCode_Length);
                                         if (text.Length > 4) throw new GesWireException(GesWireException.TooLong, paths[at + 13]);
                                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 13]);
                                         writer.Write((ulong)text.Length, 3);
@@ -1623,18 +1623,18 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         var count = (int)reader.Read(5, paths[at + 0]);
                         if (count > 16) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                         reader.Require(count * 8L, paths[at + 0]);
-                        if (__Title.Length < count) global::System.Array.Resize(ref __Title, global::System.Math.Max(count, global::System.Math.Min(16, __Title.Length * 2)));
-                        var text = new Span<byte>(__Title, 0, count);
+                        if (__Title_.Length < count) global::System.Array.Resize(ref __Title_, global::System.Math.Max(count, global::System.Math.Min(16, __Title_.Length * 2)));
+                        var text = new Span<byte>(__Title_, 0, count);
                         reader.ReadBytes(text, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                        __TitleLength = count;
+                        __Title_Length = count;
                     }
                     if (__Same0(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 0]);
                     changed = true;
                 }
                 else
                 {
-                    SetTitleUtf8(new ReadOnlySpan<byte>(baseline.__Title, 0, baseline.__TitleLength));
+                    SetTitleUtf8(new ReadOnlySpan<byte>(baseline.__Title_, 0, baseline.__Title_Length));
                 }
                 ordinal++;
             }
@@ -1753,11 +1753,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                             var count = (int)reader.Read(4, paths[at + 6]);
                             if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 6]);
                             reader.Require(count * 8L, paths[at + 6]);
-                            if (__Note.Length < count) global::System.Array.Resize(ref __Note, global::System.Math.Max(count, global::System.Math.Min(8, __Note.Length * 2)));
-                            var text = new Span<byte>(__Note, 0, count);
+                            if (__Note_.Length < count) global::System.Array.Resize(ref __Note_, global::System.Math.Max(count, global::System.Math.Min(8, __Note_.Length * 2)));
+                            var text = new Span<byte>(__Note_, 0, count);
                             reader.ReadBytes(text, paths[at + 6]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 6]);
-                            __NoteLength = count;
+                            __Note_Length = count;
                         }
                         if (__Same6(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 6]);
                     }
@@ -1767,11 +1767,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                             var count = (int)reader.Read(4, paths[at + 6]);
                             if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 6]);
                             reader.Require(count * 8L, paths[at + 6]);
-                            if (__Note.Length < count) global::System.Array.Resize(ref __Note, global::System.Math.Max(count, global::System.Math.Min(8, __Note.Length * 2)));
-                            var text = new Span<byte>(__Note, 0, count);
+                            if (__Note_.Length < count) global::System.Array.Resize(ref __Note_, global::System.Math.Max(count, global::System.Math.Min(8, __Note_.Length * 2)));
+                            var text = new Span<byte>(__Note_, 0, count);
                             reader.ReadBytes(text, paths[at + 6]);
                             if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 6]);
-                            __NoteLength = count;
+                            __Note_Length = count;
                         }
                     }
                     changed = true;
@@ -1779,7 +1779,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 else
                 {
                     HasNote = baseline.HasNote;
-                    SetNoteUtf8(new ReadOnlySpan<byte>(baseline.__Note, 0, baseline.__NoteLength));
+                    SetNoteUtf8(new ReadOnlySpan<byte>(baseline.__Note_, 0, baseline.__Note_Length));
                 }
                 ordinal++;
             }
@@ -1796,8 +1796,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         Entries.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __EntriesPool.Count) __EntriesPool.Add(new Panel_Entry());
-                            var item = __EntriesPool[position];
+                            if (position == __Entries_Pool.Count) __Entries_Pool.Add(new Panel_Entry());
+                            var item = __Entries_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 9);
                             Entries.Add(item);
                         }
@@ -1812,8 +1812,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         Entries.Clear();
                         for (var index7 = 0; index7 < baseline.Entries.Count; index7++)
                         {
-                            if (index7 == __EntriesPool.Count) __EntriesPool.Add(new Panel_Entry());
-                            var item7 = __EntriesPool[index7];
+                            if (index7 == __Entries_Pool.Count) __Entries_Pool.Add(new Panel_Entry());
+                            var item7 = __Entries_Pool[index7];
                             item7.CopyFrom(baseline.Entries[index7]);
                             Entries.Add(item7);
                         }
@@ -1864,11 +1864,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                                         var count = (int)reader.Read(3, paths[at + 13]);
                                         if (count > 4) throw new GesWireException(GesWireException.InvalidCount, paths[at + 13]);
                                         reader.Require(count * 8L, paths[at + 13]);
-                                        if (__ReadingCode.Length < count) global::System.Array.Resize(ref __ReadingCode, global::System.Math.Max(count, global::System.Math.Min(4, __ReadingCode.Length * 2)));
-                                        var text = new Span<byte>(__ReadingCode, 0, count);
+                                        if (__ReadingCode_.Length < count) global::System.Array.Resize(ref __ReadingCode_, global::System.Math.Max(count, global::System.Math.Min(4, __ReadingCode_.Length * 2)));
+                                        var text = new Span<byte>(__ReadingCode_, 0, count);
                                         reader.ReadBytes(text, paths[at + 13]);
                                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 13]);
-                                        __ReadingCodeLength = count;
+                                        __ReadingCode_Length = count;
                                     }
                                     if (__Same13(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 13]);
                                 }
@@ -1878,11 +1878,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                                         var count = (int)reader.Read(3, paths[at + 13]);
                                         if (count > 4) throw new GesWireException(GesWireException.InvalidCount, paths[at + 13]);
                                         reader.Require(count * 8L, paths[at + 13]);
-                                        if (__ReadingCode.Length < count) global::System.Array.Resize(ref __ReadingCode, global::System.Math.Max(count, global::System.Math.Min(4, __ReadingCode.Length * 2)));
-                                        var text = new Span<byte>(__ReadingCode, 0, count);
+                                        if (__ReadingCode_.Length < count) global::System.Array.Resize(ref __ReadingCode_, global::System.Math.Max(count, global::System.Math.Min(4, __ReadingCode_.Length * 2)));
+                                        var text = new Span<byte>(__ReadingCode_, 0, count);
                                         reader.ReadBytes(text, paths[at + 13]);
                                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 13]);
-                                        __ReadingCodeLength = count;
+                                        __ReadingCode_Length = count;
                                     }
                                 }
                                 break;
@@ -1908,7 +1908,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         }
                         case ReadingAlternative.Code:
                         {
-                            SetReadingCodeUtf8(new ReadOnlySpan<byte>(baseline.__ReadingCode, 0, baseline.__ReadingCodeLength));
+                            SetReadingCodeUtf8(new ReadOnlySpan<byte>(baseline.__ReadingCode_, 0, baseline.__ReadingCode_Length));
                             break;
                         }
                     }
@@ -1967,7 +1967,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Fail,
         }
 
-        private readonly List<Panel_Entry> __EntriesPool = new List<Panel_Entry>();
+        private readonly List<Panel_Entry> __Entries_Pool = new List<Panel_Entry>();
 
         /// <summary>The alternatives of the field, in declared order.</summary>
         public enum ReadingAlternative : byte
@@ -2051,8 +2051,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Bots.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                Bots.Add(__BotsPool[position]);
+                if (position == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                Bots.Add(__Bots_Pool[position]);
             }
         }
 
@@ -2144,8 +2144,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 Bots.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                    var item = __BotsPool[position];
+                    if (position == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                    var item = __Bots_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 6);
                     Bots.Add(item);
                 }
@@ -2165,7 +2165,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         {
             __Busy = busy;
             lists?.Add(Bots);
-            for (var index4 = 0; index4 < __BotsPool.Count; index4++) __BotsPool[index4].__Mark(busy, lists);
+            for (var index4 = 0; index4 < __Bots_Pool.Count; index4++) __Bots_Pool[index4].__Mark(busy, lists);
             Badge.__Mark(busy, lists);
         }
 
@@ -2304,8 +2304,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                     Bots.Clear();
                     for (var position = 0; position < count; position++)
                     {
-                        if (position == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                        var item = __BotsPool[position];
+                        if (position == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                        var item = __Bots_Pool[position];
                         item.__ReadFields(ref reader, paths, at + 6);
                         Bots.Add(item);
                     }
@@ -2345,8 +2345,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                     if (next > order) break;
                 }
                 reader.Seek(start);
-                if (__BotsPool.Count == 0) __BotsPool.Add(new World_Bot());
-                __BotsPool[0].__ReadFields(ref reader, paths, at + 6);
+                if (__Bots_Pool.Count == 0) __Bots_Pool.Add(new World_Bot());
+                __Bots_Pool[0].__ReadFields(ref reader, paths, at + 6);
             }
             var changedLeft = reader.Read(4, paths[at + 4]);
             if (changedLeft > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 4]);
@@ -2370,8 +2370,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 var order = element.__KeyOrder(paths, at + 6);
                 while (addedLeft > 0 && addedOrder < order)
                 {
-                    if (list.Count == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                    var item = __BotsPool[list.Count];
+                    if (list.Count == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                    var item = __Bots_Pool[list.Count];
                     reader.Seek(addedCursor);
                     item.__ReadFields(ref reader, paths, at + 6);
                     addedCursor = reader.BitPosition;
@@ -2385,8 +2385,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 }
                 else if (position == nextChanged)
                 {
-                    if (list.Count == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                    var item = __BotsPool[list.Count];
+                    if (list.Count == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                    var item = __Bots_Pool[list.Count];
                     reader.Seek(changedCursor);
                     if (!item.__ReadDelta(element, ref reader, paths, at + 6, true)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 5]);
                     changedCursor = reader.BitPosition;
@@ -2397,8 +2397,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 }
                 else
                 {
-                    if (list.Count == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                    var item = __BotsPool[list.Count];
+                    if (list.Count == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                    var item = __Bots_Pool[list.Count];
                     item.CopyFrom(element);
                     list.Add(item);
                 }
@@ -2408,8 +2408,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             if (nextChanged != ulong.MaxValue) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 4]);
             while (addedLeft > 0)
             {
-                if (list.Count == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                var item = __BotsPool[list.Count];
+                if (list.Count == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                var item = __Bots_Pool[list.Count];
                 reader.Seek(addedCursor);
                 item.__ReadFields(ref reader, paths, at + 6);
                 addedCursor = reader.BitPosition;
@@ -2509,8 +2509,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 Bots.Clear();
                 for (var index4 = 0; index4 < other.Bots.Count; index4++)
                 {
-                    if (index4 == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                    var item4 = __BotsPool[index4];
+                    if (index4 == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                    var item4 = __Bots_Pool[index4];
                     item4.CopyFrom(other.Bots[index4]);
                     Bots.Add(item4);
                 }
@@ -2830,8 +2830,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         Bots.Clear();
                         for (var index4 = 0; index4 < baseline.Bots.Count; index4++)
                         {
-                            if (index4 == __BotsPool.Count) __BotsPool.Add(new World_Bot());
-                            var item4 = __BotsPool[index4];
+                            if (index4 == __Bots_Pool.Count) __Bots_Pool.Add(new World_Bot());
+                            var item4 = __Bots_Pool[index4];
                             item4.CopyFrom(baseline.Bots[index4]);
                             Bots.Add(item4);
                         }
@@ -2886,7 +2886,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
 
-        private readonly List<World_Bot> __BotsPool = new List<World_Bot>();
+        private readonly List<World_Bot> __Bots_Pool = new List<World_Bot>();
     }
 
     /// <summary>The schema <c>:World_Body</c>, read and written without allocation.</summary>
@@ -3252,19 +3252,19 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         /// <summary>The field <c>body</c>.</summary>
         public World_Body Body;
 
-        private byte[] __Token = global::System.Array.Empty<byte>();
-        private int __TokenLength;
+        private byte[] __Token_ = global::System.Array.Empty<byte>();
+        private int __Token_Length;
 
         /// <summary>The field <c>token</c>, at most 4 bytes.</summary>
-        public ReadOnlySpan<byte> Token => new ReadOnlySpan<byte>(__Token, 0, __TokenLength);
+        public ReadOnlySpan<byte> Token => new ReadOnlySpan<byte>(__Token_, 0, __Token_Length);
 
         /// <summary>Sets the field <c>token</c>; its length is checked when the record is written.</summary>
         /// <param name="bytes">The bytes.</param>
         public void SetToken(ReadOnlySpan<byte> bytes)
         {
-            if (__Token.Length < bytes.Length) global::System.Array.Resize(ref __Token, global::System.Math.Max(bytes.Length, global::System.Math.Min(4, __Token.Length * 2)));
-            bytes.CopyTo(__Token);
-            __TokenLength = bytes.Length;
+            if (__Token_.Length < bytes.Length) global::System.Array.Resize(ref __Token_, global::System.Math.Max(bytes.Length, global::System.Math.Min(4, __Token_.Length * 2)));
+            bytes.CopyTo(__Token_);
+            __Token_Length = bytes.Length;
         }
 
         /// <summary>The field <c>state</c>.</summary>
@@ -3342,7 +3342,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             writer.Write(GesWireRules.QuantizedIndex(Velocity.Z, global::System.BitConverter.Int64BitsToDouble(unchecked((long)0xc059000000000000UL)), global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x4059000000000000UL)), 100d, 1d, -10000L, paths[at + 7]), 15);
             Body.__WriteFields(ref writer, paths, at + 9);
             {
-                var text = new ReadOnlySpan<byte>(__Token, 0, __TokenLength);
+                var text = new ReadOnlySpan<byte>(__Token_, 0, __Token_Length);
                 if (text.Length > 4) throw new GesWireException(GesWireException.TooLong, paths[at + 11]);
                 writer.Write((ulong)text.Length, 3);
                 writer.WriteBytes(text);
@@ -3388,10 +3388,10 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 var count = (int)reader.Read(3, paths[at + 11]);
                 if (count > 4) throw new GesWireException(GesWireException.InvalidCount, paths[at + 11]);
                 reader.Require(count * 8L, paths[at + 11]);
-                if (__Token.Length < count) global::System.Array.Resize(ref __Token, global::System.Math.Max(count, global::System.Math.Min(4, __Token.Length * 2)));
-                var text = new Span<byte>(__Token, 0, count);
+                if (__Token_.Length < count) global::System.Array.Resize(ref __Token_, global::System.Math.Max(count, global::System.Math.Min(4, __Token_.Length * 2)));
+                var text = new Span<byte>(__Token_, 0, count);
                 reader.ReadBytes(text, paths[at + 11]);
-                __TokenLength = count;
+                __Token_Length = count;
             }
             State = (StateFlags)reader.Read(3, paths[at + 12]);
         }
@@ -3407,7 +3407,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         private bool __Same11(World_Bot baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Token, 0, __TokenLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Token, 0, baseline.__TokenLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Token_, 0, __Token_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Token_, 0, baseline.__Token_Length))) return false;
             return true;
         }
 
@@ -3518,7 +3518,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             if (__Wire6(Velocity.Y, paths, at) != __Wire6(other.Velocity.Y, paths, at)) return false;
             if (__Wire7(Velocity.Z, paths, at) != __Wire7(other.Velocity.Z, paths, at)) return false;
             if (!Body.__Same(other.Body, paths, at + 9)) return false;
-            if (!new ReadOnlySpan<byte>(__Token, 0, __TokenLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Token, 0, other.__TokenLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Token_, 0, __Token_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Token_, 0, other.__Token_Length))) return false;
             if (__Wire12(State, paths, at) != __Wire12(other.State, paths, at)) return false;
             return true;
         }
@@ -3532,7 +3532,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Position = other.Position;
             Velocity = other.Velocity;
             Body = other.Body;
-            SetToken(new ReadOnlySpan<byte>(other.__Token, 0, other.__TokenLength));
+            SetToken(new ReadOnlySpan<byte>(other.__Token_, 0, other.__Token_Length));
             State = other.State;
         }
 
@@ -3806,7 +3806,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 if (!__Same11(baseline, paths, at))
                 {
                     {
-                        var text = new ReadOnlySpan<byte>(__Token, 0, __TokenLength);
+                        var text = new ReadOnlySpan<byte>(__Token_, 0, __Token_Length);
                         if (text.Length > 4) throw new GesWireException(GesWireException.TooLong, paths[at + 11]);
                         writer.Write((ulong)text.Length, 3);
                         writer.WriteBytes(text);
@@ -4029,17 +4029,17 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         var count = (int)reader.Read(3, paths[at + 11]);
                         if (count > 4) throw new GesWireException(GesWireException.InvalidCount, paths[at + 11]);
                         reader.Require(count * 8L, paths[at + 11]);
-                        if (__Token.Length < count) global::System.Array.Resize(ref __Token, global::System.Math.Max(count, global::System.Math.Min(4, __Token.Length * 2)));
-                        var text = new Span<byte>(__Token, 0, count);
+                        if (__Token_.Length < count) global::System.Array.Resize(ref __Token_, global::System.Math.Max(count, global::System.Math.Min(4, __Token_.Length * 2)));
+                        var text = new Span<byte>(__Token_, 0, count);
                         reader.ReadBytes(text, paths[at + 11]);
-                        __TokenLength = count;
+                        __Token_Length = count;
                     }
                     if (__Same11(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 11]);
                     changed = true;
                 }
                 else
                 {
-                    SetToken(new ReadOnlySpan<byte>(baseline.__Token, 0, baseline.__TokenLength));
+                    SetToken(new ReadOnlySpan<byte>(baseline.__Token_, 0, baseline.__Token_Length));
                 }
                 ordinal++;
             }
@@ -4123,25 +4123,25 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             "side",
         };
 
-        private byte[] __Name = global::System.Array.Empty<byte>();
-        private int __NameLength;
+        private byte[] __Name_ = global::System.Array.Empty<byte>();
+        private int __Name_Length;
 
         /// <summary>The field <c>name</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> NameUtf8 => new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+        public ReadOnlySpan<byte> NameUtf8 => new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
 
         /// <summary>Sets the field <c>name</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetNameUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Name.Length < utf8.Length) global::System.Array.Resize(ref __Name, global::System.Math.Max(utf8.Length, global::System.Math.Min(12, __Name.Length * 2)));
-            utf8.CopyTo(__Name);
-            __NameLength = utf8.Length;
+            if (__Name_.Length < utf8.Length) global::System.Array.Resize(ref __Name_, global::System.Math.Max(utf8.Length, global::System.Math.Min(12, __Name_.Length * 2)));
+            utf8.CopyTo(__Name_);
+            __Name_Length = utf8.Length;
         }
 
         /// <summary>The field <c>name</c> as a string; reading and setting it allocate.</summary>
         public string Name
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Name, 0, __NameLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Name_, 0, __Name_Length);
             set => SetNameUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -4176,8 +4176,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Cards.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __CardsPool.Count) __CardsPool.Add(new Panel_Badge());
-                Cards.Add(__CardsPool[position]);
+                if (position == __Cards_Pool.Count) __Cards_Pool.Add(new Panel_Badge());
+                Cards.Add(__Cards_Pool[position]);
             }
         }
 
@@ -4189,8 +4189,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Labels.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __LabelsPool.Count) __LabelsPool.Add(new LabelsItem());
-                Labels.Add(__LabelsPool[position]);
+                if (position == __Labels_Pool.Count) __Labels_Pool.Add(new LabelsItem());
+                Labels.Add(__Labels_Pool[position]);
             }
         }
 
@@ -4258,7 +4258,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         internal void __WriteFields(ref GesBitWriter writer, string[] paths, int at)
         {
             {
-                var text = new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+                var text = new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
                 if (text.Length > 12) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                 writer.Write((ulong)text.Length, 4);
@@ -4291,11 +4291,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 var count = (int)reader.Read(4, paths[at + 0]);
                 if (count > 12) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                 reader.Require(count * 8L, paths[at + 0]);
-                if (__Name.Length < count) global::System.Array.Resize(ref __Name, global::System.Math.Max(count, global::System.Math.Min(12, __Name.Length * 2)));
-                var text = new Span<byte>(__Name, 0, count);
+                if (__Name_.Length < count) global::System.Array.Resize(ref __Name_, global::System.Math.Max(count, global::System.Math.Min(12, __Name_.Length * 2)));
+                var text = new Span<byte>(__Name_, 0, count);
                 reader.ReadBytes(text, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                __NameLength = count;
+                __Name_Length = count;
             }
             {
                 var count = (int)reader.Read(3, paths[at + 1]);
@@ -4303,8 +4303,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 Cards.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __CardsPool.Count) __CardsPool.Add(new Panel_Badge());
-                    var item = __CardsPool[position];
+                    if (position == __Cards_Pool.Count) __Cards_Pool.Add(new Panel_Badge());
+                    var item = __Cards_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 3);
                     Cards.Add(item);
                 }
@@ -4315,8 +4315,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 Labels.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __LabelsPool.Count) __LabelsPool.Add(new LabelsItem());
-                    var item = __LabelsPool[position];
+                    if (position == __Labels_Pool.Count) __Labels_Pool.Add(new LabelsItem());
+                    var item = __Labels_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 5);
                     Labels.Add(item);
                 }
@@ -4340,9 +4340,9 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         {
             __Busy = busy;
             lists?.Add(Cards);
-            for (var index1 = 0; index1 < __CardsPool.Count; index1++) __CardsPool[index1].__Mark(busy, lists);
+            for (var index1 = 0; index1 < __Cards_Pool.Count; index1++) __Cards_Pool[index1].__Mark(busy, lists);
             lists?.Add(Labels);
-            for (var index4 = 0; index4 < __LabelsPool.Count; index4++) __LabelsPool[index4].__Mark(busy, lists);
+            for (var index4 = 0; index4 < __Labels_Pool.Count; index4++) __Labels_Pool[index4].__Mark(busy, lists);
         }
 
         internal bool __Holds(HashSet<object> lists)
@@ -4360,7 +4360,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         private bool __Same0(World_Cards baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Name, 0, __NameLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Name, 0, baseline.__NameLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Name_, 0, __Name_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Name_, 0, baseline.__Name_Length))) return false;
             return true;
         }
 
@@ -4400,7 +4400,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
         internal bool __Same(World_Cards other, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Name, 0, __NameLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Name, 0, other.__NameLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Name_, 0, __Name_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Name_, 0, other.__Name_Length))) return false;
             if (Cards.Count != other.Cards.Count) return false;
             for (var index1 = 0; index1 < Cards.Count; index1++)
             {
@@ -4424,14 +4424,14 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
         public void CopyFrom(World_Cards other)
         {
             if (ReferenceEquals(this, other)) return;
-            SetNameUtf8(new ReadOnlySpan<byte>(other.__Name, 0, other.__NameLength));
+            SetNameUtf8(new ReadOnlySpan<byte>(other.__Name_, 0, other.__Name_Length));
             if (!ReferenceEquals(Cards, other.Cards))
             {
                 Cards.Clear();
                 for (var index1 = 0; index1 < other.Cards.Count; index1++)
                 {
-                    if (index1 == __CardsPool.Count) __CardsPool.Add(new Panel_Badge());
-                    var item1 = __CardsPool[index1];
+                    if (index1 == __Cards_Pool.Count) __Cards_Pool.Add(new Panel_Badge());
+                    var item1 = __Cards_Pool[index1];
                     item1.CopyFrom(other.Cards[index1]);
                     Cards.Add(item1);
                 }
@@ -4441,8 +4441,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 Labels.Clear();
                 for (var index4 = 0; index4 < other.Labels.Count; index4++)
                 {
-                    if (index4 == __LabelsPool.Count) __LabelsPool.Add(new LabelsItem());
-                    var item4 = __LabelsPool[index4];
+                    if (index4 == __Labels_Pool.Count) __Labels_Pool.Add(new LabelsItem());
+                    var item4 = __Labels_Pool[index4];
                     item4.CopyFrom(other.Labels[index4]);
                     Labels.Add(item4);
                 }
@@ -4552,7 +4552,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                 if (!__Same0(baseline, paths, at))
                 {
                     {
-                        var text = new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+                        var text = new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
                         if (text.Length > 12) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                         writer.Write((ulong)text.Length, 4);
@@ -4661,18 +4661,18 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         var count = (int)reader.Read(4, paths[at + 0]);
                         if (count > 12) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                         reader.Require(count * 8L, paths[at + 0]);
-                        if (__Name.Length < count) global::System.Array.Resize(ref __Name, global::System.Math.Max(count, global::System.Math.Min(12, __Name.Length * 2)));
-                        var text = new Span<byte>(__Name, 0, count);
+                        if (__Name_.Length < count) global::System.Array.Resize(ref __Name_, global::System.Math.Max(count, global::System.Math.Min(12, __Name_.Length * 2)));
+                        var text = new Span<byte>(__Name_, 0, count);
                         reader.ReadBytes(text, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                        __NameLength = count;
+                        __Name_Length = count;
                     }
                     if (__Same0(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 0]);
                     changed = true;
                 }
                 else
                 {
-                    SetNameUtf8(new ReadOnlySpan<byte>(baseline.__Name, 0, baseline.__NameLength));
+                    SetNameUtf8(new ReadOnlySpan<byte>(baseline.__Name_, 0, baseline.__Name_Length));
                 }
                 ordinal++;
             }
@@ -4689,8 +4689,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         Cards.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __CardsPool.Count) __CardsPool.Add(new Panel_Badge());
-                            var item = __CardsPool[position];
+                            if (position == __Cards_Pool.Count) __Cards_Pool.Add(new Panel_Badge());
+                            var item = __Cards_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 3);
                             Cards.Add(item);
                         }
@@ -4705,8 +4705,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         Cards.Clear();
                         for (var index1 = 0; index1 < baseline.Cards.Count; index1++)
                         {
-                            if (index1 == __CardsPool.Count) __CardsPool.Add(new Panel_Badge());
-                            var item1 = __CardsPool[index1];
+                            if (index1 == __Cards_Pool.Count) __Cards_Pool.Add(new Panel_Badge());
+                            var item1 = __Cards_Pool[index1];
                             item1.CopyFrom(baseline.Cards[index1]);
                             Cards.Add(item1);
                         }
@@ -4727,8 +4727,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         Labels.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __LabelsPool.Count) __LabelsPool.Add(new LabelsItem());
-                            var item = __LabelsPool[position];
+                            if (position == __Labels_Pool.Count) __Labels_Pool.Add(new LabelsItem());
+                            var item = __Labels_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 5);
                             Labels.Add(item);
                         }
@@ -4743,8 +4743,8 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                         Labels.Clear();
                         for (var index4 = 0; index4 < baseline.Labels.Count; index4++)
                         {
-                            if (index4 == __LabelsPool.Count) __LabelsPool.Add(new LabelsItem());
-                            var item4 = __LabelsPool[index4];
+                            if (index4 == __Labels_Pool.Count) __Labels_Pool.Add(new LabelsItem());
+                            var item4 = __Labels_Pool[index4];
                             item4.CopyFrom(baseline.Labels[index4]);
                             Labels.Add(item4);
                         }
@@ -4808,39 +4808,39 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
 
-        private readonly List<Panel_Badge> __CardsPool = new List<Panel_Badge>();
+        private readonly List<Panel_Badge> __Cards_Pool = new List<Panel_Badge>();
 
-        private readonly List<LabelsItem> __LabelsPool = new List<LabelsItem>();
+        private readonly List<LabelsItem> __Labels_Pool = new List<LabelsItem>();
 
         /// <summary>An element of the list.</summary>
         public sealed partial class LabelsItem
         {
-            private byte[] __Value = global::System.Array.Empty<byte>();
-            private int __ValueLength;
+            private byte[] __Value_ = global::System.Array.Empty<byte>();
+            private int __Value_Length;
 
             /// <summary>The field <c>[]</c> as UTF-8 bytes, a tag name without #.</summary>
-            public ReadOnlySpan<byte> ValueUtf8 => new ReadOnlySpan<byte>(__Value, 0, __ValueLength);
+            public ReadOnlySpan<byte> ValueUtf8 => new ReadOnlySpan<byte>(__Value_, 0, __Value_Length);
 
             /// <summary>Sets the field <c>[]</c> from UTF-8 bytes, which are checked when the record is written.</summary>
             /// <param name="utf8">The bytes.</param>
             public void SetValueUtf8(ReadOnlySpan<byte> utf8)
             {
-                if (__Value.Length < utf8.Length) global::System.Array.Resize(ref __Value, global::System.Math.Max(utf8.Length, global::System.Math.Min(12, __Value.Length * 2)));
-                utf8.CopyTo(__Value);
-                __ValueLength = utf8.Length;
+                if (__Value_.Length < utf8.Length) global::System.Array.Resize(ref __Value_, global::System.Math.Max(utf8.Length, global::System.Math.Min(12, __Value_.Length * 2)));
+                utf8.CopyTo(__Value_);
+                __Value_Length = utf8.Length;
             }
 
             /// <summary>The field <c>[]</c> as a string; reading and setting it allocate.</summary>
             public string Value
             {
-                get => global::System.Text.Encoding.UTF8.GetString(__Value, 0, __ValueLength);
+                get => global::System.Text.Encoding.UTF8.GetString(__Value_, 0, __Value_Length);
                 set => SetValueUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
             }
 
             internal void __WriteFields(ref GesBitWriter writer, string[] paths, int at)
             {
                 {
-                    var text = new ReadOnlySpan<byte>(__Value, 0, __ValueLength);
+                    var text = new ReadOnlySpan<byte>(__Value_, 0, __Value_Length);
                     if (text.Length > 12) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                     if (!GesWireRules.IsTagName(text)) throw new GesWireException(GesWireException.InvalidTag, paths[at + 0]);
                     writer.Write((ulong)text.Length, 4);
@@ -4854,11 +4854,11 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
                     var count = (int)reader.Read(4, paths[at + 0]);
                     if (count > 12) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                     reader.Require(count * 8L, paths[at + 0]);
-                    if (__Value.Length < count) global::System.Array.Resize(ref __Value, global::System.Math.Max(count, global::System.Math.Min(12, __Value.Length * 2)));
-                    var text = new Span<byte>(__Value, 0, count);
+                    if (__Value_.Length < count) global::System.Array.Resize(ref __Value_, global::System.Math.Max(count, global::System.Math.Min(12, __Value_.Length * 2)));
+                    var text = new Span<byte>(__Value_, 0, count);
                     reader.ReadBytes(text, paths[at + 0]);
                     if (!GesWireRules.IsTagName(text)) throw new GesWireException(GesWireException.InvalidTag, paths[at + 0]);
-                    __ValueLength = count;
+                    __Value_Length = count;
                 }
             }
 
@@ -4872,7 +4872,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
 
             internal bool __Same(LabelsItem other, string[] paths, int at)
             {
-                if (!new ReadOnlySpan<byte>(__Value, 0, __ValueLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Value, 0, other.__ValueLength))) return false;
+                if (!new ReadOnlySpan<byte>(__Value_, 0, __Value_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Value_, 0, other.__Value_Length))) return false;
                 return true;
             }
 
@@ -4881,7 +4881,7 @@ namespace GameEventScript.Tests.Generator.Roles.Wire
             public void CopyFrom(LabelsItem other)
             {
                 if (ReferenceEquals(this, other)) return;
-                SetValueUtf8(new ReadOnlySpan<byte>(other.__Value, 0, other.__ValueLength));
+                SetValueUtf8(new ReadOnlySpan<byte>(other.__Value_, 0, other.__Value_Length));
             }
 
             internal void __Quantize(string[] paths, int at)

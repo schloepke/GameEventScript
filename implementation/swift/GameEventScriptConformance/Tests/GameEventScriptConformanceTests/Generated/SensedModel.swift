@@ -246,7 +246,7 @@ extension SensedModel {
 
     /// A handle `@Target`: the identity of an object without state outside the host.
     /// Equality, hashing and order use the identity and ignore the version.
-    struct TargetHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct TargetHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: Int64
 
@@ -301,15 +301,15 @@ extension SensedModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Target` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = TargetHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Target.") }
+            guard let handle = try? GesHandle(parsing: text), let value = TargetHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Target.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -353,10 +353,10 @@ extension SensedModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValuesea1004d0a4a4b37b {
-        static let SensedFields = ["part", "contact"]
+        static let Sensed__Fields = ["part", "contact"]
 
         static func readSensed(_ value: GesValue, _ path: String) throws(GesWireError) -> Sensed {
-            guard let fields = recordFields(value, "Sensed", SensedFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Sensed", Sensed__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "part", path)
             guard let field0 = __GesModelsea1004d0a4a4b37b.text(value0) else { throw failure(value0, fieldPath(path, "part")) }
             let value1 = try required(fields, "contact", path)
@@ -376,7 +376,7 @@ extension SensedModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "part", fieldPath(path, "part")), try argument(arguments, 1, arguments.count, "contact", fieldPath(path, "contact"))]
             guard arguments.count == 2 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readSensed(.record(typeName: "Sensed", keys: SensedFields, values: values), path)
+            return try readSensed(.record(typeName: "Sensed", keys: Sensed__Fields, values: values), path)
         }
 
         static func message(_ value: SensedEvents.Case) -> GameEventScriptMessage {
@@ -398,12 +398,12 @@ extension SensedModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let SensorContactFields = ["family", "class", "part", "time", "bearing", "kind", "strength", "tracked", "change", "range", "position", "elevation", "level", "revision", "label", "target"]
+        static let SensorContact__Fields = ["family", "class", "part", "time", "bearing", "kind", "strength", "tracked", "change", "range", "position", "elevation", "level", "revision", "label", "target"]
 
-        static let SensorContactAbsentable = [8, 9, 10, 11, 12, 13, 14, 15]
+        static let SensorContact__Absentable = [8, 9, 10, 11, 12, 13, 14, 15]
 
         static func value(_ record: SensorContact, stored: Bool) -> GesValue {
-            present("SensorContact", SensorContactFields, [
+            present("SensorContact", SensorContact__Fields, [
                 __GesModelsea1004d0a4a4b37b.tag(record.family),
                 __GesModelsea1004d0a4a4b37b.tag(record.`class`),
                 .text(record.part),
@@ -420,7 +420,7 @@ extension SensedModel {
                 __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer($0, unit: .none) }),
                 __GesModelsea1004d0a4a4b37b.present(record.label, { .text($0) }),
                 __GesModelsea1004d0a4a4b37b.present(record.target, { $0.toValue(versioned: false) }),
-            ], SensorContactAbsentable)
+            ], SensorContact__Absentable)
         }
 
         static func lazyValue(_ record: SensorContact) -> GesValue {
@@ -430,7 +430,7 @@ extension SensedModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class SensorContact__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "SensorContact", fieldNames: __GesModelValuesea1004d0a4a4b37b.SensorContactFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .handle])
+            static let recordShape = try! GesRecordShape(typeName: "SensorContact", fieldNames: __GesModelValuesea1004d0a4a4b37b.SensorContact__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .handle])
 
             let record: SensorContact
             let presentFieldCount: Int
@@ -488,7 +488,7 @@ extension SensedModel {
 
         static func readSensorContact(_ value: GesValue, _ path: String) throws(GesWireError) -> SensorContact {
             if let source = value.recordSource as? SensorContact__Source { return source.record }
-            guard let fields = recordFields(value, "SensorContact", SensorContactFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "SensorContact", SensorContact__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "family", path)
             guard let field0 = __GesModelsea1004d0a4a4b37b.tag(value0).flatMap(SensorFamily.init(rawValue:)) else { throw failure(value0, fieldPath(path, "family")) }
             let value1 = try required(fields, "class", path)
@@ -527,7 +527,7 @@ extension SensedModel {
         static func decodeSensorContact(_ value: GesValue) -> SensorContact? {
             if let source = value.recordSource as? SensorContact__Source { return source.record }
             guard
-                let fields = recordFields(value, "SensorContact", SensorContactFields),
+                let fields = recordFields(value, "SensorContact", SensorContact__Fields),
                 let field0 = __GesModelsea1004d0a4a4b37b.tag(fields.get("family") ?? .nothing).flatMap(SensorFamily.init(rawValue:)),
                 let field1 = __GesModelsea1004d0a4a4b37b.tag(fields.get("class") ?? .nothing).flatMap(SensorContact.ClassTag.init(rawValue:)),
                 let field2 = __GesModelsea1004d0a4a4b37b.text(fields.get("part") ?? .nothing),
@@ -621,7 +621,7 @@ extension SensedModel {
 
     /// The schemas of the model messages and sets of this file, which the lenient read completes messages against.
     enum __GesModelSchemasea1004d0a4a4b37b {
-        static let set = Result<GesSchemaSet, any Error> {
+        private static let __schemas = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [
                 GesSchemaSource(name: "sensed.gess", text: [
                     "// Copyright 2026 Stephan Schl\u{F6}pke",
@@ -660,11 +660,11 @@ extension SensedModel {
             ])
         }
 
-        private static let __Sensed = Result<GesSchema, any Error> { try set.get().schema("Sensed") }
+        private static let __Sensed = Result<GesSchema, any Error> { try __schemas.get().schema("Sensed") }
 
         static func sensed() throws -> GesSchema { try __Sensed.get() }
 
-        private static let __SensedEvents = Result<GesSchema, any Error> { try set.get().schema("SensedEvents") }
+        private static let __SensedEvents = Result<GesSchema, any Error> { try __schemas.get().schema("SensedEvents") }
 
         static func sensedEvents() throws -> GesSchema { try __SensedEvents.get() }
     }

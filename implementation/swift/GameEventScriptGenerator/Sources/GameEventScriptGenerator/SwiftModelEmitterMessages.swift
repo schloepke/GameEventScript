@@ -83,16 +83,16 @@ extension GesSwiftModelEmitter {
                 : "/// Creates a set that carries a message, with its parameters; an absent value defaults to nil, a list to empty and a parameter with a default to it\(siblings ? ", where nil takes the parameter it names" : "")."
         )
         var parameters = fields.map { field in
-            if GesModelPlanner.sibling(fields, field) != nil { return "\(label(field.base)): \(plain(field.value))? = nil" }
-            if let fallback = field.field.defaultValue { return "\(label(field.base)): \(self.type(field.value)) = \(native(layout, field.value, fallback))" }
-            return "\(label(field.base)): \(self.type(field.value))\(defaultValue(field.value))"
+            if GesModelPlanner.sibling(fields, field) != nil { return "\(parameter(field.base)): \(plain(field.value))? = nil" }
+            if let fallback = field.field.defaultValue { return "\(parameter(field.base)): \(self.type(field.value)) = \(native(layout, field.value, fallback))" }
+            return "\(parameter(field.base)): \(self.type(field.value))\(defaultValue(field.value))"
         }
         parameters.append("_ message: Case")
         code.open("\(access)init(\(parameters.joined(separator: ", "))) {")
         for index in GesModelPlanner.readOrder(fields) {
             let field = fields[index]
             let fallback = GesModelPlanner.sibling(fields, field).map { " ?? self." + member(fields[$0].base) } ?? ""
-            code.line("self.\(member(field.base)) = \(member(field.base))\(fallback)")
+            code.line("self.\(member(field.base)) = \(given(field.base))\(fallback)")
         }
         code.line("self.message = message")
         code.close()
@@ -185,7 +185,7 @@ extension GesSwiftModelEmitter {
         for tag in tags { values.append(".boolean(hasTag(message, \(literal(tag.field.name))))") }
         code.line("let values: [GesValue] = [\(values.joined(separator: ", "))]")
         code.line("guard arguments.count == \(arguments.count) else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }")
-        code.line("return try read\(type.name)(.record(typeName: \(name), keys: \(type.name)Fields, values: values), path)")
+        code.line("return try read\(type.name)(.record(typeName: \(name), keys: \(type.name)__Fields, values: values), path)")
         code.close()
     }
 
@@ -365,7 +365,7 @@ extension GesSwiftModelEmitter {
             code.line("let values: [GesValue] = [\(values.joined(separator: ", "))]")
             code.line("guard last == \(fields.count) else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }")
             code.line("let held = try read\(type.name)Case(carried, fieldPath(path, \"message\"))")
-            code.line("return try read\(type.name)(.record(typeName: \(name), keys: \(type.name)Fields, values: values), path, held)")
+            code.line("return try read\(type.name)(.record(typeName: \(name), keys: \(type.name)__Fields, values: values), path, held)")
         }
         code.close()
         code.blank()
@@ -409,7 +409,7 @@ extension GesSwiftModelEmitter {
         code.line("/// The schemas of the model messages and sets of this file, which the lenient read completes messages against.")
         code.open("enum \(holder) {")
         if schemaSet == nil {
-            code.open("static let set = Result<GesSchemaSet, any Error> {")
+            code.open("private static let __schemas = Result<GesSchemaSet, any Error> {")
             code.open(GesSchemaPlanner.parseCall(layout.isBuiltin, swift: true))
             for source in layout.sources {
                 code.open("GesSchemaSource(name: \(literal(source.name)), text: [")
@@ -419,7 +419,7 @@ extension GesSwiftModelEmitter {
             code.close("])")
             code.close()
         }
-        let set = schemaSet.map { $0.qualified + ".set" } ?? "set.get()"
+        let set = schemaSet.map { $0.qualified + ".set" } ?? "__schemas.get()"
         for type in types {
             code.blank()
             code.line("private static let __\(type.name) = Result<GesSchema, any Error> { try \(set).schema(\(literal(type.lookup))) }")

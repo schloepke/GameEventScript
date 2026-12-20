@@ -75,7 +75,7 @@ internal static partial class GesSwiftEmitter
         var positionWidth = encoding.PositionWidth.ToString(CultureInfo.InvariantCulture);
         var max = encoding.MaxCount.ToString(CultureInfo.InvariantCulture);
         var target = Target(value.Base);
-        var pool = $"self.__{GesSchemaPlanner.Camel(value.Base)}Pool";
+        var pool = "self." + GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool");
         var next = NextLevel(element);
         var depth = value.Depth.ToString(CultureInfo.InvariantCulture);
         var text = encoding.TextKey;
@@ -218,7 +218,7 @@ internal static partial class GesSwiftEmitter
             code.Line("if next > 0 { break }");
             code.Line("other += 1");
             code.Close();
-            code.Line($"swap(&{keyA}, &{keyB})");
+            code.Line($"Swift.swap(&{keyA}, &{keyB})");
         }
         else
         {

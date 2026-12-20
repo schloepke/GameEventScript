@@ -22,7 +22,10 @@ internal sealed partial class GesTypeScriptModelEmitter
     private const string Support = "__GesModels";
 
     // The members of every model record, which no field may take.
-    private static readonly string[] Reserved = ["constructor", "equals", "toGesValue", "toStoredValue", "toJson", "__value"];
+    private static readonly string[] Reserved = ["constructor", "equals", "toGesValue", "toStoredValue", "toJson"];
+
+    // The members that every object literal inherits.
+    private static readonly string[] Inherited = ["hasOwnProperty", "isPrototypeOf", "propertyIsEnumerable", "toLocaleString", "toString", "valueOf"];
 
     // Static members that every class has; a schema constant of such a name collides.
     private static readonly string[] StaticReserved = ["name", "length", "prototype", "caller", "arguments"];
@@ -161,6 +164,10 @@ internal sealed partial class GesTypeScriptModelEmitter
     private static string Capital(string text) => text.Length == 0 ? text : char.ToUpperInvariant(text[0]) + text.Substring(1);
 
     private static string Member(string pascal) => GesSchemaPlanner.Camel(pascal);
+
+    // The object that gives no field: `{}` inherits members, so a field with the name of one needs an object without them.
+    private static string Empty(List<GesModelPlanField> fields)
+        => fields.Exists(field => System.Array.IndexOf(Inherited, Member(field.Base)) >= 0) ? "Object.create(null)" : "{}";
 
     private static string Quote(string text) => GesTypeScriptEmitter.Quote(text);
 
@@ -356,7 +363,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         var x = "x" + N(depth);
         var p = "p" + N(depth);
         var body = Read(value, owner, x, p, depth + 1);
-        var path = Regex.IsMatch(body, $@"(?<![\w$.]){p}(?![\w$])") ? p : "_" + p;
+        var path = GesTypeScriptEmitter.Reads(body, p) ? p : "_" + p;
         return $"({x}: GesValue, {path}: string) => {body}";
     }
 
@@ -431,8 +438,8 @@ internal sealed partial class GesTypeScriptModelEmitter
         foreach (var field in fields)
             if (field.Field.Default is { Kind: GesSchemaDefaultKind.Record })
             {
-                statics.Add(("__default" + field.Base, "the record default of " + field.Field.Name));
-                statics.Add(("__held" + field.Base, "the record default of " + field.Field.Name));
+                statics.Add((GesSchemaPlanner.Private(field.Base, "default"), "the record default of " + field.Field.Name));
+                statics.Add((GesSchemaPlanner.Private(field.Base, "held"), "the record default of " + field.Field.Name));
             }
 
         foreach (var constant in type.Constants)
@@ -519,7 +526,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         code.Line(" */");
         var list = new List<string>();
         if (carried is not null) list.Add($"message: {carried}");
-        if (fields.Count > 0) list.Add($"fields: {{ {string.Join("; ", parameters)} }}{(required ? "" : " = {}")}");
+        if (fields.Count > 0) list.Add($"fields: {{ {string.Join("; ", parameters)} }}{(required ? "" : " = " + Empty(fields))}");
         code.Open($"constructor({string.Join(", ", list)}) {{");
         if (carried is not null) code.Line("this.message = message;");
         foreach (var index in GesModelPlanner.ReadOrder(fields))
@@ -702,7 +709,7 @@ internal sealed partial class GesTypeScriptModelEmitter
             null => missing,
             { Kind: GesSchemaDefaultKind.Field } => $"{key} ?? value{N(GesModelPlanner.Sibling(fields, field)!.Value)}",
             { Kind: GesSchemaDefaultKind.Tag } fallback when !GesModelPlanner.Fill(field.Value, fallback) => $"{key} ?? {Support}.tagValue({Quote(fallback.Value)})",
-            { Kind: GesSchemaDefaultKind.Record } => $"{key} ?? {type.Name}.__default{field.Base}",
+            { Kind: GesSchemaDefaultKind.Record } => $"{key} ?? {type.Name}.{GesSchemaPlanner.Private(field.Base, "default")}",
             { Kind: GesSchemaDefaultKind.Empty } => $"{key} ?? {(field.Value.Kind == GesModelKind.Map ? "GesValue.map([])" : "GesValue.list([])")}",
             { } fallback => $"{key} ?? {Encode(field.Value, type.Name, Native(field.Value, fallback, type.Name), "false", nullable: false)}"
         };
@@ -717,11 +724,11 @@ internal sealed partial class GesTypeScriptModelEmitter
             if (field.Field.Default is not { Kind: GesSchemaDefaultKind.Record } fallback) continue;
             var value = Encode(field.Value, type.Name, Native(field.Value, fallback, type.Name), "false", nullable: false);
             code.Blank();
-            code.Line($"private static __held{field.Base}: GesValue | undefined;");
+            code.Line($"private static {GesSchemaPlanner.Private(field.Base, "held")}: GesValue | undefined;");
             code.Blank();
             code.Line($"/** @internal The value of the record default of `{field.Field.Name}`, built once. */");
-            code.Open($"static get __default{field.Base}(): GesValue {{");
-            code.Line($"return ({type.Name}.__held{field.Base} ??= {value});");
+            code.Open($"static get {GesSchemaPlanner.Private(field.Base, "default")}(): GesValue {{");
+            code.Line($"return ({type.Name}.{GesSchemaPlanner.Private(field.Base, "held")} ??= {value});");
             code.Close();
         }
     }
@@ -862,7 +869,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         foreach (var parameter in parameters.Split([", "], StringSplitOptions.None))
         {
             var name = parameter.Substring(0, parameter.IndexOfAny([':', ' ']));
-            list.Add(Regex.IsMatch(text, $@"(?<![\w$.]){Regex.Escape(name)}(?![\w$])") ? parameter : "_" + parameter);
+            list.Add(GesTypeScriptEmitter.Reads(text, name) ? parameter : "_" + parameter);
         }
 
         code.Line($"{head}({string.Join(", ", list)}){result} {{");

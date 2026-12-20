@@ -56,7 +56,7 @@ internal static partial class GesSwiftEmitter
 
         var name = conversion.Qualifier + model.Name;
         var fields = GesModelPlanner.Fields(model);
-        var check = $"precondition({name}.schemaHash == Self.schemaHash, \"The model type {model.Name} was generated from another state of the schema than this wire record.\")";
+        var check = $"Swift.precondition({name}.schemaHash == Self.schemaHash, \"The model type {model.Name} was generated from another state of the schema than this wire record.\")";
         code.Line("/// Creates the model of this record, field by field without GES values.");
         code.Line("/// - Precondition: The model type was generated from the same state of the schema.");
         code.Open($"{access}func toModel() -> {name} {{");
@@ -70,7 +70,7 @@ internal static partial class GesSwiftEmitter
             {
                 // A message's tag is a Boolean of the model.
                 var (_, tag, _) = type.Tags.Find(candidate => candidate.Tag == field.Field.Name);
-                arguments.Add($"{GesSchemaPlanner.Camel(field.Base)}: self.{Member(tag ?? throw Unconvertible(type, "#" + field.Field.Name))}");
+                arguments.Add($"{Argument(field.Base)}: self.{Member(tag ?? throw Unconvertible(type, "#" + field.Field.Name))}");
                 continue;
             }
 
@@ -79,7 +79,7 @@ internal static partial class GesSwiftEmitter
             var local = conversion.Local("field");
             code.Line($"let {local}: {ModelType(field.Value, model.Name, conversion)}");
             ToModelField(code, wire, field, model.Name, "self", local, conversion);
-            arguments.Add($"{GesSchemaPlanner.Camel(field.Base)}: {local}");
+            arguments.Add($"{Argument(field.Base)}: {local}");
             if (wire.Optional && GesModelPlanner.Sibling(fields, field) is not null) absent.Add($"model.{Member(field.Base)} = {local}");
         }
 
@@ -119,7 +119,7 @@ internal static partial class GesSwiftEmitter
     {
         var name = conversion.Qualifier + model.Name;
         var fields = GesModelPlanner.Fields(model);
-        var check = $"precondition({name}.schemaHash == Self.schemaHash, \"The model type {model.Name} was generated from another state of the schema than this wire record.\")";
+        var check = $"Swift.precondition({name}.schemaHash == Self.schemaHash, \"The model type {model.Name} was generated from another state of the schema than this wire record.\")";
         code.Line("/// Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.");
         code.Line("/// - Precondition: The model type was generated from the same state of the schema.");
         code.Open($"{access}func toModel() -> {name} {{");
@@ -137,7 +137,7 @@ internal static partial class GesSwiftEmitter
             var local = conversion.Local("field");
             code.Line($"let {local}: {ModelType(field.Value, model.Name, conversion)}");
             ToModelField(code, wire, field, model.Name, "self", local, conversion);
-            arguments.Add($"{GesSchemaPlanner.Camel(field.Base)}: {local}");
+            arguments.Add($"{Argument(field.Base)}: {local}");
             if (wire.Optional && GesModelPlanner.Sibling(fields, field) is not null) absent.Add($"model.{Member(field.Base)} = {local}");
         }
 

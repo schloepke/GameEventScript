@@ -851,25 +851,25 @@ namespace GameEventScript.Tests.Generator.Arguments.Wire
             "loud",
         };
 
-        private byte[] __Text = global::System.Array.Empty<byte>();
-        private int __TextLength;
+        private byte[] __Text_ = global::System.Array.Empty<byte>();
+        private int __Text_Length;
 
         /// <summary>The field <c>text</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> TextUtf8 => new ReadOnlySpan<byte>(__Text, 0, __TextLength);
+        public ReadOnlySpan<byte> TextUtf8 => new ReadOnlySpan<byte>(__Text_, 0, __Text_Length);
 
         /// <summary>Sets the field <c>text</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetTextUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Text.Length < utf8.Length) global::System.Array.Resize(ref __Text, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Text.Length * 2)));
-            utf8.CopyTo(__Text);
-            __TextLength = utf8.Length;
+            if (__Text_.Length < utf8.Length) global::System.Array.Resize(ref __Text_, global::System.Math.Max(utf8.Length, global::System.Math.Min(8, __Text_.Length * 2)));
+            utf8.CopyTo(__Text_);
+            __Text_Length = utf8.Length;
         }
 
         /// <summary>The field <c>text</c> as a string; reading and setting it allocate.</summary>
         public string Text
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Text, 0, __TextLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Text_, 0, __Text_Length);
             set => SetTextUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -936,7 +936,7 @@ namespace GameEventScript.Tests.Generator.Arguments.Wire
         internal void __WriteFields(ref GesBitWriter writer, string[] paths, int at)
         {
             {
-                var text = new ReadOnlySpan<byte>(__Text, 0, __TextLength);
+                var text = new ReadOnlySpan<byte>(__Text_, 0, __Text_Length);
                 if (text.Length > 8) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                 writer.Write((ulong)text.Length, 4);
@@ -951,11 +951,11 @@ namespace GameEventScript.Tests.Generator.Arguments.Wire
                 var count = (int)reader.Read(4, paths[at + 0]);
                 if (count > 8) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                 reader.Require(count * 8L, paths[at + 0]);
-                if (__Text.Length < count) global::System.Array.Resize(ref __Text, global::System.Math.Max(count, global::System.Math.Min(8, __Text.Length * 2)));
-                var text = new Span<byte>(__Text, 0, count);
+                if (__Text_.Length < count) global::System.Array.Resize(ref __Text_, global::System.Math.Max(count, global::System.Math.Min(8, __Text_.Length * 2)));
+                var text = new Span<byte>(__Text_, 0, count);
                 reader.ReadBytes(text, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                __TextLength = count;
+                __Text_Length = count;
             }
             Loud = reader.Read(1, paths[at + 1]) != 0;
         }
@@ -975,7 +975,7 @@ namespace GameEventScript.Tests.Generator.Arguments.Wire
 
         internal bool __Same(Say other, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Text, 0, __TextLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Text, 0, other.__TextLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Text_, 0, __Text_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Text_, 0, other.__Text_Length))) return false;
             if (Loud != other.Loud) return false;
             return true;
         }
@@ -985,7 +985,7 @@ namespace GameEventScript.Tests.Generator.Arguments.Wire
         public void CopyFrom(Say other)
         {
             if (ReferenceEquals(this, other)) return;
-            SetTextUtf8(new ReadOnlySpan<byte>(other.__Text, 0, other.__TextLength));
+            SetTextUtf8(new ReadOnlySpan<byte>(other.__Text_, 0, other.__Text_Length));
             Loud = other.Loud;
         }
 

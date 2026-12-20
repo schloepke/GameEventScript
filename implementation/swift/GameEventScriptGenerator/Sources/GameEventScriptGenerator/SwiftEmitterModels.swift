@@ -49,7 +49,7 @@ extension GesSwiftEmitter {
         if type.kind == .messages { return try setModelMembers(&code, type, model, access, conversion) }
         let name = conversion.qualifier + model.name
         let fields = GesModelPlanner.fields(model)
-        let check = "precondition(\(name).schemaHash == Self.schemaHash, \"The model type \(model.name) was generated from another state of the schema than this wire record.\")"
+        let check = "Swift.precondition(\(name).schemaHash == Self.schemaHash, \"The model type \(model.name) was generated from another state of the schema than this wire record.\")"
         code.line("/// Creates the model of this record, field by field without GES values.")
         code.line("/// - Precondition: The model type was generated from the same state of the schema.")
         code.open("\(access)func toModel() -> \(name) {")
@@ -61,7 +61,7 @@ extension GesSwiftEmitter {
             if field.tag {
                 // A message's tag is a Boolean of the model.
                 guard let tag = type.tags.first(where: { $0.tag == field.field.name }) else { throw unconvertible(type, "#" + field.field.name) }
-                arguments.append("\(GesSchemaPlanner.camel(field.base)): self.\(member(tag.base))")
+                arguments.append("\(argument(field.base)): self.\(member(tag.base))")
                 continue
             }
             guard let wire = type.fields.first(where: { $0.layout.name == field.field.name }) else {
@@ -73,7 +73,7 @@ extension GesSwiftEmitter {
             let local = conversion.local("field")
             code.line("let \(local): \(modelType(field.value, model.name, conversion))")
             toModelField(&code, wire, field, model.name, "self", local, conversion)
-            arguments.append("\(GesSchemaPlanner.camel(field.base)): \(local)")
+            arguments.append("\(argument(field.base)): \(local)")
             if wire.optional, GesModelPlanner.sibling(fields, field) != nil { absent.append("model.\(member(field.base)) = \(local)") }
         }
         if absent.isEmpty {
@@ -115,7 +115,7 @@ extension GesSwiftEmitter {
     private static func setModelMembers(_ code: inout Code, _ type: GesPlanType, _ model: GesModelType, _ access: String, _ conversion: ModelConversion) throws(GesGeneratorError) {
         let name = conversion.qualifier + model.name
         let fields = GesModelPlanner.fields(model)
-        let check = "precondition(\(name).schemaHash == Self.schemaHash, \"The model type \(model.name) was generated from another state of the schema than this wire record.\")"
+        let check = "Swift.precondition(\(name).schemaHash == Self.schemaHash, \"The model type \(model.name) was generated from another state of the schema than this wire record.\")"
         code.line("/// Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.")
         code.line("/// - Precondition: The model type was generated from the same state of the schema.")
         code.open("\(access)func toModel() -> \(name) {")
@@ -132,7 +132,7 @@ extension GesSwiftEmitter {
             let local = conversion.local("field")
             code.line("let \(local): \(modelType(field.value, model.name, conversion))")
             toModelField(&code, wire, field, model.name, "self", local, conversion)
-            arguments.append("\(GesSchemaPlanner.camel(field.base)): \(local)")
+            arguments.append("\(argument(field.base)): \(local)")
             if wire.optional, GesModelPlanner.sibling(fields, field) != nil { absent.append("model.\(member(field.base)) = \(local)") }
         }
         arguments.append("message")

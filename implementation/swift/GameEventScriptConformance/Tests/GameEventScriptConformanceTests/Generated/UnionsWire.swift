@@ -537,7 +537,7 @@ extension UnionsWire {
             get { String(decoding: self.otherTextUTF8, as: UTF8.self) }
             set { self.otherTextUTF8 = Array(newValue.utf8) }
         }
-        @exclusivity(unchecked) private var __reachListPool: [ReachListItem] = []
+        @exclusivity(unchecked) private var __reachList_Pool: [ReachListItem] = []
 
         /// Creates a record with every field at its zero value.
         init() {}
@@ -733,8 +733,8 @@ extension UnionsWire {
                         if count > 3 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 11]) }
                         self.reachList.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__reachListPool.count { self.__reachListPool.append(ReachListItem()) }
-                            let item = self.__reachListPool[position]
+                            if position == self.__reachList_Pool.count { self.__reachList_Pool.append(ReachListItem()) }
+                            let item = self.__reachList_Pool[position]
                             try item.__readFields(&reader, paths, at + 12)
                             self.reachList.append(item)
                         }
@@ -988,8 +988,8 @@ extension UnionsWire {
             case .list:
                 self.reachList.removeAll(keepingCapacity: true)
                 for index11 in 0..<other.reachList.count {
-                    if index11 == self.__reachListPool.count { self.__reachListPool.append(ReachListItem()) }
-                    let item11 = self.__reachListPool[index11]
+                    if index11 == self.__reachList_Pool.count { self.__reachList_Pool.append(ReachListItem()) }
+                    let item11 = self.__reachList_Pool[index11]
                     item11.copy(from: other.reachList[index11])
                     self.reachList.append(item11)
                 }
@@ -1909,7 +1909,7 @@ extension UnionsWire {
         @exclusivity(unchecked) var courseTag: DriveSpeed = .max
         /// The value of `course` when its alternative is `Boolean`.
         @exclusivity(unchecked) var courseBoolean: Bool = false
-        @exclusivity(unchecked) private var __reachListPool: [ReachListItem] = []
+        @exclusivity(unchecked) private var __reachList_Pool: [ReachListItem] = []
 
         /// Creates a record with every field at its zero value.
         init() {}
@@ -2067,8 +2067,8 @@ extension UnionsWire {
                         if count > 3 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 12]) }
                         self.reachList.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__reachListPool.count { self.__reachListPool.append(ReachListItem()) }
-                            let item = self.__reachListPool[position]
+                            if position == self.__reachList_Pool.count { self.__reachList_Pool.append(ReachListItem()) }
+                            let item = self.__reachList_Pool[position]
                             try item.__readFields(&reader, paths, at + 13)
                             self.reachList.append(item)
                         }
@@ -2268,8 +2268,8 @@ extension UnionsWire {
             case .list:
                 self.reachList.removeAll(keepingCapacity: true)
                 for index12 in 0..<other.reachList.count {
-                    if index12 == self.__reachListPool.count { self.__reachListPool.append(ReachListItem()) }
-                    let item12 = self.__reachListPool[index12]
+                    if index12 == self.__reachList_Pool.count { self.__reachList_Pool.append(ReachListItem()) }
+                    let item12 = self.__reachList_Pool[index12]
                     item12.copy(from: other.reachList[index12])
                     self.reachList.append(item12)
                 }
@@ -2718,7 +2718,7 @@ extension UnionsWire.Bound {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> UnionsModel.Bound {
-        precondition(UnionsModel.Bound.schemaHash == Self.schemaHash, "The model type Bound was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Bound.schemaHash == Self.schemaHash, "The model type Bound was generated from another state of the schema than this wire record.")
         let field0: Int
         field0 = Int(self.low)
         let field1: Int
@@ -2729,7 +2729,7 @@ extension UnionsWire.Bound {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: UnionsModel.Bound) {
-        precondition(UnionsModel.Bound.schemaHash == Self.schemaHash, "The model type Bound was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Bound.schemaHash == Self.schemaHash, "The model type Bound was generated from another state of the schema than this wire record.")
         self.low = Int64(model.low)
         self.high = Int64(model.high)
     }
@@ -2747,7 +2747,7 @@ extension UnionsWire.Commands {
     /// Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> UnionsModel.Commands {
-        precondition(UnionsModel.Commands.schemaHash == Self.schemaHash, "The model type Commands was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Commands.schemaHash == Self.schemaHash, "The model type Commands was generated from another state of the schema than this wire record.")
         let message: UnionsModel.Commands.Case
         switch selected {
         case .head: message = .head(self.head.toModel())
@@ -2760,7 +2760,7 @@ extension UnionsWire.Commands {
     /// Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: UnionsModel.Commands) {
-        precondition(UnionsModel.Commands.schemaHash == Self.schemaHash, "The model type Commands was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Commands.schemaHash == Self.schemaHash, "The model type Commands was generated from another state of the schema than this wire record.")
         switch model.message {
         case .head(let value):
             selected = .head
@@ -2787,7 +2787,7 @@ extension UnionsWire.Cruise {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> UnionsModel.Cruise {
-        precondition(UnionsModel.Cruise.schemaHash == Self.schemaHash, "The model type Cruise was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Cruise.schemaHash == Self.schemaHash, "The model type Cruise was generated from another state of the schema than this wire record.")
         let field0: UnionsModel.Speed
         switch self.speed {
         case .percentage:
@@ -2877,7 +2877,7 @@ extension UnionsWire.Cruise {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: UnionsModel.Cruise) {
-        precondition(UnionsModel.Cruise.schemaHash == Self.schemaHash, "The model type Cruise was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Cruise.schemaHash == Self.schemaHash, "The model type Cruise was generated from another state of the schema than this wire record.")
         switch model.speed {
         case .percentage(let alternative0):
             self.speed = .percentage
@@ -2957,7 +2957,7 @@ extension UnionsWire.Head {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> UnionsModel.Head {
-        precondition(UnionsModel.Head.schemaHash == Self.schemaHash, "The model type Head was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Head.schemaHash == Self.schemaHash, "The model type Head was generated from another state of the schema than this wire record.")
         let field0: UnionsModel.Bearing
         switch self.bearing {
         case .degrees:
@@ -3019,7 +3019,7 @@ extension UnionsWire.Head {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: UnionsModel.Head) {
-        precondition(UnionsModel.Head.schemaHash == Self.schemaHash, "The model type Head was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Head.schemaHash == Self.schemaHash, "The model type Head was generated from another state of the schema than this wire record.")
         switch model.bearing {
         case .degrees(let alternative0):
             self.bearing = .degrees
@@ -3081,7 +3081,7 @@ extension UnionsWire.Patrol {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> UnionsModel.Patrol {
-        precondition(UnionsModel.Patrol.schemaHash == Self.schemaHash, "The model type Patrol was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Patrol.schemaHash == Self.schemaHash, "The model type Patrol was generated from another state of the schema than this wire record.")
         let field0: [UnionsModel.Speed]
         var list1: [UnionsModel.Speed] = []
         list1.reserveCapacity(self.legs.count)
@@ -3176,7 +3176,7 @@ extension UnionsWire.Patrol {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: UnionsModel.Patrol) {
-        precondition(UnionsModel.Patrol.schemaHash == Self.schemaHash, "The model type Patrol was generated from another state of the schema than this wire record.")
+        Swift.precondition(UnionsModel.Patrol.schemaHash == Self.schemaHash, "The model type Patrol was generated from another state of the schema than this wire record.")
         var list2: [LegsItem] = []
         list2.reserveCapacity(model.legs.count)
         for index0 in 0..<model.legs.count {

@@ -3209,10 +3209,10 @@ export class Account {
      * @returns Whether the other side sees the entry.
      */
     static isGuildVisible(state: Guild, _handle: GuildHandle, party: Account_Party): boolean {
-        return GesComputed.isTrue(GesComputed.orValue(GesComputed.orValue(GesComputed.compare(GesComputed.add(GesComputed.read(state.ticks), GesComputed.integer(1n), true, true), GesComputed.read(party.level), true, 2), () => GesComputed.compare(Account.__isGuildVisibleSum0(state), GesComputed.integer(10n), true, 2)), () => GesComputed.read(party.admin)));
+        return GesComputed.isTrue(GesComputed.orValue(GesComputed.orValue(GesComputed.compare(GesComputed.add(GesComputed.read(state.ticks), GesComputed.integer(1n), true, true), GesComputed.read(party.level), true, 2), () => GesComputed.compare(Account.__isGuildVisible_Sum0(state), GesComputed.integer(10n), true, 2)), () => GesComputed.read(party.admin)));
     }
 
-    private static __isGuildVisibleSum0(state: Guild): GesComputedValue {
+    private static __isGuildVisible_Sum0(state: Guild): GesComputedValue {
         let sum = GesComputed.integer(0n);
         let first = true;
         for (const item of state.bonus) {
@@ -3244,10 +3244,10 @@ export class Account {
      * @returns Whether the other side sees the entry.
      */
     static isMemberVisible(state: Profile, _handle: MemberHandle, party: Account_Party): boolean {
-        return party.admin == true || party.team !== undefined && state.card.team === party.team! && state.level >= (party.level ?? NaN) || state.rank !== undefined && party.rank !== undefined && state.rank! === party.rank! || state.reach <= (party.reach ?? NaN) && state.share >= (party.share ?? NaN) || (party.rank !== undefined ? party.rank! === "guest" : undefined) == false && state.veteran && Account.__isMemberVisibleSum0(state) > 100.0;
+        return party.admin == true || party.team !== undefined && state.card.team === party.team! && state.level >= (party.level ?? NaN) || state.rank !== undefined && party.rank !== undefined && state.rank! === party.rank! || state.reach <= (party.reach ?? NaN) && state.share >= (party.share ?? NaN) || (party.rank !== undefined ? party.rank! === "guest" : undefined) == false && state.veteran && Account.__isMemberVisible_Sum0(state) > 100.0;
     }
 
-    private static __isMemberVisibleSum0(state: Profile): number {
+    private static __isMemberVisible_Sum0(state: Profile): number {
         let sum = 0;
         for (const item of state.scores) sum += item;
         return sum;
@@ -3298,10 +3298,10 @@ export class Account {
      * @returns Whether the other side sees the entry.
      */
     static isSeatVisible(state: Quest, handle: SeatHandle, party: Account_Party): boolean {
-        return GesComputed.isTrue(GesComputed.orValue(GesComputed.orValue(GesComputed.compare(GesComputed.add(Account.__isSeatVisibleSum0(state), GesComputed.read(handle.part), true, true), GesComputed.integer(10n), true, 2), () => GesComputed.andValue(GesComputed.boolean(state.rival !== undefined), () => GesComputed.equalValue((state.rival !== undefined ? GesComputed.read(state.rival!.part) : GesComputed.nothing), GesComputed.read(party.level), true, false))), () => GesComputed.andValue((party.viewer !== undefined ? GesComputed.boolean(handle.root.id === party.viewer!.id) : GesComputed.nothing), () => GesComputed.boolean(party.quest !== undefined))));
+        return GesComputed.isTrue(GesComputed.orValue(GesComputed.orValue(GesComputed.compare(GesComputed.add(Account.__isSeatVisible_Sum0(state), GesComputed.read(handle.part), true, true), GesComputed.integer(10n), true, 2), () => GesComputed.andValue(GesComputed.boolean(state.rival !== undefined), () => GesComputed.equalValue((state.rival !== undefined ? GesComputed.read(state.rival!.part) : GesComputed.nothing), GesComputed.read(party.level), true, false))), () => GesComputed.andValue((party.viewer !== undefined ? GesComputed.boolean(handle.root.id === party.viewer!.id) : GesComputed.nothing), () => GesComputed.boolean(party.quest !== undefined))));
     }
 
-    private static __isSeatVisibleSum0(state: Quest): GesComputedValue {
+    private static __isSeatVisible_Sum0(state: Quest): GesComputedValue {
         let sum = GesComputed.integer(0n);
         let first = true;
         for (const item of state.bonus) {

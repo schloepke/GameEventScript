@@ -365,12 +365,12 @@ internal static partial class GesCSharpModelEmitter
             code.Blank();
             code.Line($"/// <summary>Wraps the record as the external value <c>:{type.Name}</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>");
             code.Line("/// <returns>The GES value.</returns>");
-            code.Line($"public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.{type.Name}Value(this));");
+            code.Line($"public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.{type.Name}__Value(this));");
             code.Blank();
             code.Line($"/// <summary>Reads a <c>:{type.Name}</c> that a script holds.</summary>");
             code.Line("/// <param name=\"value\">The value.</param>");
             code.Line("/// <returns>The record, or null for another value.</returns>");
-            code.Line($"public static {type.Name}? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.{type.Name}Value held ? held.Record : null;");
+            code.Line($"public static {type.Name}? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.{type.Name}__Value held ? held.Record : null;");
         }
 
         if (values is not null)
@@ -397,7 +397,7 @@ internal static partial class GesCSharpModelEmitter
                 code.Line("/// <param name=\"source\">The value to narrow.</param>");
                 code.Line("/// <returns>The projected value.</returns>");
                 if (!packed) code.Line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"source\"/> is null.</exception>");
-                code.Line($"public static {type.Name} From({layout.Type(conversion.Source).Space ?? qualifier}{conversion.Source} source) => {values}.{type.Name}__{conversion.Source}({(packed ? "source" : "source ?? throw new ArgumentNullException(nameof(source))")});");
+                code.Line($"public static {type.Name} From({layout.Type(conversion.Source).Space ?? qualifier}{conversion.Source} source) => {values}.{type.Name}__From__{conversion.Source}({(packed ? "source" : "source ?? throw new global::System.ArgumentNullException(nameof(source))")});");
             }
         }
 
@@ -616,12 +616,12 @@ internal static partial class GesCSharpModelEmitter
             code.Blank();
             code.Line($"/// <summary>Wraps the record as the external value <c>:{type.Name}</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>");
             code.Line("/// <returns>The GES value.</returns>");
-            code.Line($"public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.{type.Name}Value(this));");
+            code.Line($"public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.{type.Name}__Value(this));");
             code.Blank();
             code.Line($"/// <summary>Reads a <c>:{type.Name}</c> that a script holds.</summary>");
             code.Line("/// <param name=\"value\">The value.</param>");
             code.Line("/// <returns>The record, or null for another value.</returns>");
-            code.Line($"public static {type.Name}? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.{type.Name}Value held ? held.Record : null;");
+            code.Line($"public static {type.Name}? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.{type.Name}__Value held ? held.Record : null;");
         }
 
         if (values is not null)
@@ -1385,10 +1385,10 @@ internal static partial class GesCSharpModelEmitter
             {
                 var paths = conversion.Paths.ConvertAll(path => "new[] { " + string.Join(", ", path.ConvertAll(segment => GesSchemaPlanner.Literal(segment, false))) + " }");
                 code.Blank();
-                code.Line($"private static readonly string[][] {type.Name}__{conversion.Source}Paths = {{ {string.Join(", ", paths)} }};");
+                code.Line($"private static readonly string[][] {type.Name}__From__{conversion.Source}__Paths = {{ {string.Join(", ", paths)} }};");
                 code.Blank();
-                code.Line($"internal static {record} {type.Name}__{conversion.Source}({layout.Type(conversion.Source).Space ?? qualifier}{conversion.Source} source)");
-                code.Line($"    => Read{type.Name}(Select(Value(source, false), {GesSchemaPlanner.Literal(type.Declared, false)}, {names}, {type.Name}__{conversion.Source}Paths), \"\");");
+                code.Line($"internal static {record} {type.Name}__From__{conversion.Source}({layout.Type(conversion.Source).Space ?? qualifier}{conversion.Source} source)");
+                code.Line($"    => Read{type.Name}(Select(Value(source, false), {GesSchemaPlanner.Literal(type.Declared, false)}, {names}, {type.Name}__From__{conversion.Source}__Paths), \"\");");
             }
 
             var conversions = new List<GesModelPlanValue>();
@@ -1486,7 +1486,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"{access} sealed class GesTypes : IGesExternalTypeCatalog, IGesExternalTypeRegistry");
         code.Open("{");
         var emitted = new HashSet<string>(System.StringComparer.Ordinal);
-        code.Line($"private static readonly GesExternalTypeDefinition[] Own = {{ {string.Join(", ", ordered.ConvertAll(type => type.Name + "Value.Declaration"))} }};");
+        code.Line($"private static readonly GesExternalTypeDefinition[] Own = {{ {string.Join(", ", ordered.ConvertAll(type => type.Name + "__Value.Declaration"))} }};");
         code.Line("private readonly IGesExternalTypeCatalog? _nextCatalog;");
         code.Line("private readonly IGesExternalTypeRegistry? _nextRegistry;");
         code.Line("private readonly List<GesExternalTypeDefinition> _types;");
@@ -1531,7 +1531,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line("public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)");
         code.Open("{");
         code.Line("if (reference is null) throw new global::System.ArgumentNullException(nameof(reference));");
-        foreach (var type in ordered) code.Line($"if (reference.SignatureId == {type.Name}Value.Declaration.Constructors[0].SignatureId) return new {type.Name}Constructor();");
+        foreach (var type in ordered) code.Line($"if (reference.SignatureId == {type.Name}__Value.Declaration.Constructors[0].SignatureId) return new {type.Name}__Constructor();");
         code.Line("return _nextRegistry?.Resolve(reference);");
         code.Close();
         foreach (var type in ordered)
@@ -1540,7 +1540,7 @@ internal static partial class GesCSharpModelEmitter
             var name = (type.Space ?? qualifier) + type.Name;
             code.Blank();
             code.Line($"/// <summary>A <c>:{type.Name}</c> held by a script.</summary>");
-            code.Line($"internal sealed class {type.Name}Value : IGesExternalValue");
+            code.Line($"internal sealed class {type.Name}__Value : IGesExternalValue");
             code.Open("{");
             code.Line("/// <summary>The declaration that every value of the type shares.</summary>");
             code.Line("internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(");
@@ -1552,7 +1552,7 @@ internal static partial class GesCSharpModelEmitter
             code.Blank();
             code.Line($"internal static readonly string[] Names = {{ {string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, false)))} }};");
             code.Blank();
-            code.Line($"internal {type.Name}Value({name} record) => Record = record;");
+            code.Line($"internal {type.Name}__Value({name} record) => Record = record;");
             code.Blank();
             code.Line($"internal {name} Record {{ get; }}");
             code.Blank();
@@ -1572,19 +1572,19 @@ internal static partial class GesCSharpModelEmitter
             code.Close();
             code.Blank();
             code.Line($"/// <summary>Constructs a <c>:{type.Name}</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>");
-            code.Line($"private sealed class {type.Name}Constructor : IGesExternalTypeConstructor");
+            code.Line($"private sealed class {type.Name}__Constructor : IGesExternalTypeConstructor");
             code.Open("{");
             Defaults(code, layout, fields, type.Name + "Defaults", type.Name, qualifier, support);
             code.Line("/// <inheritdoc />");
-            code.Line($"public GesExternalTypeConstructorDefinition Definition => {type.Name}Value.Declaration.Constructors[0];");
+            code.Line($"public GesExternalTypeConstructorDefinition Definition => {type.Name}__Value.Declaration.Constructors[0];");
             code.Blank();
             code.Line("/// <inheritdoc />");
             code.Line("public void Invoke(GesExternalTypeConstructorCall call)");
             code.Open("{");
             code.Line("var fields = call.Arguments[0].AsMap();");
-            var conditions = new List<string> { "fields is null", $"!{support}.Known(fields, {type.Name}Value.Names)" };
+            var conditions = new List<string> { "fields is null", $"!{support}.Known(fields, {type.Name}__Value.Names)" };
             for (var index = 0; index < fields.Count; index++)
-                conditions.Add("!" + Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, qualifier, support, type.Name + "Defaults"), "out var " + Parameter(fields[index].Base), qualifier, support));
+                conditions.Add("!" + Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, qualifier, support, type.Name + "Defaults"), "out var field" + Depth(index), qualifier, support));
             for (var index = 0; index < conditions.Count; index++)
                 code.Line((index == 0 ? "if (" : "    || ") + conditions[index] + (index == conditions.Count - 1 ? ")" : ""));
             code.Open("{");
@@ -1593,14 +1593,14 @@ internal static partial class GesCSharpModelEmitter
             code.Close();
             code.Blank();
 
-            var created = $"new {name}({string.Join(", ", fields.ConvertAll(field => Parameter(field.Base)))})";
+            var created = $"new {name}({string.Join(", ", fields.ConvertAll(field => "field" + Depth(fields.IndexOf(field))))})";
             var kept = GesModelPlanner.Kept(fields);
-            if (kept.Count == 0) code.Line($"call.SetExternalValue(new {type.Name}Value({created}));");
+            if (kept.Count == 0) code.Line($"call.SetExternalValue(new {type.Name}__Value({created}));");
             else
             {
                 code.Line($"var record = {created};");
-                foreach (var index in kept) code.Line($"record.{fields[index].Base} = {Parameter(fields[index].Base)};");
-                code.Line($"call.SetExternalValue(new {type.Name}Value(record));");
+                foreach (var index in kept) code.Line($"record.{fields[index].Base} = field{Depth(index)};");
+                code.Line($"call.SetExternalValue(new {type.Name}__Value(record));");
             }
             code.Close();
             code.Close();
@@ -1814,7 +1814,7 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         code.Line("return GesValue.GesTag(name);");
         code.Close();
-        code.Line("catch (ArgumentException)");
+        code.Line("catch (global::System.ArgumentException)");
         code.Open("{");
         code.Line("return GesValue.GesNothing();");
         code.Close();

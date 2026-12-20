@@ -216,10 +216,10 @@ extension ShieldModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let ShieldMessageFields = ["range"]
+        static let ShieldMessage__Fields = ["range"]
 
         static func readShieldMessage(_ value: GesValue, _ path: String) throws(GesWireError) -> ShieldMessage {
-            guard let fields = recordFields(value, "Shield", ShieldMessageFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Shield", ShieldMessage__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "range", path)
             guard let field0 = __GesModelsa60e86442cff9a2c.number(value0, .meter) else { throw failure(value0, fieldPath(path, "range")) }
             return ShieldMessage(range: field0)
@@ -237,7 +237,7 @@ extension ShieldModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "range", fieldPath(path, "range"))]
             guard arguments.count == 1 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readShieldMessage(.record(typeName: "Shield", keys: ShieldMessageFields, values: values), path)
+            return try readShieldMessage(.record(typeName: "Shield", keys: ShieldMessage__Fields, values: values), path)
         }
 
         static func same(_ name: String, _ expected: String) -> Bool { name.utf8.elementsEqual(expected.utf8) }
@@ -292,7 +292,7 @@ extension ShieldModel {
 
     /// The schemas of the model messages and sets of this file, which the lenient read completes messages against.
     enum __GesModelSchemasa60e86442cff9a2c {
-        static let set = Result<GesSchemaSet, any Error> {
+        private static let __schemas = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [
                 GesSchemaSource(name: "shield.gess", text: [
                     "// Copyright 2026 Stephan Schl\u{F6}pke",
@@ -310,15 +310,15 @@ extension ShieldModel {
             ])
         }
 
-        private static let __DroneCommands = Result<GesSchema, any Error> { try set.get().schema("DroneCommands") }
+        private static let __DroneCommands = Result<GesSchema, any Error> { try __schemas.get().schema("DroneCommands") }
 
         static func droneCommands() throws -> GesSchema { try __DroneCommands.get() }
 
-        private static let __ShieldCommands = Result<GesSchema, any Error> { try set.get().schema("ShieldCommands") }
+        private static let __ShieldCommands = Result<GesSchema, any Error> { try __schemas.get().schema("ShieldCommands") }
 
         static func shieldCommands() throws -> GesSchema { try __ShieldCommands.get() }
 
-        private static let __ShieldMessage = Result<GesSchema, any Error> { try set.get().schema("Shield()") }
+        private static let __ShieldMessage = Result<GesSchema, any Error> { try __schemas.get().schema("Shield()") }
 
         static func shieldMessage() throws -> GesSchema { try __ShieldMessage.get() }
     }

@@ -211,6 +211,7 @@ SETS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sets.gess"
 # A message and a schema of one name in different model groups, which wire code with --models converts apart.
 SHIELD_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/shield.gess"
 # A component and a command of one name in one model group, which models and wire code tell apart with a message suffix.
+NAMES_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/names.gess"
 COMPONENTS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/components.gess"
 # Two model groups that reach the same parts, whose second generation uses the first one's models (--use-models).
 SHARED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sharedmodels.gess"
@@ -473,7 +474,12 @@ SET_OUTPUTS = tuple((directory, files, selection, language, space)
             for selection in (["--wire", "default"], ["--wire", "default", "--message-suffix", "Message"]) for language in ("csharp", "swift")) \
     + tuple((COMPONENTS_FIXTURE.parent, [COMPONENTS_FIXTURE.name], [*selection, "--message-suffix", "Message"], language, space)
             for selection, space in ((["--model", "default", "--values"], "ComponentModel"), (["--wire", "default", "--values", "--models", "ComponentModel"], "ComponentWire"))
-            for language in ("csharp", "swift"))
+            for language in ("csharp", "swift")) \
+    + tuple((NAMES_FIXTURE.parent, [NAMES_FIXTURE.name], [*selection, *more], language, space)
+            for selection, more, space in ((["--model", "names"], ["--values"], "NamesModel"), (["--model", "names"], ["--values", "--bindings"], "NamesBound"),
+                                           (["--wire", "names"], ["--values", "--models", "NamesModel"], "NamesWire"))
+            for language in ("csharp", "swift")) \
+    + tuple((NAMES_FIXTURE.parent, [NAMES_FIXTURE.name], [role, "names"], "typescript", "") for role in ("--model", "--wire"))
 
 
 def set_outputs(csharp, swift, work):

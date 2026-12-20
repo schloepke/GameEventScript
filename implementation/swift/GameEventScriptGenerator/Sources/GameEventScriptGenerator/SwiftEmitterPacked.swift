@@ -82,7 +82,7 @@ extension GesSwiftEmitter {
         default:
             wire = "newValue.rawValue"
         }
-        if packedFits(packed) != nil { code.line("precondition(Self.fits\(GesSchemaPlanner.pascal(member))(newValue), \"Outside the range of \(packed.field.name).\")") }
+        if packedFits(packed) != nil { code.line("Swift.precondition(Self.fits\(GesSchemaPlanner.pascal(member))(newValue), \"Outside the range of \(packed.field.name).\")") }
         code.line(packed.width == 0 ? "_ = newValue" : "rawValue = \(raw)(truncatingIfNeeded: (UInt64(rawValue) & ~(\(mask) << \(shift))) | ((\(wire)) << \(shift)))")
         code.close()
     }

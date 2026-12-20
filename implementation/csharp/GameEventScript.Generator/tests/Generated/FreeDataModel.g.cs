@@ -139,12 +139,12 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         /// <summary>Wraps the record as the external value <c>:Program</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.ProgramValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.Program__Value(this));
 
         /// <summary>Reads a <c>:Program</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Program? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.ProgramValue held ? held.Record : null;
+        public static Program? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.Program__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -354,12 +354,12 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
         /// <summary>Wraps the record as the external value <c>:Scene</c> of <see cref="GesTypes"/>; scripts read its fields when they read them.</summary>
         /// <returns>The GES value.</returns>
-        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.SceneValue(this));
+        public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.Scene__Value(this));
 
         /// <summary>Reads a <c>:Scene</c> that a script holds.</summary>
         /// <param name="value">The value.</param>
         /// <returns>The record, or null for another value.</returns>
-        public static Scene? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.SceneValue held ? held.Record : null;
+        public static Scene? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.Scene__Value held ? held.Record : null;
 
         /// <summary>Converts the record into a plain GES Record of its fields, as <see cref="GesSchemaValues"/> decodes the bytes of the record:
         /// a lazy Record over a snapshot of the record taken now, which later changes of the record do not change.</summary>
@@ -411,7 +411,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
     /// </summary>
     internal sealed class GesTypes : IGesExternalTypeCatalog, IGesExternalTypeRegistry
     {
-        private static readonly GesExternalTypeDefinition[] Own = { ProgramValue.Declaration, SceneValue.Declaration };
+        private static readonly GesExternalTypeDefinition[] Own = { Program__Value.Declaration, Scene__Value.Declaration };
         private readonly IGesExternalTypeCatalog? _nextCatalog;
         private readonly IGesExternalTypeRegistry? _nextRegistry;
         private readonly List<GesExternalTypeDefinition> _types;
@@ -456,13 +456,13 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)
         {
             if (reference is null) throw new global::System.ArgumentNullException(nameof(reference));
-            if (reference.SignatureId == ProgramValue.Declaration.Constructors[0].SignatureId) return new ProgramConstructor();
-            if (reference.SignatureId == SceneValue.Declaration.Constructors[0].SignatureId) return new SceneConstructor();
+            if (reference.SignatureId == Program__Value.Declaration.Constructors[0].SignatureId) return new Program__Constructor();
+            if (reference.SignatureId == Scene__Value.Declaration.Constructors[0].SignatureId) return new Scene__Constructor();
             return _nextRegistry?.Resolve(reference);
         }
 
         /// <summary>A <c>:Program</c> held by a script.</summary>
-        internal sealed class ProgramValue : IGesExternalValue
+        internal sealed class Program__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -472,7 +472,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
             internal static readonly string[] Names = { "script", "extra", "layers", "pick", "data", "args", "steps" };
 
-            internal ProgramValue(global::GameEventScript.Tests.Generator.FreeData.Model.Program record) => Record = record;
+            internal Program__Value(global::GameEventScript.Tests.Generator.FreeData.Model.Program record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.FreeData.Model.Program Record { get; }
 
@@ -495,30 +495,30 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         }
 
         /// <summary>Constructs a <c>:Program</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class ProgramConstructor : IGesExternalTypeConstructor
+        private sealed class Program__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => ProgramValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => Program__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModelsde0f9d8828ecec6c.Known(fields, ProgramValue.Names)
-                    || !__GesModelsde0f9d8828ecec6c.Text(__GesModelsde0f9d8828ecec6c.Field(fields, "script"), out var script)
-                    || !__GesModelsde0f9d8828ecec6c.OptionalValue(__GesModelsde0f9d8828ecec6c.Field(fields, "extra"), (in GesValue x0, out GesDataMap y0) => __GesModelsde0f9d8828ecec6c.Map(x0, out y0), out var extra)
-                    || !__GesModelsde0f9d8828ecec6c.List(__GesModelsde0f9d8828ecec6c.Field(fields, "layers"), (in GesValue x0, out GesDataMap y0) => __GesModelsde0f9d8828ecec6c.Map(x0, out y0), out var layers)
-                    || !DecodeProgramPickAlternative(__GesModelsde0f9d8828ecec6c.Field(fields, "pick"), out var pick)
-                    || !__GesModelsde0f9d8828ecec6c.Map(fields.Get("data") ?? GesDataMap.Empty.ToValue(), out var data)
-                    || !__GesModelsde0f9d8828ecec6c.Values(fields.Get("args") ?? GesDataList.Empty.ToValue(), out var args)
-                    || !__GesModelsde0f9d8828ecec6c.List(fields.Get("steps") ?? GesValue.GesList(global::System.Array.Empty<GesValue>()), (in GesValue x0, out long y0) => __GesModelsde0f9d8828ecec6c.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var steps))
+                    || !__GesModelsde0f9d8828ecec6c.Known(fields, Program__Value.Names)
+                    || !__GesModelsde0f9d8828ecec6c.Text(__GesModelsde0f9d8828ecec6c.Field(fields, "script"), out var field0)
+                    || !__GesModelsde0f9d8828ecec6c.OptionalValue(__GesModelsde0f9d8828ecec6c.Field(fields, "extra"), (in GesValue x0, out GesDataMap y0) => __GesModelsde0f9d8828ecec6c.Map(x0, out y0), out var field1)
+                    || !__GesModelsde0f9d8828ecec6c.List(__GesModelsde0f9d8828ecec6c.Field(fields, "layers"), (in GesValue x0, out GesDataMap y0) => __GesModelsde0f9d8828ecec6c.Map(x0, out y0), out var field2)
+                    || !DecodeProgramPickAlternative(__GesModelsde0f9d8828ecec6c.Field(fields, "pick"), out var field3)
+                    || !__GesModelsde0f9d8828ecec6c.Map(fields.Get("data") ?? GesDataMap.Empty.ToValue(), out var field4)
+                    || !__GesModelsde0f9d8828ecec6c.Values(fields.Get("args") ?? GesDataList.Empty.ToValue(), out var field5)
+                    || !__GesModelsde0f9d8828ecec6c.List(fields.Get("steps") ?? GesValue.GesList(global::System.Array.Empty<GesValue>()), (in GesValue x0, out long y0) => __GesModelsde0f9d8828ecec6c.Integer(x0, GesQuantityUnit.UnitNone, out y0), out var field6))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new ProgramValue(new global::GameEventScript.Tests.Generator.FreeData.Model.Program(script, extra, layers, pick, data, args, steps)));
+                call.SetExternalValue(new Program__Value(new global::GameEventScript.Tests.Generator.FreeData.Model.Program(field0, field1, field2, field3, field4, field5, field6)));
             }
         }
 
@@ -554,7 +554,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         }
 
         /// <summary>A <c>:Scene</c> held by a script.</summary>
-        internal sealed class SceneValue : IGesExternalValue
+        internal sealed class Scene__Value : IGesExternalValue
         {
             /// <summary>The declaration that every value of the type shares.</summary>
             internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(
@@ -564,7 +564,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
 
             internal static readonly string[] Names = { "name", "notes", "programs" };
 
-            internal SceneValue(global::GameEventScript.Tests.Generator.FreeData.Model.Scene record) => Record = record;
+            internal Scene__Value(global::GameEventScript.Tests.Generator.FreeData.Model.Scene record) => Record = record;
 
             internal global::GameEventScript.Tests.Generator.FreeData.Model.Scene Record { get; }
 
@@ -583,26 +583,26 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
         }
 
         /// <summary>Constructs a <c>:Scene</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>
-        private sealed class SceneConstructor : IGesExternalTypeConstructor
+        private sealed class Scene__Constructor : IGesExternalTypeConstructor
         {
             /// <inheritdoc />
-            public GesExternalTypeConstructorDefinition Definition => SceneValue.Declaration.Constructors[0];
+            public GesExternalTypeConstructorDefinition Definition => Scene__Value.Declaration.Constructors[0];
 
             /// <inheritdoc />
             public void Invoke(GesExternalTypeConstructorCall call)
             {
                 var fields = call.Arguments[0].AsMap();
                 if (fields is null
-                    || !__GesModelsde0f9d8828ecec6c.Known(fields, SceneValue.Names)
-                    || !__GesModelsde0f9d8828ecec6c.Text(__GesModelsde0f9d8828ecec6c.Field(fields, "name"), out var name)
-                    || !__GesModelsde0f9d8828ecec6c.OptionalValue(__GesModelsde0f9d8828ecec6c.Field(fields, "notes"), (in GesValue x0, out GesDataList y0) => __GesModelsde0f9d8828ecec6c.Values(x0, out y0), out var notes)
-                    || !__GesModelsde0f9d8828ecec6c.List(fields.Get("programs") ?? GesValue.GesList(global::System.Array.Empty<GesValue>()), (in GesValue x0, out global::GameEventScript.Tests.Generator.FreeData.Model.Program y0) => DecodeProgram(x0, out y0), out var programs))
+                    || !__GesModelsde0f9d8828ecec6c.Known(fields, Scene__Value.Names)
+                    || !__GesModelsde0f9d8828ecec6c.Text(__GesModelsde0f9d8828ecec6c.Field(fields, "name"), out var field0)
+                    || !__GesModelsde0f9d8828ecec6c.OptionalValue(__GesModelsde0f9d8828ecec6c.Field(fields, "notes"), (in GesValue x0, out GesDataList y0) => __GesModelsde0f9d8828ecec6c.Values(x0, out y0), out var field1)
+                    || !__GesModelsde0f9d8828ecec6c.List(fields.Get("programs") ?? GesValue.GesList(global::System.Array.Empty<GesValue>()), (in GesValue x0, out global::GameEventScript.Tests.Generator.FreeData.Model.Program y0) => DecodeProgram(x0, out y0), out var field2))
                 {
                     call.SetNothing();
                     return;
                 }
 
-                call.SetExternalValue(new SceneValue(new global::GameEventScript.Tests.Generator.FreeData.Model.Scene(name, notes, programs)));
+                call.SetExternalValue(new Scene__Value(new global::GameEventScript.Tests.Generator.FreeData.Model.Scene(field0, field1, field2)));
             }
         }
 
@@ -1076,7 +1076,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

@@ -28,7 +28,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public ProfileHandle(long id, long? version = null)
         {
-            if (id < 0 || id > 999) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 999) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
         }
@@ -86,8 +86,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ProfileHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Profile.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Profile.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ProfileHandle result)
@@ -155,15 +155,15 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Branches.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __BranchesPool.Count) __BranchesPool.Add(new Branch());
-                Branches.Add(__BranchesPool[position]);
+                if (position == __Branches_Pool.Count) __Branches_Pool.Add(new Branch());
+                Branches.Add(__Branches_Pool[position]);
             }
         }
 
         /// <summary><c>below</c> computed by <c>branches[:sum branch =&gt; branch.size]</c>; NaN where the expression gives nothing.</summary>
-        public double Below => __BelowSum0();
+        public double Below => __Below_Sum0();
 
-        private double __BelowSum0()
+        private double __Below_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Branches) sum += item.Size;
@@ -171,9 +171,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>grand</c> computed by <c>branches[:sum branch =&gt; branch.branches[:count]]</c>; NaN where the expression gives nothing.</summary>
-        public double Grand => __GrandSum0();
+        public double Grand => __Grand_Sum0();
 
-        private double __GrandSum0()
+        private double __Grand_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Branches) sum += (double)item.Branches.Count;
@@ -260,8 +260,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Branches.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __BranchesPool.Count) __BranchesPool.Add(new Branch());
-                    var item = __BranchesPool[position];
+                    if (position == __Branches_Pool.Count) __Branches_Pool.Add(new Branch());
+                    var item = __Branches_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 3, level + 1);
                     Branches.Add(item);
                 }
@@ -276,7 +276,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         {
             __Busy = busy;
             lists?.Add(Branches);
-            for (var index1 = 0; index1 < __BranchesPool.Count; index1++) __BranchesPool[index1].__Mark(busy, lists);
+            for (var index1 = 0; index1 < __Branches_Pool.Count; index1++) __Branches_Pool[index1].__Mark(busy, lists);
         }
 
         internal bool __Holds(HashSet<object> lists)
@@ -350,8 +350,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Branches.Clear();
                 for (var index1 = 0; index1 < other.Branches.Count; index1++)
                 {
-                    if (index1 == __BranchesPool.Count) __BranchesPool.Add(new Branch());
-                    var item1 = __BranchesPool[index1];
+                    if (index1 == __Branches_Pool.Count) __Branches_Pool.Add(new Branch());
+                    var item1 = __Branches_Pool[index1];
                     item1.CopyFrom(other.Branches[index1]);
                     Branches.Add(item1);
                 }
@@ -549,8 +549,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Branches.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __BranchesPool.Count) __BranchesPool.Add(new Branch());
-                            var item = __BranchesPool[position];
+                            if (position == __Branches_Pool.Count) __Branches_Pool.Add(new Branch());
+                            var item = __Branches_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 3, level + 1);
                             Branches.Add(item);
                         }
@@ -565,8 +565,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Branches.Clear();
                         for (var index1 = 0; index1 < baseline.Branches.Count; index1++)
                         {
-                            if (index1 == __BranchesPool.Count) __BranchesPool.Add(new Branch());
-                            var item1 = __BranchesPool[index1];
+                            if (index1 == __Branches_Pool.Count) __Branches_Pool.Add(new Branch());
+                            var item1 = __Branches_Pool[index1];
                             item1.CopyFrom(baseline.Branches[index1]);
                             Branches.Add(item1);
                         }
@@ -594,7 +594,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
 
-        private readonly List<Branch> __BranchesPool = new List<Branch>();
+        private readonly List<Branch> __Branches_Pool = new List<Branch>();
     }
 
     /// <summary>The schema <c>:Card</c>, read and written without allocation.</summary>
@@ -2239,15 +2239,15 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Checks.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                Checks.Add(__ChecksPool[position]);
+                if (position == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                Checks.Add(__Checks_Pool[position]);
             }
         }
 
         /// <summary><c>done</c> computed by <c>checks[:count check where check.passed]</c>; NaN where the expression gives nothing.</summary>
-        public double Done => (double)__DoneCount0();
+        public double Done => (double)__Done_Count0();
 
-        private int __DoneCount0()
+        private int __Done_Count0()
         {
             var count = 0;
             foreach (var item in this.Checks)
@@ -2257,9 +2257,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>missing</c> computed by <c>checks[:any check where not (check.score has value)]</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Missing => __MissingAny0();
+        public bool Missing => __Missing_Any0();
 
-        private bool __MissingAny0()
+        private bool __Missing_Any0()
         {
             foreach (var item in this.Checks)
                 if (!item.HasScore) return true;
@@ -2268,9 +2268,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>scored</c> computed by <c>checks[:all check where check.score &gt; limit]</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Scored => __ScoredAll0();
+        public bool Scored => __Scored_All0();
 
-        private bool __ScoredAll0()
+        private bool __Scored_All0()
         {
             foreach (var item in this.Checks)
                 if (!((item.HasScore ? (double)item.Score : double.NaN) > (this.HasLimit ? (double)this.Limit : double.NaN))) return false;
@@ -2279,9 +2279,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>noted</c> computed by <c>checks[:count check where check.notes[:sum] &gt; 4 and check.notes[:count] &gt; 1]</c>; NaN where the expression gives nothing.</summary>
-        public double Noted => (double)__NotedCount0();
+        public double Noted => (double)__Noted_Count0();
 
-        private int __NotedCount0()
+        private int __Noted_Count0()
         {
             var count = 0;
             foreach (var item in this.Checks)
@@ -2300,9 +2300,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>share</c> computed by <c>checks[:count check where check.passed] / checks[:count]</c>; NaN where the expression gives nothing.</summary>
-        public double Share => (double)__ShareCount0() / (double)Checks.Count;
+        public double Share => (double)__Share_Count0() / (double)Checks.Count;
 
-        private int __ShareCount0()
+        private int __Share_Count0()
         {
             var count = 0;
             foreach (var item in this.Checks)
@@ -2312,9 +2312,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>ready</c> computed by <c>not checks[:any check where check.score &lt; 5] and open</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Ready => !__ReadyAny0() && Open;
+        public bool Ready => !__Ready_Any0() && Open;
 
-        private bool __ReadyAny0()
+        private bool __Ready_Any0()
         {
             foreach (var item in this.Checks)
                 if ((item.HasScore ? (double)item.Score : double.NaN) < 5.0) return true;
@@ -2323,9 +2323,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>opened</c> computed by <c>checks[:count check where open]</c>; NaN where the expression gives nothing.</summary>
-        public double Opened => (double)__OpenedCount0();
+        public double Opened => (double)__Opened_Count0();
 
-        private int __OpenedCount0()
+        private int __Opened_Count0()
         {
             var count = 0;
             foreach (var item in this.Checks)
@@ -2335,9 +2335,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>bosses</c> computed by <c>ranks[:count rank where rank = #boss]</c>; NaN where the expression gives nothing.</summary>
-        public double Bosses => (double)__BossesCount0();
+        public double Bosses => (double)__Bosses_Count0();
 
-        private int __BossesCount0()
+        private int __Bosses_Count0()
         {
             var count = 0;
             foreach (var item in this.Ranks)
@@ -2347,9 +2347,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>watched</c> computed by <c>watchers[:any watcher where watcher = owner]</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Watched => __WatchedAny0();
+        public bool Watched => __Watched_Any0();
 
-        private bool __WatchedAny0()
+        private bool __Watched_Any0()
         {
             foreach (var item in this.Watchers)
                 if (this.HasOwner && item == this.Owner) return true;
@@ -2358,12 +2358,12 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>high</c> computed by <c>levels[:count level where level + 1 &gt; 9007199254740993]</c>; NaN where the expression gives nothing.</summary>
-        public double High => GesComputed.Number(__High());
+        public double High => GesComputed.Number(__High_());
 
         /// <summary>The exact GES value of <c>high</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __High() => GesComputed.Integer(__HighCount0());
+        internal GesComputed.Value __High_() => GesComputed.Integer(__High_Count0());
 
-        private int __HighCount0()
+        private int __High_Count0()
         {
             var count = 0;
             foreach (var item in this.Levels)
@@ -2373,12 +2373,12 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>exact</c> computed by <c>levels[:all level where level + 1 &gt; 9007199254740993]</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Exact => GesComputed.IsTrue(__Exact());
+        public bool Exact => GesComputed.IsTrue(__Exact_());
 
         /// <summary>The exact GES value of <c>exact</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Exact() => GesComputed.CastBoolean(GesComputed.Boolean(__ExactAll0()));
+        internal GesComputed.Value __Exact_() => GesComputed.CastBoolean(GesComputed.Boolean(__Exact_All0()));
 
-        private bool __ExactAll0()
+        private bool __Exact_All0()
         {
             foreach (var item in this.Levels)
                 if (!GesComputed.IsTrue(GesComputed.Compare(GesComputed.Add(GesComputed.Read(item), GesComputed.Integer(1), true, true), GesComputed.Integer(9007199254740993), true, 2))) return false;
@@ -2511,8 +2511,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Checks.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                    var item = __ChecksPool[position];
+                    if (position == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                    var item = __Checks_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 6);
                     Checks.Add(item);
                 }
@@ -2572,7 +2572,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         {
             __Busy = busy;
             lists?.Add(Checks);
-            for (var index4 = 0; index4 < __ChecksPool.Count; index4++) __ChecksPool[index4].__Mark(busy, lists);
+            for (var index4 = 0; index4 < __Checks_Pool.Count; index4++) __Checks_Pool[index4].__Mark(busy, lists);
             lists?.Add(Levels);
             lists?.Add(Ranks);
             lists?.Add(Watchers);
@@ -2738,8 +2738,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Checks.Clear();
                 for (var index4 = 0; index4 < other.Checks.Count; index4++)
                 {
-                    if (index4 == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                    var item4 = __ChecksPool[index4];
+                    if (index4 == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                    var item4 = __Checks_Pool[index4];
                     item4.CopyFrom(other.Checks[index4]);
                     Checks.Add(item4);
                 }
@@ -3150,8 +3150,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Checks.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                            var item = __ChecksPool[position];
+                            if (position == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                            var item = __Checks_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 6);
                             Checks.Add(item);
                         }
@@ -3166,8 +3166,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Checks.Clear();
                         for (var index4 = 0; index4 < baseline.Checks.Count; index4++)
                         {
-                            if (index4 == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                            var item4 = __ChecksPool[index4];
+                            if (index4 == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                            var item4 = __Checks_Pool[index4];
                             item4.CopyFrom(baseline.Checks[index4]);
                             Checks.Add(item4);
                         }
@@ -3300,7 +3300,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
 
-        private readonly List<Check> __ChecksPool = new List<Check>();
+        private readonly List<Check> __Checks_Pool = new List<Check>();
     }
 
     /// <summary>The schema <c>:Lane</c>, read and written without allocation.</summary>
@@ -3631,9 +3631,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         public bool Marked => HasTrim && Trim > 1.0;
 
         /// <summary><c>load</c> computed by <c>cells[:sum cell =&gt; cell.draw]</c>; NaN where the expression gives nothing.</summary>
-        public double Load => __LoadSum0();
+        public double Load => __Load_Sum0();
 
-        private double __LoadSum0()
+        private double __Load_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Cells) sum += item.Draw;
@@ -3650,10 +3650,10 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         public bool Balanced => GesComputed.Equal(Energy / Duration, Power);
 
         /// <summary><c>doubled</c> computed by <c>ticks * 2 + 1</c>; NaN where the expression gives nothing.</summary>
-        public double Doubled => GesComputed.Number(__Doubled());
+        public double Doubled => GesComputed.Number(__Doubled_());
 
         /// <summary>The exact GES value of <c>doubled</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Doubled() => GesComputed.Add(GesComputed.Multiply(GesComputed.Read(this.Ticks), GesComputed.Integer(2), true, true, true), GesComputed.Integer(1), true, true);
+        internal GesComputed.Value __Doubled_() => GesComputed.Add(GesComputed.Multiply(GesComputed.Read(this.Ticks), GesComputed.Integer(2), true, true, true), GesComputed.Integer(1), true, true);
 
         /// <summary><c>area</c> computed by <c>span ^ 2</c>; NaN where the expression gives nothing.</summary>
         public double Area => global::System.Math.Pow(Span, 2.0);
@@ -3671,26 +3671,26 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         public double Half => Length / 2.0;
 
         /// <summary><c>settled</c> computed by <c>floor (ticks / 3) + 1</c>; NaN where the expression gives nothing.</summary>
-        public double Settled => GesComputed.Number(__Settled());
+        public double Settled => GesComputed.Number(__Settled_());
 
         /// <summary>The exact GES value of <c>settled</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Settled() => GesComputed.Add(GesComputed.Floor(GesComputed.Divide(GesComputed.Read(this.Ticks), GesComputed.Integer(3), true, true, true)), GesComputed.Integer(1), true, true);
+        internal GesComputed.Value __Settled_() => GesComputed.Add(GesComputed.Floor(GesComputed.Divide(GesComputed.Read(this.Ticks), GesComputed.Integer(3), true, true, true)), GesComputed.Integer(1), true, true);
 
         /// <summary><c>fallen</c> computed by <c>trim * 2 default `length` + 1</c>; NaN where the expression gives nothing.</summary>
         public double Fallen =>
             GesComputed.PositiveZero((((HasTrim ? Trim : double.NaN) * 2.0) switch { var _held0 when !double.IsNaN(_held0) => _held0, _ => Length + 1.0 }));
 
         /// <summary><c>stretched</c> computed by <c>ticks + trim default ticks * 3</c>; NaN where the expression gives nothing.</summary>
-        public double Stretched => GesComputed.Number(__Stretched());
+        public double Stretched => GesComputed.Number(__Stretched_());
 
         /// <summary>The exact GES value of <c>stretched</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Stretched() => (GesComputed.Add(GesComputed.Read(this.Ticks), (this.HasTrim ? GesComputed.Read(this.Trim) : GesComputed.Nothing), true, true) switch { { Kind: not 0 } _held0 => _held0, _ => GesComputed.Multiply(GesComputed.Read(this.Ticks), GesComputed.Integer(3), true, true, true) });
+        internal GesComputed.Value __Stretched_() => (GesComputed.Add(GesComputed.Read(this.Ticks), (this.HasTrim ? GesComputed.Read(this.Trim) : GesComputed.Nothing), true, true) switch { { Kind: not 0 } _held0 => _held0, _ => GesComputed.Multiply(GesComputed.Read(this.Ticks), GesComputed.Integer(3), true, true, true) });
 
         /// <summary><c>paired</c> computed by <c>ticks &gt; trim or ticks &lt; 0 default false</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Paired => GesComputed.IsTrue(__Paired());
+        public bool Paired => GesComputed.IsTrue(__Paired_());
 
         /// <summary>The exact GES value of <c>paired</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Paired() => GesComputed.CastBoolean(GesComputed.Fallback((GesComputed.Compare(GesComputed.Read(this.Ticks), (this.HasTrim ? GesComputed.Read(this.Trim) : GesComputed.Nothing), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Compare(GesComputed.Read(this.Ticks), GesComputed.Integer(0), true, 0)) }), GesComputed.Boolean(false)));
+        internal GesComputed.Value __Paired_() => GesComputed.CastBoolean(GesComputed.Fallback((GesComputed.Compare(GesComputed.Read(this.Ticks), (this.HasTrim ? GesComputed.Read(this.Trim) : GesComputed.Nothing), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Compare(GesComputed.Read(this.Ticks), GesComputed.Integer(0), true, 0)) }), GesComputed.Boolean(false)));
 
         /// <summary>Writes this record into a buffer; <see cref="MaxByteCount"/> bytes always suffice.</summary>
         /// <param name="buffer">The buffer.</param>
@@ -4581,9 +4581,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         public StepCard Card = new StepCard();
 
         /// <summary><c>points</c> computed by <c>notes[:sum] * 2</c>; NaN where the expression gives nothing.</summary>
-        public double Points => __PointsSum0() * 2.0;
+        public double Points => __Points_Sum0() * 2.0;
 
-        private double __PointsSum0()
+        private double __Points_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Notes) sum += (double)item;
@@ -5583,10 +5583,10 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>big</c> computed by <c>(ticks * 3 &gt; 5 or kind = #boss) and (viewer has value or owner &lt;&gt; viewer) default false</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Big => GesComputed.IsTrue(__Big());
+        public bool Big => GesComputed.IsTrue(__Big_());
 
         /// <summary>The exact GES value of <c>big</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Big() => GesComputed.CastBoolean(GesComputed.Fallback(((GesComputed.Compare(GesComputed.Multiply(GesComputed.Read(this.Ticks), GesComputed.Integer(3), true, true, true), GesComputed.Integer(5), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Boolean((int)this.Kind == 1)) }) switch { { Kind: 4 } _held0 => _held0, var _held0 => GesComputed.And(_held0, (GesComputed.Boolean(this.HasViewer) switch { { Kind: 5 } _held1 => _held1, var _held1 => GesComputed.Or(_held1, (this.HasViewer ? GesComputed.Boolean(this.Owner != this.Viewer) : GesComputed.Nothing)) })) }), GesComputed.Boolean(false)));
+        internal GesComputed.Value __Big_() => GesComputed.CastBoolean(GesComputed.Fallback(((GesComputed.Compare(GesComputed.Multiply(GesComputed.Read(this.Ticks), GesComputed.Integer(3), true, true, true), GesComputed.Integer(5), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Boolean((int)this.Kind == 1)) }) switch { { Kind: 4 } _held0 => _held0, var _held0 => GesComputed.And(_held0, (GesComputed.Boolean(this.HasViewer) switch { { Kind: 5 } _held1 => _held1, var _held1 => GesComputed.Or(_held1, (this.HasViewer ? GesComputed.Boolean(this.Owner != this.Viewer) : GesComputed.Nothing)) })) }), GesComputed.Boolean(false)));
 
         /// <summary>Writes this record into a buffer; <see cref="MaxByteCount"/> bytes always suffice.</summary>
         /// <param name="buffer">The buffer.</param>
@@ -6142,15 +6142,15 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Checks.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                Checks.Add(__ChecksPool[position]);
+                if (position == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                Checks.Add(__Checks_Pool[position]);
             }
         }
 
         /// <summary><c>passed</c> computed by <c>checks[:count check where check.passed]</c>; a whole number, never absent.</summary>
-        public long Passed => __PassedCount0();
+        public long Passed => __Passed_Count0();
 
-        private int __PassedCount0()
+        private int __Passed_Count0()
         {
             var count = 0;
             foreach (var item in this.Checks)
@@ -6160,9 +6160,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>noted</c> computed by <c>checks[:sum check =&gt; check.notes[:count]]</c>; a whole number, never absent.</summary>
-        public long Noted => GesComputed.ToInteger(__NotedSum0());
+        public long Noted => GesComputed.ToInteger(__Noted_Sum0());
 
-        private double __NotedSum0()
+        private double __Noted_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Checks) sum += (double)item.Notes.Count;
@@ -6170,9 +6170,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>points</c> computed by <c>checks[:sum check =&gt; check.notes[:sum] when check.passed, otherwise -1]</c>; a whole number, never absent.</summary>
-        public long Points => GesComputed.ToInteger(__PointsSum0());
+        public long Points => GesComputed.ToInteger(__Points_Sum0());
 
-        private double __PointsSum0()
+        private double __Points_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Checks)
@@ -6202,10 +6202,10 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         public long Kept => GesComputed.ToInteger(HasBonus ? (double)Bonus : 5.0);
 
         /// <summary><c>clamped</c> computed by <c>clamp ticks between 0 and 100</c>; a whole number, never absent.</summary>
-        public long Clamped => GesComputed.WholeNumber(__Clamped());
+        public long Clamped => GesComputed.WholeNumber(__Clamped_());
 
         /// <summary>The exact GES value of <c>clamped</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Clamped() => GesComputed.Clamp(GesComputed.Read(this.Ticks), GesComputed.Integer(0), GesComputed.Integer(100), true);
+        internal GesComputed.Value __Clamped_() => GesComputed.Clamp(GesComputed.Read(this.Ticks), GesComputed.Integer(0), GesComputed.Integer(100), true);
 
         /// <summary><c>top</c> computed by <c>2147483647 when seed &gt; 0, otherwise -2147483647 - 1</c>; a whole number, never absent.</summary>
         public long Top => GesComputed.ToInteger((double)Seed > 0.0 ? 2147483647.0 : -2147483647.0 - 1.0);
@@ -6217,16 +6217,16 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         public long Safe => GesComputed.ToInteger((double)Seed > 0.0 ? 9007199254740991.0 : -9007199254740991.0);
 
         /// <summary><c>beyond</c> computed by <c>9007199254740992 - checks[:count]</c>; a whole number, never absent.</summary>
-        public long Beyond => GesComputed.WholeNumber(__Beyond());
+        public long Beyond => GesComputed.WholeNumber(__Beyond_());
 
         /// <summary>The exact GES value of <c>beyond</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Beyond() => GesComputed.Subtract(GesComputed.Integer(9007199254740992), GesComputed.Integer(this.Checks.Count), true, true);
+        internal GesComputed.Value __Beyond_() => GesComputed.Subtract(GesComputed.Integer(9007199254740992), GesComputed.Integer(this.Checks.Count), true, true);
 
         /// <summary><c>wide</c> computed by <c>bonus * 1000000000000000003</c>; absent where the expression gives nothing.</summary>
-        public long? Wide => GesComputed.OptionalWholeNumber(__Wide());
+        public long? Wide => GesComputed.OptionalWholeNumber(__Wide_());
 
         /// <summary>The exact GES value of <c>wide</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Wide() => GesComputed.Multiply((this.HasBonus ? GesComputed.Read(this.Bonus) : GesComputed.Nothing), GesComputed.Integer(1000000000000000003), true, true, true);
+        internal GesComputed.Value __Wide_() => GesComputed.Multiply((this.HasBonus ? GesComputed.Read(this.Bonus) : GesComputed.Nothing), GesComputed.Integer(1000000000000000003), true, true, true);
 
         /// <summary><c>width</c> computed by <c>min of lane.width * 2 and 150m</c>; a whole number, never absent.</summary>
         public long Width => GesComputed.ToInteger(GesComputed.Min((double)Lane.Width * 2.0, 150.0));
@@ -6242,19 +6242,19 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         public double Share => (double)Passed / (double)Checks.Count;
 
         /// <summary><c>mixed</c> computed by <c>beyond + passed + 0.5</c>; NaN where the expression gives nothing.</summary>
-        public double Mixed => GesComputed.Number(__Mixed());
+        public double Mixed => GesComputed.Number(__Mixed_());
 
         /// <summary>The exact GES value of <c>mixed</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Mixed() => GesComputed.Add(GesComputed.Add(this.__Beyond(), GesComputed.Read(this.Passed), true, true), GesComputed.Float(5e-1), true, true);
+        internal GesComputed.Value __Mixed_() => GesComputed.Add(GesComputed.Add(this.__Beyond_(), GesComputed.Read(this.Passed), true, true), GesComputed.Float(5e-1), true, true);
 
         /// <summary><c>halfSpare</c> computed by <c>(spare.double + extra * 1m) / 2m</c>; absent where the expression gives nothing.</summary>
         public double? HalfSpare =>
             GesComputed.Optional(((HasSpare ? (double)Spare.Double : double.NaN) + GesComputed.Product((Extra ?? double.NaN), 1.0)) / 2.0);
 
         /// <summary><c>twice</c> computed by <c>not not checks[:any check where check.passed]</c>; false where the expression gives nothing, as a script record reads it.</summary>
-        public bool Twice => !!__TwiceAny0();
+        public bool Twice => !!__Twice_Any0();
 
-        private bool __TwiceAny0()
+        private bool __Twice_Any0()
         {
             foreach (var item in this.Checks)
                 if (item.Passed) return true;
@@ -6263,9 +6263,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>flat</c> computed by <c>checks[:sum check =&gt; 2]</c>; NaN where the expression gives nothing.</summary>
-        public double Flat => __FlatSum0();
+        public double Flat => __Flat_Sum0();
 
-        private double __FlatSum0()
+        private double __Flat_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Checks) sum += 2.0;
@@ -6350,8 +6350,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Checks.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                    var item = __ChecksPool[position];
+                    if (position == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                    var item = __Checks_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 2);
                     Checks.Add(item);
                 }
@@ -6389,7 +6389,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         {
             __Busy = busy;
             lists?.Add(Checks);
-            for (var index0 = 0; index0 < __ChecksPool.Count; index0++) __ChecksPool[index0].__Mark(busy, lists);
+            for (var index0 = 0; index0 < __Checks_Pool.Count; index0++) __Checks_Pool[index0].__Mark(busy, lists);
         }
 
         internal bool __Holds(HashSet<object> lists)
@@ -6488,8 +6488,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Checks.Clear();
                 for (var index0 = 0; index0 < other.Checks.Count; index0++)
                 {
-                    if (index0 == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                    var item0 = __ChecksPool[index0];
+                    if (index0 == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                    var item0 = __Checks_Pool[index0];
                     item0.CopyFrom(other.Checks[index0]);
                     Checks.Add(item0);
                 }
@@ -6760,8 +6760,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Checks.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                            var item = __ChecksPool[position];
+                            if (position == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                            var item = __Checks_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 2);
                             Checks.Add(item);
                         }
@@ -6776,8 +6776,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Checks.Clear();
                         for (var index0 = 0; index0 < baseline.Checks.Count; index0++)
                         {
-                            if (index0 == __ChecksPool.Count) __ChecksPool.Add(new Check());
-                            var item0 = __ChecksPool[index0];
+                            if (index0 == __Checks_Pool.Count) __Checks_Pool.Add(new Check());
+                            var item0 = __Checks_Pool[index0];
                             item0.CopyFrom(baseline.Checks[index0]);
                             Checks.Add(item0);
                         }
@@ -6928,7 +6928,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
 
-        private readonly List<Check> __ChecksPool = new List<Check>();
+        private readonly List<Check> __Checks_Pool = new List<Check>();
     }
 
     /// <summary>The schema <c>:Workflow</c>, read and written without allocation once its storage has grown.</summary>
@@ -6980,8 +6980,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Steps.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __StepsPool.Count) __StepsPool.Add(new Step());
-                Steps.Add(__StepsPool[position]);
+                if (position == __Steps_Pool.Count) __Steps_Pool.Add(new Step());
+                Steps.Add(__Steps_Pool[position]);
             }
         }
 
@@ -6993,15 +6993,15 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Rows.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __RowsPool.Count) __RowsPool.Add(new RowsItem());
-                Rows.Add(__RowsPool[position]);
+                if (position == __Rows_Pool.Count) __Rows_Pool.Add(new RowsItem());
+                Rows.Add(__Rows_Pool[position]);
             }
         }
 
         /// <summary><c>counted</c> computed by <c>steps[:sum step =&gt; step.notes[:count]]</c>; NaN where the expression gives nothing.</summary>
-        public double Counted => __CountedSum0();
+        public double Counted => __Counted_Sum0();
 
-        private double __CountedSum0()
+        private double __Counted_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Steps) sum += (double)item.Notes.Count;
@@ -7009,16 +7009,16 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>summed</c> computed by <c>steps[:sum step =&gt; step.notes[:sum] + step.points + notes[:sum]]</c>; NaN where the expression gives nothing.</summary>
-        public double Summed => __SummedSum1();
+        public double Summed => __Summed_Sum1();
 
-        private double __SummedSum0()
+        private double __Summed_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Notes) sum += (double)item;
             return sum;
         }
 
-        private double __SummedSum1()
+        private double __Summed_Sum1()
         {
             var sum = 0.0;
             foreach (var item in this.Steps)
@@ -7030,16 +7030,16 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                     return total;
                 }
 
-                sum += ItemSum0() + item.Points + __SummedSum0();
+                sum += ItemSum0() + item.Points + __Summed_Sum0();
             }
 
             return sum;
         }
 
         /// <summary><c>chosen</c> computed by <c>steps[:sum step =&gt; step.notes[:sum] when step.active, otherwise step.ticks[:count]]</c>; NaN where the expression gives nothing.</summary>
-        public double Chosen => __ChosenSum0();
+        public double Chosen => __Chosen_Sum0();
 
-        private double __ChosenSum0()
+        private double __Chosen_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Steps)
@@ -7058,12 +7058,12 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>ticked</c> computed by <c>steps[:sum step =&gt; step.ticks[:sum]]</c>; NaN where the expression gives nothing.</summary>
-        public double Ticked => GesComputed.Number(__Ticked());
+        public double Ticked => GesComputed.Number(__Ticked_());
 
         /// <summary>The exact GES value of <c>ticked</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Ticked() => __TickedSum0();
+        internal GesComputed.Value __Ticked_() => __Ticked_Sum0();
 
-        private GesComputed.Value __TickedSum0()
+        private GesComputed.Value __Ticked_Sum0()
         {
             var sum = GesComputed.Integer(0);
             var first = true;
@@ -7092,12 +7092,12 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>mixed</c> computed by <c>steps[:sum step =&gt; step.ticks[:sum] + step.ticks[:sum] * notes[:sum]]</c>; NaN where the expression gives nothing.</summary>
-        public double Mixed => GesComputed.Number(__Mixed());
+        public double Mixed => GesComputed.Number(__Mixed_());
 
         /// <summary>The exact GES value of <c>mixed</c>, which other computed fields read.</summary>
-        internal GesComputed.Value __Mixed() => __MixedSum1();
+        internal GesComputed.Value __Mixed_() => __Mixed_Sum1();
 
-        private GesComputed.Value __MixedSum0()
+        private GesComputed.Value __Mixed_Sum0()
         {
             var sum = GesComputed.Integer(0);
             var first = true;
@@ -7111,7 +7111,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             return sum;
         }
 
-        private GesComputed.Value __MixedSum1()
+        private GesComputed.Value __Mixed_Sum1()
         {
             var sum = GesComputed.Integer(0);
             var first = true;
@@ -7145,7 +7145,7 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                     return total;
                 }
 
-                var value = GesComputed.Add(ItemSum0(), GesComputed.Multiply(ItemSum1(), __MixedSum0(), true, true, true), true, true);
+                var value = GesComputed.Add(ItemSum0(), GesComputed.Multiply(ItemSum1(), __Mixed_Sum0(), true, true, true), true, true);
                 sum = first ? value : GesComputed.Add(sum, value, true, true);
                 first = false;
             }
@@ -7154,9 +7154,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>partly</c> computed by <c>steps[:sum step =&gt; step.extra * step.notes[:count]]</c>; absent where the expression gives nothing.</summary>
-        public double? Partly => GesComputed.Optional(__PartlySum0());
+        public double? Partly => GesComputed.Optional(__Partly_Sum0());
 
-        private double __PartlySum0()
+        private double __Partly_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Steps) sum += (item.HasExtra ? (double)item.Extra : double.NaN) * (double)item.Notes.Count;
@@ -7164,9 +7164,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>pooled</c> computed by <c>steps[:sum step =&gt; step.card.notes[:sum]]</c>; NaN where the expression gives nothing.</summary>
-        public double Pooled => __PooledSum0();
+        public double Pooled => __Pooled_Sum0();
 
-        private double __PooledSum0()
+        private double __Pooled_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Steps)
@@ -7185,9 +7185,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>cells</c> computed by <c>rows[:sum row =&gt; row[:count]]</c>; NaN where the expression gives nothing.</summary>
-        public double Cells => __CellsSum0();
+        public double Cells => __Cells_Sum0();
 
-        private double __CellsSum0()
+        private double __Cells_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Rows) sum += (double)item.Value.Count;
@@ -7195,9 +7195,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
         }
 
         /// <summary><c>total</c> computed by <c>rows[:sum row =&gt; row[:sum]]</c>; NaN where the expression gives nothing.</summary>
-        public double Total => __TotalSum0();
+        public double Total => __Total_Sum0();
 
-        private double __TotalSum0()
+        private double __Total_Sum0()
         {
             var sum = 0.0;
             foreach (var item in this.Rows)
@@ -7304,8 +7304,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Steps.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __StepsPool.Count) __StepsPool.Add(new Step());
-                    var item = __StepsPool[position];
+                    if (position == __Steps_Pool.Count) __Steps_Pool.Add(new Step());
+                    var item = __Steps_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 4);
                     Steps.Add(item);
                 }
@@ -7316,8 +7316,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Rows.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __RowsPool.Count) __RowsPool.Add(new RowsItem());
-                    var item = __RowsPool[position];
+                    if (position == __Rows_Pool.Count) __Rows_Pool.Add(new RowsItem());
+                    var item = __Rows_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 14);
                     Rows.Add(item);
                 }
@@ -7333,9 +7333,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             __Busy = busy;
             lists?.Add(Notes);
             lists?.Add(Steps);
-            for (var index2 = 0; index2 < __StepsPool.Count; index2++) __StepsPool[index2].__Mark(busy, lists);
+            for (var index2 = 0; index2 < __Steps_Pool.Count; index2++) __Steps_Pool[index2].__Mark(busy, lists);
             lists?.Add(Rows);
-            for (var index13 = 0; index13 < __RowsPool.Count; index13++) __RowsPool[index13].__Mark(busy, lists);
+            for (var index13 = 0; index13 < __Rows_Pool.Count; index13++) __Rows_Pool[index13].__Mark(busy, lists);
         }
 
         internal bool __Holds(HashSet<object> lists)
@@ -7432,8 +7432,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Steps.Clear();
                 for (var index2 = 0; index2 < other.Steps.Count; index2++)
                 {
-                    if (index2 == __StepsPool.Count) __StepsPool.Add(new Step());
-                    var item2 = __StepsPool[index2];
+                    if (index2 == __Steps_Pool.Count) __Steps_Pool.Add(new Step());
+                    var item2 = __Steps_Pool[index2];
                     item2.CopyFrom(other.Steps[index2]);
                     Steps.Add(item2);
                 }
@@ -7443,8 +7443,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                 Rows.Clear();
                 for (var index13 = 0; index13 < other.Rows.Count; index13++)
                 {
-                    if (index13 == __RowsPool.Count) __RowsPool.Add(new RowsItem());
-                    var item13 = __RowsPool[index13];
+                    if (index13 == __Rows_Pool.Count) __Rows_Pool.Add(new RowsItem());
+                    var item13 = __Rows_Pool[index13];
                     item13.CopyFrom(other.Rows[index13]);
                     Rows.Add(item13);
                 }
@@ -7661,8 +7661,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Steps.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __StepsPool.Count) __StepsPool.Add(new Step());
-                            var item = __StepsPool[position];
+                            if (position == __Steps_Pool.Count) __Steps_Pool.Add(new Step());
+                            var item = __Steps_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 4);
                             Steps.Add(item);
                         }
@@ -7677,8 +7677,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Steps.Clear();
                         for (var index2 = 0; index2 < baseline.Steps.Count; index2++)
                         {
-                            if (index2 == __StepsPool.Count) __StepsPool.Add(new Step());
-                            var item2 = __StepsPool[index2];
+                            if (index2 == __Steps_Pool.Count) __Steps_Pool.Add(new Step());
+                            var item2 = __Steps_Pool[index2];
                             item2.CopyFrom(baseline.Steps[index2]);
                             Steps.Add(item2);
                         }
@@ -7699,8 +7699,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Rows.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __RowsPool.Count) __RowsPool.Add(new RowsItem());
-                            var item = __RowsPool[position];
+                            if (position == __Rows_Pool.Count) __Rows_Pool.Add(new RowsItem());
+                            var item = __Rows_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 14);
                             Rows.Add(item);
                         }
@@ -7715,8 +7715,8 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
                         Rows.Clear();
                         for (var index13 = 0; index13 < baseline.Rows.Count; index13++)
                         {
-                            if (index13 == __RowsPool.Count) __RowsPool.Add(new RowsItem());
-                            var item13 = __RowsPool[index13];
+                            if (index13 == __Rows_Pool.Count) __Rows_Pool.Add(new RowsItem());
+                            var item13 = __Rows_Pool[index13];
                             item13.CopyFrom(baseline.Rows[index13]);
                             Rows.Add(item13);
                         }
@@ -7744,9 +7744,9 @@ namespace GameEventScript.Tests.Generator.Computed.Wire
             Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, value, buffer)));
         }
 
-        private readonly List<Step> __StepsPool = new List<Step>();
+        private readonly List<Step> __Steps_Pool = new List<Step>();
 
-        private readonly List<RowsItem> __RowsPool = new List<RowsItem>();
+        private readonly List<RowsItem> __Rows_Pool = new List<RowsItem>();
 
         /// <summary>An element of the list.</summary>
         public sealed partial class RowsItem

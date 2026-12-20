@@ -123,13 +123,19 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets", "--values"], "SetsModel", "SetsModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets", "--values", "--models", "SetsModel"], "SetsWire", "SetsWire", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers", "--values"], "IntegersModel", "IntegersModel", None),
-        (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers", "--values", "--models", "IntegersModel"], "IntegersWire", "IntegersWire", None))
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers", "--values", "--models", "IntegersModel"], "IntegersWire", "IntegersWire", None),
+        # Names that generated code also needs for itself, in models with script bindings and in wire code that converts to them.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values"], "NamesModel", "NamesModel", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names", "--values", "--models", "NamesModel"], "NamesWire", "NamesWire", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values", "--bindings"], "NamesBound", "NamesBound", "schema"))
 # The message set fixtures as TypeScript models and wire code: (directory, files, selection, file name).
 TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["networkviews.gess"], ["--root", "Office", "--root", "Workflow", "--root", "Account", "--root", "Personal"], "NetworkViews"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--model", "sets"], "SetsModel"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets"], "SetsWire"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers"], "IntegersModel"),
-                   (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers"], "IntegersWire"))
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers"], "IntegersWire"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names"], "NamesModel"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names"], "NamesWire"))
 GENERATED_SWIFT = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
 # A schema and a message of one name, told apart in generated code by a message suffix: two generations with different
 # suffixes are the same code apart from the message type names, and each reads the other's bytes.

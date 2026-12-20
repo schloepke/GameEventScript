@@ -242,13 +242,13 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
             if (!__modelMatches) throw new global::System.InvalidOperationException("The model type DroneCommands was generated from another state of the schema than this wire record.");
             switch (model.Message)
             {
-                case global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands.Case.MoveTo @moveTo:
+                case global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands.Case.MoveTo case0:
                     Selected = Member.MoveTo;
-                    MoveTo.CopyFrom(@moveTo.Value);
+                    MoveTo.CopyFrom(case0.Value);
                     break;
-                case global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands.Case.Stop @stop:
+                case global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands.Case.Stop case1:
                     Selected = Member.Stop;
-                    Stop.CopyFrom(@stop.Value);
+                    Stop.CopyFrom(case1.Value);
                     break;
                 default:
                     throw new global::System.ArgumentNullException(nameof(model));
@@ -809,25 +809,25 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
         /// <summary>Whether <c>note</c> is present.</summary>
         public bool HasNote;
 
-        private byte[] __Note = global::System.Array.Empty<byte>();
-        private int __NoteLength;
+        private byte[] __Note_ = global::System.Array.Empty<byte>();
+        private int __Note_Length;
 
         /// <summary>The field <c>note</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> NoteUtf8 => new ReadOnlySpan<byte>(__Note, 0, __NoteLength);
+        public ReadOnlySpan<byte> NoteUtf8 => new ReadOnlySpan<byte>(__Note_, 0, __Note_Length);
 
         /// <summary>Sets the field <c>note</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetNoteUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Note.Length < utf8.Length) global::System.Array.Resize(ref __Note, global::System.Math.Max(utf8.Length, global::System.Math.Min(20, __Note.Length * 2)));
-            utf8.CopyTo(__Note);
-            __NoteLength = utf8.Length;
+            if (__Note_.Length < utf8.Length) global::System.Array.Resize(ref __Note_, global::System.Math.Max(utf8.Length, global::System.Math.Min(20, __Note_.Length * 2)));
+            utf8.CopyTo(__Note_);
+            __Note_Length = utf8.Length;
         }
 
         /// <summary>The field <c>note</c> as a string; reading and setting it allocate.</summary>
         public string Note
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Note, 0, __NoteLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Note_, 0, __Note_Length);
             set => SetNoteUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -889,7 +889,7 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
             {
                 writer.Write(1, 1);
                 {
-                    var text = new ReadOnlySpan<byte>(__Note, 0, __NoteLength);
+                    var text = new ReadOnlySpan<byte>(__Note_, 0, __Note_Length);
                     if (text.Length > 20) throw new GesWireException(GesWireException.TooLong, paths[at + 4]);
                     if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 4]);
                     writer.Write((ulong)text.Length, 5);
@@ -927,11 +927,11 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
                     var count = (int)reader.Read(5, paths[at + 4]);
                     if (count > 20) throw new GesWireException(GesWireException.InvalidCount, paths[at + 4]);
                     reader.Require(count * 8L, paths[at + 4]);
-                    if (__Note.Length < count) global::System.Array.Resize(ref __Note, global::System.Math.Max(count, global::System.Math.Min(20, __Note.Length * 2)));
-                    var text = new Span<byte>(__Note, 0, count);
+                    if (__Note_.Length < count) global::System.Array.Resize(ref __Note_, global::System.Math.Max(count, global::System.Math.Min(20, __Note_.Length * 2)));
+                    var text = new Span<byte>(__Note_, 0, count);
                     reader.ReadBytes(text, paths[at + 4]);
                     if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 4]);
-                    __NoteLength = count;
+                    __Note_Length = count;
                 }
             }
             Fast = reader.Read(1, paths[at + 5]) != 0;
@@ -993,7 +993,7 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
             if (HasNote != other.HasNote) return false;
             if (HasNote)
             {
-                if (!new ReadOnlySpan<byte>(__Note, 0, __NoteLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Note, 0, other.__NoteLength))) return false;
+                if (!new ReadOnlySpan<byte>(__Note_, 0, __Note_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Note_, 0, other.__Note_Length))) return false;
             }
             if (Fast != other.Fast) return false;
             return true;
@@ -1006,7 +1006,7 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
             if (ReferenceEquals(this, other)) return;
             Target = other.Target;
             HasNote = other.HasNote;
-            SetNoteUtf8(new ReadOnlySpan<byte>(other.__Note, 0, other.__NoteLength));
+            SetNoteUtf8(new ReadOnlySpan<byte>(other.__Note_, 0, other.__Note_Length));
             Fast = other.Fast;
         }
 
@@ -1110,25 +1110,25 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
         /// <summary>The field <c>size</c>.</summary>
         public long Size;
 
-        private byte[] __Call = global::System.Array.Empty<byte>();
-        private int __CallLength;
+        private byte[] __Call_ = global::System.Array.Empty<byte>();
+        private int __Call_Length;
 
         /// <summary>The field <c>call</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> CallUtf8 => new ReadOnlySpan<byte>(__Call, 0, __CallLength);
+        public ReadOnlySpan<byte> CallUtf8 => new ReadOnlySpan<byte>(__Call_, 0, __Call_Length);
 
         /// <summary>Sets the field <c>call</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetCallUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Call.Length < utf8.Length) global::System.Array.Resize(ref __Call, global::System.Math.Max(utf8.Length, global::System.Math.Min(20, __Call.Length * 2)));
-            utf8.CopyTo(__Call);
-            __CallLength = utf8.Length;
+            if (__Call_.Length < utf8.Length) global::System.Array.Resize(ref __Call_, global::System.Math.Max(utf8.Length, global::System.Math.Min(20, __Call_.Length * 2)));
+            utf8.CopyTo(__Call_);
+            __Call_Length = utf8.Length;
         }
 
         /// <summary>The field <c>call</c> as a string; reading and setting it allocate.</summary>
         public string Call
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Call, 0, __CallLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Call_, 0, __Call_Length);
             set => SetCallUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -1241,7 +1241,7 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
             if (Size < 1L || unchecked((ulong)Size - 1UL) > 7UL) throw new GesWireException(GesWireException.OutOfRange, paths[at + 1]);
             writer.Write(unchecked((ulong)Size - 1UL), 3);
             {
-                var text = new ReadOnlySpan<byte>(__Call, 0, __CallLength);
+                var text = new ReadOnlySpan<byte>(__Call_, 0, __Call_Length);
                 if (text.Length > 20) throw new GesWireException(GesWireException.TooLong, paths[at + 2]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 2]);
                 writer.Write((ulong)text.Length, 5);
@@ -1269,11 +1269,11 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
                 var count = (int)reader.Read(5, paths[at + 2]);
                 if (count > 20) throw new GesWireException(GesWireException.InvalidCount, paths[at + 2]);
                 reader.Require(count * 8L, paths[at + 2]);
-                if (__Call.Length < count) global::System.Array.Resize(ref __Call, global::System.Math.Max(count, global::System.Math.Min(20, __Call.Length * 2)));
-                var text = new Span<byte>(__Call, 0, count);
+                if (__Call_.Length < count) global::System.Array.Resize(ref __Call_, global::System.Math.Max(count, global::System.Math.Min(20, __Call_.Length * 2)));
+                var text = new Span<byte>(__Call_, 0, count);
                 reader.ReadBytes(text, paths[at + 2]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 2]);
-                __CallLength = count;
+                __Call_Length = count;
             }
             HasEscort = reader.Read(1, paths[at + 3]) != 0;
             if (HasEscort)
@@ -1347,13 +1347,13 @@ namespace GameEventScript.Tests.Generator.Sets.Wire
             if (!__modelMatches) throw new global::System.InvalidOperationException("The model type Squads was generated from another state of the schema than this wire record.");
             switch (model.Message)
             {
-                case global::GameEventScript.Tests.Generator.Sets.Model.Squads.Case.Stop @stop:
+                case global::GameEventScript.Tests.Generator.Sets.Model.Squads.Case.Stop case0:
                     Selected = Member.Stop;
-                    Stop.CopyFrom(@stop.Value);
+                    Stop.CopyFrom(case0.Value);
                     break;
-                case global::GameEventScript.Tests.Generator.Sets.Model.Squads.Case.Land @land:
+                case global::GameEventScript.Tests.Generator.Sets.Model.Squads.Case.Land case1:
                     Selected = Member.Land;
-                    Land.CopyFrom(@land.Value);
+                    Land.CopyFrom(case1.Value);
                     break;
                 default:
                     throw new global::System.ArgumentNullException(nameof(model));

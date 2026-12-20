@@ -692,6 +692,12 @@ internal static class GesSchemaPlanner
 
     internal static string Pascal(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name.Substring(1);
 
+    // The internal name a declared one gives: the storage, pool or method of a field or computed field. `_` ends the declared
+    // name, which no field name holds, and the internal members that the generators themselves give a record hold none after the leading
+    // two (`__same`, `__Busy`). So a derived name never equals an internal one, whatever the declared name is, and the roles of
+    // two declared names never meet either (`__Name_Length` of name beside `__NameLength_` of nameLength).
+    internal static string Private(string name, string role = "") => "__" + name + "_" + role;
+
     internal static string Camel(string name) => name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
 
     // Qualifies the packed types that values refer to, everywhere below them.

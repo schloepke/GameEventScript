@@ -89,7 +89,7 @@ extension RolesBound {
         var hints: [Side]
 
         /// The key `bot`, which identifies the record in a keyed list.
-        var id: Int64 { bot }
+        var id: Int64 { self.bot }
 
         /// `fit` computed by `alive and health >= 50%`; false where the expression gives nothing, as a script record reads it.
         var fit: Bool { alive && health >= 0.5 }
@@ -128,11 +128,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:BotView` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.BotViewValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.BotView__Value(self)) }
 
         /// Reads a `:BotView` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.BotViewValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.BotView__Value else { return nil }
             self = held.record
         }
 
@@ -265,11 +265,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:GearPreset` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.GearPresetValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.GearPreset__Value(self)) }
 
         /// Reads a `:GearPreset` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.GearPresetValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.GearPreset__Value else { return nil }
             self = held.record
         }
 
@@ -339,11 +339,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:GearView` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.GearViewValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.GearView__Value(self)) }
 
         /// Reads a `:GearView` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.GearViewValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.GearView__Value else { return nil }
             self = held.record
         }
 
@@ -397,11 +397,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:Panel_Badge` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Panel_BadgeValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Panel_Badge__Value(self)) }
 
         /// Reads a `:Panel_Badge` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Panel_BadgeValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Panel_Badge__Value else { return nil }
             self = held.record
         }
 
@@ -438,11 +438,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:Panel_Entry` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Panel_EntryValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Panel_Entry__Value(self)) }
 
         /// Reads a `:Panel_Entry` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Panel_EntryValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Panel_Entry__Value else { return nil }
             self = held.record
         }
 
@@ -503,11 +503,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:Panel_Report` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.Panel_ReportValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Panel_Report__Value(self)) }
 
         /// Reads a `:Panel_Report` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.Panel_ReportValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Panel_Report__Value else { return nil }
             self = held.record
         }
 
@@ -614,11 +614,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:RadarEcho` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.RadarEchoValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.RadarEcho__Value(self)) }
 
         /// Reads a `:RadarEcho` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.RadarEchoValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.RadarEcho__Value else { return nil }
             self = held.record
         }
 
@@ -671,11 +671,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:RadarView` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.RadarViewValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.RadarView__Value(self)) }
 
         /// Reads a `:RadarView` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.RadarViewValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.RadarView__Value else { return nil }
             self = held.record
         }
 
@@ -724,11 +724,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:Rig` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.RigValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Rig__Value(self)) }
 
         /// Reads a `:Rig` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.RigValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Rig__Value else { return nil }
             self = held.record
         }
 
@@ -773,11 +773,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:Tuning` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.TuningValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Tuning__Value(self)) }
 
         /// Reads a `:Tuning` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.TuningValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Tuning__Value else { return nil }
             self = held.record
         }
 
@@ -871,11 +871,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:WorldView` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.WorldViewValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.WorldView__Value(self)) }
 
         /// Reads a `:WorldView` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.WorldViewValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.WorldView__Value else { return nil }
             self = held.record
         }
 
@@ -919,11 +919,11 @@ extension RolesBound {
         }
 
         /// The record as the external value `:World_Body` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.World_BodyValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.World_Body__Value(self)) }
 
         /// Reads a `:World_Body` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.World_BodyValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.World_Body__Value else { return nil }
             self = held.record
         }
 
@@ -1027,7 +1027,7 @@ extension RolesBound {
         let types: [GesExternalTypeDefinition]
         private let nextCatalog: (any GesExternalTypeCatalog)?
         private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [World_BodyValue.definition, RadarViewValue.definition, BotViewValue.definition, GearPresetValue.definition, GearViewValue.definition, Panel_BadgeValue.definition, Panel_EntryValue.definition, Panel_ReportValue.definition, RadarEchoValue.definition, TuningValue.definition, RigValue.definition, WorldViewValue.definition]
+        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [World_Body__Value.definition, RadarView__Value.definition, BotView__Value.definition, GearPreset__Value.definition, GearView__Value.definition, Panel_Badge__Value.definition, Panel_Entry__Value.definition, Panel_Report__Value.definition, RadarEcho__Value.definition, Tuning__Value.definition, Rig__Value.definition, WorldView__Value.definition]
 
         /// Creates the set in front of another catalog and registry.
         /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
@@ -1050,24 +1050,24 @@ extension RolesBound {
         /// Resolves the constructor of a generated type, or asks the next registry.
         func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
             switch reference.signatureID {
-            case World_BodyValue.definition.constructors[0].signatureID: return World_BodyConstructor()
-            case RadarViewValue.definition.constructors[0].signatureID: return RadarViewConstructor()
-            case BotViewValue.definition.constructors[0].signatureID: return BotViewConstructor()
-            case GearPresetValue.definition.constructors[0].signatureID: return GearPresetConstructor()
-            case GearViewValue.definition.constructors[0].signatureID: return GearViewConstructor()
-            case Panel_BadgeValue.definition.constructors[0].signatureID: return Panel_BadgeConstructor()
-            case Panel_EntryValue.definition.constructors[0].signatureID: return Panel_EntryConstructor()
-            case Panel_ReportValue.definition.constructors[0].signatureID: return Panel_ReportConstructor()
-            case RadarEchoValue.definition.constructors[0].signatureID: return RadarEchoConstructor()
-            case TuningValue.definition.constructors[0].signatureID: return TuningConstructor()
-            case RigValue.definition.constructors[0].signatureID: return RigConstructor()
-            case WorldViewValue.definition.constructors[0].signatureID: return WorldViewConstructor()
+            case World_Body__Value.definition.constructors[0].signatureID: return World_Body__Constructor()
+            case RadarView__Value.definition.constructors[0].signatureID: return RadarView__Constructor()
+            case BotView__Value.definition.constructors[0].signatureID: return BotView__Constructor()
+            case GearPreset__Value.definition.constructors[0].signatureID: return GearPreset__Constructor()
+            case GearView__Value.definition.constructors[0].signatureID: return GearView__Constructor()
+            case Panel_Badge__Value.definition.constructors[0].signatureID: return Panel_Badge__Constructor()
+            case Panel_Entry__Value.definition.constructors[0].signatureID: return Panel_Entry__Constructor()
+            case Panel_Report__Value.definition.constructors[0].signatureID: return Panel_Report__Constructor()
+            case RadarEcho__Value.definition.constructors[0].signatureID: return RadarEcho__Constructor()
+            case Tuning__Value.definition.constructors[0].signatureID: return Tuning__Constructor()
+            case Rig__Value.definition.constructors[0].signatureID: return Rig__Constructor()
+            case WorldView__Value.definition.constructors[0].signatureID: return WorldView__Constructor()
             default: return try nextRegistry?.resolve(reference)
             }
         }
 
         /// A `:World_Body` held by a script.
-        final class World_BodyValue: GesExternalValue {
+        final class World_Body__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "World_Body",
                 fields: [try! .init(name: "mass", kind: .float, unit: .kilogram), try! .init(name: "hull", kind: .tag), try! .init(name: "burden", kind: .float, unit: .kilogram), try! .init(name: "fields", kind: .map)],
@@ -1092,24 +1092,24 @@ extension RolesBound {
         }
 
         /// Constructs a `:World_Body` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct World_BodyConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { World_BodyValue.definition.constructors[0] }
+        private struct World_Body__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { World_Body__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, World_BodyValue.names),
-                    let mass = __GesModels50c3c3e7054686ea.number(fields.get("mass") ?? .nothing, .kilogram),
-                    let hull = __GesModels50c3c3e7054686ea.tag(fields.get("hull") ?? __GesModels50c3c3e7054686ea.tag("light")).flatMap(World_Body.HullTag.init(rawValue:))
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, World_Body__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.number(fields.get("mass") ?? .nothing, .kilogram),
+                    let field1 = __GesModels50c3c3e7054686ea.tag(fields.get("hull") ?? __GesModels50c3c3e7054686ea.tag("light")).flatMap(World_Body.HullTag.init(rawValue:))
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(World_BodyValue(World_Body(mass: mass, hull: hull)))
+                try call.setExternalValue(World_Body__Value(World_Body(mass: field0, hull: field1)))
             }
         }
 
         /// A `:RadarView` held by a script.
-        final class RadarViewValue: GesExternalValue {
+        final class RadarView__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "RadarView",
                 fields: [try! .init(name: "range", kind: .float, unit: .meter), try! .init(name: "reach", kind: .float, unit: .meter), try! .init(name: "contacts", kind: .list), try! .init(name: "side", kind: .tag), try! .init(name: "lead", kind: .tag), try! .init(name: "active", kind: .boolean), try! .init(name: "fields", kind: .map)],
@@ -1137,30 +1137,30 @@ extension RolesBound {
         }
 
         /// Constructs a `:RadarView` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct RadarViewConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { RadarViewValue.definition.constructors[0] }
+        private struct RadarView__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { RadarView__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, RadarViewValue.names),
-                    let range = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
-                    let reach = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
-                    let contacts = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
-                    let side = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
-                    let lead = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
-                    let active = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true))
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, RadarView__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
+                    let field1 = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
+                    let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
+                    let field3 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
+                    let field4 = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
+                    let field5 = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true))
                 else {
                     call.setNothing()
                     return
                 }
-                var record = RadarView(range: range, reach: reach, contacts: contacts, side: side, lead: lead, active: active)
-                record.lead = lead
-                try call.setExternalValue(RadarViewValue(record))
+                var record = RadarView(range: field0, reach: field1, contacts: field2, side: field3, lead: field4, active: field5)
+                record.lead = field4
+                try call.setExternalValue(RadarView__Value(record))
             }
         }
 
         /// A `:BotView` held by a script.
-        final class BotViewValue: GesExternalValue {
+        final class BotView__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "BotView",
                 fields: [try! .init(name: "bot", kind: .float), try! .init(name: "name", kind: .text), try! .init(name: "alive", kind: .boolean), try! .init(name: "health", kind: .percentage), try! .init(name: "speed", kind: .float), try! .init(name: "heading", kind: .float, unit: .degree), try! .init(name: "mood", kind: .tag), try! .init(name: "team", kind: .tag), try! .init(name: "position", kind: .point, unit: .meter), try! .init(name: "velocity", kind: .vector, unit: .meter), try! .init(name: "body", typeName: "World_Body"), try! .init(name: "radar", typeName: "RadarView"), try! .init(name: "facing", typeName: "Value"), try! .init(name: "note", kind: .text), try! .init(name: "marks", kind: .list), try! .init(name: "units", kind: .list), try! .init(name: "grid", kind: .list), try! .init(name: "rolls", kind: .dice), try! .init(name: "seal", kind: .bytes), try! .init(name: "chunks", kind: .list), try! .init(name: "status", kind: .map), try! .init(name: "ranks", kind: .list), try! .init(name: "hints", kind: .list), try! .init(name: "fit", kind: .boolean), try! .init(name: "pace", kind: .float, unit: .meterPerSecond), try! .init(name: "traced", kind: .float), try! .init(name: "fields", kind: .map)],
@@ -1208,40 +1208,40 @@ extension RolesBound {
         }
 
         /// Constructs a `:BotView` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct BotViewConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { BotViewValue.definition.constructors[0] }
+        private struct BotView__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { BotView__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, BotViewValue.names),
-                    let bot = __GesModels50c3c3e7054686ea.integer64(fields.get("bot") ?? .nothing, .none),
-                    let name = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
-                    let alive = __GesModels50c3c3e7054686ea.boolean(fields.get("alive") ?? .nothing),
-                    let health = __GesModels50c3c3e7054686ea.percentage(fields.get("health") ?? .nothing),
-                    let speed = __GesModels50c3c3e7054686ea.number(fields.get("speed") ?? .nothing, .none),
-                    let heading = __GesModels50c3c3e7054686ea.number(fields.get("heading") ?? .nothing, .degree),
-                    let mood = __GesModels50c3c3e7054686ea.tag(fields.get("mood") ?? .nothing).flatMap(BotView.MoodTag.init(rawValue:)),
-                    let team = __GesModels50c3c3e7054686ea.tag(fields.get("team") ?? .nothing),
-                    let position = GesPoint(fields.get("position") ?? .nothing, unit: .meter),
-                    let velocity = GesVector(fields.get("velocity") ?? .nothing, unit: .meter),
-                    let body = World_Body(externalValue: fields.get("body") ?? .nothing),
-                    let radar = __GesModels50c3c3e7054686ea.optional(fields.get("radar") ?? .nothing, { RadarView(externalValue: $0) }),
-                    let facing = __GesModels50c3c3e7054686ea.optional(fields.get("facing") ?? .nothing, { GesTypes.decodeBotViewFacingAlternative($0) }),
-                    let note = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
-                    let marks = __GesModels50c3c3e7054686ea.list(fields.get("marks") ?? .nothing, { GesPoint($0, unit: .meter) }),
-                    let units = __GesModels50c3c3e7054686ea.list(fields.get("units") ?? .nothing, { GesTypes.decodeBotViewUnitsItemAlternative($0) }),
-                    let grid = __GesModels50c3c3e7054686ea.list(fields.get("grid") ?? .nothing, { __GesModels50c3c3e7054686ea.list($0, { __GesModels50c3c3e7054686ea.integer64($0, .none) }) }),
-                    let rolls = __GesModels50c3c3e7054686ea.dice(fields.get("rolls") ?? .nothing),
-                    let seal = __GesModels50c3c3e7054686ea.bytes(fields.get("seal") ?? .nothing),
-                    let chunks = __GesModels50c3c3e7054686ea.list(fields.get("chunks") ?? .nothing, { __GesModels50c3c3e7054686ea.bytes($0) }),
-                    let status = GesTypes.decodeBotViewStatusFlags(fields.get("status") ?? .nothing),
-                    let ranks = __GesModels50c3c3e7054686ea.list(fields.get("ranks") ?? .nothing, { GesTypes.decodeBotViewRanksItemFlags($0) }),
-                    let hints = __GesModels50c3c3e7054686ea.list(fields.get("hints") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) })
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, BotView__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("bot") ?? .nothing, .none),
+                    let field1 = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
+                    let field2 = __GesModels50c3c3e7054686ea.boolean(fields.get("alive") ?? .nothing),
+                    let field3 = __GesModels50c3c3e7054686ea.percentage(fields.get("health") ?? .nothing),
+                    let field4 = __GesModels50c3c3e7054686ea.number(fields.get("speed") ?? .nothing, .none),
+                    let field5 = __GesModels50c3c3e7054686ea.number(fields.get("heading") ?? .nothing, .degree),
+                    let field6 = __GesModels50c3c3e7054686ea.tag(fields.get("mood") ?? .nothing).flatMap(BotView.MoodTag.init(rawValue:)),
+                    let field7 = __GesModels50c3c3e7054686ea.tag(fields.get("team") ?? .nothing),
+                    let field8 = GesPoint(fields.get("position") ?? .nothing, unit: .meter),
+                    let field9 = GesVector(fields.get("velocity") ?? .nothing, unit: .meter),
+                    let field10 = World_Body(externalValue: fields.get("body") ?? .nothing),
+                    let field11 = __GesModels50c3c3e7054686ea.optional(fields.get("radar") ?? .nothing, { RadarView(externalValue: $0) }),
+                    let field12 = __GesModels50c3c3e7054686ea.optional(fields.get("facing") ?? .nothing, { GesTypes.decodeBotViewFacingAlternative($0) }),
+                    let field13 = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
+                    let field14 = __GesModels50c3c3e7054686ea.list(fields.get("marks") ?? .nothing, { GesPoint($0, unit: .meter) }),
+                    let field15 = __GesModels50c3c3e7054686ea.list(fields.get("units") ?? .nothing, { GesTypes.decodeBotViewUnitsItemAlternative($0) }),
+                    let field16 = __GesModels50c3c3e7054686ea.list(fields.get("grid") ?? .nothing, { __GesModels50c3c3e7054686ea.list($0, { __GesModels50c3c3e7054686ea.integer64($0, .none) }) }),
+                    let field17 = __GesModels50c3c3e7054686ea.dice(fields.get("rolls") ?? .nothing),
+                    let field18 = __GesModels50c3c3e7054686ea.bytes(fields.get("seal") ?? .nothing),
+                    let field19 = __GesModels50c3c3e7054686ea.list(fields.get("chunks") ?? .nothing, { __GesModels50c3c3e7054686ea.bytes($0) }),
+                    let field20 = GesTypes.decodeBotViewStatusFlags(fields.get("status") ?? .nothing),
+                    let field21 = __GesModels50c3c3e7054686ea.list(fields.get("ranks") ?? .nothing, { GesTypes.decodeBotViewRanksItemFlags($0) }),
+                    let field22 = __GesModels50c3c3e7054686ea.list(fields.get("hints") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) })
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(BotViewValue(BotView(bot: bot, name: name, alive: alive, health: health, speed: speed, heading: heading, mood: mood, team: team, position: position, velocity: velocity, body: body, radar: radar, facing: facing, note: note, marks: marks, units: units, grid: grid, rolls: rolls, seal: seal, chunks: chunks, status: status, ranks: ranks, hints: hints)))
+                try call.setExternalValue(BotView__Value(BotView(bot: field0, name: field1, alive: field2, health: field3, speed: field4, heading: field5, mood: field6, team: field7, position: field8, velocity: field9, body: field10, radar: field11, facing: field12, note: field13, marks: field14, units: field15, grid: field16, rolls: field17, seal: field18, chunks: field19, status: field20, ranks: field21, hints: field22)))
             }
         }
 
@@ -1271,20 +1271,20 @@ extension RolesBound {
             return nil
         }
 
-        static let BotViewStatusFlagsNames = ["armed", "cloaked"]
+        static let BotViewStatusFlags__Names = ["armed", "cloaked"]
 
-        static func value(_ value: BotView.StatusFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewStatusFlagsNames, value.rawValue) }
+        static func value(_ value: BotView.StatusFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewStatusFlags__Names, value.rawValue) }
 
-        static func decodeBotViewStatusFlags(_ value: GesValue) -> BotView.StatusFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewStatusFlagsNames).map(BotView.StatusFlags.init(rawValue:)) }
+        static func decodeBotViewStatusFlags(_ value: GesValue) -> BotView.StatusFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewStatusFlags__Names).map(BotView.StatusFlags.init(rawValue:)) }
 
-        static let BotViewRanksItemFlagsNames = ["gold", "silver"]
+        static let BotViewRanksItemFlags__Names = ["gold", "silver"]
 
-        static func value(_ value: BotView.RanksItemFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewRanksItemFlagsNames, value.rawValue) }
+        static func value(_ value: BotView.RanksItemFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewRanksItemFlags__Names, value.rawValue) }
 
-        static func decodeBotViewRanksItemFlags(_ value: GesValue) -> BotView.RanksItemFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewRanksItemFlagsNames).map(BotView.RanksItemFlags.init(rawValue:)) }
+        static func decodeBotViewRanksItemFlags(_ value: GesValue) -> BotView.RanksItemFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewRanksItemFlags__Names).map(BotView.RanksItemFlags.init(rawValue:)) }
 
         /// A `:GearPreset` held by a script.
-        final class GearPresetValue: GesExternalValue {
+        final class GearPreset__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "GearPreset",
                 fields: [try! .init(name: "label", kind: .text), try! .init(name: "side", kind: .tag), try! .init(name: "weight", kind: .float, unit: .kilogram), try! .init(name: "grade", kind: .tag), try! .init(name: "fields", kind: .map)],
@@ -1310,26 +1310,26 @@ extension RolesBound {
         }
 
         /// Constructs a `:GearPreset` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct GearPresetConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { GearPresetValue.definition.constructors[0] }
+        private struct GearPreset__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { GearPreset__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, GearPresetValue.names),
-                    let label = __GesModels50c3c3e7054686ea.optional(fields.get("label") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
-                    let side = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
-                    let weight = __GesModels50c3c3e7054686ea.optional(fields.get("weight") ?? .nothing, { __GesModels50c3c3e7054686ea.number($0, .kilogram) }),
-                    let grade = __GesModels50c3c3e7054686ea.optional(fields.get("grade") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(GearPreset.GradeTag.init(rawValue:)) })
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, GearPreset__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.optional(fields.get("label") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
+                    let field1 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
+                    let field2 = __GesModels50c3c3e7054686ea.optional(fields.get("weight") ?? .nothing, { __GesModels50c3c3e7054686ea.number($0, .kilogram) }),
+                    let field3 = __GesModels50c3c3e7054686ea.optional(fields.get("grade") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(GearPreset.GradeTag.init(rawValue:)) })
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(GearPresetValue(GearPreset(label: label, side: side, weight: weight, grade: grade)))
+                try call.setExternalValue(GearPreset__Value(GearPreset(label: field0, side: field1, weight: field2, grade: field3)))
             }
         }
 
         /// A `:GearView` held by a script.
-        final class GearViewValue: GesExternalValue {
+        final class GearView__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "GearView",
                 fields: [try! .init(name: "slot", kind: .float), try! .init(name: "label", kind: .text), try! .init(name: "side", kind: .tag), try! .init(name: "weight", kind: .float, unit: .kilogram), try! .init(name: "grade", kind: .tag), try! .init(name: "fields", kind: .map)],
@@ -1356,27 +1356,27 @@ extension RolesBound {
         }
 
         /// Constructs a `:GearView` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct GearViewConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { GearViewValue.definition.constructors[0] }
+        private struct GearView__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { GearView__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, GearViewValue.names),
-                    let slot = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .nothing, .none),
-                    let label = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing),
-                    let side = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
-                    let weight = __GesModels50c3c3e7054686ea.number(fields.get("weight") ?? .float(1, unit: .kilogram), .kilogram),
-                    let grade = __GesModels50c3c3e7054686ea.tag(fields.get("grade") ?? .nothing).flatMap(GearView.GradeTag.init(rawValue:))
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, GearView__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .nothing, .none),
+                    let field1 = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing),
+                    let field2 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
+                    let field3 = __GesModels50c3c3e7054686ea.number(fields.get("weight") ?? .float(1, unit: .kilogram), .kilogram),
+                    let field4 = __GesModels50c3c3e7054686ea.tag(fields.get("grade") ?? .nothing).flatMap(GearView.GradeTag.init(rawValue:))
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(GearViewValue(GearView(slot: slot, label: label, side: side, weight: weight, grade: grade)))
+                try call.setExternalValue(GearView__Value(GearView(slot: field0, label: field1, side: field2, weight: field3, grade: field4)))
             }
         }
 
         /// A `:Panel_Badge` held by a script.
-        final class Panel_BadgeValue: GesExternalValue {
+        final class Panel_Badge__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Panel_Badge",
                 fields: [try! .init(name: "label", kind: .text), try! .init(name: "fields", kind: .map)],
@@ -1399,23 +1399,23 @@ extension RolesBound {
         }
 
         /// Constructs a `:Panel_Badge` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Panel_BadgeConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Panel_BadgeValue.definition.constructors[0] }
+        private struct Panel_Badge__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Panel_Badge__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Panel_BadgeValue.names),
-                    let label = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing)
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Panel_Badge__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(Panel_BadgeValue(Panel_Badge(label: label)))
+                try call.setExternalValue(Panel_Badge__Value(Panel_Badge(label: field0)))
             }
         }
 
         /// A `:Panel_Entry` held by a script.
-        final class Panel_EntryValue: GesExternalValue {
+        final class Panel_Entry__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Panel_Entry",
                 fields: [try! .init(name: "name", kind: .text), try! .init(name: "level", kind: .percentage), try! .init(name: "fields", kind: .map)],
@@ -1439,24 +1439,24 @@ extension RolesBound {
         }
 
         /// Constructs a `:Panel_Entry` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Panel_EntryConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Panel_EntryValue.definition.constructors[0] }
+        private struct Panel_Entry__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Panel_Entry__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Panel_EntryValue.names),
-                    let name = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
-                    let level = __GesModels50c3c3e7054686ea.percentage(fields.get("level") ?? .nothing)
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Panel_Entry__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
+                    let field1 = __GesModels50c3c3e7054686ea.percentage(fields.get("level") ?? .nothing)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(Panel_EntryValue(Panel_Entry(name: name, level: level)))
+                try call.setExternalValue(Panel_Entry__Value(Panel_Entry(name: field0, level: field1)))
             }
         }
 
         /// A `:Panel_Report` held by a script.
-        final class Panel_ReportValue: GesExternalValue {
+        final class Panel_Report__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Panel_Report",
                 fields: [try! .init(name: "title", kind: .text), try! .init(name: "status", kind: .tag), try! .init(name: "load", kind: .float, unit: .watt), try! .init(name: "spot", kind: .point, unit: .meter), try! .init(name: "note", kind: .text), try! .init(name: "entries", kind: .list), try! .init(name: "reading", typeName: "Value"), try! .init(name: "alarms", kind: .map), try! .init(name: "fields", kind: .map)],
@@ -1486,25 +1486,25 @@ extension RolesBound {
         }
 
         /// Constructs a `:Panel_Report` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct Panel_ReportConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { Panel_ReportValue.definition.constructors[0] }
+        private struct Panel_Report__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Panel_Report__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Panel_ReportValue.names),
-                    let title = __GesModels50c3c3e7054686ea.text(fields.get("title") ?? .nothing),
-                    let status = __GesModels50c3c3e7054686ea.tag(fields.get("status") ?? .nothing).flatMap(Panel_Report.StatusTag.init(rawValue:)),
-                    let load = __GesModels50c3c3e7054686ea.number(fields.get("load") ?? .nothing, .watt),
-                    let spot = GesPoint(fields.get("spot") ?? .nothing, unit: .meter),
-                    let note = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
-                    let entries = __GesModels50c3c3e7054686ea.list(fields.get("entries") ?? .nothing, { Panel_Entry(externalValue: $0) }),
-                    let reading = __GesModels50c3c3e7054686ea.optional(fields.get("reading") ?? .nothing, { GesTypes.decodePanel_ReportReadingAlternative($0) }),
-                    let alarms = GesTypes.decodePanel_ReportAlarmsFlags(fields.get("alarms") ?? .nothing)
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Panel_Report__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.text(fields.get("title") ?? .nothing),
+                    let field1 = __GesModels50c3c3e7054686ea.tag(fields.get("status") ?? .nothing).flatMap(Panel_Report.StatusTag.init(rawValue:)),
+                    let field2 = __GesModels50c3c3e7054686ea.number(fields.get("load") ?? .nothing, .watt),
+                    let field3 = GesPoint(fields.get("spot") ?? .nothing, unit: .meter),
+                    let field4 = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
+                    let field5 = __GesModels50c3c3e7054686ea.list(fields.get("entries") ?? .nothing, { Panel_Entry(externalValue: $0) }),
+                    let field6 = __GesModels50c3c3e7054686ea.optional(fields.get("reading") ?? .nothing, { GesTypes.decodePanel_ReportReadingAlternative($0) }),
+                    let field7 = GesTypes.decodePanel_ReportAlarmsFlags(fields.get("alarms") ?? .nothing)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(Panel_ReportValue(Panel_Report(title: title, status: status, load: load, spot: spot, note: note, entries: entries, reading: reading, alarms: alarms)))
+                try call.setExternalValue(Panel_Report__Value(Panel_Report(title: field0, status: field1, load: field2, spot: field3, note: field4, entries: field5, reading: field6, alarms: field7)))
             }
         }
 
@@ -1521,14 +1521,14 @@ extension RolesBound {
             return nil
         }
 
-        static let Panel_ReportAlarmsFlagsNames = ["heat", "power"]
+        static let Panel_ReportAlarmsFlags__Names = ["heat", "power"]
 
-        static func value(_ value: Panel_Report.AlarmsFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(Panel_ReportAlarmsFlagsNames, value.rawValue) }
+        static func value(_ value: Panel_Report.AlarmsFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(Panel_ReportAlarmsFlags__Names, value.rawValue) }
 
-        static func decodePanel_ReportAlarmsFlags(_ value: GesValue) -> Panel_Report.AlarmsFlags? { __GesModels50c3c3e7054686ea.flags(value, Panel_ReportAlarmsFlagsNames).map(Panel_Report.AlarmsFlags.init(rawValue:)) }
+        static func decodePanel_ReportAlarmsFlags(_ value: GesValue) -> Panel_Report.AlarmsFlags? { __GesModels50c3c3e7054686ea.flags(value, Panel_ReportAlarmsFlags__Names).map(Panel_Report.AlarmsFlags.init(rawValue:)) }
 
         /// A `:RadarEcho` held by a script.
-        final class RadarEchoValue: GesExternalValue {
+        final class RadarEcho__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "RadarEcho",
                 fields: [try! .init(name: "range", kind: .float, unit: .meter), try! .init(name: "reach", kind: .float, unit: .meter), try! .init(name: "contacts", kind: .list), try! .init(name: "side", kind: .tag), try! .init(name: "lead", kind: .tag), try! .init(name: "active", kind: .boolean), try! .init(name: "strength", kind: .percentage), try! .init(name: "depth", kind: .float, unit: .meter), try! .init(name: "fields", kind: .map)],
@@ -1558,31 +1558,31 @@ extension RolesBound {
         }
 
         /// Constructs a `:RadarEcho` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct RadarEchoConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { RadarEchoValue.definition.constructors[0] }
+        private struct RadarEcho__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { RadarEcho__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, RadarEchoValue.names),
-                    let range = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
-                    let reach = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
-                    let contacts = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
-                    let side = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
-                    let lead = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
-                    let active = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true)),
-                    let strength = __GesModels50c3c3e7054686ea.percentage(fields.get("strength") ?? .nothing)
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, RadarEcho__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
+                    let field1 = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
+                    let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
+                    let field3 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
+                    let field4 = __GesModels50c3c3e7054686ea.optional(fields.get("lead") ?? fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
+                    let field5 = __GesModels50c3c3e7054686ea.boolean(fields.get("active") ?? .boolean(true)),
+                    let field6 = __GesModels50c3c3e7054686ea.percentage(fields.get("strength") ?? .nothing)
                 else {
                     call.setNothing()
                     return
                 }
-                var record = RadarEcho(range: range, reach: reach, contacts: contacts, side: side, lead: lead, active: active, strength: strength)
-                record.lead = lead
-                try call.setExternalValue(RadarEchoValue(record))
+                var record = RadarEcho(range: field0, reach: field1, contacts: field2, side: field3, lead: field4, active: field5, strength: field6)
+                record.lead = field4
+                try call.setExternalValue(RadarEcho__Value(record))
             }
         }
 
         /// A `:Tuning` held by a script.
-        final class TuningValue: GesExternalValue {
+        final class Tuning__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Tuning",
                 fields: [try! .init(name: "gain", kind: .percentage), try! .init(name: "mode", kind: .tag), try! .init(name: "limit", kind: .float, unit: .meter), try! .init(name: "cap", kind: .float, unit: .meter), try! .init(name: "fields", kind: .map)],
@@ -1608,26 +1608,26 @@ extension RolesBound {
         }
 
         /// Constructs a `:Tuning` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct TuningConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { TuningValue.definition.constructors[0] }
+        private struct Tuning__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Tuning__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, TuningValue.names),
-                    let gain = __GesModels50c3c3e7054686ea.percentage(fields.get("gain") ?? .percentage(1)),
-                    let mode = __GesModels50c3c3e7054686ea.tag(fields.get("mode") ?? __GesModels50c3c3e7054686ea.tag("soft")).flatMap(Tuning.ModeTag.init(rawValue:)),
-                    let limit = __GesModels50c3c3e7054686ea.number(fields.get("limit") ?? .float(100, unit: .meter), .meter),
-                    let cap = __GesModels50c3c3e7054686ea.number(fields.get("cap") ?? fields.get("limit") ?? .float(100, unit: .meter), .meter)
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Tuning__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.percentage(fields.get("gain") ?? .percentage(1)),
+                    let field1 = __GesModels50c3c3e7054686ea.tag(fields.get("mode") ?? __GesModels50c3c3e7054686ea.tag("soft")).flatMap(Tuning.ModeTag.init(rawValue:)),
+                    let field2 = __GesModels50c3c3e7054686ea.number(fields.get("limit") ?? .float(100, unit: .meter), .meter),
+                    let field3 = __GesModels50c3c3e7054686ea.number(fields.get("cap") ?? fields.get("limit") ?? .float(100, unit: .meter), .meter)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(TuningValue(Tuning(gain: gain, mode: mode, limit: limit, cap: cap)))
+                try call.setExternalValue(Tuning__Value(Tuning(gain: field0, mode: field1, limit: field2, cap: field3)))
             }
         }
 
         /// A `:Rig` held by a script.
-        final class RigValue: GesExternalValue {
+        final class Rig__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Rig",
                 fields: [try! .init(name: "note", kind: .text), try! .init(name: "level", kind: .float), try! .init(name: "spare", typeName: "Tuning"), try! .init(name: "tuning", typeName: "Tuning"), try! .init(name: "slot", kind: .float), try! .init(name: "fields", kind: .map)],
@@ -1654,27 +1654,27 @@ extension RolesBound {
         }
 
         /// Constructs a `:Rig` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct RigConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { RigValue.definition.constructors[0] }
+        private struct Rig__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Rig__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, RigValue.names),
-                    let note = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
-                    let level = __GesModels50c3c3e7054686ea.integer(fields.get("level") ?? .integer(Int64(1), unit: .none), .none),
-                    let spare = Tuning(externalValue: fields.get("spare") ?? fields.get("tuning") ?? .nothing),
-                    let tuning = Tuning(externalValue: fields.get("tuning") ?? .nothing),
-                    let slot = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .integer(0, unit: .none), .none)
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, Rig__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
+                    let field1 = __GesModels50c3c3e7054686ea.integer(fields.get("level") ?? .integer(Int64(1), unit: .none), .none),
+                    let field2 = Tuning(externalValue: fields.get("spare") ?? fields.get("tuning") ?? .nothing),
+                    let field3 = Tuning(externalValue: fields.get("tuning") ?? .nothing),
+                    let field4 = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .integer(0, unit: .none), .none)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(RigValue(Rig(note: note, level: level, spare: spare, tuning: tuning, slot: slot)))
+                try call.setExternalValue(Rig__Value(Rig(note: field0, level: field1, spare: field2, tuning: field3, slot: field4)))
             }
         }
 
         /// A `:WorldView` held by a script.
-        final class WorldViewValue: GesExternalValue {
+        final class WorldView__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "WorldView",
                 fields: [try! .init(name: "tick", kind: .float), try! .init(name: "time", kind: .float, unit: .second), try! .init(name: "arena", kind: .vector, unit: .meter), try! .init(name: "bots", kind: .list), try! .init(name: "badge", typeName: "Panel_Badge"), try! .init(name: "gear", kind: .list), try! .init(name: "preset", typeName: "GearPreset"), try! .init(name: "echo", typeName: "RadarEcho"), try! .init(name: "rig", typeName: "Rig"), try! .init(name: "tuning", typeName: "Tuning"), try! .init(name: "boost", typeName: "Tuning"), try! .init(name: "fields", kind: .map)],
@@ -1707,7 +1707,7 @@ extension RolesBound {
         }
 
         /// Constructs a `:WorldView` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct WorldViewConstructor: GesExternalTypeConstructor {
+        private struct WorldView__Constructor: GesExternalTypeConstructor {
             /// The values of the record defaults of `:WorldView`, built once; immutable, so sharing them across threads is safe.
             private enum WorldViewDefaults {
                 nonisolated(unsafe) static let rig: GesValue = Rig(tuning: Tuning(gain: 0.5)).toGesValue()
@@ -1715,38 +1715,38 @@ extension RolesBound {
                 nonisolated(unsafe) static let boost: GesValue = Tuning(gain: 1.5, mode: .hard, limit: 2000).toGesValue()
             }
 
-            var definition: GesExternalTypeConstructorDefinition { WorldViewValue.definition.constructors[0] }
+            var definition: GesExternalTypeConstructorDefinition { WorldView__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, WorldViewValue.names),
-                    let tick = __GesModels50c3c3e7054686ea.integer64(fields.get("tick") ?? .nothing, .none),
-                    let time = __GesModels50c3c3e7054686ea.number(fields.get("time") ?? .nothing, .second),
-                    let arena = GesVector(fields.get("arena") ?? .nothing, unit: .meter),
-                    let bots = __GesModels50c3c3e7054686ea.list(fields.get("bots") ?? .nothing, { BotView(externalValue: $0) }),
-                    let badge = __GesModels50c3c3e7054686ea.optional(fields.get("badge") ?? .nothing, { Panel_Badge(externalValue: $0) }),
-                    let gear = __GesModels50c3c3e7054686ea.list(fields.get("gear") ?? .nothing, { GearView(externalValue: $0) }),
-                    let preset = __GesModels50c3c3e7054686ea.optional(fields.get("preset") ?? .nothing, { GearPreset(externalValue: $0) }),
-                    let echo = __GesModels50c3c3e7054686ea.optional(fields.get("echo") ?? .nothing, { RadarEcho(externalValue: $0) }),
-                    let rig = Rig(externalValue: fields.get("rig") ?? WorldViewDefaults.rig),
-                    let tuning = Tuning(externalValue: fields.get("tuning") ?? WorldViewDefaults.tuning),
-                    let boost = Tuning(externalValue: fields.get("boost") ?? WorldViewDefaults.boost)
+                    let fields = call.arguments[0].asMap, __GesModels50c3c3e7054686ea.known(fields, WorldView__Value.names),
+                    let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("tick") ?? .nothing, .none),
+                    let field1 = __GesModels50c3c3e7054686ea.number(fields.get("time") ?? .nothing, .second),
+                    let field2 = GesVector(fields.get("arena") ?? .nothing, unit: .meter),
+                    let field3 = __GesModels50c3c3e7054686ea.list(fields.get("bots") ?? .nothing, { BotView(externalValue: $0) }),
+                    let field4 = __GesModels50c3c3e7054686ea.optional(fields.get("badge") ?? .nothing, { Panel_Badge(externalValue: $0) }),
+                    let field5 = __GesModels50c3c3e7054686ea.list(fields.get("gear") ?? .nothing, { GearView(externalValue: $0) }),
+                    let field6 = __GesModels50c3c3e7054686ea.optional(fields.get("preset") ?? .nothing, { GearPreset(externalValue: $0) }),
+                    let field7 = __GesModels50c3c3e7054686ea.optional(fields.get("echo") ?? .nothing, { RadarEcho(externalValue: $0) }),
+                    let field8 = Rig(externalValue: fields.get("rig") ?? WorldViewDefaults.rig),
+                    let field9 = Tuning(externalValue: fields.get("tuning") ?? WorldViewDefaults.tuning),
+                    let field10 = Tuning(externalValue: fields.get("boost") ?? WorldViewDefaults.boost)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(WorldViewValue(WorldView(tick: tick, time: time, arena: arena, bots: bots, badge: badge, gear: gear, preset: preset, echo: echo, rig: rig, tuning: tuning, boost: boost)))
+                try call.setExternalValue(WorldView__Value(WorldView(tick: field0, time: field1, arena: field2, bots: field3, badge: field4, gear: field5, preset: field6, echo: field7, rig: field8, tuning: field9, boost: field10)))
             }
         }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues50c3c3e7054686ea {
-        static let BotViewFields = ["bot", "name", "alive", "health", "speed", "heading", "mood", "team", "position", "velocity", "body", "radar", "facing", "note", "marks", "units", "grid", "rolls", "seal", "chunks", "status", "ranks", "hints"]
+        static let BotView__Fields = ["bot", "name", "alive", "health", "speed", "heading", "mood", "team", "position", "velocity", "body", "radar", "facing", "note", "marks", "units", "grid", "rolls", "seal", "chunks", "status", "ranks", "hints"]
 
-        static let BotViewKeys = BotViewFields + ["fit", "pace", "traced"]
+        static let BotView__Keys = BotView__Fields + ["fit", "pace", "traced"]
 
-        static let BotViewAbsentable = [11]
+        static let BotView__Absentable = [11]
 
         static func value(_ record: BotView, stored: Bool) -> GesValue {
             var values: [GesValue] = []
@@ -1774,11 +1774,11 @@ extension RolesBound {
             values.append(__GesModelValues50c3c3e7054686ea.value(record.status))
             values.append(.list(record.ranks.map { __GesModelValues50c3c3e7054686ea.value($0) }))
             values.append(.list(record.hints.map { __GesModels50c3c3e7054686ea.tag($0) }))
-            if stored { return present("BotView", BotViewFields, values, BotViewAbsentable) }
+            if stored { return present("BotView", BotView__Fields, values, BotView__Absentable) }
             values.append(GesComputed.gesValue(GesComputed.read(record.fit), .none))
             values.append(GesComputed.gesValue(GesComputed.read(record.pace), .meterPerSecond))
             values.append(GesComputed.gesValue(GesComputed.read(record.traced), .none))
-            return present("BotView", BotViewKeys, values, BotViewAbsentable)
+            return present("BotView", BotView__Keys, values, BotView__Absentable)
         }
 
         static func lazyValue(_ record: BotView) -> GesValue {
@@ -1790,7 +1790,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
         final class BotView__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "BotView", fieldNames: __GesModelValues50c3c3e7054686ea.BotViewKeys, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested, .plain, .nested, .nested, .nested, .plain, .plain, .nested, .nested, .nested, .nested, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "BotView", fieldNames: __GesModelValues50c3c3e7054686ea.BotView__Keys, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested, .plain, .nested, .nested, .nested, .plain, .plain, .nested, .nested, .nested, .nested, .plain, .plain, .plain])
 
             let record: BotView
             let presentFieldCount: Int
@@ -1898,7 +1898,7 @@ extension RolesBound {
 
         static func readBotView(_ value: GesValue, _ path: String) throws(GesWireError) -> BotView {
             if let source = value.recordSource as? BotView__Source { return source.record }
-            guard let fields = recordFields(value, "BotView", BotViewFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "BotView", BotView__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "bot", path)
             guard let field0 = __GesModels50c3c3e7054686ea.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "bot")) }
             let value1 = try required(fields, "name", path)
@@ -1951,7 +1951,7 @@ extension RolesBound {
         static func decodeBotView(_ value: GesValue) -> BotView? {
             if let source = value.recordSource as? BotView__Source { return source.record }
             guard
-                let fields = recordFields(value, "BotView", BotViewFields),
+                let fields = recordFields(value, "BotView", BotView__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("bot") ?? .nothing, .none),
                 let field1 = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
                 let field2 = __GesModels50c3c3e7054686ea.boolean(fields.get("alive") ?? .nothing),
@@ -2005,29 +2005,29 @@ extension RolesBound {
             return nil
         }
 
-        static let BotViewStatusFlagsNames = ["armed", "cloaked"]
+        static let BotViewStatusFlags__Names = ["armed", "cloaked"]
 
-        static func value(_ value: BotView.StatusFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewStatusFlagsNames, value.rawValue) }
+        static func value(_ value: BotView.StatusFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewStatusFlags__Names, value.rawValue) }
 
-        static func decodeBotViewStatusFlags(_ value: GesValue) -> BotView.StatusFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewStatusFlagsNames).map(BotView.StatusFlags.init(rawValue:)) }
+        static func decodeBotViewStatusFlags(_ value: GesValue) -> BotView.StatusFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewStatusFlags__Names).map(BotView.StatusFlags.init(rawValue:)) }
 
-        static let BotViewRanksItemFlagsNames = ["gold", "silver"]
+        static let BotViewRanksItemFlags__Names = ["gold", "silver"]
 
-        static func value(_ value: BotView.RanksItemFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewRanksItemFlagsNames, value.rawValue) }
+        static func value(_ value: BotView.RanksItemFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(BotViewRanksItemFlags__Names, value.rawValue) }
 
-        static func decodeBotViewRanksItemFlags(_ value: GesValue) -> BotView.RanksItemFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewRanksItemFlagsNames).map(BotView.RanksItemFlags.init(rawValue:)) }
+        static func decodeBotViewRanksItemFlags(_ value: GesValue) -> BotView.RanksItemFlags? { __GesModels50c3c3e7054686ea.flags(value, BotViewRanksItemFlags__Names).map(BotView.RanksItemFlags.init(rawValue:)) }
 
-        static let GearPresetFields = ["label", "side", "weight", "grade"]
+        static let GearPreset__Fields = ["label", "side", "weight", "grade"]
 
-        static let GearPresetAbsentable = [0, 1, 2, 3]
+        static let GearPreset__Absentable = [0, 1, 2, 3]
 
         static func value(_ record: GearPreset, stored: Bool) -> GesValue {
-            present("GearPreset", GearPresetFields, [
+            present("GearPreset", GearPreset__Fields, [
                 __GesModels50c3c3e7054686ea.present(record.label, { .text($0) }),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
                 __GesModels50c3c3e7054686ea.present(record.weight, { .float($0, unit: .kilogram) }),
                 __GesModels50c3c3e7054686ea.present(record.grade, { __GesModels50c3c3e7054686ea.tag($0) }),
-            ], GearPresetAbsentable)
+            ], GearPreset__Absentable)
         }
 
         static func lazyValue(_ record: GearPreset) -> GesValue {
@@ -2037,7 +2037,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class GearPreset__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "GearPreset", fieldNames: __GesModelValues50c3c3e7054686ea.GearPresetFields, fieldKinds: [.plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "GearPreset", fieldNames: __GesModelValues50c3c3e7054686ea.GearPreset__Fields, fieldKinds: [.plain, .plain, .plain, .plain])
 
             let record: GearPreset
             let presentFieldCount: Int
@@ -2069,7 +2069,7 @@ extension RolesBound {
 
         static func readGearPreset(_ value: GesValue, _ path: String) throws(GesWireError) -> GearPreset {
             if let source = value.recordSource as? GearPreset__Source { return source.record }
-            guard let fields = recordFields(value, "GearPreset", GearPresetFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "GearPreset", GearPreset__Fields) else { throw failure(value, path) }
             let value0 = fields.get("label") ?? .nothing
             guard let field0 = __GesModels50c3c3e7054686ea.optional(value0, { __GesModels50c3c3e7054686ea.text($0) }) else { throw failure(value0, fieldPath(path, "label")) }
             let value1 = fields.get("side") ?? .nothing
@@ -2084,7 +2084,7 @@ extension RolesBound {
         static func decodeGearPreset(_ value: GesValue) -> GearPreset? {
             if let source = value.recordSource as? GearPreset__Source { return source.record }
             guard
-                let fields = recordFields(value, "GearPreset", GearPresetFields),
+                let fields = recordFields(value, "GearPreset", GearPreset__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.optional(fields.get("label") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
                 let field1 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
                 let field2 = __GesModels50c3c3e7054686ea.optional(fields.get("weight") ?? .nothing, { __GesModels50c3c3e7054686ea.number($0, .kilogram) }),
@@ -2093,18 +2093,18 @@ extension RolesBound {
             return GearPreset(label: field0, side: field1, weight: field2, grade: field3)
         }
 
-        static let GearViewFields = ["slot", "label", "side", "weight", "grade"]
+        static let GearView__Fields = ["slot", "label", "side", "weight", "grade"]
 
-        static let GearViewAbsentable = [2]
+        static let GearView__Absentable = [2]
 
         static func value(_ record: GearView, stored: Bool) -> GesValue {
-            present("GearView", GearViewFields, [
+            present("GearView", GearView__Fields, [
                 .integer(record.slot, unit: .none),
                 .text(record.label),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
                 .float(record.weight, unit: .kilogram),
                 __GesModels50c3c3e7054686ea.tag(record.grade),
-            ], GearViewAbsentable)
+            ], GearView__Absentable)
         }
 
         static func lazyValue(_ record: GearView) -> GesValue {
@@ -2114,7 +2114,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class GearView__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "GearView", fieldNames: __GesModelValues50c3c3e7054686ea.GearViewFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "GearView", fieldNames: __GesModelValues50c3c3e7054686ea.GearView__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain])
 
             let record: GearView
             let presentFieldCount: Int
@@ -2145,7 +2145,7 @@ extension RolesBound {
 
         static func readGearView(_ value: GesValue, _ path: String) throws(GesWireError) -> GearView {
             if let source = value.recordSource as? GearView__Source { return source.record }
-            guard let fields = recordFields(value, "GearView", GearViewFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "GearView", GearView__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "slot", path)
             guard let field0 = __GesModels50c3c3e7054686ea.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "slot")) }
             let value1 = try required(fields, "label", path)
@@ -2162,7 +2162,7 @@ extension RolesBound {
         static func decodeGearView(_ value: GesValue) -> GearView? {
             if let source = value.recordSource as? GearView__Source { return source.record }
             guard
-                let fields = recordFields(value, "GearView", GearViewFields),
+                let fields = recordFields(value, "GearView", GearView__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("slot") ?? .nothing, .none),
                 let field1 = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing),
                 let field2 = __GesModels50c3c3e7054686ea.optional(fields.get("side") ?? .nothing, { __GesModels50c3c3e7054686ea.tag($0).flatMap(Side.init(rawValue:)) }),
@@ -2172,10 +2172,10 @@ extension RolesBound {
             return GearView(slot: field0, label: field1, side: field2, weight: field3, grade: field4)
         }
 
-        static let Panel_BadgeFields = ["label"]
+        static let Panel_Badge__Fields = ["label"]
 
         static func value(_ record: Panel_Badge, stored: Bool) -> GesValue {
-            .record(typeName: "Panel_Badge", keys: Panel_BadgeFields, values: [
+            .record(typeName: "Panel_Badge", keys: Panel_Badge__Fields, values: [
                 .text(record.label),
             ])
         }
@@ -2187,7 +2187,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Panel_Badge__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Panel_Badge", fieldNames: __GesModelValues50c3c3e7054686ea.Panel_BadgeFields, fieldKinds: [.plain])
+            static let recordShape = try! GesRecordShape(typeName: "Panel_Badge", fieldNames: __GesModelValues50c3c3e7054686ea.Panel_Badge__Fields, fieldKinds: [.plain])
 
             let record: Panel_Badge
             let presentFieldCount: Int
@@ -2213,7 +2213,7 @@ extension RolesBound {
 
         static func readPanel_Badge(_ value: GesValue, _ path: String) throws(GesWireError) -> Panel_Badge {
             if let source = value.recordSource as? Panel_Badge__Source { return source.record }
-            guard let fields = recordFields(value, "Panel_Badge", Panel_BadgeFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Panel_Badge", Panel_Badge__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "label", path)
             guard let field0 = __GesModels50c3c3e7054686ea.text(value0) else { throw failure(value0, fieldPath(path, "label")) }
             return Panel_Badge(label: field0)
@@ -2222,16 +2222,16 @@ extension RolesBound {
         static func decodePanel_Badge(_ value: GesValue) -> Panel_Badge? {
             if let source = value.recordSource as? Panel_Badge__Source { return source.record }
             guard
-                let fields = recordFields(value, "Panel_Badge", Panel_BadgeFields),
+                let fields = recordFields(value, "Panel_Badge", Panel_Badge__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.text(fields.get("label") ?? .nothing)
             else { return nil }
             return Panel_Badge(label: field0)
         }
 
-        static let Panel_EntryFields = ["name", "level"]
+        static let Panel_Entry__Fields = ["name", "level"]
 
         static func value(_ record: Panel_Entry, stored: Bool) -> GesValue {
-            .record(typeName: "Panel_Entry", keys: Panel_EntryFields, values: [
+            .record(typeName: "Panel_Entry", keys: Panel_Entry__Fields, values: [
                 .text(record.name),
                 .percentage(record.level),
             ])
@@ -2244,7 +2244,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Panel_Entry__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Panel_Entry", fieldNames: __GesModelValues50c3c3e7054686ea.Panel_EntryFields, fieldKinds: [.plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Panel_Entry", fieldNames: __GesModelValues50c3c3e7054686ea.Panel_Entry__Fields, fieldKinds: [.plain, .plain])
 
             let record: Panel_Entry
             let presentFieldCount: Int
@@ -2271,7 +2271,7 @@ extension RolesBound {
 
         static func readPanel_Entry(_ value: GesValue, _ path: String) throws(GesWireError) -> Panel_Entry {
             if let source = value.recordSource as? Panel_Entry__Source { return source.record }
-            guard let fields = recordFields(value, "Panel_Entry", Panel_EntryFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Panel_Entry", Panel_Entry__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels50c3c3e7054686ea.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "level", path)
@@ -2282,19 +2282,19 @@ extension RolesBound {
         static func decodePanel_Entry(_ value: GesValue) -> Panel_Entry? {
             if let source = value.recordSource as? Panel_Entry__Source { return source.record }
             guard
-                let fields = recordFields(value, "Panel_Entry", Panel_EntryFields),
+                let fields = recordFields(value, "Panel_Entry", Panel_Entry__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModels50c3c3e7054686ea.percentage(fields.get("level") ?? .nothing)
             else { return nil }
             return Panel_Entry(name: field0, level: field1)
         }
 
-        static let Panel_ReportFields = ["title", "status", "load", "spot", "note", "entries", "reading", "alarms"]
+        static let Panel_Report__Fields = ["title", "status", "load", "spot", "note", "entries", "reading", "alarms"]
 
-        static let Panel_ReportAbsentable = [4]
+        static let Panel_Report__Absentable = [4]
 
         static func value(_ record: Panel_Report, stored: Bool) -> GesValue {
-            present("Panel_Report", Panel_ReportFields, [
+            present("Panel_Report", Panel_Report__Fields, [
                 .text(record.title),
                 __GesModels50c3c3e7054686ea.tag(record.status),
                 .float(record.load, unit: .watt),
@@ -2303,7 +2303,7 @@ extension RolesBound {
                 .list(record.entries.map { __GesModelValues50c3c3e7054686ea.value($0, stored: stored) }),
                 __GesModels50c3c3e7054686ea.present(record.reading, { __GesModelValues50c3c3e7054686ea.value($0) }),
                 __GesModelValues50c3c3e7054686ea.value(record.alarms),
-            ], Panel_ReportAbsentable)
+            ], Panel_Report__Absentable)
         }
 
         static func lazyValue(_ record: Panel_Report) -> GesValue {
@@ -2315,7 +2315,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Panel_Report__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Panel_Report", fieldNames: __GesModelValues50c3c3e7054686ea.Panel_ReportFields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Panel_Report", fieldNames: __GesModelValues50c3c3e7054686ea.Panel_Report__Fields, fieldKinds: [.plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested])
 
             let record: Panel_Report
             let presentFieldCount: Int
@@ -2366,7 +2366,7 @@ extension RolesBound {
 
         static func readPanel_Report(_ value: GesValue, _ path: String) throws(GesWireError) -> Panel_Report {
             if let source = value.recordSource as? Panel_Report__Source { return source.record }
-            guard let fields = recordFields(value, "Panel_Report", Panel_ReportFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Panel_Report", Panel_Report__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "title", path)
             guard let field0 = __GesModels50c3c3e7054686ea.text(value0) else { throw failure(value0, fieldPath(path, "title")) }
             let value1 = try required(fields, "status", path)
@@ -2389,7 +2389,7 @@ extension RolesBound {
         static func decodePanel_Report(_ value: GesValue) -> Panel_Report? {
             if let source = value.recordSource as? Panel_Report__Source { return source.record }
             guard
-                let fields = recordFields(value, "Panel_Report", Panel_ReportFields),
+                let fields = recordFields(value, "Panel_Report", Panel_Report__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.text(fields.get("title") ?? .nothing),
                 let field1 = __GesModels50c3c3e7054686ea.tag(fields.get("status") ?? .nothing).flatMap(Panel_Report.StatusTag.init(rawValue:)),
                 let field2 = __GesModels50c3c3e7054686ea.number(fields.get("load") ?? .nothing, .watt),
@@ -2415,17 +2415,17 @@ extension RolesBound {
             return nil
         }
 
-        static let Panel_ReportAlarmsFlagsNames = ["heat", "power"]
+        static let Panel_ReportAlarmsFlags__Names = ["heat", "power"]
 
-        static func value(_ value: Panel_Report.AlarmsFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(Panel_ReportAlarmsFlagsNames, value.rawValue) }
+        static func value(_ value: Panel_Report.AlarmsFlags) -> GesValue { __GesModels50c3c3e7054686ea.flags(Panel_ReportAlarmsFlags__Names, value.rawValue) }
 
-        static func decodePanel_ReportAlarmsFlags(_ value: GesValue) -> Panel_Report.AlarmsFlags? { __GesModels50c3c3e7054686ea.flags(value, Panel_ReportAlarmsFlagsNames).map(Panel_Report.AlarmsFlags.init(rawValue:)) }
+        static func decodePanel_ReportAlarmsFlags(_ value: GesValue) -> Panel_Report.AlarmsFlags? { __GesModels50c3c3e7054686ea.flags(value, Panel_ReportAlarmsFlags__Names).map(Panel_Report.AlarmsFlags.init(rawValue:)) }
 
-        static let RadarEchoFields = ["range", "reach", "contacts", "side", "lead", "active", "strength"]
+        static let RadarEcho__Fields = ["range", "reach", "contacts", "side", "lead", "active", "strength"]
 
-        static let RadarEchoKeys = RadarEchoFields + ["depth"]
+        static let RadarEcho__Keys = RadarEcho__Fields + ["depth"]
 
-        static let RadarEchoAbsentable = [3, 4]
+        static let RadarEcho__Absentable = [3, 4]
 
         static func value(_ record: RadarEcho, stored: Bool) -> GesValue {
             var values: [GesValue] = []
@@ -2437,9 +2437,9 @@ extension RolesBound {
             values.append(__GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) }))
             values.append(.boolean(record.active))
             values.append(.percentage(record.strength))
-            if stored { return present("RadarEcho", RadarEchoFields, values, RadarEchoAbsentable) }
+            if stored { return present("RadarEcho", RadarEcho__Fields, values, RadarEcho__Absentable) }
             values.append(GesComputed.gesValue(GesComputed.read(record.depth), .meter))
-            return present("RadarEcho", RadarEchoKeys, values, RadarEchoAbsentable)
+            return present("RadarEcho", RadarEcho__Keys, values, RadarEcho__Absentable)
         }
 
         static func lazyValue(_ record: RadarEcho) -> GesValue {
@@ -2451,7 +2451,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
         final class RadarEcho__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "RadarEcho", fieldNames: __GesModelValues50c3c3e7054686ea.RadarEchoKeys, fieldKinds: [.plain, .plain, .nested, .plain, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "RadarEcho", fieldNames: __GesModelValues50c3c3e7054686ea.RadarEcho__Keys, fieldKinds: [.plain, .plain, .nested, .plain, .plain, .plain, .plain, .plain])
 
             let record: RadarEcho
             let presentFieldCount: Int
@@ -2491,7 +2491,7 @@ extension RolesBound {
 
         static func readRadarEcho(_ value: GesValue, _ path: String) throws(GesWireError) -> RadarEcho {
             if let source = value.recordSource as? RadarEcho__Source { return source.record }
-            guard let fields = recordFields(value, "RadarEcho", RadarEchoFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "RadarEcho", RadarEcho__Fields) else { throw failure(value, path) }
             let value0 = fields.get("range") ?? .float(500, unit: .meter)
             guard let field0 = __GesModels50c3c3e7054686ea.number(value0, .meter) else { throw failure(value0, fieldPath(path, "range")) }
             let value1 = fields.get("reach") ?? value0
@@ -2514,7 +2514,7 @@ extension RolesBound {
         static func decodeRadarEcho(_ value: GesValue) -> RadarEcho? {
             if let source = value.recordSource as? RadarEcho__Source { return source.record }
             guard
-                let fields = recordFields(value, "RadarEcho", RadarEchoFields),
+                let fields = recordFields(value, "RadarEcho", RadarEcho__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
                 let field1 = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
                 let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
@@ -2528,19 +2528,19 @@ extension RolesBound {
             return record
         }
 
-        static let RadarViewFields = ["range", "reach", "contacts", "side", "lead", "active"]
+        static let RadarView__Fields = ["range", "reach", "contacts", "side", "lead", "active"]
 
-        static let RadarViewAbsentable = [3, 4]
+        static let RadarView__Absentable = [3, 4]
 
         static func value(_ record: RadarView, stored: Bool) -> GesValue {
-            present("RadarView", RadarViewFields, [
+            present("RadarView", RadarView__Fields, [
                 .float(record.range, unit: .meter),
                 .float(record.reach, unit: .meter),
                 .list(record.contacts.map { .integer($0, unit: .none) }),
                 __GesModels50c3c3e7054686ea.present(record.side, { __GesModels50c3c3e7054686ea.tag($0) }),
                 __GesModels50c3c3e7054686ea.present(record.lead, { __GesModels50c3c3e7054686ea.tag($0) }),
                 .boolean(record.active),
-            ], RadarViewAbsentable)
+            ], RadarView__Absentable)
         }
 
         static func lazyValue(_ record: RadarView) -> GesValue {
@@ -2550,7 +2550,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class RadarView__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "RadarView", fieldNames: __GesModelValues50c3c3e7054686ea.RadarViewFields, fieldKinds: [.plain, .plain, .nested, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "RadarView", fieldNames: __GesModelValues50c3c3e7054686ea.RadarView__Fields, fieldKinds: [.plain, .plain, .nested, .plain, .plain, .plain])
 
             let record: RadarView
             let presentFieldCount: Int
@@ -2583,7 +2583,7 @@ extension RolesBound {
 
         static func readRadarView(_ value: GesValue, _ path: String) throws(GesWireError) -> RadarView {
             if let source = value.recordSource as? RadarView__Source { return source.record }
-            guard let fields = recordFields(value, "RadarView", RadarViewFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "RadarView", RadarView__Fields) else { throw failure(value, path) }
             let value0 = fields.get("range") ?? .float(500, unit: .meter)
             guard let field0 = __GesModels50c3c3e7054686ea.number(value0, .meter) else { throw failure(value0, fieldPath(path, "range")) }
             let value1 = fields.get("reach") ?? value0
@@ -2604,7 +2604,7 @@ extension RolesBound {
         static func decodeRadarView(_ value: GesValue) -> RadarView? {
             if let source = value.recordSource as? RadarView__Source { return source.record }
             guard
-                let fields = recordFields(value, "RadarView", RadarViewFields),
+                let fields = recordFields(value, "RadarView", RadarView__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.number(fields.get("range") ?? .float(500, unit: .meter), .meter),
                 let field1 = __GesModels50c3c3e7054686ea.number(fields.get("reach") ?? fields.get("range") ?? .float(500, unit: .meter), .meter),
                 let field2 = __GesModels50c3c3e7054686ea.list(fields.get("contacts") ?? .nothing, { __GesModels50c3c3e7054686ea.integer64($0, .none) }),
@@ -2617,18 +2617,18 @@ extension RolesBound {
             return record
         }
 
-        static let RigFields = ["note", "level", "spare", "tuning", "slot"]
+        static let Rig__Fields = ["note", "level", "spare", "tuning", "slot"]
 
-        static let RigAbsentable = [0]
+        static let Rig__Absentable = [0]
 
         static func value(_ record: Rig, stored: Bool) -> GesValue {
-            present("Rig", RigFields, [
+            present("Rig", Rig__Fields, [
                 __GesModels50c3c3e7054686ea.present(record.note, { .text($0) }),
                 .integer(Int64(record.level), unit: .none),
                 __GesModelValues50c3c3e7054686ea.value(record.spare, stored: stored),
                 __GesModelValues50c3c3e7054686ea.value(record.tuning, stored: stored),
                 .integer(record.slot, unit: .none),
-            ], RigAbsentable)
+            ], Rig__Absentable)
         }
 
         static func lazyValue(_ record: Rig) -> GesValue {
@@ -2638,7 +2638,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Rig__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Rig", fieldNames: __GesModelValues50c3c3e7054686ea.RigFields, fieldKinds: [.plain, .plain, .nested, .nested, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Rig", fieldNames: __GesModelValues50c3c3e7054686ea.Rig__Fields, fieldKinds: [.plain, .plain, .nested, .nested, .plain])
 
             let record: Rig
             let presentFieldCount: Int
@@ -2674,7 +2674,7 @@ extension RolesBound {
 
         static func readRig(_ value: GesValue, _ path: String) throws(GesWireError) -> Rig {
             if let source = value.recordSource as? Rig__Source { return source.record }
-            guard let fields = recordFields(value, "Rig", RigFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Rig", Rig__Fields) else { throw failure(value, path) }
             let value0 = fields.get("note") ?? .nothing
             guard let field0 = __GesModels50c3c3e7054686ea.optional(value0, { __GesModels50c3c3e7054686ea.text($0) }) else { throw failure(value0, fieldPath(path, "note")) }
             let value1 = fields.get("level") ?? .integer(Int64(1), unit: .none)
@@ -2691,7 +2691,7 @@ extension RolesBound {
         static func decodeRig(_ value: GesValue) -> Rig? {
             if let source = value.recordSource as? Rig__Source { return source.record }
             guard
-                let fields = recordFields(value, "Rig", RigFields),
+                let fields = recordFields(value, "Rig", Rig__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.optional(fields.get("note") ?? .nothing, { __GesModels50c3c3e7054686ea.text($0) }),
                 let field1 = __GesModels50c3c3e7054686ea.integer(fields.get("level") ?? .integer(Int64(1), unit: .none), .none),
                 let field2 = __GesModelValues50c3c3e7054686ea.decodeTuning(fields.get("spare") ?? fields.get("tuning") ?? .nothing),
@@ -2701,10 +2701,10 @@ extension RolesBound {
             return Rig(note: field0, level: field1, spare: field2, tuning: field3, slot: field4)
         }
 
-        static let TuningFields = ["gain", "mode", "limit", "cap"]
+        static let Tuning__Fields = ["gain", "mode", "limit", "cap"]
 
         static func value(_ record: Tuning, stored: Bool) -> GesValue {
-            .record(typeName: "Tuning", keys: TuningFields, values: [
+            .record(typeName: "Tuning", keys: Tuning__Fields, values: [
                 .percentage(record.gain),
                 __GesModels50c3c3e7054686ea.tag(record.mode),
                 .float(record.limit, unit: .meter),
@@ -2719,7 +2719,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Tuning__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Tuning", fieldNames: __GesModelValues50c3c3e7054686ea.TuningFields, fieldKinds: [.plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Tuning", fieldNames: __GesModelValues50c3c3e7054686ea.Tuning__Fields, fieldKinds: [.plain, .plain, .plain, .plain])
 
             let record: Tuning
             let presentFieldCount: Int
@@ -2744,7 +2744,7 @@ extension RolesBound {
 
         static func readTuning(_ value: GesValue, _ path: String) throws(GesWireError) -> Tuning {
             if let source = value.recordSource as? Tuning__Source { return source.record }
-            guard let fields = recordFields(value, "Tuning", TuningFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Tuning", Tuning__Fields) else { throw failure(value, path) }
             let value0 = fields.get("gain") ?? .percentage(1)
             guard let field0 = __GesModels50c3c3e7054686ea.percentage(value0) else { throw failure(value0, fieldPath(path, "gain")) }
             let value1 = fields.get("mode") ?? __GesModels50c3c3e7054686ea.tag("soft")
@@ -2759,7 +2759,7 @@ extension RolesBound {
         static func decodeTuning(_ value: GesValue) -> Tuning? {
             if let source = value.recordSource as? Tuning__Source { return source.record }
             guard
-                let fields = recordFields(value, "Tuning", TuningFields),
+                let fields = recordFields(value, "Tuning", Tuning__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.percentage(fields.get("gain") ?? .percentage(1)),
                 let field1 = __GesModels50c3c3e7054686ea.tag(fields.get("mode") ?? __GesModels50c3c3e7054686ea.tag("soft")).flatMap(Tuning.ModeTag.init(rawValue:)),
                 let field2 = __GesModels50c3c3e7054686ea.number(fields.get("limit") ?? .float(100, unit: .meter), .meter),
@@ -2768,7 +2768,7 @@ extension RolesBound {
             return Tuning(gain: field0, mode: field1, limit: field2, cap: field3)
         }
 
-        static let WorldViewFields = ["tick", "time", "arena", "bots", "badge", "gear", "preset", "echo", "rig", "tuning", "boost"]
+        static let WorldView__Fields = ["tick", "time", "arena", "bots", "badge", "gear", "preset", "echo", "rig", "tuning", "boost"]
 
         /// The values of the record defaults of `:WorldView`, built once; immutable, so sharing them across threads is safe.
         private enum WorldViewDefaults {
@@ -2777,10 +2777,10 @@ extension RolesBound {
             nonisolated(unsafe) static let boost: GesValue = Tuning(gain: 1.5, mode: .hard, limit: 2000).toGesValue()
         }
 
-        static let WorldViewAbsentable = [4, 6, 7]
+        static let WorldView__Absentable = [4, 6, 7]
 
         static func value(_ record: WorldView, stored: Bool) -> GesValue {
-            present("WorldView", WorldViewFields, [
+            present("WorldView", WorldView__Fields, [
                 .integer(record.tick, unit: .none),
                 .float(record.time, unit: .second),
                 record.arena.value(unit: .meter),
@@ -2792,7 +2792,7 @@ extension RolesBound {
                 __GesModelValues50c3c3e7054686ea.value(record.rig, stored: stored),
                 __GesModelValues50c3c3e7054686ea.value(record.tuning, stored: stored),
                 __GesModelValues50c3c3e7054686ea.value(record.boost, stored: stored),
-            ], WorldViewAbsentable)
+            ], WorldView__Absentable)
         }
 
         static func lazyValue(_ record: WorldView) -> GesValue {
@@ -2802,7 +2802,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class WorldView__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "WorldView", fieldNames: __GesModelValues50c3c3e7054686ea.WorldViewFields, fieldKinds: [.plain, .plain, .plain, .nested, .nested, .nested, .nested, .nested, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "WorldView", fieldNames: __GesModelValues50c3c3e7054686ea.WorldView__Fields, fieldKinds: [.plain, .plain, .plain, .nested, .nested, .nested, .nested, .nested, .nested, .nested, .nested])
 
             let record: WorldView
             let presentFieldCount: Int
@@ -2862,7 +2862,7 @@ extension RolesBound {
 
         static func readWorldView(_ value: GesValue, _ path: String) throws(GesWireError) -> WorldView {
             if let source = value.recordSource as? WorldView__Source { return source.record }
-            guard let fields = recordFields(value, "WorldView", WorldViewFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "WorldView", WorldView__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "tick", path)
             guard let field0 = __GesModels50c3c3e7054686ea.integer64(value0, .none) else { throw failure(value0, fieldPath(path, "tick")) }
             let value1 = try required(fields, "time", path)
@@ -2891,7 +2891,7 @@ extension RolesBound {
         static func decodeWorldView(_ value: GesValue) -> WorldView? {
             if let source = value.recordSource as? WorldView__Source { return source.record }
             guard
-                let fields = recordFields(value, "WorldView", WorldViewFields),
+                let fields = recordFields(value, "WorldView", WorldView__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.integer64(fields.get("tick") ?? .nothing, .none),
                 let field1 = __GesModels50c3c3e7054686ea.number(fields.get("time") ?? .nothing, .second),
                 let field2 = GesVector(fields.get("arena") ?? .nothing, unit: .meter),
@@ -2907,18 +2907,18 @@ extension RolesBound {
             return WorldView(tick: field0, time: field1, arena: field2, bots: field3, badge: field4, gear: field5, preset: field6, echo: field7, rig: field8, tuning: field9, boost: field10)
         }
 
-        static let World_BodyFields = ["mass", "hull"]
+        static let World_Body__Fields = ["mass", "hull"]
 
-        static let World_BodyKeys = World_BodyFields + ["burden"]
+        static let World_Body__Keys = World_Body__Fields + ["burden"]
 
         static func value(_ record: World_Body, stored: Bool) -> GesValue {
             var values: [GesValue] = []
             values.reserveCapacity(stored ? 2 : 3)
             values.append(.float(record.mass, unit: .kilogram))
             values.append(__GesModels50c3c3e7054686ea.tag(record.hull))
-            if stored { return .record(typeName: "World_Body", keys: World_BodyFields, values: values) }
+            if stored { return .record(typeName: "World_Body", keys: World_Body__Fields, values: values) }
             values.append(GesComputed.gesValue(GesComputed.read(record.burden), .kilogram))
-            return .record(typeName: "World_Body", keys: World_BodyKeys, values: values)
+            return .record(typeName: "World_Body", keys: World_Body__Keys, values: values)
         }
 
         static func lazyValue(_ record: World_Body) -> GesValue {
@@ -2930,7 +2930,7 @@ extension RolesBound {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
         final class World_Body__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "World_Body", fieldNames: __GesModelValues50c3c3e7054686ea.World_BodyKeys, fieldKinds: [.plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "World_Body", fieldNames: __GesModelValues50c3c3e7054686ea.World_Body__Keys, fieldKinds: [.plain, .plain, .plain])
 
             let record: World_Body
             let presentFieldCount: Int
@@ -2959,7 +2959,7 @@ extension RolesBound {
 
         static func readWorld_Body(_ value: GesValue, _ path: String) throws(GesWireError) -> World_Body {
             if let source = value.recordSource as? World_Body__Source { return source.record }
-            guard let fields = recordFields(value, "World_Body", World_BodyFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "World_Body", World_Body__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "mass", path)
             guard let field0 = __GesModels50c3c3e7054686ea.number(value0, .kilogram) else { throw failure(value0, fieldPath(path, "mass")) }
             let value1 = fields.get("hull") ?? __GesModels50c3c3e7054686ea.tag("light")
@@ -2970,7 +2970,7 @@ extension RolesBound {
         static func decodeWorld_Body(_ value: GesValue) -> World_Body? {
             if let source = value.recordSource as? World_Body__Source { return source.record }
             guard
-                let fields = recordFields(value, "World_Body", World_BodyFields),
+                let fields = recordFields(value, "World_Body", World_Body__Fields),
                 let field0 = __GesModels50c3c3e7054686ea.number(fields.get("mass") ?? .nothing, .kilogram),
                 let field1 = __GesModels50c3c3e7054686ea.tag(fields.get("hull") ?? __GesModels50c3c3e7054686ea.tag("light")).flatMap(World_Body.HullTag.init(rawValue:))
             else { return nil }

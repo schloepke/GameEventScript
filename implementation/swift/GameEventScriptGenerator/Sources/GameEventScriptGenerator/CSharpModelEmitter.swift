@@ -381,12 +381,12 @@ enum GesCSharpModelEmitter {
             code.blank()
             code.line("/// <summary>Wraps the record as the external value <c>:\(type.name)</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>")
             code.line("/// <returns>The GES value.</returns>")
-            code.line("public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.\(type.name)Value(this));")
+            code.line("public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.\(type.name)__Value(this));")
             code.blank()
             code.line("/// <summary>Reads a <c>:\(type.name)</c> that a script holds.</summary>")
             code.line("/// <param name=\"value\">The value.</param>")
             code.line("/// <returns>The record, or null for another value.</returns>")
-            code.line("public static \(type.name)? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)Value held ? held.Record : null;")
+            code.line("public static \(type.name)? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)__Value held ? held.Record : null;")
         }
         if let values {
             code.blank()
@@ -410,8 +410,8 @@ enum GesCSharpModelEmitter {
                 code.line("/// <param name=\"source\">The value to narrow.</param>")
                 code.line("/// <returns>The projected value.</returns>")
                 if !packed { code.line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"source\"/> is null.</exception>") }
-                let argument = packed ? "source" : "source ?? throw new ArgumentNullException(nameof(source))"
-                code.line("public static \(type.name) From(\(layout.type(conversion.source).space ?? qualifier)\(conversion.source) source) => \(values).\(type.name)__\(conversion.source)(\(argument));")
+                let argument = packed ? "source" : "source ?? throw new global::System.ArgumentNullException(nameof(source))"
+                code.line("public static \(type.name) From(\(layout.type(conversion.source).space ?? qualifier)\(conversion.source) source) => \(values).\(type.name)__From__\(conversion.source)(\(argument));")
             }
         }
         if let documents {
@@ -608,12 +608,12 @@ enum GesCSharpModelEmitter {
             code.blank()
             code.line("/// <summary>Wraps the record as the external value <c>:\(type.name)</c> of <see cref=\"GesTypes\"/>; scripts read its fields when they read them.</summary>")
             code.line("/// <returns>The GES value.</returns>")
-            code.line("public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.\(type.name)Value(this));")
+            code.line("public GesValue ToExternalValue() => GesValue.GesExternal(new GesTypes.\(type.name)__Value(this));")
             code.blank()
             code.line("/// <summary>Reads a <c>:\(type.name)</c> that a script holds.</summary>")
             code.line("/// <param name=\"value\">The value.</param>")
             code.line("/// <returns>The record, or null for another value.</returns>")
-            code.line("public static \(type.name)? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)Value held ? held.Record : null;")
+            code.line("public static \(type.name)? FromExternalValue(in GesValue value) => value.ExternalValue is GesTypes.\(type.name)__Value held ? held.Record : null;")
         }
         if let values {
             code.blank()
@@ -1402,10 +1402,10 @@ enum GesCSharpModelEmitter {
             for conversion in type.conversions {
                 let paths = conversion.paths.map { path in "new[] { " + path.map { literal($0) }.joined(separator: ", ") + " }" }
                 code.blank()
-                code.line("private static readonly string[][] \(type.name)__\(conversion.source)Paths = { \(paths.joined(separator: ", ")) };")
+                code.line("private static readonly string[][] \(type.name)__From__\(conversion.source)__Paths = { \(paths.joined(separator: ", ")) };")
                 code.blank()
-                code.line("internal static \(record) \(type.name)__\(conversion.source)(\(layout.type(conversion.source).space ?? qualifier)\(conversion.source) source)")
-                code.line("    => Read\(type.name)(Select(Value(source, false), \(typeLiteral), \(names), \(type.name)__\(conversion.source)Paths), \"\");")
+                code.line("internal static \(record) \(type.name)__From__\(conversion.source)(\(layout.type(conversion.source).space ?? qualifier)\(conversion.source) source)")
+                code.line("    => Read\(type.name)(Select(Value(source, false), \(typeLiteral), \(names), \(type.name)__From__\(conversion.source)__Paths), \"\");")
             }
             var found: [GesModelPlanValue] = []
             for field in fields { conversions(field.value, &found) }
@@ -1504,7 +1504,7 @@ enum GesCSharpModelEmitter {
         code.line("\(access) sealed class GesTypes : IGesExternalTypeCatalog, IGesExternalTypeRegistry")
         code.open("{")
         var emitted: Set<String> = []
-        code.line("private static readonly GesExternalTypeDefinition[] Own = { \(ordered.map { $0.name + "Value.Declaration" }.joined(separator: ", ")) };")
+        code.line("private static readonly GesExternalTypeDefinition[] Own = { \(ordered.map { $0.name + "__Value.Declaration" }.joined(separator: ", ")) };")
         code.line("private readonly IGesExternalTypeCatalog? _nextCatalog;")
         code.line("private readonly IGesExternalTypeRegistry? _nextRegistry;")
         code.line("private readonly List<GesExternalTypeDefinition> _types;")
@@ -1549,7 +1549,7 @@ enum GesCSharpModelEmitter {
         code.line("public IGesExternalTypeConstructor? Resolve(GesExternalTypeConstructorReference reference)")
         code.open("{")
         code.line("if (reference is null) throw new global::System.ArgumentNullException(nameof(reference));")
-        for type in ordered { code.line("if (reference.SignatureId == \(type.name)Value.Declaration.Constructors[0].SignatureId) return new \(type.name)Constructor();") }
+        for type in ordered { code.line("if (reference.SignatureId == \(type.name)__Value.Declaration.Constructors[0].SignatureId) return new \(type.name)__Constructor();") }
         code.line("return _nextRegistry?.Resolve(reference);")
         code.close()
         for type in ordered {
@@ -1557,7 +1557,7 @@ enum GesCSharpModelEmitter {
             let name = (type.space ?? qualifier) + type.name
             code.blank()
             code.line("/// <summary>A <c>:\(type.name)</c> held by a script.</summary>")
-            code.line("internal sealed class \(type.name)Value : IGesExternalValue")
+            code.line("internal sealed class \(type.name)__Value : IGesExternalValue")
             code.open("{")
             code.line("/// <summary>The declaration that every value of the type shares.</summary>")
             code.line("internal static readonly GesExternalTypeDefinition Declaration = new GesExternalTypeDefinition(")
@@ -1569,7 +1569,7 @@ enum GesCSharpModelEmitter {
             code.blank()
             code.line("internal static readonly string[] Names = { \(fields.map { literal($0.field.name) }.joined(separator: ", ")) };")
             code.blank()
-            code.line("internal \(type.name)Value(\(name) record) => Record = record;")
+            code.line("internal \(type.name)__Value(\(name) record) => Record = record;")
             code.blank()
             code.line("internal \(name) Record { get; }")
             code.blank()
@@ -1590,19 +1590,19 @@ enum GesCSharpModelEmitter {
             code.close()
             code.blank()
             code.line("/// <summary>Constructs a <c>:\(type.name)</c> from a Map or Record of its fields; an absent optional field may be left out.</summary>")
-            code.line("private sealed class \(type.name)Constructor : IGesExternalTypeConstructor")
+            code.line("private sealed class \(type.name)__Constructor : IGesExternalTypeConstructor")
             code.open("{")
             defaults(&code, layout, fields, type.name + "Defaults", type.name, qualifier, support)
             code.line("/// <inheritdoc />")
-            code.line("public GesExternalTypeConstructorDefinition Definition => \(type.name)Value.Declaration.Constructors[0];")
+            code.line("public GesExternalTypeConstructorDefinition Definition => \(type.name)__Value.Declaration.Constructors[0];")
             code.blank()
             code.line("/// <inheritdoc />")
             code.line("public void Invoke(GesExternalTypeConstructorCall call)")
             code.open("{")
             code.line("var fields = call.Arguments[0].AsMap();")
-            var conditions = ["fields is null", "!\(support).Known(fields, \(type.name)Value.Names)"]
+            var conditions = ["fields is null", "!\(support).Known(fields, \(type.name)__Value.Names)"]
             for (index, field) in fields.enumerated() {
-                conditions.append("!" + decode(field.value, type.name, inline(layout, fields, index, type.name, qualifier, support, type.name + "Defaults"), "out var " + parameter(field.base), qualifier, support))
+                conditions.append("!" + decode(field.value, type.name, inline(layout, fields, index, type.name, qualifier, support, type.name + "Defaults"), "out var field\(index)", qualifier, support))
             }
             for (index, condition) in conditions.enumerated() { code.line((index == 0 ? "if (" : "    || ") + condition + (index == conditions.count - 1 ? ")" : "")) }
             code.open("{")
@@ -1610,14 +1610,14 @@ enum GesCSharpModelEmitter {
             code.line("return;")
             code.close()
             code.blank()
-            let created = "new \(name)(\(fields.map { parameter($0.base) }.joined(separator: ", ")))"
+            let created = "new \(name)(\(fields.indices.map { "field\($0)" }.joined(separator: ", ")))"
             let kept = GesModelPlanner.kept(fields)
             if kept.isEmpty {
-                code.line("call.SetExternalValue(new \(type.name)Value(\(created)));")
+                code.line("call.SetExternalValue(new \(type.name)__Value(\(created)));")
             } else {
                 code.line("var record = \(created);")
-                for index in kept { code.line("record.\(fields[index].base) = \(parameter(fields[index].base));") }
-                code.line("call.SetExternalValue(new \(type.name)Value(record));")
+                for index in kept { code.line("record.\(fields[index].base) = field\(index);") }
+                code.line("call.SetExternalValue(new \(type.name)__Value(record));")
             }
             code.close()
             code.close()
@@ -1811,7 +1811,7 @@ enum GesCSharpModelEmitter {
         code.open("{")
         code.line("return GesValue.GesTag(name);")
         code.close()
-        code.line("catch (ArgumentException)")
+        code.line("catch (global::System.ArgumentException)")
         code.open("{")
         code.line("return GesValue.GesNothing();")
         code.close()

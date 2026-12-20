@@ -55,10 +55,10 @@ extension GesCSharpModelEmitter {
         code.line("public \(name)(\(parameters))")
         code.open("{")
         if key.isText {
-            code.line("if (\(keyName) is null) throw new ArgumentNullException(nameof(\(keyName)));")
-            code.line("if (global::System.Text.Encoding.UTF8.GetByteCount(\(keyName)) > \(number(key.maxLength))) throw new ArgumentOutOfRangeException(nameof(\(keyName)));")
+            code.line("if (\(keyName) is null) throw new global::System.ArgumentNullException(nameof(\(keyName)));")
+            code.line("if (global::System.Text.Encoding.UTF8.GetByteCount(\(keyName)) > \(number(key.maxLength))) throw new global::System.ArgumentOutOfRangeException(nameof(\(keyName)));")
         } else {
-            code.line("if (\(keyName) < \(number(key.minimum)) || \(keyName) > \(number(key.maximum))) throw new ArgumentOutOfRangeException(nameof(\(keyName)));")
+            code.line("if (\(keyName) < \(number(key.minimum)) || \(keyName) > \(number(key.maximum))) throw new global::System.ArgumentOutOfRangeException(nameof(\(keyName)));")
         }
         if withPart { code.line(keyed && root!.version != .none ? "Root = root.WithoutVersion();" : "Root = root;") }
         code.line("\(keyMember) = \(keyName);")
@@ -117,8 +117,8 @@ extension GesCSharpModelEmitter {
             code.line("/// <exception cref=\"ArgumentException\">Thrown when the type declares no projection of that name.</exception>")
             code.line("public \(name) WithProjection(string projection)")
             code.open("{")
-            code.line("if (projection is null) throw new ArgumentNullException(nameof(projection));")
-            code.line("if (projection.Length > 0 && !IsProjection(projection)) throw new ArgumentException($\"'{projection}' is no projection of @" + handle.name + ".\", nameof(projection));")
+            code.line("if (projection is null) throw new global::System.ArgumentNullException(nameof(projection));")
+            code.line("if (projection.Length > 0 && !IsProjection(projection)) throw new global::System.ArgumentException($\"'{projection}' is no projection of @" + handle.name + ".\", nameof(projection));")
             code.line("return new \(name)(this, projection.Length == 0 ? null : projection);")
             code.close()
             code.blank()
@@ -134,8 +134,8 @@ extension GesCSharpModelEmitter {
         }
 
         let compare = key.isText ? "CompareScalars(\(keyMember), other.\(keyMember))" : "\(keyMember).CompareTo(other.\(keyMember))"
-        let equal = key.isText ? "string.Equals(\(keyMember), other.\(keyMember), StringComparison.Ordinal)" : "\(keyMember) == other.\(keyMember)"
-        let hash = key.isText ? "(\(keyMember) is null ? 0 : StringComparer.Ordinal.GetHashCode(\(keyMember)))" : "\(keyMember).GetHashCode()"
+        let equal = key.isText ? "string.Equals(\(keyMember), other.\(keyMember), global::System.StringComparison.Ordinal)" : "\(keyMember) == other.\(keyMember)"
+        let hash = key.isText ? "(\(keyMember) is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode(\(keyMember)))" : "\(keyMember).GetHashCode()"
         code.blank()
         code.line("/// <summary>Compares the identity.</summary>")
         code.line("/// <param name=\"other\">The other handle.</param>")
@@ -219,8 +219,8 @@ extension GesCSharpModelEmitter {
         code.line("/// <exception cref=\"ArgumentException\">Thrown when the handle is of another type or out of its declared form.</exception>")
         code.line("public static \(name) FromHandle(GesHandle handle)")
         code.open("{")
-        code.line("if (handle is null) throw new ArgumentNullException(nameof(handle));")
-        code.line("return TryFrom(handle, out var result) ? result : throw new ArgumentException(\"The handle is no @\(handle.name).\", nameof(handle));")
+        code.line("if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));")
+        code.line("return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException(\"The handle is no @\(handle.name).\", nameof(handle));")
         code.close()
         code.blank()
         code.line("internal static bool TryFrom(GesHandle handle, out \(name) result)")
@@ -338,7 +338,7 @@ extension GesCSharpModelEmitter {
         code.line("private static int CompareScalars(string? left, string? right)")
         code.open("{")
         code.line("if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;")
-        code.line("var length = Math.Min(left.Length, right.Length);")
+        code.line("var length = global::System.Math.Min(left.Length, right.Length);")
         code.line("for (var index = 0; index < length; index++)")
         code.open("{")
         code.line("int a = left[index], b = right[index];")

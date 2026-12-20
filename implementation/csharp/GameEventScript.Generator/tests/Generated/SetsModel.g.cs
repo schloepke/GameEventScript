@@ -49,7 +49,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         /// <param name="urgent">The parameter <c>urgent</c>.</param>
         public DroneCommands(Case message, List<DroneId>? ids = null, bool? urgent = null)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
             Ids = ids ?? new List<DroneId>();
             Urgent = urgent;
         }
@@ -457,7 +457,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         /// <param name="meta">The parameter <c>meta</c>.</param>
         public Landing(Case message, GesDataMap meta = default)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
             Meta = meta;
         }
 
@@ -781,7 +781,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         /// <param name="escort">The parameter <c>escort</c>.</param>
         public Squads(Case message, long squad, long size, string call, bool? escort = null)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
             Squad = squad;
             Size = size;
             Call = call;
@@ -1472,7 +1472,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
         private static GesSchema? __Stop;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
             new GesSchemaSource("sets.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -1492,17 +1492,17 @@ namespace GameEventScript.Tests.Generator.Sets.Model
                 "",
             })));
 
-        internal static GesSchema DroneCommands => __DroneCommands ??= Set.Schema("DroneCommands");
+        internal static GesSchema DroneCommands => __DroneCommands ??= __schemas.Schema("DroneCommands");
 
-        internal static GesSchema Land => __Land ??= Set.Schema("Land");
+        internal static GesSchema Land => __Land ??= __schemas.Schema("Land");
 
-        internal static GesSchema Landing => __Landing ??= Set.Schema("Landing");
+        internal static GesSchema Landing => __Landing ??= __schemas.Schema("Landing");
 
-        internal static GesSchema MoveTo => __MoveTo ??= Set.Schema("MoveTo");
+        internal static GesSchema MoveTo => __MoveTo ??= __schemas.Schema("MoveTo");
 
-        internal static GesSchema Squads => __Squads ??= Set.Schema("Squads");
+        internal static GesSchema Squads => __Squads ??= __schemas.Schema("Squads");
 
-        internal static GesSchema Stop => __Stop ??= Set.Schema("Stop");
+        internal static GesSchema Stop => __Stop ??= __schemas.Schema("Stop");
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>
@@ -1600,7 +1600,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

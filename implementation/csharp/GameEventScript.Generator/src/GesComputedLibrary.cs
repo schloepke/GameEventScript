@@ -972,8 +972,6 @@ enum @HELPER@ {
     /// The polygon of a wire record's points.
     static func readPoly(_ points: [GesPoint]) -> GesPoly { GesPoly(points) }
 
-    static func readPoly(_ poly: GesPoly) -> GesPoly { poly }
-
     static func readPoly(_ poly: GesPoly?) -> GesPoly? { poly }
 
     /// A required Vector, with NaN axes where the expression gives nothing.

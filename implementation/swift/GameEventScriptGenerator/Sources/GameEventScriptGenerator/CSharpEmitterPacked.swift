@@ -89,26 +89,26 @@ extension GesCSharpEmitter {
             wire = "GesWireRules.WrappedIndex(value, \(long(encoding.lower)), \(unsigned(encoding.maxIndex &+ 1)))"
         case .integer:
             code.line(
-                "if (value < \(long(encoding.lower)) || unchecked((ulong)value - \(unsigned(UInt64(bitPattern: encoding.lower)))) > \(unsigned(encoding.maxIndex))) throw new ArgumentOutOfRangeException(nameof(value), value, \(range(packed.field)));"
+                "if (value < \(long(encoding.lower)) || unchecked((ulong)value - \(unsigned(UInt64(bitPattern: encoding.lower)))) > \(unsigned(encoding.maxIndex))) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, \(range(packed.field)));"
             )
             wire = "unchecked((ulong)value - \(unsigned(UInt64(bitPattern: encoding.lower))))"
         case .quantized where encoding.wrapping:
-            code.line("if (double.IsNaN(value) || double.IsInfinity(value)) throw new ArgumentOutOfRangeException(nameof(value), value, \(range(packed.field)));")
+            code.line("if (double.IsNaN(value) || double.IsInfinity(value)) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, \(range(packed.field)));")
             wire =
                 "GesWireRules.WrappedQuantizedIndex(value, \(double(encoding.tenPower)), \(double(encoding.numerator)), \(long(encoding.lower)), \(unsigned(encoding.maxIndex &+ 1)), \"\")"
         case .quantized:
             code.line(
-                "if (!(value >= \(bits(encoding.lowerValue)) && value <= \(bits(encoding.upperValue)))) throw new ArgumentOutOfRangeException(nameof(value), value, \(range(packed.field)));"
+                "if (!(value >= \(bits(encoding.lowerValue)) && value <= \(bits(encoding.upperValue)))) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, \(range(packed.field)));"
             )
             wire =
                 "GesWireRules.QuantizedIndex(value, \(bits(encoding.lowerValue)), \(bits(encoding.upperValue)), \(double(encoding.tenPower)), \(double(encoding.numerator)), \(long(encoding.lower)), \"\")"
         case .schema:
             wire = "(ulong)value.RawValue"
         case .tag:
-            code.line("if ((ulong)value > \(unsigned(UInt64(encoding.tags.count) &- 1))) throw new ArgumentOutOfRangeException(nameof(value), value, \"No tag of the field.\");")
+            code.line("if ((ulong)value > \(unsigned(UInt64(encoding.tags.count) &- 1))) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, \"No tag of the field.\");")
             wire = "(ulong)value"
         default:
-            if encoding.width < 64 { code.line("if ((ulong)value > \(mask)) throw new ArgumentOutOfRangeException(nameof(value), value, \"No member of the field.\");") }
+            if encoding.width < 64 { code.line("if ((ulong)value > \(mask)) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, \"No member of the field.\");") }
             wire = "(ulong)value"
         }
         code.line(packed.width == 0 ? "_ = value;" : "_raw = unchecked((\(raw))(((ulong)_raw & ~(\(mask) << \(shift))) | (\(wire) << \(shift))));")

@@ -54,16 +54,16 @@ namespace GameEventScript.Tests.Generator.Radar.Wire
         public double Needed => GesComputed.Equal(PerPower.Full, 0.0) ? 0.0 : 100.0 / PerPower.Full;
 
         /// <summary><c>beam</c> computed by <c>:Vector(x: perPower.full, y: perPower.focus) * power</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Beam => GesComputed.RequiredVector(__Beam());
+        public GesVector Beam => GesComputed.RequiredVector(__Beam_());
 
         /// <summary>The GES value of <c>beam</c>, which other computed fields read.</summary>
-        internal GesVector? __Beam() => GesComputed.Scale(GesComputed.Vector(GesComputed.Read(this.PerPower.Full), GesComputed.Read(this.PerPower.Focus), GesComputed.Integer(0)), GesComputed.Read(this.Power));
+        internal GesVector? __Beam_() => GesComputed.Scale(GesComputed.Vector(GesComputed.Read(this.PerPower.Full), GesComputed.Read(this.PerPower.Focus), GesComputed.Integer(0)), GesComputed.Read(this.Power));
 
         /// <summary><c>spread</c> computed by <c>beam / 4kW</c>; with NaN parts where the expression gives nothing.</summary>
-        public GesVector Spread => GesComputed.RequiredVector(__Spread());
+        public GesVector Spread => GesComputed.RequiredVector(__Spread_());
 
         /// <summary>The GES value of <c>spread</c>, which other computed fields read.</summary>
-        internal GesVector? __Spread() => GesComputed.ScaleDown(this.__Beam(), GesComputed.Integer(4000));
+        internal GesVector? __Spread_() => GesComputed.ScaleDown(this.__Beam_(), GesComputed.Integer(4000));
 
         /// <summary>Writes this record into a buffer; <see cref="MaxByteCount"/> bytes always suffice.</summary>
         /// <param name="buffer">The buffer.</param>

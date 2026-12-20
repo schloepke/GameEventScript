@@ -618,6 +618,12 @@ enum GesSchemaPlanner {
     // A member that would carry its type's name gets a suffix, since C# forbids such a member.
     private static func member(_ name: String, _ type: String) -> String { pascal(name) == type ? pascal(name) + "Value" : pascal(name) }
 
+    // The internal name a declared one gives: the storage, pool or method of a field or computed field. `_` ends the declared
+    // name, which no field name holds, and the internal members that the generators themselves give a record hold none after the leading
+    // two (`__same`, `__Busy`). So a derived name never equals an internal one, whatever the declared name is, and the roles of
+    // two declared names never meet either (`__Name_Length` of name beside `__NameLength_` of nameLength).
+    static func privateName(_ name: String, _ role: String = "") -> String { "__" + name + "_" + role }
+
     static func pascal(_ name: String) -> String { name.isEmpty ? name : name.prefix(1).uppercased() + name.dropFirst() }
 
     static func camel(_ name: String) -> String { name.isEmpty ? name : name.prefix(1).lowercased() + name.dropFirst() }

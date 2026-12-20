@@ -73,9 +73,9 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         code.Line("get");
         code.Open("{");
-        code.Line("if (id is null) throw new ArgumentNullException(nameof(id));");
+        code.Line("if (id is null) throw new global::System.ArgumentNullException(nameof(id));");
         code.Line("var index = LowerBound(id);");
-        code.Line("return index < _entries.Length && string.Equals(_entries[index].Id, id, StringComparison.Ordinal) ? _entries[index] : null;");
+        code.Line("return index < _entries.Length && string.Equals(_entries[index].Id, id, global::System.StringComparison.Ordinal) ? _entries[index] : null;");
         code.Close();
         code.Close();
         code.Blank();
@@ -85,13 +85,13 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"name\"/> is null.</exception>");
         code.Line("public IReadOnlyList<Entry> Module(string name)");
         code.Open("{");
-        code.Line("if (name is null) throw new ArgumentNullException(nameof(name));");
+        code.Line("if (name is null) throw new global::System.ArgumentNullException(nameof(name));");
         code.Line("var prefix = name + \".\";");
         code.Line("var start = LowerBound(prefix);");
         code.Line("var end = start;");
-        code.Line("while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, StringComparison.Ordinal)) end++;");
+        code.Line("while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, global::System.StringComparison.Ordinal)) end++;");
         code.Line("var result = new Entry[end - start];");
-        code.Line("Array.Copy(_entries, start, result, 0, result.Length);");
+        code.Line("global::System.Array.Copy(_entries, start, result, 0, result.Length);");
         code.Line("return result;");
         code.Close();
         code.Blank();
@@ -108,13 +108,13 @@ internal static partial class GesCSharpModelEmitter
             code.Line("/// <exception cref=\"ArgumentNullException\">Thrown when <paramref name=\"name\"/> is null.</exception>");
             code.Line($"public IReadOnlyList<{handleType}> {projection.Name}Module(string name)");
             code.Open("{");
-            code.Line("if (name is null) throw new ArgumentNullException(nameof(name));");
+            code.Line("if (name is null) throw new global::System.ArgumentNullException(nameof(name));");
             code.Line("var prefix = name + \".\";");
             code.Line("var start = LowerBound(prefix);");
             code.Line("var end = start;");
-            code.Line("while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, StringComparison.Ordinal)) end++;");
+            code.Line("while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, global::System.StringComparison.Ordinal)) end++;");
             code.Line($"var result = new {handleType}[end - start];");
-            code.Line($"Array.Copy({field}, start, result, 0, result.Length);");
+            code.Line($"global::System.Array.Copy({field}, start, result, 0, result.Length);");
             code.Line("return result;");
             code.Close();
             code.Blank();
@@ -141,14 +141,14 @@ internal static partial class GesCSharpModelEmitter
         code.Line("/// the state schema.</exception>");
         code.Line($"public static {name} Create(IEnumerable<({handleType} Handle, {state} State)> entries)");
         code.Open("{");
-        code.Line("if (entries is null) throw new ArgumentNullException(nameof(entries));");
+        code.Line("if (entries is null) throw new global::System.ArgumentNullException(nameof(entries));");
         code.Line("var untyped = new List<(GesHandle, GesValue)>();");
         code.Line("foreach (var (handle, state) in entries)");
         if (store.Packed) code.Line("    untyped.Add((handle.ToHandle(), state.ToStoredValue()));");
         else
         {
             code.Open("{");
-            code.Line("if (state is null) throw new ArgumentNullException(nameof(entries));");
+            code.Line("if (state is null) throw new global::System.ArgumentNullException(nameof(entries));");
             code.Line("untyped.Add((handle.ToHandle(), state.ToStoredValue()));");
             code.Close();
         }

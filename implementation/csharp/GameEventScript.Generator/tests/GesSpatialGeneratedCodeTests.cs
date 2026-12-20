@@ -45,12 +45,12 @@ public sealed class GesSpatialGeneratedCodeTests
         var code = Generated("SpatialWire.g.cs");
         string[] lines =
         [
-            "public GesVector Size => GesComputed.RequiredVector(__Size());",
-            "internal GesBox? __Bounds() => GesComputed.Box(this.Origin, GesComputed.MovePoint(this.Origin, this.__Size()));",
-            "internal GesComputed.Value __Diagonal() => GesComputed.Length(this.__Size());",
-            "public GesPoint? Shifted => __Shifted();",
-            "internal GesPoint? __Moved() => (GesComputed.MovePoint(this.Origin, (this.HasDrift ? (GesVector?)this.Drift : null)) ?? this.Origin);",
-            "public GesPoly Fence => GesComputed.RequiredPoly(__Fence());"
+            "public GesVector Size => GesComputed.RequiredVector(__Size_());",
+            "internal GesBox? __Bounds_() => GesComputed.Box(this.Origin, GesComputed.MovePoint(this.Origin, this.__Size_()));",
+            "internal GesComputed.Value __Diagonal_() => GesComputed.Length(this.__Size_());",
+            "public GesPoint? Shifted => __Shifted_();",
+            "internal GesPoint? __Moved_() => (GesComputed.MovePoint(this.Origin, (this.HasDrift ? (GesVector?)this.Drift : null)) ?? this.Origin);",
+            "public GesPoly Fence => GesComputed.RequiredPoly(__Fence_());"
         ];
         foreach (var line in lines) StringAssert.Contains(code, line);
     }

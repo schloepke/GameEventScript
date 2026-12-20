@@ -1446,7 +1446,7 @@ extension IntegersWire.Counts {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> IntegersModel.Counts {
-        precondition(IntegersModel.Counts.schemaHash == Self.schemaHash, "The model type Counts was generated from another state of the schema than this wire record.")
+        Swift.precondition(IntegersModel.Counts.schemaHash == Self.schemaHash, "The model type Counts was generated from another state of the schema than this wire record.")
         let field0: Int
         field0 = Int(self.full)
         let field1: Int64
@@ -1503,7 +1503,7 @@ extension IntegersWire.Counts {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: IntegersModel.Counts) {
-        precondition(IntegersModel.Counts.schemaHash == Self.schemaHash, "The model type Counts was generated from another state of the schema than this wire record.")
+        Swift.precondition(IntegersModel.Counts.schemaHash == Self.schemaHash, "The model type Counts was generated from another state of the schema than this wire record.")
         self.full = Int64(model.full)
         self.above = model.above
         self.below = model.below
@@ -1551,7 +1551,7 @@ extension IntegersWire.Tallies {
     /// Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> IntegersModel.Tallies {
-        precondition(IntegersModel.Tallies.schemaHash == Self.schemaHash, "The model type Tallies was generated from another state of the schema than this wire record.")
+        Swift.precondition(IntegersModel.Tallies.schemaHash == Self.schemaHash, "The model type Tallies was generated from another state of the schema than this wire record.")
         let message: IntegersModel.Tallies.Case
         switch selected {
         case .tally: message = .tally(self.tally.toModel())
@@ -1564,7 +1564,7 @@ extension IntegersWire.Tallies {
     /// Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: IntegersModel.Tallies) {
-        precondition(IntegersModel.Tallies.schemaHash == Self.schemaHash, "The model type Tallies was generated from another state of the schema than this wire record.")
+        Swift.precondition(IntegersModel.Tallies.schemaHash == Self.schemaHash, "The model type Tallies was generated from another state of the schema than this wire record.")
         switch model.message {
         case .tally(let value):
             selected = .tally
@@ -1586,7 +1586,7 @@ extension IntegersWire.Tally {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> IntegersModel.Tally {
-        precondition(IntegersModel.Tally.schemaHash == Self.schemaHash, "The model type Tally was generated from another state of the schema than this wire record.")
+        Swift.precondition(IntegersModel.Tally.schemaHash == Self.schemaHash, "The model type Tally was generated from another state of the schema than this wire record.")
         let field0: Int
         field0 = Int(self.narrow)
         let field1: Int64
@@ -1597,7 +1597,7 @@ extension IntegersWire.Tally {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: IntegersModel.Tally) {
-        precondition(IntegersModel.Tally.schemaHash == Self.schemaHash, "The model type Tally was generated from another state of the schema than this wire record.")
+        Swift.precondition(IntegersModel.Tally.schemaHash == Self.schemaHash, "The model type Tally was generated from another state of the schema than this wire record.")
         self.narrow = Int64(model.narrow)
         self.wide = model.wide
     }

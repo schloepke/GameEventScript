@@ -81,9 +81,9 @@ internal static partial class GesSwiftEmitter
 
         code.Line("/// Creates party values; a value left out is absent.");
         var parameters = new List<string>();
-        foreach (var party in parties) parameters.Add($"{GesSchemaPlanner.Camel(party.Name)}: {PartyType(party, handles)} = nil");
+        foreach (var party in parties) parameters.Add($"{Parameter(GesSchemaPlanner.Pascal(party.Name))}: {PartyType(party, handles)} = nil");
         code.Open($"{access}init({string.Join(", ", parameters)}) {{");
-        foreach (var party in parties) code.Line($"self.{PartyMember(party.Name)} = {PartyMember(party.Name)}");
+        foreach (var party in parties) code.Line($"self.{PartyMember(party.Name)} = {Given(GesSchemaPlanner.Pascal(party.Name))}");
         code.Close();
         foreach (var party in parties)
         {

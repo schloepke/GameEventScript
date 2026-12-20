@@ -92,7 +92,7 @@ internal struct Cell : IEquatable<Cell>, IGesModel
         readonly get => unchecked((long)(0UL + (((ulong)_raw >> 0) & 15UL)));
         set
         {
-            if (value < 0L || unchecked((ulong)value - 0UL) > 9UL) throw new ArgumentOutOfRangeException(nameof(value), value, "Outside the range of level.");
+            if (value < 0L || unchecked((ulong)value - 0UL) > 9UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "Outside the range of level.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(15UL << 0)) | (unchecked((ulong)value - 0UL) << 0)));
         }
     }
@@ -137,7 +137,7 @@ internal struct Cell : IEquatable<Cell>, IGesModel
         readonly get => (KindTag)(int)(((ulong)_raw >> 5) & 3UL);
         set
         {
-            if ((ulong)value > 2UL) throw new ArgumentOutOfRangeException(nameof(value), value, "No tag of the field.");
+            if ((ulong)value > 2UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "No tag of the field.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(3UL << 5)) | ((ulong)value << 5)));
         }
     }
@@ -160,7 +160,7 @@ internal struct Cell : IEquatable<Cell>, IGesModel
         readonly get => GesWireRules.QuantizedValue(((ulong)_raw >> 7) & 15UL, 0L, 1L, 10d);
         set
         {
-            if (!(value >= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x0000000000000000UL)) && value <= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x3ff0000000000000UL)))) throw new ArgumentOutOfRangeException(nameof(value), value, "Outside the range of slope.");
+            if (!(value >= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x0000000000000000UL)) && value <= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x3ff0000000000000UL)))) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "Outside the range of slope.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(15UL << 7)) | (GesWireRules.QuantizedIndex(value, global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x0000000000000000UL)), global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x3ff0000000000000UL)), 10d, 1d, 0L, "") << 7)));
         }
     }
@@ -183,7 +183,7 @@ internal struct Cell : IEquatable<Cell>, IGesModel
         readonly get => (MarksFlags)(((ulong)_raw >> 11) & 3UL);
         set
         {
-            if ((ulong)value > 3UL) throw new ArgumentOutOfRangeException(nameof(value), value, "No member of the field.");
+            if ((ulong)value > 3UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "No member of the field.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(3UL << 11)) | ((ulong)value << 11)));
         }
     }
@@ -672,7 +672,7 @@ internal struct Offset : IEquatable<Offset>, IGesModel
         readonly get => unchecked((long)(18446744073709551608UL + (((ulong)_raw >> 0) & 15UL)));
         set
         {
-            if (value < -8L || unchecked((ulong)value - 18446744073709551608UL) > 15UL) throw new ArgumentOutOfRangeException(nameof(value), value, "Outside the range of delta.");
+            if (value < -8L || unchecked((ulong)value - 18446744073709551608UL) > 15UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "Outside the range of delta.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(15UL << 0)) | (unchecked((ulong)value - 18446744073709551608UL) << 0)));
         }
     }
@@ -695,7 +695,7 @@ internal struct Offset : IEquatable<Offset>, IGesModel
         readonly get => unchecked((long)(10UL + (((ulong)_raw >> 4) & 3UL)));
         set
         {
-            if (value < 10L || unchecked((ulong)value - 10UL) > 3UL) throw new ArgumentOutOfRangeException(nameof(value), value, "Outside the range of gear.");
+            if (value < 10L || unchecked((ulong)value - 10UL) > 3UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "Outside the range of gear.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(3UL << 4)) | (unchecked((ulong)value - 10UL) << 4)));
         }
     }
@@ -718,7 +718,7 @@ internal struct Offset : IEquatable<Offset>, IGesModel
         readonly get => GesWireRules.QuantizedValue(((ulong)_raw >> 6) & 7UL, -2L, 5L, 10d);
         set
         {
-            if (!(value >= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0xbff0000000000000UL)) && value <= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x3ff0000000000000UL)))) throw new ArgumentOutOfRangeException(nameof(value), value, "Outside the range of lift.");
+            if (!(value >= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0xbff0000000000000UL)) && value <= global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x3ff0000000000000UL)))) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "Outside the range of lift.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(7UL << 6)) | (GesWireRules.QuantizedIndex(value, global::System.BitConverter.Int64BitsToDouble(unchecked((long)0xbff0000000000000UL)), global::System.BitConverter.Int64BitsToDouble(unchecked((long)0x3ff0000000000000UL)), 10d, 5d, -2L, "") << 6)));
         }
     }
@@ -741,7 +741,7 @@ internal struct Offset : IEquatable<Offset>, IGesModel
         readonly get => (KindTag)(int)(((ulong)_raw >> 9) & 3UL);
         set
         {
-            if ((ulong)value > 2UL) throw new ArgumentOutOfRangeException(nameof(value), value, "No tag of the field.");
+            if ((ulong)value > 2UL) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, "No tag of the field.");
             _raw = unchecked((ushort)(((ulong)_raw & ~(3UL << 9)) | ((ulong)value << 9)));
         }
     }
@@ -1643,7 +1643,7 @@ internal static class __GesModelsccffb4914c9f4f34
         {
             return GesValue.GesTag(name);
         }
-        catch (ArgumentException)
+        catch (global::System.ArgumentException)
         {
             return GesValue.GesNothing();
         }

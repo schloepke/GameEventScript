@@ -87,10 +87,10 @@ extension UnitUnionsModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValuesf12b81afa0e5a7c8 {
-        static let UI_PanelFields = ["width", "gap", "inset", "sizes"]
+        static let UI_Panel__Fields = ["width", "gap", "inset", "sizes"]
 
         static func value(_ record: UI_Panel, stored: Bool) -> GesValue {
-            .record(typeName: "UI_Panel", keys: UI_PanelFields, values: [
+            .record(typeName: "UI_Panel", keys: UI_Panel__Fields, values: [
                 __GesModelValuesf12b81afa0e5a7c8.value(record.width),
                 __GesModelValuesf12b81afa0e5a7c8.value(record.gap),
                 __GesModelsf12b81afa0e5a7c8.present(record.inset, { __GesModelValuesf12b81afa0e5a7c8.value($0) }),
@@ -107,7 +107,7 @@ extension UnitUnionsModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class UI_Panel__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "UI_Panel", fieldNames: __GesModelValuesf12b81afa0e5a7c8.UI_PanelFields, fieldKinds: [.nested, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "UI_Panel", fieldNames: __GesModelValuesf12b81afa0e5a7c8.UI_Panel__Fields, fieldKinds: [.nested, .nested, .nested, .nested])
 
             let record: UI_Panel
             let presentFieldCount: Int
@@ -148,7 +148,7 @@ extension UnitUnionsModel {
 
         static func readUI_Panel(_ value: GesValue, _ path: String) throws(GesWireError) -> UI_Panel {
             if let source = value.recordSource as? UI_Panel__Source { return source.record }
-            guard let fields = recordFields(value, "UI_Panel", UI_PanelFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "UI_Panel", UI_Panel__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "width", path)
             guard let field0 = __GesModelValuesf12b81afa0e5a7c8.decodeUI_Size(value0) else { throw failure(value0, fieldPath(path, "width")) }
             let value1 = try required(fields, "gap", path)
@@ -163,7 +163,7 @@ extension UnitUnionsModel {
         static func decodeUI_Panel(_ value: GesValue) -> UI_Panel? {
             if let source = value.recordSource as? UI_Panel__Source { return source.record }
             guard
-                let fields = recordFields(value, "UI_Panel", UI_PanelFields),
+                let fields = recordFields(value, "UI_Panel", UI_Panel__Fields),
                 let field0 = __GesModelValuesf12b81afa0e5a7c8.decodeUI_Size(fields.get("width") ?? .nothing),
                 let field1 = __GesModelValuesf12b81afa0e5a7c8.decodeUI_PanelGapAlternative(fields.get("gap") ?? .nothing),
                 let field2 = __GesModelsf12b81afa0e5a7c8.optional(fields.get("inset") ?? .nothing, { __GesModelValuesf12b81afa0e5a7c8.decodeUI_PanelInsetAlternative($0) }),

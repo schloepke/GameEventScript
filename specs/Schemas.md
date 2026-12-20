@@ -3329,6 +3329,14 @@ receives no root or a split that does not fit the call. Generated C# instead qua
 a type or member of the same name could hide, such as `global::System.Math` and `[global::System.Flags]`, so a schema
 `:Math` or a field `system` needs no reservation.
 
+<a id="private-names"></a>The internal members of generated types reserve no name either: they begin with two underscores, such as
+`__same` or `__Busy`, and the storage, pools and helper methods of a field carry its name between two underscores and one, such
+as `__Name_`, `__Name_Length` or `__total_Sum0` for a field `name` or `total`. Field names hold no underscore, so no such name
+equals an internal member or the one of another field, and a field or computed field may be named `same`, `busy` or
+`nameLength`. Likewise, helpers of a type join its name with two underscores, which no type name holds (`Fleet__Value`), and
+locals of generated code never take a declared name. C# code whose member hides one that every object has, such as a field
+`memberwiseClone`, switches off the warning CS0108 for the file.
+
 #### Message type names
 
 > **Since: Unreleased**

@@ -47,7 +47,7 @@ internal static partial class GesSwiftModelEmitter
         code.Line($"/// A handle `@{handle.Name}`: the identity of {of}{rooted}{describe}.");
         var projected = handle.Projections.Count > 0;
         code.Line($"/// Equality, hashing and order use the identity and ignore the version{(projected ? " and the projection" : "")}{(key.IsText ? "; a Text compares by Unicode scalars" : "")}.");
-        code.Open($"{access}struct {name}: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {{");
+        code.Open($"{access}struct {name}: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {{");
         if (withPart)
         {
             code.Line(keyed ? "/// The root, without a version." : "/// The root, whose version is the handle's.");
@@ -244,17 +244,17 @@ internal static partial class GesSwiftModelEmitter
         code.Line("/// Reads the text form.");
         code.Line("///");
         code.Line($"/// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@{handle.Name}` of the declared form.");
-        code.Open($"{access}init(from decoder: any Decoder) throws {{");
+        code.Open($"{access}init(from decoder: any Swift.Decoder) throws {{");
         code.Line("let container = try decoder.singleValueContainer()");
         code.Line("let text = try container.decode(String.self)");
         code.Line(
             $"guard let handle = try? GesHandle(parsing: text), let value = {name}(matching: handle) else "
-            + $"{{ throw DecodingError.dataCorruptedError(in: container, debugDescription: {GesSchemaPlanner.Literal("The text is no @" + handle.Name + ".", true)}) }}");
+            + $"{{ throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: {GesSchemaPlanner.Literal("The text is no @" + handle.Name + ".", true)}) }}");
         code.Line("self = value");
         code.Close();
         code.Blank();
         code.Line("/// Writes the text form.");
-        code.Open($"{access}func encode(to encoder: any Encoder) throws {{");
+        code.Open($"{access}func encode(to encoder: any Swift.Encoder) throws {{");
         code.Line("var container = encoder.singleValueContainer()");
         code.Line("try container.encode(description)");
         code.Close();

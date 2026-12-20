@@ -110,6 +110,7 @@ internal sealed partial class GesComputedEmitter
         GesComputedOp.Self => new GesComputedReach { Text = _rule!.Handle },
         GesComputedOp.Party => _rule!.Parties[node.Path[0]],
         GesComputedOp.Meta => MetaReach(node, root),
+        GesComputedOp.Item when node.Path.Length == 0 && _element.Length == 0 => _access.Element("item", _elements.Owner, _elements.Path),
         _ => _access.Reach(Root(node, root), Owner(node), node.Path)
     };
 

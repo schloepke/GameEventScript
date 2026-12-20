@@ -57,7 +57,7 @@ enum GesCodeFiles {
             if !document.space.isEmpty { code.close() }
         }
         try outside(&code, document.units)
-        return code.text
+        return hiding(document, code.text)
     }
 
     // The Swift namespace and the units in it. Its components are declared as enums, an extension of those that another
@@ -189,7 +189,7 @@ enum GesCodeFiles {
         }
         if space { code.close() }
         try outside(&code, units)
-        return code.text
+        return hiding(document, code.text)
     }
 
     // The namespace and the shared declarations; nil when there is neither.
@@ -213,7 +213,41 @@ enum GesCodeFiles {
             if space { code.close() }
         }
         try self.outside(&code, outside)
-        return code.text
+        return hiding(document, code.text)
+    }
+
+    // The members that every C# object has and a declared name may take without a conflict: a public member of such a name hides
+    // the inherited one, which C# only warns about.
+    private static let inherited = ["Equals", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"]
+
+    // The text of a file, in C# with the warning about hidden members disabled where a member of it hides one.
+    private static func hiding(_ document: GesCodeDocument, _ text: String) -> String {
+        if document.swift || document.typeScript { return text }
+        for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
+            let start = Substring(line).drop { $0 == " " }
+            if !start.hasPrefix("public ") && !start.hasPrefix("internal ") { continue }
+            for name in inherited where declares(start.utf8, Array((" " + name).utf8)) {
+                return GesComputedEmitter.replace(
+                    text,
+                    "#nullable enable\n",
+                    "#pragma warning disable CS0108 // A member hides one that every object has.\n#nullable enable\n"
+                )
+            }
+        }
+        return text
+    }
+
+    // Whether a line holds a member's name, which a space, a semicolon or the end of the line follows.
+    private static func declares(_ line: Substring.UTF8View, _ name: [UInt8]) -> Bool {
+        var rest = line[...]
+        while rest.count >= name.count {
+            if rest.starts(with: name) {
+                guard let next = rest.dropFirst(name.count).first else { return true }
+                if next == UInt8(ascii: " ") || next == UInt8(ascii: ";") { return true }
+            }
+            rest = rest.dropFirst()
+        }
+        return false
     }
 
     private static func outside(_ code: inout GesSchemaPlanner.Code, _ units: [GesCodeUnit]) throws {

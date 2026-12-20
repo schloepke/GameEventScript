@@ -353,8 +353,8 @@ enum GesCSharpEmitter {
         code.line("\(base).Clear();")
         code.line("for (var position = 0; position < count; position++)")
         code.open("{")
-        code.line("if (position == __\(base)Pool.Count) __\(base)Pool.Add(new \(elementName(value))());")
-        code.line("\(base).Add(__\(base)Pool[position]);")
+        code.line("if (position == \(GesSchemaPlanner.privateName(base, "Pool")).Count) \(GesSchemaPlanner.privateName(base, "Pool")).Add(new \(elementName(value))());")
+        code.line("\(base).Add(\(GesSchemaPlanner.privateName(base, "Pool"))[position]);")
         code.close()
         code.close()
         if !isTextList(field) { return }
@@ -419,13 +419,14 @@ enum GesCSharpEmitter {
 
     // A Bytes value grows its storage as a Text does, without UTF-8 conveniences.
     static func bytesMember(_ code: inout Code, _ value: GesPlanValue, _ summary: String) {
-        let storage = "__" + value.base
+        let storage = GesSchemaPlanner.privateName(value.base)
+        let length = GesSchemaPlanner.privateName(value.base, "Length")
         let max = String(value.encoding.maxCount)
         code.line("private byte[] \(storage) = global::System.Array.Empty<byte>();")
-        code.line("private int \(storage)Length;")
+        code.line("private int \(length);")
         code.blank()
         code.line("/// <summary>\(summary), at most \(max) bytes.</summary>")
-        code.line("public ReadOnlySpan<byte> \(value.base) => new ReadOnlySpan<byte>(\(storage), 0, \(storage)Length);")
+        code.line("public ReadOnlySpan<byte> \(value.base) => new ReadOnlySpan<byte>(\(storage), 0, \(length));")
         code.blank()
         code.line("/// <summary>Sets \(summary.prefix(1).lowercased() + summary.dropFirst()); its length is checked when the record is written.</summary>")
         code.line("/// <param name=\"bytes\">The bytes.</param>")
@@ -433,7 +434,7 @@ enum GesCSharpEmitter {
         code.open("{")
         code.line("if (\(storage).Length < bytes.Length) global::System.Array.Resize(ref \(storage), global::System.Math.Max(bytes.Length, global::System.Math.Min(\(max), \(storage).Length * 2)));")
         code.line("bytes.CopyTo(\(storage));")
-        code.line("\(storage)Length = bytes.Length;")
+        code.line("\(length) = bytes.Length;")
         code.close()
     }
 
@@ -449,13 +450,14 @@ enum GesCSharpEmitter {
             code.line("public GesPoly \(value.base)Poly => new GesPoly(\(value.base));")
             return
         }
-        let storage = "__" + value.base
+        let storage = GesSchemaPlanner.privateName(value.base)
+        let length = GesSchemaPlanner.privateName(value.base, "Length")
         let max = String(value.encoding.maxCount)
         code.line("private byte[] \(storage) = global::System.Array.Empty<byte>();")
-        code.line("private int \(storage)Length;")
+        code.line("private int \(length);")
         code.blank()
         code.line("/// <summary>\(summary) as UTF-8 bytes\(value.encoding.tagName ? ", a tag name without #" : "").</summary>")
-        code.line("public ReadOnlySpan<byte> \(value.base)Utf8 => new ReadOnlySpan<byte>(\(storage), 0, \(storage)Length);")
+        code.line("public ReadOnlySpan<byte> \(value.base)Utf8 => new ReadOnlySpan<byte>(\(storage), 0, \(length));")
         code.blank()
         code.line("/// <summary>Sets \(summary.prefix(1).lowercased() + summary.dropFirst()) from UTF-8 bytes, which are checked when the record is written.</summary>")
         code.line("/// <param name=\"utf8\">The bytes.</param>")
@@ -463,13 +465,13 @@ enum GesCSharpEmitter {
         code.open("{")
         code.line("if (\(storage).Length < utf8.Length) global::System.Array.Resize(ref \(storage), global::System.Math.Max(utf8.Length, global::System.Math.Min(\(max), \(storage).Length * 2)));")
         code.line("utf8.CopyTo(\(storage));")
-        code.line("\(storage)Length = utf8.Length;")
+        code.line("\(length) = utf8.Length;")
         code.close()
         code.blank()
         code.line("/// <summary>\(summary) as a string; reading and setting it allocate.</summary>")
         code.line("public string \(value.base)")
         code.open("{")
-        code.line("get => global::System.Text.Encoding.UTF8.GetString(\(storage), 0, \(storage)Length);")
+        code.line("get => global::System.Text.Encoding.UTF8.GetString(\(storage), 0, \(length));")
         code.line("set => Set\(value.base)Utf8(global::System.Text.Encoding.UTF8.GetBytes(value));")
         code.close()
     }
@@ -799,7 +801,7 @@ enum GesCSharpEmitter {
             code.line("writer.Write((ulong)\(target), \(width));")
         case .text, .bytes:
             code.open("{")
-            code.line("var text = new ReadOnlySpan<byte>(__\(value.base), 0, __\(value.base)Length);")
+            code.line("var text = new ReadOnlySpan<byte>(\(GesSchemaPlanner.privateName(value.base)), 0, \(GesSchemaPlanner.privateName(value.base, "Length")));")
             code.line("if (text.Length > \(max)) \(fail("TooLong", value))")
             if encoding.kind == .text {
                 code.line(encoding.tagName ? "if (!GesWireRules.IsTagName(text)) \(fail("InvalidTag", value))" : "if (!GesWireRules.IsValidUtf8(text)) \(fail("InvalidText", value))")
@@ -896,7 +898,8 @@ enum GesCSharpEmitter {
             code.line("\(target) = value;")
             code.close()
         case .text, .bytes:
-            let storage = "__" + value.base
+            let storage = GesSchemaPlanner.privateName(value.base)
+            let length = GesSchemaPlanner.privateName(value.base, "Length")
             code.open("{")
             code.line("var count = (int)reader.Read(\(width), \(path(value)));")
             code.line("if (count > \(max)) \(fail("InvalidCount", value))")
@@ -907,7 +910,7 @@ enum GesCSharpEmitter {
             if encoding.kind == .text {
                 code.line(encoding.tagName ? "if (!GesWireRules.IsTagName(text)) \(fail("InvalidTag", value))" : "if (!GesWireRules.IsValidUtf8(text)) \(fail("InvalidText", value))")
             }
-            code.line("\(storage)Length = count;")
+            code.line("\(length) = count;")
             code.close()
         case .list:
             let element = value.element!
@@ -933,8 +936,8 @@ enum GesCSharpEmitter {
             code.line("for (var position = 0; position < count; position++)")
             code.open("{")
             if element.isClass {
-                code.line("if (position == __\(value.base)Pool.Count) __\(value.base)Pool.Add(new \(name)());")
-                code.line("var item = __\(value.base)Pool[position];")
+                code.line("if (position == \(GesSchemaPlanner.privateName(value.base, "Pool")).Count) \(GesSchemaPlanner.privateName(value.base, "Pool")).Add(new \(name)());")
+                code.line("var item = \(GesSchemaPlanner.privateName(value.base, "Pool"))[position];")
             } else if value.item != nil || element.encoding.kind == .point || element.encoding.kind == .vector || element.encoding.kind == .schema || element.encoding.kind == .handle {
                 // A handle element starts empty, because its read passes the current id along.
                 code.line("var item = new \(name)();")
@@ -1140,7 +1143,7 @@ enum GesCSharpEmitter {
         case .list:
             if value.element!.isClass {
                 code.blank()
-                code.line("private readonly List<\(elementName(value))> __\(value.base)Pool = new List<\(elementName(value))>();")
+                code.line("private readonly List<\(elementName(value))> \(GesSchemaPlanner.privateName(value.base, "Pool")) = new List<\(elementName(value))>();")
             }
             if let item = value.item {
                 code.blank()

@@ -3717,7 +3717,7 @@ namespace GameEventScript.Tests.Generator.Roles.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

@@ -68,7 +68,7 @@ extension GesSwiftEmitter {
         let positionWidth = String(encoding.positionWidth)
         let max = String(encoding.maxCount)
         let storage = target(value.base)
-        let pool = "self.__\(GesSchemaPlanner.camel(value.base))Pool"
+        let pool = "self.\(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool"))"
         let next = nextLevel(element)
         let text = encoding.textKey
         let keyA = "self.__keyA\(node)"
@@ -200,7 +200,7 @@ extension GesSwiftEmitter {
             code.line("if next > 0 { break }")
             code.line("other += 1")
             code.close()
-            code.line("swap(&\(keyA), &\(keyB))")
+            code.line("Swift.swap(&\(keyA), &\(keyB))")
         } else {
             code.line("var previous: UInt64 = 0")
             code.open("for item in 0..<addedLeft {")

@@ -86,7 +86,7 @@ extension SharedData {
 
         /// Narrows a `:Body` to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.
-        init(_ source: Body) { self = __GesModelValues754ed198cfd97068.BodyLook__Body(source) }
+        init(_ source: Body) { self = __GesModelValues754ed198cfd97068.BodyLook__From__Body(source) }
     }
 
     /// The model of the schema `:Entity`: a plain value that is never encoded.
@@ -169,10 +169,10 @@ extension SharedData {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues754ed198cfd97068 {
-        static let BodyFields = ["shape", "mass"]
+        static let Body__Fields = ["shape", "mass"]
 
         static func value(_ record: Body, stored: Bool) -> GesValue {
-            .record(typeName: "Body", keys: BodyFields, values: [
+            .record(typeName: "Body", keys: Body__Fields, values: [
                 __GesModelValues754ed198cfd97068.value(record.shape, stored: stored),
                 .float(record.mass, unit: .kilogram),
             ])
@@ -185,7 +185,7 @@ extension SharedData {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Body__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Body", fieldNames: __GesModelValues754ed198cfd97068.BodyFields, fieldKinds: [.nested, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Body", fieldNames: __GesModelValues754ed198cfd97068.Body__Fields, fieldKinds: [.nested, .plain])
 
             let record: Body
             let presentFieldCount: Int
@@ -212,7 +212,7 @@ extension SharedData {
 
         static func readBody(_ value: GesValue, _ path: String) throws(GesWireError) -> Body {
             if let source = value.recordSource as? Body__Source { return source.record }
-            guard let fields = recordFields(value, "Body", BodyFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Body", Body__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "shape", path)
             let field0 = try readBodyShape(value0, fieldPath(path, "shape"))
             let value1 = try required(fields, "mass", path)
@@ -223,17 +223,17 @@ extension SharedData {
         static func decodeBody(_ value: GesValue) -> Body? {
             if let source = value.recordSource as? Body__Source { return source.record }
             guard
-                let fields = recordFields(value, "Body", BodyFields),
+                let fields = recordFields(value, "Body", Body__Fields),
                 let field0 = __GesModelValues754ed198cfd97068.decodeBodyShape(fields.get("shape") ?? .nothing),
                 let field1 = __GesModels754ed198cfd97068.number(fields.get("mass") ?? .nothing, .kilogram)
             else { return nil }
             return Body(shape: field0, mass: field1)
         }
 
-        static let BodyLookFields = ["shape"]
+        static let BodyLook__Fields = ["shape"]
 
         static func value(_ record: BodyLook, stored: Bool) -> GesValue {
-            .record(typeName: "BodyLook", keys: BodyLookFields, values: [
+            .record(typeName: "BodyLook", keys: BodyLook__Fields, values: [
                 __GesModelValues754ed198cfd97068.value(record.shape, stored: stored),
             ])
         }
@@ -245,7 +245,7 @@ extension SharedData {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class BodyLook__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "BodyLook", fieldNames: __GesModelValues754ed198cfd97068.BodyLookFields, fieldKinds: [.nested])
+            static let recordShape = try! GesRecordShape(typeName: "BodyLook", fieldNames: __GesModelValues754ed198cfd97068.BodyLook__Fields, fieldKinds: [.nested])
 
             let record: BodyLook
             let presentFieldCount: Int
@@ -271,7 +271,7 @@ extension SharedData {
 
         static func readBodyLook(_ value: GesValue, _ path: String) throws(GesWireError) -> BodyLook {
             if let source = value.recordSource as? BodyLook__Source { return source.record }
-            guard let fields = recordFields(value, "BodyLook", BodyLookFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "BodyLook", BodyLook__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "shape", path)
             let field0 = try readBodyShape(value0, fieldPath(path, "shape"))
             return BodyLook(shape: field0)
@@ -280,29 +280,29 @@ extension SharedData {
         static func decodeBodyLook(_ value: GesValue) -> BodyLook? {
             if let source = value.recordSource as? BodyLook__Source { return source.record }
             guard
-                let fields = recordFields(value, "BodyLook", BodyLookFields),
+                let fields = recordFields(value, "BodyLook", BodyLook__Fields),
                 let field0 = __GesModelValues754ed198cfd97068.decodeBodyShape(fields.get("shape") ?? .nothing)
             else { return nil }
             return BodyLook(shape: field0)
         }
 
-        static let BodyLook__BodyPaths = [["shape"]]
+        static let BodyLook__From__Body__Paths = [["shape"]]
 
-        static func BodyLook__Body(_ source: Body) -> BodyLook {
+        static func BodyLook__From__Body(_ source: Body) -> BodyLook {
             // The source holds valid values, so its fields read back.
-            try! readBodyLook(select(value(source, stored: false), "BodyLook", BodyLookFields, BodyLook__BodyPaths), "")
+            try! readBodyLook(select(value(source, stored: false), "BodyLook", BodyLook__Fields, BodyLook__From__Body__Paths), "")
         }
 
-        static let BodyShapeFields = ["name", "kind", "size", "extent"]
+        static let BodyShape__Fields = ["name", "kind", "size", "extent"]
 
-        static let BodyShapeKeys = BodyShapeFields + ["span"]
+        static let BodyShape__Keys = BodyShape__Fields + ["span"]
 
         static func value(_ record: SharedView.BodyShape, stored: Bool) -> GesValue {
             stored ? record.toStoredValue() : record.toGesValue()
         }
 
         static func readBodyShape(_ value: GesValue, _ path: String) throws(GesWireError) -> SharedView.BodyShape {
-            guard let fields = recordFields(value, "BodyShape", BodyShapeFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "BodyShape", BodyShape__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels754ed198cfd97068.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "kind", path)
@@ -316,7 +316,7 @@ extension SharedData {
 
         static func decodeBodyShape(_ value: GesValue) -> SharedView.BodyShape? {
             guard
-                let fields = recordFields(value, "BodyShape", BodyShapeFields),
+                let fields = recordFields(value, "BodyShape", BodyShape__Fields),
                 let field0 = __GesModels754ed198cfd97068.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModels754ed198cfd97068.tag(fields.get("kind") ?? .nothing).flatMap(SharedView.BodyShape.KindTag.init(rawValue:)),
                 let field2 = __GesModels754ed198cfd97068.number(fields.get("size") ?? .float(1, unit: .meter), .meter),
@@ -338,17 +338,17 @@ extension SharedData {
             return nil
         }
 
-        static let EntityFields = ["body", "look", "weather", "map", "rain", "shapes", "footprint", "course"]
+        static let Entity__Fields = ["body", "look", "weather", "map", "rain", "shapes", "footprint", "course"]
 
         /// The values of the record defaults of `:Entity`, built once; immutable, so sharing them across threads is safe.
         private enum EntityDefaults {
             nonisolated(unsafe) static let weather: GesValue = SharedView.Weather(wind: 2).toGesValue()
         }
 
-        static let EntityAbsentable = [6]
+        static let Entity__Absentable = [6]
 
         static func value(_ record: Entity, stored: Bool) -> GesValue {
-            present("Entity", EntityFields, [
+            present("Entity", Entity__Fields, [
                 __GesModelValues754ed198cfd97068.value(record.body, stored: stored),
                 __GesModelValues754ed198cfd97068.value(record.look, stored: stored),
                 __GesModelValues754ed198cfd97068.value(record.weather, stored: stored),
@@ -357,7 +357,7 @@ extension SharedData {
                 .list(record.shapes.map { __GesModelValues754ed198cfd97068.value($0, stored: stored) }),
                 __GesModels754ed198cfd97068.present(record.footprint, { __GesModelValues754ed198cfd97068.value($0, stored: stored) }),
                 __GesModelValues754ed198cfd97068.value(record.course),
-            ], EntityAbsentable)
+            ], Entity__Absentable)
         }
 
         static func lazyValue(_ record: Entity) -> GesValue {
@@ -367,7 +367,7 @@ extension SharedData {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Entity__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Entity", fieldNames: __GesModelValues754ed198cfd97068.EntityFields, fieldKinds: [.nested, .nested, .nested, .handle, .plain, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Entity", fieldNames: __GesModelValues754ed198cfd97068.Entity__Fields, fieldKinds: [.nested, .nested, .nested, .handle, .plain, .nested, .nested, .nested])
 
             let record: Entity
             let presentFieldCount: Int
@@ -418,7 +418,7 @@ extension SharedData {
 
         static func readEntity(_ value: GesValue, _ path: String) throws(GesWireError) -> Entity {
             if let source = value.recordSource as? Entity__Source { return source.record }
-            guard let fields = recordFields(value, "Entity", EntityFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Entity", Entity__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "body", path)
             let field0 = try readBody(value0, fieldPath(path, "body"))
             let value1 = try required(fields, "look", path)
@@ -441,7 +441,7 @@ extension SharedData {
         static func decodeEntity(_ value: GesValue) -> Entity? {
             if let source = value.recordSource as? Entity__Source { return source.record }
             guard
-                let fields = recordFields(value, "Entity", EntityFields),
+                let fields = recordFields(value, "Entity", Entity__Fields),
                 let field0 = __GesModelValues754ed198cfd97068.decodeBody(fields.get("body") ?? .nothing),
                 let field1 = __GesModelValues754ed198cfd97068.decodeBodyLook(fields.get("look") ?? .nothing),
                 let field2 = __GesModelValues754ed198cfd97068.decodeWeather(fields.get("weather") ?? EntityDefaults.weather),
@@ -467,16 +467,16 @@ extension SharedData {
             return nil
         }
 
-        static let FootprintFields = ["length", "width", "cornerRadius"]
+        static let Footprint__Fields = ["length", "width", "cornerRadius"]
 
-        static let FootprintKeys = FootprintFields + ["corner", "innerHalfLength", "innerHalfWidth", "reach"]
+        static let Footprint__Keys = Footprint__Fields + ["corner", "innerHalfLength", "innerHalfWidth", "reach"]
 
         static func value(_ record: SharedView.Footprint, stored: Bool) -> GesValue {
             stored ? record.toStoredValue() : record.toGesValue()
         }
 
         static func readFootprint(_ value: GesValue, _ path: String) throws(GesWireError) -> SharedView.Footprint {
-            guard let fields = recordFields(value, "Footprint", FootprintFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Footprint", Footprint__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "length", path)
             guard let field0 = __GesModels754ed198cfd97068.number(value0, .meter) else { throw failure(value0, fieldPath(path, "length")) }
             let value1 = try required(fields, "width", path)
@@ -488,7 +488,7 @@ extension SharedData {
 
         static func decodeFootprint(_ value: GesValue) -> SharedView.Footprint? {
             guard
-                let fields = recordFields(value, "Footprint", FootprintFields),
+                let fields = recordFields(value, "Footprint", Footprint__Fields),
                 let field0 = __GesModels754ed198cfd97068.number(fields.get("length") ?? .nothing, .meter),
                 let field1 = __GesModels754ed198cfd97068.number(fields.get("width") ?? .nothing, .meter),
                 let field2 = __GesModels754ed198cfd97068.number(fields.get("cornerRadius") ?? .nothing, .meter)
@@ -496,14 +496,14 @@ extension SharedData {
             return SharedView.Footprint(length: field0, width: field1, cornerRadius: field2)
         }
 
-        static let WeatherFields = ["precipitation", "wind", "gusts", "heading"]
+        static let Weather__Fields = ["precipitation", "wind", "gusts", "heading"]
 
         static func value(_ record: SharedView.Weather, stored: Bool) -> GesValue {
             stored ? record.toStoredValue() : record.toGesValue()
         }
 
         static func readWeather(_ value: GesValue, _ path: String) throws(GesWireError) -> SharedView.Weather {
-            guard let fields = recordFields(value, "Weather", WeatherFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Weather", Weather__Fields) else { throw failure(value, path) }
             let value0 = fields.get("precipitation") ?? .nothing
             guard let field0 = __GesModels754ed198cfd97068.optional(value0, { __GesModels754ed198cfd97068.tag($0).flatMap(SharedView.Precipitation.init(rawValue:)) }) else { throw failure(value0, fieldPath(path, "precipitation")) }
             let value1 = fields.get("wind") ?? .float(0, unit: .meterPerSecond)
@@ -517,7 +517,7 @@ extension SharedData {
 
         static func decodeWeather(_ value: GesValue) -> SharedView.Weather? {
             guard
-                let fields = recordFields(value, "Weather", WeatherFields),
+                let fields = recordFields(value, "Weather", Weather__Fields),
                 let field0 = __GesModels754ed198cfd97068.optional(fields.get("precipitation") ?? .nothing, { __GesModels754ed198cfd97068.tag($0).flatMap(SharedView.Precipitation.init(rawValue:)) }),
                 let field1 = __GesModels754ed198cfd97068.number(fields.get("wind") ?? .float(0, unit: .meterPerSecond), .meterPerSecond),
                 let field2 = __GesModels754ed198cfd97068.list(fields.get("gusts") ?? .list([]), { __GesModels754ed198cfd97068.number($0, .meterPerSecond) }),

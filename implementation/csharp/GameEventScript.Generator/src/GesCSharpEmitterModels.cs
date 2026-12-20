@@ -126,9 +126,10 @@ internal static partial class GesCSharpEmitter
         code.Line($"if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type {model.Name} was generated from another state of the schema than this wire record.\");");
         code.Line("switch (model.Message)");
         code.Open("{");
+        var cases = 0;
         foreach (var (member, _) in type.MemberPairs)
         {
-            var local = "@" + GesSchemaPlanner.Camel(member);
+            var local = "case" + N(cases++);
             code.Line($"case {name}.Case.{member} {local}:");
             code.Indent();
             code.Line($"Selected = Member.{member};");

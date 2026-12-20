@@ -308,7 +308,7 @@ final class GenerateTests: XCTestCase {
         // A packed type that only a field holds gets no wire members.
         XCTAssertTrue(try generate(root + "schema :S as {\n  p: :P\n}\n", "S", .swift).contains("public var encoded: Bool {"))
         // A packed schema without fields has keys without a raw type, which Swift requires of an enum without cases.
-        XCTAssertTrue(try generate("packed schema :E as {\n}\n", "E", .swift).contains("private enum CodingKeys: CodingKey {\n"))
+        XCTAssertTrue(try generate("packed schema :E as {\n}\n", "E", .swift).contains("private enum __CodingKeys: Swift.CodingKey {\n"))
     }
 
     func testModelsBoundedByParametersDescribeTheirNames() throws {
@@ -408,6 +408,29 @@ final class GenerateTests: XCTestCase {
         XCTAssertTrue(swift.contains("public var selected: Member = .hit"))
         XCTAssertEqual(code { try generate("schema :S as {\n  name: :Text max 4\n  nameUtf8: :Boolean\n}\n", "S", .csharp) }, "generate.nameCollision")
         XCTAssertEqual(code { try generate("message M(critical: :Boolean) tags (#critical)\n", "M", .swift) }, "generate.nameCollision")
+    }
+
+    // Only a private name of a declared field holds `_` after its leading two, behind the field's name, which holds none. So no
+    // field name gives a name that the generator itself uses.
+    func testPrivateNamesOfFieldsNeverMeetInternalOnes() throws {
+        let source =
+            "schema :S as {\n  first: :Text max 4\n  second: :List(:Item) max 2\n  third: :Number integer\n  fourth: :Number computed by third * 2 + 1\n"
+            + "  fifth: :Number computed by third + second[:sum item => item.value]\n}\nschema :Item as {\n  id: :Text max 4 key\n  value: :Number integer\n}\n"
+        let fields: Set<String> = ["first", "second", "third", "fourth", "fifth", "id", "value"]
+        for language in [GesSchemaLanguage.csharp, .swift, .typescript] {
+            let set = try GesSchemaSet(parsing: source)
+            let code = try GesSchemaGenerator.generate(set, roots: ["S"], parameters: GesSchemaParameters(), options: GesSchemaGenerateOptions(language: language))
+            var derived = 0
+            for word in code.split(whereSeparator: { !($0.isASCII && ($0.isLetter || $0.isNumber || $0 == "_")) }) where word.hasPrefix("__") {
+                let rest = word.dropFirst(2)
+                let name = rest.prefix { $0 != "_" }
+                let declared = fields.contains(name.prefix(1).lowercased() + name.dropFirst())
+                let marked = name.count < rest.count
+                if marked { derived += 1 }
+                if language != .typescript || declared { XCTAssertEqual(declared, marked, "\(language): \(word)") }
+            }
+            XCTAssertGreaterThan(derived, 0, "\(language)")
+        }
     }
 
     func testSchemasGetDeltasWithKeyedLists() throws {

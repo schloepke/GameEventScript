@@ -427,108 +427,108 @@ extension SpatialWire {
         @exclusivity(unchecked) var posts: [Post] = []
 
         /// `size` computed by `:Vector(x: (arena.columns - 1) * arena.spacing, y: (arena.rows - 1) * arena.spacing, z: 0m)`; with NaN parts where the expression gives nothing.
-        var size: GesVector { GesComputed.requiredVector(__size()) }
+        var size: GesVector { GesComputed.requiredVector(__size_()) }
 
         /// The GES value of `size`, which other computed fields read.
-        func __size() -> GesVector? { GesComputed.vector(GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.rows), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.integer(0)) }
+        func __size_() -> GesVector? { GesComputed.vector(GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.rows), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.integer(0)) }
 
         /// `bounds` computed by `:Box(lower: origin, upper: origin + size)`; with NaN parts where the expression gives nothing.
-        var bounds: GesBox { GesComputed.requiredBox(__bounds()) }
+        var bounds: GesBox { GesComputed.requiredBox(__bounds_()) }
 
         /// The GES value of `bounds`, which other computed fields read.
-        func __bounds() -> GesBox? { GesComputed.box(self.origin, GesComputed.movePoint(self.origin, self.__size())) }
+        func __bounds_() -> GesBox? { GesComputed.box(self.origin, GesComputed.movePoint(self.origin, self.__size_())) }
 
         /// `middle` computed by `bounds.center`; with NaN parts where the expression gives nothing.
-        var middle: GesPoint { GesComputed.requiredPoint(__middle()) }
+        var middle: GesPoint { GesComputed.requiredPoint(__middle_()) }
 
         /// The GES value of `middle`, which other computed fields read.
-        func __middle() -> GesPoint? { GesComputed.boxCenter(self.__bounds()) }
+        func __middle_() -> GesPoint? { GesComputed.boxCenter(self.__bounds_()) }
 
         /// `area` computed by `size.x * size.y`; NaN where the expression gives nothing.
-        var area: Double { GesComputed.number(__area()) }
+        var area: Double { GesComputed.number(__area_()) }
 
         /// The exact GES value of `area`, which other computed fields read.
-        func __area() -> GesComputed.Value { GesComputed.multiply(GesComputed.axis(self.__size(), 0), GesComputed.axis(self.__size(), 1), true, true, true) }
+        func __area_() -> GesComputed.Value { GesComputed.multiply(GesComputed.axis(self.__size_(), 0), GesComputed.axis(self.__size_(), 1), true, true, true) }
 
         /// `diagonal` computed by `abs size`; NaN where the expression gives nothing.
-        var diagonal: Double { GesComputed.number(__diagonal()) }
+        var diagonal: Double { GesComputed.number(__diagonal_()) }
 
         /// The exact GES value of `diagonal`, which other computed fields read.
-        func __diagonal() -> GesComputed.Value { GesComputed.length(self.__size()) }
+        func __diagonal_() -> GesComputed.Value { GesComputed.length(self.__size_()) }
 
         /// `shifted` computed by `origin + drift`; absent where the expression gives nothing.
-        var shifted: GesPoint? { __shifted() }
+        var shifted: GesPoint? { __shifted_() }
 
         /// The GES value of `shifted`, which other computed fields read.
-        func __shifted() -> GesPoint? { GesComputed.movePoint(self.origin, (self.hasDrift ? self.drift : nil)) }
+        func __shifted_() -> GesPoint? { GesComputed.movePoint(self.origin, (self.hasDrift ? self.drift : nil)) }
 
         /// `moved` computed by `origin + drift default origin`; with NaN parts where the expression gives nothing.
-        var moved: GesPoint { GesComputed.requiredPoint(__moved()) }
+        var moved: GesPoint { GesComputed.requiredPoint(__moved_()) }
 
         /// The GES value of `moved`, which other computed fields read.
-        func __moved() -> GesPoint? { (GesComputed.movePoint(self.origin, (self.hasDrift ? self.drift : nil)) ?? self.origin) }
+        func __moved_() -> GesPoint? { (GesComputed.movePoint(self.origin, (self.hasDrift ? self.drift : nil)) ?? self.origin) }
 
         /// `drifting` computed by `drift has value`; false where the expression gives nothing, as a script record reads it.
-        var drifting: Bool { GesComputed.isTrue(__drifting()) }
+        var drifting: Bool { GesComputed.isTrue(__drifting_()) }
 
         /// The exact GES value of `drifting`, which other computed fields read.
-        func __drifting() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.boolean((self.hasDrift ? self.drift : nil) != nil)) }
+        func __drifting_() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.boolean((self.hasDrift ? self.drift : nil) != nil)) }
 
         /// `half` computed by `size / 2`; with NaN parts where the expression gives nothing.
-        var half: GesVector { GesComputed.requiredVector(__half()) }
+        var half: GesVector { GesComputed.requiredVector(__half_()) }
 
         /// The GES value of `half`, which other computed fields read.
-        func __half() -> GesVector? { GesComputed.scaleDown(self.__size(), GesComputed.integer(2)) }
+        func __half_() -> GesVector? { GesComputed.scaleDown(self.__size_(), GesComputed.integer(2)) }
 
         /// `back` computed by `-(size * 50%)`; with NaN parts where the expression gives nothing.
-        var back: GesVector { GesComputed.requiredVector(__back()) }
+        var back: GesVector { GesComputed.requiredVector(__back_()) }
 
         /// The GES value of `back`, which other computed fields read.
-        func __back() -> GesVector? { GesComputed.negateVector(GesComputed.scale(self.__size(), GesComputed.percentage(5e-1))) }
+        func __back_() -> GesVector? { GesComputed.negateVector(GesComputed.scale(self.__size_(), GesComputed.percentage(5e-1))) }
 
         /// `span` computed by `bounds.upper - bounds.lower`; with NaN parts where the expression gives nothing.
-        var span: GesVector { GesComputed.requiredVector(__span()) }
+        var span: GesVector { GesComputed.requiredVector(__span_()) }
 
         /// The GES value of `span`, which other computed fields read.
-        func __span() -> GesVector? { GesComputed.pointDifference(GesComputed.boxUpper(self.__bounds()), GesComputed.boxLower(self.__bounds())) }
+        func __span_() -> GesVector? { GesComputed.pointDifference(GesComputed.boxUpper(self.__bounds_()), GesComputed.boxLower(self.__bounds_())) }
 
         /// `around` computed by `:Box(center: middle, size: span)`; with NaN parts where the expression gives nothing.
-        var around: GesBox { GesComputed.requiredBox(__around()) }
+        var around: GesBox { GesComputed.requiredBox(__around_()) }
 
         /// The GES value of `around`, which other computed fields read.
-        func __around() -> GesBox? { GesComputed.boxAround(self.__middle(), self.__span()) }
+        func __around_() -> GesBox? { GesComputed.boxAround(self.__middle_(), self.__span_()) }
 
         /// `zone` computed by `:Disc(center: middle, radius: diagonal / 2)`; with NaN parts where the expression gives nothing.
-        var zone: GesDisc { GesComputed.requiredDisc(__zone()) }
+        var zone: GesDisc { GesComputed.requiredDisc(__zone_()) }
 
         /// The GES value of `zone`, which other computed fields read.
-        func __zone() -> GesDisc? { GesComputed.disc(self.__middle(), GesComputed.divide(self.__diagonal(), GesComputed.integer(2), true, true, true)) }
+        func __zone_() -> GesDisc? { GesComputed.disc(self.__middle_(), GesComputed.divide(self.__diagonal_(), GesComputed.integer(2), true, true, true)) }
 
         /// `ring` computed by `:Disc(radius: 3m)`; with NaN parts where the expression gives nothing.
-        var ring: GesDisc { GesComputed.requiredDisc(__ring()) }
+        var ring: GesDisc { GesComputed.requiredDisc(__ring_()) }
 
         /// The GES value of `ring`, which other computed fields read.
-        func __ring() -> GesDisc? { GesComputed.discAround(GesComputed.integer(3)) }
+        func __ring_() -> GesDisc? { GesComputed.discAround(GesComputed.integer(3)) }
 
         /// `reach` computed by `zone.radius`; NaN where the expression gives nothing.
-        var reach: Double { GesComputed.number(__reach()) }
+        var reach: Double { GesComputed.number(__reach_()) }
 
         /// The exact GES value of `reach`, which other computed fields read.
-        func __reach() -> GesComputed.Value { GesComputed.radius(self.__zone()) }
+        func __reach_() -> GesComputed.Value { GesComputed.radius(self.__zone_()) }
 
         /// `outline` computed by `:Poly(points: [origin, :Point(x: size.x, y: 0m), :Point(size.x, size.y)])`; without points where the expression gives nothing.
-        var outline: GesPoly { GesComputed.requiredPoly(__outline()) }
+        var outline: GesPoly { GesComputed.requiredPoly(__outline_()) }
 
         /// The GES value of `outline`, which other computed fields read.
-        func __outline() -> GesPoly? { GesComputed.poly(self.origin, GesComputed.point(GesComputed.axis(self.__size(), 0), GesComputed.integer(0), GesComputed.integer(0)), GesComputed.point(GesComputed.axis(self.__size(), 0), GesComputed.axis(self.__size(), 1), GesComputed.integer(0))) }
+        func __outline_() -> GesPoly? { GesComputed.poly(self.origin, GesComputed.point(GesComputed.axis(self.__size_(), 0), GesComputed.integer(0), GesComputed.integer(0)), GesComputed.point(GesComputed.axis(self.__size_(), 0), GesComputed.axis(self.__size_(), 1), GesComputed.integer(0))) }
 
         /// `path` computed by `:Poly(points: marks)`; without points where the expression gives nothing.
-        var path: GesPoly { GesComputed.requiredPoly(__path()) }
+        var path: GesPoly { GesComputed.requiredPoly(__path_()) }
 
         /// The GES value of `path`, which other computed fields read.
-        func __path() -> GesPoly? { __pathPoints0() }
+        func __path_() -> GesPoly? { __path_Points0() }
 
-        private func __pathPoints0() -> GesPoly? {
+        private func __path_Points0() -> GesPoly? {
             var points: [GesPoint] = []
             for item in self.marks {
                 guard let point = item as GesPoint? else { return nil }
@@ -538,12 +538,12 @@ extension SpatialWire {
         }
 
         /// `fence` computed by `:Poly(points: posts[:select post => :Point(x: post.x, y: post.y)])`; without points where the expression gives nothing.
-        var fence: GesPoly { GesComputed.requiredPoly(__fence()) }
+        var fence: GesPoly { GesComputed.requiredPoly(__fence_()) }
 
         /// The GES value of `fence`, which other computed fields read.
-        func __fence() -> GesPoly? { __fencePoints0() }
+        func __fence_() -> GesPoly? { __fence_Points0() }
 
-        private func __fencePoints0() -> GesPoly? {
+        private func __fence_Points0() -> GesPoly? {
             var points: [GesPoint] = []
             for item in self.posts {
                 guard let point = GesComputed.point(GesComputed.read(item.x), GesComputed.read(item.y), GesComputed.integer(0)) as GesPoint? else { return nil }
@@ -553,16 +553,16 @@ extension SpatialWire {
         }
 
         /// `corners` computed by `outline.points[:count]`; NaN where the expression gives nothing.
-        var corners: Double { GesComputed.number(__corners()) }
+        var corners: Double { GesComputed.number(__corners_()) }
 
         /// The exact GES value of `corners`, which other computed fields read.
-        func __corners() -> GesComputed.Value { GesComputed.pointCount(self.__outline()) }
+        func __corners_() -> GesComputed.Value { GesComputed.pointCount(self.__outline_()) }
 
         /// `pick` computed by `size when arena.columns > 1, otherwise half`; with NaN parts where the expression gives nothing.
-        var pick: GesVector { GesComputed.requiredVector(__pick()) }
+        var pick: GesVector { GesComputed.requiredVector(__pick_()) }
 
         /// The GES value of `pick`, which other computed fields read.
-        func __pick() -> GesVector? { (GesComputed.isTrue(GesComputed.compare(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, 2)) ? self.__size() : self.__half()) }
+        func __pick_() -> GesVector? { (GesComputed.isTrue(GesComputed.compare(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, 2)) ? self.__size_() : self.__half_()) }
 
         /// Creates a record with every field at its zero value.
         init() {}
@@ -2082,8 +2082,6 @@ extension SpatialWire {
 
         /// The polygon of a wire record's points.
         static func readPoly(_ points: [GesPoint]) -> GesPoly { GesPoly(points) }
-
-        static func readPoly(_ poly: GesPoly) -> GesPoly { poly }
 
         static func readPoly(_ poly: GesPoly?) -> GesPoly? { poly }
 

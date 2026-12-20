@@ -106,18 +106,18 @@ export class Branch {
     branches: Branch[] = [];
 
     /** `below` computed by `branches[:sum branch => branch.size]`; NaN where the expression gives nothing. */
-    get below(): number { return this.__belowSum0(); }
+    get below(): number { return this.__below_Sum0(); }
 
-    private __belowSum0(): number {
+    private __below_Sum0(): number {
         let sum = 0;
         for (const item of this.branches) sum += item.size;
         return sum;
     }
 
     /** `grand` computed by `branches[:sum branch => branch.branches[:count]]`; NaN where the expression gives nothing. */
-    get grand(): number { return this.__grandSum0(); }
+    get grand(): number { return this.__grand_Sum0(); }
 
-    private __grandSum0(): number {
+    private __grand_Sum0(): number {
         let sum = 0;
         for (const item of this.branches) sum += item.branches.length;
         return sum;
@@ -1889,34 +1889,34 @@ export class Checklist {
     watchers: ProfileHandle[] = [];
 
     /** `done` computed by `checks[:count check where check.passed]`; NaN where the expression gives nothing. */
-    get done(): number { return this.__doneCount0(); }
+    get done(): number { return this.__done_Count0(); }
 
-    private __doneCount0(): number {
+    private __done_Count0(): number {
         let count = 0;
         for (const item of this.checks) if (item.passed) count += 1;
         return count;
     }
 
     /** `missing` computed by `checks[:any check where not (check.score has value)]`; false where the expression gives nothing, as a script record reads it. */
-    get missing(): boolean { return this.__missingAny0(); }
+    get missing(): boolean { return this.__missing_Any0(); }
 
-    private __missingAny0(): boolean {
+    private __missing_Any0(): boolean {
         for (const item of this.checks) if (!(item.score !== undefined)) return true;
         return false;
     }
 
     /** `scored` computed by `checks[:all check where check.score > limit]`; false where the expression gives nothing, as a script record reads it. */
-    get scored(): boolean { return this.__scoredAll0(); }
+    get scored(): boolean { return this.__scored_All0(); }
 
-    private __scoredAll0(): boolean {
+    private __scored_All0(): boolean {
         for (const item of this.checks) if (!((item.score !== undefined ? item.score! : NaN) > (this.limit !== undefined ? this.limit! : NaN))) return false;
         return true;
     }
 
     /** `noted` computed by `checks[:count check where check.notes[:sum] > 4 and check.notes[:count] > 1]`; NaN where the expression gives nothing. */
-    get noted(): number { return this.__notedCount0(); }
+    get noted(): number { return this.__noted_Count0(); }
 
-    private __notedCount0(): number {
+    private __noted_Count0(): number {
         let count = 0;
         for (const item of this.checks) {
             const itemSum0 = (): number => {
@@ -1930,67 +1930,67 @@ export class Checklist {
     }
 
     /** `share` computed by `checks[:count check where check.passed] / checks[:count]`; NaN where the expression gives nothing. */
-    get share(): number { return this.__shareCount0() / this.checks.length; }
+    get share(): number { return this.__share_Count0() / this.checks.length; }
 
-    private __shareCount0(): number {
+    private __share_Count0(): number {
         let count = 0;
         for (const item of this.checks) if (item.passed) count += 1;
         return count;
     }
 
     /** `ready` computed by `not checks[:any check where check.score < 5] and open`; false where the expression gives nothing, as a script record reads it. */
-    get ready(): boolean { return !this.__readyAny0() && this.open; }
+    get ready(): boolean { return !this.__ready_Any0() && this.open; }
 
-    private __readyAny0(): boolean {
+    private __ready_Any0(): boolean {
         for (const item of this.checks) if ((item.score !== undefined ? item.score! : NaN) < 5.0) return true;
         return false;
     }
 
     /** `opened` computed by `checks[:count check where open]`; NaN where the expression gives nothing. */
-    get opened(): number { return this.__openedCount0(); }
+    get opened(): number { return this.__opened_Count0(); }
 
-    private __openedCount0(): number {
+    private __opened_Count0(): number {
         let count = 0;
         for (const _ of this.checks) if (this.open) count += 1;
         return count;
     }
 
     /** `bosses` computed by `ranks[:count rank where rank = #boss]`; NaN where the expression gives nothing. */
-    get bosses(): number { return this.__bossesCount0(); }
+    get bosses(): number { return this.__bosses_Count0(); }
 
-    private __bossesCount0(): number {
+    private __bosses_Count0(): number {
         let count = 0;
         for (const item of this.ranks) if (item === "boss") count += 1;
         return count;
     }
 
     /** `watched` computed by `watchers[:any watcher where watcher = owner]`; false where the expression gives nothing, as a script record reads it. */
-    get watched(): boolean { return this.__watchedAny0(); }
+    get watched(): boolean { return this.__watched_Any0(); }
 
-    private __watchedAny0(): boolean {
+    private __watched_Any0(): boolean {
         for (const item of this.watchers) if (this.owner !== undefined && item.equals(this.owner!)) return true;
         return false;
     }
 
     /** `high` computed by `levels[:count level where level + 1 > 9007199254740993]`; NaN where the expression gives nothing. */
-    get high(): number { return GesComputed.number(this.__high()); }
+    get high(): number { return GesComputed.number(this.__high_()); }
 
     /** The exact GES value of `high`, which other computed fields read. */
-    __high(): GesComputedValue { return GesComputed.integer(BigInt(this.__highCount0())); }
+    __high_(): GesComputedValue { return GesComputed.integer(BigInt(this.__high_Count0())); }
 
-    private __highCount0(): number {
+    private __high_Count0(): number {
         let count = 0;
         for (const item of this.levels) if (GesComputed.isTrue(GesComputed.compare(GesComputed.add(GesComputed.read(item), GesComputed.integer(1n), true, true), GesComputed.integer(9007199254740993n), true, 2))) count += 1;
         return count;
     }
 
     /** `exact` computed by `levels[:all level where level + 1 > 9007199254740993]`; false where the expression gives nothing, as a script record reads it. */
-    get exact(): boolean { return GesComputed.isTrue(this.__exact()); }
+    get exact(): boolean { return GesComputed.isTrue(this.__exact_()); }
 
     /** The exact GES value of `exact`, which other computed fields read. */
-    __exact(): GesComputedValue { return GesComputed.castBoolean(GesComputed.boolean(this.__exactAll0())); }
+    __exact_(): GesComputedValue { return GesComputed.castBoolean(GesComputed.boolean(this.__exact_All0())); }
 
-    private __exactAll0(): boolean {
+    private __exact_All0(): boolean {
         for (const item of this.levels) if (!GesComputed.isTrue(GesComputed.compare(GesComputed.add(GesComputed.read(item), GesComputed.integer(1n), true, true), GesComputed.integer(9007199254740993n), true, 2))) return false;
         return true;
     }
@@ -3057,9 +3057,9 @@ export class Reactor {
     get marked(): boolean { return this.trim !== undefined && this.trim! > 1.0; }
 
     /** `load` computed by `cells[:sum cell => cell.draw]`; NaN where the expression gives nothing. */
-    get load(): number { return this.__loadSum0(); }
+    get load(): number { return this.__load_Sum0(); }
 
-    private __loadSum0(): number {
+    private __load_Sum0(): number {
         let sum = 0;
         for (const item of this.cells) sum += item.draw;
         return sum;
@@ -3075,10 +3075,10 @@ export class Reactor {
     get balanced(): boolean { return GesComputed.equal(this.energy / this.duration, this.power); }
 
     /** `doubled` computed by `ticks * 2 + 1`; NaN where the expression gives nothing. */
-    get doubled(): number { return GesComputed.number(this.__doubled()); }
+    get doubled(): number { return GesComputed.number(this.__doubled_()); }
 
     /** The exact GES value of `doubled`, which other computed fields read. */
-    __doubled(): GesComputedValue { return GesComputed.add(GesComputed.multiply(GesComputed.read(this.ticks), GesComputed.integer(2n), true, true, true), GesComputed.integer(1n), true, true); }
+    __doubled_(): GesComputedValue { return GesComputed.add(GesComputed.multiply(GesComputed.read(this.ticks), GesComputed.integer(2n), true, true, true), GesComputed.integer(1n), true, true); }
 
     /** `area` computed by `span ^ 2`; NaN where the expression gives nothing. */
     get area(): number { return GesComputed.power(this.span, 2.0); }
@@ -3096,10 +3096,10 @@ export class Reactor {
     get half(): number { return this.length / 2.0; }
 
     /** `settled` computed by `floor (ticks / 3) + 1`; NaN where the expression gives nothing. */
-    get settled(): number { return GesComputed.number(this.__settled()); }
+    get settled(): number { return GesComputed.number(this.__settled_()); }
 
     /** The exact GES value of `settled`, which other computed fields read. */
-    __settled(): GesComputedValue { return GesComputed.add(GesComputed.floorValue(GesComputed.divide(GesComputed.read(this.ticks), GesComputed.integer(3n), true, true, true)), GesComputed.integer(1n), true, true); }
+    __settled_(): GesComputedValue { return GesComputed.add(GesComputed.floorValue(GesComputed.divide(GesComputed.read(this.ticks), GesComputed.integer(3n), true, true, true)), GesComputed.integer(1n), true, true); }
 
     /** `fallen` computed by `trim * 2 default `length` + 1`; NaN where the expression gives nothing. */
     get fallen(): number {
@@ -3107,16 +3107,16 @@ export class Reactor {
     }
 
     /** `stretched` computed by `ticks + trim default ticks * 3`; NaN where the expression gives nothing. */
-    get stretched(): number { return GesComputed.number(this.__stretched()); }
+    get stretched(): number { return GesComputed.number(this.__stretched_()); }
 
     /** The exact GES value of `stretched`, which other computed fields read. */
-    __stretched(): GesComputedValue { return GesComputed.fallback(GesComputed.add(GesComputed.read(this.ticks), (this.trim !== undefined ? GesComputed.read(this.trim!) : GesComputed.nothing), true, true), () => GesComputed.multiply(GesComputed.read(this.ticks), GesComputed.integer(3n), true, true, true)); }
+    __stretched_(): GesComputedValue { return GesComputed.fallback(GesComputed.add(GesComputed.read(this.ticks), (this.trim !== undefined ? GesComputed.read(this.trim!) : GesComputed.nothing), true, true), () => GesComputed.multiply(GesComputed.read(this.ticks), GesComputed.integer(3n), true, true, true)); }
 
     /** `paired` computed by `ticks > trim or ticks < 0 default false`; false where the expression gives nothing, as a script record reads it. */
-    get paired(): boolean { return GesComputed.isTrue(this.__paired()); }
+    get paired(): boolean { return GesComputed.isTrue(this.__paired_()); }
 
     /** The exact GES value of `paired`, which other computed fields read. */
-    __paired(): GesComputedValue { return GesComputed.castBoolean(GesComputed.fallback(GesComputed.orValue(GesComputed.compare(GesComputed.read(this.ticks), (this.trim !== undefined ? GesComputed.read(this.trim!) : GesComputed.nothing), true, 2), () => GesComputed.compare(GesComputed.read(this.ticks), GesComputed.integer(0n), true, 0)), () => GesComputed.boolean(false))); }
+    __paired_(): GesComputedValue { return GesComputed.castBoolean(GesComputed.fallback(GesComputed.orValue(GesComputed.compare(GesComputed.read(this.ticks), (this.trim !== undefined ? GesComputed.read(this.trim!) : GesComputed.nothing), true, 2), () => GesComputed.compare(GesComputed.read(this.ticks), GesComputed.integer(0n), true, 0)), () => GesComputed.boolean(false))); }
 
     /**
      * Writes this record into a buffer; `maxByteCount` bytes always suffice.
@@ -3891,9 +3891,9 @@ export class Step {
     card: StepCard = new StepCard();
 
     /** `points` computed by `notes[:sum] * 2`; NaN where the expression gives nothing. */
-    get points(): number { return this.__pointsSum0() * 2.0; }
+    get points(): number { return this.__points_Sum0() * 2.0; }
 
-    private __pointsSum0(): number {
+    private __points_Sum0(): number {
         let sum = 0;
         for (const item of this.notes) sum += item;
         return sum;
@@ -4730,10 +4730,10 @@ export class Tally {
     viewer: ProfileHandle | undefined = undefined;
 
     /** `big` computed by `(ticks * 3 > 5 or kind = #boss) and (viewer has value or owner <> viewer) default false`; false where the expression gives nothing, as a script record reads it. */
-    get big(): boolean { return GesComputed.isTrue(this.__big()); }
+    get big(): boolean { return GesComputed.isTrue(this.__big_()); }
 
     /** The exact GES value of `big`, which other computed fields read. */
-    __big(): GesComputedValue { return GesComputed.castBoolean(GesComputed.fallback(GesComputed.andValue(GesComputed.orValue(GesComputed.compare(GesComputed.multiply(GesComputed.read(this.ticks), GesComputed.integer(3n), true, true, true), GesComputed.integer(5n), true, 2), () => GesComputed.boolean(this.kind === "boss")), () => GesComputed.orValue(GesComputed.boolean(this.viewer !== undefined), () => (this.viewer !== undefined ? GesComputed.boolean(!this.owner.equals(this.viewer!)) : GesComputed.nothing))), () => GesComputed.boolean(false))); }
+    __big_(): GesComputedValue { return GesComputed.castBoolean(GesComputed.fallback(GesComputed.andValue(GesComputed.orValue(GesComputed.compare(GesComputed.multiply(GesComputed.read(this.ticks), GesComputed.integer(3n), true, true, true), GesComputed.integer(5n), true, 2), () => GesComputed.boolean(this.kind === "boss")), () => GesComputed.orValue(GesComputed.boolean(this.viewer !== undefined), () => (this.viewer !== undefined ? GesComputed.boolean(!this.owner.equals(this.viewer!)) : GesComputed.nothing))), () => GesComputed.boolean(false))); }
 
     /**
      * Writes this record into a buffer; `maxByteCount` bytes always suffice.
@@ -5223,27 +5223,27 @@ export class Totals {
     spare: Lane | undefined = undefined;
 
     /** `passed` computed by `checks[:count check where check.passed]`; a whole number, never absent. */
-    get passed(): number { return this.__passedCount0(); }
+    get passed(): number { return this.__passed_Count0(); }
 
-    private __passedCount0(): number {
+    private __passed_Count0(): number {
         let count = 0;
         for (const item of this.checks) if (item.passed) count += 1;
         return count;
     }
 
     /** `noted` computed by `checks[:sum check => check.notes[:count]]`; a whole number, never absent. */
-    get noted(): number { return this.__notedSum0(); }
+    get noted(): number { return this.__noted_Sum0(); }
 
-    private __notedSum0(): number {
+    private __noted_Sum0(): number {
         let sum = 0;
         for (const item of this.checks) sum += item.notes.length;
         return sum;
     }
 
     /** `points` computed by `checks[:sum check => check.notes[:sum] when check.passed, otherwise -1]`; a whole number, never absent. */
-    get points(): number { return this.__pointsSum0(); }
+    get points(): number { return this.__points_Sum0(); }
 
-    private __pointsSum0(): number {
+    private __points_Sum0(): number {
         let sum = 0;
         for (const item of this.checks) {
             const itemSum0 = (): number => {
@@ -5268,10 +5268,10 @@ export class Totals {
     get kept(): number { return this.bonus !== undefined ? this.bonus! : 5.0; }
 
     /** `clamped` computed by `clamp ticks between 0 and 100`; a whole number, never absent. */
-    get clamped(): number { return GesComputed.number(this.__clamped()); }
+    get clamped(): number { return GesComputed.number(this.__clamped_()); }
 
     /** The exact GES value of `clamped`, which other computed fields read. */
-    __clamped(): GesComputedValue { return GesComputed.clampValue(GesComputed.read(this.ticks), GesComputed.integer(0n), GesComputed.integer(100n), true); }
+    __clamped_(): GesComputedValue { return GesComputed.clampValue(GesComputed.read(this.ticks), GesComputed.integer(0n), GesComputed.integer(100n), true); }
 
     /** `top` computed by `2147483647 when seed > 0, otherwise -2147483647 - 1`; a whole number, never absent. */
     get top(): number { return this.seed > 0.0 ? 2147483647.0 : -2147483647.0 - 1.0; }
@@ -5283,16 +5283,16 @@ export class Totals {
     get safe(): number { return this.seed > 0.0 ? 9007199254740991.0 : -9007199254740991.0; }
 
     /** `beyond` computed by `9007199254740992 - checks[:count]`; a whole number, never absent. */
-    get beyond(): bigint { return GesComputed.wholeNumber(this.__beyond()); }
+    get beyond(): bigint { return GesComputed.wholeNumber(this.__beyond_()); }
 
     /** The exact GES value of `beyond`, which other computed fields read. */
-    __beyond(): GesComputedValue { return GesComputed.subtract(GesComputed.integer(9007199254740992n), GesComputed.integer(BigInt(this.checks.length)), true, true); }
+    __beyond_(): GesComputedValue { return GesComputed.subtract(GesComputed.integer(9007199254740992n), GesComputed.integer(BigInt(this.checks.length)), true, true); }
 
     /** `wide` computed by `bonus * 1000000000000000003`; absent where the expression gives nothing. */
-    get wide(): bigint | undefined { return GesComputed.optionalWholeNumber(this.__wide()); }
+    get wide(): bigint | undefined { return GesComputed.optionalWholeNumber(this.__wide_()); }
 
     /** The exact GES value of `wide`, which other computed fields read. */
-    __wide(): GesComputedValue { return GesComputed.multiply((this.bonus !== undefined ? GesComputed.read(this.bonus!) : GesComputed.nothing), GesComputed.integer(1000000000000000003n), true, true, true); }
+    __wide_(): GesComputedValue { return GesComputed.multiply((this.bonus !== undefined ? GesComputed.read(this.bonus!) : GesComputed.nothing), GesComputed.integer(1000000000000000003n), true, true, true); }
 
     /** `width` computed by `min of lane.width * 2 and 150m`; a whole number, never absent. */
     get width(): number { return GesComputed.min(this.lane.width * 2.0, 150.0); }
@@ -5311,10 +5311,10 @@ export class Totals {
     get share(): number { return this.passed / this.checks.length; }
 
     /** `mixed` computed by `beyond + passed + 0.5`; NaN where the expression gives nothing. */
-    get mixed(): number { return GesComputed.number(this.__mixed()); }
+    get mixed(): number { return GesComputed.number(this.__mixed_()); }
 
     /** The exact GES value of `mixed`, which other computed fields read. */
-    __mixed(): GesComputedValue { return GesComputed.add(GesComputed.add(this.__beyond(), GesComputed.read(this.passed), true, true), GesComputed.float(5e-1), true, true); }
+    __mixed_(): GesComputedValue { return GesComputed.add(GesComputed.add(this.__beyond_(), GesComputed.read(this.passed), true, true), GesComputed.float(5e-1), true, true); }
 
     /** `halfSpare` computed by `(spare.double + extra * 1m) / 2m`; absent where the expression gives nothing. */
     get halfSpare(): number | undefined {
@@ -5322,17 +5322,17 @@ export class Totals {
     }
 
     /** `twice` computed by `not not checks[:any check where check.passed]`; false where the expression gives nothing, as a script record reads it. */
-    get twice(): boolean { return !!this.__twiceAny0(); }
+    get twice(): boolean { return !!this.__twice_Any0(); }
 
-    private __twiceAny0(): boolean {
+    private __twice_Any0(): boolean {
         for (const item of this.checks) if (item.passed) return true;
         return false;
     }
 
     /** `flat` computed by `checks[:sum check => 2]`; NaN where the expression gives nothing. */
-    get flat(): number { return this.__flatSum0(); }
+    get flat(): number { return this.__flat_Sum0(); }
 
-    private __flatSum0(): number {
+    private __flat_Sum0(): number {
         let sum = 0;
         for (const _ of this.checks) sum += 2.0;
         return sum;
@@ -5970,24 +5970,24 @@ export class Workflow {
     rows: Workflow_RowsItem[] = [];
 
     /** `counted` computed by `steps[:sum step => step.notes[:count]]`; NaN where the expression gives nothing. */
-    get counted(): number { return this.__countedSum0(); }
+    get counted(): number { return this.__counted_Sum0(); }
 
-    private __countedSum0(): number {
+    private __counted_Sum0(): number {
         let sum = 0;
         for (const item of this.steps) sum += item.notes.length;
         return sum;
     }
 
     /** `summed` computed by `steps[:sum step => step.notes[:sum] + step.points + notes[:sum]]`; NaN where the expression gives nothing. */
-    get summed(): number { return this.__summedSum1(); }
+    get summed(): number { return this.__summed_Sum1(); }
 
-    private __summedSum0(): number {
+    private __summed_Sum0(): number {
         let sum = 0;
         for (const item of this.notes) sum += item;
         return sum;
     }
 
-    private __summedSum1(): number {
+    private __summed_Sum1(): number {
         let sum = 0;
         for (const item of this.steps) {
             const itemSum0 = (): number => {
@@ -5995,15 +5995,15 @@ export class Workflow {
                 for (const part of item.notes) total += part;
                 return total;
             };
-            sum += itemSum0() + item.points + this.__summedSum0();
+            sum += itemSum0() + item.points + this.__summed_Sum0();
         }
         return sum;
     }
 
     /** `chosen` computed by `steps[:sum step => step.notes[:sum] when step.active, otherwise step.ticks[:count]]`; NaN where the expression gives nothing. */
-    get chosen(): number { return this.__chosenSum0(); }
+    get chosen(): number { return this.__chosen_Sum0(); }
 
-    private __chosenSum0(): number {
+    private __chosen_Sum0(): number {
         let sum = 0;
         for (const item of this.steps) {
             const itemSum0 = (): number => {
@@ -6017,12 +6017,12 @@ export class Workflow {
     }
 
     /** `ticked` computed by `steps[:sum step => step.ticks[:sum]]`; NaN where the expression gives nothing. */
-    get ticked(): number { return GesComputed.number(this.__ticked()); }
+    get ticked(): number { return GesComputed.number(this.__ticked_()); }
 
     /** The exact GES value of `ticked`, which other computed fields read. */
-    __ticked(): GesComputedValue { return this.__tickedSum0(); }
+    __ticked_(): GesComputedValue { return this.__ticked_Sum0(); }
 
-    private __tickedSum0(): GesComputedValue {
+    private __ticked_Sum0(): GesComputedValue {
         let sum = GesComputed.integer(0n);
         let first = true;
         for (const item of this.steps) {
@@ -6044,12 +6044,12 @@ export class Workflow {
     }
 
     /** `mixed` computed by `steps[:sum step => step.ticks[:sum] + step.ticks[:sum] * notes[:sum]]`; NaN where the expression gives nothing. */
-    get mixed(): number { return GesComputed.number(this.__mixed()); }
+    get mixed(): number { return GesComputed.number(this.__mixed_()); }
 
     /** The exact GES value of `mixed`, which other computed fields read. */
-    __mixed(): GesComputedValue { return this.__mixedSum1(); }
+    __mixed_(): GesComputedValue { return this.__mixed_Sum1(); }
 
-    private __mixedSum0(): GesComputedValue {
+    private __mixed_Sum0(): GesComputedValue {
         let sum = GesComputed.integer(0n);
         let first = true;
         for (const item of this.notes) {
@@ -6060,7 +6060,7 @@ export class Workflow {
         return sum;
     }
 
-    private __mixedSum1(): GesComputedValue {
+    private __mixed_Sum1(): GesComputedValue {
         let sum = GesComputed.integer(0n);
         let first = true;
         for (const item of this.steps) {
@@ -6084,7 +6084,7 @@ export class Workflow {
                 }
                 return total;
             };
-            const value = GesComputed.add(itemSum0(), GesComputed.multiply(itemSum1(), this.__mixedSum0(), true, true, true), true, true);
+            const value = GesComputed.add(itemSum0(), GesComputed.multiply(itemSum1(), this.__mixed_Sum0(), true, true, true), true, true);
             sum = first ? value : GesComputed.add(sum, value, true, true);
             first = false;
         }
@@ -6092,18 +6092,18 @@ export class Workflow {
     }
 
     /** `partly` computed by `steps[:sum step => step.extra * step.notes[:count]]`; absent where the expression gives nothing. */
-    get partly(): number | undefined { return GesComputed.optional(this.__partlySum0()); }
+    get partly(): number | undefined { return GesComputed.optional(this.__partly_Sum0()); }
 
-    private __partlySum0(): number {
+    private __partly_Sum0(): number {
         let sum = 0;
         for (const item of this.steps) sum += (item.extra !== undefined ? item.extra! : NaN) * item.notes.length;
         return sum;
     }
 
     /** `pooled` computed by `steps[:sum step => step.card.notes[:sum]]`; NaN where the expression gives nothing. */
-    get pooled(): number { return this.__pooledSum0(); }
+    get pooled(): number { return this.__pooled_Sum0(); }
 
-    private __pooledSum0(): number {
+    private __pooled_Sum0(): number {
         let sum = 0;
         for (const item of this.steps) {
             const itemSum0 = (): number => {
@@ -6117,18 +6117,18 @@ export class Workflow {
     }
 
     /** `cells` computed by `rows[:sum row => row[:count]]`; NaN where the expression gives nothing. */
-    get cells(): number { return this.__cellsSum0(); }
+    get cells(): number { return this.__cells_Sum0(); }
 
-    private __cellsSum0(): number {
+    private __cells_Sum0(): number {
         let sum = 0;
         for (const item of this.rows) sum += item.value.length;
         return sum;
     }
 
     /** `total` computed by `rows[:sum row => row[:sum]]`; NaN where the expression gives nothing. */
-    get total(): number { return this.__totalSum0(); }
+    get total(): number { return this.__total_Sum0(); }
 
-    private __totalSum0(): number {
+    private __total_Sum0(): number {
         let sum = 0;
         for (const item of this.rows) {
             const itemSum0 = (): number => {

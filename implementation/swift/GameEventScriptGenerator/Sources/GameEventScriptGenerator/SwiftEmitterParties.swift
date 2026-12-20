@@ -65,9 +65,9 @@ extension GesSwiftEmitter {
             code.blank()
         }
         code.line("/// Creates party values; a value left out is absent.")
-        let parameters = parties.map { "\(GesSchemaPlanner.camel($0.name)): \(partyType($0, handles)) = nil" }
+        let parameters = parties.map { "\(parameter(GesSchemaPlanner.pascal($0.name))): \(partyType($0, handles)) = nil" }
         code.open("\(access)init(\(parameters.joined(separator: ", "))) {")
-        for party in parties { code.line("self.\(partyMember(party.name)) = \(partyMember(party.name))") }
+        for party in parties { code.line("self.\(partyMember(party.name)) = \(given(GesSchemaPlanner.pascal(party.name)))") }
         code.close()
         for party in parties where party.kind == .tag {
             code.blank()

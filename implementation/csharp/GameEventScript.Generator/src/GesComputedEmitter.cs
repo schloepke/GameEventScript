@@ -62,17 +62,14 @@ internal sealed partial class GesComputedEmitter
         return swift ? GesSchemaPlanner.Camel(pascal) : pascal;
     }
 
-    internal static string Method(string name, string type, bool swift) => "__" + Property(name, type, swift);
+    internal static string Method(string name, string type, bool swift) => GesSchemaPlanner.Private(Property(name, type, swift));
 
-    // The names a type's computed fields add, for the collision check of its members.
+    // The properties a type's computed fields add, for the collision check of its members; the names of their methods and helpers
+    // can meet no other name.
     internal static void Names(GesResolvedComputed[] computed, string type, bool swift, List<(string, string)> names)
     {
         foreach (var field in computed)
-        {
-            var what = field.Projection.Length > 0 ? "the rule test of :" + field.Projection : "the computed field " + field.Name;
-            names.Add((Property(field.Name, type, swift), what));
-            names.Add((Method(field.Name, type, swift), "the value of " + what));
-        }
+            names.Add((Property(field.Name, type, swift), field.Projection.Length > 0 ? "the rule test of :" + field.Projection : "the computed field " + field.Name));
     }
 
     // The type of a computed field's property: binary64 for numbers and percentage ratios, the type of an integer by its proven
@@ -303,7 +300,7 @@ internal sealed partial class GesComputedEmitter
     // function of the selector's loop, and gives the call. `body` holds the lines between the braces.
     private string Helper(string kind, string type, bool local, List<string> body)
     {
-        var name = local ? (CamelCase ? "item" : "Item") + kind + _locals.Count.ToString(CultureInfo.InvariantCulture) : $"__{_field}{kind}{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
+        var name = local ? (CamelCase ? "item" : "Item") + kind + _locals.Count.ToString(CultureInfo.InvariantCulture) : GesSchemaPlanner.Private(_field, kind + _sums.Count.ToString(CultureInfo.InvariantCulture));
         var head = !local ? HelperHead(name, type) : _ts ? $"const {name} = (): {type} => {{" : _swift ? $"func {name}() -> {type} {{" : $"{type} {name}()";
         var text = new StringBuilder(head + "\n");
         if (!CamelCase) text.Append("{\n");

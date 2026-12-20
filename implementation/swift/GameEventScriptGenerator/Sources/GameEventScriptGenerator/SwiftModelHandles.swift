@@ -41,7 +41,7 @@ extension GesSwiftModelEmitter {
         code.line("/// A handle `@\(handle.name)`: the identity of \(of)\(rooted)\(describe).")
         let projected = !handle.projections.isEmpty
         code.line("/// Equality, hashing and order use the identity and ignore the version\(projected ? " and the projection" : "")\(key.isText ? "; a Text compares by Unicode scalars" : "").")
-        code.open("\(access)struct \(name): Hashable, Comparable, Sendable, Codable, CustomStringConvertible {")
+        code.open("\(access)struct \(name): Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {")
         if withPart {
             code.line(keyed ? "/// The root, without a version." : "/// The root, whose version is the handle's.")
             code.line("\(access)let root: \(rootName)")
@@ -235,17 +235,17 @@ extension GesSwiftModelEmitter {
         code.line("/// Reads the text form.")
         code.line("///")
         code.line("/// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@\(handle.name)` of the declared form.")
-        code.open("\(access)init(from decoder: any Decoder) throws {")
+        code.open("\(access)init(from decoder: any Swift.Decoder) throws {")
         code.line("let container = try decoder.singleValueContainer()")
         code.line("let text = try container.decode(String.self)")
         code.line(
-            "guard let handle = try? GesHandle(parsing: text), let value = \(name)(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: \(GesSchemaPlanner.literal("The text is no @" + handle.name + ".", swift: true))) }"
+            "guard let handle = try? GesHandle(parsing: text), let value = \(name)(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: \(GesSchemaPlanner.literal("The text is no @" + handle.name + ".", swift: true))) }"
         )
         code.line("self = value")
         code.close()
         code.blank()
         code.line("/// Writes the text form.")
-        code.open("\(access)func encode(to encoder: any Encoder) throws {")
+        code.open("\(access)func encode(to encoder: any Swift.Encoder) throws {")
         code.line("var container = encoder.singleValueContainer()")
         code.line("try container.encode(description)")
         code.close()

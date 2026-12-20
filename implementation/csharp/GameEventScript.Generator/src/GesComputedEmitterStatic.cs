@@ -465,7 +465,9 @@ internal sealed partial class GesComputedEmitter
         // A party value is absent until the embedding sets it.
         var absent = node.MayBeAbsent || node.Op == GesComputedOp.Party;
         if (IsIdentity(node.Type)) return new Facts { MayBeNothing = absent };
-        var reach = node.Op == GesComputedOp.Party ? ReachOf(node, "") : _access.Reach("", owner, node.Path);
+        var reach = node.Op == GesComputedOp.Party ? ReachOf(node, "")
+            : node.Op == GesComputedOp.Item && node.Path.Length == 0 && owner.Length == 0 ? _access.Element("", analysis.Elements.Owner, analysis.Elements.Path)
+            : _access.Reach("", owner, node.Path);
         Facts facts;
         if (reach.ComputedName.Length > 0)
         {

@@ -443,7 +443,14 @@ extension GesComputedEmitter {
             facts.mayBeNothing = absent
             return facts
         }
-        let reach = node.op == .party ? reachOf(node, "") : access.reach("", owner, node.path)
+        let reach: GesComputedReach
+        if node.op == .party {
+            reach = reachOf(node, "")
+        } else if node.op == .item && node.path.isEmpty && owner.isEmpty {
+            reach = access.element("", analysis.elements.owner, analysis.elements.path)
+        } else {
+            reach = access.reach("", owner, node.path)
+        }
         let facts: Facts
         if !reach.computedName.isEmpty {
             let target = target(reach)

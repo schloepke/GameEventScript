@@ -47,16 +47,16 @@ extension RadarWire {
         var needed: Double { GesComputed.equal(perPower.full, 0.0) ? 0.0 : 100.0 / perPower.full }
 
         /// `beam` computed by `:Vector(x: perPower.full, y: perPower.focus) * power`; with NaN parts where the expression gives nothing.
-        var beam: GesVector { GesComputed.requiredVector(__beam()) }
+        var beam: GesVector { GesComputed.requiredVector(__beam_()) }
 
         /// The GES value of `beam`, which other computed fields read.
-        func __beam() -> GesVector? { GesComputed.scale(GesComputed.vector(GesComputed.read(self.perPower.full), GesComputed.read(self.perPower.focus), GesComputed.integer(0)), GesComputed.read(self.power)) }
+        func __beam_() -> GesVector? { GesComputed.scale(GesComputed.vector(GesComputed.read(self.perPower.full), GesComputed.read(self.perPower.focus), GesComputed.integer(0)), GesComputed.read(self.power)) }
 
         /// `spread` computed by `beam / 4kW`; with NaN parts where the expression gives nothing.
-        var spread: GesVector { GesComputed.requiredVector(__spread()) }
+        var spread: GesVector { GesComputed.requiredVector(__spread_()) }
 
         /// The GES value of `spread`, which other computed fields read.
-        func __spread() -> GesVector? { GesComputed.scaleDown(self.__beam(), GesComputed.integer(4000)) }
+        func __spread_() -> GesVector? { GesComputed.scaleDown(self.__beam_(), GesComputed.integer(4000)) }
 
         /// Creates a record with every field at its zero value.
         init() {}
@@ -1114,8 +1114,6 @@ extension RadarWire {
         /// The polygon of a wire record's points.
         static func readPoly(_ points: [GesPoint]) -> GesPoly { GesPoly(points) }
 
-        static func readPoly(_ poly: GesPoly) -> GesPoly { poly }
-
         static func readPoly(_ poly: GesPoly?) -> GesPoly? { poly }
 
         /// A required Vector, with NaN axes where the expression gives nothing.
@@ -1150,7 +1148,7 @@ extension RadarWire.Radar {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> RadarModel.Radar {
-        precondition(RadarModel.Radar.schemaHash == Self.schemaHash, "The model type Radar was generated from another state of the schema than this wire record.")
+        Swift.precondition(RadarModel.Radar.schemaHash == Self.schemaHash, "The model type Radar was generated from another state of the schema than this wire record.")
         let field0: Double
         field0 = self.power
         let field1: Double
@@ -1163,7 +1161,7 @@ extension RadarWire.Radar {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: RadarModel.Radar) {
-        precondition(RadarModel.Radar.schemaHash == Self.schemaHash, "The model type Radar was generated from another state of the schema than this wire record.")
+        Swift.precondition(RadarModel.Radar.schemaHash == Self.schemaHash, "The model type Radar was generated from another state of the schema than this wire record.")
         self.power = model.power
         self.share = model.share
         self.perPower.read(model: model.perPower)
@@ -1182,7 +1180,7 @@ extension RadarWire.ScanRange {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> RadarModel.ScanRange {
-        precondition(RadarModel.ScanRange.schemaHash == Self.schemaHash, "The model type ScanRange was generated from another state of the schema than this wire record.")
+        Swift.precondition(RadarModel.ScanRange.schemaHash == Self.schemaHash, "The model type ScanRange was generated from another state of the schema than this wire record.")
         let field0: Double
         field0 = self.focus
         let field1: Double
@@ -1193,7 +1191,7 @@ extension RadarWire.ScanRange {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     mutating func read(model: RadarModel.ScanRange) {
-        precondition(RadarModel.ScanRange.schemaHash == Self.schemaHash, "The model type ScanRange was generated from another state of the schema than this wire record.")
+        Swift.precondition(RadarModel.ScanRange.schemaHash == Self.schemaHash, "The model type ScanRange was generated from another state of the schema than this wire record.")
         self.focus = model.focus
         self.full = model.full
     }

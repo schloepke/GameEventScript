@@ -420,10 +420,10 @@ extension SetsModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValuesc26957170c5e3a9f {
-        static let DroneCommandsFields = ["ids", "urgent"]
+        static let DroneCommands__Fields = ["ids", "urgent"]
 
         static func readDroneCommands(_ value: GesValue, _ path: String, _ message: DroneCommands.Case) throws(GesWireError) -> DroneCommands {
-            guard let fields = recordFields(value, "DroneCommands", DroneCommandsFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "DroneCommands", DroneCommands__Fields) else { throw failure(value, path) }
             let value0 = fields.get("ids") ?? .list([])
             let field0 = try readList(value0, fieldPath(path, "ids")) { (x0: GesValue, p0: String) throws(GesWireError) in try readDroneId(x0, p0) }
             let value1 = fields.get("urgent") ?? .nothing
@@ -457,7 +457,7 @@ extension SetsModel {
             let values: [GesValue] = [try argument(arguments, 0, last, "ids", fieldPath(path, "ids")), try argument(arguments, 1, last, "urgent", fieldPath(path, "urgent"))]
             guard last == 2 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
             let held = try readDroneCommandsCase(carried, fieldPath(path, "message"))
-            return try readDroneCommands(.record(typeName: "DroneCommands", keys: DroneCommandsFields, values: values), path, held)
+            return try readDroneCommands(.record(typeName: "DroneCommands", keys: DroneCommands__Fields, values: values), path, held)
         }
 
         static func readDroneCommandsCase(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> DroneCommands.Case {
@@ -466,10 +466,10 @@ extension SetsModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let DroneIdFields = ["id"]
+        static let DroneId__Fields = ["id"]
 
         static func value(_ record: DroneId, stored: Bool) -> GesValue {
-            .record(typeName: "DroneId", keys: DroneIdFields, values: [
+            .record(typeName: "DroneId", keys: DroneId__Fields, values: [
                 .integer(Int64(record.id), unit: .none),
             ])
         }
@@ -481,7 +481,7 @@ extension SetsModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class DroneId__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "DroneId", fieldNames: __GesModelValuesc26957170c5e3a9f.DroneIdFields, fieldKinds: [.plain])
+            static let recordShape = try! GesRecordShape(typeName: "DroneId", fieldNames: __GesModelValuesc26957170c5e3a9f.DroneId__Fields, fieldKinds: [.plain])
 
             let record: DroneId
             let presentFieldCount: Int
@@ -503,7 +503,7 @@ extension SetsModel {
 
         static func readDroneId(_ value: GesValue, _ path: String) throws(GesWireError) -> DroneId {
             if let source = value.recordSource as? DroneId__Source { return source.record }
-            guard let fields = recordFields(value, "DroneId", DroneIdFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "DroneId", DroneId__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "id", path)
             guard let field0 = __GesModelsc26957170c5e3a9f.integer(value0, .none) else { throw failure(value0, fieldPath(path, "id")) }
             return DroneId(id: field0)
@@ -512,16 +512,16 @@ extension SetsModel {
         static func decodeDroneId(_ value: GesValue) -> DroneId? {
             if let source = value.recordSource as? DroneId__Source { return source.record }
             guard
-                let fields = recordFields(value, "DroneId", DroneIdFields),
+                let fields = recordFields(value, "DroneId", DroneId__Fields),
                 let field0 = __GesModelsc26957170c5e3a9f.integer(fields.get("id") ?? .nothing, .none)
             else { return nil }
             return DroneId(id: field0)
         }
 
-        static let LandFields = ["slow"]
+        static let Land__Fields = ["slow"]
 
         static func readLand(_ value: GesValue, _ path: String) throws(GesWireError) -> Land {
-            guard let fields = recordFields(value, "Land", LandFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Land", Land__Fields) else { throw failure(value, path) }
             let value0 = fields.get("slow") ?? .boolean(false)
             guard let field0 = __GesModelsc26957170c5e3a9f.boolean(value0) else { throw failure(value0, fieldPath(path, "slow")) }
             return Land(slow: field0)
@@ -539,13 +539,13 @@ extension SetsModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "slow", fieldPath(path, "slow"))]
             guard arguments.count == 1 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readLand(.record(typeName: "Land", keys: LandFields, values: values), path)
+            return try readLand(.record(typeName: "Land", keys: Land__Fields, values: values), path)
         }
 
-        static let LandingFields = ["meta"]
+        static let Landing__Fields = ["meta"]
 
         static func readLanding(_ value: GesValue, _ path: String, _ message: Landing.Case) throws(GesWireError) -> Landing {
-            guard let fields = recordFields(value, "Landing", LandingFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Landing", Landing__Fields) else { throw failure(value, path) }
             let value0 = fields.get("meta") ?? GesDataMap.empty.toValue()
             guard let field0 = GesDataMap(value: value0) else { throw failure(value0, fieldPath(path, "meta")) }
             return Landing(meta: field0, message)
@@ -577,7 +577,7 @@ extension SetsModel {
             let values: [GesValue] = [try argument(arguments, 0, last, "meta", fieldPath(path, "meta"))]
             guard last == 1 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
             let held = try readLandingCase(carried, fieldPath(path, "message"))
-            return try readLanding(.record(typeName: "Landing", keys: LandingFields, values: values), path, held)
+            return try readLanding(.record(typeName: "Landing", keys: Landing__Fields, values: values), path, held)
         }
 
         static func readLandingCase(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Landing.Case {
@@ -586,10 +586,10 @@ extension SetsModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let MoveToFields = ["target", "note", "fast"]
+        static let MoveTo__Fields = ["target", "note", "fast"]
 
         static func readMoveTo(_ value: GesValue, _ path: String) throws(GesWireError) -> MoveTo {
-            guard let fields = recordFields(value, "MoveTo", MoveToFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "MoveTo", MoveTo__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "target", path)
             guard let field0 = GesPoint(value0, unit: .meter) else { throw failure(value0, fieldPath(path, "target")) }
             let value1 = fields.get("note") ?? .nothing
@@ -614,13 +614,13 @@ extension SetsModel {
             let arguments = message.arguments
             let values: [GesValue] = [try argument(arguments, 0, arguments.count, "target", fieldPath(path, "target")), try argument(arguments, 1, arguments.count, "_", fieldPath(path, "note")), .boolean(hasTag(message, "fast"))]
             guard arguments.count == 2 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readMoveTo(.record(typeName: "MoveTo", keys: MoveToFields, values: values), path)
+            return try readMoveTo(.record(typeName: "MoveTo", keys: MoveTo__Fields, values: values), path)
         }
 
-        static let SquadsFields = ["squad", "size", "call", "escort"]
+        static let Squads__Fields = ["squad", "size", "call", "escort"]
 
         static func readSquads(_ value: GesValue, _ path: String, _ message: Squads.Case) throws(GesWireError) -> Squads {
-            guard let fields = recordFields(value, "Squads", SquadsFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Squads", Squads__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "squad", path)
             guard let field0 = __GesModelsc26957170c5e3a9f.integer(value0, .none) else { throw failure(value0, fieldPath(path, "squad")) }
             let value1 = fields.get("size") ?? .integer(Int64(4), unit: .none)
@@ -658,7 +658,7 @@ extension SetsModel {
             let values: [GesValue] = [try argument(arguments, 0, last, "squad", fieldPath(path, "squad")), try argument(arguments, 1, last, "size", fieldPath(path, "size")), try argument(arguments, 2, last, "call", fieldPath(path, "call")), try argument(arguments, 3, last, "escort", fieldPath(path, "escort"))]
             guard last == 4 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
             let held = try readSquadsCase(carried, fieldPath(path, "message"))
-            return try readSquads(.record(typeName: "Squads", keys: SquadsFields, values: values), path, held)
+            return try readSquads(.record(typeName: "Squads", keys: Squads__Fields, values: values), path, held)
         }
 
         static func readSquadsCase(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> Squads.Case {
@@ -667,10 +667,10 @@ extension SetsModel {
             throw GesWireError(code: GesWireError.typeMismatch, path: path)
         }
 
-        static let StopFields: [String] = []
+        static let Stop__Fields: [String] = []
 
         static func readStop(_ value: GesValue, _ path: String) throws(GesWireError) -> Stop {
-            guard recordFields(value, "Stop", StopFields) != nil else { throw failure(value, path) }
+            guard recordFields(value, "Stop", Stop__Fields) != nil else { throw failure(value, path) }
             return Stop()
         }
 
@@ -686,7 +686,7 @@ extension SetsModel {
             let arguments = message.arguments
             let values: [GesValue] = []
             guard arguments.count == 0 else { throw GesWireError(code: GesWireError.typeMismatch, path: path) }
-            return try readStop(.record(typeName: "Stop", keys: StopFields, values: values), path)
+            return try readStop(.record(typeName: "Stop", keys: Stop__Fields, values: values), path)
         }
 
         static func same(_ name: String, _ expected: String) -> Bool { name.utf8.elementsEqual(expected.utf8) }
@@ -746,7 +746,7 @@ extension SetsModel {
 
     /// The schemas of the model messages and sets of this file, which the lenient read completes messages against.
     enum __GesModelSchemasc26957170c5e3a9f {
-        static let set = Result<GesSchemaSet, any Error> {
+        private static let __schemas = Result<GesSchemaSet, any Error> {
             try GesSchemaSet(sources: [
                 GesSchemaSource(name: "sets.gess", text: [
                     "// Copyright 2026 Stephan Schl\u{F6}pke",
@@ -768,27 +768,27 @@ extension SetsModel {
             ])
         }
 
-        private static let __DroneCommands = Result<GesSchema, any Error> { try set.get().schema("DroneCommands") }
+        private static let __DroneCommands = Result<GesSchema, any Error> { try __schemas.get().schema("DroneCommands") }
 
         static func droneCommands() throws -> GesSchema { try __DroneCommands.get() }
 
-        private static let __Land = Result<GesSchema, any Error> { try set.get().schema("Land") }
+        private static let __Land = Result<GesSchema, any Error> { try __schemas.get().schema("Land") }
 
         static func land() throws -> GesSchema { try __Land.get() }
 
-        private static let __Landing = Result<GesSchema, any Error> { try set.get().schema("Landing") }
+        private static let __Landing = Result<GesSchema, any Error> { try __schemas.get().schema("Landing") }
 
         static func landing() throws -> GesSchema { try __Landing.get() }
 
-        private static let __MoveTo = Result<GesSchema, any Error> { try set.get().schema("MoveTo") }
+        private static let __MoveTo = Result<GesSchema, any Error> { try __schemas.get().schema("MoveTo") }
 
         static func moveTo() throws -> GesSchema { try __MoveTo.get() }
 
-        private static let __Squads = Result<GesSchema, any Error> { try set.get().schema("Squads") }
+        private static let __Squads = Result<GesSchema, any Error> { try __schemas.get().schema("Squads") }
 
         static func squads() throws -> GesSchema { try __Squads.get() }
 
-        private static let __Stop = Result<GesSchema, any Error> { try set.get().schema("Stop") }
+        private static let __Stop = Result<GesSchema, any Error> { try __schemas.get().schema("Stop") }
 
         static func stop() throws -> GesSchema { try __Stop.get() }
     }

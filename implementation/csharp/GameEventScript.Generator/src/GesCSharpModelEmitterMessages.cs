@@ -155,7 +155,7 @@ internal static partial class GesCSharpModelEmitter
         parameters.Insert(0, "Case message");
         code.Line($"public {type.Name}({string.Join(", ", parameters)})");
         code.Open("{");
-        code.Line("Message = message ?? throw new global::System.ArgumentNullException(nameof(message));");
+        code.Line("Message = message ?? throw new global::System.ArgumentNullException(\"message\");");
         foreach (var line in assignments) code.Line(line);
         code.Close();
         code.Blank();
@@ -616,7 +616,7 @@ internal static partial class GesCSharpModelEmitter
         {
             code.Line("private static GesSchemaSet? __set;");
             code.Blank();
-            code.Line($"private static GesSchemaSet Set => __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
+            code.Line($"private static GesSchemaSet __schemas => __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
             code.Indent();
             for (var index = 0; index < layout.Sources.Count; index++)
             {
@@ -630,7 +630,7 @@ internal static partial class GesCSharpModelEmitter
             code.Dedent();
         }
 
-        var set = schemaSet is null ? "Set" : schemaSet.Qualified + ".Set";
+        var set = schemaSet is null ? "__schemas" : schemaSet.Qualified + ".Set";
         foreach (var type in types)
         {
             code.Blank();

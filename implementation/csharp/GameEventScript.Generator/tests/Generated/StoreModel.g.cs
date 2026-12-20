@@ -500,7 +500,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <param name="source">The value to narrow.</param>
         /// <returns>The projected value.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
-        public static UnitDisplay From(global::GameEventScript.Tests.Generator.Store.Model.Unit source) => __GesModelValues614175444c65c71a.UnitDisplay__Unit(source ?? throw new ArgumentNullException(nameof(source)));
+        public static UnitDisplay From(global::GameEventScript.Tests.Generator.Store.Model.Unit source) => __GesModelValues614175444c65c71a.UnitDisplay__From__Unit(source ?? throw new global::System.ArgumentNullException(nameof(source)));
 
         /// <summary>Reads a record from GES document text with the header <c>:Schema(:UnitDisplay)</c>: the document is checked against
         /// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>
@@ -627,14 +627,14 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <param name="source">The value to narrow.</param>
         /// <returns>The projected value.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
-        public static UnitLabel From(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay source) => __GesModelValues614175444c65c71a.UnitLabel__UnitDisplay(source ?? throw new ArgumentNullException(nameof(source)));
+        public static UnitLabel From(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay source) => __GesModelValues614175444c65c71a.UnitLabel__From__UnitDisplay(source ?? throw new global::System.ArgumentNullException(nameof(source)));
 
         /// <summary>Narrows a <c>:Unit</c> to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.</summary>
         /// <param name="source">The value to narrow.</param>
         /// <returns>The projected value.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
-        public static UnitLabel From(global::GameEventScript.Tests.Generator.Store.Model.Unit source) => __GesModelValues614175444c65c71a.UnitLabel__Unit(source ?? throw new ArgumentNullException(nameof(source)));
+        public static UnitLabel From(global::GameEventScript.Tests.Generator.Store.Model.Unit source) => __GesModelValues614175444c65c71a.UnitLabel__From__Unit(source ?? throw new global::System.ArgumentNullException(nameof(source)));
 
         /// <summary>Reads a record from GES document text with the header <c>:Schema(:UnitLabel)</c>: the document is checked against
         /// the schema sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.</summary>
@@ -673,8 +673,8 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared length.</exception>
         public HullHandle(string id, GesHash32? version = null)
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
-            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id is null) throw new global::System.ArgumentNullException(nameof(id));
+            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
         }
@@ -692,13 +692,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <summary>Compares the identity.</summary>
         /// <param name="other">The other handle.</param>
         /// <returns>Whether both name the same object.</returns>
-        public bool Equals(HullHandle other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public bool Equals(HullHandle other) => string.Equals(Id, other.Id, global::System.StringComparison.Ordinal);
 
         /// <inheritdoc />
         public override bool Equals(object? obj) => obj is HullHandle other && Equals(other);
 
         /// <inheritdoc />
-        public override int GetHashCode() => (Id is null ? 0 : StringComparer.Ordinal.GetHashCode(Id));
+        public override int GetHashCode() => (Id is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode(Id));
 
         /// <summary>Orders by identity: the id, a Text by Unicode scalars.</summary>
         /// <param name="other">The other handle.</param>
@@ -739,8 +739,8 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static HullHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Hull.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Hull.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out HullHandle result)
@@ -761,7 +761,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -798,8 +798,8 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared length.</exception>
         public UnitHandle(string id, GesHash32? version = null)
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
-            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id is null) throw new global::System.ArgumentNullException(nameof(id));
+            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 64) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
             _projection = null;
@@ -830,8 +830,8 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentException">Thrown when the type declares no projection of that name.</exception>
         public UnitHandle WithProjection(string projection)
         {
-            if (projection is null) throw new ArgumentNullException(nameof(projection));
-            if (projection.Length > 0 && !IsProjection(projection)) throw new ArgumentException($"'{projection}' is no projection of @Unit.", nameof(projection));
+            if (projection is null) throw new global::System.ArgumentNullException(nameof(projection));
+            if (projection.Length > 0 && !IsProjection(projection)) throw new global::System.ArgumentException($"'{projection}' is no projection of @Unit.", nameof(projection));
             return new UnitHandle(this, projection.Length == 0 ? null : projection);
         }
 
@@ -844,13 +844,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <summary>Compares the identity.</summary>
         /// <param name="other">The other handle.</param>
         /// <returns>Whether both name the same object.</returns>
-        public bool Equals(UnitHandle other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public bool Equals(UnitHandle other) => string.Equals(Id, other.Id, global::System.StringComparison.Ordinal);
 
         /// <inheritdoc />
         public override bool Equals(object? obj) => obj is UnitHandle other && Equals(other);
 
         /// <inheritdoc />
-        public override int GetHashCode() => (Id is null ? 0 : StringComparer.Ordinal.GetHashCode(Id));
+        public override int GetHashCode() => (Id is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode(Id));
 
         /// <summary>Orders by identity: the id, a Text by Unicode scalars.</summary>
         /// <param name="other">The other handle.</param>
@@ -895,8 +895,8 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static UnitHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Unit.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Unit.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out UnitHandle result)
@@ -922,7 +922,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -990,9 +990,9 @@ namespace GameEventScript.Tests.Generator.Store.Model
         {
             get
             {
-                if (id is null) throw new ArgumentNullException(nameof(id));
+                if (id is null) throw new global::System.ArgumentNullException(nameof(id));
                 var index = LowerBound(id);
-                return index < _entries.Length && string.Equals(_entries[index].Id, id, StringComparison.Ordinal) ? _entries[index] : null;
+                return index < _entries.Length && string.Equals(_entries[index].Id, id, global::System.StringComparison.Ordinal) ? _entries[index] : null;
             }
         }
 
@@ -1002,13 +1002,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="name"/> is null.</exception>
         public IReadOnlyList<Entry> Module(string name)
         {
-            if (name is null) throw new ArgumentNullException(nameof(name));
+            if (name is null) throw new global::System.ArgumentNullException(nameof(name));
             var prefix = name + ".";
             var start = LowerBound(prefix);
             var end = start;
-            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, StringComparison.Ordinal)) end++;
+            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, global::System.StringComparison.Ordinal)) end++;
             var result = new Entry[end - start];
-            Array.Copy(_entries, start, result, 0, result.Length);
+            global::System.Array.Copy(_entries, start, result, 0, result.Length);
             return result;
         }
 
@@ -1044,11 +1044,11 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// the state schema.</exception>
         public static HullStore Create(IEnumerable<(global::GameEventScript.Tests.Generator.Store.Model.HullHandle Handle, global::GameEventScript.Tests.Generator.Store.Model.Hull State)> entries)
         {
-            if (entries is null) throw new ArgumentNullException(nameof(entries));
+            if (entries is null) throw new global::System.ArgumentNullException(nameof(entries));
             var untyped = new List<(GesHandle, GesValue)>();
             foreach (var (handle, state) in entries)
             {
-                if (state is null) throw new ArgumentNullException(nameof(entries));
+                if (state is null) throw new global::System.ArgumentNullException(nameof(entries));
                 untyped.Add((handle.ToHandle(), state.ToStoredValue()));
             }
             return new HullStore(GesStore.Create(__HandleType, untyped));
@@ -1119,7 +1119,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -1209,9 +1209,9 @@ namespace GameEventScript.Tests.Generator.Store.Model
         {
             get
             {
-                if (id is null) throw new ArgumentNullException(nameof(id));
+                if (id is null) throw new global::System.ArgumentNullException(nameof(id));
                 var index = LowerBound(id);
-                return index < _entries.Length && string.Equals(_entries[index].Id, id, StringComparison.Ordinal) ? _entries[index] : null;
+                return index < _entries.Length && string.Equals(_entries[index].Id, id, global::System.StringComparison.Ordinal) ? _entries[index] : null;
             }
         }
 
@@ -1221,13 +1221,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="name"/> is null.</exception>
         public IReadOnlyList<Entry> Module(string name)
         {
-            if (name is null) throw new ArgumentNullException(nameof(name));
+            if (name is null) throw new global::System.ArgumentNullException(nameof(name));
             var prefix = name + ".";
             var start = LowerBound(prefix);
             var end = start;
-            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, StringComparison.Ordinal)) end++;
+            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, global::System.StringComparison.Ordinal)) end++;
             var result = new Entry[end - start];
-            Array.Copy(_entries, start, result, 0, result.Length);
+            global::System.Array.Copy(_entries, start, result, 0, result.Length);
             return result;
         }
 
@@ -1241,13 +1241,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="name"/> is null.</exception>
         public IReadOnlyList<global::GameEventScript.Tests.Generator.Store.Model.UnitHandle> UnitDisplayModule(string name)
         {
-            if (name is null) throw new ArgumentNullException(nameof(name));
+            if (name is null) throw new global::System.ArgumentNullException(nameof(name));
             var prefix = name + ".";
             var start = LowerBound(prefix);
             var end = start;
-            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, StringComparison.Ordinal)) end++;
+            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, global::System.StringComparison.Ordinal)) end++;
             var result = new global::GameEventScript.Tests.Generator.Store.Model.UnitHandle[end - start];
-            Array.Copy(_unitDisplayIndex, start, result, 0, result.Length);
+            global::System.Array.Copy(_unitDisplayIndex, start, result, 0, result.Length);
             return result;
         }
 
@@ -1261,13 +1261,13 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="name"/> is null.</exception>
         public IReadOnlyList<global::GameEventScript.Tests.Generator.Store.Model.UnitHandle> UnitLabelModule(string name)
         {
-            if (name is null) throw new ArgumentNullException(nameof(name));
+            if (name is null) throw new global::System.ArgumentNullException(nameof(name));
             var prefix = name + ".";
             var start = LowerBound(prefix);
             var end = start;
-            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, StringComparison.Ordinal)) end++;
+            while (end < _entries.Length && _entries[end].Id.StartsWith(prefix, global::System.StringComparison.Ordinal)) end++;
             var result = new global::GameEventScript.Tests.Generator.Store.Model.UnitHandle[end - start];
-            Array.Copy(_unitLabelIndex, start, result, 0, result.Length);
+            global::System.Array.Copy(_unitLabelIndex, start, result, 0, result.Length);
             return result;
         }
 
@@ -1305,11 +1305,11 @@ namespace GameEventScript.Tests.Generator.Store.Model
         /// the state schema.</exception>
         public static UnitStore Create(IEnumerable<(global::GameEventScript.Tests.Generator.Store.Model.UnitHandle Handle, global::GameEventScript.Tests.Generator.Store.Model.Unit State)> entries)
         {
-            if (entries is null) throw new ArgumentNullException(nameof(entries));
+            if (entries is null) throw new global::System.ArgumentNullException(nameof(entries));
             var untyped = new List<(GesHandle, GesValue)>();
             foreach (var (handle, state) in entries)
             {
-                if (state is null) throw new ArgumentNullException(nameof(entries));
+                if (state is null) throw new global::System.ArgumentNullException(nameof(entries));
                 untyped.Add((handle.ToHandle(), state.ToStoredValue()));
             }
             return new UnitStore(GesStore.Create(__HandleType, untyped));
@@ -1387,7 +1387,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -1742,10 +1742,10 @@ namespace GameEventScript.Tests.Generator.Store.Model
             return true;
         }
 
-        private static readonly string[][] UnitDisplay__UnitPaths = { new[] { "name" }, new[] { "hull" }, new[] { "look", "icon" } };
+        private static readonly string[][] UnitDisplay__From__Unit__Paths = { new[] { "name" }, new[] { "hull" }, new[] { "look", "icon" } };
 
-        internal static global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay UnitDisplay__Unit(global::GameEventScript.Tests.Generator.Store.Model.Unit source)
-            => ReadUnitDisplay(Select(Value(source, false), "UnitDisplay", UnitDisplayFields, UnitDisplay__UnitPaths), "");
+        internal static global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay UnitDisplay__From__Unit(global::GameEventScript.Tests.Generator.Store.Model.Unit source)
+            => ReadUnitDisplay(Select(Value(source, false), "UnitDisplay", UnitDisplayFields, UnitDisplay__From__Unit__Paths), "");
 
         private static readonly string[] UnitLabelFields = { "name" };
 
@@ -1811,15 +1811,15 @@ namespace GameEventScript.Tests.Generator.Store.Model
             return true;
         }
 
-        private static readonly string[][] UnitLabel__UnitDisplayPaths = { new[] { "name" } };
+        private static readonly string[][] UnitLabel__From__UnitDisplay__Paths = { new[] { "name" } };
 
-        internal static global::GameEventScript.Tests.Generator.Store.Model.UnitLabel UnitLabel__UnitDisplay(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay source)
-            => ReadUnitLabel(Select(Value(source, false), "UnitLabel", UnitLabelFields, UnitLabel__UnitDisplayPaths), "");
+        internal static global::GameEventScript.Tests.Generator.Store.Model.UnitLabel UnitLabel__From__UnitDisplay(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay source)
+            => ReadUnitLabel(Select(Value(source, false), "UnitLabel", UnitLabelFields, UnitLabel__From__UnitDisplay__Paths), "");
 
-        private static readonly string[][] UnitLabel__UnitPaths = { new[] { "name" } };
+        private static readonly string[][] UnitLabel__From__Unit__Paths = { new[] { "name" } };
 
-        internal static global::GameEventScript.Tests.Generator.Store.Model.UnitLabel UnitLabel__Unit(global::GameEventScript.Tests.Generator.Store.Model.Unit source)
-            => ReadUnitLabel(Select(Value(source, false), "UnitLabel", UnitLabelFields, UnitLabel__UnitPaths), "");
+        internal static global::GameEventScript.Tests.Generator.Store.Model.UnitLabel UnitLabel__From__Unit(global::GameEventScript.Tests.Generator.Store.Model.Unit source)
+            => ReadUnitLabel(Select(Value(source, false), "UnitLabel", UnitLabelFields, UnitLabel__From__Unit__Paths), "");
 
         // The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.
         private static GesValue Select(in GesValue source, string name, string[] names, string[][] paths)
@@ -2108,7 +2108,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

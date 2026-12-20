@@ -100,26 +100,26 @@ internal static partial class GesCSharpEmitter
                 break;
             case GesLayoutKind.Integer:
                 code.Line($"if (value < {Long(encoding.Lower)} || unchecked((ulong)value - {Unsigned(unchecked((ulong)encoding.Lower))}) > {Unsigned(encoding.MaxIndex)}) "
-                    + $"throw new ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
+                    + $"throw new global::System.ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
                 wire = $"unchecked((ulong)value - {Unsigned(unchecked((ulong)encoding.Lower))})";
                 break;
             case GesLayoutKind.Quantized when encoding.Wrapping:
-                code.Line($"if (double.IsNaN(value) || double.IsInfinity(value)) throw new ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
+                code.Line($"if (double.IsNaN(value) || double.IsInfinity(value)) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
                 wire = $"GesWireRules.WrappedQuantizedIndex(value, {Double(encoding.TenPower)}, {Double(encoding.Numerator)}, {Long(encoding.Lower)}, {Unsigned(encoding.MaxIndex + 1)}, \"\")";
                 break;
             case GesLayoutKind.Quantized:
-                code.Line($"if (!(value >= {Bits(encoding.LowerValue)} && value <= {Bits(encoding.UpperValue)})) throw new ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
+                code.Line($"if (!(value >= {Bits(encoding.LowerValue)} && value <= {Bits(encoding.UpperValue)})) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, {Range(packed.Field)});");
                 wire = $"GesWireRules.QuantizedIndex(value, {Bits(encoding.LowerValue)}, {Bits(encoding.UpperValue)}, {Double(encoding.TenPower)}, {Double(encoding.Numerator)}, {Long(encoding.Lower)}, \"\")";
                 break;
             case GesLayoutKind.Schema:
                 wire = "(ulong)value.RawValue";
                 break;
             case GesLayoutKind.Tag:
-                code.Line($"if ((ulong)value > {Unsigned((ulong)encoding.Tags.Count - 1)}) throw new ArgumentOutOfRangeException(nameof(value), value, \"No tag of the field.\");");
+                code.Line($"if ((ulong)value > {Unsigned((ulong)encoding.Tags.Count - 1)}) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, \"No tag of the field.\");");
                 wire = "(ulong)value";
                 break;
             default:
-                if (encoding.Width < 64) code.Line($"if ((ulong)value > {mask}) throw new ArgumentOutOfRangeException(nameof(value), value, \"No member of the field.\");");
+                if (encoding.Width < 64) code.Line($"if ((ulong)value > {mask}) throw new global::System.ArgumentOutOfRangeException(nameof(value), value, \"No member of the field.\");");
                 wire = "(ulong)value";
                 break;
         }

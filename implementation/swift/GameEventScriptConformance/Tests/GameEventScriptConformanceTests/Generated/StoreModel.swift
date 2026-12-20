@@ -199,7 +199,7 @@ extension StoreModel {
 
         /// Narrows a `:Unit` to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.
-        init(_ source: Unit) { self = __GesModelValues614175444c65c71a.UnitDisplay__Unit(source) }
+        init(_ source: Unit) { self = __GesModelValues614175444c65c71a.UnitDisplay__From__Unit(source) }
 
         /// Reads a record from GES document text with the header `:Schema(:UnitDisplay)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -253,11 +253,11 @@ extension StoreModel {
 
         /// Narrows a `:UnitDisplay` to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.
-        init(_ source: UnitDisplay) { self = __GesModelValues614175444c65c71a.UnitLabel__UnitDisplay(source) }
+        init(_ source: UnitDisplay) { self = __GesModelValues614175444c65c71a.UnitLabel__From__UnitDisplay(source) }
 
         /// Narrows a `:Unit` to this projection: every taken field along its path, absent where an optional Record
         /// on the path is absent. It never fails, since the source holds valid values.
-        init(_ source: Unit) { self = __GesModelValues614175444c65c71a.UnitLabel__Unit(source) }
+        init(_ source: Unit) { self = __GesModelValues614175444c65c71a.UnitLabel__From__Unit(source) }
 
         /// Reads a record from GES document text with the header `:Schema(:UnitLabel)`: the document is checked against the schema
         /// sources of this file, and fields it leaves out take their defaults. Reading allocates and does no file I/O.
@@ -284,7 +284,7 @@ extension StoreModel {
 
     /// A handle `@Hull`: the identity of an object of `:Hull` outside the host, with its content hash.
     /// Equality, hashing and order use the identity and ignore the version; a Text compares by Unicode scalars.
-    struct HullHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct HullHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: String
 
@@ -353,15 +353,15 @@ extension StoreModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Hull` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = HullHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Hull.") }
+            guard let handle = try? GesHandle(parsing: text), let value = HullHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Hull.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -379,7 +379,7 @@ extension StoreModel {
 
     /// A handle `@Unit`: the identity of an object of `:Unit` outside the host, with its content hash.
     /// Equality, hashing and order use the identity and ignore the version and the projection; a Text compares by Unicode scalars.
-    struct UnitHandle: Hashable, Comparable, Sendable, Codable, CustomStringConvertible {
+    struct UnitHandle: Hashable, Swift.Comparable, Sendable, Codable, Swift.CustomStringConvertible {
         /// The id.
         let id: String
 
@@ -476,15 +476,15 @@ extension StoreModel {
         /// Reads the text form.
         ///
         /// - Throws: `DecodingError.dataCorrupted` for text that is no handle `@Unit` of the declared form.
-        init(from decoder: any Decoder) throws {
+        init(from decoder: any Swift.Decoder) throws {
             let container = try decoder.singleValueContainer()
             let text = try container.decode(String.self)
-            guard let handle = try? GesHandle(parsing: text), let value = UnitHandle(matching: handle) else { throw DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Unit.") }
+            guard let handle = try? GesHandle(parsing: text), let value = UnitHandle(matching: handle) else { throw Swift.DecodingError.dataCorruptedError(in: container, debugDescription: "The text is no @Unit.") }
             self = value
         }
 
         /// Writes the text form.
-        func encode(to encoder: any Encoder) throws {
+        func encode(to encoder: any Swift.Encoder) throws {
             var container = encoder.singleValueContainer()
             try container.encode(description)
         }
@@ -864,10 +864,10 @@ extension StoreModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues614175444c65c71a {
-        static let HullFields = ["name", "armor"]
+        static let Hull__Fields = ["name", "armor"]
 
         static func value(_ record: Hull, stored: Bool) -> GesValue {
-            .record(typeName: "Hull", keys: HullFields, values: [
+            .record(typeName: "Hull", keys: Hull__Fields, values: [
                 .text(record.name),
                 .integer(Int64(record.armor), unit: .none),
             ])
@@ -880,7 +880,7 @@ extension StoreModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Hull__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Hull", fieldNames: __GesModelValues614175444c65c71a.HullFields, fieldKinds: [.plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Hull", fieldNames: __GesModelValues614175444c65c71a.Hull__Fields, fieldKinds: [.plain, .plain])
 
             let record: Hull
             let presentFieldCount: Int
@@ -907,7 +907,7 @@ extension StoreModel {
 
         static func readHull(_ value: GesValue, _ path: String) throws(GesWireError) -> Hull {
             if let source = value.recordSource as? Hull__Source { return source.record }
-            guard let fields = recordFields(value, "Hull", HullFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Hull", Hull__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels614175444c65c71a.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "armor", path)
@@ -918,17 +918,17 @@ extension StoreModel {
         static func decodeHull(_ value: GesValue) -> Hull? {
             if let source = value.recordSource as? Hull__Source { return source.record }
             guard
-                let fields = recordFields(value, "Hull", HullFields),
+                let fields = recordFields(value, "Hull", Hull__Fields),
                 let field0 = __GesModels614175444c65c71a.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModels614175444c65c71a.integer(fields.get("armor") ?? .nothing, .none)
             else { return nil }
             return Hull(name: field0, armor: field1)
         }
 
-        static let LookFields = ["icon"]
+        static let Look__Fields = ["icon"]
 
         static func value(_ record: Look, stored: Bool) -> GesValue {
-            .record(typeName: "Look", keys: LookFields, values: [
+            .record(typeName: "Look", keys: Look__Fields, values: [
                 .text(record.icon),
             ])
         }
@@ -940,7 +940,7 @@ extension StoreModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Look__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Look", fieldNames: __GesModelValues614175444c65c71a.LookFields, fieldKinds: [.plain])
+            static let recordShape = try! GesRecordShape(typeName: "Look", fieldNames: __GesModelValues614175444c65c71a.Look__Fields, fieldKinds: [.plain])
 
             let record: Look
             let presentFieldCount: Int
@@ -966,7 +966,7 @@ extension StoreModel {
 
         static func readLook(_ value: GesValue, _ path: String) throws(GesWireError) -> Look {
             if let source = value.recordSource as? Look__Source { return source.record }
-            guard let fields = recordFields(value, "Look", LookFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Look", Look__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "icon", path)
             guard let field0 = __GesModels614175444c65c71a.text(value0) else { throw failure(value0, fieldPath(path, "icon")) }
             return Look(icon: field0)
@@ -975,24 +975,24 @@ extension StoreModel {
         static func decodeLook(_ value: GesValue) -> Look? {
             if let source = value.recordSource as? Look__Source { return source.record }
             guard
-                let fields = recordFields(value, "Look", LookFields),
+                let fields = recordFields(value, "Look", Look__Fields),
                 let field0 = __GesModels614175444c65c71a.text(fields.get("icon") ?? .nothing)
             else { return nil }
             return Look(icon: field0)
         }
 
-        static let UnitFields = ["name", "hull", "escorts", "speed", "look"]
+        static let Unit__Fields = ["name", "hull", "escorts", "speed", "look"]
 
-        static let UnitAbsentable = [4]
+        static let Unit__Absentable = [4]
 
         static func value(_ record: Unit, stored: Bool) -> GesValue {
-            present("Unit", UnitFields, [
+            present("Unit", Unit__Fields, [
                 .text(record.name),
                 record.hull.toValue(versioned: true),
                 .list(record.escorts.map { $0.toValue(versioned: false) }),
                 .float(record.speed, unit: .meterPerSecond),
                 __GesModels614175444c65c71a.present(record.look, { __GesModelValues614175444c65c71a.value($0, stored: stored) }),
-            ], UnitAbsentable)
+            ], Unit__Absentable)
         }
 
         static func lazyValue(_ record: Unit) -> GesValue {
@@ -1002,7 +1002,7 @@ extension StoreModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Unit__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Unit", fieldNames: __GesModelValues614175444c65c71a.UnitFields, fieldKinds: [.plain, .handle, .nested, .plain, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Unit", fieldNames: __GesModelValues614175444c65c71a.Unit__Fields, fieldKinds: [.plain, .handle, .nested, .plain, .nested])
 
             let record: Unit
             let presentFieldCount: Int
@@ -1041,7 +1041,7 @@ extension StoreModel {
 
         static func readUnit(_ value: GesValue, _ path: String) throws(GesWireError) -> Unit {
             if let source = value.recordSource as? Unit__Source { return source.record }
-            guard let fields = recordFields(value, "Unit", UnitFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Unit", Unit__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels614175444c65c71a.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "hull", path)
@@ -1058,7 +1058,7 @@ extension StoreModel {
         static func decodeUnit(_ value: GesValue) -> Unit? {
             if let source = value.recordSource as? Unit__Source { return source.record }
             guard
-                let fields = recordFields(value, "Unit", UnitFields),
+                let fields = recordFields(value, "Unit", Unit__Fields),
                 let field0 = __GesModels614175444c65c71a.text(fields.get("name") ?? .nothing),
                 let field1 = HullHandle.read(fields.get("hull") ?? .nothing, versioned: true),
                 let field2 = __GesModels614175444c65c71a.list(fields.get("escorts") ?? .nothing, { UnitHandle.read($0, versioned: false) }),
@@ -1068,16 +1068,16 @@ extension StoreModel {
             return Unit(name: field0, hull: field1, escorts: field2, speed: field3, look: field4)
         }
 
-        static let UnitDisplayFields = ["name", "hull", "icon"]
+        static let UnitDisplay__Fields = ["name", "hull", "icon"]
 
-        static let UnitDisplayAbsentable = [2]
+        static let UnitDisplay__Absentable = [2]
 
         static func value(_ record: UnitDisplay, stored: Bool) -> GesValue {
-            present("UnitDisplay", UnitDisplayFields, [
+            present("UnitDisplay", UnitDisplay__Fields, [
                 .text(record.name),
                 record.hull.toValue(versioned: true),
                 __GesModels614175444c65c71a.present(record.icon, { .text($0) }),
-            ], UnitDisplayAbsentable)
+            ], UnitDisplay__Absentable)
         }
 
         static func lazyValue(_ record: UnitDisplay) -> GesValue {
@@ -1087,7 +1087,7 @@ extension StoreModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class UnitDisplay__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "UnitDisplay", fieldNames: __GesModelValues614175444c65c71a.UnitDisplayFields, fieldKinds: [.plain, .handle, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "UnitDisplay", fieldNames: __GesModelValues614175444c65c71a.UnitDisplay__Fields, fieldKinds: [.plain, .handle, .plain])
 
             let record: UnitDisplay
             let presentFieldCount: Int
@@ -1121,7 +1121,7 @@ extension StoreModel {
 
         static func readUnitDisplay(_ value: GesValue, _ path: String) throws(GesWireError) -> UnitDisplay {
             if let source = value.recordSource as? UnitDisplay__Source { return source.record }
-            guard let fields = recordFields(value, "UnitDisplay", UnitDisplayFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "UnitDisplay", UnitDisplay__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels614175444c65c71a.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "hull", path)
@@ -1134,7 +1134,7 @@ extension StoreModel {
         static func decodeUnitDisplay(_ value: GesValue) -> UnitDisplay? {
             if let source = value.recordSource as? UnitDisplay__Source { return source.record }
             guard
-                let fields = recordFields(value, "UnitDisplay", UnitDisplayFields),
+                let fields = recordFields(value, "UnitDisplay", UnitDisplay__Fields),
                 let field0 = __GesModels614175444c65c71a.text(fields.get("name") ?? .nothing),
                 let field1 = HullHandle.read(fields.get("hull") ?? .nothing, versioned: true),
                 let field2 = __GesModels614175444c65c71a.optional(fields.get("icon") ?? .nothing, { __GesModels614175444c65c71a.text($0) })
@@ -1142,17 +1142,17 @@ extension StoreModel {
             return UnitDisplay(name: field0, hull: field1, icon: field2)
         }
 
-        static let UnitDisplay__UnitPaths = [["name"], ["hull"], ["look", "icon"]]
+        static let UnitDisplay__From__Unit__Paths = [["name"], ["hull"], ["look", "icon"]]
 
-        static func UnitDisplay__Unit(_ source: Unit) -> UnitDisplay {
+        static func UnitDisplay__From__Unit(_ source: Unit) -> UnitDisplay {
             // The source holds valid values, so its fields read back.
-            try! readUnitDisplay(select(value(source, stored: false), "UnitDisplay", UnitDisplayFields, UnitDisplay__UnitPaths), "")
+            try! readUnitDisplay(select(value(source, stored: false), "UnitDisplay", UnitDisplay__Fields, UnitDisplay__From__Unit__Paths), "")
         }
 
-        static let UnitLabelFields = ["name"]
+        static let UnitLabel__Fields = ["name"]
 
         static func value(_ record: UnitLabel, stored: Bool) -> GesValue {
-            .record(typeName: "UnitLabel", keys: UnitLabelFields, values: [
+            .record(typeName: "UnitLabel", keys: UnitLabel__Fields, values: [
                 .text(record.name),
             ])
         }
@@ -1164,7 +1164,7 @@ extension StoreModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class UnitLabel__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "UnitLabel", fieldNames: __GesModelValues614175444c65c71a.UnitLabelFields, fieldKinds: [.plain])
+            static let recordShape = try! GesRecordShape(typeName: "UnitLabel", fieldNames: __GesModelValues614175444c65c71a.UnitLabel__Fields, fieldKinds: [.plain])
 
             let record: UnitLabel
             let presentFieldCount: Int
@@ -1190,7 +1190,7 @@ extension StoreModel {
 
         static func readUnitLabel(_ value: GesValue, _ path: String) throws(GesWireError) -> UnitLabel {
             if let source = value.recordSource as? UnitLabel__Source { return source.record }
-            guard let fields = recordFields(value, "UnitLabel", UnitLabelFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "UnitLabel", UnitLabel__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels614175444c65c71a.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             return UnitLabel(name: field0)
@@ -1199,24 +1199,24 @@ extension StoreModel {
         static func decodeUnitLabel(_ value: GesValue) -> UnitLabel? {
             if let source = value.recordSource as? UnitLabel__Source { return source.record }
             guard
-                let fields = recordFields(value, "UnitLabel", UnitLabelFields),
+                let fields = recordFields(value, "UnitLabel", UnitLabel__Fields),
                 let field0 = __GesModels614175444c65c71a.text(fields.get("name") ?? .nothing)
             else { return nil }
             return UnitLabel(name: field0)
         }
 
-        static let UnitLabel__UnitDisplayPaths = [["name"]]
+        static let UnitLabel__From__UnitDisplay__Paths = [["name"]]
 
-        static func UnitLabel__UnitDisplay(_ source: UnitDisplay) -> UnitLabel {
+        static func UnitLabel__From__UnitDisplay(_ source: UnitDisplay) -> UnitLabel {
             // The source holds valid values, so its fields read back.
-            try! readUnitLabel(select(value(source, stored: false), "UnitLabel", UnitLabelFields, UnitLabel__UnitDisplayPaths), "")
+            try! readUnitLabel(select(value(source, stored: false), "UnitLabel", UnitLabel__Fields, UnitLabel__From__UnitDisplay__Paths), "")
         }
 
-        static let UnitLabel__UnitPaths = [["name"]]
+        static let UnitLabel__From__Unit__Paths = [["name"]]
 
-        static func UnitLabel__Unit(_ source: Unit) -> UnitLabel {
+        static func UnitLabel__From__Unit(_ source: Unit) -> UnitLabel {
             // The source holds valid values, so its fields read back.
-            try! readUnitLabel(select(value(source, stored: false), "UnitLabel", UnitLabelFields, UnitLabel__UnitPaths), "")
+            try! readUnitLabel(select(value(source, stored: false), "UnitLabel", UnitLabel__Fields, UnitLabel__From__Unit__Paths), "")
         }
 
         // The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.

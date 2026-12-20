@@ -38,16 +38,16 @@ extension RadarModel {
         var needed: Double { GesComputed.equal(perPower.full, 0.0) ? 0.0 : 100.0 / perPower.full }
 
         /// `beam` computed by `:Vector(x: perPower.full, y: perPower.focus) * power`; with NaN parts where the expression gives nothing.
-        var beam: GesVector { GesComputed.requiredVector(__beam()) }
+        var beam: GesVector { GesComputed.requiredVector(__beam_()) }
 
         /// The GES value of `beam`, which other computed fields read.
-        func __beam() -> GesVector? { GesComputed.scale(GesComputed.vector(GesComputed.read(self.perPower.full), GesComputed.read(self.perPower.focus), GesComputed.integer(0)), GesComputed.read(self.power)) }
+        func __beam_() -> GesVector? { GesComputed.scale(GesComputed.vector(GesComputed.read(self.perPower.full), GesComputed.read(self.perPower.focus), GesComputed.integer(0)), GesComputed.read(self.power)) }
 
         /// `spread` computed by `beam / 4kW`; with NaN parts where the expression gives nothing.
-        var spread: GesVector { GesComputed.requiredVector(__spread()) }
+        var spread: GesVector { GesComputed.requiredVector(__spread_()) }
 
         /// The GES value of `spread`, which other computed fields read.
-        func __spread() -> GesVector? { GesComputed.scaleDown(self.__beam(), GesComputed.integer(4000)) }
+        func __spread_() -> GesVector? { GesComputed.scaleDown(self.__beam_(), GesComputed.integer(4000)) }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(power: Double, share: Double, perPower: ScanRange) {
@@ -147,9 +147,9 @@ extension RadarModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValuesc05e02252d722110 {
-        static let RadarFields = ["power", "share", "perPower"]
+        static let Radar__Fields = ["power", "share", "perPower"]
 
-        static let RadarKeys = RadarFields + ["range", "measured", "needed", "beam", "spread"]
+        static let Radar__Keys = Radar__Fields + ["range", "measured", "needed", "beam", "spread"]
 
         static func value(_ record: Radar, stored: Bool) -> GesValue {
             var values: [GesValue] = []
@@ -157,13 +157,13 @@ extension RadarModel {
             values.append(.float(record.power, unit: .watt))
             values.append(.percentage(record.share))
             values.append(__GesModelValuesc05e02252d722110.value(record.perPower, stored: stored))
-            if stored { return .record(typeName: "Radar", keys: RadarFields, values: values) }
+            if stored { return .record(typeName: "Radar", keys: Radar__Fields, values: values) }
             values.append(GesComputed.gesValue(GesComputed.read(record.range), .meter))
             values.append(GesComputed.gesValue(GesComputed.read(record.measured), .meterPerWatt))
             values.append(GesComputed.gesValue(GesComputed.read(record.needed), .watt))
-            values.append(GesComputed.gesValue(record.__beam(), .meter))
-            values.append(GesComputed.gesValue(record.__spread(), .meterPerWatt))
-            return .record(typeName: "Radar", keys: RadarKeys, values: values)
+            values.append(GesComputed.gesValue(record.__beam_(), .meter))
+            values.append(GesComputed.gesValue(record.__spread_(), .meterPerWatt))
+            return .record(typeName: "Radar", keys: Radar__Keys, values: values)
         }
 
         static func lazyValue(_ record: Radar) -> GesValue {
@@ -175,7 +175,7 @@ extension RadarModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
         final class Radar__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Radar", fieldNames: __GesModelValuesc05e02252d722110.RadarKeys, fieldKinds: [.plain, .plain, .nested, .plain, .plain, .plain, .plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "Radar", fieldNames: __GesModelValuesc05e02252d722110.Radar__Keys, fieldKinds: [.plain, .plain, .nested, .plain, .plain, .plain, .plain, .plain])
 
             let record: Radar
             let presentFieldCount: Int
@@ -192,8 +192,8 @@ extension RadarModel {
                 computed0 = GesComputed.gesValue(GesComputed.read(record.range), .meter)
                 computed1 = GesComputed.gesValue(GesComputed.read(record.measured), .meterPerWatt)
                 computed2 = GesComputed.gesValue(GesComputed.read(record.needed), .watt)
-                computed3 = GesComputed.gesValue(record.__beam(), .meter)
-                computed4 = GesComputed.gesValue(record.__spread(), .meterPerWatt)
+                computed3 = GesComputed.gesValue(record.__beam_(), .meter)
+                computed4 = GesComputed.gesValue(record.__spread_(), .meterPerWatt)
                 var count = 7
                 if !value2.isNothing { count += 1 }
                 presentFieldCount = count
@@ -221,7 +221,7 @@ extension RadarModel {
 
         static func readRadar(_ value: GesValue, _ path: String) throws(GesWireError) -> Radar {
             if let source = value.recordSource as? Radar__Source { return source.record }
-            guard let fields = recordFields(value, "Radar", RadarFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Radar", Radar__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "power", path)
             guard let field0 = __GesModelsc05e02252d722110.number(value0, .watt) else { throw failure(value0, fieldPath(path, "power")) }
             let value1 = try required(fields, "share", path)
@@ -234,7 +234,7 @@ extension RadarModel {
         static func decodeRadar(_ value: GesValue) -> Radar? {
             if let source = value.recordSource as? Radar__Source { return source.record }
             guard
-                let fields = recordFields(value, "Radar", RadarFields),
+                let fields = recordFields(value, "Radar", Radar__Fields),
                 let field0 = __GesModelsc05e02252d722110.number(fields.get("power") ?? .nothing, .watt),
                 let field1 = __GesModelsc05e02252d722110.percentage(fields.get("share") ?? .nothing),
                 let field2 = __GesModelValuesc05e02252d722110.decodeScanRange(fields.get("perPower") ?? .nothing)
@@ -242,10 +242,10 @@ extension RadarModel {
             return Radar(power: field0, share: field1, perPower: field2)
         }
 
-        static let ScanRangeFields = ["focus", "full"]
+        static let ScanRange__Fields = ["focus", "full"]
 
         static func value(_ record: ScanRange, stored: Bool) -> GesValue {
-            .record(typeName: "ScanRange", keys: ScanRangeFields, values: [
+            .record(typeName: "ScanRange", keys: ScanRange__Fields, values: [
                 .float(record.focus, unit: .meterPerWatt),
                 .float(record.full, unit: .meterPerWatt),
             ])
@@ -258,7 +258,7 @@ extension RadarModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class ScanRange__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "ScanRange", fieldNames: __GesModelValuesc05e02252d722110.ScanRangeFields, fieldKinds: [.plain, .plain])
+            static let recordShape = try! GesRecordShape(typeName: "ScanRange", fieldNames: __GesModelValuesc05e02252d722110.ScanRange__Fields, fieldKinds: [.plain, .plain])
 
             let record: ScanRange
             let presentFieldCount: Int
@@ -281,7 +281,7 @@ extension RadarModel {
 
         static func readScanRange(_ value: GesValue, _ path: String) throws(GesWireError) -> ScanRange {
             if let source = value.recordSource as? ScanRange__Source { return source.record }
-            guard let fields = recordFields(value, "ScanRange", ScanRangeFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "ScanRange", ScanRange__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "focus", path)
             guard let field0 = __GesModelsc05e02252d722110.number(value0, .meterPerWatt) else { throw failure(value0, fieldPath(path, "focus")) }
             let value1 = try required(fields, "full", path)
@@ -292,7 +292,7 @@ extension RadarModel {
         static func decodeScanRange(_ value: GesValue) -> ScanRange? {
             if let source = value.recordSource as? ScanRange__Source { return source.record }
             guard
-                let fields = recordFields(value, "ScanRange", ScanRangeFields),
+                let fields = recordFields(value, "ScanRange", ScanRange__Fields),
                 let field0 = __GesModelsc05e02252d722110.number(fields.get("focus") ?? .nothing, .meterPerWatt),
                 let field1 = __GesModelsc05e02252d722110.number(fields.get("full") ?? .nothing, .meterPerWatt)
             else { return nil }
@@ -903,8 +903,6 @@ extension RadarModel {
 
         /// The polygon of a wire record's points.
         static func readPoly(_ points: [GesPoint]) -> GesPoly { GesPoly(points) }
-
-        static func readPoly(_ poly: GesPoly) -> GesPoly { poly }
 
         static func readPoly(_ poly: GesPoly?) -> GesPoly? { poly }
 

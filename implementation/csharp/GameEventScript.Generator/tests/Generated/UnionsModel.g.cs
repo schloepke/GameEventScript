@@ -126,7 +126,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         /// <param name="message">The carried message.</param>
         public Commands(Case message)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
         }
 
         /// <summary>The carried message.</summary>
@@ -2179,7 +2179,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
         private static GesSchema? __Patrol;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
             new GesSchemaSource("unions.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -2204,13 +2204,13 @@ namespace GameEventScript.Tests.Generator.Unions.Model
                 "",
             })));
 
-        internal static GesSchema Commands => __Commands ??= Set.Schema("Commands");
+        internal static GesSchema Commands => __Commands ??= __schemas.Schema("Commands");
 
-        internal static GesSchema Cruise => __Cruise ??= Set.Schema("Cruise");
+        internal static GesSchema Cruise => __Cruise ??= __schemas.Schema("Cruise");
 
-        internal static GesSchema Head => __Head ??= Set.Schema("Head");
+        internal static GesSchema Head => __Head ??= __schemas.Schema("Head");
 
-        internal static GesSchema Patrol => __Patrol ??= Set.Schema("Patrol");
+        internal static GesSchema Patrol => __Patrol ??= __schemas.Schema("Patrol");
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>
@@ -2308,7 +2308,7 @@ namespace GameEventScript.Tests.Generator.Unions.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

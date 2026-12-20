@@ -91,15 +91,15 @@ internal static partial class GesSwiftModelEmitter
         var parameters = new List<string>();
         foreach (var field in fields)
             parameters.Add(GesModelPlanner.Sibling(fields, field) is null
-                ? $"{Label(field.Base)}: {Type(field.Value)}{(field.Field.Default is { } fallback ? " = " + Native(layout, field.Value, fallback) : Default(field.Value))}"
-                : $"{Label(field.Base)}: {Plain(field.Value)}? = nil");
+                ? $"{Parameter(field.Base)}: {Type(field.Value)}{(field.Field.Default is { } fallback ? " = " + Native(layout, field.Value, fallback) : Default(field.Value))}"
+                : $"{Parameter(field.Base)}: {Plain(field.Value)}? = nil");
         parameters.Add("_ message: Case");
         code.Open($"{access}init({string.Join(", ", parameters)}) {{");
         foreach (var index in GesModelPlanner.ReadOrder(fields))
         {
             var field = fields[index];
             var sibling = GesModelPlanner.Sibling(fields, field);
-            code.Line($"self.{Member(field.Base)} = {Member(field.Base)}{(sibling is { } named ? " ?? self." + Member(fields[named].Base) : "")}");
+            code.Line($"self.{Member(field.Base)} = {Given(field.Base)}{(sibling is { } named ? " ?? self." + Member(fields[named].Base) : "")}");
         }
 
         code.Line("self.message = message");
@@ -198,7 +198,7 @@ internal static partial class GesSwiftModelEmitter
         foreach (var tag in tags) values.Add($".boolean(hasTag(message, {GesSchemaPlanner.Literal(tag.Field.Name, true)}))");
         code.Line($"let values: [GesValue] = [{string.Join(", ", values)}]");
         code.Line($"guard arguments.count == {arguments.Count.ToString(CultureInfo.InvariantCulture)} else {{ throw GesWireError(code: GesWireError.typeMismatch, path: path) }}");
-        code.Line($"return try read{type.Name}(.record(typeName: {name}, keys: {type.Name}Fields, values: values), path)");
+        code.Line($"return try read{type.Name}(.record(typeName: {name}, keys: {type.Name}__Fields, values: values), path)");
         code.Close();
     }
 
@@ -382,7 +382,7 @@ internal static partial class GesSwiftModelEmitter
             code.Line($"let values: [GesValue] = [{string.Join(", ", values)}]");
             code.Line($"guard last == {fields.Count.ToString(CultureInfo.InvariantCulture)} else {{ throw GesWireError(code: GesWireError.typeMismatch, path: path) }}");
             code.Line($"let held = try read{type.Name}Case(carried, fieldPath(path, \"message\"))");
-            code.Line($"return try read{type.Name}(.record(typeName: {name}, keys: {type.Name}Fields, values: values), path, held)");
+            code.Line($"return try read{type.Name}(.record(typeName: {name}, keys: {type.Name}__Fields, values: values), path, held)");
         }
 
         code.Close();
@@ -429,7 +429,7 @@ internal static partial class GesSwiftModelEmitter
         code.Open($"enum {holder} {{");
         if (schemaSet is null)
         {
-            code.Open("static let set = Result<GesSchemaSet, any Error> {");
+            code.Open("private static let __schemas = Result<GesSchemaSet, any Error> {");
             code.Open(GesSchemaPlanner.ParseCall(layout.Builtin, true));
             foreach (var source in layout.Sources)
             {
@@ -442,7 +442,7 @@ internal static partial class GesSwiftModelEmitter
             code.Close();
         }
 
-        var set = schemaSet is null ? "set.get()" : schemaSet.Qualified + ".set";
+        var set = schemaSet is null ? "__schemas.get()" : schemaSet.Qualified + ".set";
         foreach (var type in types)
         {
             code.Blank();

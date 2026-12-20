@@ -57,10 +57,10 @@ internal static partial class GesCSharpModelEmitter
         code.Open("{");
         if (key.IsText)
         {
-            code.Line($"if ({keyName} is null) throw new ArgumentNullException(nameof({keyName}));");
-            code.Line($"if (global::System.Text.Encoding.UTF8.GetByteCount({keyName}) > {Number(key.MaxLength)}) throw new ArgumentOutOfRangeException(nameof({keyName}));");
+            code.Line($"if ({keyName} is null) throw new global::System.ArgumentNullException(nameof({keyName}));");
+            code.Line($"if (global::System.Text.Encoding.UTF8.GetByteCount({keyName}) > {Number(key.MaxLength)}) throw new global::System.ArgumentOutOfRangeException(nameof({keyName}));");
         }
-        else code.Line($"if ({keyName} < {Number(key.Minimum)} || {keyName} > {Number(key.Maximum)}) throw new ArgumentOutOfRangeException(nameof({keyName}));");
+        else code.Line($"if ({keyName} < {Number(key.Minimum)} || {keyName} > {Number(key.Maximum)}) throw new global::System.ArgumentOutOfRangeException(nameof({keyName}));");
         if (withPart) code.Line(keyed && root!.Version != GesHandleVersionKind.None ? "Root = root.WithoutVersion();" : "Root = root;");
         code.Line($"{keyMember} = {keyName};");
         if (version is not null && own) code.Line("Version = version;");
@@ -128,8 +128,8 @@ internal static partial class GesCSharpModelEmitter
             code.Line("/// <exception cref=\"ArgumentException\">Thrown when the type declares no projection of that name.</exception>");
             code.Line($"public {name} WithProjection(string projection)");
             code.Open("{");
-            code.Line("if (projection is null) throw new ArgumentNullException(nameof(projection));");
-            code.Line("if (projection.Length > 0 && !IsProjection(projection)) throw new ArgumentException($\"'{projection}' is no projection of @" + handle.Name + ".\", nameof(projection));");
+            code.Line("if (projection is null) throw new global::System.ArgumentNullException(nameof(projection));");
+            code.Line("if (projection.Length > 0 && !IsProjection(projection)) throw new global::System.ArgumentException($\"'{projection}' is no projection of @" + handle.Name + ".\", nameof(projection));");
             code.Line($"return new {name}(this, projection.Length == 0 ? null : projection);");
             code.Close();
             code.Blank();
@@ -146,8 +146,8 @@ internal static partial class GesCSharpModelEmitter
         }
 
         var compare = key.IsText ? $"CompareScalars({keyMember}, other.{keyMember})" : $"{keyMember}.CompareTo(other.{keyMember})";
-        var equal = key.IsText ? $"string.Equals({keyMember}, other.{keyMember}, StringComparison.Ordinal)" : $"{keyMember} == other.{keyMember}";
-        var hash = key.IsText ? $"({keyMember} is null ? 0 : StringComparer.Ordinal.GetHashCode({keyMember}))" : $"{keyMember}.GetHashCode()";
+        var equal = key.IsText ? $"string.Equals({keyMember}, other.{keyMember}, global::System.StringComparison.Ordinal)" : $"{keyMember} == other.{keyMember}";
+        var hash = key.IsText ? $"({keyMember} is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode({keyMember}))" : $"{keyMember}.GetHashCode()";
         code.Blank();
         code.Line("/// <summary>Compares the identity.</summary>");
         code.Line("/// <param name=\"other\">The other handle.</param>");
@@ -227,8 +227,8 @@ internal static partial class GesCSharpModelEmitter
         code.Line($"/// <exception cref=\"ArgumentException\">Thrown when the handle is of another type or out of its declared form.</exception>");
         code.Line($"public static {name} FromHandle(GesHandle handle)");
         code.Open("{");
-        code.Line("if (handle is null) throw new ArgumentNullException(nameof(handle));");
-        code.Line($"return TryFrom(handle, out var result) ? result : throw new ArgumentException(\"The handle is no @{handle.Name}.\", nameof(handle));");
+        code.Line("if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));");
+        code.Line($"return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException(\"The handle is no @{handle.Name}.\", nameof(handle));");
         code.Close();
         code.Blank();
         code.Line($"internal static bool TryFrom(GesHandle handle, out {name} result)");
@@ -348,7 +348,7 @@ internal static partial class GesCSharpModelEmitter
         code.Line("private static int CompareScalars(string? left, string? right)");
         code.Open("{");
         code.Line("if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;");
-        code.Line("var length = Math.Min(left.Length, right.Length);");
+        code.Line("var length = global::System.Math.Min(left.Length, right.Length);");
         code.Line("for (var index = 0; index < length; index++)");
         code.Open("{");
         code.Line("int a = left[index], b = right[index];");

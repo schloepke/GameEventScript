@@ -132,7 +132,7 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
         /// <param name="message">The carried message.</param>
         public SensedEvents(Case message)
         {
-            Message = message ?? throw new global::System.ArgumentNullException(nameof(message));
+            Message = message ?? throw new global::System.ArgumentNullException("message");
         }
 
         /// <summary>The carried message.</summary>
@@ -491,7 +491,7 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public TargetHandle(long id)
         {
-            if (id < 0 || id > 2147483647) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 2147483647) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
         }
 
@@ -541,8 +541,8 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static TargetHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Target.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Target.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out TargetHandle result)
@@ -932,7 +932,7 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
         private static GesSchema? __SensedEvents;
         private static GesSchemaSet? __set;
 
-        private static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(
+        private static GesSchemaSet __schemas => __set ??= GesSchemaSet.Parse(
             new GesSchemaSource("sensed.gess", string.Join("\n", new[]
             {
                 "// Copyright 2026 Stephan Schl\u00F6pke",
@@ -969,9 +969,9 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
                 "",
             })));
 
-        internal static GesSchema Sensed => __Sensed ??= Set.Schema("Sensed");
+        internal static GesSchema Sensed => __Sensed ??= __schemas.Schema("Sensed");
 
-        internal static GesSchema SensedEvents => __SensedEvents ??= Set.Schema("SensedEvents");
+        internal static GesSchema SensedEvents => __SensedEvents ??= __schemas.Schema("SensedEvents");
     }
 
     /// <summary>Value equality of lists and numbers and GES value conversions for the models of this file.</summary>
@@ -1069,7 +1069,7 @@ namespace GameEventScript.Tests.Generator.Sensed.Model
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

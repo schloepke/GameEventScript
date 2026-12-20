@@ -217,7 +217,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
         /// <param name="source">The value to narrow.</param>
         /// <returns>The projected value.</returns>
         /// <exception cref="ArgumentNullException">Thrown when <paramref name="source"/> is null.</exception>
-        public static BodyLook From(global::GameEventScript.Tests.Generator.Shared.Data.Body source) => __GesModelValues267c3d14c9b7d8b1.BodyLook__Body(source ?? throw new ArgumentNullException(nameof(source)));
+        public static BodyLook From(global::GameEventScript.Tests.Generator.Shared.Data.Body source) => __GesModelValues267c3d14c9b7d8b1.BodyLook__From__Body(source ?? throw new global::System.ArgumentNullException(nameof(source)));
     }
 
     /// <summary>The model of the schema <c>:Entity</c>: a plain value that is never encoded and compares by value.</summary>
@@ -532,10 +532,10 @@ namespace GameEventScript.Tests.Generator.Shared.Data
             return true;
         }
 
-        private static readonly string[][] BodyLook__BodyPaths = { new[] { "shape" } };
+        private static readonly string[][] BodyLook__From__Body__Paths = { new[] { "shape" } };
 
-        internal static global::GameEventScript.Tests.Generator.Shared.Data.BodyLook BodyLook__Body(global::GameEventScript.Tests.Generator.Shared.Data.Body source)
-            => ReadBodyLook(Select(Value(source, false), "BodyLook", BodyLookFields, BodyLook__BodyPaths), "");
+        internal static global::GameEventScript.Tests.Generator.Shared.Data.BodyLook BodyLook__From__Body(global::GameEventScript.Tests.Generator.Shared.Data.Body source)
+            => ReadBodyLook(Select(Value(source, false), "BodyLook", BodyLookFields, BodyLook__From__Body__Paths), "");
 
         private static readonly string[] BodyShapeFields = { "name", "kind", "size", "extent" };
 
@@ -1105,7 +1105,7 @@ namespace GameEventScript.Tests.Generator.Shared.Data
             {
                 return GesValue.GesTag(name);
             }
-            catch (ArgumentException)
+            catch (global::System.ArgumentException)
             {
                 return GesValue.GesNothing();
             }

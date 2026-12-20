@@ -48,11 +48,11 @@ extension GeometryModel {
         }
 
         /// The record as the external value `:Reach` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.ReachValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Reach__Value(self)) }
 
         /// Reads a `:Reach` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.ReachValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Reach__Value else { return nil }
             self = held.record
         }
 
@@ -131,11 +131,11 @@ extension GeometryModel {
         }
 
         /// The record as the external value `:Zone` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func externalValue() -> GesValue { .external(GesTypes.ZoneValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Zone__Value(self)) }
 
         /// Reads a `:Zone` that a script holds, or fails for another value.
         init?(externalValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.ZoneValue else { return nil }
+            guard let held = value.externalValue as? GesTypes.Zone__Value else { return nil }
             self = held.record
         }
 
@@ -183,7 +183,7 @@ extension GeometryModel {
         let types: [GesExternalTypeDefinition]
         private let nextCatalog: (any GesExternalTypeCatalog)?
         private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [ReachValue.definition, ZoneValue.definition]
+        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [Reach__Value.definition, Zone__Value.definition]
 
         /// Creates the set in front of another catalog and registry.
         /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
@@ -206,14 +206,14 @@ extension GeometryModel {
         /// Resolves the constructor of a generated type, or asks the next registry.
         func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
             switch reference.signatureID {
-            case ReachValue.definition.constructors[0].signatureID: return ReachConstructor()
-            case ZoneValue.definition.constructors[0].signatureID: return ZoneConstructor()
+            case Reach__Value.definition.constructors[0].signatureID: return Reach__Constructor()
+            case Zone__Value.definition.constructors[0].signatureID: return Zone__Constructor()
             default: return try nextRegistry?.resolve(reference)
             }
         }
 
         /// A `:Reach` held by a script.
-        final class ReachValue: GesExternalValue {
+        final class Reach__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Reach",
                 fields: [try! .init(name: "zone", typeName: "Disc"), try! .init(name: "free", typeName: "Disc"), try! .init(name: "aura", typeName: "Disc"), try! .init(name: "mark", typeName: "Disc"), try! .init(name: "pick", typeName: "Disc"), try! .init(name: "rings", kind: .list), try! .init(name: "fields", kind: .map)],
@@ -241,28 +241,28 @@ extension GeometryModel {
         }
 
         /// Constructs a `:Reach` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct ReachConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { ReachValue.definition.constructors[0] }
+        private struct Reach__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Reach__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels8946028ff0621cf2.known(fields, ReachValue.names),
-                    let zone = GesDisc(fields.get("zone") ?? .nothing, unit: .meter),
-                    let free = __GesModels8946028ff0621cf2.optional(fields.get("free") ?? .nothing, { GesDisc($0, unit: .none) }),
-                    let aura = GesDisc(fields.get("aura") ?? .nothing, unit: .meter),
-                    let mark = GesDisc(fields.get("mark") ?? .nothing, unit: .meter),
-                    let pick = __GesModels8946028ff0621cf2.optional(fields.get("pick") ?? .nothing, { GesDisc($0, unit: .meter) }),
-                    let rings = __GesModels8946028ff0621cf2.list(fields.get("rings") ?? .nothing, { GesDisc($0, unit: .meter) })
+                    let fields = call.arguments[0].asMap, __GesModels8946028ff0621cf2.known(fields, Reach__Value.names),
+                    let field0 = GesDisc(fields.get("zone") ?? .nothing, unit: .meter),
+                    let field1 = __GesModels8946028ff0621cf2.optional(fields.get("free") ?? .nothing, { GesDisc($0, unit: .none) }),
+                    let field2 = GesDisc(fields.get("aura") ?? .nothing, unit: .meter),
+                    let field3 = GesDisc(fields.get("mark") ?? .nothing, unit: .meter),
+                    let field4 = __GesModels8946028ff0621cf2.optional(fields.get("pick") ?? .nothing, { GesDisc($0, unit: .meter) }),
+                    let field5 = __GesModels8946028ff0621cf2.list(fields.get("rings") ?? .nothing, { GesDisc($0, unit: .meter) })
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(ReachValue(Reach(zone: zone, free: free, aura: aura, mark: mark, pick: pick, rings: rings)))
+                try call.setExternalValue(Reach__Value(Reach(zone: field0, free: field1, aura: field2, mark: field3, pick: field4, rings: field5)))
             }
         }
 
         /// A `:Zone` held by a script.
-        final class ZoneValue: GesExternalValue {
+        final class Zone__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Zone",
                 fields: [try! .init(name: "id", kind: .float), try! .init(name: "area", typeName: "Box"), try! .init(name: "bounds", typeName: "Box"), try! .init(name: "outline", typeName: "Poly"), try! .init(name: "free", typeName: "Poly"), try! .init(name: "pick", typeName: "Box"), try! .init(name: "rings", kind: .list), try! .init(name: "fields", kind: .map)],
@@ -291,43 +291,43 @@ extension GeometryModel {
         }
 
         /// Constructs a `:Zone` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct ZoneConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { ZoneValue.definition.constructors[0] }
+        private struct Zone__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Zone__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels8946028ff0621cf2.known(fields, ZoneValue.names),
-                    let id = __GesModels8946028ff0621cf2.integer(fields.get("id") ?? .nothing, .none),
-                    let area = GesBox(fields.get("area") ?? .nothing, unit: .meter),
-                    let bounds = __GesModels8946028ff0621cf2.optional(fields.get("bounds") ?? .nothing, { GesBox($0, unit: .none) }),
-                    let outline = GesPoly(fields.get("outline") ?? .nothing, unit: .meter),
-                    let free = GesPoly(fields.get("free") ?? .nothing, unit: .none),
-                    let pick = __GesModels8946028ff0621cf2.optional(fields.get("pick") ?? .nothing, { GesBox($0, unit: .meter) }),
-                    let rings = __GesModels8946028ff0621cf2.list(fields.get("rings") ?? .nothing, { GesPoly($0, unit: .meter) })
+                    let fields = call.arguments[0].asMap, __GesModels8946028ff0621cf2.known(fields, Zone__Value.names),
+                    let field0 = __GesModels8946028ff0621cf2.integer(fields.get("id") ?? .nothing, .none),
+                    let field1 = GesBox(fields.get("area") ?? .nothing, unit: .meter),
+                    let field2 = __GesModels8946028ff0621cf2.optional(fields.get("bounds") ?? .nothing, { GesBox($0, unit: .none) }),
+                    let field3 = GesPoly(fields.get("outline") ?? .nothing, unit: .meter),
+                    let field4 = GesPoly(fields.get("free") ?? .nothing, unit: .none),
+                    let field5 = __GesModels8946028ff0621cf2.optional(fields.get("pick") ?? .nothing, { GesBox($0, unit: .meter) }),
+                    let field6 = __GesModels8946028ff0621cf2.list(fields.get("rings") ?? .nothing, { GesPoly($0, unit: .meter) })
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(ZoneValue(Zone(id: id, area: area, bounds: bounds, outline: outline, free: free, pick: pick, rings: rings)))
+                try call.setExternalValue(Zone__Value(Zone(id: field0, area: field1, bounds: field2, outline: field3, free: field4, pick: field5, rings: field6)))
             }
         }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues8946028ff0621cf2 {
-        static let ReachFields = ["zone", "free", "aura", "mark", "pick", "rings"]
+        static let Reach__Fields = ["zone", "free", "aura", "mark", "pick", "rings"]
 
-        static let ReachAbsentable = [1]
+        static let Reach__Absentable = [1]
 
         static func value(_ record: Reach, stored: Bool) -> GesValue {
-            present("Reach", ReachFields, [
+            present("Reach", Reach__Fields, [
                 record.zone.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.free, { $0.value(unit: .none) }),
                 record.aura.value(unit: .meter),
                 record.mark.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.pick, { $0.value(unit: .meter) }),
                 .list(record.rings.map { $0.value(unit: .meter) }),
-            ], ReachAbsentable)
+            ], Reach__Absentable)
         }
 
         static func lazyValue(_ record: Reach) -> GesValue {
@@ -339,7 +339,7 @@ extension GeometryModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Reach__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Reach", fieldNames: __GesModelValues8946028ff0621cf2.ReachFields, fieldKinds: [.nested, .nested, .nested, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Reach", fieldNames: __GesModelValues8946028ff0621cf2.Reach__Fields, fieldKinds: [.nested, .nested, .nested, .nested, .nested, .nested])
 
             let record: Reach
             let presentFieldCount: Int
@@ -388,7 +388,7 @@ extension GeometryModel {
 
         static func readReach(_ value: GesValue, _ path: String) throws(GesWireError) -> Reach {
             if let source = value.recordSource as? Reach__Source { return source.record }
-            guard let fields = recordFields(value, "Reach", ReachFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Reach", Reach__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "zone", path)
             guard let field0 = GesDisc(value0, unit: .meter) else { throw failure(value0, fieldPath(path, "zone")) }
             let value1 = fields.get("free") ?? .nothing
@@ -407,7 +407,7 @@ extension GeometryModel {
         static func decodeReach(_ value: GesValue) -> Reach? {
             if let source = value.recordSource as? Reach__Source { return source.record }
             guard
-                let fields = recordFields(value, "Reach", ReachFields),
+                let fields = recordFields(value, "Reach", Reach__Fields),
                 let field0 = GesDisc(fields.get("zone") ?? .nothing, unit: .meter),
                 let field1 = __GesModels8946028ff0621cf2.optional(fields.get("free") ?? .nothing, { GesDisc($0, unit: .none) }),
                 let field2 = GesDisc(fields.get("aura") ?? .nothing, unit: .meter),
@@ -418,12 +418,12 @@ extension GeometryModel {
             return Reach(zone: field0, free: field1, aura: field2, mark: field3, pick: field4, rings: field5)
         }
 
-        static let ZoneFields = ["id", "area", "bounds", "outline", "free", "pick", "rings"]
+        static let Zone__Fields = ["id", "area", "bounds", "outline", "free", "pick", "rings"]
 
-        static let ZoneAbsentable = [2]
+        static let Zone__Absentable = [2]
 
         static func value(_ record: Zone, stored: Bool) -> GesValue {
-            present("Zone", ZoneFields, [
+            present("Zone", Zone__Fields, [
                 .integer(Int64(record.id), unit: .none),
                 record.area.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.bounds, { $0.value(unit: .none) }),
@@ -431,7 +431,7 @@ extension GeometryModel {
                 record.free.value(unit: .none),
                 __GesModels8946028ff0621cf2.present(record.pick, { $0.value(unit: .meter) }),
                 .list(record.rings.map { $0.value(unit: .meter) }),
-            ], ZoneAbsentable)
+            ], Zone__Absentable)
         }
 
         static func lazyValue(_ record: Zone) -> GesValue {
@@ -443,7 +443,7 @@ extension GeometryModel {
         // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
         // numbers and closed tags convert on each read and whose other fields convert once with it.
         final class Zone__Source: GesRecordSource {
-            static let recordShape = try! GesRecordShape(typeName: "Zone", fieldNames: __GesModelValues8946028ff0621cf2.ZoneFields, fieldKinds: [.plain, .nested, .nested, .nested, .nested, .nested, .nested])
+            static let recordShape = try! GesRecordShape(typeName: "Zone", fieldNames: __GesModelValues8946028ff0621cf2.Zone__Fields, fieldKinds: [.plain, .nested, .nested, .nested, .nested, .nested, .nested])
 
             let record: Zone
             let presentFieldCount: Int
@@ -493,7 +493,7 @@ extension GeometryModel {
 
         static func readZone(_ value: GesValue, _ path: String) throws(GesWireError) -> Zone {
             if let source = value.recordSource as? Zone__Source { return source.record }
-            guard let fields = recordFields(value, "Zone", ZoneFields) else { throw failure(value, path) }
+            guard let fields = recordFields(value, "Zone", Zone__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "id", path)
             guard let field0 = __GesModels8946028ff0621cf2.integer(value0, .none) else { throw failure(value0, fieldPath(path, "id")) }
             let value1 = try required(fields, "area", path)
@@ -514,7 +514,7 @@ extension GeometryModel {
         static func decodeZone(_ value: GesValue) -> Zone? {
             if let source = value.recordSource as? Zone__Source { return source.record }
             guard
-                let fields = recordFields(value, "Zone", ZoneFields),
+                let fields = recordFields(value, "Zone", Zone__Fields),
                 let field0 = __GesModels8946028ff0621cf2.integer(fields.get("id") ?? .nothing, .none),
                 let field1 = GesBox(fields.get("area") ?? .nothing, unit: .meter),
                 let field2 = __GesModels8946028ff0621cf2.optional(fields.get("bounds") ?? .nothing, { GesBox($0, unit: .none) }),

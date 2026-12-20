@@ -340,13 +340,14 @@ internal static partial class GesCSharpEmitter
     // A Bytes value grows its storage as a Text does, without UTF-8 conveniences.
     private static void BytesMember(GesSchemaPlanner.Code code, GesPlanValue value, string summary)
     {
-        var storage = "__" + value.Base;
+        var storage = GesSchemaPlanner.Private(value.Base);
+        var length = GesSchemaPlanner.Private(value.Base, "Length");
         var max = value.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture);
         code.Line($"private byte[] {storage} = global::System.Array.Empty<byte>();");
-        code.Line($"private int {storage}Length;");
+        code.Line($"private int {length};");
         code.Blank();
         code.Line($"/// <summary>{summary}, at most {max} bytes.</summary>");
-        code.Line($"public ReadOnlySpan<byte> {value.Base} => new ReadOnlySpan<byte>({storage}, 0, {storage}Length);");
+        code.Line($"public ReadOnlySpan<byte> {value.Base} => new ReadOnlySpan<byte>({storage}, 0, {length});");
         code.Blank();
         code.Line($"/// <summary>Sets {summary.Substring(0, 1).ToLowerInvariant() + summary.Substring(1)}; its length is checked when the record is written.</summary>");
         code.Line("/// <param name=\"bytes\">The bytes.</param>");
@@ -354,7 +355,7 @@ internal static partial class GesCSharpEmitter
         code.Open("{");
         code.Line($"if ({storage}.Length < bytes.Length) global::System.Array.Resize(ref {storage}, global::System.Math.Max(bytes.Length, global::System.Math.Min({max}, {storage}.Length * 2)));");
         code.Line($"bytes.CopyTo({storage});");
-        code.Line($"{storage}Length = bytes.Length;");
+        code.Line($"{length} = bytes.Length;");
         code.Close();
     }
 
@@ -414,13 +415,14 @@ internal static partial class GesCSharpEmitter
             return;
         }
 
-        var storage = "__" + value.Base;
+        var storage = GesSchemaPlanner.Private(value.Base);
+        var length = GesSchemaPlanner.Private(value.Base, "Length");
         var max = value.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture);
         code.Line($"private byte[] {storage} = global::System.Array.Empty<byte>();");
-        code.Line($"private int {storage}Length;");
+        code.Line($"private int {length};");
         code.Blank();
         code.Line($"/// <summary>{summary} as UTF-8 bytes{(value.Encoding.TagName ? ", a tag name without #" : "")}.</summary>");
-        code.Line($"public ReadOnlySpan<byte> {value.Base}Utf8 => new ReadOnlySpan<byte>({storage}, 0, {storage}Length);");
+        code.Line($"public ReadOnlySpan<byte> {value.Base}Utf8 => new ReadOnlySpan<byte>({storage}, 0, {length});");
         code.Blank();
         code.Line($"/// <summary>Sets {summary.Substring(0, 1).ToLowerInvariant() + summary.Substring(1)} from UTF-8 bytes, which are checked when the record is written.</summary>");
         code.Line("/// <param name=\"utf8\">The bytes.</param>");
@@ -428,13 +430,13 @@ internal static partial class GesCSharpEmitter
         code.Open("{");
         code.Line($"if ({storage}.Length < utf8.Length) global::System.Array.Resize(ref {storage}, global::System.Math.Max(utf8.Length, global::System.Math.Min({max}, {storage}.Length * 2)));");
         code.Line($"utf8.CopyTo({storage});");
-        code.Line($"{storage}Length = utf8.Length;");
+        code.Line($"{length} = utf8.Length;");
         code.Close();
         code.Blank();
         code.Line($"/// <summary>{summary} as a string; reading and setting it allocate.</summary>");
         code.Line($"public string {value.Base}");
         code.Open("{");
-        code.Line($"get => global::System.Text.Encoding.UTF8.GetString({storage}, 0, {storage}Length);");
+        code.Line($"get => global::System.Text.Encoding.UTF8.GetString({storage}, 0, {length});");
         code.Line($"set => Set{value.Base}Utf8(global::System.Text.Encoding.UTF8.GetBytes(value));");
         code.Close();
     }
@@ -809,7 +811,7 @@ internal static partial class GesCSharpEmitter
                 break;
             case GesLayoutKind.Text or GesLayoutKind.Bytes:
                 code.Open("{");
-                code.Line($"var text = new ReadOnlySpan<byte>(__{value.Base}, 0, __{value.Base}Length);");
+                code.Line($"var text = new ReadOnlySpan<byte>({GesSchemaPlanner.Private(value.Base)}, 0, {GesSchemaPlanner.Private(value.Base, "Length")});");
                 code.Line($"if (text.Length > {max}) {Throw("TooLong", value)}");
                 if (encoding.Kind == GesLayoutKind.Text)
                     code.Line(encoding.TagName ? $"if (!GesWireRules.IsTagName(text)) {Throw("InvalidTag", value)}" : $"if (!GesWireRules.IsValidUtf8(text)) {Throw("InvalidText", value)}");
@@ -918,7 +920,8 @@ internal static partial class GesCSharpEmitter
                 code.Close();
                 break;
             case GesLayoutKind.Text or GesLayoutKind.Bytes:
-                var storage = "__" + value.Base;
+                var storage = GesSchemaPlanner.Private(value.Base);
+                var length = GesSchemaPlanner.Private(value.Base, "Length");
                 code.Open("{");
                 code.Line($"var count = (int)reader.Read({width}, {Path(value)});");
                 code.Line($"if (count > {max}) {Throw("InvalidCount", value)}");
@@ -928,7 +931,7 @@ internal static partial class GesCSharpEmitter
                 code.Line($"reader.ReadBytes(text, {Path(value)});");
                 if (encoding.Kind == GesLayoutKind.Text)
                     code.Line(encoding.TagName ? $"if (!GesWireRules.IsTagName(text)) {Throw("InvalidTag", value)}" : $"if (!GesWireRules.IsValidUtf8(text)) {Throw("InvalidText", value)}");
-                code.Line($"{storage}Length = count;");
+                code.Line($"{length} = count;");
                 code.Close();
                 break;
             case GesLayoutKind.List:
@@ -961,8 +964,8 @@ internal static partial class GesCSharpEmitter
                 code.Open("{");
                 if (element.IsClass)
                 {
-                    code.Line($"if (position == __{value.Base}Pool.Count) __{value.Base}Pool.Add(new {name}());");
-                    code.Line($"var item = __{value.Base}Pool[position];");
+                    code.Line($"if (position == {GesSchemaPlanner.Private(value.Base, "Pool")}.Count) {GesSchemaPlanner.Private(value.Base, "Pool")}.Add(new {name}());");
+                    code.Line($"var item = {GesSchemaPlanner.Private(value.Base, "Pool")}[position];");
                 }
                 // A handle element starts empty, because its read passes the current id along.
                 else if (value.Item is not null || element.Encoding.Kind is GesLayoutKind.Point or GesLayoutKind.Vector or GesLayoutKind.Schema or GesLayoutKind.Handle) code.Line($"var item = new {name}();");
@@ -1192,7 +1195,7 @@ internal static partial class GesCSharpEmitter
                 if (value.Element!.IsClass)
                 {
                     code.Blank();
-                    code.Line($"private readonly List<{ElementName(value)}> __{value.Base}Pool = new List<{ElementName(value)}>();");
+                    code.Line($"private readonly List<{ElementName(value)}> {GesSchemaPlanner.Private(value.Base, "Pool")} = new List<{ElementName(value)}>();");
                 }
 
                 if (value.Item is not null)
@@ -1868,8 +1871,8 @@ internal static partial class GesCSharpEmitter
         code.Line($"{value.Base}.Clear();");
         code.Line("for (var position = 0; position < count; position++)");
         code.Open("{");
-        code.Line($"if (position == __{value.Base}Pool.Count) __{value.Base}Pool.Add(new {ElementName(value)}());");
-        code.Line($"{value.Base}.Add(__{value.Base}Pool[position]);");
+        code.Line($"if (position == {GesSchemaPlanner.Private(value.Base, "Pool")}.Count) {GesSchemaPlanner.Private(value.Base, "Pool")}.Add(new {ElementName(value)}());");
+        code.Line($"{value.Base}.Add({GesSchemaPlanner.Private(value.Base, "Pool")}[position]);");
         code.Close();
         code.Close();
         if (!IsTextList(field)) return;

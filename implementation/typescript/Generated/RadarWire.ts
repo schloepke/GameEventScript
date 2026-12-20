@@ -41,16 +41,16 @@ export class Radar {
     get needed(): number { return GesComputed.equal(this.perPower.full, 0.0) ? 0.0 : 100.0 / this.perPower.full; }
 
     /** `beam` computed by `:Vector(x: perPower.full, y: perPower.focus) * power`; with NaN parts where the expression gives nothing. */
-    get beam(): GesVector { return GesComputed.requiredVector(this.__beam()); }
+    get beam(): GesVector { return GesComputed.requiredVector(this.__beam_()); }
 
     /** The GES value of `beam`, which other computed fields read. */
-    __beam(): GesVector | undefined { return GesComputed.scale(GesComputed.vector(GesComputed.read(this.perPower.full), GesComputed.read(this.perPower.focus), GesComputed.integer(0n)), GesComputed.read(this.power)); }
+    __beam_(): GesVector | undefined { return GesComputed.scale(GesComputed.vector(GesComputed.read(this.perPower.full), GesComputed.read(this.perPower.focus), GesComputed.integer(0n)), GesComputed.read(this.power)); }
 
     /** `spread` computed by `beam / 4kW`; with NaN parts where the expression gives nothing. */
-    get spread(): GesVector { return GesComputed.requiredVector(this.__spread()); }
+    get spread(): GesVector { return GesComputed.requiredVector(this.__spread_()); }
 
     /** The GES value of `spread`, which other computed fields read. */
-    __spread(): GesVector | undefined { return GesComputed.scaleDown(this.__beam(), GesComputed.integer(4000n)); }
+    __spread_(): GesVector | undefined { return GesComputed.scaleDown(this.__beam_(), GesComputed.integer(4000n)); }
 
     /**
      * Writes this record into a buffer; `maxByteCount` bytes always suffice.

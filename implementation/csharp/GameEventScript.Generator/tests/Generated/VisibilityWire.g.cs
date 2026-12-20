@@ -27,7 +27,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public GuildHandle(long id)
         {
-            if (id < 0 || id > 999) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 999) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
         }
 
@@ -77,8 +77,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static GuildHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Guild.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Guild.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out GuildHandle result)
@@ -115,8 +115,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared length.</exception>
         public HandHandle(string id, long? version = null)
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
-            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 32) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id is null) throw new global::System.ArgumentNullException(nameof(id));
+            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 32) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
         }
@@ -134,13 +134,13 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <summary>Compares the identity.</summary>
         /// <param name="other">The other handle.</param>
         /// <returns>Whether both name the same object.</returns>
-        public bool Equals(HandHandle other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public bool Equals(HandHandle other) => string.Equals(Id, other.Id, global::System.StringComparison.Ordinal);
 
         /// <inheritdoc />
         public override bool Equals(object? obj) => obj is HandHandle other && Equals(other);
 
         /// <inheritdoc />
-        public override int GetHashCode() => (Id is null ? 0 : StringComparer.Ordinal.GetHashCode(Id));
+        public override int GetHashCode() => (Id is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode(Id));
 
         /// <summary>Orders by identity: the id, a Text by Unicode scalars.</summary>
         /// <param name="other">The other handle.</param>
@@ -174,8 +174,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static HandHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Hand.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Hand.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out HandHandle result)
@@ -196,7 +196,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -231,7 +231,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public MemberHandle(long id)
         {
-            if (id < 0 || id > 999) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 999) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
         }
 
@@ -281,8 +281,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static MemberHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Member.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Member.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out MemberHandle result)
@@ -317,7 +317,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared range.</exception>
         public NoteHandle(long id)
         {
-            if (id < 0 || id > 999) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id < 0 || id > 999) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
         }
 
@@ -367,8 +367,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static NoteHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Note.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Note.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out NoteHandle result)
@@ -405,8 +405,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the id is out of its declared length.</exception>
         public ProfileHandle(string id, long? version = null)
         {
-            if (id is null) throw new ArgumentNullException(nameof(id));
-            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 32) throw new ArgumentOutOfRangeException(nameof(id));
+            if (id is null) throw new global::System.ArgumentNullException(nameof(id));
+            if (global::System.Text.Encoding.UTF8.GetByteCount(id) > 32) throw new global::System.ArgumentOutOfRangeException(nameof(id));
             Id = id;
             Version = version;
         }
@@ -424,13 +424,13 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <summary>Compares the identity.</summary>
         /// <param name="other">The other handle.</param>
         /// <returns>Whether both name the same object.</returns>
-        public bool Equals(ProfileHandle other) => string.Equals(Id, other.Id, StringComparison.Ordinal);
+        public bool Equals(ProfileHandle other) => string.Equals(Id, other.Id, global::System.StringComparison.Ordinal);
 
         /// <inheritdoc />
         public override bool Equals(object? obj) => obj is ProfileHandle other && Equals(other);
 
         /// <inheritdoc />
-        public override int GetHashCode() => (Id is null ? 0 : StringComparer.Ordinal.GetHashCode(Id));
+        public override int GetHashCode() => (Id is null ? 0 : global::System.StringComparer.Ordinal.GetHashCode(Id));
 
         /// <summary>Orders by identity: the id, a Text by Unicode scalars.</summary>
         /// <param name="other">The other handle.</param>
@@ -464,8 +464,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static ProfileHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Profile.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Profile.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out ProfileHandle result)
@@ -486,7 +486,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         private static int CompareScalars(string? left, string? right)
         {
             if (left is null || right is null) return left is null ? right is null ? 0 : -1 : 1;
-            var length = Math.Min(left.Length, right.Length);
+            var length = global::System.Math.Min(left.Length, right.Length);
             for (var index = 0; index < length; index++)
             {
                 int a = left[index], b = right[index];
@@ -522,7 +522,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public QuestHandle(GuildHandle root, long part)
         {
-            if (part < 0 || part > 9) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 9) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root;
             Part = part;
         }
@@ -580,8 +580,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static QuestHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Quest.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Quest.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out QuestHandle result)
@@ -618,7 +618,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentOutOfRangeException">Thrown when the part is out of its declared range.</exception>
         public SeatHandle(ProfileHandle root, long part)
         {
-            if (part < 0 || part > 999999999999999999L) throw new ArgumentOutOfRangeException(nameof(part));
+            if (part < 0 || part > 999999999999999999L) throw new global::System.ArgumentOutOfRangeException(nameof(part));
             Root = root.WithoutVersion();
             Part = part;
         }
@@ -676,8 +676,8 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <exception cref="ArgumentException">Thrown when the handle is of another type or out of its declared form.</exception>
         public static SeatHandle FromHandle(GesHandle handle)
         {
-            if (handle is null) throw new ArgumentNullException(nameof(handle));
-            return TryFrom(handle, out var result) ? result : throw new ArgumentException("The handle is no @Seat.", nameof(handle));
+            if (handle is null) throw new global::System.ArgumentNullException(nameof(handle));
+            return TryFrom(handle, out var result) ? result : throw new global::System.ArgumentException("The handle is no @Seat.", nameof(handle));
         }
 
         internal static bool TryFrom(GesHandle handle, out SeatHandle result)
@@ -1575,25 +1575,25 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
             "scores[]",
         };
 
-        private byte[] __Name = global::System.Array.Empty<byte>();
-        private int __NameLength;
+        private byte[] __Name_ = global::System.Array.Empty<byte>();
+        private int __Name_Length;
 
         /// <summary>The field <c>name</c> as UTF-8 bytes.</summary>
-        public ReadOnlySpan<byte> NameUtf8 => new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+        public ReadOnlySpan<byte> NameUtf8 => new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
 
         /// <summary>Sets the field <c>name</c> from UTF-8 bytes, which are checked when the record is written.</summary>
         /// <param name="utf8">The bytes.</param>
         public void SetNameUtf8(ReadOnlySpan<byte> utf8)
         {
-            if (__Name.Length < utf8.Length) global::System.Array.Resize(ref __Name, global::System.Math.Max(utf8.Length, global::System.Math.Min(16, __Name.Length * 2)));
-            utf8.CopyTo(__Name);
-            __NameLength = utf8.Length;
+            if (__Name_.Length < utf8.Length) global::System.Array.Resize(ref __Name_, global::System.Math.Max(utf8.Length, global::System.Math.Min(16, __Name_.Length * 2)));
+            utf8.CopyTo(__Name_);
+            __Name_Length = utf8.Length;
         }
 
         /// <summary>The field <c>name</c> as a string; reading and setting it allocate.</summary>
         public string Name
         {
-            get => global::System.Text.Encoding.UTF8.GetString(__Name, 0, __NameLength);
+            get => global::System.Text.Encoding.UTF8.GetString(__Name_, 0, __Name_Length);
             set => SetNameUtf8(global::System.Text.Encoding.UTF8.GetBytes(value));
         }
 
@@ -1678,7 +1678,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         internal void __WriteFields(ref GesBitWriter writer, string[] paths, int at)
         {
             {
-                var text = new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+                var text = new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
                 if (text.Length > 16) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                 writer.Write((ulong)text.Length, 5);
@@ -1711,11 +1711,11 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                 var count = (int)reader.Read(5, paths[at + 0]);
                 if (count > 16) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                 reader.Require(count * 8L, paths[at + 0]);
-                if (__Name.Length < count) global::System.Array.Resize(ref __Name, global::System.Math.Max(count, global::System.Math.Min(16, __Name.Length * 2)));
-                var text = new Span<byte>(__Name, 0, count);
+                if (__Name_.Length < count) global::System.Array.Resize(ref __Name_, global::System.Math.Max(count, global::System.Math.Min(16, __Name_.Length * 2)));
+                var text = new Span<byte>(__Name_, 0, count);
                 reader.ReadBytes(text, paths[at + 0]);
                 if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                __NameLength = count;
+                __Name_Length = count;
             }
             Card.__ReadFields(ref reader, paths, at + 2);
             {
@@ -1780,7 +1780,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
 
         private bool __Same0(Profile baseline, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Name, 0, __NameLength).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Name, 0, baseline.__NameLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Name_, 0, __Name_Length).SequenceEqual(new ReadOnlySpan<byte>(baseline.__Name_, 0, baseline.__Name_Length))) return false;
             return true;
         }
 
@@ -1869,7 +1869,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
 
         internal bool __Same(Profile other, string[] paths, int at)
         {
-            if (!new ReadOnlySpan<byte>(__Name, 0, __NameLength).SequenceEqual(new ReadOnlySpan<byte>(other.__Name, 0, other.__NameLength))) return false;
+            if (!new ReadOnlySpan<byte>(__Name_, 0, __Name_Length).SequenceEqual(new ReadOnlySpan<byte>(other.__Name_, 0, other.__Name_Length))) return false;
             if (!Card.__Same(other.Card, paths, at + 2)) return false;
             if (__Wire4(Level, paths, at) != __Wire4(other.Level, paths, at)) return false;
             if (HasRank != other.HasRank) return false;
@@ -1892,7 +1892,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         public void CopyFrom(Profile other)
         {
             if (ReferenceEquals(this, other)) return;
-            SetNameUtf8(new ReadOnlySpan<byte>(other.__Name, 0, other.__NameLength));
+            SetNameUtf8(new ReadOnlySpan<byte>(other.__Name_, 0, other.__Name_Length));
             Card = other.Card;
             Level = other.Level;
             HasRank = other.HasRank;
@@ -2006,7 +2006,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                 if (!__Same0(baseline, paths, at))
                 {
                     {
-                        var text = new ReadOnlySpan<byte>(__Name, 0, __NameLength);
+                        var text = new ReadOnlySpan<byte>(__Name_, 0, __Name_Length);
                         if (text.Length > 16) throw new GesWireException(GesWireException.TooLong, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
                         writer.Write((ulong)text.Length, 5);
@@ -2165,18 +2165,18 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                         var count = (int)reader.Read(5, paths[at + 0]);
                         if (count > 16) throw new GesWireException(GesWireException.InvalidCount, paths[at + 0]);
                         reader.Require(count * 8L, paths[at + 0]);
-                        if (__Name.Length < count) global::System.Array.Resize(ref __Name, global::System.Math.Max(count, global::System.Math.Min(16, __Name.Length * 2)));
-                        var text = new Span<byte>(__Name, 0, count);
+                        if (__Name_.Length < count) global::System.Array.Resize(ref __Name_, global::System.Math.Max(count, global::System.Math.Min(16, __Name_.Length * 2)));
+                        var text = new Span<byte>(__Name_, 0, count);
                         reader.ReadBytes(text, paths[at + 0]);
                         if (!GesWireRules.IsValidUtf8(text)) throw new GesWireException(GesWireException.InvalidText, paths[at + 0]);
-                        __NameLength = count;
+                        __Name_Length = count;
                     }
                     if (__Same0(baseline, paths, at)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 0]);
                     changed = true;
                 }
                 else
                 {
-                    SetNameUtf8(new ReadOnlySpan<byte>(baseline.__Name, 0, baseline.__NameLength));
+                    SetNameUtf8(new ReadOnlySpan<byte>(baseline.__Name_, 0, baseline.__Name_Length));
                 }
                 ordinal++;
             }
@@ -2897,9 +2897,9 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
             if (HasHelper != other.HasHelper) return false;
             if (HasHelper)
             {
-                if (!string.Equals(Helper.Id, other.Helper.Id, StringComparison.Ordinal)) return false;
+                if (!string.Equals(Helper.Id, other.Helper.Id, global::System.StringComparison.Ordinal)) return false;
             }
-            if (!string.Equals(Seat.Root.Id, other.Seat.Root.Id, StringComparison.Ordinal)) return false;
+            if (!string.Equals(Seat.Root.Id, other.Seat.Root.Id, global::System.StringComparison.Ordinal)) return false;
             if (Seat.Part != other.Seat.Part) return false;
             if (Bonus.Count != other.Bonus.Count) return false;
             for (var index8 = 0; index8 < Bonus.Count; index8++)
@@ -3090,7 +3090,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                     {
                         var first3 = writer.BitPosition;
                         writer.Write(0, 1);
-                        if (!string.Equals(Helper.Id, baseline.Helper.Id, StringComparison.Ordinal))
+                        if (!string.Equals(Helper.Id, baseline.Helper.Id, global::System.StringComparison.Ordinal))
                         {
                             if (Helper.Id is null) throw new GesWireException(GesWireException.TypeMismatch, paths[at + 4]);
                             GesWireRules.WriteText(ref writer, Helper.Id, 6, 32, paths[at + 4]);
@@ -3113,7 +3113,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                 {
                     var first5 = writer.BitPosition;
                     writer.Write(0, 2);
-                    if (!string.Equals(Seat.Root.Id, baseline.Seat.Root.Id, StringComparison.Ordinal))
+                    if (!string.Equals(Seat.Root.Id, baseline.Seat.Root.Id, global::System.StringComparison.Ordinal))
                     {
                         if (Seat.Root.Id is null) throw new GesWireException(GesWireException.TypeMismatch, paths[at + 6]);
                         GesWireRules.WriteText(ref writer, Seat.Root.Id, 6, 32, paths[at + 6]);
@@ -3252,7 +3252,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                             if (set4)
                             {
                                 id = GesWireRules.ReadText(ref reader, 6, 32, null, paths[at + 4]);
-                                if (string.Equals(id, baseline.Helper.Id, StringComparison.Ordinal)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 4]);
+                                if (string.Equals(id, baseline.Helper.Id, global::System.StringComparison.Ordinal)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 4]);
                             }
                             Helper = new global::GameEventScript.Tests.Generator.Visibility.Wire.HandHandle(id);
                         }
@@ -3289,7 +3289,7 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
                         if (set6)
                         {
                             id = GesWireRules.ReadText(ref reader, 6, 32, null, paths[at + 6]);
-                            if (string.Equals(id, baseline.Seat.Root.Id, StringComparison.Ordinal)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 6]);
+                            if (string.Equals(id, baseline.Seat.Root.Id, global::System.StringComparison.Ordinal)) throw new GesWireException(GesWireException.InvalidDelta, paths[at + 6]);
                         }
                         var part = baseline.Seat.Part;
                         if (set7)
@@ -3535,9 +3535,9 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <param name="party">The party values of the other side.</param>
         /// <returns>Whether the other side sees the entry.</returns>
         public static bool IsGuildVisible(in global::GameEventScript.Tests.Generator.Visibility.Wire.Guild state, global::GameEventScript.Tests.Generator.Visibility.Wire.GuildHandle handle, in Party party)
-            => GesComputed.IsTrue(((GesComputed.Compare(GesComputed.Add(GesComputed.Read(state.Ticks), GesComputed.Integer(1), true, true), GesComputed.Read(party.Level), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Compare(__IsGuildVisibleSum0(state), GesComputed.Integer(10), true, 2)) }) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Read(party.Admin)) }));
+            => GesComputed.IsTrue(((GesComputed.Compare(GesComputed.Add(GesComputed.Read(state.Ticks), GesComputed.Integer(1), true, true), GesComputed.Read(party.Level), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Compare(__IsGuildVisible_Sum0(state), GesComputed.Integer(10), true, 2)) }) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, GesComputed.Read(party.Admin)) }));
 
-        private static GesComputed.Value __IsGuildVisibleSum0(in global::GameEventScript.Tests.Generator.Visibility.Wire.Guild state)
+        private static GesComputed.Value __IsGuildVisible_Sum0(in global::GameEventScript.Tests.Generator.Visibility.Wire.Guild state)
         {
             var sum = GesComputed.Integer(0);
             var first = true;
@@ -3571,9 +3571,9 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <param name="party">The party values of the other side.</param>
         /// <returns>Whether the other side sees the entry.</returns>
         public static bool IsMemberVisible(in global::GameEventScript.Tests.Generator.Visibility.Wire.Profile state, global::GameEventScript.Tests.Generator.Visibility.Wire.MemberHandle handle, in Party party)
-            => party.Admin == true || party.Team != null && ((int)state.Card.Team == 0 && (int)party.Team.Value == 0 || (int)state.Card.Team == 1 && (int)party.Team.Value == 1) && (double)state.Level >= (party.Level ?? double.NaN) || state.HasRank && party.Rank != null && (int)state.Rank == (int)party.Rank.Value || state.Reach <= (party.Reach ?? double.NaN) && state.Share >= (party.Share ?? double.NaN) || (party.Rank != null ? (int)party.Rank.Value == 0 : (bool?)null) == false && state.Veteran && __IsMemberVisibleSum0(state) > 100.0;
+            => party.Admin == true || party.Team != null && ((int)state.Card.Team == 0 && (int)party.Team.Value == 0 || (int)state.Card.Team == 1 && (int)party.Team.Value == 1) && (double)state.Level >= (party.Level ?? double.NaN) || state.HasRank && party.Rank != null && (int)state.Rank == (int)party.Rank.Value || state.Reach <= (party.Reach ?? double.NaN) && state.Share >= (party.Share ?? double.NaN) || (party.Rank != null ? (int)party.Rank.Value == 0 : (bool?)null) == false && state.Veteran && __IsMemberVisible_Sum0(state) > 100.0;
 
-        private static double __IsMemberVisibleSum0(in global::GameEventScript.Tests.Generator.Visibility.Wire.Profile state)
+        private static double __IsMemberVisible_Sum0(in global::GameEventScript.Tests.Generator.Visibility.Wire.Profile state)
         {
             var sum = 0.0;
             foreach (var item in state.Scores) sum += (double)item;
@@ -3611,9 +3611,9 @@ namespace GameEventScript.Tests.Generator.Visibility.Wire
         /// <param name="party">The party values of the other side.</param>
         /// <returns>Whether the other side sees the entry.</returns>
         public static bool IsSeatVisible(in global::GameEventScript.Tests.Generator.Visibility.Wire.Quest state, global::GameEventScript.Tests.Generator.Visibility.Wire.SeatHandle handle, in Party party)
-            => GesComputed.IsTrue(((GesComputed.Compare(GesComputed.Add(__IsSeatVisibleSum0(state), GesComputed.Read(handle.Part), true, true), GesComputed.Integer(10), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, (GesComputed.Boolean(state.HasRival) switch { { Kind: 4 } _held1 => _held1, var _held1 => GesComputed.And(_held1, GesComputed.Equal((state.HasRival ? GesComputed.Read(state.Rival.Part) : GesComputed.Nothing), GesComputed.Read(party.Level), true, false)) })) }) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, ((party.Viewer != null ? GesComputed.Boolean(handle.Root.Id == party.Viewer.Value.Id) : GesComputed.Nothing) switch { { Kind: 4 } _held1 => _held1, var _held1 => GesComputed.And(_held1, GesComputed.Boolean(party.Quest != null)) })) }));
+            => GesComputed.IsTrue(((GesComputed.Compare(GesComputed.Add(__IsSeatVisible_Sum0(state), GesComputed.Read(handle.Part), true, true), GesComputed.Integer(10), true, 2) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, (GesComputed.Boolean(state.HasRival) switch { { Kind: 4 } _held1 => _held1, var _held1 => GesComputed.And(_held1, GesComputed.Equal((state.HasRival ? GesComputed.Read(state.Rival.Part) : GesComputed.Nothing), GesComputed.Read(party.Level), true, false)) })) }) switch { { Kind: 5 } _held0 => _held0, var _held0 => GesComputed.Or(_held0, ((party.Viewer != null ? GesComputed.Boolean(handle.Root.Id == party.Viewer.Value.Id) : GesComputed.Nothing) switch { { Kind: 4 } _held1 => _held1, var _held1 => GesComputed.And(_held1, GesComputed.Boolean(party.Quest != null)) })) }));
 
-        private static GesComputed.Value __IsSeatVisibleSum0(in global::GameEventScript.Tests.Generator.Visibility.Wire.Quest state)
+        private static GesComputed.Value __IsSeatVisible_Sum0(in global::GameEventScript.Tests.Generator.Visibility.Wire.Quest state)
         {
             var sum = GesComputed.Integer(0);
             var first = true;

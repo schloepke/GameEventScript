@@ -34,15 +34,15 @@ extension ReachedWire {
 
         /// The field `item`.
         @exclusivity(unchecked) var item: Item = Item()
-        @exclusivity(unchecked) private var __varsPool: [Var] = []
+        @exclusivity(unchecked) private var __vars_Pool: [Var] = []
 
         /// Sets `vars` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setVarsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.vars.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__varsPool.count { self.__varsPool.append(Var()) }
-                self.vars.append(self.__varsPool[position])
+                if position == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                self.vars.append(self.__vars_Pool[position])
             }
         }
 
@@ -114,8 +114,8 @@ extension ReachedWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 0]) }
                 self.vars.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__varsPool.count { self.__varsPool.append(Var()) }
-                    let item = self.__varsPool[position]
+                    if position == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                    let item = self.__vars_Pool[position]
                     try item.__readFields(&reader, paths, at + 2)
                     self.vars.append(item)
                 }
@@ -128,7 +128,7 @@ extension ReachedWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__varsPool { item.__mark(busy) }
+            for item in self.__vars_Pool { item.__mark(busy) }
             self.item.__mark(busy)
         }
 
@@ -258,8 +258,8 @@ extension ReachedWire {
                     if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 0]) }
                     self.vars.removeAll(keepingCapacity: true)
                     for position in 0..<count {
-                        if position == self.__varsPool.count { self.__varsPool.append(Var()) }
-                        let item = self.__varsPool[position]
+                        if position == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                        let item = self.__vars_Pool[position]
                         try item.__readFields(&reader, paths, at + 2)
                         self.vars.append(item)
                     }
@@ -298,10 +298,10 @@ extension ReachedWire {
                         if next > 0 { break }
                         other += 1
                     }
-                    swap(&self.__keyA0, &self.__keyB0)
+                    Swift.swap(&self.__keyA0, &self.__keyB0)
                     reader.seek(to: start)
-                    if self.__varsPool.isEmpty { self.__varsPool.append(Var()) }
-                    try self.__varsPool[0].__readFields(&reader, paths, at + 2)
+                    if self.__vars_Pool.isEmpty { self.__vars_Pool.append(Var()) }
+                    try self.__vars_Pool[0].__readFields(&reader, paths, at + 2)
                 }
             }
             var changedLeft = try reader.read(3, path: paths[at + 0])
@@ -320,8 +320,8 @@ extension ReachedWire {
                 let element = held[Int(position)]
                 let order = try element.__key(paths, at + 2)
                 while addedLeft > 0 && Var.__compareKeys(self.__keyA0, order) < 0 {
-                    if self.vars.count == self.__varsPool.count { self.__varsPool.append(Var()) }
-                    let item = self.__varsPool[self.vars.count]
+                    if self.vars.count == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                    let item = self.__vars_Pool[self.vars.count]
                     reader.seek(to: addedCursor)
                     try item.__readFields(&reader, paths, at + 2)
                     addedCursor = reader.bitPosition
@@ -333,8 +333,8 @@ extension ReachedWire {
                     if position == nextChanged { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 0]) }
                     nextRemoved = try Self.__nextPosition(&reader, &removedCursor, &removedLeft, 2, paths[at + 0])
                 } else if position == nextChanged {
-                    if self.vars.count == self.__varsPool.count { self.__varsPool.append(Var()) }
-                    let item = self.__varsPool[self.vars.count]
+                    if self.vars.count == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                    let item = self.__vars_Pool[self.vars.count]
                     reader.seek(to: changedCursor)
                     if !(try item.__readDelta(element, &reader, paths, at + 2, true)) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 1]) }
                     changedCursor = reader.bitPosition
@@ -343,8 +343,8 @@ extension ReachedWire {
                     nextChanged = try Self.__nextPosition(&reader, &changedCursor, &changedLeft, 2, paths[at + 0])
                     if nextChanged <= before { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 0]) }
                 } else {
-                    if self.vars.count == self.__varsPool.count { self.__varsPool.append(Var()) }
-                    let item = self.__varsPool[self.vars.count]
+                    if self.vars.count == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                    let item = self.__vars_Pool[self.vars.count]
                     item.copy(from: element)
                     self.vars.append(item)
                 }
@@ -352,8 +352,8 @@ extension ReachedWire {
             // A changed position beyond the baseline was never reached.
             if nextChanged != UInt64.max { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 0]) }
             while addedLeft > 0 {
-                if self.vars.count == self.__varsPool.count { self.__varsPool.append(Var()) }
-                let item = self.__varsPool[self.vars.count]
+                if self.vars.count == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                let item = self.__vars_Pool[self.vars.count]
                 reader.seek(to: addedCursor)
                 try item.__readFields(&reader, paths, at + 2)
                 addedCursor = reader.bitPosition
@@ -392,8 +392,8 @@ extension ReachedWire {
             if self === other { return }
             self.vars.removeAll(keepingCapacity: true)
             for index0 in 0..<other.vars.count {
-                if index0 == self.__varsPool.count { self.__varsPool.append(Var()) }
-                let item0 = self.__varsPool[index0]
+                if index0 == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                let item0 = self.__vars_Pool[index0]
                 item0.copy(from: other.vars[index0])
                 self.vars.append(item0)
             }
@@ -536,8 +536,8 @@ extension ReachedWire {
                 } else {
                     self.vars.removeAll(keepingCapacity: true)
                     for index0 in 0..<baseline.vars.count {
-                        if index0 == self.__varsPool.count { self.__varsPool.append(Var()) }
-                        let item0 = self.__varsPool[index0]
+                        if index0 == self.__vars_Pool.count { self.__vars_Pool.append(Var()) }
+                        let item0 = self.__vars_Pool[index0]
                         item0.copy(from: baseline.vars[index0])
                         self.vars.append(item0)
                     }

@@ -47,6 +47,7 @@ internal static class NetworkApiObservations
         "setParty",
         "leases",
         "lease",
+        "leaseView",
         "dropTransport"
     ];
 
@@ -194,6 +195,7 @@ internal static class NetworkApiObservations
         // The leases of a leases step with their policy, whose lines follow the step's and those of the polls.
         GesLeases? leases = null;
         GameEventScriptConformanceLeases? observedLeases = null;
+        var leaseViews = new GameEventScriptConformanceLeaseViews();
         foreach (var step in input.GetProperty("steps").EnumerateArray())
         {
             var action = step.GetProperty("action").GetString()!;
@@ -322,6 +324,9 @@ internal static class NetworkApiObservations
                         case "lease":
                             observedLeases!.Step(leases!, step.GetProperty("step"));
                             break;
+                        case "leaseView":
+                            trace.Add(leaseViews.Step(client, clientSet, step));
+                            break;
                         case "storeSubscribe":
                             trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(connection == client ? clientSet : serverSet, step)) ? "true" : "false")}");
                             break;
@@ -415,6 +420,7 @@ internal static class NetworkApiObservations
             if (observedLeases is not null) trace.AddRange(observedLeases.TakeLines());
             if (clientEnd is not null) clientEnd.Poll(ref clientTrace);
             else Drain(client, "client", trace, requests, compensations, deciders);
+            trace.AddRange(leaseViews.TakeChanges());
             if (end is null) Drain(server, "server", trace, requests, compensations, deciders);
             else
             {

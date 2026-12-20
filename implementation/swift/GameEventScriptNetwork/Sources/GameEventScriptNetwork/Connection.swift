@@ -79,6 +79,8 @@ public final class GesNetworkConnection {
     var storeClock: Int64 = 0
     // The change route and answer sink, made on first use; it holds the connection unowned.
     var changeEndStorage: ChangeEnd?
+    // The lease views, made with the first one.
+    var leaseViewsStorage: GesNetworkLeaseViews?
 
     /// The host that registered `changeRoute` for the stores this side receives, or nil; held weakly, since the host holds
     /// the route. When the owner refuses a store subscription, or this side refuses its newest one because its cache cannot
@@ -109,6 +111,11 @@ public final class GesNetworkConnection {
     var ownerShare: GesNetworkOwnerShare?
     // The leases this side enforces, each with the other side's session (specs/Network.md#leases).
     var leases: [GesNetworkLeaseSession] = []
+
+    // The leases whose entry must show, with their positions in the answers they belong to, and whether it does.
+    var sightPositions: [Int] = []
+    var sightLeases: [GesHandle] = []
+    var rootsShown: [Bool] = []
     // The hash of the party values, which groups the connections of a push round (specs/Network.md#push-work).
     var partyHash = GesNetworkConnection.noPartyValues.asMap!.hashValue
     var storeChanges: [GesEntryChange] = []
@@ -449,6 +456,9 @@ public final class GesNetworkConnection {
             maxBytes.append(storeFrames)
             topics.append(nil)
             storeLinks.append(GesNetworkStoreLink(store, views: network.views(store.type.name), owner: (store.side == .client) == client, frameLimit: storeFrames))
+        }
+        if network.hasLeaseStores {
+            for link in storeLinks where link.owner && link.type.isLease { link.leaseRoot = storeLinks[network.views(link.type.root!.name)[0].index] }
         }
         channelCount = routeCount + network.stores.count
         self.storeLinks = storeLinks
@@ -814,6 +824,11 @@ public final class GesNetworkConnection {
             eventHead = 0
             events.removeAll(keepingCapacity: true)
             arenaLength = 0
+            if let leaseViewsStorage {
+                leaseViewsStorage.settle()
+                // A request of a view that heard of a change may have closed the connection.
+                if !events.isEmpty { return nextEvent() }
+            }
             return GesNetworkEvent(
                 kind: .none,
                 route: -1,
@@ -837,6 +852,13 @@ public final class GesNetworkConnection {
         }
         let payload = UnsafeRawBufferPointer(start: entry.length == 0 ? nil : arena! + entry.offset, count: entry.length)
         let answer = entry.kind == .changeAnswered || entry.kind == .compensationAnswered
+        if let leaseViewsStorage {
+            if let update = entry.update {
+                leaseViewsStorage.storeUpdated(entry.route, update)
+            } else if entry.kind == .changeAnswered {
+                leaseViewsStorage.changeAnswered(entry.bytes, GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none, entry.detail)
+            }
+        }
         // A taken event keeps no request alive.
         if entry.item != nil { events[eventHead - 1].item = nil }
         if entry.compensation != nil { events[eventHead - 1].compensation = nil }

@@ -245,6 +245,8 @@ export class GesNetworkConnection {
     // Stores: the reliable serial behind the last queued store frame, which a latest message set now waits for.
     private readonly channelCount: number;
     private readonly stores: StoreLinks;
+    /** @internal Called when no event waits any more; the lease views of lease.ts set it. */
+    settled: (() => void) | undefined = undefined;
     private storeBarrier = 0;
 
     private constructor(network: GesBoundNetwork, token: Uint8Array, now: number, options: GesNetworkOptions) {
@@ -585,6 +587,9 @@ export class GesNetworkConnection {
         if (this.eventHead === this.events.length) {
             this.events = [];
             this.eventHead = 0;
+            this.settled?.();
+            // A request of a lease view that heard of a change may have closed the connection.
+            if (this.events.length > 0) return this.takeEvent(notify);
             return { kind: "none", route: -1, payload: emptyBytes, code: "", detail: "", byPeer: false, transferId: -1, bytes: 0, total: 0, tickNumber: -1, store: undefined };
         }
         const entry = this.events[this.eventHead]!;

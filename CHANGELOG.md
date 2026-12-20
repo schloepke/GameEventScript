@@ -28,7 +28,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   with it and loses its leases when its party values change. The end decides requests for leases after checking the
   client's right to the leased entry and to the record, refuses a change request against another session's lease with `#leased` before the
   application hears of it, and pushes every lease that begins or ends, a takeover as a removal and a new entry. The
-  side that owns a lease type in a network must own its root, else `schema.invalidRoute`.
+  side that owns a lease type in a network must own its root, else `schema.invalidRoute`. A client reads a lease only while it
+  sees the leased entry; the lease of a hidden entry looks like no lease.
+- Lease views (specs/Network.md#lease-views): `GesLeaseView` in the C# and the Swift Network package and in the TypeScript entry point
+  `@gameeventscript/network/lease` shows a client whether it, somebody else or nobody holds the lease on an entry, with the
+  holder's record, why its own lease was lost and why a request was refused. `acquire`, `takeOver`, `acted` and `release`
+  send the requests, `acted` at most every 30 seconds.
 - Checked slots for UI components (specs/Schemas.md#conditions-of-a-name): in `.gess`, `name in f` takes the
   conditions `when t (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot)
   optional`. With `when` only a record whose closed Tag `t` holds a listed tag names an entry of the List, while every

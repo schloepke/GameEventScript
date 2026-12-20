@@ -536,7 +536,8 @@ only native handlers or any number of additively loaded Programs.
   behind `#leased`. Every member applies due deadlines first; the policy and listeners may call back with everything but a request.
   See `specs/HostRuntime.md#leases`; the native tests of both ports compare it with the same random model. Connections enforce them
   (`GesNetworkConnectionLeases.cs`, Swift `ConnectionLeases.swift`; `specs/Network.md#leases`): a `GesNetworkLeaseFeed` per end or lone
-  connection is the store's source and listener, and holds changes back while a connection resolves.
+  connection is the store's source and listener, and holds changes back while a connection resolves. The client's `GesLeaseView`
+  stands in Network (Swift `LeaseView.swift`; TypeScript in its own entry point `@gameeventscript/network/lease`, outside the size gates).
 - Optional C# synchronization and automatic pumping live in
   `CSharpBridge/src/GesBridgeHostRunner.cs`.
 

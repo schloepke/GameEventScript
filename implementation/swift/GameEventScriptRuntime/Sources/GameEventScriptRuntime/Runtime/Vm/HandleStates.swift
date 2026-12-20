@@ -413,6 +413,9 @@ public enum GesHandleStates {
     /// The state of an object that exists but is not visible to the reading party.
     public static var notVisibleState: GesHandleState { GesHandleState(state: .nothing, version: .nothing, notVisible: true) }
 
+    /// The state of an object that does not exist.
+    public static var missingState: GesHandleState { GesHandleState(state: .nothing, version: .nothing) }
+
     /// The runtime error of a resolver answer the reader cannot use, such as a view's Record where the full state is needed.
     /// - Parameters:
     ///   - message: The message.

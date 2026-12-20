@@ -43,6 +43,8 @@ extension GesNetworkConnection {
             if !subscribed { link.host = host }
         }
         for link in links { serveWaitingSubscriptions(link.store.index, link) }
+        // Without a source of the leased type no lease is visible, so now some may be.
+        if live, let lease = first.type.leaseTypeName, let view = network.views(lease).first { retestStore(view.index) }
     }
 
     /// Asks the owner for the index of a module of a store this side receives: the identity and version of each object.
@@ -499,6 +501,11 @@ extension GesNetworkConnection {
         storeUnchanged.removeAll(keepingCapacity: true)
         storeOwned.removeAll(keepingCapacity: true)
         if identities.isEmpty { return }
+        try answerStates(link, binding, identities, withoutHeld: withoutHeld)
+        if link.leaseRoot != nil { try hideLeases(link, identities) }
+    }
+
+    private func answerStates(_ link: GesNetworkStoreLink, _ binding: GesHandleBinding, _ identities: [GesHandle], withoutHeld: Bool) throws {
         defer { storeBatch.end() }
         let entries = ownerEntries(link)
         for identity in identities {

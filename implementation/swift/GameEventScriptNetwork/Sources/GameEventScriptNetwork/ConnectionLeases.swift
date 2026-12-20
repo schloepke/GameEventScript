@@ -149,7 +149,102 @@ extension GesNetworkConnection {
         return false
     }
 
-    // Owner: whether the line of a lease store shows the other side a record and lets it change it.
+    // Owner: pushes the leases of changed entries of their root after them, since a lease shows only with its entry; a lease whose
+    // sight and record are the same sends nothing. Only entries with a lease are asked for.
+    static func pushLeases(_ connections: [GesNetworkConnection], _ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
+        let first = connections[0]
+        guard let lease = first.network.views(typeName).first?.type.leaseTypeName, !first.network.views(lease).isEmpty else { return }
+        let known = first.ownerShare?.leases(lease)
+        var leased: [GesHandle] = []
+        for handles in [created, changed, removed] {
+            for handle in handles where handle.typeName == typeName && (known == nil || known!.holder(of: handle) != nil) {
+                // The key of a handle of the root fits its lease type, which takes its form from the root.
+                if let entry = try? GesHandle(typeName: lease, id: handle.id) { leased.append(entry) }
+            }
+        }
+        if !leased.isEmpty { pushEntries(connections, lease, [], leased, []) }
+    }
+
+    // Owner: whether at least one view of the leased type shows the other side the entry of each lease, into rootsShown. The
+    // resolver answers once per entry for all views. Without a source nothing shows, and a failing one closes the connection, or
+    // in a push round every connection of the group, like any failing resolver.
+    func showRoots(_ link: GesNetworkStoreLink, _ leases: [GesHandle], _ group: GesNetworkPushGroup?) throws {
+        rootsShown.removeAll(keepingCapacity: true)
+        let root = link.leaseRoot!
+        guard let binding = root.binding else {
+            for _ in leases { rootsShown.append(false) }
+            return
+        }
+        let modelChecks = root.host?.modelChecks ?? false
+        defer { storeBatch.end() }
+        for lease in leases {
+            _ = storeBatch.add(try GesHandle(typeName: root.type.name, id: lease.id), root.type, root.asked, root.party, heldVersion: .nothing, partyValues: partyValues)
+        }
+        if let group {
+            try resolveMembers(group, binding)
+        } else {
+            resolverDepth += 1
+            defer { resolverDepth -= 1 }
+            try GesHandleStates.resolveMany(binding, storeBatch)
+        }
+        for call in 0..<storeBatch.count {
+            var full: GesHandleState?
+            var shown = false
+            let id = GesNetworkStoreLink.Key(GesStore.entryId(storeBatch[call].handle))
+            for view in root.views where !shown {
+                let shows = storeLinks[view.index]
+                shown = try !checked(shows, ownerEntries(shows), storeBatch[call], id, modelChecks, &full).0.state.isNothing
+            }
+            rootsShown.append(shown)
+        }
+    }
+
+    // Owner: turns the answers for leases the other side may not see into missing, which is what no lease looks like.
+    func hideLeases(_ link: GesNetworkStoreLink, _ identities: [GesHandle]) throws {
+        sightPositions.removeAll(keepingCapacity: true)
+        sightLeases.removeAll(keepingCapacity: true)
+        for position in identities.indices {
+            if storeStates[position].notVisible {
+                storeStates[position] = GesHandleStates.missingState
+            } else if storeUnchanged[position] || !storeStates[position].state.isNothing {
+                addSight(position, identities[position])
+            }
+        }
+        if sightLeases.isEmpty { return }
+        try showRoots(link, sightLeases, nil)
+        for index in sightPositions.indices where !rootsShown[index] {
+            let position = sightPositions[index]
+            storeStates[position] = GesHandleStates.missingState
+            storeUnchanged[position] = false
+            storeOwned[position] = nil
+        }
+    }
+
+    // The same for the answers of a push group, in every view.
+    func hideLeases(_ link: GesNetworkStoreLink, _ round: GesNetworkPushRound, _ group: GesNetworkPushGroup, _ positions: [Int], fresh: Bool) throws {
+        sightPositions.removeAll(keepingCapacity: true)
+        sightLeases.removeAll(keepingCapacity: true)
+        for position in positions {
+            var shown = false
+            for part in group.parts where part.covers(position) {
+                if part.entries[position].hideUnseen(fresh: fresh) { shown = true }
+            }
+            if shown { addSight(position, round.identities[position]) }
+        }
+        if sightLeases.isEmpty { return }
+        try showRoots(link, sightLeases, group)
+        for index in sightPositions.indices where !rootsShown[index] {
+            for part in group.parts where part.covers(sightPositions[index]) { part.entries[sightPositions[index]].hide(fresh: fresh) }
+        }
+    }
+
+    private func addSight(_ position: Int, _ lease: GesHandle) {
+        sightPositions.append(position)
+        sightLeases.append(lease)
+    }
+
+    // Owner: whether the line of a lease store shows the other side a record and lets it change it. That a view shows the leased
+    // entry is part of the right to change it (mayChangeRoot).
     private func mayHold(_ link: GesNetworkStoreLink, _ entry: GesHandle, _ record: GesValue) -> Bool {
         GesSchemaValues.shows(link.store, state: record, handle: entry, party: partyMap, scope: ruleScope)
             && GesSchemaValues.changes(link.store, state: record, handle: entry, party: partyMap, scope: ruleScope)
@@ -220,7 +315,8 @@ final class GesNetworkLeaseFeed: GesHandleResolver {
     private let relay = Relay()
     private var waiting: [(created: [GesHandle], removed: [GesHandle])] = []
 
-    // The entries whose end is being pushed late: a lease that began there since is a change of its own, which follows.
+    // The entries whose end is being pushed late. Until the end of a lease is pushed, its entry answers missing: a lease that began
+    // there since is a change of its own, which follows.
     private var ending: [GesHandle] = []
     private var flushing = false
 
@@ -269,9 +365,11 @@ final class GesNetworkLeaseFeed: GesHandleResolver {
     }
 
     func resolve(_ call: GesHandleResolveCall) throws {
-        if ending.contains(where: { GesHandle.keyEquals($0.id, call.handle.id) }) { return try call.setMissing() }
+        if Self.names(ending, call.handle) || waiting.contains(where: { Self.names($0.removed, call.handle) }) { return try call.setMissing() }
         try leases.resolver.resolve(call)
     }
+
+    private static func names(_ ended: [GesHandle], _ handle: GesHandle) -> Bool { ended.contains { GesHandle.keyEquals($0.id, handle.id) } }
 
     func handles(root: GesHandle?) throws -> [GesHandle]? { try leases.resolver.handles(root: root) }
 }

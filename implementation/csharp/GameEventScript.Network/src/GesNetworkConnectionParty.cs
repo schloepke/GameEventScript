@@ -73,20 +73,45 @@ public sealed partial class GesNetworkConnection
         _partyValues = party;
         _partyMap = map;
         _partyHash = PartyHash(map);
-        // A lease never passes from one user to the next (specs/Network.md#leases).
-        if (_leases is not null) ReleaseLeases();
-        if (!Live) return;
+        if (_leases is null)
+        {
+            RetestStores();
+            return;
+        }
+
+        // A lease never passes from one user to the next (specs/Network.md#leases). What that begins or ends is pushed after the
+        // entries the new values show, like every lease.
+        var share = OwnerShare!;
+        share.Depth++;
+        try
+        {
+            ReleaseLeases();
+            RetestStores();
+        }
+        finally
+        {
+            share.Leave();
+        }
+    }
+
+    private void RetestStores()
+    {
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).
         for (var index = 0; index < _storeLinks.Length && Live; index++)
-        {
-            var link = _storeLinks[index];
-            if (!link.Owner || link.Binding is not { } binding) continue;
-            var store = index;
-            // One answer serves all views of a type; the first one re-tests them together.
-            if (!link.Several) Serving(link, () => Retest(store, link, binding));
-            else if (ReferenceEquals(link.Views[0], link.Store)) Serving(link, () => RetestViews(link, binding));
-        }
+            if (_storeLinks[index].LeaseRoot is null) RetestStore(_storeLinks[index], index);
+        if (!Network.HasLeaseStores) return;
+        // A lease follows the entry it stands for, whatever the order of the stores.
+        for (var index = 0; index < _storeLinks.Length && Live; index++)
+            if (_storeLinks[index].LeaseRoot is not null) RetestStore(_storeLinks[index], index);
+    }
+
+    // Owner: re-tests a store this side owns. One answer serves all views of a type; the first one re-tests them together.
+    private void RetestStore(Link link, int index)
+    {
+        if (!link.Owner || link.Binding is not { } binding) return;
+        if (!link.Several) Serving(link, () => Retest(index, link, binding));
+        else if (ReferenceEquals(link.Views[0], link.Store)) Serving(link, () => RetestViews(link, binding));
     }
 
     // Owner: re-tests the entries the receiver holds and those its subscriptions cover without the held versions, which do
@@ -124,6 +149,7 @@ public sealed partial class GesNetworkConnection
         SortUnique(union);
         if (union.Count == 0) return true;
         var modelChecks = first.Host?.ModelChecks ?? false;
+        if (first.LeaseRoot is not null) ShowRoots(first, union, null);
         _retesting = true;
         try
         {
@@ -152,7 +178,9 @@ public sealed partial class GesNetworkConnection
                 {
                     // Both lists are in identity order, and the union holds every identity.
                     while (union[call].CompareTo(identity) != 0) call++;
-                    _storeStates.Add(Checked(link, entries, _storeBatch[call], GesStore.EntryId(identity), modelChecks, link.Store.Visibility, ref full[call], out var owned));
+                    var state = Checked(link, entries, _storeBatch[call], GesStore.EntryId(identity), modelChecks, link.Store.Visibility, ref full[call], out var owned);
+                    if (link.LeaseRoot is not null && (state.NotVisible || !_rootsShown[call])) (state, owned) = (default, null);
+                    _storeStates.Add(state);
                     _storeUnchanged.Add(false);
                     _storeOwned.Add(owned);
                 }

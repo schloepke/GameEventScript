@@ -1378,6 +1378,12 @@ one, to its connection with a session opened for the client. `lease` is one step
 session; its `advance` is only `0`, since the `advance` steps of the case move the clock. Each line such a step, the policy or
 the listener traces follows `lease`.
 
+*Since: Unreleased:* `leaseView: {view, type, entry}` creates a [lease view](../Network.md#lease-views) of the client under the name
+`view`, with the lease type's name and a handle as `"@Workflow:1"`; `leaseView: {view, call}` calls it with `acquire`, `takeOver`, `acted`,
+`release` or `detach`, the first two with an optional `idle` in microseconds. Creating traces `client view <view> <state>`, followed as they apply by
+the holder's record as value JSON, ` lost <reason>` and ` refused <reason>[ <detail>]`; a call traces `client view <view> <call> true|false`, `detach` without
+a value. Each change a view reports is traced as the same state line after the client's events of the step.
+
 *Since: Unreleased:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
 [server end](../Network.md#ends) created with that `subscribeAll`, in a case with `link: none`. The end accepts the client
 after its `connecting` event and serves the server's `send` and `publish` (to every client), `subscribe` and `unsubscribe`
@@ -1434,7 +1440,7 @@ sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySe
 client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setParty`, which need a client that owns stores with objects,
 `network-server-end` when the case has `serverEnd`, `network-resume` when the server's options set
 `resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`, `network-store-views` when a source
-has an `owns` route with a [block](../Network.md#owns-blocks), and `network-leases` when a step is `leases` or `lease`.
+has an `owns` route with a [block](../Network.md#owns-blocks), and `network-leases` when a step is `leases`, `lease` or `leaseView`.
 A store the client owns without an `own` step answers as an owner without objects. A client port without these
 features, such as the TypeScript client, skips exactly those cases; one that replays a recorded server, as the
 TypeScript client does, may run the server-side `network-server-end`, `network-resume` and `network-leases` cases against it.

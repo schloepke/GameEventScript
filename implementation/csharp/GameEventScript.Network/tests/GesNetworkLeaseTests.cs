@@ -222,12 +222,75 @@ public sealed class GesNetworkLeaseTests
         Assert.AreEqual(long.MaxValue, pair.Server.NextDeadline);
     }
 
+    [TestMethod]
+    public void OnlyTheEntryOfALeaseIsAskedFor()
+    {
+        var desk = new Desk();
+        desk.Subscribe();
+        desk.Take(1, 1);
+        var asked = 0;
+        desk.Entries.OnResolve = () => asked++;
+        desk.End.StoreListener.StoreChanged("Workflow", [], [Entry(2)], []);
+        Assert.AreEqual(0, asked);
+        desk.End.StoreListener.StoreChanged("Workflow", [], [Entry(1), Entry(2)], []);
+        Assert.AreEqual(1, asked);
+        desk.Client.Events.Clear();
+        desk.Poll();
+        Assert.IsEmpty(desk.Client.Events);
+    }
+
+    [TestMethod]
+    public void AFailingSourceOfTheEntryClosesTheConnection()
+    {
+        var desk = new Desk();
+        desk.Subscribe();
+        desk.Entries.OnResolve = () => throw new InvalidOperationException("database");
+        Assert.IsTrue(desk.Leases.Request(Request(1, 1), desk.Leases.OpenSession()).Accepted);
+        desk.Poll();
+        Assert.AreEqual(GesNetworkState.Closed, desk.Pair.Client.Connection.State);
+        Assert.IsNull(desk.ClientStore["1"]);
+    }
+
+    // Connections of one end that see the leases through the same feed but the entries through sources or parties of their own.
+    [TestMethod]
+    public void EachConnectionSeesTheLeasesOfItsEntries()
+    {
+        var leases = new GesLeases(WorkflowLease, new GesVirtualClock(), new Policy());
+        var share = new GesNetworkOwnerShare();
+        var connections = new List<GesNetworkConnection>();
+        var feed = new GesNetworkLeaseFeed(leases, new Listener((created, removed) => GesNetworkConnection.PushRound(connections, "WorkflowLease", created, [], removed)), share);
+        var clients = new List<GesNetworkConnection>();
+        var hiding = new Workflows();
+        hiding.Hidden.Add(Entry(1));
+        var byParty = new ByParty();
+        foreach (var (entries, party) in new (IGesHandleResolver, int)[] { (new Workflows(), 1), (hiding, 1), (byParty, 1), (byParty, 2) })
+        {
+            var server = GesNetworkConnection.CreateServer(Network, 0, GesNetworkOptions.InProcess());
+            server.OwnerShare = share;
+            var client = GesNetworkConnection.CreateClient(Network, "t"u8, 0, GesNetworkOptions.InProcess());
+            Move(client, server);
+            server.Accept();
+            server.AddLeases(feed, 0);
+            server.Own(Workflow, entries, party);
+            Move(server, client);
+            client.ChangeRoute.Subscribe(GesSubscriptionTarget.ForStore("WorkflowLease"));
+            Move(client, server);
+            Move(server, client);
+            connections.Add(server);
+            clients.Add(client);
+        }
+
+        Assert.IsTrue(leases.Request(Request(1, 1), leases.OpenSession()).Accepted);
+        for (var index = 0; index < clients.Count; index++) Move(connections[index], clients[index]);
+        CollectionAssert.AreEqual(new[] { true, false, false, true }, clients.ConvertAll(client => client.Store(WorkflowLease)["1"] is not null));
+    }
+
     // Random work of a client that comes and goes and of other sessions: what the client holds equals the leases whenever the
     // packets have settled, and its requests are answered as the leases decide them.
     [TestMethod]
     public void AClientsStoreFollowsTheLeases()
     {
-        var (own, others) = (0, 0);
+        var (own, others, hidden) = (0, 0, 0);
         for (var seed = 1UL; seed <= 60; seed++)
         {
             var options = GesNetworkOptions.InProcess();
@@ -244,7 +307,7 @@ public sealed class GesNetworkLeaseTests
                 state = state * 6364136223846793005UL + 1442695040888963407UL;
                 var pick = (int)(state >> 40);
                 var entry = pick % 2 + 1;
-                switch (pick / 8 % 10)
+                switch (pick / 8 % 11)
                 {
                     case 0 or 1:
                         desk.Pair.Client.Connection.ChangeRoute.Send(step + 1, default, Request(entry, step + 1).Operations, pick % 8 > 3);
@@ -267,6 +330,10 @@ public sealed class GesNetworkLeaseTests
                     case 8:
                         desk.Pair.Advance(pick % 7 * 1_000_000);
                         break;
+                    case 9:
+                        if (!desk.Entries.Hidden.Remove(Entry(entry))) desk.Entries.Hidden.Add(Entry(entry));
+                        desk.End.StoreListener.StoreChanged("Workflow", [], [Entry(entry)], []);
+                        break;
                     default:
                         if (desk.Server.Client is { } client) desk.End.SetParty(client, User(pick % 5));
                         break;
@@ -285,7 +352,9 @@ public sealed class GesNetworkLeaseTests
                 for (var id = 1; id <= 2; id++)
                 {
                     var holder = desk.Leases.Holder(Entry(id));
-                    Assert.AreEqual(holder is not null, desk.ClientStore[id.ToString()] is not null, $"Seed {seed}, step {step}, entry {id}.");
+                    var shown = !desk.Entries.Hidden.Contains(Entry(id));
+                    Assert.AreEqual(holder is not null && shown, desk.ClientStore[id.ToString()] is not null, $"Seed {seed}, step {step}, entry {id}.");
+                    if (holder is not null && !shown) hidden++;
                     if (holder?.Session == other) others++;
                     else if (holder is not null) own++;
                 }
@@ -296,6 +365,155 @@ public sealed class GesNetworkLeaseTests
 
         Assert.IsGreaterThan(1000, own);
         Assert.IsGreaterThan(1000, others);
+        Assert.IsGreaterThan(500, hidden);
+    }
+
+    // A handler of a view calls views, the connection and the end as it likes; nobody hears a change twice.
+    [TestMethod]
+    public void AChangeOfAViewMayCallBack()
+    {
+        var desk = new Desk();
+        desk.Subscribe();
+        var connection = desk.Pair.Client.Connection;
+        var first = new GesLeaseView(connection, WorkflowLease, Entry(1));
+        var second = new GesLeaseView(connection, WorkflowLease, Entry(1));
+        var other = new GesLeaseView(connection, WorkflowLease, Entry(2));
+        var heard = new List<string>();
+        first.Changed += () =>
+        {
+            heard.Add("first " + first.State);
+            if (first.State != GesLeaseViewState.Mine) return;
+            second.Detach();
+            Assert.IsTrue(other.Acquire());
+            var late = new GesLeaseView(connection, WorkflowLease, Entry(1));
+            Assert.AreEqual(GesLeaseViewState.Mine, late.State);
+            late.Changed += () => heard.Add("late " + late.State);
+        };
+        second.Changed += () => heard.Add("second " + second.State);
+        other.Changed += () =>
+        {
+            heard.Add("other " + other.State);
+            if (other.State == GesLeaseViewState.Mine) connection.Close("bye");
+        };
+        Assert.IsTrue(first.Acquire());
+        desk.Poll();
+        CollectionAssert.AreEqual(new[] { "first Mine", "other Mine", "first Unknown", "late Unknown", "other Unknown" }, heard);
+        Assert.AreEqual(GesLeaseLostReason.Session, first.LostReason);
+        Assert.AreEqual(GesLeaseLostReason.Session, second.LostReason);
+    }
+
+    [TestMethod]
+    public void AFailingHandlerReachesThePollAndHidesNoChange()
+    {
+        var desk = new Desk();
+        desk.Subscribe();
+        var connection = desk.Pair.Client.Connection;
+        var first = new GesLeaseView(connection, WorkflowLease, Entry(1));
+        var second = new GesLeaseView(connection, WorkflowLease, Entry(1));
+        var heard = 0;
+        first.Changed += () => throw new FormatException("view");
+        second.Changed += () => heard++;
+        Assert.IsTrue(first.Acquire());
+        Assert.ThrowsExactly<FormatException>(desk.Poll);
+        Assert.AreEqual(0, heard);
+        desk.Poll();
+        Assert.AreEqual(1, heard);
+        Assert.AreEqual(GesLeaseViewState.Mine, second.State);
+    }
+
+    [TestMethod]
+    public void APollWithViewsAndNoEventAllocatesNothing()
+    {
+        var desk = new Desk();
+        desk.Subscribe();
+        var connection = desk.Pair.Client.Connection;
+        var views = new[] { new GesLeaseView(connection, WorkflowLease, Entry(1)), new GesLeaseView(connection, WorkflowLease, Entry(2)) };
+        views[0].Acquire(60_000_000);
+        desk.Poll();
+        var client = desk.Client;
+        for (var round = 0; round < 100; round++) desk.Pair.Client.Poll(ref client);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var round = 0; round < 1000; round++)
+        {
+            desk.Pair.Client.Poll(ref client);
+            Assert.IsFalse(views[0].Acted());
+            Assert.IsFalse(views[1].Release());
+        }
+
+        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+    }
+
+    // Random work of two views of two entries on a client that comes and goes and of other sessions: whenever the packets have
+    // settled, a view shows its lease exactly while the client's session holds it.
+    [TestMethod]
+    public void AViewFollowsTheLease()
+    {
+        var states = new int[4];
+        var lost = new int[4];
+        for (var seed = 1UL; seed <= 60; seed++)
+        {
+            var options = GesNetworkOptions.InProcess();
+            options.ResumeWindowMicroseconds = 8_000_000;
+            var desk = new Desk(options, new GesNetworkReconnect(firstDelayMicroseconds: 1000, factorPercent: 100, maxDelayMicroseconds: 1000, jitterPercent: 0, resume: seed % 3 != 0));
+            desk.Server.Resumes = desk.End;
+            desk.Server.Connected = client => desk.End.Connection(client).Own(Workflow, desk.Entries, 1);
+            desk.Subscribe();
+            var connection = desk.Pair.Client.Connection;
+            GesLeaseView[] views = [new(connection, WorkflowLease, Entry(1)), new(connection, WorkflowLease, Entry(2))];
+            var other = desk.Leases.OpenSession();
+            var state = seed;
+            for (var step = 1L; step <= 150; step++)
+            {
+                state = state * 6364136223846793005UL + 1442695040888963407UL;
+                var pick = (int)(state >> 40);
+                var entry = pick % 2 + 1;
+                var view = views[entry - 1];
+                switch (pick / 8 % 11)
+                {
+                    case 0 or 1 or 2:
+                        if (pick % 8 > 3) view.TakeOver(pick % 3 == 0 ? 6_000_000 : null);
+                        else view.Acquire();
+                        break;
+                    case 3: view.Release(); break;
+                    case 4: view.Acted(); break;
+                    case 5: desk.Leases.Request(Request(entry, 1, overwrite: pick % 8 > 2), other); break;
+                    case 6: desk.Leases.Release(Entry(entry)); break;
+                    case 7: desk.End.StoreListener.StoreChanged("Workflow", [], [], [Entry(entry)]); break;
+                    case 8:
+                        if (connection.State == GesNetworkState.Connected) desk.Pair.DropTransport();
+                        break;
+                    case 9: desk.Pair.Advance(pick % 7 * 1_000_000); break;
+                    default:
+                        if (desk.Server.Client is { } client) desk.End.SetParty(client, User(pick % 5));
+                        break;
+                }
+
+                if (pick % 3 == 0) continue;
+                for (var round = 0; round < 6; round++)
+                {
+                    desk.Poll();
+                    desk.Pair.Advance(1000);
+                }
+
+                desk.Poll();
+                Assert.AreEqual(GesNetworkState.Connected, connection.State);
+                var session = desk.End.LeaseSession(desk.Server.Client!.Value, WorkflowLease);
+                for (var id = 1; id <= 2; id++)
+                {
+                    var holder = desk.Leases.Holder(Entry(id));
+                    var expected = holder is null ? GesLeaseViewState.Free : holder.Session == session ? GesLeaseViewState.Mine : GesLeaseViewState.Other;
+                    var shown = views[id - 1];
+                    Assert.AreEqual(expected, shown.State, $"Seed {seed}, step {step}, entry {id}.");
+                    Assert.AreEqual(holder is null, shown.Holder.IsNothing);
+                    Assert.IsFalse(shown.State == GesLeaseViewState.Mine && shown.LostReason is not null);
+                    states[(int)shown.State]++;
+                    if (shown.LostReason is { } reason) lost[(int)reason]++;
+                }
+            }
+        }
+
+        Assert.IsTrue(Array.TrueForAll(states[1..], count => count > 1000), string.Join(" ", states));
+        Assert.IsTrue(Array.TrueForAll(lost[..3], count => count > 200), string.Join(" ", lost));
     }
 
     private static GesHandle Entry(int id) => GesHandle.Create("Workflow", GesValue.GesInteger(id));
@@ -417,15 +635,30 @@ public sealed class GesNetworkLeaseTests
     {
         internal Dictionary<GesHandle, GesValue> States { get; } = new() { [Entry(1)] = State("one"), [Entry(2)] = State("two") };
 
+        internal HashSet<GesHandle> Hidden { get; } = [];
+
         internal Action? OnResolve { get; set; }
 
         public void Resolve(GesHandleResolveCall call)
         {
             OnResolve?.Invoke();
-            if (States.TryGetValue(call.Handle, out var state)) call.SetState(state);
+            if (Hidden.Contains(call.Handle)) call.SetNotVisible();
+            else if (States.TryGetValue(call.Handle, out var state)) call.SetState(state);
             else call.SetMissing();
         }
 
         public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => [.. States.Keys];
+    }
+
+    // Shows its entries to party 2 only.
+    private sealed class ByParty : IGesHandleResolver
+    {
+        public void Resolve(GesHandleResolveCall call)
+        {
+            if (call.Party == 2) call.SetState(State("flow"));
+            else call.SetNotVisible();
+        }
+
+        public IReadOnlyList<GesHandle>? Handles(GesHandle? root) => [Entry(1)];
     }
 }

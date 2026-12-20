@@ -1295,6 +1295,9 @@ session, which stays open, and `Removed` those of entries the owner removed from
 same id starts without one. The owner calls `ReleaseSession` when the party values of a session change, since the lease belongs to the
 user who took it.
 
+Leases are not stored: after a restart of the owner nobody holds one. No client takes its lease again by itself, also not a
+[lease view](Network.md#lease-views); the application asks for it.
+
 #### Lease requests
 
 A client takes, keeps and returns a lease with a [change request](#change-requests) on the lease type, which the owner

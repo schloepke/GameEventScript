@@ -387,6 +387,11 @@ public sealed class GesLeases
         return false;
     }
 
+    // The operand that asks for an idle time, as ReadOperand takes it.
+    internal static GesValue IdleOperand(long microseconds) => microseconds % 1_000_000 == 0
+        ? GesValue.GesInteger(microseconds / 1_000_000, GesQuantityUnit.UnitSecond)
+        : GesValue.GesFloat(microseconds / 1_000_000d, GesQuantityUnit.UnitSecond);
+
     // Reads what a set asks for: nothing, the Tag #acted, or a time greater than zero, which only shortens `idle`.
     private static bool ReadOperand(GesValue operand, ref bool acted, ref long idle)
     {

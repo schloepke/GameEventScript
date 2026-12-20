@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GesApiError, GesHandle, GesSchemaLayout, GesValue } from "../../runtime/src/index.js";
+import { GesLeaseView } from "../src/lease.js";
 import * as Sha256Module from "../src/sha256.js";
 import {
     GesBoundNetwork,
@@ -385,4 +386,46 @@ test("a store event taken without notifying reaches no listener", () => {
     assert.equal(server.client.nextEvent().store?.kind, "compensationAnswered");
     assert.deepEqual(heard, ["compensationAnswered"]);
     stop();
+});
+
+test("lease views share the session's lease, report once events are taken and keep their change from a failing handler", () => {
+    // The layout's store as a type keyed by @Unit without a part and a version, as a lease type is.
+    const leases = JSON.parse(layout) as { handles: object[]; networks: { owners: object[] }[] };
+    leases.handles = [...leases.handles, { name: "UnitLease", hash: "de6df136c72a40e0", state: "Unit", form: "keyed", root: "Unit", id: { kind: "text", tagName: false, maxCount: 16, width: 5 }, version: { kind: "none" } }];
+    leases.networks[0]!.owners = [{ side: "server", handle: "UnitLease", acceptingChanges: true }];
+    const server = connected(GesNetworkOptions.message(), JSON.stringify(leases));
+    const unit = GesHandle.create("Unit", GesValue.text("a"));
+    const first = new GesLeaseView(server.client, "UnitLease", unit);
+    const second = new GesLeaseView(server.client, "UnitLease", first.lease);
+    const heard: string[] = [];
+    second.onChange = () => heard.push(second.state);
+    assert.throws(() => new GesLeaseView(server.client, "UnitLease", GesHandle.create("Other", GesValue.text("a"))), GesApiError);
+    assert.throws(() => first.acquire(0), GesApiError);
+    assert.equal(first.acquire(), false);
+
+    server.client.store("UnitLease").subscribe(GesSubscriptionTarget.entry(first.lease));
+    assert.equal(first.acquire(), true);
+    assert.deepEqual(server.frames().map((frame) => frame[0]), [9, 5]);
+    server.store([11, 1, 0]);
+    // The answer to the request: the transaction 2^62 as a varint, an empty reason for none, no detail, conflicts and issues.
+    server.store([6, ...Array.from({ length: 8 }, () => 0x80), 0x40, ...text(""), ...text(""), 0, 0]);
+    assert.equal(first.state, "unknown");
+    first.onChange = () => {
+        throw new RangeError("view");
+    };
+    assert.throws(() => storeEvents(server.client), RangeError);
+    assert.deepEqual(heard, []);
+    storeEvents(server.client);
+    assert.deepEqual(heard, ["mine"]);
+    assert.equal(first.state, "mine");
+    assert.equal(first.acted(), false);
+
+    second.detach();
+    first.onChange = undefined;
+    server.client.close("bye");
+    storeEvents(server.client);
+    assert.deepEqual(heard, ["mine"]);
+    assert.equal(first.state, "unknown");
+    assert.equal(first.lostReason, "session");
+    assert.equal(first.release(), false);
 });

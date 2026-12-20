@@ -18,8 +18,8 @@ handler names and handler call sites:
 - handler-missing: every opcode has an `Execute<OpCode>` handler in each port,
   except the opcodes DISPATCH_INLINE keeps in dispatch in both ports.
 - TypeScript: the client port is a subset. Every name the two packages export
-  from their `src/index.ts`, and the runtime from its entry point
-  `src/encode.ts`, follows the prefix and abbreviation rules and names
+  from their `src/index.ts`, and from the entry points `src/encode.ts` of
+  the runtime and `src/lease.ts` of the network, follows the prefix and abbreviation rules and names
   a C# library type (after the idiomatic mappings), unless TYPESCRIPT_ONLY lists
   it with a rationale (`only`). An entry there that is no longer exported, or
   that now matches a C# type, is reported (`allowlist`), and so is an
@@ -58,6 +58,7 @@ TYPESCRIPT_PACKAGES = (
     ("runtime", "implementation/typescript/packages/runtime/src/index.ts"),
     ("runtime/encode", "implementation/typescript/packages/runtime/src/encode.ts"),
     ("network", "implementation/typescript/packages/network/src/index.ts"),
+    ("network/lease", "implementation/typescript/packages/network/src/lease.ts"),
 )
 
 # Deliberate TypeScript names without a C# type of the same name, keyed by (package, name). Temporary

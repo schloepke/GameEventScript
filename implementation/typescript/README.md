@@ -159,6 +159,9 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
   (`--root <Network> --root <State>`). A whole-entry base needs every stored field of the state, optional ones aside;
   a draft or projection that leaves one out is a `GesApiError`. The type `GesChangeBase` belongs to the runtime; the network's
   `GesChangeOperation.base` takes it.
+- `GesLeaseView` in the entry point `@gameeventscript/network/lease` is the client's side of a
+  [lease](../../specs/Network.md#lease-views): whether this client, somebody else or nobody works on an entry, with the requests that
+  take, keep and return the lease. A client without leases does not bundle it (about 1.7 KB min+gzip on top of the network client).
 - The corpus is the oracle: the adapter advertises the optional capabilities `schema-values` and `change-bases` and
   answers the codec cases and the change bases of `schemaApi` against generation layouts that the C# fixture exporter
   computes for their sources.
@@ -188,10 +191,10 @@ Phase E, packages and gates:
   ([Packages](../../docs/guide/distribution/Packages.md)).
 - Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 58,368
   (57 KiB), runtime, network client and encoder entry point at most 63,488 (62 KiB), both client budgets 2 KiB larger
-  since reconnecting, and the network client's another 1 KiB since it reads several views of a handle type; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, which has no budget of its own.
+  since reconnecting, and the network client's another 1 KiB since it reads several views of a handle type; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point and runtime and network client with the lease view, which have no budget of their own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
-- `scripts/verify-port-names.py` checks every name the two entry points export against the C# types
+- `scripts/verify-port-names.py` checks every name the entry points export against the C# types
   ([port conventions](../PortConventions.md#typescript-client)).
 
 Outside the client: compiling, executing, `parse` and other GES literal parsing, reading `.gesd` documents, external
@@ -207,8 +210,8 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 | --- | --- |
 | `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point, `encode.ts` the entry point `@gameeventscript/runtime/encode` |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
-| `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point |
-| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores; `model` reads the store export with generated models and drives the generated client of a network with several views |
+| `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point, `lease.ts` the entry point `@gameeventscript/network/lease` |
+| `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores, lease views; `model` reads the store export with generated models and drives the generated client of a network with several views |
 | `conformance-adapter/src` | private Node adapter for the Python Conformance runner (`valueApi`, `messageApi`, `networkApi`, the codec cases of `schemaApi`) |
 | `Generated` | checked-in `ges schema generate --language typescript` output of the SchemaGeneration fixtures |
 | `types/node.d.ts` | the few Node.js declarations the tests and the adapter use |
@@ -233,7 +236,7 @@ npm run build    # tsc -b into artifacts/typescript
 runs the shared `valueApi`, `messageApi`, `networkApi` and `schemaApi` corpus with the Node adapter, runs the static
 store test with generated models, stages the npm packages and measures the min+gzip sizes of the runtime bundle, of
 runtime and network client together (without the static store, which such a client tree-shakes away), of runtime and
-the static store, of runtime with the encoder and of runtime, network client and encoder, failing above the size
+the static store, of runtime with the encoder, of runtime, network client and lease view and of runtime, network client and encoder, failing above the size
 budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `network-server-end`, `network-resume`,
 `network-store-views`, `network-leases`, `schema-values`, `schema-computed` and `change-bases`, the server end, resume and lease ones because the recorded
 C# server stands in for the server end, the resuming server and the owner of the leases; cases that require the optional capabilities `literal-parsing`,

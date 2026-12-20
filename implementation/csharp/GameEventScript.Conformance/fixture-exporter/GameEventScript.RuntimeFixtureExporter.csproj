@@ -16,5 +16,6 @@
         <Compile Include="../fixtures/GameEventScriptConformanceChangeOwner.cs" Link="Fixtures/ChangeOwner.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceChangeRequests.cs" Link="Fixtures/ChangeRequests.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceLeases.cs" Link="Fixtures/Leases.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceLeaseViews.cs" Link="Fixtures/LeaseViews.cs" />
     </ItemGroup>
 </Project>

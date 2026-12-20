@@ -522,6 +522,7 @@ public final class GesBoundNetwork: @unchecked Sendable {
         }
         storesByType = byType
         severalViews = byType.values.contains { $0.views.count > 1 }
+        hasLeaseStores = stores.contains { $0.type.isLease }
         attachedByRoot = Dictionary(grouping: stores.filter { $0.type.isAttached }) { $0.type.root!.name }
         unshared = Dictionary(uniqueKeysWithValues: network.unshared.map { ($0.name, network.views($0.root!)[0].side) })
         var carries = [Bool](repeating: false, count: roots.count)
@@ -595,6 +596,9 @@ public final class GesBoundNetwork: @unchecked Sendable {
 
     /// Whether the network lists several views of any handle type.
     @_spi(Network) public let severalViews: Bool
+
+    // Whether the network lists a lease type, whose entries are seen only with the entry they stand for (specs/Network.md#who-sees-a-lease).
+    @_spi(Network) public let hasLeaseStores: Bool
 
     /// The stores of a handle type, one per listed view in store order; empty without one.
     /// - Parameter typeName: The handle type's name without `@`.

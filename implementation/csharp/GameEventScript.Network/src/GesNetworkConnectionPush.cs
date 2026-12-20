@@ -44,6 +44,7 @@ public sealed partial class GesNetworkConnection
         {
             PushEntries(connections, typeName, created, changed, removed);
             if (removed is { Count: > 0 }) PushRootRemovals(connections, typeName, removed);
+            if (connections[0].Network.HasLeaseStores) PushLeases(connections, typeName, created, changed, removed);
         }
         finally
         {
@@ -249,7 +250,12 @@ public sealed partial class GesNetworkConnection
             => ReferenceEquals(left.Connection.OwnerShare, right.Connection.OwnerShare) && ReferenceEquals(left.Connection.Network, right.Connection.Network) &&
                ReferenceEquals(left.Link.Binding!.Resolver, right.Link.Binding!.Resolver) &&
                ReferenceEquals(left.Link.Host, right.Link.Host) && left.Link.Party == right.Link.Party &&
-               left.Connection._partyHash == right.Connection._partyHash && SameParty(left.Connection._partyMap, right.Connection._partyMap);
+               left.Connection._partyHash == right.Connection._partyHash && SameParty(left.Connection._partyMap, right.Connection._partyMap) &&
+               (left.Link.LeaseRoot is null || SameSource(left.Link.LeaseRoot, right.Link.LeaseRoot!));
+
+        // The sight of a lease needs the answers for the entry it stands for as well.
+        private static bool SameSource(Link left, Link right)
+            => ReferenceEquals(left.Binding?.Resolver, right.Binding?.Resolver) && ReferenceEquals(left.Host, right.Host) && left.Party == right.Party;
 
         public int GetHashCode(PushKey key)
             => HashCode.Combine(RuntimeHelpers.GetHashCode(key.Link.Binding!.Resolver), RuntimeHelpers.GetHashCode(key.Connection.OwnerShare!), key.Link.Party, key.Connection._partyHash);
@@ -337,6 +343,8 @@ public sealed partial class GesNetworkConnection
         {
             _storeBatch.End();
         }
+
+        if (link.LeaseRoot is not null) HideLeases(link, round, group, group.Union, false);
     }
 
     // Asks the resolver for the batch while no member may change its party values.
@@ -382,6 +390,8 @@ public sealed partial class GesNetworkConnection
         {
             _storeBatch.End();
         }
+
+        if (link.LeaseRoot is not null) HideLeases(link, round, group, positions, fresh);
     }
 
     // Closes the connections of a group whose resolver failed.
@@ -699,6 +709,29 @@ internal sealed class GesNetworkPushEntry
     internal GesNetworkEncoding? MemoBase { get; set; }
 
     internal byte[]? MemoRecord { get; set; }
+
+    // Turns an answer that is not visible into missing, for a lease; whether a state is left.
+    internal bool HideUnseen(bool fresh)
+    {
+        var state = fresh ? FreshState : State;
+        if (state.NotVisible) Hide(fresh);
+        return !state.State.IsNothing || !fresh && Unchanged;
+    }
+
+    // Makes the answer missing.
+    internal void Hide(bool fresh)
+    {
+        if (fresh)
+        {
+            FreshState = default;
+            FreshOwned = null;
+            return;
+        }
+
+        State = default;
+        Owned = null;
+        Unchanged = false;
+    }
 
     internal void Clear()
     {

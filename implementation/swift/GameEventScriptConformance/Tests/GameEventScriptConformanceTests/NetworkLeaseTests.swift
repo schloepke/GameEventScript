@@ -200,10 +200,196 @@ final class NetworkLeaseTests: XCTestCase {
         XCTAssertEqual(pair.server.nextDeadline, .max)
     }
 
+    func testOnlyTheEntryOfALeaseIsAskedFor() throws {
+        let desk = try Desk()
+        try desk.subscribe()
+        try desk.take(1, 1)
+        var asked = 0
+        desk.entries.onResolve = { asked += 1 }
+        try desk.end.storeListener.storeChanged("Workflow", created: [], changed: [entry(2)], removed: [])
+        XCTAssertEqual(asked, 0)
+        try desk.end.storeListener.storeChanged("Workflow", created: [], changed: [entry(1), entry(2)], removed: [])
+        XCTAssertEqual(asked, 1)
+        desk.client.events.removeAll()
+        try desk.poll()
+        XCTAssertEqual(desk.client.events, [])
+    }
+
+    func testAFailingSourceOfTheEntryClosesTheConnection() throws {
+        let desk = try Desk()
+        try desk.subscribe()
+        desk.entries.onResolve = { throw GesApiError.invalidOperation("database") }
+        XCTAssertTrue(try desk.leases.request(request(1, 1), session: desk.leases.openSession()).accepted)
+        try desk.poll()
+        XCTAssertEqual(desk.pair.client.connection.state, .closed)
+        XCTAssertFalse(try desk.holds(1))
+    }
+
+    // Connections of one end that see the leases through the same feed but the entries through sources or parties of their own.
+    func testEachConnectionSeesTheLeasesOfItsEntries() throws {
+        let set = try GesSchemaSet(parsing: source)
+        let network = try set.network("Desk").bind()
+        let (workflow, lease) = (try set.handleType("Workflow"), try set.handleType("WorkflowLease"))
+        let leases = try GesLeases(type: lease, clock: GesVirtualClock(), policy: Policy())
+        let hiding = Workflows()
+        hiding.hidden.insert(entry(1))
+        let byParty = ByParty()
+        let sources: [(any GesHandleResolver, Int)] = [(Workflows(), 1), (hiding, 1), (byParty, 1), (byParty, 2)]
+        var pairs: [(server: GesNetworkConnection, client: GesNetworkConnection)] = []
+        for (entries, party) in sources {
+            let server = try GesNetworkConnection.makeServer(network: network, now: 0, options: .inProcess())
+            let client = try GesNetworkConnection.makeClient(network: network, token: [1], now: 0, options: .inProcess())
+            try move(client, server)
+            try server.accept()
+            try server.useLeases(leases, session: leases.openSession())
+            try server.own(workflow, resolver: entries, party: party)
+            try move(server, client)
+            _ = try client.changeRoute.subscribe(.forStore("WorkflowLease"))
+            try move(client, server)
+            try move(server, client)
+            pairs.append((server, client))
+        }
+        XCTAssertTrue(try leases.request(request(1, 1), session: leases.openSession()).accepted)
+        for pair in pairs { try move(pair.server, pair.client) }
+        XCTAssertEqual(try pairs.map { try $0.client.store(lease)["1"] != nil }, [true, false, false, true])
+    }
+
+    // A handler of a view calls views, the connection and the end as it likes; nobody hears a change twice.
+    func testAChangeOfAViewMayCallBack() throws {
+        let desk = try Desk()
+        try desk.subscribe()
+        let connection = desk.pair.client.connection
+        let first = try GesLeaseView(connection: connection, leaseType: desk.lease, entry: entry(1))
+        let second = try GesLeaseView(connection: connection, leaseType: desk.lease, entry: entry(1))
+        let other = try GesLeaseView(connection: connection, leaseType: desk.lease, entry: entry(2))
+        var late: GesLeaseView?
+        var heard: [String] = []
+        first.onChange = { [unowned first] in
+            heard.append("first \(first.state)")
+            if first.state != .mine { return }
+            second.detach()
+            XCTAssertTrue(try! other.acquire())
+            let view = try! GesLeaseView(connection: connection, leaseType: desk.lease, entry: entry(1))
+            XCTAssertEqual(view.state, .mine)
+            view.onChange = { [unowned view] in heard.append("late \(view.state)") }
+            late = view
+        }
+        second.onChange = { heard.append("second") }
+        other.onChange = { [unowned other] in
+            heard.append("other \(other.state)")
+            if other.state == .mine { connection.close("bye") }
+        }
+        XCTAssertTrue(try first.acquire())
+        try desk.poll()
+        XCTAssertEqual(heard, ["first mine", "other mine", "first unknown", "late unknown", "other unknown"])
+        XCTAssertEqual(first.lostReason, .session)
+        XCTAssertEqual(second.lostReason, .session)
+        XCTAssertNotNil(late)
+    }
+
+    func testAConnectionDoesNotKeepItsViews() throws {
+        let desk = try Desk()
+        try desk.subscribe()
+        var view: GesLeaseView? = try GesLeaseView(connection: desk.pair.client.connection, leaseType: desk.lease, entry: entry(1))
+        weak var gone = view
+        XCTAssertTrue(try view!.acquire())
+        view = nil
+        XCTAssertNil(gone)
+        try desk.poll()
+        // The lease of the session outlives the view, and the next view of the entry shows it.
+        XCTAssertNotNil(desk.leases.holder(of: entry(1)))
+        let next = try GesLeaseView(connection: desk.pair.client.connection, leaseType: desk.lease, entry: entry(1))
+        XCTAssertEqual(next.state, .mine)
+    }
+
+    func testAPollWithViewsAndNoEventAllocatesNothing() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let desk = try Desk()
+            try desk.subscribe()
+            let connection = desk.pair.client.connection
+            let first = try GesLeaseView(connection: connection, leaseType: desk.lease, entry: entry(1))
+            let second = try GesLeaseView(connection: connection, leaseType: desk.lease, entry: entry(2))
+            try first.acquire(idleMicroseconds: 60_000_000)
+            try desk.poll()
+            XCTAssertEqual(first.state, .mine)
+            let handler: (GesNetworkEndEvent) throws -> Void = { _ in }
+            for _ in 0..<100 { try desk.pair.client.poll(handler) }
+            XCTAssertTrue(ges_allocation_begin())
+            var sent = false
+            for _ in 0..<1000 {
+                try desk.pair.client.poll(handler)
+                sent = first.acted() || second.release() || sent
+            }
+            let sample = ges_allocation_end()
+            XCTAssertFalse(sent)
+            XCTAssertTrue(sample.valid)
+            XCTAssertEqual(sample.allocations, 0)
+        #endif
+    }
+
+    // Random work of two views of two entries on a client that comes and goes and of other sessions: whenever the packets have
+    // settled, a view shows its lease exactly while the client's session holds it.
+    func testAViewFollowsTheLease() throws {
+        var states: [GesLeaseViewState: Int] = [:]
+        var lost: [GesLeaseLostReason: Int] = [:]
+        for seed: UInt64 in 1...40 {
+            var options = GesNetworkOptions.inProcess()
+            options.resumeWindowMicroseconds = 8_000_000
+            let policy = try GesNetworkReconnect(firstDelayMicroseconds: 1000, factorPercent: 100, maxDelayMicroseconds: 1000, jitterPercent: 0, resume: seed % 3 != 0)
+            let desk = try Desk(options: options, reconnect: policy)
+            desk.resumes = true
+            try desk.subscribe()
+            let connection = desk.pair.client.connection
+            let views = try (1...2).map { try GesLeaseView(connection: connection, leaseType: desk.lease, entry: entry($0)) }
+            let other = desk.leases.openSession()
+            var state = seed
+            for step in 1...150 {
+                state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+                let pick = Int(truncatingIfNeeded: (state >> 33) & 0x7FFF_FFFF)
+                let id = Int64(pick % 2 + 1)
+                let view = views[pick % 2]
+                switch pick / 8 % 11 {
+                case 0, 1, 2: if pick % 8 > 3 { try view.takeOver(idleMicroseconds: pick % 3 == 0 ? 6_000_000 : nil) } else { try view.acquire() }
+                case 3: view.release()
+                case 4: view.acted()
+                case 5: _ = try desk.leases.request(request(id, 1, overwrite: pick % 8 > 2), session: other)
+                case 6: desk.leases.release(entry(id))
+                case 7: try desk.end.storeListener.storeChanged("Workflow", created: [], changed: [], removed: [entry(id)])
+                case 8: if connection.state == .connected { try desk.pair.dropTransport() }
+                case 9: try desk.pair.advance(by: Int64(pick % 7) * 1_000_000)
+                default: if let connected = desk.connected { try desk.end.setParty(user(Int64(pick % 5)), client: connected) }
+                }
+                if pick % 3 == 0 { continue }
+                for _ in 0..<6 {
+                    try desk.poll()
+                    try desk.pair.advance(by: 1000)
+                }
+                try desk.poll()
+                let at = "Seed \(seed), step \(step)."
+                XCTAssertEqual(connection.state, .connected, at)
+                let session = try desk.end.leaseSession(client: desk.connected!, type: desk.lease)
+                for id: Int64 in 1...2 {
+                    let holder = desk.leases.holder(of: entry(id))
+                    let shown = views[Int(id) - 1]
+                    XCTAssertEqual(shown.state, holder == nil ? .free : holder!.session == session ? .mine : .other, at)
+                    XCTAssertEqual(shown.holder.isNothing, holder == nil, at)
+                    XCTAssertFalse(shown.state == .mine && shown.lostReason != nil, at)
+                    states[shown.state, default: 0] += 1
+                    if let reason = shown.lostReason { lost[reason, default: 0] += 1 }
+                }
+            }
+        }
+        for state in [GesLeaseViewState.mine, .other, .free] { XCTAssertGreaterThan(states[state] ?? 0, 600, "\(state)") }
+        for reason in [GesLeaseLostReason.takenOver, .ended, .session] { XCTAssertGreaterThan(lost[reason] ?? 0, 100, "\(reason)") }
+    }
+
     // Random work of a client that comes and goes and of other sessions: what the client holds equals the leases whenever the
     // packets have settled.
     func testAClientsStoreFollowsTheLeases() throws {
-        var (own, others) = (0, 0)
+        var (own, others, hidden) = (0, 0, 0)
         for seed: UInt64 in 1...40 {
             var options = GesNetworkOptions.inProcess()
             options.resumeWindowMicroseconds = 8_000_000
@@ -217,7 +403,7 @@ final class NetworkLeaseTests: XCTestCase {
                 state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
                 let pick = Int(truncatingIfNeeded: (state >> 33) & 0x7FFF_FFFF)
                 let id = Int64(pick % 2 + 1)
-                switch pick / 8 % 10 {
+                switch pick / 8 % 11 {
                 case 0, 1: try desk.pair.client.connection.changeRoute.send(step, key: nil, operations: request(id, step).operations, overwrite: pick % 8 > 3)
                 case 2:
                     let release = try GesChangeOperation(verb: .remove, typeName: "WorkflowLease", entry: request(id, 1).operations[0].entry, field: nil)
@@ -227,6 +413,9 @@ final class NetworkLeaseTests: XCTestCase {
                 case 6: try desk.end.storeListener.storeChanged("Workflow", created: [], changed: [], removed: [entry(id)])
                 case 7: if desk.pair.client.connection.state == .connected { try desk.pair.dropTransport() }
                 case 8: try desk.pair.advance(by: Int64(pick % 7) * 1_000_000)
+                case 9:
+                    if desk.entries.hidden.remove(entry(id)) == nil { desk.entries.hidden.insert(entry(id)) }
+                    try desk.end.storeListener.storeChanged("Workflow", created: [], changed: [entry(id)], removed: [])
                 default: if let connected = desk.connected { try desk.end.setParty(user(Int64(pick % 5)), client: connected) }
                 }
                 if pick % 3 == 0 { continue }
@@ -239,7 +428,9 @@ final class NetworkLeaseTests: XCTestCase {
                 XCTAssertEqual(desk.pair.client.connection.state, .connected, at)
                 for id: Int64 in 1...2 {
                     let holder = desk.leases.holder(of: entry(id))
-                    XCTAssertEqual(holder != nil, try desk.holds(id), at)
+                    let shown = !desk.entries.hidden.contains(entry(id))
+                    XCTAssertEqual(holder != nil && shown, try desk.holds(id), at)
+                    if holder != nil && !shown { hidden += 1 }
                     if holder?.session == other { others += 1 } else if holder != nil { own += 1 }
                 }
             }
@@ -247,6 +438,7 @@ final class NetworkLeaseTests: XCTestCase {
         }
         XCTAssertGreaterThan(own, 1000)
         XCTAssertGreaterThan(others, 1000)
+        XCTAssertGreaterThan(hidden, 300)
     }
 }
 
@@ -354,13 +546,23 @@ private final class Listener: GesStoreListener {
 }
 
 private final class Workflows: GesHandleResolver {
+    var hidden: Set<GesHandle> = []
     var states: [GesHandle: GesValue] = [entry(1): state("one"), entry(2): state("two")]
     var onResolve: (() throws -> Void)?
 
     func resolve(_ call: GesHandleResolveCall) throws {
         try onResolve?()
-        if let state = states[call.handle] { try call.setState(state) } else { try call.setMissing() }
+        if hidden.contains(call.handle) { try call.setNotVisible() } else if let state = states[call.handle] { try call.setState(state) } else { try call.setMissing() }
     }
 
     func handles(root: GesHandle?) throws -> [GesHandle]? { Array(states.keys) }
+}
+
+// Shows its entries to party 2 only.
+private final class ByParty: GesHandleResolver {
+    func resolve(_ call: GesHandleResolveCall) throws {
+        if call.party == 2 { try call.setState(state("flow")) } else { try call.setNotVisible() }
+    }
+
+    func handles(root: GesHandle?) throws -> [GesHandle]? { [entry(1)] }
 }

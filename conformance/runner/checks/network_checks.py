@@ -21,7 +21,7 @@ SERVER_SECURITY = ('none', 'key')
 STEPS = {'advance', 'accept', 'refuse', 'close', 'send', 'receive', 'transmit', 'transportClosed', 'budget',
          'publish', 'subscribe', 'unsubscribe', 'deliver', 'cookie', 'cancel', 'beginTick', 'include', 'endTick',
          'own', 'fetch', 'resolve', 'read', 'list', 'change', 'answer', 'compensate', 'compensationAnswer',
-         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish', 'setParty', 'leases', 'lease', 'dropTransport'}
+         'storeSubscribe', 'storeUnsubscribe', 'storeChanged', 'unpublish', 'setParty', 'leases', 'lease', 'leaseView', 'dropTransport'}
 TRANSPORTS = ('message', 'stream', 'datagram')
 LINK_FIELDS = {'seed', 'latencyMicroseconds', 'jitterMicroseconds', 'lossPerMille', 'duplicatePerMille', 'reorder'}
 SIDE_FIELDS = {'state', 'security', 'roundTripMicroseconds', 'queuedSendBytes', 'pendingReceiveBytes'}
@@ -144,6 +144,22 @@ def payload(raw):
     return {'length': integer(raw.get('length'), 'payload length', 0, 1 << 20), 'seed': integer(raw.get('seed', 0), 'payload seed', 0, 250)}
 
 
+def lease_view(value):
+    """Creates a lease view of the client by name, or calls one; its changes trace as "client view name state ..." after the client's events."""
+    closed(value, {'view', 'type', 'entry'} if 'type' in value else {'view', 'call', 'idle'}, 'leaseView step')
+    result = {'action': 'leaseView', 'side': 'client', 'view': text(value.get('view'), 'view name')}
+    if 'type' in value:
+        return {**result, 'type': text(value['type'], 'lease type'), 'entry': lease_checks.handle(value.get('entry'))}
+    if value.get('call') not in ('acquire', 'takeOver', 'acted', 'release', 'detach'):
+        raise InvalidDocument('A lease view is called with acquire, takeOver, acted, release or detach')
+    result['call'] = value['call']
+    if 'idle' in value:
+        if value['call'] not in ('acquire', 'takeOver'):
+            raise InvalidDocument('Only a request to take a lease has an idle time')
+        result['idle'] = integer(value['idle'], 'idle time', 0)
+    return result
+
+
 def step(raw):
     if not isinstance(raw, dict) or len(raw) != 1 or set(raw) - STEPS:
         raise InvalidDocument('A network step has exactly one known action')
@@ -203,6 +219,8 @@ def step(raw):
         if prepared['action'] == 'clock' or prepared['action'] == 'advance' and prepared['target'] != 0:
             raise InvalidDocument('The advance steps of a network case move the clock of its leases')
         return {'action': name, 'step': prepared}
+    if name == 'leaseView':
+        return lease_view(value)
     if name == 'own':
         # Registers an owner's objects of a store: GES literal states, a revision for revision types, invisible objects.
         # An owner that is not enumerable cannot list its entries. One that answers unchanged does so while the held version
@@ -500,7 +518,7 @@ def needed_capabilities(request):
         needed.add('network-server-end')
     if request['options'].get('resumeWindowMicroseconds', 0) > 0 or {'maxSuspended', 'resume'} & set(request.get('serverEnd', {})):
         needed.add('network-resume')
-    if any(item['action'] in ('leases', 'lease') for item in request['steps']):
+    if any(item['action'] in ('leases', 'lease', 'leaseView') for item in request['steps']):
         needed.add('network-leases')
     if any(OWNS_BLOCK.search(source) for source in request['sources'] + request['clientSources']):
         needed.add('network-store-views')

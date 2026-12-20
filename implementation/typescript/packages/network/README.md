@@ -21,6 +21,19 @@ const client = Game.Client.connect(new GesNetworkWebSocketConnector("wss://examp
 client.poll((event) => { /* typed events */ });
 ```
 
+`GesLeaseView` of the entry point `@gameeventscript/network/lease` shows who works on an entry and takes, keeps and returns the
+[lease](https://github.com/schloepke/GameEventScript/blob/main/specs/Network.md#lease-views) of this client:
+
+```ts
+import { GesSubscriptionTarget } from "@gameeventscript/network";
+import { GesLeaseView } from "@gameeventscript/network/lease";
+
+const lease = new GesLeaseView(client.end.connection, "WorkflowLease", workflow); // a handle of the entry
+client.end.connection.store("WorkflowLease").subscribe(GesSubscriptionTarget.entry(lease.lease));
+lease.onChange = () => render(lease.state, lease.holder);
+lease.acquire();
+```
+
 The client speaks security `none`; protect the session with `wss:`. GES encryption, datagrams and stores the client
 owns with objects are not part of this package. The package is an ES module with type declarations and
 `"sideEffects": false`: a client that imports only `GesStaticStore` leaves the connection out of its bundle.

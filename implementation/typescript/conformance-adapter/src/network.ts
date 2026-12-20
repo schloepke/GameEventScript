@@ -33,6 +33,7 @@ import {
     type GesNetworkState,
     type GesStoreEvent,
 } from "../../packages/network/src/index.js";
+import { GesLeaseView } from "../../packages/network/src/lease.js";
 import { array, fields, text, type Json, type JsonObject } from "./transport.js";
 
 const never = Number.MAX_SAFE_INTEGER;
@@ -538,6 +539,7 @@ function run(input: JsonObject, recorded: Fixture): Json {
     } else if (link === "loopback") simulator = new Simulator(client, server);
 
     const trace: string[] = [];
+    const leaseViews = new LeaseViews();
     const sent = new Map<string, Uint8Array[]>([["client", []], ["server", []]]);
     // A client end reports store events to the listeners of its caches, in event order.
     if (end !== undefined)
@@ -652,6 +654,9 @@ function run(input: JsonObject, recorded: Fixture): Json {
                     if (isClient) connection.sendBudgetBytesPerSecond = integer(step["bytesPerSecond"]);
                     else server.act("budget");
                     break;
+                case "leaseView":
+                    trace.push(leaseViews.step(connection, step));
+                    break;
                 case "own":
                 case "storeChanged":
                 case "answer":
@@ -680,6 +685,7 @@ function run(input: JsonObject, recorded: Fixture): Json {
         trace.push(...server.logged());
         if (end !== undefined) end.poll(handler);
         else drainClient(connection, trace);
+        trace.push(...leaseViews.takeChanges());
         drainServer(server, trace);
     }
     end?.release();
@@ -836,6 +842,43 @@ function version(value: GesValue): string {
 }
 
 const verbs: readonly GesChangeVerb[] = ["set", "add", "subtract", "scale", "raise", "lower", "append", "removeFirst", "remove", "removeAll"];
+
+/** The lease views of the client by name, with the lines of their calls and changes. */
+class LeaseViews {
+    private readonly views = new Map<string, GesLeaseView>();
+    private changes: string[] = [];
+
+    step(connection: GesNetworkConnection, step: JsonObject): string {
+        const name = text(step["view"]);
+        if ("type" in step) {
+            const view = new GesLeaseView(connection, text(step["type"]), GesHandle.parse(text(step["entry"])));
+            this.views.set(name, view);
+            view.onChange = () => this.changes.push(leaseLine(name, view));
+            return leaseLine(name, view);
+        }
+        const view = this.views.get(name)!;
+        const idle = "idle" in step ? integer(step["idle"]) : undefined;
+        const call = text(step["call"]);
+        if (call === "detach") view.detach();
+        const sent = call === "acquire" ? view.acquire(idle) : call === "takeOver" ? view.takeOver(idle) : call === "acted" ? view.acted() : call === "release" ? view.release() : undefined;
+        return "client view " + name + " " + call + (sent === undefined ? "" : " " + sent);
+    }
+
+    /** The changes the views reported since the last call. */
+    takeChanges(): string[] {
+        const lines = this.changes;
+        this.changes = [];
+        return lines;
+    }
+}
+
+function leaseLine(name: string, view: GesLeaseView): string {
+    return (
+        "client view " + name + " " + view.state + (view.holder.isNothing ? "" : " " + view.holder.toJson()) +
+        (view.lostReason === undefined ? "" : " lost " + view.lostReason) +
+        (view.refusal === "none" ? "" : " refused " + view.refusal + (view.refusalDetail === undefined ? "" : " " + view.refusalDetail))
+    );
+}
 
 /** The store steps of the client, which runs them on its caches like the C# adapter on its connection. */
 class ClientStores {

@@ -34,7 +34,8 @@ but has its own version and owner, and `on remove cascade` or `on remove restric
 goes](Stores.md#say-what-a-removed-root-does-to-its-entries). A *lease* type,
 `handle @UnitLease of :Editor leases @Unit idle 900s`, is a keyed type that records who works on each entry; its owner keeps the
 [leases](../../specs/HostRuntime.md#leases) in a `GesLeases` object, which a network server end
-[enforces on its clients](../../specs/Network.md#leases). A type without `of` is stateless: its handles name objects, such as repositories,
+[enforces on its clients](../../specs/Network.md#leases), and a client takes, keeps and returns its lease with a
+[`GesLeaseView`](../../specs/Network.md#lease-views). A type without `of` is stateless: its handles name objects, such as repositories,
 whose state no script reads. [Schemas](../../specs/Schemas.md#handles) lists every form.
 
 ## Use handles in a script

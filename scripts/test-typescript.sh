@@ -15,8 +15,8 @@
 # resume cases run against recorded C# server ends.
 # A static store test reads the checked-in store export with generated models, and model tests pin optional and
 # required Lists, fixed Lists filled with their defaults and the generated client of a network with several views. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
-# together, of runtime and the static store, of runtime with the encoder entry point and of runtime, network client and
-# encoder, and fails when the runtime exceeds 30,720 bytes (30 KiB), runtime and network client exceed 58,368 bytes
+# together, of runtime and the static store, of runtime with the encoder entry point, of runtime, network client and lease
+# view and of runtime, network client and encoder, and fails when the runtime exceeds 30,720 bytes (30 KiB), runtime and network client exceed 58,368 bytes
 # (57 KiB) or runtime, network client and encoder exceed 63,488 bytes (62 KiB).
 set -eu
 
@@ -176,6 +176,13 @@ bundle="$output/bundle/runtime-encode.min.js"
 ges_step "esbuild runtime and encoder bundle" "$workspace/node_modules/.bin/esbuild" "$encoder" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and encoder bundle" "$bundle"
+# So is the lease view (@gameeventscript/network/lease), measured with the runtime and the network client it builds on.
+leasing="$output/bundle/runtime-network-lease.ts"
+printf 'export * from "%s";\nexport * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" "$workspace/packages/network/src/lease.js" > "$leasing"
+bundle="$output/bundle/runtime-network-lease.min.js"
+ges_step "esbuild runtime, network and lease view bundle" "$workspace/node_modules/.bin/esbuild" "$leasing" --bundle --minify --format=esm \
+    --target=es2022 --log-level=warning --outfile="$bundle"
+measure "Runtime, network and lease view bundle" "$bundle"
 # A client that sends records or change requests with bases bundles the encoder beside runtime and network client.
 sending="$output/bundle/runtime-network-encode.ts"
 printf 'export * from "%s";\nexport * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" "$workspace/packages/runtime/src/encode.js" > "$sending"

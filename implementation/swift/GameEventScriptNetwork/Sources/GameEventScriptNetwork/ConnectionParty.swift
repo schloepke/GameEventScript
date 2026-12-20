@@ -44,23 +44,33 @@ extension GesNetworkConnection {
         partyValues = checked
         partyMap = map
         partyHash = map.hashValue
-        // A lease never passes from one user to the next (specs/Network.md#leases).
-        if !leases.isEmpty { releaseLeases() }
-        if !live { return }
+        if leases.isEmpty { return retestStores() }
+        // A lease never passes from one user to the next (specs/Network.md#leases). What that begins or ends is pushed after the
+        // entries the new values show, like every lease.
+        let share = ownerShare!
+        share.depth += 1
+        defer { share.leave() }
+        releaseLeases()
+        retestStores()
+    }
+
+    private func retestStores() {
         // Every owned store re-tests, with a rule or not: each resolve call passes the party values, and a resolver may hide
         // entries by them on its own (specs/Network.md#party-values).
-        var index = 0
-        while index < storeLinks.count && live {
-            let link = storeLinks[index]
-            let store = index
-            index += 1
-            guard link.owner, let binding = link.binding else { continue }
-            // One answer serves all views of a type; the first one re-tests them together.
-            if !link.several {
-                _ = serving(link) { try retest(store, link, binding) }
-            } else if link.views[0] === link.store {
-                _ = serving(link) { try retestViews(link, binding) }
-            }
+        for index in storeLinks.indices where live && storeLinks[index].leaseRoot == nil { retestStore(index) }
+        if !network.hasLeaseStores { return }
+        // A lease follows the entry it stands for, whatever the order of the stores.
+        for index in storeLinks.indices where live && storeLinks[index].leaseRoot != nil { retestStore(index) }
+    }
+
+    // Owner: re-tests a store this side owns. One answer serves all views of a type; the first one re-tests them together.
+    func retestStore(_ index: Int) {
+        let link = storeLinks[index]
+        guard link.owner, let binding = link.binding else { return }
+        if !link.several {
+            _ = serving(link) { try retest(index, link, binding) }
+        } else if link.views[0] === link.store {
+            _ = serving(link) { try retestViews(link, binding) }
         }
     }
 
@@ -90,6 +100,7 @@ extension GesNetworkConnection {
         union = Self.sortedUnique(union)
         if union.isEmpty { return true }
         let modelChecks = first.host?.modelChecks ?? false
+        if first.leaseRoot != nil { try showRoots(first, union, nil) }
         retesting = true
         defer {
             storeBatch.end()
@@ -113,7 +124,8 @@ extension GesNetworkConnection {
             for identity in identities[view] {
                 // Both lists are in identity order, and the union holds every identity.
                 while GesEntryDelta.compare(union[call], identity) != 0 { call += 1 }
-                let (state, owned) = try checked(link, entries, storeBatch[call], .init(GesStore.entryId(identity)), modelChecks, &full[call])
+                var (state, owned) = try checked(link, entries, storeBatch[call], .init(GesStore.entryId(identity)), modelChecks, &full[call])
+                if link.leaseRoot != nil && (state.notVisible || !rootsShown[call]) { (state, owned) = (GesHandleStates.missingState, nil) }
                 storeStates.append(state)
                 storeUnchanged.append(false)
                 storeOwned.append(owned)

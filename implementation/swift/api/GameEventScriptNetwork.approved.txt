@@ -4,6 +4,12 @@
 # Module: GameEventScriptNetwork
 # Update explicitly with: python3 scripts/verify-swift-api.py --update
 
+relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesLeaseLostReason :: enum GesLeaseLostReason","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesLeaseLostReason :: enum GesLeaseLostReason","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesLeaseLostReason :: enum GesLeaseLostReason","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesLeaseViewState :: enum GesLeaseViewState","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesLeaseViewState :: enum GesLeaseViewState","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesLeaseViewState :: enum GesLeaseViewState","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesNetworkClientSecurity :: struct GesNetworkClientSecurity","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesNetworkClientSecurity :: struct GesNetworkClientSecurity","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptNetwork.GesNetworkCookieResult :: enum GesNetworkCookieResult","target":"Swift.Equatable"}
@@ -50,10 +56,14 @@ relationship {"kind":"requirementOf","source":"GameEventScriptNetwork.GesNetwork
 relationship {"kind":"requirementOf","source":"GameEventScriptNetwork.GesNetworkLink.connection :: var connection: GesNetworkConnection { get }","target":"GameEventScriptNetwork.GesNetworkLink :: protocol GesNetworkLink : AnyObject"}
 relationship {"kind":"requirementOf","source":"GameEventScriptNetwork.GesNetworkLink.receive(now:) :: func receive(now: Int64) throws","target":"GameEventScriptNetwork.GesNetworkLink :: protocol GesNetworkLink : AnyObject"}
 relationship {"kind":"requirementOf","source":"GameEventScriptNetwork.GesNetworkLink.transmit() :: func transmit() throws","target":"GameEventScriptNetwork.GesNetworkLink :: protocol GesNetworkLink : AnyObject"}
+symbol {"access":"public","declaration":"@discardableResult func acquire(idleMicroseconds: Int64? = nil) throws -> Bool","kind":"swift.method","path":"GameEventScriptNetwork.GesLeaseView.acquire(idleMicroseconds:)"}
+symbol {"access":"public","declaration":"@discardableResult func acted() -> Bool","kind":"swift.method","path":"GameEventScriptNetwork.GesLeaseView.acted()"}
 symbol {"access":"public","declaration":"@discardableResult func cancel(route: Int, transferId: Int, code: String? = nil) throws -> Bool","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.cancel(route:transferId:code:)","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"@discardableResult func endTick() throws -> GesNetworkSendStatus","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkClientEnd.endTick()"}
 symbol {"access":"public","declaration":"@discardableResult func endTick() throws -> GesNetworkSendStatus","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.endTick()","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"@discardableResult func endTick() throws -> GesNetworkSendStatus","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkServerEnd.endTick()"}
+symbol {"access":"public","declaration":"@discardableResult func release() -> Bool","kind":"swift.method","path":"GameEventScriptNetwork.GesLeaseView.release()"}
+symbol {"access":"public","declaration":"@discardableResult func takeOver(idleMicroseconds: Int64? = nil) throws -> Bool","kind":"swift.method","path":"GameEventScriptNetwork.GesLeaseView.takeOver(idleMicroseconds:)"}
 symbol {"access":"public","declaration":"associatedtype Accepted : GesNetworkLink","kind":"swift.associatedtype","path":"GameEventScriptNetwork.GesNetworkAcceptor.Accepted"}
 symbol {"access":"public","declaration":"case accept","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkCookieResult.accept"}
 symbol {"access":"public","declaration":"case awaitAccept","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkState.awaitAccept"}
@@ -81,42 +91,52 @@ symbol {"access":"public","declaration":"case datagram","kind":"swift.enum.case"
 symbol {"access":"public","declaration":"case disconnected","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.disconnected"}
 symbol {"access":"public","declaration":"case drop","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkCookieResult.drop"}
 symbol {"access":"public","declaration":"case encrypted","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSecurity.encrypted"}
+symbol {"access":"public","declaration":"case ended","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseLostReason.ended"}
 symbol {"access":"public","declaration":"case evicted","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesStoreRemovalReason.evicted"}
+symbol {"access":"public","declaration":"case free","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseViewState.free"}
 symbol {"access":"public","declaration":"case hello","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkState.hello"}
 symbol {"access":"public","declaration":"case invalidRoute","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSendStatus.invalidRoute"}
 symbol {"access":"public","declaration":"case message","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.message"}
 symbol {"access":"public","declaration":"case message","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEventKind.message"}
 symbol {"access":"public","declaration":"case message","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkTransport.message"}
 symbol {"access":"public","declaration":"case messageTooLarge","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSendStatus.messageTooLarge"}
+symbol {"access":"public","declaration":"case mine","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseViewState.mine"}
 symbol {"access":"public","declaration":"case missing","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesStoreRemovalReason.missing"}
 symbol {"access":"public","declaration":"case none","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEventKind.none"}
 symbol {"access":"public","declaration":"case none","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSecurity.none"}
 symbol {"access":"public","declaration":"case notConnected","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSendStatus.notConnected"}
 symbol {"access":"public","declaration":"case notSubscribed","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSendStatus.notSubscribed"}
 symbol {"access":"public","declaration":"case notVisible","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesStoreRemovalReason.notVisible"}
+symbol {"access":"public","declaration":"case other","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseViewState.other"}
 symbol {"access":"public","declaration":"case queueFull","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSendStatus.queueFull"}
 symbol {"access":"public","declaration":"case queued","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSendStatus.queued"}
 symbol {"access":"public","declaration":"case received","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.received"}
 symbol {"access":"public","declaration":"case reconnected","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.reconnected"}
 symbol {"access":"public","declaration":"case reconnecting","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.reconnecting"}
+symbol {"access":"public","declaration":"case refused","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseLostReason.refused"}
 symbol {"access":"public","declaration":"case removed","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesStoreRemovalReason.removed"}
 symbol {"access":"public","declaration":"case reset","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesStoreRemovalReason.reset"}
 symbol {"access":"public","declaration":"case retry","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkCookieResult.retry"}
+symbol {"access":"public","declaration":"case session","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseLostReason.session"}
 symbol {"access":"public","declaration":"case storeUpdated","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.storeUpdated"}
 symbol {"access":"public","declaration":"case storeUpdated","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEventKind.storeUpdated"}
 symbol {"access":"public","declaration":"case stream","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkTransport.stream"}
 symbol {"access":"public","declaration":"case subscriptionRefused","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.subscriptionRefused"}
 symbol {"access":"public","declaration":"case subscriptionRefused","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEventKind.subscriptionRefused"}
 symbol {"access":"public","declaration":"case suspended","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkState.suspended"}
+symbol {"access":"public","declaration":"case takenOver","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseLostReason.takenOver"}
 symbol {"access":"public","declaration":"case tick","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.tick"}
 symbol {"access":"public","declaration":"case tick","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEventKind.tick"}
 symbol {"access":"public","declaration":"case transferCancelled","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.transferCancelled"}
 symbol {"access":"public","declaration":"case transferCancelled","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEventKind.transferCancelled"}
 symbol {"access":"public","declaration":"case transferProgress","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEndEventKind.transferProgress"}
 symbol {"access":"public","declaration":"case transferProgress","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkEventKind.transferProgress"}
+symbol {"access":"public","declaration":"case unknown","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesLeaseViewState.unknown"}
 symbol {"access":"public","declaration":"case unlisted","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesStoreRemovalReason.unlisted"}
 symbol {"access":"public","declaration":"case verified","kind":"swift.enum.case","path":"GameEventScriptNetwork.GesNetworkSecurity.verified"}
 symbol {"access":"public","declaration":"convenience init(key: [UInt8], windowMicroseconds: Int64) throws","kind":"swift.init","path":"GameEventScriptNetwork.GesNetworkCookies.init(key:windowMicroseconds:)"}
+symbol {"access":"public","declaration":"enum GesLeaseLostReason","kind":"swift.enum","path":"GameEventScriptNetwork.GesLeaseLostReason"}
+symbol {"access":"public","declaration":"enum GesLeaseViewState","kind":"swift.enum","path":"GameEventScriptNetwork.GesLeaseViewState"}
 symbol {"access":"public","declaration":"enum GesNetworkCodes","kind":"swift.enum","path":"GameEventScriptNetwork.GesNetworkCodes"}
 symbol {"access":"public","declaration":"enum GesNetworkCookieResult","kind":"swift.enum","path":"GameEventScriptNetwork.GesNetworkCookieResult"}
 symbol {"access":"public","declaration":"enum GesNetworkEndEventKind","kind":"swift.enum","path":"GameEventScriptNetwork.GesNetworkEndEventKind"}
@@ -126,6 +146,7 @@ symbol {"access":"public","declaration":"enum GesNetworkSendStatus","kind":"swif
 symbol {"access":"public","declaration":"enum GesNetworkState","kind":"swift.enum","path":"GameEventScriptNetwork.GesNetworkState"}
 symbol {"access":"public","declaration":"enum GesNetworkTransport","kind":"swift.enum","path":"GameEventScriptNetwork.GesNetworkTransport"}
 symbol {"access":"public","declaration":"enum GesStoreRemovalReason","kind":"swift.enum","path":"GameEventScriptNetwork.GesStoreRemovalReason"}
+symbol {"access":"public","declaration":"final class GesLeaseView","kind":"swift.class","path":"GameEventScriptNetwork.GesLeaseView"}
 symbol {"access":"public","declaration":"final class GesNetworkClientEnd","kind":"swift.class","path":"GameEventScriptNetwork.GesNetworkClientEnd"}
 symbol {"access":"public","declaration":"final class GesNetworkConnection","kind":"swift.class","path":"GameEventScriptNetwork.GesNetworkConnection"}
 symbol {"access":"public","declaration":"final class GesNetworkCookies","kind":"swift.class","path":"GameEventScriptNetwork.GesNetworkCookies"}
@@ -155,6 +176,7 @@ symbol {"access":"public","declaration":"func close(client: Int, detail: String)
 symbol {"access":"public","declaration":"func connect(_ connection: GesNetworkConnection) throws -> any GesNetworkLink","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnector.connect(_:)"}
 symbol {"access":"public","declaration":"func connection(client: Int) throws -> GesNetworkConnection","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkServerEnd.connection(client:)"}
 symbol {"access":"public","declaration":"func copyPrivateKey(into destination: UnsafeMutableRawBufferPointer) throws","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkKey.copyPrivateKey(into:)"}
+symbol {"access":"public","declaration":"func detach()","kind":"swift.method","path":"GameEventScriptNetwork.GesLeaseView.detach()"}
 symbol {"access":"public","declaration":"func dropTransport() throws","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkPair.dropTransport()"}
 symbol {"access":"public","declaration":"func dropTransport()","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkSimulator.dropTransport()"}
 symbol {"access":"public","declaration":"func fetch(_ type: GesHandleType, module: String, projection: String = \"\") throws -> GesNetworkSendStatus","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.fetch(_:module:projection:)","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
@@ -210,6 +232,7 @@ symbol {"access":"public","declaration":"func unsubscribe(route: Int) throws","k
 symbol {"access":"public","declaration":"func useLeases(_ leases: GesLeases, session: Int64) throws","kind":"swift.method","path":"GameEventScriptNetwork.GesNetworkConnection.useLeases(_:session:)","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptNetwork.GesNetworkOptions.init()"}
 symbol {"access":"public","declaration":"init(client: GesNetworkConnection, server: GesNetworkConnection, seed: Int64, latencyMicroseconds: Int64, jitterMicroseconds: Int64, lossPerMille: Int = 0, duplicatePerMille: Int = 0, reorder: Bool = false) throws","kind":"swift.init","path":"GameEventScriptNetwork.GesNetworkSimulator.init(client:server:seed:latencyMicroseconds:jitterMicroseconds:lossPerMille:duplicatePerMille:reorder:)"}
+symbol {"access":"public","declaration":"init(connection: GesNetworkConnection, leaseType: GesHandleType, entry: GesHandle) throws","kind":"swift.init","path":"GameEventScriptNetwork.GesLeaseView.init(connection:leaseType:entry:)"}
 symbol {"access":"public","declaration":"init(firstDelayMicroseconds: Int64 = 500_000, factorPercent: Int = 200, maxDelayMicroseconds: Int64 = 30_000_000, maxAttempts: Int = 0, jitterPercent: Int = 20, resume: Bool = true) throws","kind":"swift.init","path":"GameEventScriptNetwork.GesNetworkReconnect.init(firstDelayMicroseconds:factorPercent:maxDelayMicroseconds:maxAttempts:jitterPercent:resume:)"}
 symbol {"access":"public","declaration":"init(handle: GesHandle, reason: GesStoreRemovalReason)","kind":"swift.init","path":"GameEventScriptNetwork.GesStoreRemoval.init(handle:reason:)"}
 symbol {"access":"public","declaration":"init(key: UnsafeRawBufferPointer, windowMicroseconds: Int64) throws","kind":"swift.init","path":"GameEventScriptNetwork.GesNetworkCookies.init(key:windowMicroseconds:)"}
@@ -250,6 +273,7 @@ symbol {"access":"public","declaration":"let issues: [GesChangeIssue]","kind":"s
 symbol {"access":"public","declaration":"let jitterPercent: Int","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkReconnect.jitterPercent"}
 symbol {"access":"public","declaration":"let kind: GesNetworkEndEventKind","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkEndEvent.kind"}
 symbol {"access":"public","declaration":"let kind: GesNetworkEventKind","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkEvent.kind"}
+symbol {"access":"public","declaration":"let lease: GesHandle","kind":"swift.property","path":"GameEventScriptNetwork.GesLeaseView.lease"}
 symbol {"access":"public","declaration":"let level: GesNetworkSecurity","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkClientSecurity.level"}
 symbol {"access":"public","declaration":"let maxAttempts: Int","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkReconnect.maxAttempts"}
 symbol {"access":"public","declaration":"let maxDelayMicroseconds: Int64","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkReconnect.maxDelayMicroseconds"}
@@ -351,12 +375,14 @@ symbol {"access":"public","declaration":"var conflicts: Int","kind":"swift.prope
 symbol {"access":"public","declaration":"var connection: GesNetworkConnection { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkLink.connection"}
 symbol {"access":"public","declaration":"var deflateTransfers: Bool","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.deflateTransfers"}
 symbol {"access":"public","declaration":"var evicted: [GesStoreRemoval]","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkEvent.evicted"}
+symbol {"access":"public","declaration":"var holder: GesValue { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesLeaseView.holder"}
 symbol {"access":"public","declaration":"var insecureTestKeySeed: UInt64?","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.insecureTestKeySeed"}
 symbol {"access":"public","declaration":"var isReconnecting: Bool { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkClientEnd.isReconnecting"}
 symbol {"access":"public","declaration":"var isSynchronous: Bool { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkPair.isSynchronous"}
 symbol {"access":"public","declaration":"var issues: [GesChangeIssue]","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkEvent.issues"}
 symbol {"access":"public","declaration":"var keepaliveMicroseconds: Int64","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.keepaliveMicroseconds"}
 symbol {"access":"public","declaration":"var lastTransferId: Int { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.lastTransferId"}
+symbol {"access":"public","declaration":"var lostReason: GesLeaseLostReason? { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesLeaseView.lostReason"}
 symbol {"access":"public","declaration":"var maxBaselineBytes: Int64?","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.maxBaselineBytes"}
 symbol {"access":"public","declaration":"var maxFramesPerSecond: Int","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.maxFramesPerSecond"}
 symbol {"access":"public","declaration":"var maxPacketBytes: Int","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.maxPacketBytes"}
@@ -374,6 +400,7 @@ symbol {"access":"public","declaration":"var nextDeadline: Int64 { get }","kind"
 symbol {"access":"public","declaration":"var now: Int64 { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.now"}
 symbol {"access":"public","declaration":"var now: Int64 { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkPair.now"}
 symbol {"access":"public","declaration":"var now: Int64 { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkSimulator.now"}
+symbol {"access":"public","declaration":"var onChange: (() -> Void)?","kind":"swift.property","path":"GameEventScriptNetwork.GesLeaseView.onChange"}
 symbol {"access":"public","declaration":"var packetsInFlight: Int { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkSimulator.packetsInFlight"}
 symbol {"access":"public","declaration":"var party: GesValue { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.party","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"var pendingReceiveBytes: Int64 { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.pendingReceiveBytes"}
@@ -381,6 +408,8 @@ symbol {"access":"public","declaration":"var queuedSendBytes: Int64 { get }","ki
 symbol {"access":"public","declaration":"var reason: GesTransactionReason","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkEvent.reason"}
 symbol {"access":"public","declaration":"var reconnectAttempt: Int { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkClientEnd.reconnectAttempt"}
 symbol {"access":"public","declaration":"var refusal: GesSubscriptionRefusal","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkEvent.refusal"}
+symbol {"access":"public","declaration":"var refusal: GesTransactionReason { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesLeaseView.refusal"}
+symbol {"access":"public","declaration":"var refusalDetail: String? { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesLeaseView.refusalDetail"}
 symbol {"access":"public","declaration":"var removed: [GesStoreRemoval]","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkEvent.removed"}
 symbol {"access":"public","declaration":"var resumeWindowMicroseconds: Int64","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.resumeWindowMicroseconds"}
 symbol {"access":"public","declaration":"var roundTripMicroseconds: Int64 { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.roundTripMicroseconds"}
@@ -388,6 +417,7 @@ symbol {"access":"public","declaration":"var security: GesNetworkSecurity { get 
 symbol {"access":"public","declaration":"var sendBudgetBytesPerSecond: Int64 { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.sendBudgetBytesPerSecond"}
 symbol {"access":"public","declaration":"var sendBudgetBytesPerSecond: Int64","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.sendBudgetBytesPerSecond"}
 symbol {"access":"public","declaration":"var serverSecurity: GesNetworkServerSecurity?","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkOptions.serverSecurity"}
+symbol {"access":"public","declaration":"var state: GesLeaseViewState { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesLeaseView.state"}
 symbol {"access":"public","declaration":"var state: GesNetworkState { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.state"}
 symbol {"access":"public","declaration":"var storeListener: any GesStoreListener { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkConnection.storeListener","swiftExtension":{"extendedModule":"GameEventScriptNetwork","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"var storeListener: any GesStoreListener { get }","kind":"swift.property","path":"GameEventScriptNetwork.GesNetworkServerEnd.storeListener"}

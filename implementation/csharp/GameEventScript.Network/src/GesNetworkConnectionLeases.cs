@@ -18,6 +18,11 @@ public sealed partial class GesNetworkConnection
     // The leases this side enforces, each with the other side's session; null without any.
     private List<GesNetworkLeaseSession>? _leases;
 
+    // The leases whose entry must show, with their positions in the answers they belong to, and whether it does.
+    private readonly List<int> _sightPositions = [];
+    private readonly List<GesHandle> _sightLeases = [];
+    private readonly List<bool> _rootsShown = [];
+
     /// <summary>
     /// Enforces leases on a connection without a server end (specs/Network.md#leases); a server end uses
     /// <see cref="GesNetworkServerEnd.AddLeases"/> instead. The connection serves the lease type's store, when the network lists
@@ -184,7 +189,137 @@ public sealed partial class GesNetworkConnection
         return true;
     }
 
-    // Owner: whether the line of a lease store shows the other side a record and lets it change it.
+    // Owner: pushes the leases of changed entries of their root after them, since a lease shows only with its entry; a lease whose
+    // sight and record are the same sends nothing. Only entries with a lease are asked for.
+    private static void PushLeases(
+        IReadOnlyList<GesNetworkConnection> connections, string typeName, IReadOnlyList<GesHandle>? created, IReadOnlyList<GesHandle>? changed, IReadOnlyList<GesHandle>? removed)
+    {
+        var first = connections[0];
+        if (first.Network.Views(typeName) is not { Length: > 0 } roots || roots[0].Type.LeaseTypeName is not { } lease || first.Network.Views(lease) is not { Length: > 0 }) return;
+        List<GesHandle>? leased = null;
+        GesNetworkLeaseFeed? feed = null;
+        if (first.OwnerShare?.Feeds is { } feeds)
+            foreach (var known in feeds)
+                if (known.Leases.Type.Name == lease) feed = known;
+        Collect(created);
+        Collect(changed);
+        Collect(removed);
+        if (leased is not null) PushEntries(connections, lease, null, leased, null);
+
+        void Collect(IReadOnlyList<GesHandle>? handles)
+        {
+            if (handles is null) return;
+            foreach (var handle in handles)
+                if (handle is not null && handle.TypeName == typeName && (feed is null || feed.Leases.Holder(handle) is not null)) (leased ??= []).Add(GesHandle.Create(lease, handle.Id));
+        }
+    }
+
+    // Owner: whether at least one view of the leased type shows the other side the entry of each lease, into _rootsShown. The
+    // resolver answers once per entry for all views. Without a source nothing shows, and a failing one closes the connection, or
+    // in a push round every connection of the group, like any failing resolver.
+    private void ShowRoots(Link link, List<GesHandle> leases, GesNetworkPushGroup? group)
+    {
+        _rootsShown.Clear();
+        var root = link.LeaseRoot!;
+        if (root.Binding is not { } binding)
+        {
+            foreach (var _ in leases) _rootsShown.Add(false);
+            return;
+        }
+
+        var modelChecks = root.Host?.ModelChecks ?? false;
+        try
+        {
+            foreach (var lease in leases) _storeBatch.Add(GesHandle.Create(root.Type.Name, lease.Id), root.Type, root.Asked, root.Party, default, _partyValues);
+            if (group is null)
+            {
+                _resolverDepth++;
+                try
+                {
+                    GesHandleStates.ResolveMany(binding, _storeBatch);
+                }
+                finally
+                {
+                    _resolverDepth--;
+                }
+            }
+            else ResolveMembers(group, binding);
+
+            for (var call = 0; call < _storeBatch.Count; call++)
+            {
+                GesHandleState? full = null;
+                var shown = false;
+                var id = GesStore.EntryId(_storeBatch[call].Handle);
+                foreach (var view in root.Views)
+                {
+                    var shows = _storeLinks[view.Index];
+                    shown = !Checked(shows, OwnerEntries(shows), _storeBatch[call], id, modelChecks, view.Visibility, ref full, out _).State.IsNothing;
+                    if (shown) break;
+                }
+
+                _rootsShown.Add(shown);
+            }
+        }
+        finally
+        {
+            _storeBatch.End();
+        }
+    }
+
+    // Owner: turns the answers for leases the other side may not see into missing, which is what no lease looks like.
+    private void HideLeases(Link link, List<GesHandle> identities)
+    {
+        _sightPositions.Clear();
+        _sightLeases.Clear();
+        for (var position = 0; position < identities.Count; position++)
+        {
+            if (_storeStates[position].NotVisible) _storeStates[position] = default;
+            else if (_storeUnchanged[position] || !_storeStates[position].State.IsNothing) AddSight(position, identities[position]);
+        }
+
+        if (_sightLeases.Count == 0) return;
+        ShowRoots(link, _sightLeases, null);
+        for (var index = 0; index < _sightPositions.Count; index++)
+        {
+            if (_rootsShown[index]) continue;
+            var position = _sightPositions[index];
+            _storeStates[position] = default;
+            _storeUnchanged[position] = false;
+            _storeOwned[position] = null;
+        }
+    }
+
+    // The same for the answers of a push group, in every view.
+    private void HideLeases(Link link, GesNetworkPushRound round, GesNetworkPushGroup group, List<int> positions, bool fresh)
+    {
+        _sightPositions.Clear();
+        _sightLeases.Clear();
+        foreach (var position in positions)
+        {
+            var shown = false;
+            for (var view = 0; view < group.PartCount; view++)
+                if (group.PartAt(view) is var part && part.Covers(position)) shown |= part.At(position).HideUnseen(fresh);
+            if (shown) AddSight(position, round.Identities[position]);
+        }
+
+        if (_sightLeases.Count == 0) return;
+        ShowRoots(link, _sightLeases, group);
+        for (var index = 0; index < _sightPositions.Count; index++)
+        {
+            if (_rootsShown[index]) continue;
+            for (var view = 0; view < group.PartCount; view++)
+                if (group.PartAt(view) is var part && part.Covers(_sightPositions[index])) part.At(_sightPositions[index]).Hide(fresh);
+        }
+    }
+
+    private void AddSight(int position, GesHandle lease)
+    {
+        _sightPositions.Add(position);
+        _sightLeases.Add(lease);
+    }
+
+    // Owner: whether the line of a lease store shows the other side a record and lets it change it. That a view shows the leased
+    // entry is part of the right to change it (MayChangeRoot).
     private bool MayHold(Link link, GesHandle entry, GesValue record)
     {
         var state = new GesHandleState(record, default);
@@ -250,7 +385,8 @@ internal sealed class GesNetworkLeaseFeed : IGesStoreListener, IGesHandleResolve
     private readonly GesNetworkOwnerShare _share;
     private readonly Queue<(IReadOnlyList<GesHandle> Created, IReadOnlyList<GesHandle> Removed)> _waiting = new();
 
-    // The entries whose end is being pushed late: a lease that began there since is a change of its own, which follows.
+    // The entries whose end is being pushed late. Until the end of a lease is pushed, its entry answers missing: a lease that began
+    // there since is a change of its own, which follows.
     private IReadOnlyList<GesHandle>? _ending;
     private bool _flushing;
 
@@ -313,8 +449,16 @@ internal sealed class GesNetworkLeaseFeed : IGesStoreListener, IGesHandleResolve
 
     private bool IsEnding(GesHandle handle)
     {
-        if (_ending is null) return false;
-        foreach (var ending in _ending)
+        if (Names(_ending, handle)) return true;
+        foreach (var (_, removed) in _waiting)
+            if (Names(removed, handle)) return true;
+        return false;
+    }
+
+    private static bool Names(IReadOnlyList<GesHandle>? ended, GesHandle handle)
+    {
+        if (ended is null) return false;
+        foreach (var ending in ended)
             if (GesHandle.KeyEquals(ending.Id, handle.Id)) return true;
         return false;
     }

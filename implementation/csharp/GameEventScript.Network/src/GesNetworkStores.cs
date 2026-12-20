@@ -86,6 +86,10 @@ internal sealed class GesNetworkStoreLink
     // Owner: the leases that are the source of a lease type's store; null for every other store.
     internal GesNetworkLeaseSession? Leases { get; set; }
 
+    // Owner: the first view of the leased type for a lease type's store, whose entries the other side sees only with the entry
+    // they stand for; null for every other store.
+    internal GesNetworkStoreLink? LeaseRoot { get; set; }
+
     // Owner: what the receiver holds of each entry, by the number of the entry's slot in the owner entry table
     // (GesNetworkOwnerEntries): the encoding, shared with every connection that holds the same state, and the version the
     // resolver answered for it, which the next resolve of the entry passes as the held version.
@@ -168,7 +172,7 @@ internal sealed class GesNetworkStoreLink
     internal ulong LastNumber { get; set; }
 
     // Receiver: the subscriptions sent to the owner by number, accepted or still unanswered.
-    internal SortedDictionary<ulong, (GesSubscriptionTarget Target, bool Accepted)> Subscriptions { get; } = new();
+    internal SortedList<ulong, (GesSubscriptionTarget Target, bool Accepted)> Subscriptions { get; } = new();
 
     // Receiver: the pages of a pushed frame received so far, and their bytes.
     internal List<byte[]> PushedPages { get; } = [];

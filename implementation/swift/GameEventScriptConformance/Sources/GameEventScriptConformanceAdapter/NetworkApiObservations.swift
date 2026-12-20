@@ -9,7 +9,7 @@ enum NetworkApiObservations {
     private static let steps: Set<String> = [
         "advance", "accept", "refuse", "close", "send", "publish", "subscribe", "unsubscribe", "receive", "transmit", "transportClosed", "budget", "deliver", "cookie", "cancel", "beginTick", "include", "endTick", "own", "fetch", "resolve", "read",
         "list", "change", "answer", "compensate", "compensationAnswer", "storeSubscribe",
-        "storeUnsubscribe", "storeChanged", "unpublish", "setParty", "leases", "lease", "dropTransport",
+        "storeUnsubscribe", "storeChanged", "unpublish", "setParty", "leases", "lease", "leaseView", "dropTransport",
     ]
     private static let reconnectFields = ["firstDelayMicroseconds", "factorPercent", "maxDelayMicroseconds", "maxAttempts", "jitterPercent", "resume"]
     private static let verbs: [GesChangeVerb] = [.set, .add, .subtract, .scale, .raise, .lower, .append, .removeFirst, .remove, .removeAll]
@@ -118,6 +118,7 @@ enum NetworkApiObservations {
         var deciders: [String: ChangeOwner] = [:]
         // The leases of a leases step with their policy, whose lines follow the step's and those of the polls.
         var serverLeases: (observed: LeaseObservations, leases: GesLeases)?
+        let leaseViews = LeaseViewObservations()
         // The unchanged answers of owners that answer unchanged, traced after their step.
         let unchanged = Log()
         // With serverEnd the server connection belongs to a server end, which takes its events and serves the server's
@@ -254,6 +255,7 @@ enum NetworkApiObservations {
                         serverLeases = made
                         if let end { try end.addLeases(made.leases) } else { try serverSession.useLeases(made.leases, session: made.leases.openSession()) }
                         trace.append("\(name) leases")
+                    case "leaseView": trace.append(try leaseViews.step(client, clientSet, step))
                     case "lease": try serverLeases!.observed.step(serverLeases!.leases, nil, step.required("step"))
                     case "storeSubscribe": trace.append("\(name) storeSubscribe \(try connection.changeRoute.subscribe(target(set, step)))")
                     case "storeUnsubscribe":
@@ -348,6 +350,7 @@ enum NetworkApiObservations {
             } else {
                 try drain(client, "client", &trace, &requests, &compensations, deciders)
             }
+            trace.append(contentsOf: leaseViews.takeChanges())
             if let end {
                 var resumed: GesNetworkConnection?
                 // A connecting client whose hello presented a resume key names the previous client, which the end resumes when

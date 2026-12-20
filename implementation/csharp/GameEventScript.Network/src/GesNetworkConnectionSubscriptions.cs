@@ -368,8 +368,10 @@ public sealed partial class GesNetworkConnection
     // Receiver: whether a subscription covers an entry; accepted only counts the ones the owner accepted.
     private static bool Subscribed(Link link, GesHandle identity, bool accepted)
     {
-        foreach (var subscription in link.Subscriptions.Values)
-            if ((subscription.Accepted || !accepted) && Link.Covers(subscription.Target, identity)) return true;
+        // By position, since enumerating the values allocates.
+        var subscriptions = link.Subscriptions.Values;
+        for (var position = 0; position < subscriptions.Count; position++)
+            if ((subscriptions[position].Accepted || !accepted) && Link.Covers(subscriptions[position].Target, identity)) return true;
         return false;
     }
 

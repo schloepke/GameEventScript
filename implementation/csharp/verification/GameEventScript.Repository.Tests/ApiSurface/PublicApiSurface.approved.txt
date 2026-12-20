@@ -2357,6 +2357,30 @@ sealed class GameEventScript.Generator.GesSchemaUsedModels
   ctor GesSchemaUsedModels(System.String namespace, System.Collections.Generic.IReadOnlyList<System.String> roots)
   property System.Collections.Generic.IReadOnlyList<System.String> Roots { get }
   property System.String Namespace { get }
+enum GameEventScript.Network.GesLeaseLostReason
+  enum-field TakenOver = 0
+  enum-field Ended = 1
+  enum-field Session = 2
+  enum-field Refused = 3
+sealed class GameEventScript.Network.GesLeaseView
+  ctor GesLeaseView(GameEventScript.Network.GesNetworkConnection connection, GameEventScript.Api.GesHandleType leaseType, GameEventScript.Api.GesHandle entry)
+  event System.Action Changed
+  method System.Boolean Acquire(System.Int64? idleMicroseconds)
+  method System.Boolean Acted()
+  method System.Boolean Release()
+  method System.Boolean TakeOver(System.Int64? idleMicroseconds)
+  method System.Void Detach()
+  property GameEventScript.Api.GesHandle Lease { get }
+  property GameEventScript.Api.GesTransactionReason Refusal { get }
+  property GameEventScript.Network.GesLeaseLostReason? LostReason { get }
+  property GameEventScript.Network.GesLeaseViewState State { get }
+  property GameEventScript.Runtime.Values.GesValue Holder { get }
+  property System.String RefusalDetail { get }
+enum GameEventScript.Network.GesLeaseViewState
+  enum-field Unknown = 0
+  enum-field Mine = 1
+  enum-field Other = 2
+  enum-field Free = 3
 sealed class GameEventScript.Network.GesNetworkClientEnd
   ctor GesNetworkClientEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkConnector connector, GameEventScript.Network.GesNetworkOptions options, System.ReadOnlySpan<System.Byte> token, GameEventScript.Api.IGesClock clock, GameEventScript.Network.GesNetworkReconnect reconnect)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()

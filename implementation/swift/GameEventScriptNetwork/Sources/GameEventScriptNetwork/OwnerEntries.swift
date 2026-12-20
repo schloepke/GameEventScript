@@ -25,6 +25,14 @@ final class GesNetworkOwnerShare {
 
     func remove(_ feed: GesNetworkLeaseFeed) { feeds.removeAll { $0.feed == nil || $0.feed === feed } }
 
+    // The leases of a type whose changes the connections push, nil without any.
+    func leases(_ typeName: String) -> GesLeases? {
+        for feed in feeds {
+            if let leases = feed.feed?.leases, leases.type.name == typeName { return leases }
+        }
+        return nil
+    }
+
     func leave() {
         depth -= 1
         if depth > 0 || feeds.isEmpty { return }

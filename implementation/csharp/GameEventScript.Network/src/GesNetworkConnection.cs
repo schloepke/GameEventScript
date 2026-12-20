@@ -199,6 +199,10 @@ public sealed partial class GesNetworkConnection
             _storeLinks[index] = new GesNetworkStoreLink(store, network.Views(store.Type.Name), store.Side == GesNetworkSide.Client == client, storeFrames);
         }
 
+        if (network.HasLeaseStores)
+            foreach (var link in _storeLinks)
+                if (link.Owner && link.Type.IsLease) link.LeaseRoot = _storeLinks[network.Views(link.Type.Root!.Name)[0].Index];
+
         _maxStoreBytes = options.MaxStoreBytes;
         _maxSubscriptions = options.MaxSubscriptions;
         _maxSubscribedBytes = options.MaxSubscribedBytes;
@@ -580,6 +584,13 @@ public sealed partial class GesNetworkConnection
         {
             _eventHead = _eventCount = 0;
             _arenaLength = 0;
+            if (_leaseViews is not null)
+            {
+                _leaseViews.Settle();
+                // A request of a view that heard of a change may have closed the connection.
+                if (_eventCount > 0) return NextEvent();
+            }
+
             return new GesNetworkEvent(GesNetworkEventKind.None, -1, default, string.Empty, string.Empty, false, -1, 0, 0);
         }
 
@@ -611,6 +622,12 @@ public sealed partial class GesNetworkConnection
             entry.Item as GesNetworkStoreUpdate,
             entry.Kind == GesNetworkEventKind.Closed ? _closeCause : null,
             (entry.Item as ChangeIssues)?.Issues);
+        if (_leaseViews is not null)
+        {
+            if (entry.Item is GesNetworkStoreUpdate update) _leaseViews.StoreUpdated(entry.Route, update);
+            else if (entry.Kind == GesNetworkEventKind.ChangeAnswered) _leaseViews.ChangeAnswered(next.Transaction, next.Reason, entry.Detail);
+        }
+
         // A taken event keeps no request alive.
         if (entry.Item is not null) _events[_eventHead - 1] = default;
         return next;

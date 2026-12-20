@@ -375,6 +375,7 @@ internal static class NetworkExport
                 _trace.AddRange(_server.TakeLogged());
                 if (_end is not null) _end.Poll(ref endTrace);
                 else Drain(client, "client");
+                if (client is Direct direct) _trace.AddRange(direct.TakeViewChanges());
                 Drain(_server, "server");
             }
         }
@@ -703,6 +704,7 @@ internal static class NetworkExport
         public void SetBudget(long bytesPerSecond) => connection.SendBudgetBytesPerSecond = bytesPerSecond;
         public List<string> Store(string name, JsonElement step) => _stores.Run(name, step);
         public List<string> TakeLogged() => _stores.TakeLogged();
+        internal List<string> TakeViewChanges() => _stores.TakeViewChanges();
 
         // A store event carries the trace lines of the C# adapter.
         public JsonObject NextEvent()

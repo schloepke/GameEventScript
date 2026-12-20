@@ -497,6 +497,7 @@ public sealed class GesBoundNetwork
             // The full state comes first; without it, only a single view needs no name.
             var views = Array.FindAll(stores, other => other.Type.Name == store.Type.Name);
             SeveralViews |= views.Length > 1;
+            HasLeaseStores |= store.Type.IsLease;
             _storesByType.Add(store.Type.Name, (views, Array.ConvertAll(views, view => view.View.Declaration), store.Projection is null || views.Length == 1 ? store : null));
         }
 
@@ -562,6 +563,9 @@ public sealed class GesBoundNetwork
 
     // Whether the network lists several views of any handle type.
     internal bool SeveralViews { get; }
+
+    // Whether the network lists a lease type, whose entries are seen only with the entry they stand for (specs/Network.md#who-sees-a-lease).
+    internal bool HasLeaseStores { get; }
 
     // The stores of a handle type, one per listed view in store order; empty without one.
     internal GesNetworkStore[] Views(string typeName) => _storesByType.TryGetValue(typeName, out var stores) ? stores.Views : NoStores;

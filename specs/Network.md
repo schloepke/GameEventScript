@@ -1159,9 +1159,34 @@ The leases are the only source of the store: `Own` (Swift `own`) for a lease typ
 source, are argument errors. They live in memory, so entries of a document or a store file never become leases: an owner that
 registers such entries with `Own` shows them as ordinary entries, and they grant nothing and protect nothing.
 
-Until the rules of a lease line can read the leased entry, a lease line is checked only by its own rule: a side that sees the
-lease store reads the leases of entries of the root that it does not see, unless `visible where` of the lease line says
-otherwise.
+##### Who sees a lease
+
+A lease is visible to the other side only while both hold:
+
+1. at least one line of the root's route shows it the leased entry: through any view, its filter, the resolver and the line's
+   `visible where`;
+2. the lease line's own `visible where` holds for the record of the lease.
+
+A lease that is not visible looks like no lease. A resolve, an entry subscription and the initial state of a store or root
+subscription answer it `missing`, never `notVisible`, a listing leaves it out, and it is neither pushed nor counted. So nobody learns from the
+lease store that a hidden entry exists or that somebody works on it. This holds for every store of a lease type, also one that the
+owner fills with `Own` instead of leases. An owner that has no source for the root shows no lease.
+
+Visibility is tested again when
+
+- the leased entry changes, appears or is removed: the owner asks once for the lease of each such entry and tests only those;
+- the [party values](#party-values) change: for every lease, as for all entries;
+- the root gets its source with `Own`.
+
+A lease that becomes visible is pushed as a new entry and one that becomes hidden as `missing`. When one change does both, the root's frame
+leaves first and then that of the lease: the receiver never reads a lease of an entry it does not have yet, and when the entry
+goes, its lease follows at once, in the same packet when both fit. A lease whose visibility does not change is not sent again.
+
+The owner asks the root's resolver synchronously in one batch per view, after it knows which leases stand. If that resolver fails
+or gives an invalid answer, the connection closes with `network.storeFailed`, as for the root's own store, and no lease is sent.
+
+A holder that no longer sees the entry no longer sees its own lease either. The lease itself stays until it ends, its requests to
+keep it are refused with `#noRight`, and it can give the lease back.
 
 ##### Lease sessions
 
@@ -1226,6 +1251,55 @@ A server end calls `Advance` first in each `poll`, its next deadline includes th
 passes the removed entries of the root to them. A `poll` with nothing due allocates nothing for leases. The policy and the
 listeners of the leases may call the end and its connections; a change they cause while a connection resolves entries is
 pushed right after that.
+
+##### Lease views
+
+`GesLeaseView` is the client's side of a lease on one entry: which entry this client, somebody else or nobody works on, with the
+requests that take, keep and return the lease. It is created with a connection, the lease type and a handle of the leased entry or of
+its lease. It belongs to the network, since it needs a connection, its cache of the lease store and the answers to change requests.
+
+The application subscribes to the lease store, or to the entry that the view names as `lease`, before it asks for a lease; a view subscribes to
+nothing. It never takes a lease by itself, also not after one ended or the owner started again.
+
+| State | Meaning |
+| --- | --- |
+| `mine` | this client's session holds the lease, taken through a view |
+| `other` | somebody else holds it; a lease that this client took with a change request of its own counts as this |
+| `free` | the owner shows no lease, which may hide one of an entry the client does not see |
+| `unknown` | the connection is not connected, or no accepted subscription covers the lease |
+
+`holder` is the record of the lease in the view of the store, also of one's own, and Nothing while the state is `free` or `unknown`. `lostReason` says why
+this client lost a lease it held, until it holds one again. A lease it returned itself was not lost:
+
+| Reason | When |
+| --- | --- |
+| `takenOver` | the lease ended and another one followed, at once or later |
+| `ended` | the lease ended and none followed: its `idle` time passed, the owner released it, the entry was removed or is no longer visible |
+| `session` | the session that held it is gone: the connection closed, or it [reconnected](#reconnecting) without [resuming](#resuming) |
+| `refused` | the owner answered the holder's request to take or keep the lease with `#leased` or `#indexOutOfBounds` |
+
+| Call | Sends | Is sent |
+| --- | --- | --- |
+| `acquire(idle)` | `Set` on the lease, with the optional shorter idle time | with a subscription that covers the lease, accepted or not yet answered |
+| `takeOver(idle)` | the same with `overwrite` | likewise |
+| `acted()` | `Set` with the operand `#acted` | while the state is `mine`, at most every 30 seconds, or every third of the idle time the client asked for if that is shorter |
+| `release()` | `Remove` on the lease | while this client holds the lease or a request to take it is unanswered |
+
+Each call returns whether a request was sent, which also needs a session, connected or [suspended](#reconnecting), and room in the send queue. An idle time that is not positive is
+an argument error. `acted()` is meant for every action of the user; the 30 seconds also run from a request to take the lease. A client does not know the idle time
+of the type, so with one of less than a minute and a half it passes the time to `acquire`. `refusal` and its detail keep why the owner refused the last request to take the lease,
+`#leased` or the reason of the policy, and `#unreachable` when the session went away before the answer.
+
+**Changes.** A view reports a change after the events that caused it are taken, when no further event waits, so a `poll` of an end
+reports at most one change per view. While a request to take or return the lease is unanswered, a connected view keeps its state: the pushed entry leaves before
+the answer, and the view goes from `free` to `mine` without showing its own lease as somebody else's. A `release()`
+called before the answer to an `acquire()` thus ends in `free`, whatever the first answer was. A resumed session shows its lease again, or what took its
+place.
+
+The views of one entry on one connection share their state, since the session holds the lease and not the view. Ending a
+view with `Detach` (Swift and TypeScript `detach`) releases nothing: the lease stays until its idle time passes, the session ends or another view releases it.
+The requests of views have transaction ids from 2^62 on. Their `changeAnswered` events reach the application like others, which ignores
+them, as a host does for ids it did not give; an application keeps its own ids below.
 
 ### Sending state
 

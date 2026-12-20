@@ -109,6 +109,8 @@ public sealed partial class GesNetworkConnection
         }
 
         foreach (var view in views) ServeWaitingSubscriptions(view.Index, _storeLinks[view.Index]);
+        // Without a source of the leased type no lease is visible, so now some may be.
+        if (views[0].Type.LeaseTypeName is { } lease && Live && Network.Views(lease) is { Length: > 0 } leases) RetestStore(_storeLinks[leases[0].Index], leases[0].Index);
     }
 
     /// <summary>
@@ -658,6 +660,8 @@ public sealed partial class GesNetworkConnection
         {
             _storeBatch.End();
         }
+
+        if (link.LeaseRoot is not null) HideLeases(link, identities);
     }
 
     // Checks a resolver's answer through the owner entry table and applies the visibility rule with this connection's party

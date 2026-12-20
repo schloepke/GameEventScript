@@ -25,6 +25,7 @@ extension GesNetworkConnection {
         defer { share?.leave() }
         pushEntries(connections, typeName, created, changed, removed)
         if !removed.isEmpty { pushRootRemovals(connections, typeName, removed) }
+        if let first = connections.first, first.network.hasLeaseStores { pushLeases(connections, typeName, created, changed, removed) }
     }
 
     // Removes the attached entries of the roots an owner reports as removed from each connection that holds them, as one pushed
@@ -80,7 +81,7 @@ extension GesNetworkConnection {
     }
 
     // Pushes the changed entries of the type itself.
-    private static func pushEntries(_ connections: [GesNetworkConnection], _ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
+    static func pushEntries(_ connections: [GesNetworkConnection], _ typeName: String, _ created: [GesHandle], _ changed: [GesHandle], _ removed: [GesHandle]) {
         var round: GesNetworkPushRound?
         defer { round?.end() }
         var network: GesBoundNetwork?
@@ -194,6 +195,7 @@ extension GesNetworkConnection {
             _ = storeBatch.add(round.identities[position], link.type, link.asked, link.party, heldVersion: passed, partyValues: partyValues)
         }
         try resolveBatch(link, entries, round, group, part, binding, modelChecks, group.union, fresh: false)
+        if link.leaseRoot != nil { try hideLeases(link, round, group, group.union, fresh: false) }
 
         group.again.removeAll(keepingCapacity: true)
         for position in group.union where part.entries[position].unchanged {
@@ -211,12 +213,18 @@ extension GesNetworkConnection {
             _ = storeBatch.add(round.identities[position], link.type, link.asked, link.party, heldVersion: .nothing, partyValues: partyValues)
         }
         try resolveBatch(link, entries, round, group, part, binding, modelChecks, group.again, fresh: true)
+        if link.leaseRoot != nil { try hideLeases(link, round, group, group.again, fresh: true) }
     }
 
     // Resolves the group's entries once for all views of a type with several: each call asks for the full state and passes no
     // version, because the views hold different parts of it. Each view then filters and projects the answer through its owner
     // entry table and tests its own visibility rule.
     private func resolveViews(_ link: GesNetworkStoreLink, _ round: GesNetworkPushRound, _ group: GesNetworkPushGroup) throws {
+        try answerViews(link, round, group)
+        if link.leaseRoot != nil { try hideLeases(link, round, group, group.union, fresh: false) }
+    }
+
+    private func answerViews(_ link: GesNetworkStoreLink, _ round: GesNetworkPushRound, _ group: GesNetworkPushGroup) throws {
         defer { storeBatch.end() }
         let modelChecks = link.host?.modelChecks ?? false
         for position in group.union {
@@ -236,7 +244,7 @@ extension GesNetworkConnection {
     }
 
     // Asks the resolver for the batch while no member may change its party values.
-    private func resolveMembers(_ group: GesNetworkPushGroup, _ binding: GesHandleBinding) throws {
+    func resolveMembers(_ group: GesNetworkPushGroup, _ binding: GesHandleBinding) throws {
         for member in group.members { member.connection.resolverDepth += 1 }
         defer { for member in group.members { member.connection.resolverDepth -= 1 } }
         try GesHandleStates.resolveMany(binding, storeBatch)
@@ -292,14 +300,24 @@ extension GesNetworkConnection {
         init(_ connection: GesNetworkConnection, _ link: GesNetworkStoreLink) {
             self.connection = connection
             self.link = link
-            let binding = link.binding!
-            resolver = type(of: binding.resolver) is AnyClass ? binding.resolver as AnyObject : binding
+            resolver = Self.source(link.binding)!
         }
 
         static func == (left: Self, right: Self) -> Bool {
             left.connection.ownerShare === right.connection.ownerShare && left.connection.network === right.connection.network && left.resolver === right.resolver
                 && left.link.host === right.link.host && left.link.party == right.link.party
                 && left.connection.partyHash == right.connection.partyHash && left.connection.partyMap == right.connection.partyMap
+                && (left.link.leaseRoot == nil || sameSource(left.link.leaseRoot!, right.link.leaseRoot!))
+        }
+
+        // The sight of a lease needs the answers for the entry it stands for as well.
+        private static func sameSource(_ left: GesNetworkStoreLink, _ right: GesNetworkStoreLink) -> Bool {
+            left.host === right.host && left.party == right.party && source(left.binding) === source(right.binding)
+        }
+
+        private static func source(_ binding: GesHandleBinding?) -> AnyObject? {
+            guard let binding else { return nil }
+            return type(of: binding.resolver) is AnyClass ? binding.resolver as AnyObject : binding
         }
 
         func hash(into hasher: inout Hasher) {
@@ -550,6 +568,25 @@ final class GesNetworkPushEntry {
     @exclusivity(unchecked) var memoOwned: GesNetworkOwnedState?
     @exclusivity(unchecked) var memoBase: GesNetworkEncoding?
     @exclusivity(unchecked) var memoRecord: [UInt8]?
+
+    // Turns an answer that is not visible into missing, for a lease; whether a state is left.
+    func hideUnseen(fresh: Bool) -> Bool {
+        guard let state = fresh ? freshState : self.state else { return false }
+        if state.notVisible { hide(fresh: fresh) }
+        return !state.state.isNothing || !fresh && unchanged
+    }
+
+    // Makes the answer missing.
+    func hide(fresh: Bool) {
+        if fresh {
+            freshState = nil
+            freshOwned = nil
+            return
+        }
+        state = nil
+        owned = nil
+        unchanged = false
+    }
 
     func clear() {
         passed = .nothing

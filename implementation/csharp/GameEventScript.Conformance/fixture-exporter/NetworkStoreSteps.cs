@@ -21,11 +21,12 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
     private GesCompensationRequest? _compensation;
     private GesLeases? _leases;
     private GameEventScriptConformanceLeases? _observedLeases;
+    private readonly GameEventScriptConformanceLeaseViews _leaseViews = new();
 
     internal static readonly HashSet<string> Actions = new(StringComparer.Ordinal)
     {
         "own", "storeSubscribe", "storeUnsubscribe", "storeChanged", "fetch", "resolve", "read", "list", "change", "answer", "compensate",
-        "compensationAnswer", "setParty", "leases", "lease",
+        "compensationAnswer", "setParty", "leases", "lease", "leaseView",
     };
 
     // Moves the steps to another connection of the side: a server end's next client, or the session a client resumed. The
@@ -43,6 +44,9 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
 
     // The lines of the leases' policy and listener since the last call.
     internal List<string> TakeLeaseLines() => _observedLeases?.TakeLines() ?? [];
+
+    // The changes the lease views of a client reported since the last call.
+    internal List<string> TakeViewChanges() => _leaseViews.TakeChanges();
 
     // Runs a store step and returns its trace lines; InvalidOperationException and ArgumentException propagate.
     internal List<string> Run(string name, JsonElement step)
@@ -73,6 +77,9 @@ internal sealed class NetworkStoreSteps(GesNetworkConnection connection, GesSche
                 break;
             case "lease":
                 _observedLeases!.Step(_leases!, step.GetProperty("step"));
+                break;
+            case "leaseView":
+                trace.Add(_leaseViews.Step(connection, set, step));
                 break;
             case "storeSubscribe":
                 trace.Add($"{name} storeSubscribe {(connection.ChangeRoute.Subscribe(Target(set, step)) ? "true" : "false")}");

@@ -72,3 +72,41 @@ wire(computed) model(computed) schema :Tally as {
   viewer: @Profile optional
   big: :Boolean computed by (ticks * 3 > 5 or kind = #boss) and (viewer has value or owner <> viewer) default false
 }
+
+// Aggregates within a selector read a List of the element, which may be a List itself, also where the record has a List of the
+// same name, and computed fields of a schema that stands behind the reader. `summed` and `pooled` are static, `ticked`
+// and `mixed` dynamic.
+wire(computed) model(computed) schema :Workflow as {
+  notes: :List(:Number integer between 0 and 9) max 5
+  steps: :List(:Step) max 4
+  rows: :List(:List(:Number integer between 0 and 9) max 3) max 4
+  counted: :Number computed by steps[:sum step => step.notes[:count]]
+  summed: :Number computed by steps[:sum step => step.notes[:sum] + step.points + notes[:sum]]
+  chosen: :Number computed by steps[:sum step => step.notes[:sum] when step.active, otherwise step.ticks[:count]]
+  ticked: :Number computed by steps[:sum step => step.ticks[:sum]]
+  mixed: :Number computed by steps[:sum step => step.ticks[:sum] + step.ticks[:sum] * notes[:sum]]
+  partly: :Number optional computed by steps[:sum step => step.extra * step.notes[:count]]
+  pooled: :Number computed by steps[:sum step => step.card.notes[:sum]]
+  cells: :Number computed by rows[:sum row => row[:count]]
+  total: :Number computed by rows[:sum row => row[:sum]]
+}
+
+schema :Step as {
+  notes: :List(:Number integer between 0 and 9) max 3
+  ticks: :List(:Number integer) max 3
+  active: :Boolean
+  extra: :Number integer between 0 and 9 optional
+  card: :StepCard
+  points: :Number computed by notes[:sum] * 2
+}
+
+schema :StepCard as { notes: :List(:Number integer between 0 and 9) max 2 }
+
+// `below` reads `size` of the elements, which is declared behind it and needs no element.
+wire(computed) model(computed) schema :Branch as {
+  own: :Number integer between 0 and 9
+  branches: :List(:Branch) max 3 depth 3
+  below: :Number computed by branches[:sum branch => branch.size]
+  grand: :Number computed by branches[:sum branch => branch.branches[:count]]
+  size: :Number computed by own * 2
+}

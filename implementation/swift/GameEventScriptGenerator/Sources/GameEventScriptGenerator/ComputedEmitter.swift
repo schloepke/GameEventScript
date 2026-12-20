@@ -33,10 +33,11 @@ protocol GesComputedAccess {
     /// What a path from a record of the owner reaches.
     func reach(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach
 
-    /// A list element that is a number, of the list at the path.
-    func element(_ owner: String, _ path: [String]) -> GesComputedReach
+    /// A list element that is no record, named `root`, of the list at the path, whose empty segment names the elements of a
+    /// list.
+    func element(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach
 
-    /// The schema of a list's elements, or empty for numbers.
+    /// The schema of a list's elements, or empty for others.
     func elementOwner(_ owner: String, _ path: [String]) -> String
 
     /// The computed fields of a schema.
@@ -63,6 +64,9 @@ final class GesComputedEmitter {
     var owner = ""
     var field = ""
     var element = ""
+    var elements = ElementList()
+    /// The local functions of the aggregates over a list of the element that the selector being written holds.
+    var locals: [String] = []
     var facts: [ObjectIdentifier: GesComputedFacts] = [:]
     var fields: [String: GesComputedFacts] = [:]
     var analyzed: Set<String> = []
@@ -274,6 +278,62 @@ final class GesComputedEmitter {
     func root(_ node: GesComputedNode, _ root: String) -> String { node.op == .item ? "item" : root }
 
     func owner(_ node: GesComputedNode) -> String { node.op == .item ? element : owner }
+
+    /// A list whose elements a selector reads, by the schema its path starts at.
+    struct ElementList {
+        var owner = ""
+        var path: [String] = []
+    }
+
+    /// The list an aggregate reads: a list of the record, or within a selector one of its element or the element itself, which
+    /// an empty last segment of the path names.
+    func source(_ source: GesComputedNode, _ root: String, _ owner: String, _ element: String, _ elements: ElementList) -> (reach: GesComputedReach, list: ElementList) {
+        if source.op != .item { return (access.reach(root, owner, source.path), ElementList(owner: owner, path: source.path)) }
+        if !source.path.isEmpty { return (access.reach("item", element, source.path), ElementList(owner: element, path: source.path)) }
+        return (access.element("item", elements.owner, elements.path), ElementList(owner: elements.owner, path: elements.path + [""]))
+    }
+
+    func source(_ node: GesComputedNode, _ root: String) -> (reach: GesComputedReach, list: ElementList) { source(node, root, owner, element, elements) }
+
+    /// Writes the selector of an aggregate over a list, whose own aggregates over a list of the element become local functions
+    /// beside it, since only they see the element.
+    func selector(_ list: ElementList, _ write: () -> String) -> (value: String, locals: [String]) {
+        let previous = (element, elements, locals)
+        defer { (element, elements, locals) = previous }
+        (element, elements, locals) = (access.elementOwner(list.owner, list.path), list, [])
+        let value = write()
+        return (value, locals)
+    }
+
+    /// Adds the body of an aggregate over a list as a helper method of the record, or over a list of an element as a local
+    /// function of the selector's loop, and gives the call. `body` holds the lines between the braces.
+    func helper(_ kind: String, _ type: String, local: Bool, _ body: [String]) -> String {
+        let name = local ? "\(camelCase ? "item" : "Item")\(kind)\(locals.count)" : "__\(field)\(kind)\(sums.count)"
+        var text: String
+        if !local {
+            text = helperHead(name, type)
+        } else if ts {
+            text = "const \(name) = (): \(type) => {"
+        } else {
+            text = swift ? "func \(name)() -> \(type) {" : "\(type) \(name)()"
+        }
+        text += "\n"
+        if !camelCase { text += "{\n" }
+        for line in body { text += line.isEmpty ? "\n" : "    " + line + "\n" }
+        text += local && ts ? "};" : "}"
+        if local { locals.append(text) } else { sums.append(text) }
+        return local ? name + "()" : helperCall(name)
+    }
+
+    /// The lines of a loop's body: the local functions of its selector, then the statements.
+    func loop(_ locals: [String], _ statements: [String]) -> [String] {
+        var lines: [String] = []
+        for local in locals {
+            for line in local.split(separator: "\n", omittingEmptySubsequences: false) { lines.append(line.isEmpty ? "" : "    " + line) }
+            if !ts { lines.append("") }
+        }
+        return lines + statements.map { "    " + $0 }
+    }
 
     static func join(_ root: String, _ member: String) -> String { root.isEmpty ? member : root + "." + member }
 

@@ -85,6 +85,9 @@ internal sealed partial class GesFileScope
 
         internal Checked? Element { get; set; }
 
+        // The computed fields the expression reads, with the place of each read.
+        internal List<(GesResolvedComputed Field, int Offset)> Reads { get; } = [];
+
         // The entry and the network of a visibility rule, which alone reads `self` and `party.name`; null elsewhere.
         internal VisibilityContext? Visibility { get; init; }
     }
@@ -99,11 +102,10 @@ internal sealed partial class GesFileScope
         internal GesResolvedParty[] Parties { get; } = parties;
     }
 
-    // Checks the computed fields of a composed schema in order: own ones where they stand and taken ones where their `with`
-    // stands. Every expression is checked against this schema's fields, with the lets and constants of where it was written.
-    internal static GesResolvedComputed[] ResolveComputed(GesResolvedDeclaration declaration, List<GesResolvedComputed> entries, HashSet<string> names)
+    // Checks the names and types of the computed fields of a schema that is being composed, own ones where they stand and taken
+    // ones where their `with` stands; their expressions follow once every schema is composed.
+    internal static GesResolvedComputed[] DeclareComputed(GesResolvedDeclaration declaration, List<GesResolvedComputed> entries, HashSet<string> names)
     {
-        var resolved = new List<GesResolvedComputed>();
         foreach (var entry in entries)
         {
             var scope = entry.Scope;
@@ -118,7 +120,22 @@ internal sealed partial class GesFileScope
             if (syntax.Marker == GesSchemaFieldMarker.Key) throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed field is no key.");
             if (entry.Optional && entry.Kind == GesSchemaTypeKind.Boolean)
                 throw scope.Error(Code.InvalidExpression, entry.Offset, "A computed Boolean is never absent, as a record reads nothing as false; it is not optional.");
-            var context = new ComputedContext(declaration, resolved, entry);
+        }
+
+        return entries.ToArray();
+    }
+
+    // Checks the expressions of a schema's computed fields in order, each against this schema's fields, with the lets and
+    // constants of where it was written. `reads` takes the computed fields each one reads, of this and of other schemas, with
+    // the place of each read.
+    internal static void CheckComputed(GesResolvedDeclaration declaration, Dictionary<GesResolvedComputed, List<(GesResolvedComputed Field, int Offset)>> reads)
+    {
+        var earlier = new List<GesResolvedComputed>();
+        foreach (var entry in declaration.Computed)
+        {
+            var scope = entry.Scope;
+            var syntax = entry.Syntax;
+            var context = new ComputedContext(declaration, earlier, entry);
             var result = scope.CheckExpression(syntax.Computed!, context).Node;
             var expected = entry.Type;
             if (result.Type != expected)
@@ -134,10 +151,9 @@ internal sealed partial class GesFileScope
                     ? $"'{entry.Name}' reads an optional field that may be absent; guard it with has value or give a fallback with default."
                     : $"'{entry.Name}' reads an optional field that may be absent; mark it optional, guard the field with has value or give a fallback with default.");
             entry.Expression = result;
-            resolved.Add(entry);
+            reads[entry] = context.Reads;
+            earlier.Add(entry);
         }
-
-        return resolved.ToArray();
     }
 
     // Checks the rule of a filtered projection like a computed Boolean of its source (specs/Schemas.md#filtered-projections):
@@ -366,6 +382,7 @@ internal sealed partial class GesFileScope
                 var field = Array.Find(target.Record.Fields, candidate => candidate.Name == syntax.Name);
                 var computed = Array.Find(target.Record.Computed, candidate => candidate.Name == syntax.Name);
                 if (field is null && computed is null) throw Error(Code.UnknownName, syntax.Offset, $"'{syntax.Name}' is no field of '{target.Record.Name}'.");
+                if (field is null) context.Reads.Add((computed!, syntax.Offset));
                 var path = new string[target.Node.Path.Length + 1];
                 target.Node.Path.CopyTo(path, 0);
                 path[^1] = syntax.Name;
@@ -537,8 +554,13 @@ internal sealed partial class GesFileScope
         var name = syntax.Name;
         if (context.Variable.Length > 0 && name == context.Variable) return context.Element!.Value;
         if (Array.Find(context.Declaration.Fields, field => field.Name == name) is { } stored) return Reach(stored, GesComputedOp.Field, [name], syntax.Offset);
-        if (context.Earlier.Find(field => field.Name == name) is { } earlier) return Reach(earlier, GesComputedOp.Field, [name]);
-        if (name == context.Current.Name || Array.Exists(context.Declaration.Computed, field => field.Name == name) || context.Declaration.Syntax.Computed is var computed && Array.Exists(computed, field => field.Name == name))
+        if (context.Earlier.Find(field => field.Name == name) is { } earlier)
+        {
+            context.Reads.Add((earlier, syntax.Offset));
+            return Reach(earlier, GesComputedOp.Field, [name]);
+        }
+
+        if (Array.Exists(context.Declaration.Computed, field => field.Name == name))
             throw Error(Code.InvalidExpression, syntax.Offset, $"'{name}' is computed after '{context.Current.Name}'; a computed field reads only fields and the computed fields before it.");
         if (Array.Find(context.Current.Lets, let => let.Name == name) is { } let) return new Checked(Literal(let.Value, let.Unit, let.Kind == GesSchemaTypeKind.Percentage));
         throw Error(Code.UnknownName, syntax.Offset, $"'{name}' is neither a field nor a let of '{context.Declaration.Name}'.");

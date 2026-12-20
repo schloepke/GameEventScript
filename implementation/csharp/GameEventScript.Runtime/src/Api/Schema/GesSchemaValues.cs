@@ -1008,22 +1008,21 @@ public static class GesSchemaValues
     // The fields of a state Record as a filtered projection's rule or a visibility rule reads them, reusable from one Record
     // to the next so that a test allocates nothing: the Record's own fields are read in place, and its computed fields are
     // derived on first read, in order, each reading the fields and the computed fields before it, where the Record lacks
-    // them. A visibility rule also reads the entry's handle and the party values.
+    // them, as a stored state does at every depth. A visibility rule also reads the entry's handle and the party values.
     internal sealed class StateScope : GesComputedScope
     {
         private GesValueMap? _fields;
-        private GesResolvedComputed[] _computed = [];
+        private GesResolvedDeclaration _schema = null!;
         private GesValue[] _derived = [];
         private int _derivedCount;
         private GesHandle? _entry;
         private GesValueMap? _party;
 
         // Prepares the scope for one Record; false when the value is no Record or Map.
-        internal bool Reset(GesValue state, GesResolvedComputed[] computed, GesHandle? entry, GesValueMap? party)
+        internal bool Reset(GesValue state, GesResolvedDeclaration schema, GesHandle? entry, GesValueMap? party)
         {
             _fields = state.MaterializedMap();
-            _computed = computed;
-            if (_derived.Length < computed.Length) _derived = new GesValue[computed.Length];
+            _schema = schema;
             _derivedCount = 0;
             _entry = entry;
             _party = party;
@@ -1056,7 +1055,17 @@ public static class GesSchemaValues
 
         internal override int Count(string[] path) => Walk(path).ObjectValue is GesValue[] items ? items.Length : 0;
 
-        internal override GesComputedScope Element(string[] path, int index) => RecordScope.Of(((GesValue[])Walk(path).ObjectValue!)[index]);
+        internal override GesComputedScope Element(string[] path, int index)
+        {
+            var element = ((GesValue[])Walk(path).ObjectValue!)[index];
+            if (Schema(_schema, path, path.Length - 1) is { } holder && Stored(holder, path[^1])?.Alternatives is [{ Element: [{ Reference: { Computed.Length: > 0 } record }] }])
+            {
+                var scope = new StateScope();
+                if (scope.Reset(element, record, null, null)) return scope;
+            }
+
+            return RecordScope.Of(element);
+        }
 
         private GesValue Walk(string[] path)
         {
@@ -1064,13 +1073,41 @@ public static class GesSchemaValues
             for (var segment = 1; segment < path.Length; segment++)
             {
                 if (current.MaterializedMap() is not { } fields) return default;
-                var found = default(GesValue);
+                var found = -1;
                 for (var key = 0; key < fields.Length; key++)
-                    if (fields.KeyAt(key) == path[segment]) found = fields.ValueAt(key);
-                current = found;
+                    if (fields.KeyAt(key) == path[segment]) found = key;
+                current = found >= 0 ? fields.ValueAt(found) : Lacking(current, path, segment);
             }
 
             return current;
+        }
+
+        // A field that a Record on a path lacks: nothing, or the value of a computed field.
+        private GesValue Lacking(GesValue record, string[] path, int segment)
+        {
+            if (Schema(_schema, path, segment) is not { Computed.Length: > 0 } schema) return default;
+            var scope = new StateScope();
+            return scope.Reset(record, schema, null, null) ? scope.Field(path[segment]) : default;
+        }
+
+        // The schema of the Record that the first fields of a path lead to, from a schema; null where they lead to none.
+        private static GesResolvedDeclaration? Schema(GesResolvedDeclaration schema, string[] path, int count)
+        {
+            var current = schema;
+            for (var segment = 0; segment < count; segment++)
+            {
+                if (Stored(current, path[segment])?.Alternatives is not [{ Kind: GesSchemaTypeKind.Reference, Reference: { } next }]) return null;
+                current = next;
+            }
+
+            return current;
+        }
+
+        private static GesResolvedField? Stored(GesResolvedDeclaration schema, string name)
+        {
+            foreach (var field in schema.Fields)
+                if (string.Equals(field.Name, name, StringComparison.Ordinal)) return field;
+            return null;
         }
 
         // A field of the Record, or else one of its computed fields, derived with those before it on first read.
@@ -1079,12 +1116,14 @@ public static class GesSchemaValues
             var fields = _fields!;
             for (var index = 0; index < fields.Length; index++)
                 if (string.Equals(fields.KeyAt(index), name, StringComparison.Ordinal)) return fields.ValueAt(index);
-            for (var index = 0; index < _computed.Length; index++)
+            var computed = _schema.Computed;
+            for (var index = 0; index < computed.Length; index++)
             {
-                if (!string.Equals(_computed[index].Name, name, StringComparison.Ordinal)) continue;
+                if (!string.Equals(computed[index].Name, name, StringComparison.Ordinal)) continue;
+                if (_derived.Length < computed.Length) _derived = new GesValue[computed.Length];
                 while (_derivedCount <= index)
                 {
-                    var field = _computed[_derivedCount];
+                    var field = computed[_derivedCount];
                     // The field reads only those before it: the count rises after its value is known.
                     _derived[_derivedCount] = Computed(field, GesComputedEvaluation.Evaluate(field.Expression, this, null));
                     _derivedCount++;
@@ -1375,7 +1414,7 @@ public static class GesSchemaValues
     {
         if (projection.Filter is not { } filter) return true;
         var scope = new StateScope();
-        return scope.Reset(state, projection.Source!.Computed, null, null) && GesComputedEvaluation.Evaluate(filter.Expression, scope, null).Kind == GesComputedKind.True;
+        return scope.Reset(state, projection.Source!, null, null) && GesComputedEvaluation.Evaluate(filter.Expression, scope, null).Kind == GesComputedKind.True;
     }
 
     /// <summary>
@@ -1409,7 +1448,7 @@ public static class GesSchemaValues
     {
         try
         {
-            return scope.Reset(value, state.Computed, handle, party) && GesComputedEvaluation.Evaluate(rule.Expression, scope, null).Kind == GesComputedKind.True;
+            return scope.Reset(value, state, handle, party) && GesComputedEvaluation.Evaluate(rule.Expression, scope, null).Kind == GesComputedKind.True;
         }
         finally
         {

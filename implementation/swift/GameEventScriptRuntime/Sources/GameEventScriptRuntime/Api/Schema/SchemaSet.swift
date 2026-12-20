@@ -120,6 +120,10 @@ public final class GesSchemaSet: @unchecked Sendable {
             var path: [GesResolvedDeclaration] = []
             try Self.checkNesting(declaration, &path, &visited)
         }
+        try checkComputed()
+        for declaration in ordered where declaration.isProjection && declaration.syntax.filter != nil {
+            declaration.filter = try declaration.scope.resolveFilter(declaration)
+        }
         for file in files { try file.resolveRecordDefaults() }
         try GesSchemaAnchors.check(ordered)
         for declaration in ordered where declaration.isPacked { try GesSchemaBinder.checkPacked(declaration) }
@@ -391,6 +395,40 @@ public final class GesSchemaSet: @unchecked Sendable {
             message = "'\(written)' is not declared."
         }
         return GesSchemaError(code: Code.unknownName, sourceName: "", line: 0, column: 0, message: message)
+    }
+
+    /// Checks the expressions of all computed fields once every schema is composed, so that they read the computed fields of
+    /// another schema whatever the order of declarations and files. Within a schema a computed field reads only those before
+    /// it, so one needs itself only through a recursive List, whose elements hold the same field.
+    private func checkComputed() throws {
+        var reads: [ObjectIdentifier: [(field: GesResolvedComputed, offset: Int)]] = [:]
+        for declaration in ordered { try GesFileScope.checkComputed(declaration, &reads) }
+        var finished: [ObjectIdentifier: Bool] = [:]
+        var open: [(field: GesResolvedComputed, next: Int)] = []
+        for declaration in ordered {
+            for field in declaration.computed where finished[ObjectIdentifier(field)] == nil {
+                finished[ObjectIdentifier(field)] = false
+                open.append((field, 0))
+                while let (current, next) = open.popLast() {
+                    let needed = reads[ObjectIdentifier(current)]!
+                    if next == needed.count {
+                        finished[ObjectIdentifier(current)] = true
+                        continue
+                    }
+                    open.append((current, next + 1))
+                    let read = needed[next]
+                    switch finished[ObjectIdentifier(read.field)] {
+                    case nil:
+                        finished[ObjectIdentifier(read.field)] = false
+                        open.append((read.field, 0))
+                    case false?:
+                        throw current.scope.error(Code.cycle, read.offset, "'\(read.field.name)' needs itself through the elements of a recursive List.")
+                    case true?:
+                        break
+                    }
+                }
+            }
+        }
     }
 
     // Reference cycles and too deep nesting. A declaration already finished at this depth or deeper holds no error, so
@@ -1162,7 +1200,7 @@ final class GesFileScope {
         try composeBlock(declaration, merged, origins)
         declaration.fields = merged
         declaration.takes = takes
-        declaration.computed = try Self.resolveComputed(declaration, computedEntries(declaration, all), &names)
+        declaration.computed = try Self.declareComputed(declaration, computedEntries(declaration, all), &names)
         lets = Dictionary(uniqueKeysWithValues: declaration.lets.map { ($0.name, $0) })
         defer { lets = [:] }
         try resolveDefaults(declaration)
@@ -1241,7 +1279,6 @@ final class GesFileScope {
         }
         declaration.fields = fields
         declaration.paths = paths
-        if syntax.filter != nil { declaration.filter = try resolveFilter(declaration) }
     }
 
     /// The computed fields in written order: own ones, and those of a schema taken by `with` where the `with` stands, without

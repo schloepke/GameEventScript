@@ -1430,6 +1430,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `and`, `or` and `default` only when the left side does not decide, and a choice only the value it picks
   (specs/Schemas.md#computed-fields). Generated Swift helpers take it as an `@autoclosure`, generated C# holds the left
   side in a `switch`; a literal right side keeps the plain helper call. The unused C# helper `When` is gone.
+- A computed field reads the computed fields of another schema whatever the order of declarations and files, in a
+  selector such as `steps[:sum s => s.twice]` and on a path such as `main.twice`. Until now the other schema had to come
+  first, else the read was `schema.unknownName`. Through a recursive List it also reads the computed fields of the elements
+  that do not need it in turn; one that needs itself is `schema.cycle` (specs/Schemas.md#computed-field-order).
+- Generated code for an aggregate over a List of the element within a selector, such as `steps[:sum s => s.notes[:count]]`
+  or `steps[:sum s => s.notes[:sum]]`, reads that List. The generators looked it up in the record around it: they counted or
+  added a List of the same name there, else wrote code that does not compile or crashed. An aggregate over an element that
+  is a List itself, such as `rows[:sum row => row[:sum]]`, and over the points of a Poly made from a List of the element
+  work in generated code too. The runtimes always gave the right values.
 - The Swift compiler reports an assembly resource operand that is not a temporary before checking its reads, with the
   same code and position as C#.
 - A record named after a built-in type, such as `record :Tag`, is `validate.duplicateType` instead of crashing

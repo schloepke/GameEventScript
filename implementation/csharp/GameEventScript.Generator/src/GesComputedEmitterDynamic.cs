@@ -295,7 +295,7 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.Count:
             {
-                var list = _access.Reach(root, _owner, children[0].Path).Text;
+                var list = Source(children[0], root).Reach.Text;
                 return _swift ? Call("Integer", $"Int64({list}.count)") : _ts ? Call("Integer", $"BigInt({list}.length)") : Call("Integer", $"{list}.Count");
             }
             case GesComputedOp.Sum:
@@ -313,110 +313,56 @@ internal sealed partial class GesComputedEmitter
     // The points of a polygon from a list field: its Points, or each element projected to a Point; nothing where one is.
     private string Points(GesComputedNode node, string root)
     {
-        var list = _access.Reach(root, _owner, node.Children[0].Path).Text;
-        var name = $"__{_field}Points{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
-        var previous = _element;
-        _element = _access.ElementOwner(_owner, node.Children[0].Path);
-        var value = node.Children.Length > 1 ? Expression(node.Children[1], root) : "item";
-        _element = previous;
-        var body = new StringBuilder();
+        var local = node.Children[0].Op == GesComputedOp.Item;
+        var (reach, source) = Source(node.Children[0], root);
+        var list = reach.Text;
+        var item = local ? "part" : "item";
+        var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Expression(node.Children[1], root)) : (item, new List<string>());
+        var (points, point) = local ? ("corners", "corner") : ("points", "point");
+        List<string> body;
         if (_ts)
         {
-            body.Append(HelperHead(name, "GesPoly | undefined") + "\n");
-            body.Append("    const points: GesPoint[] = [];\n");
-            body.Append($"    for (const item of {list}) {{\n");
-            body.Append($"        const point = {value};\n");
-            body.Append("        if (point === undefined) return undefined;\n");
-            body.Append("        points.push(point);\n");
-            body.Append("    }\n");
-            body.Append("    return new GesPoly(points);\n");
-            body.Append('}');
-        }
-        else if (_swift)
-        {
-            body.Append(HelperHead(name, "GesPoly?") + "\n");
-            body.Append("    var points: [GesPoint] = []\n");
-            body.Append($"    for item in {list} {{\n");
-            body.Append($"        guard let point = {value} as GesPoint? else {{ return nil }}\n");
-            body.Append("        points.append(point)\n");
-            body.Append("    }\n");
-            body.Append("    return GesPoly(points)\n");
-            body.Append('}');
-        }
-        else
-        {
-            body.Append(HelperHead(name, "GesPoly?") + "\n");
-            body.Append("{\n");
-            body.Append("    var points = new List<GesPoint>();\n");
-            body.Append($"    foreach (var item in {list})\n");
-            body.Append("    {\n");
-            body.Append($"        if ((GesPoint?){value} is not {{ }} point) return null;\n");
-            body.Append("        points.Add(point);\n");
-            body.Append("    }\n");
-            body.Append('\n');
-            body.Append("    return new GesPoly(points);\n");
-            body.Append('}');
+            body = [$"const {points}: GesPoint[] = [];", $"for (const {item} of {list}) {{",
+                .. Loop(locals, $"const {point} = {value};", $"if ({point} === undefined) return undefined;", $"{points}.push({point});"),
+                "}", $"return new GesPoly({points});"];
+            return Helper("Points", "GesPoly | undefined", local, body);
         }
 
-        _sums.Add(body.ToString());
-        return HelperCall(name);
+        if (_swift)
+            body = [$"var {points}: [GesPoint] = []", $"for {item} in {list} {{",
+                .. Loop(locals, $"guard let {point} = {value} as GesPoint? else {{ return nil }}", $"{points}.append({point})"),
+                "}", $"return GesPoly({points})"];
+        else
+            body = [$"var {points} = new List<GesPoint>();", $"foreach (var {item} in {list})", "{",
+                .. Loop(locals, $"if ((GesPoint?){value} is not {{ }} {point}) return null;", $"{points}.Add({point});"),
+                "}", "", $"return new GesPoly({points});"];
+        return Helper("Points", "GesPoly?", local, body);
     }
 
     // A sum adds the projected elements from left to right, starting with the first one, and is the integer 0 for none.
     private string Sum(GesComputedNode node, string root)
     {
-        var list = _access.Reach(root, _owner, node.Children[0].Path).Text;
-        var name = $"__{_field}Sum{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
-        var previous = _element;
-        _element = _access.ElementOwner(_owner, node.Children[0].Path);
-        var value = node.Children.Length > 1 ? Expression(node.Children[1], root) : Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", "item");
-        _element = previous;
-        var body = new StringBuilder();
+        var local = node.Children[0].Op == GesComputedOp.Item;
+        var (reach, source) = Source(node.Children[0], root);
+        var list = reach.Text;
+        var item = local ? "part" : "item";
+        var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Expression(node.Children[1], root))
+            : (Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", item), new List<string>());
+        var (sum, first, next) = local ? ("total", "start", "added") : ("sum", "first", "value");
+        List<string> body;
         if (_ts)
-        {
-            body.Append(HelperHead(name, ValueType) + "\n");
-            body.Append($"    let sum = {_helper}.integer(0n);\n");
-            body.Append("    let first = true;\n");
-            body.Append($"    for (const item of {list}) {{\n");
-            body.Append($"        const value = {value};\n");
-            body.Append($"        sum = first ? value : {_helper}.add(sum, value, true, true);\n");
-            body.Append("        first = false;\n");
-            body.Append("    }\n");
-            body.Append("    return sum;\n");
-            body.Append('}');
-        }
+            body = [$"let {sum} = {_helper}.integer(0n);", $"let {first} = true;", $"for (const {item} of {list}) {{",
+                .. Loop(locals, $"const {next} = {value};", $"{sum} = {first} ? {next} : {_helper}.add({sum}, {next}, true, true);", $"{first} = false;"),
+                "}", $"return {sum};"];
         else if (_swift)
-        {
-            body.Append(HelperHead(name, _helper + ".Value") + "\n");
-            body.Append($"    var sum = {_helper}.integer(0)\n");
-            body.Append("    var first = true\n");
-            body.Append($"    for item in {list} {{\n");
-            body.Append($"        let value = {value}\n");
-            body.Append($"        sum = first ? value : {_helper}.add(sum, value, true, true)\n");
-            body.Append("        first = false\n");
-            body.Append("    }\n");
-            body.Append("    return sum\n");
-            body.Append('}');
-        }
+            body = [$"var {sum} = {_helper}.integer(0)", $"var {first} = true", $"for {item} in {list} {{",
+                .. Loop(locals, $"let {next} = {value}", $"{sum} = {first} ? {next} : {_helper}.add({sum}, {next}, true, true)", $"{first} = false"),
+                "}", $"return {sum}"];
         else
-        {
-            body.Append(HelperHead(name, _helper + ".Value") + "\n");
-            body.Append("{\n");
-            body.Append($"    var sum = {_helper}.Integer(0);\n");
-            body.Append("    var first = true;\n");
-            body.Append($"    foreach (var item in {list})\n");
-            body.Append("    {\n");
-            body.Append($"        var value = {value};\n");
-            body.Append($"        sum = first ? value : {_helper}.Add(sum, value, true, true);\n");
-            body.Append("        first = false;\n");
-            body.Append("    }\n");
-            body.Append('\n');
-            body.Append("    return sum;\n");
-            body.Append('}');
-        }
-
-        _sums.Add(body.ToString());
-        return HelperCall(name);
+            body = [$"var {sum} = {_helper}.Integer(0);", $"var {first} = true;", $"foreach (var {item} in {list})", "{",
+                .. Loop(locals, $"var {next} = {value};", $"{sum} = {first} ? {next} : {_helper}.Add({sum}, {next}, true, true);", $"{first} = false;"),
+                "}", "", $"return {sum};"];
+        return Helper("Sum", ValueType, local, body);
     }
 
     // The test that an optional value is present.

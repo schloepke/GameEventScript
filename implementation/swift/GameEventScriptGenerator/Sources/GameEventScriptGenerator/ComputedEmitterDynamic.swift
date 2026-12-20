@@ -242,7 +242,7 @@ extension GesComputedEmitter {
             if child.type != .record && !Self.isIdentity(child.type) { return call("Has", expression(child, root)) }
             return call("Boolean", present(self.root(child, root), owner(child), child.path))
         case .count:
-            let list = access.reach(root, owner, children[0].path).text
+            let list = source(children[0], root).reach.text
             return swift ? call("Integer", "Int64(\(list).count)") : ts ? call("Integer", "BigInt(\(list).length)") : call("Integer", "\(list).Count")
         case .sum:
             return sum(node, root)
@@ -255,96 +255,54 @@ extension GesComputedEmitter {
 
     /// The points of a polygon from a list field: its Points, or each element projected to a Point; nothing where one is.
     private func points(_ node: GesComputedNode, _ root: String) -> String {
-        let list = access.reach(root, owner, node.children[0].path).text
-        let name = "__\(field)Points\(sums.count)"
-        let previous = element
-        element = access.elementOwner(owner, node.children[0].path)
-        let value = node.children.count > 1 ? expression(node.children[1], root) : "item"
-        element = previous
-        var body = ""
+        let local = node.children[0].op == .item
+        let (reach, source) = source(node.children[0], root)
+        let list = reach.text
+        let item = local ? "part" : "item"
+        let (value, locals) = node.children.count > 1 ? selector(source) { expression(node.children[1], root) } : (item, [])
+        let (points, point) = local ? ("corners", "corner") : ("points", "point")
+        var body: [String]
         if ts {
-            body += helperHead(name, "GesPoly | undefined") + "\n"
-            body += "    const points: GesPoint[] = [];\n"
-            body += "    for (const item of \(list)) {\n"
-            body += "        const point = \(value);\n"
-            body += "        if (point === undefined) return undefined;\n"
-            body += "        points.push(point);\n"
-            body += "    }\n"
-            body += "    return new GesPoly(points);\n"
-            body += "}"
-        } else if swift {
-            body += helperHead(name, "GesPoly?") + "\n"
-            body += "    var points: [GesPoint] = []\n"
-            body += "    for item in \(list) {\n"
-            body += "        guard let point = \(value) as GesPoint? else { return nil }\n"
-            body += "        points.append(point)\n"
-            body += "    }\n"
-            body += "    return GesPoly(points)\n"
-            body += "}"
-        } else {
-            body += helperHead(name, "GesPoly?") + "\n"
-            body += "{\n"
-            body += "    var points = new List<GesPoint>();\n"
-            body += "    foreach (var item in \(list))\n"
-            body += "    {\n"
-            body += "        if ((GesPoint?)\(value) is not { } point) return null;\n"
-            body += "        points.Add(point);\n"
-            body += "    }\n"
-            body += "\n"
-            body += "    return new GesPoly(points);\n"
-            body += "}"
+            body = ["const \(points): GesPoint[] = [];", "for (const \(item) of \(list)) {"]
+            body += loop(locals, ["const \(point) = \(value);", "if (\(point) === undefined) return undefined;", "\(points).push(\(point));"])
+            body += ["}", "return new GesPoly(\(points));"]
+            return helper("Points", "GesPoly | undefined", local: local, body)
         }
-        sums.append(body)
-        return helperCall(name)
+        if swift {
+            body = ["var \(points): [GesPoint] = []", "for \(item) in \(list) {"]
+            body += loop(locals, ["guard let \(point) = \(value) as GesPoint? else { return nil }", "\(points).append(\(point))"])
+            body += ["}", "return GesPoly(\(points))"]
+        } else {
+            body = ["var \(points) = new List<GesPoint>();", "foreach (var \(item) in \(list))", "{"]
+            body += loop(locals, ["if ((GesPoint?)\(value) is not { } \(point)) return null;", "\(points).Add(\(point));"])
+            body += ["}", "", "return new GesPoly(\(points));"]
+        }
+        return helper("Points", "GesPoly?", local: local, body)
     }
 
     /// A sum adds the projected elements from left to right, starting with the first one, and is the integer 0 for none.
     private func sum(_ node: GesComputedNode, _ root: String) -> String {
-        let list = access.reach(root, owner, node.children[0].path).text
-        let name = "__\(field)Sum\(sums.count)"
-        let previous = element
-        element = access.elementOwner(owner, node.children[0].path)
-        let value = node.children.count > 1 ? expression(node.children[1], root) : call(node.type == .percentage ? "ReadPercentage" : "Read", "item")
-        element = previous
-        var body = ""
+        let local = node.children[0].op == .item
+        let (reach, source) = source(node.children[0], root)
+        let list = reach.text
+        let item = local ? "part" : "item"
+        let (value, locals) =
+            node.children.count > 1 ? selector(source) { expression(node.children[1], root) } : (call(node.type == .percentage ? "ReadPercentage" : "Read", item), [])
+        let (sum, first, next) = local ? ("total", "start", "added") : ("sum", "first", "value")
+        var body: [String]
         if ts {
-            body += helperHead(name, valueType) + "\n"
-            body += "    let sum = \(helper).integer(0n);\n"
-            body += "    let first = true;\n"
-            body += "    for (const item of \(list)) {\n"
-            body += "        const value = \(value);\n"
-            body += "        sum = first ? value : \(helper).add(sum, value, true, true);\n"
-            body += "        first = false;\n"
-            body += "    }\n"
-            body += "    return sum;\n"
-            body += "}"
+            body = ["let \(sum) = \(helper).integer(0n);", "let \(first) = true;", "for (const \(item) of \(list)) {"]
+            body += loop(locals, ["const \(next) = \(value);", "\(sum) = \(first) ? \(next) : \(helper).add(\(sum), \(next), true, true);", "\(first) = false;"])
+            body += ["}", "return \(sum);"]
         } else if swift {
-            body += helperHead(name, helper + ".Value") + "\n"
-            body += "    var sum = \(helper).integer(0)\n"
-            body += "    var first = true\n"
-            body += "    for item in \(list) {\n"
-            body += "        let value = \(value)\n"
-            body += "        sum = first ? value : \(helper).add(sum, value, true, true)\n"
-            body += "        first = false\n"
-            body += "    }\n"
-            body += "    return sum\n"
-            body += "}"
+            body = ["var \(sum) = \(helper).integer(0)", "var \(first) = true", "for \(item) in \(list) {"]
+            body += loop(locals, ["let \(next) = \(value)", "\(sum) = \(first) ? \(next) : \(helper).add(\(sum), \(next), true, true)", "\(first) = false"])
+            body += ["}", "return \(sum)"]
         } else {
-            body += helperHead(name, helper + ".Value") + "\n"
-            body += "{\n"
-            body += "    var sum = \(helper).Integer(0);\n"
-            body += "    var first = true;\n"
-            body += "    foreach (var item in \(list))\n"
-            body += "    {\n"
-            body += "        var value = \(value);\n"
-            body += "        sum = first ? value : \(helper).Add(sum, value, true, true);\n"
-            body += "        first = false;\n"
-            body += "    }\n"
-            body += "\n"
-            body += "    return sum;\n"
-            body += "}"
+            body = ["var \(sum) = \(helper).Integer(0);", "var \(first) = true;", "foreach (var \(item) in \(list))", "{"]
+            body += loop(locals, ["var \(next) = \(value);", "\(sum) = \(first) ? \(next) : \(helper).Add(\(sum), \(next), true, true);", "\(first) = false;"])
+            body += ["}", "", "return \(sum);"]
         }
-        sums.append(body)
-        return helperCall(name)
+        return helper("Sum", valueType, local: local, body)
     }
 }

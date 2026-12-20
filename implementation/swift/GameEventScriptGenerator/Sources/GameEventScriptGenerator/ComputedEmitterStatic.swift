@@ -54,6 +54,7 @@ extension GesComputedEmitter {
     private final class Analysis {
         var owner: String
         var element = ""
+        var elements = ElementList()
         var risky = false
 
         init(_ owner: String) { self.owner = owner }
@@ -260,7 +261,7 @@ extension GesComputedEmitter {
             _ = analyze(children[0], analysis)
             return Facts()
         case .count:
-            let list = access.reach("", analysis.owner, children[0].path)
+            let list = source(children[0], "", analysis.owner, analysis.element, analysis.elements).reach
             return Facts(0, Swift.min(list.maxCount, Self.limit))
         case .sum:
             return sumFacts(node, analysis)
@@ -386,16 +387,15 @@ extension GesComputedEmitter {
     }
 
     private func sumFacts(_ node: GesComputedNode, _ analysis: Analysis) -> Facts {
-        let source = node.children[0]
-        let list = access.reach("", analysis.owner, source.path)
+        let (list, source) = source(node.children[0], "", analysis.owner, analysis.element, analysis.elements)
         let element: Facts
         if node.children.count > 1 {
-            let previous = analysis.element
-            analysis.element = access.elementOwner(analysis.owner, source.path)
+            let previous = (analysis.element, analysis.elements)
+            (analysis.element, analysis.elements) = (access.elementOwner(source.owner, source.path), source)
             element = analyze(node.children[1], analysis)
-            analysis.element = previous
+            (analysis.element, analysis.elements) = previous
         } else {
-            element = Self.declared(access.element(analysis.owner, source.path))
+            element = Self.declared(access.element("item", source.owner, source.path))
         }
         let count = list.maxCount
         let facts = Facts(Swift.min(0, count * element.lower), Swift.max(0, count * element.upper))
@@ -673,7 +673,7 @@ extension GesComputedEmitter {
         case .hasValue:
             return hasValue(node, root)
         case .count:
-            let list = access.reach(root, owner, children[0].path).text
+            let list = source(children[0], root).reach.text
             return swift ? Text("Double(\(list).count)", 10) : ts ? Text("\(list).length", 10) : Text("(double)\(list).Count", 9)
         case .sum:
             return staticSum(node, root)
@@ -861,41 +861,26 @@ extension GesComputedEmitter {
     /// starts with the first element and has no negative zero.
     private func staticSum(_ node: GesComputedNode, _ root: String) -> Text {
         let selfName = recordRoot
-        let list = access.reach(selfName, owner, node.children[0].path).text
-        let name = "__\(field)Sum\(sums.count)"
-        let previous = element
-        element = access.elementOwner(owner, node.children[0].path)
-        let value: String
-        if node.children.count > 1 {
-            value = emit(node.children[1], .plain, selfName).value
+        let local = node.children[0].op == .item
+        let (reach, source) = source(node.children[0], selfName)
+        let item = local ? "part" : "item"
+        let (value, locals) =
+            node.children.count > 1
+            ? selector(source) { emit(node.children[1], .plain, selfName).value } : (double(access.element(item, source.owner, source.path), item).value, [])
+        let sum = local ? "total" : "sum"
+        let end = swift ? "" : ";"
+        let loop = ts ? "for (const \(item) of \(reach.text))" : swift ? "for \(item) in \(reach.text)" : "foreach (var \(item) in \(reach.text))"
+        let add = "\(sum) += \(value)\(end)"
+        var body = [(ts ? "let " : "var ") + "\(sum) = \(ts ? "0" : "0.0")\(end)"]
+        if locals.isEmpty {
+            body.append(swift ? "\(loop) { \(add) }" : "\(loop) \(add)")
         } else {
-            let element = access.element(owner, node.children[0].path)
-            value = double(element, "item").value
+            body += camelCase ? [loop + " {"] : [loop, "{"]
+            body += self.loop(locals, [add])
+            body += camelCase ? ["}"] : ["}", ""]
         }
-        element = previous
-        var body = ""
-        if ts {
-            body += helperHead(name, "number") + "\n"
-            body += "    let sum = 0;\n"
-            body += "    for (const item of \(list)) sum += \(value);\n"
-            body += "    return sum;\n"
-            body += "}"
-        } else if swift {
-            body += helperHead(name, "Double") + "\n"
-            body += "    var sum = 0.0\n"
-            body += "    for item in \(list) { sum += \(value) }\n"
-            body += "    return sum\n"
-            body += "}"
-        } else {
-            body += helperHead(name, "double") + "\n"
-            body += "{\n"
-            body += "    var sum = 0.0;\n"
-            body += "    foreach (var item in \(list)) sum += \(value);\n"
-            body += "    return sum;\n"
-            body += "}"
-        }
-        sums.append(body)
-        return Text(helperCall(name), 10)
+        body.append("return \(sum)\(end)")
+        return Text(helper("Sum", ts ? "number" : swift ? "Double" : "double", local: local, body), 10)
     }
 
     /// Whether binding cannot prove binary64 to give the bits of the virtual machine for a rule, which then keeps the dynamic

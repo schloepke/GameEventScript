@@ -219,6 +219,71 @@ public sealed class GesComputedGeneratedCodeTests
         Assert.AreEqual(card.Kind == Wire.Card.KindTag.Boss && card.TeamOptional == Wire.Card.TeamTag.Boss, card.SameTeam, described);
     }
 
+    // Aggregates over a List of the element and over an element that is a List, beside a List of the same name in the record
+    // and with no elements; models, lazy Records, the value path and wire code give the numbers below.
+    [TestMethod]
+    public void NestedAggregatesReadTheListOfTheElement()
+    {
+        var steps = new List<Model.Step>
+        {
+            new([3, 4], [5, 6, 7], true, 3, new Model.StepCard([1])),
+            new([], [8], false, null, new Model.StepCard([])),
+            new([9], [], false, 0, new Model.StepCard([2, 3]))
+        };
+        AssertWorkflow(new Model.Workflow([1, 2], steps, [[1, 2, 3], [], [9]]), 3, 57, 8, 26, 104, null, 6, 4, 15);
+        AssertWorkflow(new Model.Workflow([1, 2], [steps[0]], []), 2, 24, 7, 18, 72, 6, 1, 0, 0);
+        AssertWorkflow(new Model.Workflow([1], [], [[]]), 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    private static void AssertWorkflow(Model.Workflow model, double counted, double summed, double chosen, double ticked, double mixed, double? partly, double pooled, double cells, double total)
+    {
+        var bytes = new byte[4096];
+        var bound = Set().Schema("Workflow").Bind();
+        var count = GesSchemaValues.Encode(bound, model.ToStoredValue(), bytes);
+        var value = GesSchemaValues.Decode(bound, bytes.AsSpan(0, count)).Value;
+        var wire = new Wire.Workflow();
+        wire.Read(bytes.AsSpan(0, count));
+        var converted = model.ToGesValue();
+        (string Name, double? Expected, double? Model, double? Wire)[] fields =
+        [
+            ("counted", counted, model.Counted, wire.Counted), ("summed", summed, model.Summed, wire.Summed), ("chosen", chosen, model.Chosen, wire.Chosen),
+            ("ticked", ticked, model.Ticked, wire.Ticked), ("mixed", mixed, model.Mixed, wire.Mixed), ("partly", partly, model.Partly, wire.Partly),
+            ("pooled", pooled, model.Pooled, wire.Pooled), ("cells", cells, model.Cells, wire.Cells), ("total", total, model.Total, wire.Total)
+        ];
+        foreach (var (name, expected, fromModel, fromWire) in fields)
+        {
+            Assert.AreEqual(expected, fromModel, $"{name} of the model");
+            Assert.AreEqual(expected, fromWire, $"{name} of the wire record");
+            AssertNumber(Field(value, name), expected, name);
+            AssertNumber(Field(converted, name), expected, $"{name} of the lazy Record");
+        }
+
+        Assert.AreEqual(model, Model.Workflow.FromGesValue(value));
+    }
+
+    // A computed field reads one of the elements that stands behind it in the recursive schema.
+    [TestMethod]
+    public void RecursiveRecordsReadLaterComputedFieldsOfTheirElements()
+    {
+        var model = new Model.Branch(1, [new(2, [new(3, []), new(4, [])]), new(5, [])]);
+        var bytes = new byte[64];
+        var bound = Set().Schema("Branch").Bind();
+        var count = GesSchemaValues.Encode(bound, model.ToStoredValue(), bytes);
+        var value = GesSchemaValues.Decode(bound, bytes.AsSpan(0, count)).Value;
+        var wire = new Wire.Branch();
+        wire.Read(bytes.AsSpan(0, count));
+        foreach (var (name, expected, fromModel, fromWire) in new[] { ("below", 14.0, model.Below, wire.Below), ("grand", 2.0, model.Grand, wire.Grand), ("size", 2.0, model.Size, wire.Size) })
+        {
+            Assert.AreEqual(expected, fromModel, name);
+            Assert.AreEqual(expected, fromWire, name);
+            AssertNumber(Field(value, name), expected, name);
+            AssertNumber(Field(model.ToGesValue(), name), expected, name);
+        }
+
+        Assert.AreEqual(14.0, model.Branches[0].Below);
+        Assert.AreEqual(value, model.ToGesValue());
+    }
+
     private static GesValue WithoutAbsent(GesValue value, string optional)
     {
         var fields = value.AsMap()!;

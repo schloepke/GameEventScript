@@ -262,9 +262,9 @@ internal static partial class GesModelPlanner
             return reach;
         }
 
-        public GesComputedReach Element(string owner, string[] path)
+        public GesComputedReach Element(string root, string owner, string[] path)
         {
-            var reach = new GesComputedReach { Text = "item" };
+            var reach = new GesComputedReach { Text = root };
             Declare(Value(owner, path).Element!, reach);
             return reach;
         }
@@ -308,7 +308,7 @@ internal static partial class GesModelPlanner
             GesModelPlanValue? value = null;
             foreach (var name in path)
             {
-                value = Fields(type).Find(candidate => candidate.Field.Name == name)!.Value;
+                value = name.Length == 0 ? value!.Element! : Fields(type).Find(candidate => candidate.Field.Name == name)!.Value;
                 if (value.Kind == GesModelKind.Schema) type = layout.Type(value.Model.Schema);
             }
 

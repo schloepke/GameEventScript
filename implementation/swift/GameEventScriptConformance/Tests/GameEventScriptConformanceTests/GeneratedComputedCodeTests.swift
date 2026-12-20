@@ -135,6 +135,51 @@ final class GeneratedComputedCodeTests: XCTestCase {
         XCTAssertEqual(count, 216)
     }
 
+    // Aggregates over a List of the element and over an element that is a List, beside a List of the same name in the record
+    // and with no elements; models, lazy Records, the value path and wire code give the numbers below.
+    func testNestedAggregatesReadTheListOfTheElement() throws {
+        let steps = [
+            ComputedModel.Step(notes: [3, 4], ticks: [5, 6, 7], active: true, extra: 3, card: .init(notes: [1])),
+            ComputedModel.Step(notes: [], ticks: [8], active: false, extra: nil, card: .init(notes: [])),
+            ComputedModel.Step(notes: [9], ticks: [], active: false, extra: 0, card: .init(notes: [2, 3])),
+        ]
+        try assertWorkflow(.init(notes: [1, 2], steps: steps, rows: [[1, 2, 3], [], [9]]), [3, 57, 8, 26, 104, nil, 6, 4, 15])
+        try assertWorkflow(.init(notes: [1, 2], steps: [steps[0]], rows: []), [2, 24, 7, 18, 72, 6, 1, 0, 0])
+        try assertWorkflow(.init(notes: [1], steps: [], rows: [[]]), [0, 0, 0, 0, 0, 0, 0, 0, 0])
+    }
+
+    private func assertWorkflow(_ model: ComputedModel.Workflow, _ expected: [Double?], line: UInt = #line) throws {
+        let bound = try Self.handleSet().schema("Workflow").bind()
+        let bytes = try GesSchemaValues.encode(bound, model.toStoredValue())
+        let value = try GesSchemaValues.decode(bound, bytes).value
+        let wire = ComputedWire.Workflow()
+        _ = try wire.read(from: bytes)
+        let names = ["counted", "summed", "chosen", "ticked", "mixed", "partly", "pooled", "cells", "total"]
+        let fromModel: [Double?] = [model.counted, model.summed, model.chosen, model.ticked, model.mixed, model.partly, model.pooled, model.cells, model.total]
+        let fromWire: [Double?] = [wire.counted, wire.summed, wire.chosen, wire.ticked, wire.mixed, wire.partly, wire.pooled, wire.cells, wire.total]
+        XCTAssertEqual(fromModel, expected, line: line)
+        XCTAssertEqual(fromWire, expected, line: line)
+        for (name, number) in zip(names, expected) {
+            assertNumber(value.asMap!.get(name), number, name, line: line)
+            assertNumber(model.toGesValue().asMap!.get(name), number, "\(name) of the lazy Record", line: line)
+        }
+        XCTAssertEqual(try ComputedModel.Workflow(gesValue: value), model, line: line)
+    }
+
+    // A computed field reads one of the elements that stands behind it in the recursive schema.
+    func testRecursiveRecordsReadLaterComputedFieldsOfTheirElements() throws {
+        let model = ComputedModel.Branch(own: 1, branches: [.init(own: 2, branches: [.init(own: 3), .init(own: 4)]), .init(own: 5)])
+        let bound = try Self.handleSet().schema("Branch").bind()
+        let bytes = try GesSchemaValues.encode(bound, model.toStoredValue())
+        let value = try GesSchemaValues.decode(bound, bytes).value
+        let wire = ComputedWire.Branch()
+        _ = try wire.read(from: bytes)
+        XCTAssertEqual([model.below, model.grand, model.size], [14, 2, 2])
+        XCTAssertEqual([wire.below, wire.grand, wire.size], [14, 2, 2])
+        XCTAssertEqual(model.branches[0].below, 14)
+        XCTAssertEqual(model.toGesValue(), value)
+    }
+
     // A resolver answers a model's stored value, without the computed fields of the reactor and of its nested cells, and the
     // host computes them; the model's full value carries them and fails as an answer (specs/HostRuntime.md#handles).
     func testAResolverAnswersTheStoredValueOfAModel() throws {

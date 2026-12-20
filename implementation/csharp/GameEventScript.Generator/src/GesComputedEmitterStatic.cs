@@ -42,6 +42,7 @@ internal sealed partial class GesComputedEmitter
     {
         internal string Owner = owner;
         internal string Element = "";
+        internal ElementList Elements;
         internal bool Risky;
     }
 
@@ -295,7 +296,7 @@ internal sealed partial class GesComputedEmitter
                 return new Facts();
             case GesComputedOp.Count:
             {
-                var list = _access.Reach("", analysis.Owner, children[0].Path);
+                var list = Source(children[0], "", analysis.Owner, analysis.Element, analysis.Elements).Reach;
                 return Range(0, Math.Min(list.MaxCount, Limit));
             }
             case GesComputedOp.Sum:
@@ -405,17 +406,16 @@ internal sealed partial class GesComputedEmitter
 
     private Facts SumFacts(GesComputedNode node, Analysis analysis)
     {
-        var source = node.Children[0];
-        var list = _access.Reach("", analysis.Owner, source.Path);
+        var (list, source) = Source(node.Children[0], "", analysis.Owner, analysis.Element, analysis.Elements);
         Facts element;
         if (node.Children.Length > 1)
         {
-            var previous = analysis.Element;
-            analysis.Element = _access.ElementOwner(analysis.Owner, source.Path);
+            var previous = (analysis.Element, analysis.Elements);
+            (analysis.Element, analysis.Elements) = (_access.ElementOwner(source.Owner, source.Path), source);
             element = Analyze(node.Children[1], analysis);
-            analysis.Element = previous;
+            (analysis.Element, analysis.Elements) = previous;
         }
-        else element = Declared(_access.Element(analysis.Owner, source.Path), node.Type == GesComputedType.Percentage);
+        else element = Declared(_access.Element("item", source.Owner, source.Path), node.Type == GesComputedType.Percentage);
 
         var count = list.MaxCount;
         var facts = Range(Math.Min(0, count * element.Lower), Math.Max(0, count * element.Upper));
@@ -718,7 +718,7 @@ internal sealed partial class GesComputedEmitter
                 return HasValue(node, root);
             case GesComputedOp.Count:
             {
-                var list = _access.Reach(root, _owner, children[0].Path).Text;
+                var list = Source(children[0], root).Reach.Text;
                 return _swift ? new Text($"Double({list}.count)", 10) : _ts ? new Text($"{list}.length", 10) : new Text($"(double){list}.Count", 9);
             }
             case GesComputedOp.Sum:
@@ -1000,47 +1000,28 @@ internal sealed partial class GesComputedEmitter
     private Text StaticSum(GesComputedNode node, string root)
     {
         var self = RecordRoot;
-        var list = _access.Reach(self, _owner, node.Children[0].Path).Text;
-        var name = $"__{_field}Sum{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
-        var previous = _element;
-        _element = _access.ElementOwner(_owner, node.Children[0].Path);
-        string value;
-        if (node.Children.Length > 1) value = Emit(node.Children[1], Want.Plain, self).Value;
+        var local = node.Children[0].Op == GesComputedOp.Item;
+        var (reach, source) = Source(node.Children[0], self);
+        var list = reach.Text;
+        var item = local ? "part" : "item";
+        var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Emit(node.Children[1], Want.Plain, self).Value)
+            : (Double(_access.Element(item, source.Owner, source.Path), item).Value, new List<string>());
+        var sum = local ? "total" : "sum";
+        var end = CamelCase && !_ts ? "" : ";";
+        var loop = _ts ? $"for (const {item} of {list})" : _swift ? $"for {item} in {list}" : $"foreach (var {item} in {list})";
+        var add = $"{sum} += {value}{end}";
+        List<string> body = [(_ts ? "let " : "var ") + $"{sum} = {(_ts ? "0" : "0.0")}{end}"];
+        if (locals.Count == 0) body.Add(_swift ? $"{loop} {{ {add} }}" : $"{loop} {add}");
         else
         {
-            var element = _access.Element(_owner, node.Children[0].Path);
-            value = Double(element, "item").Value;
+            if (CamelCase) body.Add(loop + " {");
+            else body.AddRange([loop, "{"]);
+            body.AddRange(Loop(locals, add));
+            body.Add("}");
+            if (!CamelCase) body.Add("");
         }
 
-        _element = previous;
-        var body = new StringBuilder();
-        if (_ts)
-        {
-            body.Append(HelperHead(name, "number") + "\n");
-            body.Append("    let sum = 0;\n");
-            body.Append($"    for (const item of {list}) sum += {value};\n");
-            body.Append("    return sum;\n");
-            body.Append('}');
-        }
-        else if (_swift)
-        {
-            body.Append(HelperHead(name, "Double") + "\n");
-            body.Append("    var sum = 0.0\n");
-            body.Append($"    for item in {list} {{ sum += {value} }}\n");
-            body.Append("    return sum\n");
-            body.Append('}');
-        }
-        else
-        {
-            body.Append(HelperHead(name, "double") + "\n");
-            body.Append("{\n");
-            body.Append("    var sum = 0.0;\n");
-            body.Append($"    foreach (var item in {list}) sum += {value};\n");
-            body.Append("    return sum;\n");
-            body.Append('}');
-        }
-
-        _sums.Add(body.ToString());
-        return new Text(HelperCall(name), 10);
+        body.Add($"return {sum}{end}");
+        return new Text(Helper("Sum", _ts ? "number" : _swift ? "Double" : "double", local, body), 10);
     }
 }

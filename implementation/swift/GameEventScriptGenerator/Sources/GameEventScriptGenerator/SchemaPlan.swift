@@ -901,11 +901,15 @@ private struct GesWireAccess: GesComputedAccess {
         return reach
     }
 
-    func element(_ owner: String, _ path: [String]) -> GesComputedReach {
-        let reach = GesComputedReach(text: "item")
-        declare(value(owner, path).element!, reach)
+    func element(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach {
+        let list = value(owner, path)
+        // An element that is a list itself is the single field of a generated item.
+        let reach = GesComputedReach(text: list.item.map { GesComputedEmitter.join(root, member($0.fields[0].base)) } ?? root)
+        declare(Self.elementValue(list), reach)
         return reach
     }
+
+    private static func elementValue(_ list: GesPlanValue) -> GesPlanValue { list.item?.fields[0].value ?? list.element! }
 
     func elementOwner(_ owner: String, _ path: [String]) -> String {
         let element = value(owner, path).element!
@@ -943,7 +947,7 @@ private struct GesWireAccess: GesComputedAccess {
         var type = self.type(owner)
         var value: GesPlanValue?
         for name in path {
-            value = type!.fields.first { $0.layout.name == name }!.value
+            value = name.isEmpty ? Self.elementValue(value!) : type!.fields.first { $0.layout.name == name }!.value
             type = value!.encoding.kind == .schema ? self.type(value!.encoding.schema) : nil
         }
         return value!

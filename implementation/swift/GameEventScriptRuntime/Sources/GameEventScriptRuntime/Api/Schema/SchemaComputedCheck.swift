@@ -79,6 +79,8 @@ extension GesFileScope {
         let current: GesResolvedComputed
         var variable = ""
         var element: Checked?
+        /// The computed fields the expression reads, with the place of each read.
+        var reads: [(field: GesResolvedComputed, offset: Int)] = []
         /// The entry and the network of a visibility rule, which alone reads `self` and `party.name`; nil elsewhere.
         let visibility: VisibilityContext?
 
@@ -140,10 +142,9 @@ extension GesFileScope {
         return rule
     }
 
-    /// Checks the computed fields of a composed schema in order: own ones where they stand and taken ones where their `with`
-    /// stands. Every expression is checked against this schema's fields, with the lets and constants of where it was written.
-    static func resolveComputed(_ declaration: GesResolvedDeclaration, _ entries: [GesResolvedComputed], _ names: inout Set<String>) throws -> [GesResolvedComputed] {
-        var resolved: [GesResolvedComputed] = []
+    /// Checks the names and types of the computed fields of a schema that is being composed, own ones where they stand and
+    /// taken ones where their `with` stands; their expressions follow once every schema is composed.
+    static func declareComputed(_ declaration: GesResolvedDeclaration, _ entries: [GesResolvedComputed], _ names: inout Set<String>) throws -> [GesResolvedComputed] {
         for entry in entries {
             let scope = entry.scope
             let syntax = entry.syntax
@@ -164,8 +165,19 @@ extension GesFileScope {
             if entry.isOptional && entry.kind == .boolean {
                 throw scope.error(Code.invalidExpression, entry.offset, "A computed Boolean is never absent, as a record reads nothing as false; it is not optional.")
             }
-            let context = Context(declaration, resolved, entry)
-            let expression = syntax.computed!
+        }
+        return entries
+    }
+
+    /// Checks the expressions of a schema's computed fields in order, each against this schema's fields, with the lets and
+    /// constants of where it was written. `reads` takes the computed fields each one reads, of this and of other schemas,
+    /// with the place of each read.
+    static func checkComputed(_ declaration: GesResolvedDeclaration, _ reads: inout [ObjectIdentifier: [(field: GesResolvedComputed, offset: Int)]]) throws {
+        var earlier: [GesResolvedComputed] = []
+        for entry in declaration.computed {
+            let scope = entry.scope
+            let context = Context(declaration, earlier, entry)
+            let expression = entry.syntax.computed!
             let result = try scope.check(expression, context).node
             if result.type != entry.type {
                 throw scope.error(Code.invalidExpression, expression.offset, "The expression gives a \(describe(result)), but '\(entry.name)' is a \(entry.kind.rawValue).")
@@ -193,9 +205,9 @@ extension GesFileScope {
                 )
             }
             entry.expression = result
-            resolved.append(entry)
+            reads[ObjectIdentifier(entry)] = context.reads
+            earlier.append(entry)
         }
-        return resolved
     }
 
     /// Checks the rule of a filtered projection like a computed Boolean of its source (specs/Schemas.md#filtered-projections):
@@ -373,6 +385,7 @@ extension GesFileScope {
             if let field = record.fields.first(where: { $0.name == syntax.name }) {
                 reached = try reach(field, target.node.op, path, syntax.offset)
             } else if let computed = record.computed.first(where: { $0.name == syntax.name }) {
+                context.reads.append((field: computed, offset: syntax.offset))
                 reached = Self.reach(computed, target.node.op, path)
             } else {
                 throw error(Code.unknownName, syntax.offset, "'\(syntax.name)' is no field of '\(record.name)'.")
@@ -570,10 +583,11 @@ extension GesFileScope {
         let name = syntax.name
         if !context.variable.isEmpty && name == context.variable { return context.element! }
         if let stored = context.declaration.fields.first(where: { $0.name == name }) { return try reach(stored, .field, [name], syntax.offset) }
-        if let earlier = context.earlier.first(where: { $0.name == name }) { return Self.reach(earlier, .field, [name]) }
-        if name == context.current.name || context.declaration.computed.contains(where: { $0.name == name })
-            || context.declaration.syntax.computed.contains(where: { $0.name == name })
-        {
+        if let earlier = context.earlier.first(where: { $0.name == name }) {
+            context.reads.append((field: earlier, offset: syntax.offset))
+            return Self.reach(earlier, .field, [name])
+        }
+        if context.declaration.computed.contains(where: { $0.name == name }) {
             throw error(Code.invalidExpression, syntax.offset, "'\(name)' is computed after '\(context.current.name)'; a computed field reads only fields and the computed fields before it.")
         }
         if let declared = context.current.lets.first(where: { $0.name == name }) {

@@ -10,7 +10,7 @@ import XCTest
 /// gives nothing gives the eager Record. Mirrors the C# tests (GesLazyModelValueTests).
 final class GeneratedLazyModelValueTests: XCTestCase {
     private typealias ScannerValues = ScannerModel.__GesModelValues28d100524ec1ac72
-    private typealias ComputedValues = ComputedModel.__GesModelValues523e80aa57589bd3
+    private typealias ComputedValues = ComputedModel.__GesModelValues793a22f12a3d9eb0
 
     func testScannerModelsGiveTheirEagerRecordsLazily() throws {
         let resolver = try GeneratedHandleStateBenchmarkTests.Resolver()

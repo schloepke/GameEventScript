@@ -279,13 +279,16 @@ internal static class GesSchemaPlanner
             return reach;
         }
 
-        public GesComputedReach Element(string owner, string[] path)
+        public GesComputedReach Element(string root, string owner, string[] path)
         {
             var list = Value(owner, path);
-            var reach = new GesComputedReach { Text = "item" };
-            Declare(list.Element!, reach);
+            // An element that is a list itself is the single field of a generated item.
+            var reach = new GesComputedReach { Text = list.Item is { } item ? Join(root, Member(item.Fields[0].Base)) : root };
+            Declare(ElementValue(list), reach);
             return reach;
         }
+
+        private static GesPlanValue ElementValue(GesPlanValue list) => list.Item is { } item ? item.Fields[0].Value : list.Element!;
 
         public string ElementOwner(string owner, string[] path)
         {
@@ -330,7 +333,7 @@ internal static class GesSchemaPlanner
             GesPlanValue? value = null;
             foreach (var name in path)
             {
-                value = type!.Fields.Find(candidate => candidate.Layout.Name == name)!.Value;
+                value = name.Length == 0 ? ElementValue(value!) : type!.Fields.Find(candidate => candidate.Layout.Name == name)!.Value;
                 type = value.Encoding.Kind == GesLayoutKind.Schema ? Type(value.Encoding.Schema) : null;
             }
 

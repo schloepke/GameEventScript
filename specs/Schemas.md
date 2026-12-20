@@ -706,7 +706,7 @@ schema :SoundMade as {
 
 - **The expression** is a subset of GES expressions with their spellings and precedence, so the same text means the same
   in a script record: number, percentage and quantity literals, `true`, `false`, file constants, lets, the fields of the
-  record and of its schema fields (`main.power`), the computed fields declared before it, `+ - * /`, unary `-`, `abs`,
+  record and of its schema fields (`main.power`), stored and [computed](#computed-field-order), `+ - * /`, unary `-`, `abs`,
   `< <= > >= = <>`, `and`, `or`, `not`, `value when condition, …, otherwise fallback`, `min of a and b …`,
   `max of …`, `clamp x between a and b`, `default`, `has value`, and over a list field `[:count]`, `[:sum]` and
   `[:sum item => value]`; [spatial values](#computed-spatial-values) add their constructors, parts and arithmetic, and
@@ -787,10 +787,17 @@ schema :SoundMade as {
 - **A sum adds from left to right**, starting with its first element; an empty list gives the integer 0, which the field's
   type gives its unit. That 0 has no unit, so a sum of quantities or percentages stands alone, as the expression, a value of
   a choice or a side of `default`; inside arithmetic it is `schema.invalidExpression`. A sum or count reads a list that is
-  no optional field and lies in none, and a projection contains no other aggregate.
-- **Order.** A computed field reads the stored fields and the computed fields declared before it, so there is no cycle;
-  naming a later one is `schema.invalidExpression`. A `with` takes the computed fields of its schema where it stands, checked
-  against the fields of the schema that takes them, with the lets and constants of where they were written; `without` may
+  no optional field and lies in none. Within a projection, an aggregate without a variable reads a list of the element, as
+  in `steps[:sum s => s.notes[:count]]`, the element itself where it is a list, as in `rows[:sum row => row[:sum]]`, or a
+  list of the record, as `notes[:sum]`; a second variable, as in `s.notes[:sum n => n * 2]`, is
+  `schema.invalidExpression`.
+- <a id="computed-field-order"></a>**Order.** Of its own schema a computed field reads the stored fields and the computed
+  fields declared before it; naming a later one is `schema.invalidExpression`. Of another schema, on a path or through an
+  element, it reads every field, whatever the order of declarations and files. Through a [recursive List](#recursion) the
+  elements hold the computed fields of the same schema, and it reads those that do not lead back to itself, also later ones:
+  with `below` computed by `children[:sum c => c.size]`, `size` may stand behind `below`, but not read it. A computed field
+  that needs itself this way is `schema.cycle` at the name that closes the cycle. A `with` takes the computed fields of its
+  schema where it stands, checked against the fields of the schema that takes them, with the lets and constants of where they were written; `without` may
   leave one out, and leaving out a field one reads is `schema.unknownName`. `all optional` makes a taken number optional.
 - **Not encoded.** The wire, deltas, the largest encoding and the binding hash ignore computed fields, and a document that
   sets one fails with `document.unknownField`. Decoding a [value](#record-values) adds them, as does the host to a
@@ -1964,7 +1971,7 @@ the other declaration.*
 | `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: Unreleased*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
 | `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: Unreleased.* |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
-| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, or sibling `relative to` paths do |
+| `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, or a [computed field](#computed-field-order) needs itself through a recursive List |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
 | `schema.invalidRange` | a lower bound is not below its upper bound |
 | `schema.invalidStep` | a step is not positive, not exact, or a bound or delta range is no multiple of it |
@@ -1984,7 +1991,7 @@ the other declaration.*
 | `schema.packedTooWide` | a packed schema's fields take more than 64 bits or more than its declared `packed(n)` |
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
-| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field, a union, a reserved GES name without backticks, an optional list in an aggregate), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
+| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints, a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate, a second variable in one), gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |

@@ -1267,7 +1267,7 @@ public enum GesSchemaValues {
     static func passes(_ projection: GesResolvedDeclaration, _ state: GesValue) -> Bool {
         guard let filter = projection.filter else { return true }
         let scope = StateScope()
-        return scope.reset(state, projection.source!.computed, nil, nil) && GesComputedEvaluation.evaluate(filter.expression, scope, nil).kind == .true
+        return scope.reset(state, projection.source!, nil, nil) && GesComputedEvaluation.evaluate(filter.expression, scope, nil).kind == .true
     }
 
     // Whether the checked state of an entry passes every rule of a projection that narrows its schema, as projecting it does
@@ -1344,7 +1344,7 @@ public enum GesSchemaValues {
     /// The scope is reused, so a test allocates nothing beyond what a computed field of the state needs.
     static func visible(_ rule: GesResolvedComputed, _ state: GesResolvedDeclaration, _ value: GesValue, _ handle: GesHandle, _ party: GesValueMap?, _ scope: StateScope) -> Bool {
         defer { scope.clear() }
-        return scope.reset(value, state.computed, handle, party) && GesComputedEvaluation.evaluate(rule.expression, scope, nil).kind == .true
+        return scope.reset(value, state, handle, party) && GesComputedEvaluation.evaluate(rule.expression, scope, nil).kind == .true
     }
 
     /// The checked party values of a network (specs/Network.md#party-values) as a Map from name to value, with handles reduced
@@ -1611,11 +1611,12 @@ private struct GesRecordScope: GesComputedScope {
 extension GesSchemaValues {
     /// The fields of a state Record as a filtered projection's rule or a visibility rule reads them, reusable from one Record to
     /// the next so that a test allocates nothing: the Record's own fields are read in place, and its computed fields are derived
-    /// on first read, in order, each reading the fields and the computed fields before it, where the Record lacks them. A
-    /// visibility rule also reads the entry's handle and the party values. A network connection keeps one through the SPI.
+    /// on first read, in order, each reading the fields and the computed fields before it, where the Record lacks them, as a
+    /// stored state does at every depth. A visibility rule also reads the entry's handle and the party values. A network
+    /// connection keeps one through the SPI.
     @_spi(Network) public final class StateScope: GesComputedScope {
         private var fields: GesValueMap?
-        private var computed: [GesResolvedComputed] = []
+        private var schema: GesResolvedDeclaration?
         private var derived: [GesValue] = []
         private var derivedCount = 0
         private var entryHandle: GesHandle?
@@ -1625,10 +1626,9 @@ extension GesSchemaValues {
         @_spi(Network) public init() {}
 
         /// Prepares the scope for one Record; false when the value is no Record or Map.
-        func reset(_ state: GesValue, _ computed: [GesResolvedComputed], _ entry: GesHandle?, _ party: GesValueMap?) -> Bool {
+        func reset(_ state: GesValue, _ schema: GesResolvedDeclaration, _ entry: GesHandle?, _ party: GesValueMap?) -> Bool {
             fields = (try? state.materializedMap()) ?? nil
-            self.computed = computed
-            if derived.count < computed.count { derived = Array(repeating: .nothing, count: computed.count) }
+            self.schema = schema
             derivedCount = 0
             entryHandle = entry
             partyValues = party
@@ -1658,24 +1658,56 @@ extension GesSchemaValues {
 
         func count(_ path: [String]) -> Int { walk(path).listValue?.count ?? 0 }
 
-        func element(_ path: [String], _ index: Int) -> any GesComputedScope { GesRecordScope(value: walk(path).listValue![index]) }
+        func element(_ path: [String], _ index: Int) -> any GesComputedScope {
+            let element = walk(path).listValue![index]
+            if let holder = Self.schema(schema!, path, path.count - 1), let field = Self.stored(holder, path[path.count - 1]), field.alternatives.count == 1,
+                let alternatives = field.alternatives[0].element, alternatives.count == 1, let record = alternatives[0].reference, !record.computed.isEmpty
+            {
+                let scope = StateScope()
+                if scope.reset(element, record, nil, nil) { return scope }
+            }
+            return GesRecordScope(value: element)
+        }
 
         private func walk(_ path: [String]) -> GesValue {
             var current = field(path[0])
             var segment = 1
             while segment < path.count {
                 guard let fields = current.asMap else { return .nothing }
-                current = fields.get(path[segment]) ?? .nothing
+                current = fields.get(path[segment]) ?? lacking(current, path, segment)
                 segment += 1
             }
             return current
         }
 
+        /// A field that a Record on a path lacks: nothing, or the value of a computed field.
+        private func lacking(_ record: GesValue, _ path: [String], _ segment: Int) -> GesValue {
+            guard let holder = Self.schema(schema!, path, segment), !holder.computed.isEmpty else { return .nothing }
+            let scope = StateScope()
+            return scope.reset(record, holder, nil, nil) ? scope.field(path[segment]) : .nothing
+        }
+
+        /// The schema of the Record that the first fields of a path lead to, from a schema; nil where they lead to none.
+        private static func schema(_ schema: GesResolvedDeclaration, _ path: [String], _ count: Int) -> GesResolvedDeclaration? {
+            var current = schema
+            for segment in 0..<count {
+                guard let field = stored(current, path[segment]), field.alternatives.count == 1, field.alternatives[0].kind == .reference,
+                    let next = field.alternatives[0].reference
+                else { return nil }
+                current = next
+            }
+            return current
+        }
+
+        private static func stored(_ schema: GesResolvedDeclaration, _ name: String) -> GesResolvedField? { schema.fields.first { $0.name == name } }
+
         /// A field of the Record, or else one of its computed fields, derived with those before it on first read.
         private func field(_ name: String) -> GesValue {
             guard let fields else { return .nothing }
             for index in 0..<fields.length where fields.key(at: index) == name { return fields.value(at: index) }
+            let computed = schema!.computed
             for index in 0..<computed.count where computed[index].name == name {
+                if derived.count < computed.count { derived = Array(repeating: .nothing, count: computed.count) }
                 while derivedCount <= index {
                     let field = computed[derivedCount]
                     // The field reads only those before it: the count rises after its value is known.

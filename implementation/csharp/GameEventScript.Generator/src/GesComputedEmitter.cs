@@ -24,7 +24,11 @@ internal sealed partial class GesComputedEmitter
     private string _owner = "";
     private string _field = "";
     private string _element = "";
+    private ElementList _elements;
     private int _held;
+
+    // The local functions of the aggregates over a list of the element that the selector being written holds.
+    private List<string> _locals = [];
 
     // Whether the code being written is the dynamic form, whose TypeScript helpers take other names than the binary64 ones
     // where both exist, since TypeScript has no overloads.
@@ -240,6 +244,69 @@ internal sealed partial class GesComputedEmitter
     // A read of a path from a record (empty root for the record itself in a property) or from a list element.
     private string Root(GesComputedNode node, string root) => node.Op == GesComputedOp.Item ? "item" : root;
 
+    // A list whose elements a selector reads, by the schema its path starts at.
+    private readonly struct ElementList(string owner, string[] path)
+    {
+        internal string Owner { get; } = owner;
+
+        internal string[] Path { get; } = path;
+    }
+
+    // The list an aggregate reads: a list of the record, or within a selector one of its element or the element itself, which
+    // an empty last segment of the path names.
+    private (GesComputedReach Reach, ElementList List) Source(GesComputedNode source, string root, string owner, string element, ElementList elements)
+    {
+        if (source.Op != GesComputedOp.Item) return (_access.Reach(root, owner, source.Path), new ElementList(owner, source.Path));
+        if (source.Path.Length > 0) return (_access.Reach("item", element, source.Path), new ElementList(element, source.Path));
+        return (_access.Element("item", elements.Owner, elements.Path), new ElementList(elements.Owner, [.. elements.Path, ""]));
+    }
+
+    private (GesComputedReach Reach, ElementList List) Source(GesComputedNode source, string root) => Source(source, root, _owner, _element, _elements);
+
+    // Writes the selector of an aggregate over a list, whose own aggregates over a list of the element become local functions
+    // beside it, since only they see the element.
+    private (string Value, List<string> Locals) Selector(ElementList list, Func<string> selector)
+    {
+        var (element, elements, locals) = (_element, _elements, _locals);
+        (_element, _elements, _locals) = (_access.ElementOwner(list.Owner, list.Path), list, []);
+        try
+        {
+            return (selector(), _locals);
+        }
+        finally
+        {
+            (_element, _elements, _locals) = (element, elements, locals);
+        }
+    }
+
+    // Adds the body of an aggregate over a list as a helper method of the record, or over a list of an element as a local
+    // function of the selector's loop, and gives the call. `body` holds the lines between the braces.
+    private string Helper(string kind, string type, bool local, List<string> body)
+    {
+        var name = local ? (CamelCase ? "item" : "Item") + kind + _locals.Count.ToString(CultureInfo.InvariantCulture) : $"__{_field}{kind}{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
+        var head = !local ? HelperHead(name, type) : _ts ? $"const {name} = (): {type} => {{" : _swift ? $"func {name}() -> {type} {{" : $"{type} {name}()";
+        var text = new StringBuilder(head + "\n");
+        if (!CamelCase) text.Append("{\n");
+        foreach (var line in body) text.Append(line.Length == 0 ? "\n" : "    " + line + "\n");
+        text.Append(local && _ts ? "};" : "}");
+        (local ? _locals : _sums).Add(text.ToString());
+        return local ? name + "()" : HelperCall(name);
+    }
+
+    // The lines of a loop's body: the local functions of its selector, then the statements.
+    private List<string> Loop(List<string> locals, params string[] statements)
+    {
+        var lines = new List<string>();
+        foreach (var local in locals)
+        {
+            foreach (var line in local.Split('\n')) lines.Add(line.Length == 0 ? "" : "    " + line);
+            if (!_ts) lines.Add("");
+        }
+
+        foreach (var statement in statements) lines.Add("    " + statement);
+        return lines;
+    }
+
     private string Owner(GesComputedNode node) => node.Op == GesComputedOp.Item ? _element : _owner;
 
     private static string Join(string root, string member) => root.Length == 0 ? member : root + "." + member;
@@ -361,13 +428,13 @@ internal sealed class GesComputedReach
 // `this`) or at a list element (`item`, whose owner is its schema, or empty for a number).
 internal interface IGesComputedAccess
 {
-    // What a path from a record of the owner reaches; with an empty path, a list element of numbers whose list `path` names.
+    // What a path from a record of the owner reaches.
     GesComputedReach Reach(string root, string owner, string[] path);
 
-    // A list element that is a number, of the list at the path.
-    GesComputedReach Element(string owner, string[] path);
+    // A list element that is no record, named `root`, of the list at the path, whose empty segment names the elements of a list.
+    GesComputedReach Element(string root, string owner, string[] path);
 
-    // The schema of a list's elements, or empty for numbers.
+    // The schema of a list's elements, or empty for others.
     string ElementOwner(string owner, string[] path);
 
     // The computed fields of a schema.

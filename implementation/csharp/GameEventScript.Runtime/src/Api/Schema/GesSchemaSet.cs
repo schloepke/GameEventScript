@@ -341,6 +341,9 @@ public sealed class GesSchemaSet
                 field.Scope.CheckBlockUnion(field.Alternatives);
         var visited = new Dictionary<GesResolvedDeclaration, int>();
         foreach (var declaration in _ordered) CheckNesting(declaration, [], visited);
+        CheckComputed();
+        foreach (var declaration in _ordered)
+            if (declaration.IsProjection && declaration.Syntax.Filter is not null) declaration.Filter = declaration.Scope.ResolveFilter(declaration);
         foreach (var file in files) file.ResolveRecordDefaults();
         GesSchemaAnchors.Check(_ordered);
         foreach (var declaration in _ordered)
@@ -408,6 +411,38 @@ public sealed class GesSchemaSet
         path.RemoveAt(path.Count - 1);
         declaration.Scope.Compose(declaration, _declarations);
         composed.Add(declaration);
+    }
+
+    // Checks the expressions of all computed fields once every schema is composed, so that they read the computed fields of
+    // another schema whatever the order of declarations and files. Within a schema a computed field reads only those before
+    // it, so one needs itself only through a recursive List, whose elements hold the same field.
+    private void CheckComputed()
+    {
+        var reads = new Dictionary<GesResolvedComputed, List<(GesResolvedComputed Field, int Offset)>>();
+        foreach (var declaration in _ordered) GesFileScope.CheckComputed(declaration, reads);
+        var finished = new Dictionary<GesResolvedComputed, bool>();
+        var open = new Stack<(GesResolvedComputed Field, int Next)>();
+        foreach (var declaration in _ordered)
+            foreach (var field in declaration.Computed)
+            {
+                if (!finished.TryAdd(field, false)) continue;
+                open.Push((field, 0));
+                while (open.Count > 0)
+                {
+                    var (current, next) = open.Pop();
+                    var needed = reads[current];
+                    if (next == needed.Count)
+                    {
+                        finished[current] = true;
+                        continue;
+                    }
+
+                    open.Push((current, next + 1));
+                    var (read, offset) = needed[next];
+                    if (finished.TryAdd(read, false)) open.Push((read, 0));
+                    else if (!finished[read]) throw current.Scope.Error(Code.Cycle, offset, $"'{read.Name}' needs itself through the elements of a recursive List.");
+                }
+            }
     }
 
     // Reference cycles and too deep nesting. A declaration already finished at this depth or deeper holds no error, so
@@ -1310,7 +1345,7 @@ internal sealed partial class GesFileScope
         ComposeBlock(declaration, merged, origins);
         declaration.Fields = merged.ToArray();
         declaration.Takes = takes.ToArray();
-        declaration.Computed = ResolveComputed(declaration, ComputedEntries(declaration, all), names);
+        declaration.Computed = DeclareComputed(declaration, ComputedEntries(declaration, all), names);
         _lets.Clear();
         foreach (var let in declaration.Lets) _lets[let.Name] = let;
         ResolveDefaults(declaration);
@@ -1385,7 +1420,6 @@ internal sealed partial class GesFileScope
                 throw Error(Code.InvalidDefault, taken[index].Offset, $"'{fields[index].Name}' defaults to '{fallback.Name}', which '{declaration.Name}' does not take under its name.");
         declaration.Fields = fields;
         declaration.Paths = paths;
-        if (syntax.Filter is not null) declaration.Filter = ResolveFilter(declaration);
     }
 
     // The computed fields in written order: own ones, and those of a schema taken by `with` where the `with` stands, without

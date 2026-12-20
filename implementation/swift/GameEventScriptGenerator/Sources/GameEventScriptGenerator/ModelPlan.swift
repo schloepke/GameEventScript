@@ -716,8 +716,8 @@ private struct GesModelAccess: GesComputedAccess {
         return reach
     }
 
-    func element(_ owner: String, _ path: [String]) -> GesComputedReach {
-        let reach = GesComputedReach(text: "item")
+    func element(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach {
+        let reach = GesComputedReach(text: root)
         declare(value(owner, path).element!, reach)
         return reach
     }
@@ -754,7 +754,7 @@ private struct GesModelAccess: GesComputedAccess {
         var type = layout.type(owner)
         var value: GesModelPlanValue?
         for name in path {
-            value = GesModelPlanner.fields(type).first { $0.field.name == name }!.value
+            value = name.isEmpty ? value!.element! : GesModelPlanner.fields(type).first { $0.field.name == name }!.value
             if value!.kind == .schema { type = layout.type(value!.model.schema) }
         }
         return value!

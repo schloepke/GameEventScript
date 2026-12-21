@@ -127,7 +127,7 @@ Static stores ([specs/Documents.md#store-exports](../../specs/Documents.md#store
   (`message.invalidJson`, `message.unsupportedVersion`, `message.invalidValue`); each handle and state is decoded under
   the value JSON limits, the document as a whole has none.
 - The module imports nothing of the connection, so a client that reads only static stores bundles it with the runtime
-  alone (about 26 KB min+gzip); `GesValueJson` in the runtime reads documents that embed value objects.
+  alone (about 33 KB min+gzip); `GesValueJson` in the runtime reads documents that embed value objects.
 - `conformance/fixtures/StoreExport/export.json` is the C# export of the fixture stores, which
   `scripts/compare-store-export.py` keeps current and equal to the Swift CLI's; a test reads it with the generated
   `Generated/StoreModel.ts`.
@@ -153,7 +153,7 @@ Schema values, in the runtime rather than in generated code:
   record, byte-identical to C# `GesSchemaValues.Encode`: defaults, optional fields, unions (also by unit), Lists, Maps,
   handles, tags, flags, quantities and message sets with their parameters, and the same `wire.*` codes and paths for a
   value that does not fit. It is an entry point of its own so that a client that only receives does not bundle it
-  (about 2.5 KB min+gzip on top of the runtime). Box, Disc and Poly fields encode with `wire.typeMismatch`.
+  (about 4 KB min+gzip on top of the runtime). Box, Disc and Poly fields encode with `wire.typeMismatch`.
 - `GesChangeBase.of(layout, typeName, state, path)` in the same entry point computes the
   [change base](../../specs/HostRuntime.md#change-bases) of an entry or a place in it from the state a client read,
   as C# `GesChangeBase.Of` and a host do: up to 8 encoded bytes, else their FNV-1a 64 hash, or for a state that reaches

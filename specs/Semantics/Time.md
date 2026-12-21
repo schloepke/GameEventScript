@@ -91,7 +91,7 @@ A Duration writes months of 12 or more as years and months, days never as weeks,
 seconds' fraction without trailing zeros; zero is `PT0S`. The text of a negative Duration starts with `-`.
 
 - **`as :Text`** writes the constructor form `:Date("2026-12-16")`, as for Bytes and Ranges, so `parse (v as :Text)`
-  rebuilds `v`, also inside Lists and Maps (see [Text](Text.md#data-formatting)).
+  rebuilds `v`, also inside Lists and Maps (see [Text](Text.md#text-output-of-data-values)).
 - **The part `iso`** gives the bare text, `2026-12-16`.
 - **Text + value** concatenates the `as :Text` form, so `"Due " + d.iso` is the display form.
 

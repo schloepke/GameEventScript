@@ -6,7 +6,8 @@ import PackageDescription
 
 let package = Package(
     name: "GameEventScriptTool",
-    platforms: [.macOS("10.15.4")],
+    // macOS 13: the SDK's Swift runtime libraries are built for macOS 13, so a lower target makes the linker warn.
+    platforms: [.macOS(.v13)],
     products: [.executable(name: "ges", targets: ["GameEventScriptTool"])],
     dependencies: [
         .package(path: "../GameEventScriptRuntime"), .package(path: "../GameEventScriptCompiler"), .package(path: "../GameEventScriptSyntax"), .package(path: "../GameEventScriptGenerator"),
@@ -23,7 +24,10 @@ let package = Package(
         ),
         .testTarget(
             name: "GameEventScriptToolTests",
-            dependencies: ["GameEventScriptTool", "TerminalSupport", .product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime"), .product(name: "GameEventScriptCompiler", package: "GameEventScriptCompiler")]
+            dependencies: [
+                "GameEventScriptTool", "TerminalSupport", .product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime"),
+                .product(name: "GameEventScriptCompiler", package: "GameEventScriptCompiler"), .product(name: "GameEventScriptGenerator", package: "GameEventScriptGenerator"),
+            ]
         ),
     ]
 )

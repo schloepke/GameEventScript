@@ -33,6 +33,20 @@ public sealed class GesSchemaTests
 
     private static GesBoundSchema Bot() => GesSchemaSet.Parse(BotSource).Schema("Bot").Bind(new GesSchemaParameters().With("worldWidth", "5000m").With("worldHeight", "5km"));
 
+    // The per-thread counter subtracts the unused rest of the thread's allocation context. While parallel tests allocate,
+    // the runtime can retire that context without a counted collection, which adds up to one allocation quantum (8 KB)
+    // to the counter of a thread that allocates nothing. A blocking collection first retires the context itself, so
+    // the measured rounds start without a rest that could be added; any allocation in a round still counts in full.
+    private static void AssertRoundsAllocateNothing(Action round)
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        for (var index = 0; index < 1000; index++) round();
+        Assert.AreEqual(0L, GC.GetAllocatedBytesForCurrentThread() - before, "Bytes allocated by 1000 rounds");
+    }
+
     [TestMethod]
     public void HashVectorsAndSpellingIndependence()
     {
@@ -48,7 +62,7 @@ public sealed class GesSchemaTests
     [TestMethod]
     public void MessageSetMembersCarryTheSetHash()
     {
-        var set = GesSchemaSet.Parse("message Hit(target: :Number integer between 0 and 15)\nmessage Died(target: :Number integer between 0 and 15)\nmessages :Combat as (Hit, Died)\n");
+        var set = GesSchemaSet.Parse("message Hit(target: :Number integer between 0 and 15)\nmessage Died(target: :Number integer between 0 and 15)\nmessages Combat as (Hit, Died)\n");
         var combat = set.Schema("Combat").Bind();
         var member = combat.Member("Hit");
         Assert.AreEqual(combat.Hash, member.Hash);
@@ -107,6 +121,39 @@ public sealed class GesSchemaTests
     }
 
     [TestMethod]
+    public void ASchemaNameThatIsNoSchemaSaysWhatItIs()
+    {
+        var set = GesSchemaSet.Parse("tags :Gear as (#low, #high)\ntype :Speed as :Percentage | :Boolean\nwire(w) schema :S as { a: :Speed }\nnetwork :Net as {\n  server sends :S reliable\n}\nmessage Fire(a: :Boolean)\nmessages Moves as (Fire)\nmessage Gear(a: :Boolean)\n");
+        Assert.AreEqual("':Speed' is a named type, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Speed")).Message);
+        Assert.AreEqual("':Gear' is a tag set, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Gear")).Message);
+        Assert.AreEqual("':Net' is a network, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Net")).Message);
+        Assert.AreEqual("':Other' is not declared.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Other")).Message);
+        Assert.AreEqual("'' is not declared.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema("")).Message);
+        Assert.AreEqual("'Speed' is a named type, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema("Speed")).Message);
+        Assert.AreEqual("'Net' is a network, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema("Net")).Message);
+        Assert.AreEqual("':Fire' is not declared; a message is named without ':', as 'Fire' or 'Fire()'.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Fire")).Message);
+        Assert.AreEqual("':Moves' is not declared; a message set is named without ':', as 'Moves' or 'Moves()'.", Assert.ThrowsExactly<GesSchemaException>(() => set.Schema(":Moves")).Message);
+        Assert.AreEqual("':Speed' is a named type, not a schema.", Assert.ThrowsExactly<GesSchemaException>(() => set.CheckDocument(":Schema(:Speed)\na: 1\n")).Message);
+    }
+
+    [TestMethod]
+    public void DescriptionNamesANamedUnionUsedAlone()
+    {
+        var set = GesSchemaSet.Parse("tags :Gear as (#low, #high)\ntype :Speed as :Percentage | gear: :Gear\n"
+            + "schema :S as {\n  a: :Speed\n  b: :Speed | :Boolean\n  c: :List(:Speed) max 2\n  d: :Gear\n}\n");
+        var fields = set.Schema("S").Fields;
+        Assert.AreEqual(2, fields[0].Alternatives.Length);
+        Assert.IsTrue(fields[0].Alternatives.All(alternative => alternative.Union == "Speed"));
+        Assert.AreEqual("Gear", fields[0].Alternatives[1].TagSet);
+        Assert.AreEqual("gear", fields[0].Alternatives[1].Label);
+        // Flattened into a bigger union, the alternatives no longer come from the named union alone.
+        Assert.AreEqual(3, fields[1].Alternatives.Length);
+        Assert.IsTrue(fields[1].Alternatives.All(alternative => alternative.Union.Length == 0));
+        Assert.IsTrue(fields[2].Alternatives[0].Element.All(alternative => alternative.Union == "Speed"));
+        Assert.AreEqual("", fields[3].Alternatives[0].Union);
+    }
+
+    [TestMethod]
     public void RepeatedPresenceReadsOneBit()
     {
         var bound = GesSchemaSet.Parse("schema :S as {\n  a: :Boolean optional\n  b: :Boolean\n}\n").Schema("S").Bind();
@@ -146,7 +193,17 @@ public sealed class GesSchemaTests
     public void WriterAndReaderAllocateNothing()
     {
         var bot = Bot();
-        var (id, x, y, heading, turret, radar, health, firing, shielded, overheated) = (bot.Field("id"), bot.Field("x"), bot.Field("y"), bot.Field("heading"), bot.Field("turretBearing"), bot.Field("radarBearing"), bot.Field("health"), bot.Field("firing"), bot.Field("shielded"), bot.Field("overheated"));
+        var (id, x, y, heading, turret, radar, health, firing, shielded, overheated) = (
+            bot.Field("id"),
+            bot.Field("x"),
+            bot.Field("y"),
+            bot.Field("heading"),
+            bot.Field("turretBearing"),
+            bot.Field("radarBearing"),
+            bot.Field("health"),
+            bot.Field("firing"),
+            bot.Field("shielded"),
+            bot.Field("overheated"));
         var buffer = new byte[32];
         void Round()
         {
@@ -177,9 +234,7 @@ public sealed class GesSchemaTests
         }
 
         Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]
@@ -204,15 +259,14 @@ public sealed class GesSchemaTests
 
         Round();
         CollectionAssert.AreEqual(second, record.AsSpan(0, second.Length).ToArray());
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]
     public void KeyedListDeltasAllocateNothing()
     {
-        var source = "schema :Leaf as {\n  id: :Number integer key\n  v: :Number integer between 0 and 7\n}\n\nschema :Item as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 15\n  leaves: :List(:Leaf) max 2\n}\n\n"
+        var source = "schema :Leaf as {\n  id: :Number integer key\n  v: :Number integer between 0 and 7\n}\n\n"
+            + "schema :Item as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 15\n  leaves: :List(:Leaf) max 2\n}\n\n"
             + "schema :S as {\n  items: :List(:Item) max 4\n}\n";
         var schema = GesSchemaSet.Parse([new GesSchemaSource("s.gess", source)]).Schema("S").Bind(new GesSchemaParameters());
 
@@ -239,9 +293,7 @@ public sealed class GesSchemaTests
 
         Round();
         CollectionAssert.AreEqual(second, record.AsSpan(0, second.Length).ToArray());
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]
@@ -359,9 +411,9 @@ public sealed class GesSchemaTests
         var name = bound.Field("n");
         var tagName = new byte[] { 0x61, 0x62 };
         var received = new byte[3];
-        Span<byte> buffer = stackalloc byte[(int)bound.MaxByteCount];
+        var memory = new byte[bound.MaxByteCount];
 
-        void Round(Span<byte> memory)
+        void Round()
         {
             var writer = new GesSchemaWriter(bound, memory);
             writer.SelectAlternative(v, 1);
@@ -371,7 +423,7 @@ public sealed class GesSchemaTests
             writer.WriteInteger(roll, 4);
             writer.WriteText(name, tagName);
             var length = writer.Finish();
-            var reader = new GesSchemaReader(bound, memory.Slice(0, length));
+            var reader = new GesSchemaReader(bound, memory.AsSpan(0, length));
             Assert.AreEqual(1, reader.ReadAlternative(v));
             Assert.AreEqual(1, reader.ReadTag(tag));
             Assert.IsTrue(reader.ReadBoolean(next));
@@ -386,7 +438,7 @@ public sealed class GesSchemaTests
             writer.BeginList(d, 0);
             writer.WriteText(name, tagName);
             length = writer.Finish();
-            reader = new GesSchemaReader(bound, memory.Slice(0, length));
+            reader = new GesSchemaReader(bound, memory.AsSpan(0, length));
             Assert.AreEqual(2, reader.ReadAlternative(v));
             Assert.IsFalse(reader.ReadBoolean(next));
             Assert.AreEqual(0, reader.BeginList(d));
@@ -394,10 +446,8 @@ public sealed class GesSchemaTests
             reader.Finish();
         }
 
-        Round(buffer);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round(buffer);
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Round();
+        AssertRoundsAllocateNothing(Round);
     }
 
     [TestMethod]
@@ -472,6 +522,16 @@ public sealed class GesSchemaTests
         Assert.AreEqual("deeper than depth 2", error.Detail);
         Assert.AreEqual("wire.tooDeep at 'units[].units': deeper than depth 2", error.Message);
         Assert.AreEqual("", new GesWireException(GesWireException.TooLong, "units").Detail);
+    }
+
+    // The same messages as Swift `testUnitErrorsSpellTheSymbol`.
+    [TestMethod]
+    [DataRow("a: :Quantity(m), b: :Number", "The expression gives a Quantity(m), but 'b' is a Number.")]
+    [DataRow("a: :Vector(m), b: :Vector(s)", "The expression gives a Vector(m), but 'b' is a Vector(s).")]
+    public void UnitErrorsSpellTheSymbol(string fields, string message)
+    {
+        var error = Assert.ThrowsExactly<GesSchemaException>(() => GesSchemaSet.Parse($"schema :S as {{ {fields} computed by a }}"));
+        StringAssert.Contains(error.Message, message);
     }
 
     [TestMethod]

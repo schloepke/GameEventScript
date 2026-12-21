@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Change request handler</string>
+	<key>uuid</key>
+	<string>3132B7A4-3A01-5115-B0C1-573CA4F9536B</string>
+	<key>scope</key>
+	<string>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</string>
+	<key>tabTrigger</key>
+	<string>ges-change-request</string>
+	<key>content</key>
+	<string>on changeRequest(request) for @${1:Type} {
+	$0
+	accept
+}</string>
+</dict>
+</plist>

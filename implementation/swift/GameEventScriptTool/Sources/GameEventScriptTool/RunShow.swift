@@ -13,7 +13,7 @@ extension Tool {
     }
 
     // `:show <file>` displays a GES source, GESA, GES document or GES schema file and marks its errors below the text, without
-    // loading it.
+    // loading it; a document whose header names a built-in schema is checked against it.
     func writeShow(_ path: String, color: Bool) throws {
         let text = try ToolFiles.source(path)
         let lower = path.lowercased()
@@ -22,15 +22,20 @@ extension Tool {
         let result = highlighter.highlight(text)
         // Columns do not count a leading byte order mark.
         let lines = Self.lines(text.hasPrefix("\u{feff}") ? String(text.unicodeScalars.dropFirst()) : text)
+        // Diagnostic offsets are UTF-16 code units (specs/SyntaxHighlighting.md).
         let units = Array(text.utf16)
         var marks: [Mark] = []
         for diagnostic in result.diagnostics {
             let (line, column) = Self.location(units, diagnostic.start)
             marks.append(Mark(line: line, column: column, length: max(1, Self.scalarCount(units, diagnostic.start, diagnostic.length)), code: diagnostic.code, message: diagnostic.message))
         }
-        // A document read without error can still fail to construct an explicit form.
-        if language == .gesd && marks.isEmpty, let failure = try ToolDocuments.read(text).1 {
-            marks.append(Mark(line: failure.line, column: failure.column, length: Self.formLength(lines, failure.line, failure.column), code: failure.code, message: failure.message))
+        // A document read without error can still fail to construct an explicit form, or break the built-in schema that its
+        // header names (specs/Build.md#built-in-schemas).
+        if language == .gesd && marks.isEmpty {
+            let checked = try ToolDocuments.checkBuiltin(text)
+            if let failure = try checked ?? ToolDocuments.read(text).1 {
+                marks.append(Mark(line: failure.line, column: failure.column, length: Self.formLength(lines, failure.line, failure.column), code: failure.code, message: failure.message))
+            }
         }
 
         io.line(toError: true)

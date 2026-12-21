@@ -89,7 +89,7 @@ identify that status rather than claiming completion of the whole feature.
 ## Instruction design
 
 Keep the 16-byte instruction and existing UInt16 list pool. Iterator creation
-uses the high three bits of UnitAndFlags as a mode field; the low five bits
+uses the high three bits of its Modifiers as a mode field; the low five bits
 must be zero. Modes are Normal=0, Union=1, Intersect=2, Difference=3,
 Lockstep=4, Cartesian=5, Entries=6; mode 7 is invalid.
 

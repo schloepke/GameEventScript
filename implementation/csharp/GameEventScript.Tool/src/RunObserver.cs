@@ -40,9 +40,12 @@ internal sealed class RunObserver(bool verbose, bool color, bool interactive, Ru
     }
 
     /// <inheritdoc />
-    public void MessageScheduled(GameEventScriptMessage message, long id, long deadline, bool publish)
+    public void MessageScheduled(GameEventScriptMessage message, long id, long deadline, bool publish, GesValue name, long period)
     {
-        if (verbose) WriteTrace($"schedule #{id} {(publish ? "publish" : "emit")} {Format(message)} at {clock.FormatDeadline(deadline)}");
+        if (!verbose) return;
+        var label = name.Handle?.ToString() ?? name.AsText();
+        var timer = name.IsNothing ? "" : period > 0 ? $" named {label} every {period}us" : $" named {label}";
+        WriteTrace($"schedule #{id} {(publish ? "publish" : "emit")}{timer} {Format(message)} at {clock.FormatDeadline(deadline)}");
     }
 
     /// <inheritdoc />

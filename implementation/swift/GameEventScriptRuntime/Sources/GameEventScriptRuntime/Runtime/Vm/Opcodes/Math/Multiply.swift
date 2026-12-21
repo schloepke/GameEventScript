@@ -33,6 +33,11 @@ extension GesVirtualMachine {
             return
         }
         if registers[x].isNothing || registers[y].isNothing { return registers[target].setNothing() }
+        // `Duration × n` and `n × Duration` (specs/Semantics/Time.md#arithmetic).
+        if registers[x].kind == .duration || (registers[x].kind == .integer || registers[x].kind == .float) && registers[y].kind == .duration {
+            registers[target] = GesTemporalOperations.multiply(registers[x], registers[y])
+            return
+        }
         switch registers[x].kind {
         case .float where registers[y].kind == .float:
             guard let unit = GesQuantityUnit.product(registers[x].unit, registers[y].unit) else { return registers[target].setNothing() }

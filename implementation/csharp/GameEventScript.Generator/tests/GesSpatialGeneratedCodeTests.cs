@@ -45,12 +45,12 @@ public sealed class GesSpatialGeneratedCodeTests
         var code = Generated("SpatialWire.g.cs");
         string[] lines =
         [
-            "public GesVector Size => GesComputed.RequiredVector(__Size());",
-            "internal GesBox? __Bounds() => GesComputed.Box(this.Origin, GesComputed.MovePoint(this.Origin, this.__Size()));",
-            "internal GesComputed.Value __Diagonal() => GesComputed.Length(this.__Size());",
-            "public GesPoint? Shifted => __Shifted();",
-            "internal GesPoint? __Moved() => (GesComputed.MovePoint(this.Origin, (this.HasDrift ? (GesVector?)this.Drift : null)) ?? this.Origin);",
-            "public GesPoly Fence => GesComputed.RequiredPoly(__Fence());"
+            "public GesVector Size => GesComputed.RequiredVector(__Size_());",
+            "internal GesBox? __Bounds_() => GesComputed.Box(this.Origin, GesComputed.MovePoint(this.Origin, this.__Size_()));",
+            "internal GesComputed.Value __Diagonal_() => GesComputed.Length(this.__Size_());",
+            "public GesPoint? Shifted => __Shifted_();",
+            "internal GesPoint? __Moved_() => (GesComputed.MovePoint(this.Origin, (this.HasDrift ? (GesVector?)this.Drift : null)) ?? this.Origin);",
+            "public GesPoly Fence => GesComputed.RequiredPoly(__Fence_());"
         ];
         foreach (var line in lines) StringAssert.Contains(code, line);
     }
@@ -124,7 +124,7 @@ public sealed class GesSpatialGeneratedCodeTests
         ];
         foreach (var ground in grounds)
         {
-            var value = ground.ToValue();
+            var value = ground.ToGesValue();
             AssertVector(Field(value, "size"), ground.Size, "size");
             AssertVector(Field(value, "half"), ground.Half, "half");
             AssertVector(Field(value, "back"), ground.Back, "back");
@@ -161,12 +161,12 @@ public sealed class GesSpatialGeneratedCodeTests
 
             // A model computes the same values from the same fields; geometry values compare by their parts, as external
             // values of a record compare by identity.
-            var model = Model.Ground.FromValue(value);
+            var model = Model.Ground.FromGesValue(value);
             AssertVector(Field(value, "size"), model.Size, "model size");
             AssertPoint(ground.Bounds.Max, model.Bounds.Max, "model bounds");
             AssertBits(ground.Zone.Radius, model.Zone.Radius, "model zone");
             Assert.AreEqual(ground.Fence.Points.Count, model.Fence.Points.Count, "model fence");
-            Assert.AreEqual(Field(value, "drifting").AsBoolean(), Field(model.ToValue(), "drifting").AsBoolean(), "model drifting");
+            Assert.AreEqual(Field(value, "drifting").AsBoolean(), Field(model.ToGesValue(), "drifting").AsBoolean(), "model drifting");
         }
     }
 }

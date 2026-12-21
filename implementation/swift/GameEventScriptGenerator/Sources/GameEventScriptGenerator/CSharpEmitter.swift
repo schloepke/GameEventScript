@@ -15,7 +15,7 @@ enum GesCSharpEmitter {
     ]
 
     // Members that converting to and from GES values adds.
-    static let valueReserved = ["ToValue", "ReadValue", "ToMessage", "ReadMessage"]
+    static let valueReserved = ["ToGesValue", "ReadGesValue", "ToMessage", "ReadMessage", "ReadMessageLenient"]
 
     // Members every generated type declares, and those every C# object inherits.
     static let reserved = [
@@ -56,7 +56,15 @@ enum GesCSharpEmitter {
         for type in types {
             for field in type.fields { GesSchemaPlanner.qualifyPacked(field.value, models) }
         }
+        // Handle types are the models' where they share a namespace, else declared here.
+        let handles = options.models != nil ? models : global
+        for type in types {
+            for field in type.fields { GesSchemaPlanner.qualifyHandles(field.value, handles) }
+        }
         var topLevel = GesSchemaPlanner.topLevel(types, sets, layout.networks)
+        if options.models == nil {
+            for handle in layout.handles { topLevel.insert(GesModelPlanner.handleName(handle.name)) }
+        }
         if options.models != nil { try GesSchemaPlanner.reserveSharedRoots(layout, types, &topLevel) }
         try schemaSet?.reserve(&topLevel)
         let context = Context(
@@ -70,6 +78,19 @@ enum GesCSharpEmitter {
             models: modelLayout.map { ModelConversion($0, models) }
         )
         var document = GesCodeDocument(header: header, prologue: prologue.text, space: space, parameters: !layout.parameters.isEmpty)
+        if options.models == nil {
+            let declared = layout.handles.map(\.model)
+            // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+            let idHolder = schemaSet.map { $0.qualified + ".Set" } ?? GesCSharpModelEmitter.idTypesHolder(GesSchemaPlanner.suffix(header, options))
+            let idSet = idHolder + (schemaSet == nil ? ".Set" : "")
+            for handle in layout.handles {
+                document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in GesCSharpModelEmitter.handle(&code, declared, handle.model, access, idSet) }, handle: handle.name))
+            }
+            if schemaSet == nil && GesCSharpModelEmitter.holdsIdValues(declared) {
+                let shared = options.split != .none
+                document.units.append(GesCodeUnit(owner: "") { code in GesCSharpModelEmitter.idTypes(&code, idHolder, layout.sources, layout.isBuiltin, shared) })
+            }
+        }
         for type in types {
             if type.layout.packedWidth > 0 {
                 let root = layout.roots.contains(type.name)
@@ -83,7 +104,7 @@ enum GesCSharpEmitter {
                     document.units.append(
                         GesCodeUnit(owner: type.name) { code in
                             // A root shared with models gets its wire members as extension methods of the model's struct.
-                            code.line("/// <summary>The wire members of the packed record <c>:\(type.name)</c>, a wire root whose type the models declare: its bytes are its word, little-endian.</summary>")
+                            code.line("/// <summary>The wire members of the packed record <c>:\(type.layout.declared)</c>, a wire root whose type the models declare: its bytes are its word, little-endian.</summary>")
                             code.line("\(access) static class \(type.name)Wire")
                             code.open("{")
                             packedRoot(&code, type, context, models + type.name)
@@ -102,15 +123,28 @@ enum GesCSharpEmitter {
         for set in sets {
             document.units.append(GesCodeUnit(owner: set.name) { code in tagSetDeclaration(&code, set.name, set.tags, access) })
         }
+        var rules: [GesComputedRule] = []
         for network in layout.networks {
+            let networkRules = self.rules(layout, network, types, context.global)
+            rules.append(contentsOf: networkRules.map(\.rule))
+            let computed = context.computed
             document.units.append(
                 GesCodeUnit(owner: network.name) { code in
-                    try self.network(&code, network, access, schemaSet?.qualified) { root in
-                        // A packed root that the models declare is their struct; its wire members extend it.
-                        let type = types.first { $0.name == root }!
-                        let shared = type.layout.packedWidth > 0 && packed == nil
-                        return NetworkRoot(type: (shared ? models : context.global) + root, owner: context.global + root + (shared ? "Wire" : ""), plan: type)
-                    }
+                    try self.network(
+                        &code,
+                        network,
+                        access,
+                        schemaSet?.qualified,
+                        { root in
+                            // A packed root that the models declare is their struct; its wire members extend it.
+                            let type = types.first { $0.name == root }!
+                            let shared = type.layout.packedWidth > 0 && packed == nil
+                            return NetworkRoot(type: (shared ? models : context.global) + root, owner: context.global + root + (shared ? "Wire" : ""), plan: type)
+                        },
+                        networkRules,
+                        computed,
+                        handles
+                    )
                 }
             )
         }
@@ -118,16 +152,20 @@ enum GesCSharpEmitter {
         for network in layout.networks { try GesNetworkEndPlan.checkNested(network, context.topLevel, swift: false) }
         let shared = options.split != .none
         if let setName = schemaSet?.declared {
-            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeCSharp(&code, setName, access, layout.sources, layout.parameters, networks: !layout.networks.isEmpty) })
+            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeCSharp(&code, setName, access, layout.sources, builtin: layout.isBuiltin, layout.parameters, networks: !layout.networks.isEmpty) })
         } else if options.values && schemaSet == nil {
             document.units.append(GesCodeUnit(owner: "") { code in valuesHolder(&code, layout, holder, shared: shared) })
         }
-        if layout.types.contains(where: { !$0.computed.isEmpty }) {
+        // Visibility rules use the helper of computed fields as computed fields do.
+        if layout.types.contains(where: { !$0.computed.isEmpty }) || !rules.isEmpty {
             let computed = context.computed
-            let values = computed.needsValues(types.map { ($0.name, $0.layout.computed) })
-            let math = GesComputedEmitter.usesMath(types.map(\.layout.computed))
-            let spatial = GesComputedEmitter.usesSpatial(types.map(\.layout.computed))
-            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: false, values: values, math: math, spatial: spatial) })
+            let values = computed.needsValues(types.map { ($0.name, $0.layout.computed) }) || rules.contains { computed.isDynamic($0) }
+            let expressions = types.map(\.layout.computed) + [rules.map(\.rule)]
+            let math = GesComputedEmitter.usesMath(expressions)
+            let spatial = GesComputedEmitter.usesSpatial(expressions)
+            let integers = GesComputedEmitter.usesIntegers(expressions)
+            let temporal = GesComputedEmitter.usesTemporal(expressions)
+            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: false, values: values, math: math, spatial: spatial, integers: integers, temporal: temporal) })
         }
         return document
     }
@@ -149,6 +187,9 @@ enum GesCSharpEmitter {
 
     static func kind(_ type: GesPlanType) -> String { type.kind == .message ? "message" : "schema" }
 
+    // A message name stands without the colon that marks schemas.
+    static func written(_ type: GesPlanType) -> String { type.kind == .message ? type.layout.declared : ":" + type.layout.declared }
+
     static func record(_ code: inout Code, _ type: GesPlanType, _ access: String, _ context: Context) throws(GesGeneratorError) {
         var names: Names = [(type.name, "the type itself")]
         if !type.isItem {
@@ -157,22 +198,13 @@ enum GesCSharpEmitter {
         if !type.isItem && context.values {
             for name in valueReserved { names.append((name, "the generated member " + name)) }
         }
-        for field in type.fields {
-            names.append((field.base, "the field " + field.layout.name))
-            if field.optional { names.append(("Has" + field.base, "the presence of " + field.layout.name)) }
-            if field.optional && plain(field.value) { names.append((field.base + "Optional", "the optional value of " + field.layout.name)) }
-            nested(field.value, &names, field.layout.name)
-        }
-        for field in type.fields {
-            if isPooledList(field) { names.append(("Set" + field.base + "Count", "the element count of " + field.layout.name)) }
-            if isTextList(field) { names.append((field.base + "Values", "the texts of " + field.layout.name)) }
-        }
+        fieldNames(type, &names)
         for tag in type.tags { names.append((tag.base, "the tag #" + tag.tag)) }
         if !type.isItem {
             for constant in type.layout.constants { names.append((GesSchemaPlanner.pascal(constant.name), "the let " + constant.name)) }
         }
         if !type.isItem { GesComputedEmitter.names(type.layout.computed, type.name, swift: false, &names) }
-        let model = type.isItem || type.kind != .schema ? nil : context.models?.type(type.name)
+        let model = type.isItem ? nil : context.models?.type(type)
         if model != nil { names.append(("ToModel", "the generated member ToModel")) }
         try GesSchemaPlanner.unique(type.name, names, context.topLevel)
 
@@ -180,17 +212,13 @@ enum GesCSharpEmitter {
         code.line(
             type.isItem
                 ? "/// <summary>An element of the list.</summary>"
-                : "/// <summary>The \(kind(type)) <c>:\(type.name)</c>, read and written without allocation\(type.isClass ? " once its storage has grown" : "").</summary>"
+                : "/// <summary>The \(kind(type)) <c>\(written(type))</c>, read and written without allocation\(type.isClass ? " once its storage has grown" : "").</summary>"
         )
         code.line(type.isClass ? "\(visibility) sealed partial class \(type.name)" : "\(visibility) partial struct \(type.name)")
         code.open("{")
         if !type.isItem {
             constants(&code, type.layout)
-            code.blank()
-            code.line("internal static readonly string[] __paths =")
-            code.open("{")
-            for path in type.paths { code.line(GesSchemaPlanner.quote(path) + ",") }
-            code.close("};")
+            paths(&code, type)
         }
         var first = type.isItem
         for field in type.fields {
@@ -202,6 +230,7 @@ enum GesCSharpEmitter {
             code.line("/// <summary>Whether the tag <c>#\(tag.tag)</c> is set.</summary>")
             code.line("public bool \(tag.base);")
         }
+        argumentInitializer(&code, type)
         for field in type.fields { listAccess(&code, field) }
         if !type.isItem { context.computed.members(&code, type.name, type.layout.computed, "public") }
         methods(&code, type)
@@ -209,10 +238,31 @@ enum GesCSharpEmitter {
         let deltas = type.kind == .schema && !type.isItem
         if deltas { sameHelpers(&code, type, context.global) }
         extras(&code, type, deltas, context.elements.contains(type.name))
-        if context.values && !type.isItem { valueMembers(&code, type, context.holder) }
+        if context.values && !type.isItem { valueMembers(&code, type, context.holder, lenient: lenient(type.layout, context.layout)) }
         if let model { try modelMembers(&code, type, model, context.models!) }
         for field in type.fields { try declarations(&code, field.value, access, context) }
         code.close()
+    }
+
+    // The paths of a type's nodes in node order, which errors name.
+    private static func paths(_ code: inout Code, _ type: GesPlanType) {
+        code.blank()
+        code.line("internal static readonly string[] __paths =")
+        code.open("{")
+        for path in type.paths { code.line(GesSchemaPlanner.quote(path) + ",") }
+        code.close("};")
+    }
+
+    // The members that a type's fields declare, for the collision check.
+    private static func fieldNames(_ type: GesPlanType, _ names: inout Names) {
+        for field in type.fields {
+            names.append((field.base, "the field " + field.layout.name))
+            if field.optional { names.append(("Has" + field.base, "the presence of " + field.layout.name)) }
+            if field.optional && plain(field.value) { names.append((field.base + "Optional", "the optional value of " + field.layout.name)) }
+            nested(field.value, &names, field.layout.name)
+            if isPooledList(field) { names.append(("Set" + field.base + "Count", "the element count of " + field.layout.name)) }
+            if isTextList(field) { names.append((field.base + "Values", "the texts of " + field.layout.name)) }
+        }
     }
 
     static func constants(_ code: inout Code, _ layout: GesLayoutType) {
@@ -283,7 +333,9 @@ enum GesCSharpEmitter {
         case .vector: "GesVector"
         case .box: "GesBox"
         case .disc: "GesDisc"
+        case .handle: value.handleType
         case .list: "List<\(elementName(value))>"
+        case .temporal: GesTemporalPlan.typeName(value.encoding.temporalKind)
         default: nestedName(value)
         }
     }
@@ -310,8 +362,8 @@ enum GesCSharpEmitter {
         code.line("\(base).Clear();")
         code.line("for (var position = 0; position < count; position++)")
         code.open("{")
-        code.line("if (position == __\(base)Pool.Count) __\(base)Pool.Add(new \(elementName(value))());")
-        code.line("\(base).Add(__\(base)Pool[position]);")
+        code.line("if (position == \(GesSchemaPlanner.privateName(base, "Pool")).Count) \(GesSchemaPlanner.privateName(base, "Pool")).Add(new \(elementName(value))());")
+        code.line("\(base).Add(\(GesSchemaPlanner.privateName(base, "Pool"))[position]);")
         code.close()
         code.close()
         if !isTextList(field) { return }
@@ -376,13 +428,14 @@ enum GesCSharpEmitter {
 
     // A Bytes value grows its storage as a Text does, without UTF-8 conveniences.
     static func bytesMember(_ code: inout Code, _ value: GesPlanValue, _ summary: String) {
-        let storage = "__" + value.base
+        let storage = GesSchemaPlanner.privateName(value.base)
+        let length = GesSchemaPlanner.privateName(value.base, "Length")
         let max = String(value.encoding.maxCount)
         code.line("private byte[] \(storage) = global::System.Array.Empty<byte>();")
-        code.line("private int \(storage)Length;")
+        code.line("private int \(length);")
         code.blank()
         code.line("/// <summary>\(summary), at most \(max) bytes.</summary>")
-        code.line("public ReadOnlySpan<byte> \(value.base) => new ReadOnlySpan<byte>(\(storage), 0, \(storage)Length);")
+        code.line("public ReadOnlySpan<byte> \(value.base) => new ReadOnlySpan<byte>(\(storage), 0, \(length));")
         code.blank()
         code.line("/// <summary>Sets \(summary.prefix(1).lowercased() + summary.dropFirst()); its length is checked when the record is written.</summary>")
         code.line("/// <param name=\"bytes\">The bytes.</param>")
@@ -390,7 +443,7 @@ enum GesCSharpEmitter {
         code.open("{")
         code.line("if (\(storage).Length < bytes.Length) global::System.Array.Resize(ref \(storage), global::System.Math.Max(bytes.Length, global::System.Math.Min(\(max), \(storage).Length * 2)));")
         code.line("bytes.CopyTo(\(storage));")
-        code.line("\(storage)Length = bytes.Length;")
+        code.line("\(length) = bytes.Length;")
         code.close()
     }
 
@@ -406,13 +459,14 @@ enum GesCSharpEmitter {
             code.line("public GesPoly \(value.base)Poly => new GesPoly(\(value.base));")
             return
         }
-        let storage = "__" + value.base
+        let storage = GesSchemaPlanner.privateName(value.base)
+        let length = GesSchemaPlanner.privateName(value.base, "Length")
         let max = String(value.encoding.maxCount)
         code.line("private byte[] \(storage) = global::System.Array.Empty<byte>();")
-        code.line("private int \(storage)Length;")
+        code.line("private int \(length);")
         code.blank()
         code.line("/// <summary>\(summary) as UTF-8 bytes\(value.encoding.tagName ? ", a tag name without #" : "").</summary>")
-        code.line("public ReadOnlySpan<byte> \(value.base)Utf8 => new ReadOnlySpan<byte>(\(storage), 0, \(storage)Length);")
+        code.line("public ReadOnlySpan<byte> \(value.base)Utf8 => new ReadOnlySpan<byte>(\(storage), 0, \(length));")
         code.blank()
         code.line("/// <summary>Sets \(summary.prefix(1).lowercased() + summary.dropFirst()) from UTF-8 bytes, which are checked when the record is written.</summary>")
         code.line("/// <param name=\"utf8\">The bytes.</param>")
@@ -420,13 +474,13 @@ enum GesCSharpEmitter {
         code.open("{")
         code.line("if (\(storage).Length < utf8.Length) global::System.Array.Resize(ref \(storage), global::System.Math.Max(utf8.Length, global::System.Math.Min(\(max), \(storage).Length * 2)));")
         code.line("utf8.CopyTo(\(storage));")
-        code.line("\(storage)Length = utf8.Length;")
+        code.line("\(length) = utf8.Length;")
         code.close()
         code.blank()
         code.line("/// <summary>\(summary) as a string; reading and setting it allocate.</summary>")
         code.line("public string \(value.base)")
         code.open("{")
-        code.line("get => global::System.Text.Encoding.UTF8.GetString(\(storage), 0, \(storage)Length);")
+        code.line("get => global::System.Text.Encoding.UTF8.GetString(\(storage), 0, \(length));")
         code.line("set => Set\(value.base)Utf8(global::System.Text.Encoding.UTF8.GetBytes(value));")
         code.close()
     }
@@ -437,7 +491,7 @@ enum GesCSharpEmitter {
         case .quantized, .float, .integer, .point, .vector, .box, .disc: return encoding.unit != "none" ? ", in \(encoding.unit)" : ""
         case .union: return ", the selected alternative"
         case .list where encoding.poly: return ", the points of a polygon\(encoding.unit != "none" ? " in " + encoding.unit : ""), at most \(encoding.maxCount)"
-        case .list: return ", at most \(encoding.maxCount) elements"
+        case .list: return ", \(encoding.fixed ? "exactly" : "at most") \(encoding.maxCount) elements"
         default: return ""
         }
     }
@@ -456,14 +510,27 @@ enum GesCSharpEmitter {
                 code.line("public static \(typeName(key.value)) ReadKey(ReadOnlySpan<byte> data)")
                 code.open("{")
                 code.line("var reader = new GesBitReader(data);")
-                code.line("var paths = __paths;")
-                code.line("const int at = 0;")
-                code.line("\(typeName(key.value)) key;")
-                read(&code, key.value, "key")
-                code.line("return key;")
+                if GesSchemaPlanner.textKey(type) {
+                    // A Text key is a string, which reading it allocates.
+                    code.line("var key = global::System.Array.Empty<byte>();")
+                    code.line("var count = __ReadKey(ref reader, ref key, __paths, 0);")
+                    code.line("return global::System.Text.Encoding.UTF8.GetString(key, 0, count);")
+                } else {
+                    code.line("var paths = __paths;")
+                    code.line("const int at = 0;")
+                    code.line("\(typeName(key.value)) key;")
+                    read(&code, key.value, "key")
+                    code.line("return key;")
+                }
                 code.close()
             }
         }
+        fieldMethods(&code, type)
+    }
+
+    // Writes and reads a type's fields in wire order, at the paths that start at `at`.
+    private static func fieldMethods(_ code: inout Code, _ type: GesPlanType) {
+        let selfModifier = type.isClass || type.kind == .messages && type.membersAreClasses ? "" : "readonly "
         code.blank()
         code.line("internal \(selfModifier)void __WriteFields(ref GesBitWriter writer, string[] paths, int at\(levelParameter(type)))")
         code.open("{")
@@ -555,50 +622,65 @@ enum GesCSharpEmitter {
         if context.values {
             for name in valueReserved { names.append((name, "the generated member " + name)) }
         }
-        for member in type.members { names.append((member, "the member " + member)) }
+        for member in type.memberNames { names.append((member, "the member " + member)) }
+        fieldNames(type, &names)
         try GesSchemaPlanner.unique(type.name, names, context.topLevel)
         let width = String(type.layout.memberWidth)
         let last = unsigned(UInt64(type.members.count) - 1)
+        let parameters = !type.fields.isEmpty
         code.line(
-            "/// <summary>The message set <c>:\(type.name)</c>: one of its messages, read and written without allocation\(type.membersAreClasses ? " once its storage has grown" : "").</summary>"
+            "/// <summary>The message set <c>\(type.layout.declared)</c>: \(parameters ? "its parameters and " : "")one of its messages, read and written without allocation\(type.membersAreClasses ? " once its storage has grown" : "").</summary>"
         )
         code.line(type.membersAreClasses ? "\(access) sealed partial class \(type.name)" : "\(access) partial struct \(type.name)")
         code.open("{")
         constants(&code, type.layout)
+        if parameters {
+            paths(&code, type)
+            for field in type.fields { members(&code, field, false) }
+            for field in type.fields { listAccess(&code, field) }
+        }
         code.blank()
         code.line("/// <summary>The message this record holds.</summary>")
         code.line("public Member Selected;")
-        for member in type.members {
+        for (member, record) in type.memberPairs {
             code.blank()
             code.line("/// <summary>The message when <see cref=\"Selected\"/> is <c>\(member)</c>.</summary>")
-            code.line("public \(member) \(member)\(type.membersAreClasses ? " = new \(member)();" : ";")")
+            code.line("public \(record) \(member)\(type.membersAreClasses ? " = new \(record)();" : ";")")
         }
-        var write = [
-            "if ((ulong)Selected > \(last)) throw new GesWireException(GesWireException.OutOfRange, \"\");", "writer.Write((ulong)Selected, \(width));", "switch (Selected)", "{",
-        ]
-        var read = ["var index = reader.Read(\(width), \"\");"]
+        var write = ["if ((ulong)Selected > \(last)) throw new GesWireException(GesWireException.OutOfRange, \"\");"]
+        var read: [String] = []
+        if parameters {
+            write.append("__WriteFields(ref writer, __paths, 0);")
+            read.append("__ReadFields(ref reader, __paths, 0);")
+        }
+        write += ["writer.Write((ulong)Selected, \(width));", "switch (Selected)", "{"]
+        read.append("var index = reader.Read(\(width), \"\");")
         if UInt64(type.members.count) - 1 < full(type.layout.memberWidth) { read.append("if (index > \(last)) throw new GesWireException(GesWireException.InvalidIndex, \"\");") }
         read += ["Selected = (Member)index;", "switch (Selected)", "{"]
-        for member in type.members {
-            write += ["    case Member.\(member):", "        \(member).__WriteFields(ref writer, \(member).__paths, 0);", "        break;"]
-            read += ["    case Member.\(member):", "        \(member).__ReadFields(ref reader, \(member).__paths, 0);", "        break;"]
+        // The paths are static members of the message type, whose name differs from the member's with a message suffix.
+        for (member, record) in type.memberPairs {
+            write += ["    case Member.\(member):", "        \(member).__WriteFields(ref writer, \(record).__paths, 0);", "        break;"]
+            read += ["    case Member.\(member):", "        \(member).__ReadFields(ref reader, \(record).__paths, 0);", "        break;"]
         }
         write.append("}")
         read.append("}")
         code.blank()
         publicMethods(&code, type.membersAreClasses ? "" : "readonly ", write, read, "message")
-        if context.values { valueMembers(&code, type, context.holder) }
+        if parameters { fieldMethods(&code, type) }
+        if context.values { valueMembers(&code, type, context.holder, lenient: lenient(type.layout, context.layout)) }
+        if let model = context.models?.type(type) { try modelMembers(&code, type, model, context.models!) }
         code.blank()
         messageCases(&code, type, context)
         code.blank()
         code.line("/// <summary>The messages of the set, in declared order.</summary>")
         code.line("public enum Member : \(underlying(type.members.count))")
         code.open("{")
-        for member in type.members {
+        for member in type.memberNames {
             code.line("/// <summary>The message <c>\(member)</c>.</summary>")
             code.line(member + ",")
         }
         code.close()
+        for field in type.fields { try declarations(&code, field.value, access, context) }
         code.close()
     }
 
@@ -612,7 +694,7 @@ enum GesCSharpEmitter {
         code.line("/// <exception cref=\"GesWireException\"><see cref=\"Selected\"/> names no message of the set.</exception>")
         code.line("public \(selfModifier)Case ToCase() => Selected switch")
         code.open("{")
-        for member in type.members { code.line("Member.\(member) => new Case.\(member)(\(member)),") }
+        for member in type.memberNames { code.line("Member.\(member) => new Case.\(member)(\(member)),") }
         code.line("_ => throw new GesWireException(GesWireException.OutOfRange, \"\"),")
         code.close("};")
         code.blank()
@@ -623,7 +705,7 @@ enum GesCSharpEmitter {
         code.open("{")
         code.line("switch (value)")
         code.open("{")
-        for member in type.members {
+        for member in type.memberNames {
             let local = GesSchemaPlanner.camel(member)
             code.line("case Case.\(member) @\(local):")
             code.line("    Selected = Member.\(member);")
@@ -635,7 +717,7 @@ enum GesCSharpEmitter {
         code.close()
         code.close()
         code.blank()
-        code.line("/// <summary>One message of the set as a case: match <c>case \(type.name).Case.\(type.members[0]) value</c>.</summary>")
+        code.line("/// <summary>One message of the set as a case: match <c>case \(type.name).Case.\(type.memberNames[0]) value</c>.</summary>")
         code.line("public abstract class Case")
         code.open("{")
         code.line("private protected Case()")
@@ -644,8 +726,8 @@ enum GesCSharpEmitter {
         code.blank()
         code.line("/// <summary>Gets the message of the case.</summary>")
         code.line("public abstract Member Selected { get; }")
-        for member in type.members {
-            let record = context.global + member
+        for (member, generated) in type.memberPairs {
+            let record = context.global + generated
             code.blank()
             code.line("/// <summary>The message <c>\(member)</c>.</summary>")
             code.line("public sealed class \(member) : Case")
@@ -728,7 +810,7 @@ enum GesCSharpEmitter {
             code.line("writer.Write((ulong)\(target), \(width));")
         case .text, .bytes:
             code.open("{")
-            code.line("var text = new ReadOnlySpan<byte>(__\(value.base), 0, __\(value.base)Length);")
+            code.line("var text = new ReadOnlySpan<byte>(\(GesSchemaPlanner.privateName(value.base)), 0, \(GesSchemaPlanner.privateName(value.base, "Length")));")
             code.line("if (text.Length > \(max)) \(fail("TooLong", value))")
             if encoding.kind == .text {
                 code.line(encoding.tagName ? "if (!GesWireRules.IsTagName(text)) \(fail("InvalidTag", value))" : "if (!GesWireRules.IsValidUtf8(text)) \(fail("InvalidText", value))")
@@ -739,7 +821,16 @@ enum GesCSharpEmitter {
         case .list:
             if value.depth > 0 { openLevels(&code, value, target + ".Count") }
             code.line("if (\(target).Count > \(max)) \(fail("TooLong", value))")
-            code.line("writer.Write((ulong)\(target).Count, \(width));")
+            if value.encoding.fixed {
+                code.line("if (\(target).Count < \(max)) \(fail("TooShort", value))")
+            } else {
+                code.line("writer.Write((ulong)\(target).Count, \(width));")
+            }
+            if value.handleMap {
+                code.line(
+                    "for (var position = 1; position < \(target).Count; position++) if (\(target)[position].Key.CompareTo(\(target)[position - 1].Key) <= 0) throw new GesWireException(GesWireException.InvalidKeyOrder, \(handleKeyPath(value)));"
+                )
+            }
             code.line("foreach (var item in \(target))")
             code.open("{")
             if value.item != nil {
@@ -749,6 +840,8 @@ enum GesCSharpEmitter {
             }
             code.close()
             if value.depth > 0 { code.close() }
+        case .handle:
+            writeHandle(&code, value, target)
         case .point, .vector:
             for axis in value.axes { write(&code, axis, target + "." + axis.base) }
             for axis in GesSchemaPlanner.omitted(value) { code.line("if (\(target).\(axis) != 0) \(fail("TypeMismatch", value))") }
@@ -777,8 +870,14 @@ enum GesCSharpEmitter {
             code.line(fail("OutOfRange", value))
             code.close()
             code.close()
-        case .nothing:
+        case .nothing, .handleMap:
             break
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts the form excludes are zero, and each held part is an integer with its range.
+            for excluded in GesTemporalPlan.excluded(value) { code.line("if (\(target).\(excluded) != 0) \(fail("OutOfRange", value))") }
+            for part in value.corners { write(&code, part, target + "." + part.base) }
+        case .temporal:
+            write(&code, GesTemporalPlan.count(value), target + "." + GesTemporalPlan.countMember(encoding.temporalKind, camel: false))
         }
     }
 
@@ -814,7 +913,8 @@ enum GesCSharpEmitter {
             code.line("\(target) = value;")
             code.close()
         case .text, .bytes:
-            let storage = "__" + value.base
+            let storage = GesSchemaPlanner.privateName(value.base)
+            let length = GesSchemaPlanner.privateName(value.base, "Length")
             code.open("{")
             code.line("var count = (int)reader.Read(\(width), \(path(value)));")
             code.line("if (count > \(max)) \(fail("InvalidCount", value))")
@@ -825,7 +925,7 @@ enum GesCSharpEmitter {
             if encoding.kind == .text {
                 code.line(encoding.tagName ? "if (!GesWireRules.IsTagName(text)) \(fail("InvalidTag", value))" : "if (!GesWireRules.IsValidUtf8(text)) \(fail("InvalidText", value))")
             }
-            code.line("\(storage)Length = count;")
+            code.line("\(length) = count;")
             code.close()
         case .list:
             let element = value.element!
@@ -836,8 +936,12 @@ enum GesCSharpEmitter {
                 code.line("else")
             }
             code.open("{")
-            code.line("var count = (int)reader.Read(\(width), \(path(value)));")
-            code.line("if (count > \(max)) \(fail("InvalidCount", value))")
+            if value.encoding.fixed {
+                code.line("const int count = \(max);")
+            } else {
+                code.line("var count = (int)reader.Read(\(width), \(path(value)));")
+                code.line("if (count > \(max)) \(fail("InvalidCount", value))")
+            }
             code.line("\(target).Clear();")
             if element.packed != nil {
                 packedList(&code, value, target, "count")
@@ -847,9 +951,10 @@ enum GesCSharpEmitter {
             code.line("for (var position = 0; position < count; position++)")
             code.open("{")
             if element.isClass {
-                code.line("if (position == __\(value.base)Pool.Count) __\(value.base)Pool.Add(new \(name)());")
-                code.line("var item = __\(value.base)Pool[position];")
-            } else if value.item != nil || element.encoding.kind == .point || element.encoding.kind == .vector || element.encoding.kind == .schema {
+                code.line("if (position == \(GesSchemaPlanner.privateName(value.base, "Pool")).Count) \(GesSchemaPlanner.privateName(value.base, "Pool")).Add(new \(name)());")
+                code.line("var item = \(GesSchemaPlanner.privateName(value.base, "Pool"))[position];")
+            } else if value.item != nil || element.encoding.kind == .point || element.encoding.kind == .vector || element.encoding.kind == .schema || element.encoding.kind == .handle {
+                // A handle element starts empty, because its read passes the current id along.
                 code.line("var item = new \(name)();")
             } else {
                 code.line("\(name) item;")
@@ -859,9 +964,14 @@ enum GesCSharpEmitter {
             } else {
                 read(&code, element, "item")
             }
+            if value.handleMap {
+                code.line("if (position > 0 && item.Key.CompareTo(\(target)[position - 1].Key) <= 0) throw new GesWireException(GesWireException.InvalidKeyOrder, \(handleKeyPath(value)));")
+            }
             code.line("\(target).Add(item);")
             code.close()
             code.close()
+        case .handle:
+            readHandle(&code, value, target)
         case .point, .vector:
             for axis in value.axes { read(&code, axis, target + "." + axis.base) }
             for axis in GesSchemaPlanner.omitted(value) { code.line("\(target).\(axis) = 0;") }
@@ -903,9 +1013,152 @@ enum GesCSharpEmitter {
             }
             code.close()
             code.close()
-        case .nothing:
+        case .nothing, .handleMap:
             break
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts in wire order; nonzero parts of different signs are no Duration.
+            code.open("{")
+            for part in value.corners { code.line("long \(part.label)\(value.node);") }
+            for part in value.corners { read(&code, part, part.label + String(value.node)) }
+            if let mixed = GesTemporalPlan.mixedSigns(value, String(value.node)) { code.line("if (\(mixed)) \(fail("OutOfRange", value))") }
+            code.line("\(target) = new GesDuration(\(GesTemporalPlan.parts(value, String(value.node))));")
+            code.close()
+        case .temporal:
+            code.open("{")
+            code.line("long count\(value.node);")
+            read(&code, GesTemporalPlan.count(value), "count" + String(value.node))
+            code.line("\(target) = \(GesTemporalPlan.cSharpValue(encoding.temporalKind, "count" + String(value.node)));")
+            code.close()
         }
+    }
+
+    // The path of a handle map's key: the node after its entry's group.
+    private static func handleKeyPath(_ map: GesPlanValue) -> String { "paths[at + \(map.element!.node + 1)]" }
+
+    // The plan values of a handle's id, its version where the field has one, and the part of a type with one, in node order.
+    // The id of a type with a part is its root's; the version an attached type's root's, a keyed type's its own.
+    static func handleParts(_ value: GesPlanValue) -> (id: GesPlanValue, version: GesPlanValue?, part: GesPlanValue?) {
+        let handle = value.handle!
+        let idOwner = value.handleRoot ?? handle
+        let owner = handle.keyed ? handle : idOwner
+        var node = value.node + 1
+        let id = GesPlanValue(base: "Id", node: node, encoding: idOwner.id!)
+        node += 1
+        var version: GesPlanValue?
+        if value.encoding.versioned {
+            var encoding = owner.revision
+            if owner.version != .revision {
+                let hash = GesLayoutEncoding()
+                hash.kind = .bytes
+                hash.maxCount = owner.version == .sha1 ? 20 : 32
+                encoding = hash
+            }
+            version = GesPlanValue(base: "Version", node: node, encoding: encoding!)
+            node += 1
+        }
+        let part = handle.hasPart ? GesPlanValue(base: "Part", node: node, encoding: handle.part!) : nil
+        return (id, version, part)
+    }
+
+    // The type of the root of a type with a part, beside the handle's own type.
+    static func handleRootType(_ value: GesPlanValue) -> String {
+        String(value.handleType.dropLast((value.handle!.name + "Handle").count)) + value.handleRoot!.name + "Handle"
+    }
+
+    // Whether the id of a handle, its root's for a type with a part, holds several values, so that its type holds the canonical
+    // text (specs/Schemas.md#ids-of-several-values).
+    static func holdsIdValues(_ value: GesPlanValue) -> Bool { (value.handleRoot ?? value.handle!).model.idValues != nil }
+
+    // The member of a handle that holds its id, in the root for a type with a part: IdText for an id of several values.
+    static func idMember(_ value: GesPlanValue, camel: Bool) -> String {
+        (value.handleRoot != nil ? camel ? ".root." : ".Root." : ".") + (holdsIdValues(value) ? camel ? "idText" : "IdText" : camel ? "id" : "Id")
+    }
+
+    // The type that checks the text of an id of several values: the handle's, or its root's for a type with a part.
+    static func idType(_ value: GesPlanValue) -> String { value.handleRoot != nil ? handleRootType(value) : value.handleType }
+
+    // Builds a handle from the locals `id`, `version` (where versioned) and `part`: a type with a part builds its root from the id,
+    // with the version for an attached type, whose version is its root's, while a keyed type takes it as its own.
+    static func handleConstruction(_ value: GesPlanValue, versioned: Bool, swift: Bool) -> String {
+        let keyed = value.handle!.keyed && versioned
+        let version = versioned ? swift ? ", version: version" : ", version" : ""
+        let rootVersion = keyed ? "" : version
+        if swift {
+            return value.handleRoot != nil
+                ? "\(value.handleType)(uncheckedRoot: \(handleRootType(value))(uncheckedId: id\(rootVersion)), part: part\(keyed ? version : ""))"
+                : "\(value.handleType)(uncheckedId: id\(version))"
+        }
+        // A checked id of several values builds without being checked again.
+        if holdsIdValues(value) {
+            return value.handleRoot != nil
+                ? "new \(value.handleType)(\(handleRootType(value)).Unchecked(id\(rootVersion)), part\(keyed ? version : ""))"
+                : "\(value.handleType).Unchecked(id\(version))"
+        }
+        return value.handleRoot != nil
+            ? "new \(value.handleType)(new \(handleRootType(value))(id\(rootVersion)), part\(keyed ? version : ""))"
+            : "new \(value.handleType)(id\(version))"
+    }
+
+    // The version type of a hash: GesHash20 or GesHash32.
+    static func hashType(_ version: GesPlanValue) -> String { version.encoding.maxCount == 20 ? "GesHash20" : "GesHash32" }
+
+    // Writes a handle's id, version and part; a field without a version leaves the handle's out.
+    private static func writeHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
+        let (id, version, part) = handleParts(value)
+        code.open("{")
+        writeHandleKey(&code, id, target + idMember(value, camel: false))
+        if let version {
+            code.line("if (\(target).Version is not { } version) \(fail("MissingVersion", version))")
+            if version.encoding.kind == .bytes {
+                code.line("Span<byte> hash = stackalloc byte[\(hashType(version)).Length];")
+                code.line("version.CopyTo(hash);")
+                code.line("for (var index = 0; index < hash.Length; index++) writer.Write(hash[index], 8);")
+            } else {
+                write(&code, version, "version")
+            }
+        }
+        if let part { writeHandleKey(&code, part, target + ".Part") }
+        code.close()
+    }
+
+    private static func writeHandleKey(_ code: inout Code, _ key: GesPlanValue, _ target: String) {
+        if key.encoding.kind != .text {
+            write(&code, key, target)
+            return
+        }
+        code.line("if (\(target) is null) \(fail("TypeMismatch", key))")
+        code.line("GesWireRules.WriteText(ref writer, \(target), \(key.encoding.width), \(key.encoding.maxCount), \(path(key)));")
+    }
+
+    // Reads a handle into locals and builds it; a text id that equals the held one keeps its string.
+    private static func readHandle(_ code: inout Code, _ value: GesPlanValue, _ target: String) {
+        let (id, version, part) = handleParts(value)
+        code.open("{")
+        readHandleKey(&code, id, "id", target + idMember(value, camel: false))
+        if holdsIdValues(value) { code.line("if (!\(idType(value)).IsIdText(id)) \(fail("InvalidText", id))") }
+        if let version {
+            if version.encoding.kind == .bytes {
+                code.line("Span<byte> hash = stackalloc byte[\(hashType(version)).Length];")
+                code.line("reader.Require(hash.Length * 8L, \(path(version)));")
+                code.line("for (var index = 0; index < hash.Length; index++) hash[index] = (byte)reader.Read(8, \(path(version)));")
+                code.line("var version = \(hashType(version)).FromBytes(hash);")
+            } else {
+                code.line("long version;")
+                read(&code, version, "version")
+            }
+        }
+        if let part { readHandleKey(&code, part, "part", target + ".Part") }
+        code.line("\(target) = \(handleConstruction(value, versioned: version != nil, swift: false));")
+        code.close()
+    }
+
+    private static func readHandleKey(_ code: inout Code, _ key: GesPlanValue, _ local: String, _ current: String) {
+        if key.encoding.kind == .text {
+            code.line("var \(local) = GesWireRules.ReadText(ref reader, \(key.encoding.width), \(key.encoding.maxCount), \(current), \(path(key)));")
+            return
+        }
+        code.line("long \(local);")
+        read(&code, key, local)
     }
 
     static func declarations(_ code: inout Code, _ value: GesPlanValue, _ access: String, _ context: Context) throws(GesGeneratorError) {
@@ -938,7 +1191,7 @@ enum GesCSharpEmitter {
         case .list:
             if value.element!.isClass {
                 code.blank()
-                code.line("private readonly List<\(elementName(value))> __\(value.base)Pool = new List<\(elementName(value))>();")
+                code.line("private readonly List<\(elementName(value))> \(GesSchemaPlanner.privateName(value.base, "Pool")) = new List<\(elementName(value))>();")
             }
             if let item = value.item {
                 code.blank()
@@ -959,12 +1212,23 @@ enum GesCSharpEmitter {
         let owner: String
         let plan: GesPlanType
 
-        var isSet: Bool { plan.kind == .messages }
+        // A message set without parameters, whose routes take and hand its cases; one with parameters is sent as its record,
+        // which holds them.
+        var isSet: Bool { plan.kind == .messages && plan.fields.isEmpty }
     }
 
     // The constants of a network, its hash, the index of each route and the rate of each topic that has one, a function
     // per route that encodes its root and sends or publishes it, and the typed ends with their handler interfaces.
-    static func network(_ code: inout Code, _ network: GesLayoutNetwork, _ access: String, _ schemaSet: String?, _ roots: (String) -> NetworkRoot) throws(GesGeneratorError) {
+    static func network(
+        _ code: inout Code,
+        _ network: GesLayoutNetwork,
+        _ access: String,
+        _ schemaSet: String?,
+        _ roots: (String) -> NetworkRoot,
+        _ rules: [(plan: GesRulePlan, rule: GesComputedRule)],
+        _ computed: GesComputedEmitter,
+        _ handles: String
+    ) throws(GesGeneratorError) {
         let client = try GesNetworkEndPlan.plan(network, client: true)
         let server = try GesNetworkEndPlan.plan(network, client: false)
         code.line("/// <summary>The network <c>:\(network.name)</c>: its hash, the index of each route, the rate of each topic that has one, a typed function per route and the typed ends.</summary>")
@@ -983,26 +1247,28 @@ enum GesCSharpEmitter {
         }
         for route in network.routes {
             code.blank()
-            code.line("/// <summary>The index of the route <c>\(route.side) \(route.verb) :\(route.root) \(route.deliveryClass)</c>.</summary>")
+            code.line("/// <summary>The index of the route <c>\(route.spelling)</c>.</summary>")
             code.line("public const int \(route.name) = \(route.index);")
             if route.rateMicroseconds == 0 { continue }
             code.blank()
-            code.line("/// <summary>The shortest interval between two updates of the topic <c>:\(route.root)</c> in microseconds.</summary>")
+            code.line("/// <summary>The shortest interval between two updates of the topic <c>\(route.written)</c> in microseconds.</summary>")
             code.line("public const long \(route.name)EveryMicroseconds = \(route.rateMicroseconds);")
         }
         for route in network.routes {
             let publishes = route.verb == "publishes"
             let verb = publishes ? "Publish" : "Send"
             code.blank()
-            code.line("/// <summary>Encodes <paramref name=\"value\"/> into <paramref name=\"buffer\"/> and \(publishes ? "publishes" : "sends") it on the route <c>\(route.side) \(route.verb) :\(route.root) \(route.deliveryClass)</c>.</summary>")
+            code.line("/// <summary>Encodes <paramref name=\"value\"/> into <paramref name=\"buffer\"/> and \(publishes ? "publishes" : "sends") it on the route <c>\(route.spelling)</c>.</summary>")
             code.line("/// <param name=\"connection\">The \(route.side)'s connection.</param>")
             code.line("/// <param name=\"value\">The record.</param>")
             code.line("/// <param name=\"buffer\">The buffer the record is encoded into; its <c>MaxByteCount</c> bytes always suffice.</param>")
             code.line("/// <returns>The status of <see cref=\"GesNetworkConnection.\(verb)(int, ReadOnlySpan{byte})\"/>.</returns>")
             code.line("/// <exception cref=\"GesWireException\">A value does not fit its field, or the buffer is too small.</exception>")
-            code.line("public static GesNetworkSendStatus \(GesSchemaPlanner.pascal(route.side))\(verb)\(route.root)(GesNetworkConnection connection, in \(roots(route.root).type) value, Span<byte> buffer)")
+            code.line("public static GesNetworkSendStatus \(GesSchemaPlanner.pascal(route.side))\(verb)\(route.root)(GesNetworkConnection connection, in \(roots(route.type).type) value, Span<byte> buffer)")
             code.line("    => connection.\(verb)(\(route.name), buffer.Slice(0, value.Write(buffer)));")
         }
+        if !network.parties.isEmpty { try partyStruct(&code, network, handles) }
+        ruleFunctions(&code, rules, computed, handles)
         for end in [client, server] {
             typedEnd(&code, network, end, roots)
             endHandler(&code, network, end, roots)
@@ -1039,15 +1305,15 @@ enum GesCSharpEmitter {
         code.open("{")
         code.line("private readonly byte[] __send_buffer;")
         for route in end.outgoing {
-            let root = roots(route.root)
+            let root = roots(route.type)
             if !root.isSet { continue }
             code.line("private \(root.type) \(outgoing(route))\(root.plan.membersAreClasses ? " = new();" : ";")")
         }
         for (route, name) in end.incoming {
-            let root = roots(route.root)
+            let root = roots(route.type)
             code.line("private \(root.type) \(field(name))\(root.plan.isClass || root.plan.membersAreClasses ? " = new();" : ";")")
             if !root.isSet { continue }
-            for member in root.plan.members { code.line("private readonly \(root.type).Case.\(member) \(caseField(name, member)) = new();") }
+            for member in root.plan.memberNames { code.line("private readonly \(root.type).Case.\(member) \(caseField(name, member)) = new();") }
         }
         code.blank()
         code.line("/// <summary>Wraps an end of the network.</summary>")
@@ -1060,7 +1326,7 @@ enum GesCSharpEmitter {
         code.line("if (end.Network.Hash != Hash) throw new global::System.ArgumentException(\"The end's network is no :\(network.name).\", nameof(end));")
         var sizes: [String] = []
         for route in end.outgoing {
-            let owner = roots(route.root).owner + ".MaxByteCount"
+            let owner = roots(route.type).owner + ".MaxByteCount"
             if !sizes.contains(owner) { sizes.append(owner) }
         }
         var size = sizes.first ?? "0"
@@ -1084,12 +1350,18 @@ enum GesCSharpEmitter {
             code.line("/// <returns>The connection.</returns>")
             code.line("/// <exception cref=\"global::System.ArgumentException\">The client is not connected to the end.</exception>")
             code.line("public GesNetworkConnection Connection(int client) => End.Connection(client);")
+            code.blank()
+            code.line("/// <summary>Gets the address of a client's transport, after a resumption that of the new one; the last one while the client is suspended.</summary>")
+            code.line("/// <param name=\"client\">The client.</param>")
+            code.line("/// <returns>The address, or <see langword=\"null\"/> when the transport has none.</returns>")
+            code.line("/// <exception cref=\"global::System.ArgumentException\">The client is not connected to the end.</exception>")
+            code.line("public GesNetworkAddress? RemoteAddress(int client) => End.RemoteAddress(client);")
         }
         for route in end.outgoing {
-            let root = roots(route.root)
+            let root = roots(route.type)
             let publishes = route.verb == "publishes"
             let verb = publishes ? "Publish" : "Send"
-            let what = "<c>\(route.side) \(route.verb) :\(route.root) \(route.deliveryClass)</c>"
+            let what = "<c>\(route.spelling)</c>"
             var targets: [(parameters: String, arguments: String, doc: String)] = [("", "", publishes ? "to the subscribed clients" : isClient ? "to the server" : "to every client")]
             if !isClient && !publishes { targets.append((", int client", ", client", "to one client")) }
             for (parameters, arguments, doc) in targets {
@@ -1123,15 +1395,33 @@ enum GesCSharpEmitter {
             code.line("/// <param name=\"detail\">The detail sent to the client.</param>")
             code.line("public void Refuse(int client, string detail) => End.Refuse(client, detail);")
             code.blank()
+            code.line("/// <summary>")
+            code.line("/// Resumes the session of a previous client for a connecting client whose hello presented its resume key; call it while the handler")
+            code.line("/// handles the connecting client's <c>OnConnecting</c>, after checking its token. The previous client keeps its id and reports")
+            code.line("/// <c>OnClientResumed</c>; the connecting client leaves the end silently.")
+            code.line("/// </summary>")
+            code.line("/// <param name=\"client\">The connecting client.</param>")
+            code.line("/// <param name=\"previous\">The previous client that <c>OnConnecting</c> named.</param>")
+            code.line("/// <exception cref=\"global::System.ArgumentException\">No client has the id, or <paramref name=\"previous\"/> is not the connecting client's previous client.</exception>")
+            code.line("/// <exception cref=\"global::System.InvalidOperationException\">The client is not connecting.</exception>")
+            code.line("public void Resume(int client, int previous) => End.Resume(client, previous);")
+            code.blank()
             code.line("/// <summary>Closes the connection of one client with a detail.</summary>")
             code.line("/// <param name=\"client\">The client.</param>")
             code.line("/// <param name=\"detail\">The detail sent to the client.</param>")
             code.line("public void Close(int client, string detail) => End.Close(client, detail);")
+        } else {
+            code.blank()
+            code.line("/// <summary>Sets the token of the next <c>hello</c>, which the server receives when the end connects again; set it, for example, in <c>OnReconnecting</c>.</summary>")
+            code.line("/// <param name=\"token\">The token, at most 512 bytes; it is copied.</param>")
+            code.line("/// <exception cref=\"global::System.ArgumentException\">The token holds more than 512 bytes.</exception>")
+            code.line("public void SetToken(ReadOnlySpan<byte> token) => End.SetToken(token);")
         }
         code.blank()
         code.line(isClient ? "/// <summary>Closes the connection with a detail.</summary>" : "/// <summary>Closes every current connection with a detail; the end still accepts new clients.</summary>")
         code.line("/// <param name=\"detail\">The detail sent to the \(isClient ? "server" : "clients").</param>")
         code.line("public void Close(string detail) => End.Close(detail);")
+        if GesRulePlan.setsParty(network) { setParty(&code, client: isClient) }
         if end.hasTopics { tickMembers(&code, end, roots) }
         code.blank()
         code.line("/// <summary>Polls the end and hands every event to the handler's typed methods. Never blocks.</summary>")
@@ -1163,9 +1453,15 @@ enum GesCSharpEmitter {
             code.line("case GesNetworkEndEventKind.Disconnected:")
             code.line("    handler.OnDisconnected(networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
             code.line("    break;")
+            code.line("case GesNetworkEndEventKind.Reconnecting:")
+            code.line("    handler.OnReconnecting(networkEvent.Attempt, networkEvent.DelayMicroseconds, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
+            code.line("    break;")
+            code.line("case GesNetworkEndEventKind.Reconnected:")
+            code.line("    handler.OnReconnected(networkEvent.Security, networkEvent.Resumed);")
+            code.line("    break;")
         } else {
             code.line("case GesNetworkEndEventKind.Connecting:")
-            code.line("    handler.OnConnecting(networkEvent.Client, networkEvent.Payload);")
+            code.line("    handler.OnConnecting(networkEvent.Client, networkEvent.Payload, networkEvent.Previous);")
             code.line("    break;")
             code.line("case GesNetworkEndEventKind.ClientConnected:")
             code.line("    handler.OnClientConnected(networkEvent.Client, networkEvent.Security);")
@@ -1173,13 +1469,19 @@ enum GesCSharpEmitter {
             code.line("case GesNetworkEndEventKind.ClientDisconnected:")
             code.line("    handler.OnClientDisconnected(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
             code.line("    break;")
+            code.line("case GesNetworkEndEventKind.ClientSuspended:")
+            code.line("    handler.OnClientSuspended(networkEvent.Client, networkEvent.Code, networkEvent.Detail, networkEvent.ByPeer);")
+            code.line("    break;")
+            code.line("case GesNetworkEndEventKind.ClientResumed:")
+            code.line("    handler.OnClientResumed(networkEvent.Client, networkEvent.Security);")
+            code.line("    break;")
         }
         if !end.incoming.isEmpty {
             code.line("case GesNetworkEndEventKind.Message:")
             code.line("    switch (networkEvent.Route)")
             code.line("    {")
             for (route, name) in end.incoming {
-                let root = roots(route.root)
+                let root = roots(route.type)
                 let record = field(name)
                 code.line("        case \(route.name):")
                 code.line("            try")
@@ -1188,7 +1490,7 @@ enum GesCSharpEmitter {
                 code.line("            }")
                 code.line("            catch (GesWireException)")
                 code.line("            {")
-                code.line("                End.Close(\(client)\"undecodable :\(route.root)\");")
+                code.line("                End.Close(\(client)\"undecodable \(route.written)\");")
                 code.line("                break;")
                 code.line("            }")
                 code.line("")
@@ -1197,7 +1499,7 @@ enum GesCSharpEmitter {
                 } else {
                     code.line("            switch (\(record).Selected)")
                     code.line("            {")
-                    for member in root.plan.members {
+                    for member in root.plan.memberNames {
                         code.line("                case \(root.type).Member.\(member):")
                         code.line("                    \(caseField(name, member)).Value = \(record).\(member);")
                         code.line("                    handler.On\(name)(\(client)\(caseField(name, member)));")
@@ -1221,6 +1523,27 @@ enum GesCSharpEmitter {
         code.line("case GesNetworkEndEventKind.TransferCancelled:")
         code.line("    handler.OnTransferCancelled(\(client)networkEvent.Route, networkEvent.TransferId, networkEvent.Code);")
         code.line("    break;")
+        if end.hasStores {
+            code.line("case GesNetworkEndEventKind.StoreUpdated:")
+            code.line("    handler.OnStoreUpdated(\(client)networkEvent.Route, networkEvent.Added, networkEvent.Changed, networkEvent.Removed, networkEvent.Evicted);")
+            code.line("    break;")
+        }
+        if end.requests {
+            code.line("case GesNetworkEndEventKind.ChangeRequested:")
+            code.line("    handler.OnChangeRequested(\(client)networkEvent.Route, networkEvent.ChangeRequest!);")
+            code.line("    break;")
+            code.line("case GesNetworkEndEventKind.CompensationRequested:")
+            code.line("    handler.OnCompensationRequested(\(client)networkEvent.Route, networkEvent.CompensationRequest!);")
+            code.line("    break;")
+        }
+        if end.answers {
+            code.line("case GesNetworkEndEventKind.ChangeAnswered:")
+            code.line("    handler.OnChangeAnswered(\(client)networkEvent.Transaction, networkEvent.Reason, networkEvent.Detail, networkEvent.Conflicts, networkEvent.Issues);")
+            code.line("    break;")
+            code.line("case GesNetworkEndEventKind.CompensationAnswered:")
+            code.line("    handler.OnCompensationAnswered(\(client)networkEvent.Transaction, networkEvent.Reason);")
+            code.line("    break;")
+        }
         code.line("case GesNetworkEndEventKind.Received:")
         code.line("    handler.OnReceived();")
         code.line("    break;")
@@ -1257,6 +1580,13 @@ enum GesCSharpEmitter {
             code.line("/// <param name=\"client\">The client.</param>")
             code.line("/// <param name=\"topic\">The topic.</param>")
             code.line("public void Unsubscribe(int client, Topic topic) => End.Unsubscribe(client, (int)topic);")
+            if end.hasReliableTopics {
+                code.blank()
+                code.line("/// <summary>Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing until the next publication. Sends nothing.</summary>")
+                code.line("/// <param name=\"topic\">The topic.</param>")
+                code.line("/// <exception cref=\"global::System.ArgumentException\">The topic is no reliable topic.</exception>")
+                code.line("public void Unpublish(Topic topic) => End.Unpublish((int)topic);")
+            }
         }
         code.blank()
         code.line("private int __tick_count;")
@@ -1276,7 +1606,7 @@ enum GesCSharpEmitter {
         code.line("public enum Topic")
         code.open("{")
         for route in end.topics {
-            code.line("/// <summary>The topic <c>\(route.side) \(route.verb) :\(route.root) \(route.deliveryClass)</c>.</summary>")
+            code.line("/// <summary>The topic <c>\(route.spelling)</c>.</summary>")
             code.line("\(route.root) = \(route.name),")
         }
         code.close()
@@ -1293,11 +1623,11 @@ enum GesCSharpEmitter {
         code.line("__number = number;")
         code.close()
         for route in end.topics {
-            let root = roots(route.root)
+            let root = roots(route.type)
             for parameter in root.isSet ? ["in " + root.type, root.type + ".Case"] : ["in " + root.type] {
                 let record = parameter.hasPrefix("in ")
                 code.blank()
-                code.line("/// <summary>Publishes a \(record ? "record" : "message") on the topic <c>:\(route.root)</c> as a member of the tick.</summary>")
+                code.line("/// <summary>Publishes a \(record ? "record" : "message") on the topic <c>\(route.written)</c> as a member of the tick.</summary>")
                 code.line("/// <param name=\"value\">The value.</param>")
                 code.line("/// <returns>The status of the publication.</returns>")
                 code.line("/// <exception cref=\"GesWireException\">A value does not fit its field.</exception>")
@@ -1353,11 +1683,27 @@ enum GesCSharpEmitter {
                 "/// <param name=\"detail\">The detail.</param>",
                 "/// <param name=\"byPeer\">Whether the server closed it.</param>"
             )
+            method(
+                "The session lost its transport and the end connects again; set the token of the attempt with <see cref=\"Client.SetToken\"/>.",
+                "OnReconnecting(int attempt, long delayMicroseconds, string code, string detail, bool byPeer)",
+                "/// <param name=\"attempt\">The number of the next attempt, from 1.</param>",
+                "/// <param name=\"delayMicroseconds\">The delay before the next attempt in microseconds, its jitter included.</param>",
+                "/// <param name=\"code\">The close code of the drop.</param>",
+                "/// <param name=\"detail\">The detail of the drop.</param>",
+                "/// <param name=\"byPeer\">Whether the server closed it.</param>"
+            )
+            method(
+                "The end connected again; a new session dropped the sends that waited and emptied the caches.",
+                "OnReconnected(GesNetworkSecurity security, bool resumed)",
+                "/// <param name=\"security\">The reached security.</param>",
+                "/// <param name=\"resumed\">Whether the session resumed; false for a new session.</param>"
+            )
         } else {
             method(
-                "A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> before the method returns, or it is accepted.",
-                "OnConnecting(int client, ReadOnlySpan<byte> token)",
-                "/// <param name=\"token\">The client's token, valid until the method returns.</param>"
+                "A client asks to connect; refuse it with <see cref=\"Server.Refuse\"/> or resume its previous session with <see cref=\"Server.Resume\"/> before the method returns, or it is accepted as a new client.",
+                "OnConnecting(int client, ReadOnlySpan<byte> token, int previous)",
+                "/// <param name=\"token\">The client's token, valid until the method returns.</param>",
+                "/// <param name=\"previous\">The suspended or connected client whose resume key the hello presented; -1 without one.</param>"
             )
             method("A client is connected.", "OnClientConnected(int client, GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>")
             method(
@@ -1367,11 +1713,19 @@ enum GesCSharpEmitter {
                 "/// <param name=\"detail\">The detail.</param>",
                 "/// <param name=\"byPeer\">Whether the client closed it.</param>"
             )
+            method(
+                "A client's transport ended and the end keeps its session for the resume window; the client stays in the end until it resumes or disconnects with <c>network.notResumed</c>.",
+                "OnClientSuspended(int client, string code, string detail, bool byPeer)",
+                "/// <param name=\"code\">The close code of the drop.</param>",
+                "/// <param name=\"detail\">The detail of the drop.</param>",
+                "/// <param name=\"byPeer\">Whether the client closed it.</param>"
+            )
+            method("A suspended client resumed its session over a new transport.", "OnClientResumed(int client, GesNetworkSecurity security)", "/// <param name=\"security\">The reached security.</param>")
         }
         for (route, name) in end.incoming {
-            let root = roots(route.root)
+            let root = roots(route.type)
             method(
-                "A \(root.isSet ? "message" : "record") arrived on the route <c>\(route.side) \(route.verb) :\(route.root) \(route.deliveryClass)</c>.",
+                "A \(root.isSet ? "message" : "record") arrived on the route <c>\(route.spelling)</c>.",
                 "On\(name)(\(client)\(eventParameter(root)) value)",
                 "/// <param name=\"value\">The \(root.isSet ? "message, whose record" : "record, which") is valid until the method returns.</param>"
             )
@@ -1392,6 +1746,48 @@ enum GesCSharpEmitter {
             "/// <param name=\"transferId\">The transfer.</param>",
             "/// <param name=\"code\">The cancel code.</param>"
         )
+        if end.hasStores {
+            method(
+                "A store the other side owns changed in this side's receiver store, with its cache view in handle order.",
+                "OnStoreUpdated(\(client)int store, IReadOnlyList<GesHandle> added, IReadOnlyList<GesHandle> changed, IReadOnlyList<GesStoreRemoval> removed, IReadOnlyList<GesStoreRemoval> evicted)",
+                "/// <param name=\"store\">The store index.</param>",
+                "/// <param name=\"added\">The entries the cache gained.</param>",
+                "/// <param name=\"changed\">The entries the cache holds at another content hash.</param>",
+                "/// <param name=\"removed\">The entries the owner removed from the cache, each with its reason.</param>",
+                "/// <param name=\"evicted\">The entries this side evicted from the cache.</param>"
+            )
+        }
+        if end.requests {
+            method(
+                "The other side sent a change request to a store this side owns; answer it on the end's connection.",
+                "OnChangeRequested(\(client)int store, GesChangeRequest request)",
+                "/// <param name=\"store\">The store index of the request's first operation.</param>",
+                "/// <param name=\"request\">The request.</param>"
+            )
+            method(
+                "The other side asked this owner to compensate a change request; answer it on the end's connection.",
+                "OnCompensationRequested(\(client)int store, GesCompensationRequest request)",
+                "/// <param name=\"store\">The store index of the request's first operation.</param>",
+                "/// <param name=\"request\">The request.</param>"
+            )
+        }
+        if end.answers {
+            method(
+                "The owner answered a change request this side sent.",
+                "OnChangeAnswered(\(client)long transaction, GesTransactionReason reason, string detail, int conflicts, IReadOnlyList<GesChangeIssue> issues)",
+                "/// <param name=\"transaction\">This side's transaction id that the answer answers.</param>",
+                "/// <param name=\"reason\">The reason; <see cref=\"GesTransactionReason.None\"/> when the owner applied the request.</param>",
+                "/// <param name=\"detail\">The detail tag name, empty without one.</param>",
+                "/// <param name=\"conflicts\">The number of conflicts the owner parked the request with.</param>",
+                "/// <param name=\"issues\">The issues of a rejection in ascending operation order, empty without any.</param>"
+            )
+            method(
+                "The owner answered a compensation this side sent.",
+                "OnCompensationAnswered(\(client)long transaction, GesTransactionReason reason)",
+                "/// <param name=\"transaction\">This side's transaction id that the answer answers.</param>",
+                "/// <param name=\"reason\">The reason; <see cref=\"GesTransactionReason.None\"/> when the owner compensated the request.</param>"
+            )
+        }
         method("The last event of a poll that reported at least one message or tick.", "OnReceived()")
         code.close()
     }
@@ -1410,11 +1806,11 @@ enum GesCSharpEmitter {
     }
 
     // One bit per member in declared order, so the enum value is the wire mask; the empty value needs no name.
-    static func flagsDeclaration(_ code: inout Code, _ name: String, _ members: [String]) {
+    static func flagsDeclaration(_ code: inout Code, _ name: String, _ members: [String], _ access: String = "public") {
         code.blank()
         code.line("/// <summary>The members of the field, one bit each in declared order.</summary>")
         code.line("[global::System.Flags]")
-        code.line("public enum \(name) : ulong")
+        code.line("\(access) enum \(name) : ulong")
         code.open("{")
         for (index, member) in members.enumerated() {
             code.line("/// <summary>The member <c>#\(member)</c>.</summary>")

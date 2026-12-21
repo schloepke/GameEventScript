@@ -266,13 +266,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -591,13 +591,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -673,15 +673,15 @@ extension RolesWire {
 
         /// The field `alarms`.
         @exclusivity(unchecked) var alarms: AlarmsFlags = []
-        @exclusivity(unchecked) private var __entriesPool: [Panel_Entry] = []
+        @exclusivity(unchecked) private var __entries_Pool: [Panel_Entry] = []
 
         /// Sets `entries` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setEntriesCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.entries.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__entriesPool.count { self.__entriesPool.append(Panel_Entry()) }
-                self.entries.append(self.__entriesPool[position])
+                if position == self.__entries_Pool.count { self.__entries_Pool.append(Panel_Entry()) }
+                self.entries.append(self.__entries_Pool[position])
             }
         }
 
@@ -834,8 +834,8 @@ extension RolesWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 7]) }
                 self.entries.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__entriesPool.count { self.__entriesPool.append(Panel_Entry()) }
-                    let item = self.__entriesPool[position]
+                    if position == self.__entries_Pool.count { self.__entries_Pool.append(Panel_Entry()) }
+                    let item = self.__entries_Pool[position]
                     try item.__readFields(&reader, paths, at + 9)
                     self.entries.append(item)
                 }
@@ -872,7 +872,7 @@ extension RolesWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__entriesPool { item.__mark(busy) }
+            for item in self.__entries_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -1021,8 +1021,8 @@ extension RolesWire {
             self.noteUTF8.append(contentsOf: other.noteUTF8)
             self.entries.removeAll(keepingCapacity: true)
             for index7 in 0..<other.entries.count {
-                if index7 == self.__entriesPool.count { self.__entriesPool.append(Panel_Entry()) }
-                let item7 = self.__entriesPool[index7]
+                if index7 == self.__entries_Pool.count { self.__entries_Pool.append(Panel_Entry()) }
+                let item7 = self.__entries_Pool[index7]
                 item7.copy(from: other.entries[index7])
                 self.entries.append(item7)
             }
@@ -1508,8 +1508,8 @@ extension RolesWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 7]) }
                         self.entries.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__entriesPool.count { self.__entriesPool.append(Panel_Entry()) }
-                            let item = self.__entriesPool[position]
+                            if position == self.__entries_Pool.count { self.__entries_Pool.append(Panel_Entry()) }
+                            let item = self.__entries_Pool[position]
                             try item.__readFields(&reader, paths, at + 9)
                             self.entries.append(item)
                         }
@@ -1519,8 +1519,8 @@ extension RolesWire {
                 } else {
                     self.entries.removeAll(keepingCapacity: true)
                     for index7 in 0..<baseline.entries.count {
-                        if index7 == self.__entriesPool.count { self.__entriesPool.append(Panel_Entry()) }
-                        let item7 = self.__entriesPool[index7]
+                        if index7 == self.__entries_Pool.count { self.__entries_Pool.append(Panel_Entry()) }
+                        let item7 = self.__entries_Pool[index7]
                         item7.copy(from: baseline.entries[index7])
                         self.entries.append(item7)
                     }
@@ -1621,13 +1621,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -1712,15 +1712,15 @@ extension RolesWire {
         @exclusivity(unchecked) var hasBadge = false
         /// The field `badge`.
         @exclusivity(unchecked) var badge: Panel_Badge = Panel_Badge()
-        @exclusivity(unchecked) private var __botsPool: [World_Bot] = []
+        @exclusivity(unchecked) private var __bots_Pool: [World_Bot] = []
 
         /// Sets `bots` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setBotsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.bots.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                self.bots.append(self.__botsPool[position])
+                if position == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                self.bots.append(self.__bots_Pool[position])
             }
         }
 
@@ -1824,8 +1824,8 @@ extension RolesWire {
                 if count > 8 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 4]) }
                 self.bots.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                    let item = self.__botsPool[position]
+                    if position == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                    let item = self.__bots_Pool[position]
                     try item.__readFields(&reader, paths, at + 6)
                     self.bots.append(item)
                 }
@@ -1841,7 +1841,7 @@ extension RolesWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__botsPool { item.__mark(busy) }
+            for item in self.__bots_Pool { item.__mark(busy) }
             self.badge.__mark(busy)
         }
 
@@ -1967,8 +1967,8 @@ extension RolesWire {
                     if count > 8 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 4]) }
                     self.bots.removeAll(keepingCapacity: true)
                     for position in 0..<count {
-                        if position == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                        let item = self.__botsPool[position]
+                        if position == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                        let item = self.__bots_Pool[position]
                         try item.__readFields(&reader, paths, at + 6)
                         self.bots.append(item)
                     }
@@ -2010,8 +2010,8 @@ extension RolesWire {
                         other += 1
                     }
                     reader.seek(to: start)
-                    if self.__botsPool.isEmpty { self.__botsPool.append(World_Bot()) }
-                    try self.__botsPool[0].__readFields(&reader, paths, at + 6)
+                    if self.__bots_Pool.isEmpty { self.__bots_Pool.append(World_Bot()) }
+                    try self.__bots_Pool[0].__readFields(&reader, paths, at + 6)
                 }
             }
             var changedLeft = try reader.read(4, path: paths[at + 4])
@@ -2031,8 +2031,8 @@ extension RolesWire {
                 let element = held[Int(position)]
                 let order = try element.__keyOrder(paths, at + 6)
                 while addedLeft > 0 && addedOrder < order {
-                    if self.bots.count == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                    let item = self.__botsPool[self.bots.count]
+                    if self.bots.count == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                    let item = self.__bots_Pool[self.bots.count]
                     reader.seek(to: addedCursor)
                     try item.__readFields(&reader, paths, at + 6)
                     addedCursor = reader.bitPosition
@@ -2044,8 +2044,8 @@ extension RolesWire {
                     if position == nextChanged { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 4]) }
                     nextRemoved = try Self.__nextPosition(&reader, &removedCursor, &removedLeft, 3, paths[at + 4])
                 } else if position == nextChanged {
-                    if self.bots.count == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                    let item = self.__botsPool[self.bots.count]
+                    if self.bots.count == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                    let item = self.__bots_Pool[self.bots.count]
                     reader.seek(to: changedCursor)
                     if !(try item.__readDelta(element, &reader, paths, at + 6, true)) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 5]) }
                     changedCursor = reader.bitPosition
@@ -2054,8 +2054,8 @@ extension RolesWire {
                     nextChanged = try Self.__nextPosition(&reader, &changedCursor, &changedLeft, 3, paths[at + 4])
                     if nextChanged <= before { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 4]) }
                 } else {
-                    if self.bots.count == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                    let item = self.__botsPool[self.bots.count]
+                    if self.bots.count == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                    let item = self.__bots_Pool[self.bots.count]
                     item.copy(from: element)
                     self.bots.append(item)
                 }
@@ -2063,8 +2063,8 @@ extension RolesWire {
             // A changed position beyond the baseline was never reached.
             if nextChanged != UInt64.max { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 4]) }
             while addedLeft > 0 {
-                if self.bots.count == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                let item = self.__botsPool[self.bots.count]
+                if self.bots.count == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                let item = self.__bots_Pool[self.bots.count]
                 reader.seek(to: addedCursor)
                 try item.__readFields(&reader, paths, at + 6)
                 addedCursor = reader.bitPosition
@@ -2148,8 +2148,8 @@ extension RolesWire {
             self.arena = other.arena
             self.bots.removeAll(keepingCapacity: true)
             for index4 in 0..<other.bots.count {
-                if index4 == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                let item4 = self.__botsPool[index4]
+                if index4 == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                let item4 = self.__bots_Pool[index4]
                 item4.copy(from: other.bots[index4])
                 self.bots.append(item4)
             }
@@ -2440,8 +2440,8 @@ extension RolesWire {
                 } else {
                     self.bots.removeAll(keepingCapacity: true)
                     for index4 in 0..<baseline.bots.count {
-                        if index4 == self.__botsPool.count { self.__botsPool.append(World_Bot()) }
-                        let item4 = self.__botsPool[index4]
+                        if index4 == self.__bots_Pool.count { self.__bots_Pool.append(World_Bot()) }
+                        let item4 = self.__bots_Pool[index4]
                         item4.copy(from: baseline.bots[index4])
                         self.bots.append(item4)
                     }
@@ -2476,13 +2476,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -2780,13 +2780,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        mutating func read(value: GesValue) throws {
+        mutating func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -3592,13 +3592,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -3667,26 +3667,26 @@ extension RolesWire {
                 if let newValue { self.side = newValue }
             }
         }
-        @exclusivity(unchecked) private var __cardsPool: [Panel_Badge] = []
-        @exclusivity(unchecked) private var __labelsPool: [LabelsItem] = []
+        @exclusivity(unchecked) private var __cards_Pool: [Panel_Badge] = []
+        @exclusivity(unchecked) private var __labels_Pool: [LabelsItem] = []
 
         /// Sets `cards` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setCardsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.cards.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__cardsPool.count { self.__cardsPool.append(Panel_Badge()) }
-                self.cards.append(self.__cardsPool[position])
+                if position == self.__cards_Pool.count { self.__cards_Pool.append(Panel_Badge()) }
+                self.cards.append(self.__cards_Pool[position])
             }
         }
 
         /// Sets `labels` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setLabelsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.labels.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                self.labels.append(self.__labelsPool[position])
+                if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                self.labels.append(self.__labels_Pool[position])
             }
         }
 
@@ -3787,8 +3787,8 @@ extension RolesWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.cards.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__cardsPool.count { self.__cardsPool.append(Panel_Badge()) }
-                    let item = self.__cardsPool[position]
+                    if position == self.__cards_Pool.count { self.__cards_Pool.append(Panel_Badge()) }
+                    let item = self.__cards_Pool[position]
                     try item.__readFields(&reader, paths, at + 3)
                     self.cards.append(item)
                 }
@@ -3798,8 +3798,8 @@ extension RolesWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 4]) }
                 self.labels.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                    let item = self.__labelsPool[position]
+                    if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                    let item = self.__labels_Pool[position]
                     try item.__readFields(&reader, paths, at + 5)
                     self.labels.append(item)
                 }
@@ -3820,8 +3820,8 @@ extension RolesWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__cardsPool { item.__mark(busy) }
-            for item in self.__labelsPool { item.__mark(busy) }
+            for item in self.__cards_Pool { item.__mark(busy) }
+            for item in self.__labels_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -3888,15 +3888,15 @@ extension RolesWire {
             self.nameUTF8.append(contentsOf: other.nameUTF8)
             self.cards.removeAll(keepingCapacity: true)
             for index1 in 0..<other.cards.count {
-                if index1 == self.__cardsPool.count { self.__cardsPool.append(Panel_Badge()) }
-                let item1 = self.__cardsPool[index1]
+                if index1 == self.__cards_Pool.count { self.__cards_Pool.append(Panel_Badge()) }
+                let item1 = self.__cards_Pool[index1]
                 item1.copy(from: other.cards[index1])
                 self.cards.append(item1)
             }
             self.labels.removeAll(keepingCapacity: true)
             for index4 in 0..<other.labels.count {
-                if index4 == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                let item4 = self.__labelsPool[index4]
+                if index4 == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                let item4 = self.__labels_Pool[index4]
                 item4.copy(from: other.labels[index4])
                 self.labels.append(item4)
             }
@@ -4110,8 +4110,8 @@ extension RolesWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                         self.cards.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__cardsPool.count { self.__cardsPool.append(Panel_Badge()) }
-                            let item = self.__cardsPool[position]
+                            if position == self.__cards_Pool.count { self.__cards_Pool.append(Panel_Badge()) }
+                            let item = self.__cards_Pool[position]
                             try item.__readFields(&reader, paths, at + 3)
                             self.cards.append(item)
                         }
@@ -4121,8 +4121,8 @@ extension RolesWire {
                 } else {
                     self.cards.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.cards.count {
-                        if index1 == self.__cardsPool.count { self.__cardsPool.append(Panel_Badge()) }
-                        let item1 = self.__cardsPool[index1]
+                        if index1 == self.__cards_Pool.count { self.__cards_Pool.append(Panel_Badge()) }
+                        let item1 = self.__cards_Pool[index1]
                         item1.copy(from: baseline.cards[index1])
                         self.cards.append(item1)
                     }
@@ -4140,8 +4140,8 @@ extension RolesWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 4]) }
                         self.labels.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                            let item = self.__labelsPool[position]
+                            if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                            let item = self.__labels_Pool[position]
                             try item.__readFields(&reader, paths, at + 5)
                             self.labels.append(item)
                         }
@@ -4151,8 +4151,8 @@ extension RolesWire {
                 } else {
                     self.labels.removeAll(keepingCapacity: true)
                     for index4 in 0..<baseline.labels.count {
-                        if index4 == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                        let item4 = self.__labelsPool[index4]
+                        if index4 == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                        let item4 = self.__labels_Pool[index4]
                         item4.copy(from: baseline.labels[index4])
                         self.labels.append(item4)
                     }
@@ -4197,13 +4197,13 @@ extension RolesWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -4301,7 +4301,7 @@ extension RolesWire {
         }
 
         /// A number, or the fallback where it is nothing.
-        static func otherwise(_ value: Double, _ fallback: Double) -> Double { value.isNaN ? fallback : value }
+        static func otherwise(_ value: Double, _ fallback: @autoclosure () -> Double) -> Double { value.isNaN ? fallback() : value }
 
         private static func whole(_ value: Double) -> Bool {
             value >= -9_223_372_036_854_775_808.0 && value < 9_223_372_036_854_775_808.0 && value == value.rounded(.towardZero)
@@ -4343,10 +4343,18 @@ extension RolesWire {
         static func same(_ a: Bool?, _ b: Bool?) -> Bool? { a == nil || b == nil ? nil : a == b }
 
         /// Three-valued and: false wins over nothing.
-        static func and(_ a: Bool?, _ b: Bool?) -> Bool? { a == false || b == false ? false : a == true && b == true ? true : nil }
+        static func and(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+            if a == false { return false }
+            let second = b()
+            return second == false ? false : a == true && second == true ? true : nil
+        }
 
         /// Three-valued or: true wins over nothing.
-        static func or(_ a: Bool?, _ b: Bool?) -> Bool? { a == true || b == true ? true : a == false && b == false ? false : nil }
+        static func or(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+            if a == true { return true }
+            let second = b()
+            return second == true ? true : a == false && second == false ? false : nil
+        }
     }
 }
 
@@ -4543,7 +4551,7 @@ private enum __GesSchemascc45c18dee0bddd6 {
         Result {
             let parameters = GesSchemaParameters()
             try parameters.with("worldWidth", literal: "2e3m")
-            let bound = try set.get().schema(root).bind(parameters: parameters)
+            let bound = try set.get().schema(root).bindReached(parameters: parameters)
             if bound.bindingHash != bindingHash { throw Mismatch() }
             return bound
         }

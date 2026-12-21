@@ -117,15 +117,15 @@ internal static class RunConsole
                 if (command == ":load")
                 {
                     activePath = LoadPath(commandArgument);
-                    session.Inventory.Load(RunProgramFiles.ReadOne(activePath), [activePath]);
+                    session.Inventory.Load(RunProgramFiles.ReadOne(activePath, session.Workspace.HandleTypes), [activePath]);
                     if (!session.Pump()) return false;
                     if (!quiet) Console.Error.WriteLine($"Loaded {activePath}; initialization completed. Handlers remain active.");
                     continue;
                 }
                 var sourceName = $"<interactive:{lineNumber}>";
                 var source = "on initialization {\n" + line + "\n}\n";
-                var program = new GesProgramBuilder().AddScript(source, sourceName).Compile();
-                var handlers = program.Bindings.Entries.Where(binding => binding.Kind is GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler).ToArray();
+                var program = ToolSchemas.Builder(session.Workspace.HandleTypes).AddScript(source, sourceName).Compile();
+                var handlers = program.Bindings.Entries.Where(binding => binding.Kind is GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.ChangeRequestHandler).ToArray();
                 if (handlers.Length != 1 || program.StringConstants.Resolve(handlers[0].Name) != "initialization")
                 {
                     Console.Error.WriteLine("error cli.interactiveInput: Enter handler-body statements, not additional handler declarations.");
@@ -151,6 +151,11 @@ internal static class RunConsole
                 if (exception.ByteOffset is { } offset) Console.Error.WriteLine($"  byteOffset={offset}");
                 if (exception.SectionType is { } section) Console.Error.WriteLine($"  sectionType=0x{section:X4}");
                 if (exception.EntryIndex is { } entry) Console.Error.WriteLine($"  entryIndex={entry}");
+                success = false;
+            }
+            catch (GesSchemaException exception)
+            {
+                ToolSchemas.Report(exception);
                 success = false;
             }
             catch (DecoderFallbackException exception)

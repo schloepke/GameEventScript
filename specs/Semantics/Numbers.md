@@ -141,8 +141,12 @@ Suffix      = UnitSpelling | "%"
 [Language quantities](../Language.md#quantities), such as `m/s`, `deg/s`, `ms`,
 `kWh` or `/s`. The suffix is the longest spelling that ends the token; it must
 directly follow a digit, `Infinity` or `NaN`, so `NaN` itself has no newton
-suffix. All digits and signs are ASCII. Special tokens and suffixes are
-case-sensitive.
+suffix. Because the suffix is taken from the end, an `e` or `E` after the digits
+belongs to an `Exponent` only when digits follow it, and otherwise to the
+suffix: `2e3` is `2000`, `2em` is two em and `1e2em` is `100em`. All digits and
+signs are ASCII. Special tokens and suffixes are case-sensitive, so `2T` is two
+tesla and `2t` two tonnes. The ambiguous data spellings `KB`, `Kb`, `kb` and
+their `/s` forms are no `UnitSpelling`, so such text stays unrecognized.
 Leading zeroes are allowed in the integer part and exponent. Both `e` and `E`,
 an explicit positive exponent sign, and exponent leading zeroes are accepted.
 Thus `1000`, `100.2`, `1.02e20`, `1e03`, and `1E+003` are valid inputs.
@@ -217,8 +221,9 @@ mathematical decimal value before conversion to GES storage:
 - With a unit symbol or ASCII spelling, the result is a Number carrying that
   Quantity unit. The suffix neither rescales nor rounds the numeric value.
 - With a prefixed spelling, the mathematical decimal value is multiplied
-  exactly by the spelling's factor (a power of ten, 3600 for `Wh` or 3 600 000
-  for `kWh`) before numeric conversion, and the result carries the base unit.
+  exactly by the spelling's factor (an integer times a power of ten, such as
+  3600 for `Wh`, 3 600 000 for `kWh`, 1024 for `KiB` or 0.125 for `bit`)
+  before numeric conversion, and the result carries the base unit.
   Source literals use the same decoding, so `250ms` and `'250ms' as :Number`
   are both `0.25s`.
 - With `%`, the mathematical decimal value is divided by exactly 100 before

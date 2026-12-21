@@ -25,10 +25,30 @@ public sealed partial class GameEventScriptHost
     private readonly IGesClock _clock;
     private GesDelayedQueue? _delayed;
 
-    /// <summary>Gets whole microseconds until the earliest delayed message, or null when no delayed message remains. Reading never pumps the host.</summary>
-    public long? NextMessageDelay => _delayed is { Count: > 0 } ? Math.Max(0, _delayed.First.Deadline - _clock.ElapsedMicroseconds) : null;
+    /// <summary>
+    /// Gets whole microseconds until the earliest delayed message or change request deadline, or null when neither remains.
+    /// Reading never pumps the host.
+    /// </summary>
+    public long? NextMessageDelay
+    {
+        get
+        {
+            long? first = _delayed is { Count: > 0 } ? _delayed.First.Deadline : null;
+            if (NextChangeDeadline is { } deadline && (first is null || deadline < first)) first = deadline;
+            return first is { } due ? Math.Max(0, due - _clock.ElapsedMicroseconds) : null;
+        }
+    }
 
     internal bool SendFromContext(GameEventScriptMessage message, bool publish, long microseconds)
+    {
+        // Pumping already rejects Reset, so the hot path skips the guard.
+        if (_pumping) return SendFromContextCore(message, publish, microseconds);
+        _callbackDepth++;
+        try { return SendFromContextCore(message, publish, microseconds); }
+        finally { _callbackDepth--; }
+    }
+
+    private bool SendFromContextCore(GameEventScriptMessage message, bool publish, long microseconds)
     {
         if (microseconds < 0 || _random.HasActiveScopeFault) return false;
         if (microseconds == 0)
@@ -44,6 +64,7 @@ public sealed partial class GameEventScriptHost
             else EmitFromContext(message);
             return !_context.RuntimeBudget.IsExhausted;
         }
+        if (publish) RejectInternal(message);
         var now = _clock.ElapsedMicroseconds;
         if (now < 0 || microseconds > long.MaxValue - now) return false;
         var exact = Get(_exact, message.SignatureId);
@@ -67,11 +88,11 @@ public sealed partial class GameEventScriptHost
             return false;
         }
         var pending = new GesPendingMessage(message, exact, names, ++_lastSendId, initializationOutput: _initializationInstance);
-        var delayed = new GesDelayedMessage(now + microseconds, pending, publish, _initializationInstance);
+        var delayed = new GesDelayedMessage(now + microseconds, pending, publish, _initializationInstance, _activeHandler?.Instance);
         _delayed ??= new();
         _delayed.Add(in delayed);
         _idleSinceMicroseconds = null;
-        _observer?.MessageScheduled(message, delayed.Id, delayed.Deadline, publish);
+        _observer?.MessageScheduled(message, delayed.Id, delayed.Deadline, publish, default, 0);
         if (publish)
         {
             _stepPublishedMessages++;
@@ -94,8 +115,13 @@ public sealed partial class GameEventScriptHost
         {
             // Failed initializations removed their entries already, so every due entry is delivered.
             var delayed = _delayed.RemoveFirst();
-            var localAccepted = delayed.Pending.HasRecipients();
-            if (localAccepted) _queue.Enqueue(delayed.Pending);
+            if (delayed.Timer is not null)
+            {
+                PromoteTimer(in delayed, now);
+                continue;
+            }
+
+            var localAccepted = delayed.Pending.HasRecipients() && Admit(delayed.Pending);
             if (!delayed.Publish) continue;
             var attempted = _publishSink is not null;
             var accepted = false;

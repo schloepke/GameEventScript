@@ -33,7 +33,7 @@ public struct GesDocument: Hashable {
         default:
             throw GesApiError.invalidArgument("A document root must be a Map or a Record.")
         }
-        guard GesDocumentFormatter.isPrintable(value) else { throw GesApiError.invalidArgument("A document cannot contain External values, Dice rolls below 1, Handlers of a system endpoint or Records without a type name.") }
+        guard GesDocumentFormatter.isPrintable(value, handles: true) else { throw GesApiError.invalidArgument("A document cannot contain External values, Dice rolls below 1, Handlers of a system endpoint or Records without a type name.") }
         self.value = value
     }
 
@@ -42,6 +42,20 @@ public struct GesDocument: Hashable {
     /// parsing limit.
     public init(parsing text: String) throws {
         (value, schema) = try GesDocumentReading.read(text)
+    }
+
+    private init(reading syntax: GesDocumentSyntax) throws { (value, schema) = try GesDocumentReading.read(syntax) }
+
+    /// Reads GES document text and prints it in the recommended layout, keeping the entry order of the text in every Map.
+    /// - Parameters:
+    ///   - text: The document text.
+    ///   - format: The layout options.
+    /// - Returns: LF-terminated document text that `init(parsing:)` reads back to an equal document.
+    /// - Throws: `GesDocumentError` like `init(parsing:)`.
+    @_spi(Tool)
+    public static func format(_ text: String, format: GesDocumentFormat = .init()) throws -> String {
+        let syntax = GesDocumentReader.read(text)
+        return GesDocumentFormatter.print(try GesDocument(reading: syntax), format, root: syntax.root)
     }
 
     /// The root entries: the Map entries or the Record fields, in Map order.
@@ -118,11 +132,17 @@ public struct GesDocumentFormat: Hashable, Sendable {
     /// off, every quantity uses its base unit symbol.
     public var prefixedUnits: Bool
 
+    /// Whether printing directed by a schema writes a record of a schema with a block form as a block, such as
+    /// `row gap: #s { ... }`, wherever reading that block back gives the same record; off by default, which writes records
+    /// as Maps. Printing without a schema, such as ``GesDocument/text(format:)`` or value formatting, ignores it.
+    public var blocks: Bool
+
     /// Creates layout options with the given or default values.
-    public init(indentation: Int = 2, lineWidth: Int = 100, prefixedUnits: Bool = true) {
+    public init(indentation: Int = 2, lineWidth: Int = 100, prefixedUnits: Bool = true, blocks: Bool = false) {
         self.indentation = indentation
         self.lineWidth = lineWidth
         self.prefixedUnits = prefixedUnits
+        self.blocks = blocks
     }
 }
 

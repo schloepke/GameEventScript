@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
@@ -32,8 +33,18 @@ internal sealed class GesPlanType
     // A message's tags, each a Boolean member at its node.
     internal List<(string Tag, string Base, int Node)> Tags = [];
 
-    // A message set's members, named after their messages.
+    // A message set's members as generated type names, and their declared names, which name the cases.
     internal List<string> Members = [];
+    internal List<string> MemberNames = [];
+
+    // Each member of a message set: its declared name, which names its case, and its generated type.
+    internal IEnumerable<(string Member, string Record)> MemberPairs
+    {
+        get
+        {
+            for (var index = 0; index < Members.Count; index++) yield return (MemberNames[index], Members[index]);
+        }
+    }
     internal bool MembersAreClasses;
 }
 
@@ -136,6 +147,14 @@ internal sealed class GesPlanValue
 
     // How an emitter spells the type of a Tag of a named tag set, which is declared once beside the records.
     internal string TagType = "";
+
+    // A handle: its type and, for a type with a part, its root's type; an emitter spells the type `<Name>Handle` with HandleType.
+    internal GesLayoutHandle? Handle;
+    internal GesLayoutHandle? HandleRoot;
+    internal string HandleType = "";
+
+    // Whether the value is a Map with handle keys, planned as a List of entries with a Key and a Value in key order.
+    internal bool HandleMap;
 }
 
 internal static class GesSchemaPlanner
@@ -208,17 +227,25 @@ internal static class GesSchemaPlanner
 
     internal static bool Keyed(GesPlanValue value) => value.Encoding.Kind == GesLayoutKind.List && value.Encoding.Keyed;
 
+    // Whether a record's key is a Text or a Tag without a set, which compares by its UTF-8 bytes instead of an order number.
+    internal static bool TextKey(GesPlanType type) => type.Fields.Count > 0 && type.Fields[0].Key && type.Fields[0].Value.Encoding.Kind == GesLayoutKind.Text;
+
     internal static bool HasKeyed(GesPlanValue value) => Keyed(value) || value.Alternatives.Exists(HasKeyed);
 
     // The translator of wire records' computed fields: an optional field on a path is read only where its presence flag is
     // set, and a computed field through its property or exact value.
-    internal static GesComputedEmitter Computed(List<GesPlanType> types, string helper, bool swift) => new(swift, helper, new WireAccess(types, swift));
+    internal static GesComputedEmitter Computed(List<GesPlanType> types, string helper, bool swift) => new(swift, helper, new WireAccess(types, swift, null));
 
-    private sealed class WireAccess(List<GesPlanType> types, bool swift) : IGesComputedAccess
+    // TypeScript wire records hold an absent optional field as undefined: a path tests it and then asserts it, and members
+    // always start at `this`. An integer is a bigint where `big` says so.
+    internal static GesComputedEmitter ComputedTypeScript(List<GesPlanType> types, string helper, Func<GesPlanValue, bool> big)
+        => new(false, helper, new WireAccess(types, true, big), typescript: true);
+
+    private sealed class WireAccess(List<GesPlanType> types, bool swift, Func<GesPlanValue, bool>? big) : IGesComputedAccess
     {
         public GesComputedReach Reach(string root, string owner, string[] path)
         {
-            var reach = new GesComputedReach { Text = root };
+            var reach = new GesComputedReach { Text = big is not null && root.Length == 0 ? "this" : root };
             var type = Type(owner);
             GesPlanValue? value = null;
             for (var step = 0; step < path.Length; step++)
@@ -232,23 +259,36 @@ internal static class GesSchemaPlanner
                     return reach;
                 }
 
-                if (field.Optional) reach.Conditions.Add((step, Join(reach.Text, (swift ? "has" : "Has") + field.Base)));
-                reach.Text = Join(reach.Text, Member(field.Base));
+                if (big is not null)
+                {
+                    var member = Join(reach.Text, Member(field.Base));
+                    if (field.Optional) reach.Conditions.Add((step, member + " !== undefined"));
+                    reach.Text = field.Optional ? member + "!" : member;
+                }
+                else
+                {
+                    if (field.Optional) reach.Conditions.Add((step, Join(reach.Text, (swift ? "has" : "Has") + field.Base)));
+                    reach.Text = Join(reach.Text, Member(field.Base));
+                }
+
                 value = field.Value;
                 type = value.Encoding.Kind == GesLayoutKind.Schema ? Type(value.Encoding.Schema) : null;
             }
 
-            if (value is not null) Declare(value.Encoding, reach);
+            if (value is not null) Declare(value, reach);
             return reach;
         }
 
-        public GesComputedReach Element(string owner, string[] path)
+        public GesComputedReach Element(string root, string owner, string[] path)
         {
             var list = Value(owner, path);
-            var reach = new GesComputedReach { Text = "item" };
-            Declare(list.Element!.Encoding, reach);
+            // An element that is a list itself is the single field of a generated item.
+            var reach = new GesComputedReach { Text = list.Item is { } item ? Join(root, Member(item.Fields[0].Base)) : root };
+            Declare(ElementValue(list), reach);
             return reach;
         }
+
+        private static GesPlanValue ElementValue(GesPlanValue list) => list.Item is { } item ? item.Fields[0].Value : list.Element!;
 
         public string ElementOwner(string owner, string[] path)
         {
@@ -258,13 +298,20 @@ internal static class GesSchemaPlanner
 
         public GesResolvedComputed[] Computed(string owner) => Type(owner)!.Layout.Computed;
 
+        public bool NarrowIntegers => false;
+
+        // TypeScript wire records hold a closed Tag as its name; C# and Swift in an enum of its index.
+        public bool TagNames => big is not null;
+
         // The declared range of a number and the largest count of a list.
-        private static void Declare(GesLayoutEncoding encoding, GesComputedReach reach)
+        private void Declare(GesPlanValue value, GesComputedReach reach)
         {
+            var encoding = value.Encoding;
             switch (encoding.Kind)
             {
                 case GesLayoutKind.Integer:
                     reach.Integer = true;
+                    reach.Big = big is not null && big(value);
                     reach.Lower = encoding.Range ? encoding.Lower : long.MinValue;
                     reach.Upper = encoding.Range ? encoding.Lower + (double)encoding.MaxIndex : long.MaxValue;
                     break;
@@ -288,7 +335,7 @@ internal static class GesSchemaPlanner
             GesPlanValue? value = null;
             foreach (var name in path)
             {
-                value = type!.Fields.Find(candidate => candidate.Layout.Name == name)!.Value;
+                value = name.Length == 0 ? ElementValue(value!) : type!.Fields.Find(candidate => candidate.Layout.Name == name)!.Value;
                 type = value.Encoding.Kind == GesLayoutKind.Schema ? Type(value.Encoding.Schema) : null;
             }
 
@@ -303,7 +350,7 @@ internal static class GesSchemaPlanner
         {
             if (!swift) return pascal;
             var camel = Camel(pascal);
-            return GesSwiftEmitter.Keywords.Contains(camel) ? "`" + camel + "`" : camel;
+            return big is null && GesSwiftEmitter.Keywords.Contains(camel) ? "`" + camel + "`" : camel;
         }
     }
 
@@ -332,8 +379,10 @@ internal static class GesSchemaPlanner
         if (type.Kind == GesSchemaKind.Messages)
         {
             plan.Members.AddRange(type.Members);
+            plan.MemberNames.AddRange(type.MemberNames);
             foreach (var member in type.Members) plan.MembersAreClasses |= IsClass(context, member);
-            return plan;
+            plan.MembersAreClasses |= type.Fields.Exists(field => HoldsStorage(context, field.Encoding));
+            if (type.Fields.Count == 0) return plan;
         }
 
         plan.Paths = Paths(context, type);
@@ -345,6 +394,9 @@ internal static class GesSchemaPlanner
             node += Count(context.Layout, field.Encoding, context.Counts, type.Name);
             plan.Fields.Add(planned);
         }
+
+        // A message set's parameters are its own fields; its members keep their own types.
+        if (type.Kind == GesSchemaKind.Messages) return plan;
 
         foreach (var tag in type.Tags) plan.Tags.Add((tag, Member(tag, type.Name), node++));
 
@@ -395,6 +447,11 @@ internal static class GesSchemaPlanner
                 }
 
                 break;
+            case GesLayoutKind.Temporal when encoding.TemporalKind == GesSchemaTypeKind.Duration:
+                // The parts of a Duration, which are its members of the same names.
+                var durationNode = node + 1;
+                foreach (var part in encoding.Corners) value.Corners.Add(Value(context, part.Encoding, Pascal(part.Name), part.Name, durationNode++));
+                break;
             case GesLayoutKind.Disc:
                 var partNode = node + 1;
                 foreach (var part in encoding.Corners)
@@ -412,6 +469,26 @@ internal static class GesSchemaPlanner
                     alternativeNode += Count(context.Layout, alternative.Encoding, context.Counts);
                 }
 
+                break;
+            case GesLayoutKind.Handle:
+                value.Handle = context.Layout.Handle(encoding.Handle);
+                value.HandleType = value.Handle.Name + "Handle";
+                if (value.Handle.HasPart) value.HandleRoot = context.Layout.Handle(value.Handle.Root);
+                break;
+            case GesLayoutKind.HandleMap:
+                // The List node, each entry's group, the key and its nodes, then the value; an entry's fields count from its group.
+                var list = new GesLayoutEncoding { Kind = GesLayoutKind.List, MaxCount = encoding.MaxCount, Width = encoding.Width, Element = encoding.Element };
+                var key = new GesLayoutEncoding { Kind = GesLayoutKind.Handle, Handle = encoding.Handle };
+                var keyNodes = Count(context.Layout, key, context.Counts);
+                var entry = new GesPlanType { Name = name + "Entry", Kind = GesSchemaKind.Schema, IsItem = true, IsClass = HoldsStorage(context, encoding.Element!.Encoding) };
+                var keyPath = encoding.Element.Path.Substring(0, encoding.Element.Path.Length - ".value".Length) + ".key";
+                entry.Fields.Add(new GesPlanField { Layout = new GesLayoutField { Name = "key", Path = keyPath, Encoding = key }, Base = "Key", Value = Value(context, key, "Key", "", 1) });
+                entry.Fields.Add(new GesPlanField { Layout = encoding.Element, Base = "Value", Value = Value(context, encoding.Element.Encoding, "Value", "", 1 + keyNodes) });
+                value.Encoding = list;
+                value.HandleMap = true;
+                value.IsClass = true;
+                value.Item = entry;
+                value.Element = new GesPlanValue { Base = name + "Entry", Node = node + 1, Encoding = new GesLayoutEncoding { Kind = GesLayoutKind.Schema, Schema = name + "Entry" }, IsClass = entry.IsClass };
                 break;
             case GesLayoutKind.List:
                 var element = encoding.Element!.Encoding;
@@ -434,7 +511,7 @@ internal static class GesSchemaPlanner
     // Whether values of an encoding need storage that grows, so that their type is a class.
     private static bool HoldsStorage(Context context, GesLayoutEncoding encoding) => encoding.Kind switch
     {
-        GesLayoutKind.Text or GesLayoutKind.Bytes or GesLayoutKind.List => true,
+        GesLayoutKind.Text or GesLayoutKind.Bytes or GesLayoutKind.List or GesLayoutKind.HandleMap => true,
         GesLayoutKind.Schema => IsClass(context, encoding.Schema),
         GesLayoutKind.Union => encoding.Alternatives.Exists(alternative => HoldsStorage(context, alternative.Encoding)),
         _ => false
@@ -445,7 +522,7 @@ internal static class GesSchemaPlanner
         if (context.Classes.TryGetValue(name, out var known)) return known;
         var type = context.Layout.Type(name);
         var result = type.Kind == GesSchemaKind.Messages
-            ? type.Members.Exists(member => IsClass(context, member))
+            ? type.Members.Exists(member => IsClass(context, member)) || type.Fields.Exists(field => HoldsStorage(context, field.Encoding))
             : type.Fields.Exists(field => HoldsStorage(context, field.Encoding));
         context.Classes[name] = result;
         return result;
@@ -507,6 +584,13 @@ internal static class GesSchemaPlanner
                 return 1 + 2 * (1 + encoding.Corners[0].Encoding.Axes.Count);
             case GesLayoutKind.Disc:
                 return encoding.Corners.Count + 1 + encoding.Corners[0].Encoding.Axes.Count;
+            case GesLayoutKind.Temporal:
+                return 1 + encoding.Corners.Count;
+            case GesLayoutKind.Handle:
+                var handle = layout.Handle(encoding.Handle);
+                return 2 + (encoding.Versioned ? 1 : 0) + (handle.HasPart ? 1 : 0);
+            case GesLayoutKind.HandleMap:
+                return 2 + Count(layout, new GesLayoutEncoding { Kind = GesLayoutKind.Handle, Handle = encoding.Handle }, counts) + Count(layout, encoding.Element!.Encoding, counts);
             case GesLayoutKind.Union:
                 var total = 1;
                 foreach (var alternative in encoding.Alternatives) total += Count(layout, alternative.Encoding, counts);
@@ -588,7 +672,7 @@ internal static class GesSchemaPlanner
             case GesLayoutKind.Point or GesLayoutKind.Vector:
                 foreach (var axis in encoding.Axes) paths.Add(axis.Path);
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
                 foreach (var corner in encoding.Corners) Paths(layout, corner.Path, corner.Encoding, paths, cache);
                 break;
             case GesLayoutKind.Union:
@@ -596,6 +680,16 @@ internal static class GesSchemaPlanner
                 break;
             case GesLayoutKind.Schema:
                 foreach (var nested in Paths(layout, layout.Type(encoding.Schema), cache)) paths.Add(path + "." + nested);
+                break;
+            case GesLayoutKind.Handle:
+                paths.Add(path + ".id");
+                if (encoding.Versioned) paths.Add(path + ".version");
+                if (layout.Handle(encoding.Handle).HasPart) paths.Add(path + ".part");
+                break;
+            case GesLayoutKind.HandleMap:
+                paths.Add(encoding.Element!.Path.Substring(0, encoding.Element.Path.Length - ".value".Length));
+                Paths(layout, encoding.Element.Path.Substring(0, encoding.Element.Path.Length - ".value".Length) + ".key", new GesLayoutEncoding { Kind = GesLayoutKind.Handle, Handle = encoding.Handle }, paths, cache);
+                Paths(layout, encoding.Element.Path, encoding.Element.Encoding, paths, cache);
                 break;
         }
     }
@@ -605,9 +699,25 @@ internal static class GesSchemaPlanner
 
     internal static string Pascal(string name) => name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name.Substring(1);
 
+    // The internal name a declared one gives: the storage, pool or method of a field or computed field. `_` ends the declared
+    // name, which no field name holds, and the internal members that the generators themselves give a record hold none after the leading
+    // two (`__same`, `__Busy`). So a derived name never equals an internal one, whatever the declared name is, and the roles of
+    // two declared names never meet either (`__Name_Length` of name beside `__NameLength_` of nameLength).
+    internal static string Private(string name, string role = "") => "__" + name + "_" + role;
+
     internal static string Camel(string name) => name.Length == 0 ? name : char.ToLowerInvariant(name[0]) + name.Substring(1);
 
     // Qualifies the packed types that values refer to, everywhere below them.
+    // Qualifies the handle types of a value with the namespace that declares them.
+    internal static void QualifyHandles(GesPlanValue value, string qualifier)
+    {
+        if (value.Handle is not null && value.HandleType.IndexOf('.') < 0) value.HandleType = qualifier + value.HandleType;
+        if (value.Element is not null) QualifyHandles(value.Element, qualifier);
+        if (value.Item is not null)
+            foreach (var field in value.Item.Fields) QualifyHandles(field.Value, qualifier);
+        foreach (var alternative in value.Alternatives) QualifyHandles(alternative, qualifier);
+    }
+
     internal static void QualifyPacked(GesPlanValue value, string qualifier)
     {
         if (value.Packed is { } word && word.Type.IndexOf('.') < 0) word.Type = qualifier + word.Type;
@@ -674,13 +784,38 @@ internal static class GesSchemaPlanner
     // qualifies the platform types it uses with global::, so only the runtime's names are reserved there.
     private static readonly string[] SwiftReserved =
     [
-        "Any", "AnyObject", "Array", "Bool", "CaseIterable", "Codable", "Double", "Equatable", "Error", "GameEventScriptRuntime", "Hashable",
-        "Identifiable", "Int", "Int32", "Int64", "OptionSet", "Protocol", "Result", "Self", "Sendable", "String", "Swift", "Type", "UInt64",
+        "Any", "AnyObject", "Array", "Bool", "CaseIterable", "Codable", "Double", "Equatable", "Error", "GameEventScriptRuntime", "Hashable", "Hasher",
+        "Identifiable", "Int", "Int32", "Int64", "OptionSet", "Protocol", "Result", "Self", "Sendable", "String", "Swift", "Type", "UInt16", "UInt64",
         "UInt8", "UTF8", "UnsafeMutableRawBufferPointer", "UnsafeRawBufferPointer", "Void"
     ];
 
-    // Names of the form Ges and a capital letter belong to the runtime types that generated code names without qualification.
-    private static bool IsRuntimeName(string name) => name.Length > 3 && name.StartsWith("Ges", System.StringComparison.Ordinal) && name[3] is >= 'A' and <= 'Z';
+    // The runtime types that generated code names without qualification, in C#, Swift or TypeScript, which no generated type
+    // may take. Schemas other than GES's own cannot declare names that begin with Ges and an uppercase letter at all
+    // (schema.reservedName); GES's own schemas, such as the build schema, may take every other such name. The generator tests
+    // require every such name of the checked-in generated code to be listed.
+    private static readonly HashSet<string> RuntimeNames = new(System.StringComparer.Ordinal)
+    {
+        "GesApiError", "GesBitReader", "GesBitWriter", "GesBoundNetwork", "GesBoundSchema", "GesBox", "GesBytecodeTypeKind",
+        "GesChangeIssue", "GesChangeRequest", "GesClock", "GesCompensationRequest", "GesComputed", "GesComputedValue",
+        "GesDataList", "GesDataMap", "GesDataValue", "GesDate", "GesDateTime", "GesDisc", "GesDocumentError", "GesDocumentException", "GesDocumentFormat", "GesDuration",
+        "GesExternalTypeCatalog", "GesExternalTypeConstructor", "GesExternalTypeConstructorCall",
+        "GesExternalTypeConstructorDefinition", "GesExternalTypeConstructorReference", "GesExternalTypeDefinition",
+        "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
+        "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
+        "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
+        "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelReader",
+        "GesNetworkAddress", "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent",
+        "GesNetworkEndEventKind", "GesNetworkOptions", "GesNetworkSecurity", "GesNetworkSendStatus", "GesNetworkServerEnd",
+        "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
+        "GesSchemaParameters", "GesSchemaSet", "GesSchemaSource", "GesSchemaValues", "GesSourceLocation", "GesStore",
+        "GesStoreEntry", "GesStoreError", "GesStoreException", "GesStoreFiles", "GesStoreRemoval", "GesStoreRoot",
+        "GesStoreSource", "GesStoreSourceRoot", "GesTag", "GesTagSet", "GesTime", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
+        "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "GesYearMonth", "GesYearWeek", "IGesExternalTypeCatalog",
+        "IGesExternalTypeConstructor", "IGesExternalTypeRegistry", "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
+        "IGesMessageModel", "IGesModel", "IGesNetworkEndHandler", "IGesRecordSource", "IGesStoreFiles", "IGesStoreSource"
+    };
+
+    private static bool IsRuntimeName(string name) => RuntimeNames.Contains(name);
 
     // How many leading Swift namespace components another generation declares, which this one extends: the `extended` ones
     // that ExtendNamespace names, and those that the wire code shares with the models' namespace.
@@ -714,7 +849,9 @@ internal static class GesSchemaPlanner
         if (System.Array.IndexOf(SwiftReserved, space[0]) >= 0)
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The namespace '{text}' starts with '{space[0]}', the name of a Swift type that generated code uses.");
         if (role is not null && space[0][0] is not (>= 'A' and <= 'Z'))
-            throw new GesGeneratorException(GesGeneratorException.InvalidNamespace, $"The namespace '{text}' of the {role} starts with a lowercase letter; wire code and models name each other's namespace from inside records, whose members would hide it.");
+            throw new GesGeneratorException(
+                GesGeneratorException.InvalidNamespace,
+                $"The namespace '{text}' of the {role} starts with a lowercase letter; wire code and models name each other's namespace from inside records, whose members would hide it.");
     }
 
     // Swift wire code that shares packed types names the models' types through their namespace from inside its own, where a
@@ -729,7 +866,7 @@ internal static class GesSchemaPlanner
     internal static void CheckTopLevel(ICollection<string> names, bool swift)
     {
         var sorted = new List<string>(names);
-        sorted.Sort(System.StringComparer.Ordinal);
+        sorted.Sort(GesText.ScalarComparer);
         foreach (var name in sorted)
         {
             if (IsRuntimeName(name))
@@ -781,6 +918,15 @@ internal static class GesSchemaPlanner
         return sign + digits + "e" + exponent.ToString(CultureInfo.InvariantCulture);
     }
 
+    // The call that parses the embedded sources: GES's own schemas parse through the runtime's internal entry, which only
+    // GES's own assemblies and Swift modules that import its Builtin SPI reach.
+    internal static string ParseCall(bool builtin, bool swift)
+        => swift ? builtin ? "try GesSchemaSet(builtinSources: [" : "try GesSchemaSet(sources: ["
+            : builtin ? "GesSchemaSet.ParseBuiltin(" : "GesSchemaSet.Parse(";
+
+    // The Swift import of the runtime, with the SPI that parses GES's own schemas where the generated code embeds them.
+    internal static string RuntimeImport(bool builtin) => builtin ? "@_spi(Builtin) import GameEventScriptRuntime" : "import GameEventScriptRuntime";
+
     internal static string Literal(string text, bool swift)
     {
         var result = new StringBuilder("\"");
@@ -823,14 +969,14 @@ internal static class GesSchemaPlanner
     {
         var text = new StringBuilder();
         text.Append("// <auto-generated>\n");
-        text.Append("//     Generated by `ges schema generate` from ").Append(layout.Roots.Count == 1 ? "the root " : "the roots ").Append(string.Join(", ", layout.Roots)).Append(".\n");
+        text.Append("//     Generated by `ges schema generate` from ").Append(layout.Roots.Count == 1 ? "the root " : "the roots ").Append(string.Join(", ", layout.RootNames)).Append(".\n");
         text.Append("//     Do not edit it; generate it again when a schema or a parameter changes.\n");
         foreach (var parameter in layout.Parameters)
             text.Append("//     Parameter ").Append(parameter.Name).Append(" = ").Append(parameter.Value).Append(parameter.Unit == "none" ? "" : " " + parameter.Unit).Append(".\n");
         foreach (var root in layout.Roots)
         {
             var (hash, binding) = layout.RootHashes(root);
-            text.Append("//     ").Append(root).Append(binding is { } bindingHash
+            text.Append("//     ").Append(layout.RootName(root)).Append(binding is { } bindingHash
                 ? ": schema hash " + GesSchemaLayoutJson.Hex(hash) + ", binding hash " + GesSchemaLayoutJson.Hex(bindingHash)
                 : ": network hash " + GesSchemaLayoutJson.Hex(hash)).Append(".\n");
         }

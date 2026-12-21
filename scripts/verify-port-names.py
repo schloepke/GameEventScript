@@ -2,7 +2,7 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 
-"""Verify the naming rules shared by the C# and Swift library ports.
+"""Verify the naming rules shared by the C#, Swift and TypeScript library ports.
 
 The rules are summarized in AGENTS.md and detailed in
 implementation/PortConventions.md. This gate checks top-level library types, opcode
@@ -15,6 +15,15 @@ handler names and handler call sites:
 - handler: opcode handlers are named `Execute<OpCode>` (C# private members,
   Swift `execute<OpCode>`), optionally followed by a suffix.
 - handler-call: Swift handlers are called only from dispatch and opcode files.
+- handler-missing: every opcode has an `Execute<OpCode>` handler in each port,
+  except the opcodes DISPATCH_INLINE keeps in dispatch in both ports.
+- TypeScript: the client port is a subset. Every name the two packages export
+  from their `src/index.ts`, and from the entry points `src/encode.ts` of
+  the runtime and `src/lease.ts` of the network, follows the prefix and abbreviation rules and names
+  a C# library type (after the idiomatic mappings), unless TYPESCRIPT_ONLY lists
+  it with a rationale (`only`). An entry there that is no longer exported, or
+  that now matches a C# type, is reported (`allowlist`), and so is an
+  `export *`, which would hide names from the check (`export-star`).
 
 Known accepted differences are listed in scripts/port-names-baseline.txt. The
 baseline is a ratchet: a new difference fails, and so does a listed difference
@@ -43,6 +52,45 @@ MODULES = (
     ("Network", "implementation/csharp/GameEventScript.Network/src", "implementation/swift/GameEventScriptNetwork/Sources"),
     ("Sockets", "implementation/csharp/GameEventScript.Network.Sockets/src", "implementation/swift/GameEventScriptNetworkSockets/Sources"),
 )
+
+# The TypeScript client packages: (package, public entry point), relative to the repository root.
+TYPESCRIPT_PACKAGES = (
+    ("runtime", "implementation/typescript/packages/runtime/src/index.ts"),
+    ("runtime/encode", "implementation/typescript/packages/runtime/src/encode.ts"),
+    ("network", "implementation/typescript/packages/network/src/index.ts"),
+    ("network/lease", "implementation/typescript/packages/network/src/lease.ts"),
+)
+
+# Deliberate TypeScript names without a C# type of the same name, keyed by (package, name). Temporary
+# differences belong in the baseline instead.
+TYPESCRIPT_ONLY = {
+    ("runtime", "GesError"): "common base class of the port's errors for instanceof checks; C# throws BCL exceptions, Swift has one Error type per area",
+    ("runtime", "GesApiError"): "idiomatic mapping as Swift GesApiError: C# throws BCL ArgumentException/InvalidOperationException",
+    ("runtime", "GesApiErrorReason"): "string union of GesApiError's reasons; Swift spells them as enum cases",
+    ("runtime", "GesMessageError"): "idiomatic mapping as Swift GesMessageError: C# throws BCL argument exceptions",
+    ("runtime", "GesMessageErrorReason"): "string union of GesMessageError's reasons; Swift spells them as enum cases",
+    ("runtime", "GesSeries"): "data-only descriptor of a built-in Series; C# and Swift keep the Series payload inside GesValue",
+    ("runtime", "GesSeriesKind"): "string union of the built-in Series kinds the descriptor names",
+    ("runtime", "GesValueJson"): "tree-shakable home of message/value JSON V1; C# GesValue.ToJson/FromJson, Swift json()/init(json:)",
+    ("runtime", "GesJsonNode"): "type of a parsed JSON node; C# and Swift parse JSON text internally",
+    ("runtime", "GesLayoutHandleKey"): "public reading of the generation layout at run time; the C# Generator's internal GesLayoutHandle holds it as GesLayoutEncoding",
+    ("runtime", "GesLayoutHandleType"): "public reading of the generation layout at run time; the C# Generator's internal GesLayoutHandle carries generation-only data",
+    ("runtime/encode", "GesSchemaEncoder"): "tree-shakable home of C# GesSchemaValues.Encode in its own entry point, so a client that only receives does not bundle it",
+    ("network", "GesNetworkCache"): "client cache of a server-owned store; C# and Swift keep store caches inside the host's store link",
+    ("network", "GesStoreChange"): "how a store event changed entries for a GesStoreSource's listeners; hosts report changes through storeUpdated messages",
+    ("network", "GesStaticStore"): "client reading of a `ges store export`; servers hold stores in the host",
+    ("network", "GesNetworkMessageTransport"): "message-based transport of browsers and Node.js; C# and Swift sockets carry WebSocket messages internally",
+    ("network", "GesNetworkMessageTransportState"): "string union of a message transport's states",
+    ("network", "GesNetworkMessageConnector"): "connector over any GesNetworkMessageTransport; C# and Swift connect sockets with GesNetworkSocketConnector",
+    ("network", "GesNetworkMemoryTransport"): "in-memory message transport pair; C# and Swift tests use GesNetworkPair over the session transport",
+    ("network", "GesNetworkWebSocketConnector"): "connector over the platform's global WebSocket; C# and Swift use GesNetworkSocketConnector",
+    ("network", "GesNetworkWebSocketTransport"): "message transport over the platform's global WebSocket",
+    ("network", "GesNetworkReconnectOptions"): "options object of the GesNetworkReconnect constructor; C# and Swift take the policy's fields as named arguments with defaults",
+    ("network", "GesWebSocketLike"): "structural type of the global WebSocket the transport accepts, so tests and Node.js can supply their own",
+}
+
+TYPESCRIPT_EXPORT = re.compile(r"\bexport\s+(?:type\s+)?\{(?P<names>[^}]*)\}")
+TYPESCRIPT_EXPORT_STAR = re.compile(r"\bexport\s+(?:type\s+)?\*")
 
 # Permanent, deliberate single-port types (normalized names). Temporary
 # differences belong in the baseline instead.
@@ -104,6 +152,22 @@ PLATFORM_ONLY = {
     ("swift", "Sockets", "GesNetworkSocketWebSocketHandler"): "SwiftNIO pipeline internals; C# uses TcpListener, Stream and WebSocket.CreateFromStream",
 }
 
+# Opcodes both ports deliberately execute in dispatch without an `Execute<OpCode>` handler: trivial loads, jumps,
+# stages and returns, and families that dispatch shares through one helper with an operand (sends, random scopes,
+# calls, constructors). Every other opcode needs a handler in each port.
+DISPATCH_INLINE = frozenset({
+    "Call", "ConstructData", "CreateRangeIteratorShort", "CreateRecord", "Default", "HasValue", "IsEmpty",
+    "IteratorCreateOrJump", "Nop", "ParseLiteral", "RegisterLocals", "ReturnValue", "ReturnVoid", "SplitText",
+    "EmitAfter", "EmitInstant", "EmitMessage", "EmitMessageValue", "EmitMessageValueWithTags", "EmitMessageWithTags", "EmitNamed",
+    "PublishAfter", "PublishInstant", "PublishMessage", "PublishMessageValue", "PublishMessageValueWithTags",
+    "PublishMessageWithTags", "PublishNamed",
+    "Jump", "JumpIfFalse", "JumpIfNotTrue", "JumpIfNothing", "JumpIfTrue",
+    "LoadFalse", "LoadFloat", "LoadInteger", "LoadNothing", "LoadPercentage", "LoadTag", "LoadText", "LoadTrue",
+    "RandomPop", "RandomPush", "RandomPushConstant",
+    "StageFalse", "StageFloat", "StageInteger", "StageNothing", "StagePercentage", "StageRegister", "StageTag", "StageText",
+    "StageTrue",
+})
+
 # Technical types exempt from the prefix rule.
 PREFIX_EXEMPT = {"IsExternalInit"}
 
@@ -125,7 +189,12 @@ SWIFT_TYPE = re.compile(
 )
 CSHARP_NAMESPACE = re.compile(r"^\s*namespace\s+([\w.]+)", re.M)
 CSHARP_EXTENSION_HANDLER = re.compile(r"static\s+void\s+(?P<name>\w+)\s*\(\s*this\s+GesVirtualMachine\b")
-CSHARP_EXECUTE = re.compile(r"^\s*(?P<mods>(?:\w+\s+)*)void\s+(?P<name>Execute[A-Z]\w*)\s*\(", re.M)
+# Any return type counts, including nested generics and tuples, so a value-returning handler cannot escape the rule;
+# statement keywords are no type.
+CSHARP_EXECUTE = re.compile(
+    r"^\s*(?P<mods>(?:\w+\s+)*?)(?:\([^()]*\)|(?!(?:return|await|throw|else|new|yield)\b)[\w.]+(?:<(?:[^<>()]|<(?:[^<>()]|<[^<>()]*>)*>)*>)?)\??(?:\[\])*\s+(?P<name>Execute[A-Z]\w*)\s*\(",
+    re.M,
+)
 SWIFT_EXECUTE_DECL = re.compile(r"\bfunc\s+(?P<name>execute[A-Z]\w*)\s*[(<]")
 SWIFT_EXECUTE_CALL = re.compile(r"(?<!func )\b(?P<name>execute[A-Z]\w*)\s*\(")
 OPCODE_ENUM = re.compile(r"enum\s+(?:GameEventScript|Ges)BytecodeOpCode\b[^{]*\{(?P<body>[^}]*)\}", re.S)
@@ -227,11 +296,19 @@ def opcode_names(root):
     raise RuntimeError("Missing bytecode opcode enum in the C# Runtime")
 
 
-def handler_matches(name, prefix, opcodes):
+def handler_opcode(name, prefix, opcodes):
+    """The opcode a handler name executes (opcodes sorted longest first), or None."""
     if not name.startswith(prefix):
-        return False
+        return None
     rest = name[len(prefix):]
-    return any(rest.startswith(opcode) and (len(rest) == len(opcode) or rest[len(opcode)].isupper() or rest[len(opcode)].isdigit()) for opcode in opcodes)
+    for opcode in opcodes:
+        if rest.startswith(opcode) and (len(rest) == len(opcode) or rest[len(opcode)].isupper() or rest[len(opcode)].isdigit()):
+            return opcode
+    return None
+
+
+def handler_matches(name, prefix, opcodes):
+    return handler_opcode(name, prefix, opcodes) is not None
 
 
 def collect(root):
@@ -276,7 +353,44 @@ def collect(root):
                 if (port, module, name) not in PLATFORM_ONLY:
                     findings.add(("only", port, module, name))
 
+    findings |= typescript_findings(root, declarations)
     findings |= handler_findings(root)
+    return findings
+
+
+def typescript_exports(text):
+    """The names a TypeScript entry point exports by name, and whether it uses `export *`."""
+    text = strip_comments(text)
+    names = []
+    for match in TYPESCRIPT_EXPORT.finditer(text):
+        for item in match["names"].split(","):
+            item = re.sub(r"^type\s+", "", item.strip())
+            if item:
+                names.append(item.split(" as ")[-1].strip())
+    return names, TYPESCRIPT_EXPORT_STAR.search(text) is not None
+
+
+def typescript_findings(root, declarations):
+    """Check the exported names of the TypeScript client packages against the C# library types."""
+    findings = set()
+    csharp = {normalize("csharp", d.name) for d in declarations if d.port == "csharp"}
+    for package, entry in TYPESCRIPT_PACKAGES:
+        path = root / entry
+        if not path.is_file():
+            continue
+        names, star = typescript_exports(path.read_text(encoding="utf-8"))
+        if star:
+            findings.add(("export-star", "typescript", package, entry))
+        for name in names:
+            if prefix_violation(name):
+                findings.add(("prefix", "typescript", package, name))
+            if abbreviation(name):
+                findings.add(("abbreviation", "typescript", package, name))
+            if name not in csharp and (package, name) not in TYPESCRIPT_ONLY:
+                findings.add(("only", "typescript", package, name))
+        for listed_package, name in TYPESCRIPT_ONLY:
+            if listed_package == package and (name not in names or name in csharp):
+                findings.add(("allowlist", "typescript", package, name))
     return findings
 
 
@@ -284,11 +398,13 @@ def handler_findings(root):
     findings = set()
     opcodes = opcode_names(root)
     csharp_root = root / "implementation/csharp/GameEventScript.Runtime/src"
+    covered = {"csharp": set(), "swift": set()}
     for path in source_files(csharp_root, ".cs", CSHARP_SKIP_DIRS):
         text = strip_comments(path.read_text(encoding="utf-8"))
         for match in CSHARP_EXTENSION_HANDLER.finditer(text):
             findings.add(("handler", "csharp", "Runtime", match["name"] + " (extension method)"))
         for match in CSHARP_EXECUTE.finditer(text):
+            covered["csharp"].add(handler_opcode(match["name"], "Execute", opcodes))
             if not handler_matches(match["name"], "Execute", opcodes):
                 findings.add(("handler", "csharp", "Runtime", match["name"]))
             if "private" not in match["mods"].split():
@@ -300,12 +416,18 @@ def handler_findings(root):
         relative = path.relative_to(swift_root).as_posix()
         text = strip_comments(path.read_text(encoding="utf-8"))
         for match in SWIFT_EXECUTE_DECL.finditer(text):
+            opcode = handler_opcode(match["name"], "execute", swift_opcodes)
+            covered["swift"].add(opcode[0].lower() + opcode[1:] if opcode else None)
             if not handler_matches(match["name"], "execute", swift_opcodes):
                 findings.add(("handler", "swift", "Runtime", match["name"]))
         allowed_caller = relative.endswith("/VirtualMachineDispatch.swift") or "/Opcodes/" in "/" + relative
         if not allowed_caller:
             for match in SWIFT_EXECUTE_CALL.finditer(text):
                 findings.add(("handler-call", "swift", "Runtime", f"{match['name']} in {path.name}"))
+    for port, names in covered.items():
+        for opcode in opcodes:
+            if opcode not in DISPATCH_INLINE and (opcode if port == "csharp" else opcode[0].lower() + opcode[1:]) not in names:
+                findings.add(("handler-missing", port, "Runtime", opcode))
     return findings
 
 
@@ -331,7 +453,7 @@ def write_baseline(path, findings):
         "# Copyright 2026 Stephan Schlöpke",
         "# SPDX-License-Identifier: Apache-2.0",
         "#",
-        "# Known C#/Swift naming differences (implementation/PortConventions.md).",
+        "# Known C#/Swift/TypeScript naming differences (implementation/PortConventions.md).",
         "# Generated by scripts/verify-port-names.py --update-baseline.",
         "# Format: category<TAB>port<TAB>module<TAB>detail",
     ]

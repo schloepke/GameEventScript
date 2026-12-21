@@ -11,6 +11,23 @@
     /// Validates labels for an explicit built-in data constructor without evaluating its arguments.
     public static func dataArguments(_ type: String, _ labels: [String]) -> Bool { GesLiteralForms.positions(type, labels) != nil }
 
+    /// The source type name of a date or time form name such as `dateTime`, `DateTime`; nil for every other name.
+    public static func temporalTypeName(_ type: String) -> String? { GesDataConstruction.temporalKind(type).map(GesValue.temporalTypeName) }
+
+    /// The value a date or time cast of a constant gives, Nothing when it is no value of the type; nil for another type.
+    public static func temporalCast(_ value: GesValue, _ type: String) -> GesValue? { GesDataConstruction.temporalKind(type).map { GesTemporalOperations.cast(value, $0) } }
+
+    /// The value a date or time constructor of constant arguments gives, Nothing when they make no value.
+    public static func temporalConstruct(_ type: String, _ labels: [String], _ values: [GesValue]) -> GesValue {
+        (try? GesDataConstruction.create(type, labels, values, nil)) ?? .nothing
+    }
+
+    /// Whether a constant is an offset: ISO Text, an exact Duration or a seconds Quantity of whole minutes under 24 hours.
+    public static func isTemporalOffset(_ value: GesValue) -> Bool { GesTemporalOperations.offset(value) != nil }
+
+    /// Whether a value is a Duration with months or days, which has no fixed length.
+    public static func isCalendarDuration(_ value: GesValue) -> Bool { value.kind == .duration && (value.durationMonths != 0 || value.durationDays != 0) }
+
     /// Applies the source Number cast, including text parsing and invalid-input-to-Nothing conversion.
     public static func castNumber(_ value: GesValue) -> GesValue { GesCasts.number(value) }
 
@@ -110,7 +127,7 @@ extension GesCompilerSupport {
             case .argumentNameList where instruction.opcode == .constructData: return 3
             case .sourceRegisterList: return 1
             case .targetRegisterList: return 0
-            case .captureRegisterList: return 4
+            case .captureRegisterList, .indexRegisterList, .recordRegisterList: return 4
             case .tagRegisterList where instruction.opcode.isResultSend: return 3
             case .tagRegisterList where instruction.opcode == .emitMessageWithTags || instruction.opcode == .publishMessageWithTags: return 1
             default: return 2
@@ -118,9 +135,12 @@ extension GesCompilerSupport {
         }
     }
 
+    /// The most names and indexes a verb path may have, counted alone (specs/HostRuntime.md#change-paths).
+    public static var maxChangePathParts: Int { GesChangePath.maxParts }
+
     /// Returns operand positions referencing individual string constants.
     public static func textSlots(_ instruction: GesBytecodeInstruction) -> [Int] {
-        instruction.operands.compactMap { operand in operand.isString ? (operand == .customTypeName ? 2 : 1) : nil }
+        instruction.operands.compactMap { operand in operand.isString ? (operand == .customTypeName ? 2 : operand == .changePath ? 5 : 1) : nil }
     }
 
 }

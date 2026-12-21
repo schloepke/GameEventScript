@@ -4,7 +4,8 @@ import copy
 import unittest
 from pathlib import Path
 from core.corpus import InvalidDocument, read_corpus
-from checks.schema_api_checks import compare, prepare
+from checks.schema_api_checks import SCHEMA_CODE, DOCUMENT_CODE, change_base_case, client_missing, codec_case, compare, computed_case, ids_case, positioned, prepare
+from core.runner import requests, verify
 
 
 class SchemaApiExternalInputTests(unittest.TestCase):
@@ -24,6 +25,45 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('a', request['failingField'])
         self.assertEqual(['pos'], prepare(self.cases['external-value-nested'])['externalFields'])
         self.assertTrue(prepare(self.cases['external-baseline-delta'])['baselineExternal'])
+
+    def test_a_schema_error_may_name_its_source_and_the_other_declaration(self):
+        other = {'source': 'schema0.gess', 'line': 1, 'column': 1}
+        positioned({'code': 'schema.duplicateName', 'source': 'schema1.gess', 'other': other}, SCHEMA_CODE, located=True)
+        for wrong in [{'source': 'schema0.gess'}, {**other, 'path': 'x'}, {**other, 'line': -1}, {**other, 'source': ''}]:
+            with self.assertRaises(InvalidDocument):
+                positioned({'code': 'schema.duplicateName', 'other': wrong}, SCHEMA_CODE, located=True)
+        with self.assertRaises(InvalidDocument):
+            positioned({'code': 'document.syntax', 'source': 'a.gesd'}, DOCUMENT_CODE)
+        case = self.cases['error-shared-constant-twice']
+        error = case.expected['schema']['error']
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'error': {**error, 'message': 'extra'}}})[0])
+        moved = {**error, 'other': {**error['other'], 'line': 2}}
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': moved}})[0])
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'error': {k: v for k, v in error.items() if k != 'other'}}})[0])
+
+    def test_ids_are_compared_one_by_one(self):
+        source = 'schema :S as { n: :Number }\nhandle @P of :S with id :List(:Text max 3) max 2\n'
+        case = self.case('handle-id-message')
+        texts = {'type': ':List', 'items': [{'type': ':Text', 'value': 'a'}]}
+        case.metadata['schemaApi'] = {'sources': [source], 'handle': 'P', 'ids': {'values': [texts, {'type': ':Number.int64', 'value': '1'}], 'texts': ['["a"]', '[ ]']}}
+        case.expected['schema'] = {'ids': {'values': ['["a"]', None], 'texts': [texts, None]}}
+        self.assertEqual(2, len(prepare(case)['ids']['values']))
+        self.assertFalse(codec_case(case))
+
+        def verdict(values, read):
+            return compare(case, {'status': 'ok', 'schema': {'ids': {'values': values, 'texts': read}}})[0]
+
+        self.assertEqual('passed', verdict(['["a"]', None], [texts, None]))
+        for wrong in ((['["b"]', None], [texts, None]), (['["a"]', '[]'], [texts, None]), (['["a"]', None], [None, None]), (['["a"]', None], [texts, texts]), (['["a"]'], [texts, None])):
+            with self.subTest(wrong=wrong):
+                self.assertEqual('failed', verdict(*wrong))
+        for change in ({'handle': None}, {'ids': {}}, {'ids': {'values': [1], 'other': []}}, {'ids': {'texts': [1]}}, {'ids': {'values': [1]}}):
+            changed = copy.deepcopy(case)
+            changed.metadata['schemaApi'].update(change)
+            if change == {'handle': None}:
+                del changed.metadata['schemaApi']['handle']
+            with self.subTest(change=change), self.assertRaises(InvalidDocument):
+                prepare(changed)
 
     def test_only_records_can_be_external(self):
         number = {'type': ':Number.int64', 'value': '7'}
@@ -97,6 +137,320 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         self.assertEqual('passed', compare(case, seen({'failure': 'runtime.externalFieldAccessFailed'}))[0])
         self.assertEqual('failed', compare(case, seen({'failure': 'runtime.other'}))[0])
         self.assertEqual('failed', compare(case, seen({'bytes': '07'}))[0])
+
+    def store_case(self, name, change=None, expected=None):
+        case = copy.deepcopy(self.cases[name])
+        if change:
+            change(case.metadata['schemaApi']['store'])
+        if expected is not None:
+            case.expected['schema']['store'] = expected
+        return case
+
+    def test_a_state_document_is_read_against_the_stores_and_compared_by_value(self):
+        request = prepare(self.cases['store-state-document'])['store']
+        self.assertEqual('Unit', request['state']['type'])
+        self.assertIsNone(prepare(self.cases['store-entries'])['store']['state'])
+        for change in (lambda store: store['state'].update(type='unit'), lambda store: store['state'].update(extra=1),
+                       lambda store: store.update(print=True)):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-state-document', change))
+        with self.assertRaises(InvalidDocument):
+            prepare(self.store_case('store-entries', expected={'state': {'type': ':Text', 'value': 'x'}}))
+        case = self.cases['store-state-document']
+        wanted = case.expected['schema']['store']['state']
+        seen = lambda store: {'status': 'ok', 'schema': {'store': store}}
+        self.assertEqual('passed', compare(case, seen({'state': wanted}))[0])
+        self.assertEqual('failed', compare(case, seen({'state': {'type': ':Text', 'value': 'x'}}))[0])
+        self.assertEqual('failed', compare(case, seen({'entries': []}))[0])
+
+    def test_store_sources_reach_the_adapter_with_versions(self):
+        request = prepare(self.cases['store-handle-roots'])['store']
+        self.assertEqual(3, request['latest'])
+        self.assertEqual([{'handle': '@Repository:content~7', 'path': 'units.gesd'}, {'handle': '@Repository:mod', 'path': 'mod.gesd'}],
+                         request['stores'][0]['sources'])
+        self.assertIsNone(request['stores'][0]['roots'])
+        self.assertIsNone(request['files'][0]['version'])
+        self.assertEqual(4, prepare(self.cases['store-handle-version-mismatch'])['store']['files'][0]['version'])
+        named = prepare(self.cases['store-entries'])['store']
+        self.assertIsNone(named['latest'])
+        self.assertIsNone(named['stores'][0]['sources'])
+
+    def test_malformed_handle_setups_are_document_errors(self):
+        def both(store):
+            store['stores'][0]['roots'] = []
+        changes = [both, lambda c: c.update(refs={'#main': 7}), lambda c: c.update(latest=True),
+                   lambda c: c['files'][0].update(version='4'), lambda c: c['stores'][0].update(sources=[{'handle': 'units.gesd', 'path': 'a'}]),
+                   lambda c: c['stores'][0].update(sources=[{'handle': '@Repository:mod'}]),
+                   lambda c: c['stores'][0].update(sources='@Repository:mod'), lambda c: c['stores'][0].pop('sources')]
+        for change in changes:
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-handle-roots', change))
+        for expected in ({'failure': 'store.importMissing'}, {'failure': 'runtime.handleVersionMismatch', 'entries': []},
+                         {'sources': []}, {'errors': [{'code': 'store.importMissing', 'location': {'root': 'a', 'path': 'b'}}], 'sources': []}):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-handle-roots', expected=expected))
+
+    def test_visibility_tests_are_requested_and_compared(self):
+        case = self.cases['network-visibility-private-owner']
+        request = prepare(case)['visible']
+        self.assertEqual('Profile', request['store'])
+        self.assertEqual(':Handle', request['self']['type'])
+        self.assertIsNotNone(request['party'])
+        self.assertIsNone(prepare(self.cases['network-visibility-public-unset'])['visible']['party'])
+        raw = case.metadata['schemaApi']['visible']
+        for wrong in ({**raw, 'extra': 1}, {k: v for k, v in raw.items() if k != 'self'}, {**raw, 'self': raw['state']}, 'x'):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.case('network-visibility-private-owner', visible=wrong))
+        without_network = copy.deepcopy(case)
+        del without_network.metadata['schemaApi']['network']
+        with self.assertRaises(InvalidDocument):
+            prepare(without_network)
+        for expected in ('true', 1, None):
+            wrong = copy.deepcopy(case)
+            wrong.expected['schema']['visible'] = expected
+            with self.assertRaises(InvalidDocument):
+                prepare(wrong)
+        seen = lambda visible: {'status': 'ok', 'schema': {**copy.deepcopy(case.expected['schema']), 'visible': visible}}
+        self.assertEqual('passed', compare(case, seen(True))[0])
+        self.assertEqual('failed', compare(case, seen(False))[0])
+
+    def test_sources_and_failures_are_compared(self):
+        case = self.cases['store-handle-roots']
+        wanted = dict(case.expected['schema']['store'])
+        seen = lambda store: {'status': 'ok', 'schema': {'store': store}}
+        self.assertEqual('passed', compare(case, seen(copy.deepcopy(wanted)))[0])
+        self.assertEqual('failed', compare(case, seen({**copy.deepcopy(wanted), 'sources': ['@UnitFiles:content~7/units.gesd']}))[0])
+        mismatch = self.cases['store-handle-version-mismatch']
+        self.assertEqual('passed', compare(mismatch, seen({'failure': 'runtime.handleVersionMismatch'}))[0])
+        self.assertEqual('failed', compare(mismatch, seen({'failure': 'runtime.handleResolveFailed'}))[0])
+        self.assertEqual('failed', compare(mismatch, seen({'entries': []}))[0])
+
+    def test_printed_stores_are_requested_and_compared(self):
+        printed = prepare(self.cases['store-print'])['store']
+        self.assertTrue(printed['print'])
+        self.assertIsNone(printed['create'])
+        created = prepare(self.cases['store-print-created'])['store']
+        self.assertFalse(created['print'])
+        self.assertEqual(['Target', 'Hull', 'Unit'], [store['type'] for store in created['create']])
+        self.assertEqual({'handle': '@Target:10', 'state': created['create'][0]['entries'][0]['state']}, created['create'][0]['entries'][0])
+        self.assertFalse(prepare(self.cases['store-entries'])['store']['print'])
+        for change in (lambda c: c.update(print=False), lambda c: c.update(create=[]), lambda c: c.update(stores=[]),
+                       lambda c: c.update(create=[{'type': 'unit', 'entries': []}])):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-print', change))
+        for change in (lambda c: c.update(create={}), lambda c: c['create'][0]['entries'][0].pop('state'),
+                       lambda c: c['create'][0]['entries'][0].update(handle='Target:10'), lambda c: c['create'][0].update(extra=1)):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-print-created', change))
+        for name, expected in (('store-print', {'entries': []}), ('store-print', {'printFailure': 'invalidArgument'}),
+                               ('store-print-created', {'printed': 1}), ('store-print-created', {'printed': '', 'printFailure': 'invalidArgument'}),
+                               ('store-print-created', {'printFailure': 'other'}), ('store-entries', {'entries': [], 'printed': ''})):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case(name, expected=expected))
+        seen = lambda store: {'status': 'ok', 'schema': {'store': store}}
+        case = self.cases['store-print']
+        text = case.expected['schema']['store']['printed']
+        self.assertEqual('passed', compare(case, seen({'entries': [], 'printed': text}))[0])
+        self.assertEqual('failed', compare(case, seen({'entries': [], 'printed': text + '\n'}))[0])
+        invalid = self.cases['store-print-created-invalid']
+        self.assertEqual('passed', compare(invalid, seen({'entries': [], 'printFailure': 'invalidArgument'}))[0])
+        self.assertEqual('failed', compare(invalid, seen({'entries': [], 'printed': ''}))[0])
+
+    def test_printed_documents_and_store_formats_are_requested_and_compared(self):
+        case = self.cases['blocks-print-view']
+        self.assertEqual({'blocks': True}, prepare(case)['readDocument']['print'])
+        self.assertIsNone(prepare(self.cases['blocks-view-blocks'])['readDocument']['print'])
+        self.assertEqual({'blocks': True}, prepare(self.cases['blocks-print-store'])['store']['format'])
+        self.assertIsNone(prepare(self.cases['blocks-print-store-off'])['store']['format'])
+        wanted = case.expected['schema']['readDocument']
+        good = {'schema': wanted['schema'], 'value': wanted['value'], 'printed': wanted['printed'], 'reread': {'schema': wanted['schema'], 'value': wanted['value']}}
+        seen = lambda read: {'status': 'ok', 'schema': {'readDocument': read}}
+        self.assertEqual('passed', compare(case, seen(good))[0])
+        for change in ({'printed': wanted['printed'] + '\n'}, {'reread': {'error': {'code': 'document.unknownName', 'line': 1, 'column': 1, 'path': ''}}},
+                       {'reread': {'schema': wanted['schema'], 'value': {'type': ':Map', 'entries': []}}}):
+            self.assertEqual('failed', compare(case, seen({**good, **change}))[0], change)
+        broken = copy.deepcopy(case)
+        broken.expected['schema']['readDocument'].pop('printed')
+        with self.assertRaises(InvalidDocument):
+            prepare(broken)
+        broken = copy.deepcopy(self.cases['blocks-view-blocks'])
+        broken.expected['schema']['readDocument']['printed'] = ''
+        with self.assertRaises(InvalidDocument):
+            prepare(broken)
+        broken = copy.deepcopy(case)
+        broken.metadata['schemaApi']['readDocument']['print'] = {'blocks': 'yes'}
+        with self.assertRaises(InvalidDocument):
+            prepare(broken)
+        for change in (lambda c: c.update(format={'blocks': 1}), lambda c: c.update(format={'width': 3}), lambda c: c.pop('print')):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('blocks-print-store', change))
+
+    def test_projection_indexes_are_requested_and_compared(self):
+        case = self.cases['store-projection-index']
+        self.assertEqual(['UnitDisplay', 'UnitLabel'], prepare(case)['store']['index'])
+        self.assertEqual([], prepare(self.cases['store-entries'])['store']['index'])
+        for index in ('UnitDisplay', [''], ['A', 'A'], [7]):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-projection-index', lambda c: c.update(index=index)))
+        wanted = copy.deepcopy(case.expected['schema']['store'])
+        for expected in ({**wanted, 'indexes': {'UnitDisplay': wanted['indexes']['UnitDisplay']}},
+                         {**wanted, 'indexes': {'UnitDisplay': 'x', 'UnitLabel': []}},
+                         {'indexes': wanted['indexes'], 'failure': 'store.importMissing'}):
+            with self.assertRaises(InvalidDocument):
+                prepare(self.store_case('store-projection-index', expected=expected))
+        seen = lambda store: {'status': 'ok', 'schema': {'store': store}}
+        self.assertEqual('passed', compare(case, seen(copy.deepcopy(wanted)))[0])
+        swapped = copy.deepcopy(wanted)
+        swapped['indexes']['UnitLabel'] = list(reversed(swapped['indexes']['UnitLabel']))
+        self.assertEqual('failed', compare(case, seen(swapped))[0])
+
+
+
+
+
+class SchemaValuesCodecTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cases = read_corpus(sorted((Path(__file__).resolve().parents[3] / 'conformance/suites').rglob('*.md')))
+        cls.cases = [c for c in cases if c.kind == 'schemaApi']
+        cls.named = {c.id.rsplit('/', 1)[-1]: c for c in cls.cases}
+
+    def observations(self, cases, capabilities, observe):
+        return {'formatVersion': 1, 'requestDigest': requests(cases)['requestDigest'],
+                'implementation': {'id': 'test-fixture', 'version': '1'}, 'capabilities': capabilities,
+                'observations': {case.id: observe(case) for case in cases}}
+
+    def test_codec_cases_are_root_encodings_and_decodings_without_host_inputs(self):
+        selected = [case for case in self.cases if codec_case(case)]
+        self.assertGreater(len(selected), 150)
+        self.assertTrue(codec_case(self.named['encode-recursive-union']))
+        for name in ('external-value', 'external-baseline-delta', 'error-shared-constant-twice'):
+            self.assertFalse(codec_case(self.named[name]), name)
+        for case in selected:
+            raw = case.metadata['schemaApi']
+            self.assertNotIn('error', case.expected['schema'], case.id)
+            self.assertFalse(any(':Box' in source or ':Disc' in source or ':Poly' in source for source in raw.get('sources', [])), case.id)
+
+    def test_ids_of_several_values_reach_a_layout_bound_client(self):
+        # The conversions of ids and the codec cases whose sources hold such ids, apart from the owner's refusals, need only
+        # schema-values.
+        self.assertTrue(ids_case(self.named['id-set-text']))
+        self.assertFalse(ids_case(self.named['wire-encode']))
+        self.assertEqual('schema-values', client_missing(self.named['id-set-text'], []))
+        self.assertIsNone(client_missing(self.named['id-record'], ['schema-values']))
+        self.assertTrue(codec_case(self.named['wire-encode']))
+        self.assertTrue(codec_case(self.named['wire-decode']))
+        self.assertFalse(codec_case(self.named['wire-decode-order']))
+
+    def test_decodings_with_computed_fields_need_schema_computed(self):
+        # Without schema-computed a decoding with computed fields is no codec case; with it, it is, unless geometry excludes it.
+        computed = [case for case in self.cases if computed_case(case)]
+        self.assertTrue(computed_case(self.named['doctrine-decode-8']))
+        self.assertFalse(computed_case(self.named['encode-recursive-union']))
+        self.assertTrue(all(not codec_case(case) for case in computed))
+        selected = [case for case in computed if codec_case(case, computed=True)]
+        self.assertGreater(len(selected), 25)
+        self.assertTrue(codec_case(self.named['doctrine-decode-2'], computed=True))
+        self.assertFalse(codec_case(self.named['box-forms'], computed=True))
+        def observe(case):
+            return {'status': 'ok', 'schema': {key: case.expected['schema'][key] for key in ('encoded', 'decoded')}}
+        cases = [self.named['doctrine-decode-2'], self.named['doctrine-decode-8']]
+        # schema-values alone skips them for schema-computed; with it they are compared.
+        result = verify(cases, self.observations(cases, ['schema-values'], observe))
+        self.assertEqual({'passed': 0, 'failed': 0, 'error': 0, 'skipped': 2}, result['summary'])
+        self.assertTrue(all(r['missing'] == ['schema-computed'] for r in result['results']))
+        result = verify(cases, self.observations(cases, ['schema-values', 'schema-computed'], observe))
+        self.assertEqual({'passed': 2, 'failed': 0, 'error': 0, 'skipped': 0}, result['summary'])
+        def wrong(case):
+            observation = observe(case)
+            observation['schema']['decoded'] = {**observation['schema']['decoded'], 'byteCount': 0}
+            return observation
+        self.assertEqual(2, verify(cases, self.observations(cases, ['schema-values', 'schema-computed'], wrong))['summary']['failed'])
+
+    def test_a_codec_environment_is_compared_on_encoding_and_decoding_and_skips_the_rest(self):
+        # Encodings echo exactly; an expected decoding may hold only part of a Record, so it is no observation.
+        codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:20]
+        other = [case for case in self.cases if not codec_case(case) and not change_base_case(case)][:20]
+        cases = codec + other
+        def observe(case):
+            schema = {key: case.expected['schema'][key] for key in ('encoded', 'decoded') if key in case.expected['schema']}
+            return {'status': 'ok', 'schema': schema}
+        result = verify(cases, self.observations(cases, ['schema-values'], observe))
+        self.assertEqual({'passed': 20, 'failed': 0, 'error': 0, 'skipped': 20}, result['summary'])
+        skipped = [r for r in result['results'] if r['status'] == 'skipped']
+        self.assertTrue(all(r['missing'] == ['schema-api'] for r in skipped))
+        # A wrong encoding fails; without either capability every schemaApi case is a missing core capability.
+        encoded = next(case for case in codec if 'encoded' in case.expected['schema'])
+        def wrong(case):
+            observation = observe(case)
+            if case is encoded:
+                observation['schema']['encoded'] = {**observation['schema']['encoded'], 'bytes': 'ff'}
+            return observation
+        self.assertEqual(1, verify(codec, self.observations(codec, ['schema-values'], wrong))['summary']['failed'])
+        self.assertEqual(len(codec), verify(codec, self.observations(codec, [], observe))['summary']['error'])
+
+
+class ChangeBaseTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cases = read_corpus(sorted((Path(__file__).resolve().parents[3] / 'conformance/suites').rglob('*.md')))
+        cls.cases = [c for c in cases if c.kind == 'schemaApi']
+        cls.named = {c.id: c for c in cls.cases}
+
+    def case(self, name):
+        return copy.deepcopy(self.named['api.change-bases/' + name])
+
+    def observations(self, cases, capabilities, observe):
+        return {'formatVersion': 1, 'requestDigest': requests(cases)['requestDigest'],
+                'implementation': {'id': 'test-fixture', 'version': '1'}, 'capabilities': capabilities,
+                'observations': {case.id: observe(case) for case in cases}}
+
+    def test_a_change_base_reaches_the_adapter_with_its_defaults(self):
+        request = prepare(self.case('element'))
+        self.assertEqual('tags[2]', request['changeBase']['path'])
+        request = prepare(self.case('entry-long'))
+        self.assertIsNone(request['changeBase']['path'])
+
+    def test_a_change_base_needs_its_layout_roots_and_a_valid_expectation(self):
+        for key in ('handle', 'network', 'root'):
+            case = self.case('field-integer')
+            del case.metadata['schemaApi'][key]
+            with self.assertRaises(InvalidDocument, msg=key):
+                prepare(case)
+        for wanted in ('bytes:abc', 'bytes:' + '00' * 9, 'hash:00', 'conflict', 7):
+            case = self.case('field-integer')
+            case.expected['schema']['changeBase'] = wanted
+            with self.assertRaises(InvalidDocument, msg=wanted):
+                prepare(case)
+        case = self.case('field-integer')
+        case.metadata['schemaApi']['changeBase']['path'] = 1
+        with self.assertRaises(InvalidDocument):
+            prepare(case)
+        case = self.case('field-integer')
+        del case.metadata['schemaApi']['changeBase']
+        with self.assertRaises(InvalidDocument):
+            prepare(case)
+
+    def test_change_bases_answer_only_the_change_base_cases(self):
+        bases = [case for case in self.cases if change_base_case(case)]
+        self.assertEqual(81, len(bases))
+        self.assertTrue(all(not codec_case(case, computed=True) for case in bases))
+        codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:3]
+        cases = bases + codec
+        def observe(case):
+            return {'status': 'ok', 'schema': {key: case.expected['schema'][key] for key in ('encoded', 'changeBase') if key in case.expected['schema']}}
+        result = verify(cases, self.observations(cases, ['change-bases'], observe))
+        self.assertEqual({'passed': 81, 'failed': 0, 'error': 0, 'skipped': 3}, result['summary'])
+        self.assertTrue(all(r['missing'] == ['schema-values'] for r in result['results'] if r['status'] == 'skipped'))
+        # Without change-bases a codec environment skips them; a wrong base fails.
+        result = verify(cases, self.observations(cases, ['schema-values'], observe))
+        self.assertEqual({'passed': 3, 'failed': 0, 'error': 0, 'skipped': 81}, result['summary'])
+        self.assertTrue(all(r['missing'] == ['change-bases'] for r in result['results'] if r['status'] == 'skipped'))
+        def wrong(case):
+            return {'status': 'ok', 'schema': {'changeBase': 'none' if case.expected['schema']['changeBase'] != 'none' else 'absent'}}
+        self.assertEqual(81, verify(bases, self.observations(bases, ['change-bases'], wrong))['summary']['failed'])
+        # An environment with schema-api compares the base as well.
+        self.assertEqual(81, verify(bases, self.observations(bases, ['schema-api'], wrong))['summary']['failed'])
 
 
 if __name__ == '__main__':

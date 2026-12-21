@@ -32,7 +32,8 @@ struct GesAstOptimizer {
             let minimum = field.minimum.flatMap(changed)
             let maximum = field.maximum.flatMap(changed)
             let computed = field.computed.flatMap(changed)
-            guard minimum != nil || maximum != nil || computed != nil else { return nil }
+            let fallback = field.fallback.flatMap(changed)
+            guard minimum != nil || maximum != nil || computed != nil || fallback != nil else { return nil }
             return .init(
                 name: field.name,
                 type: field.type,
@@ -40,6 +41,10 @@ struct GesAstOptimizer {
                 minimum: minimum ?? field.minimum,
                 maximum: maximum ?? field.maximum,
                 computed: computed ?? field.computed,
+                fallback: fallback ?? field.fallback,
+                elementType: field.elementType,
+                listBound: field.listBound,
+                listExact: field.listExact,
                 location: field.location
             )
         }
@@ -87,6 +92,22 @@ struct GesAstOptimizer {
             let optimizedBody = statements(body)
             guard value != nil || optimizedBody != nil else { return nil }
             kind = .seeded(value ?? seed, optimizedBody ?? body)
+        case .transaction(let overwrite, let key, let body, let binding):
+            let optimizedKey = key.flatMap(changed)
+            let optimizedBody = statements(body)
+            guard optimizedKey != nil || optimizedBody != nil else { return nil }
+            kind = .transaction(overwrite, optimizedKey ?? key, optimizedBody ?? body, binding)
+        case .verb(let verb, let path, let value):
+            let optimizedPath = changed(path)
+            let optimizedValue = value.flatMap(changed)
+            guard optimizedPath != nil || optimizedValue != nil else { return nil }
+            kind = .verb(verb, optimizedPath ?? path, optimizedValue ?? value)
+        case .decision: return nil
+        case .refusal(let entry, let place, let detail):
+            let optimizedEntry = changed(entry)
+            let optimizedPlace = place.flatMap { steps in Self.changedMap(steps) { step in step.index.flatMap(changed).map { GesRefusalStep(name: step.name, index: $0) } } }
+            guard optimizedEntry != nil || optimizedPlace != nil else { return nil }
+            kind = .refusal(optimizedEntry ?? entry, optimizedPlace ?? place, detail)
         }
         return .init(kind: kind, location: s.location)
     }
@@ -122,7 +143,7 @@ struct GesAstOptimizer {
     // its own, so that an unoptimized build does not reserve stack for every form on each level.
     func expression(_ e: GesExpression) -> GesExpression {
         switch e.kind {
-        case .assembly, .literal, .name, .handler, .dice, .series: return e
+        case .assembly, .literal, .name, .handler, .typeValue, .dice, .series: return e
         case .constant(let name): return constant(name, e)
         default: break
         }
@@ -145,12 +166,12 @@ struct GesAstOptimizer {
     // (nested lists at the nesting limit: 233 instead of 125 KB of stack, arm64).
     func optimizedChildren(_ kind: GesExpression.Kind) -> GesExpression.Kind? {
         switch kind {
-        case .assembly, .literal, .name, .constant, .handler, .dice, .series: return nil
-        case .unary, .member, .cast, .check, .predicate: return optimizedOperand(kind)
+        case .assembly, .literal, .name, .constant, .handler, .typeValue, .dice, .series: return nil
+        case .unary, .member, .cast, .check, .signatureCheck, .predicate, .store, .storeRead: return optimizedOperand(kind)
         case .binary, .random, .seeded: return optimizedPair(kind)
         case .call, .extensionCall, .constructor, .message: return optimizedArguments(kind)
         case .between, .list, .combined, .intrinsic, .map: return optimizedItems(kind)
-        case .send, .range, .choice, .generated: return optimizedClauses(kind)
+        case .send, .watch, .cancel, .subscribe, .range, .choice, .generated: return optimizedClauses(kind)
         case .selector: return optimizedSelector(kind)
         }
     }
@@ -161,7 +182,14 @@ struct GesAstOptimizer {
         case .member(let target, let name): return changed(target).map { .member($0, name) }
         case .cast(let value, let type): return changed(value).map { .cast($0, type) }
         case .check(let value, let type): return changed(value).map { .check($0, type) }
+        case .signatureCheck(let value, let message, let labels): return changed(value).map { .signatureCheck($0, message, labels) }
         case .predicate(let value, let name): return value.flatMap(changed).map { .predicate($0, name) }
+        case .store(let type, let root, let part):
+            let optimizedRoot = root.flatMap(changed)
+            let optimizedPart = part.flatMap(changed)
+            guard optimizedRoot != nil || optimizedPart != nil else { return nil }
+            return .store(type, optimizedRoot ?? root, optimizedPart ?? part)
+        case .storeRead(let type, let root, let read): return root.flatMap(changed).map { .storeRead(type, $0, read) }
         default: preconditionFailure()
         }
     }
@@ -199,12 +227,26 @@ struct GesAstOptimizer {
     // Forms with optional or repeated parts, each rebuilt only when one of them changed.
     @inline(never) func optimizedClauses(_ kind: GesExpression.Kind) -> GesExpression.Kind? {
         switch kind {
-        case .send(let publish, let message, let tags, let delay):
+        case .send(let publish, let message, let tags, let delay, let name, let repeats):
             let value = changed(message)
             let optimizedTags = changedList(tags)
             let optimizedDelay = delay.flatMap(changed)
-            guard value != nil || optimizedTags != nil || optimizedDelay != nil else { return nil }
-            return .send(publish, value ?? message, optimizedTags ?? tags, optimizedDelay ?? delay)
+            let optimizedName = name.flatMap(changed)
+            guard value != nil || optimizedTags != nil || optimizedDelay != nil || optimizedName != nil else { return nil }
+            return .send(publish, value ?? message, optimizedTags ?? tags, optimizedDelay ?? delay, optimizedName ?? name, repeats)
+        case .watch(var watch):
+            let value = changed(watch.message)
+            let optimizedTags = changedList(watch.tags)
+            let optimizedName = watch.name.flatMap(changed)
+            let optimizedWatched = changed(watch.watched)
+            guard value != nil || optimizedTags != nil || optimizedName != nil || optimizedWatched != nil else { return nil }
+            watch.message = value ?? watch.message
+            watch.tags = optimizedTags ?? watch.tags
+            watch.name = optimizedName ?? watch.name
+            watch.watched = optimizedWatched ?? watch.watched
+            return .watch(watch)
+        case .cancel(let mode, let name): return name.flatMap(changed).map { .cancel(mode, $0) }
+        case .subscribe(let unsubscribe, let target): return changed(target).map { .subscribe(unsubscribe, $0) }
         case .range(let from, let to, let step):
             let a = changed(from)
             let b = changed(to)
@@ -240,9 +282,11 @@ struct GesAstOptimizer {
                 return value === child ? nil : value
             } : changedList(selector.expressions)
         let optimizedTarget = changed(target)
-        guard expressions != nil || optimizedTarget != nil else { return nil }
+        let keys = selector.keys.flatMap(changed)
+        guard expressions != nil || optimizedTarget != nil || keys != nil else { return nil }
         var optimized = selector
         if let expressions { optimized.expressions = expressions }
+        if let keys { optimized.keys = keys }
         return .selector(optimizedTarget ?? target, optimized)
     }
 
@@ -269,7 +313,7 @@ struct GesAstOptimizer {
     @inline(never) func fold(_ e: GesExpression) -> GesExpression {
         if case .literal = e.kind { return e }
         guard let value = Self.evaluate(e), let literal = Self.literal(value, e.location) else { return e }
-        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#random-values).
+        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#randomness-dice-and-series).
         if case .unary(.negate, let operand) = e.kind { literal.decimalLiteral = operand.decimalLiteral }
         return literal
     }

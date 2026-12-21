@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "../../../../artifacts/typescript/packages/runtime/src",
+    "tsBuildInfoFile": "../../../../artifacts/typescript/packages/runtime/src.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts"]
+}

@@ -67,8 +67,12 @@
     case hasValue
     /// `[:sum]`.
     case sum
-    /// `[:count]`.
+    /// `[:count]` and `[:count item where condition]`.
     case count
+    /// `[:any item where condition]`.
+    case any
+    /// `[:all item where condition]`.
+    case all
     /// `^`, `²` and `³`.
     case power
     /// `sqrt` and `√`.
@@ -131,6 +135,13 @@
     case part
     /// `.points[:count]` of a Poly.
     case pointCount
+    /// `self`, the handle of the entry a visibility rule tests.
+    case `self`
+    /// `party.name`, a party value (the path's only name) of the network whose visibility rule reads it.
+    case party
+    /// A meta member (the path's only name) of the handle that the child gives: `root`, the root's handle, or `id` or `part`,
+    /// a Number.
+    case meta
 
     /// The name in the canonical form and the layouts.
     @_spi(Generator) public var name: String {
@@ -161,6 +172,8 @@
         case .hasValue: "hasValue"
         case .sum: "sum"
         case .count: "count"
+        case .any: "any"
+        case .all: "all"
         case .power: "power"
         case .sqrt: "sqrt"
         case .cbrt: "cbrt"
@@ -192,6 +205,9 @@
         case .polyOf: "polyOf"
         case .part: "part"
         case .pointCount: "pointCount"
+        case .`self`: "self"
+        case .party: "party"
+        case .meta: "meta"
         }
     }
 
@@ -206,8 +222,9 @@
     }
 }
 
-/// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, or a record or list
-/// that only a path, `has value` or an aggregate reads.
+/// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
+/// that only a path, `has value` or an aggregate reads, a closed Tag or a handle, which only `=`, `<>` and `has value`
+/// read, or a date and time value, which comparisons, choices, `default`, `has value` and its numeric parts read.
 @_spi(Generator) public enum GesComputedType: String, Sendable {
     /// A number with its unit.
     case number = "Number"
@@ -229,9 +246,39 @@
     case disc = "Disc"
     /// A Poly with its unit.
     case poly = "Poly"
+    /// A Tag of a closed set, or a tag literal.
+    case tag = "Tag"
+    /// A handle of one handle type.
+    case handle = "Handle"
+    /// An Instant.
+    case instant = "Instant"
+    /// A DateTime.
+    case dateTime = "DateTime"
+    /// A Date.
+    case date = "Date"
+    /// A Time.
+    case time = "Time"
+    /// A YearWeek.
+    case yearWeek = "YearWeek"
+    /// A YearMonth.
+    case yearMonth = "YearMonth"
+    /// A Duration.
+    case duration = "Duration"
 
     /// Whether the type is a spatial value.
     @_spi(Generator) public var isSpatial: Bool { self == .vector || self == .point || self == .box || self == .disc || self == .poly }
+
+    /// Whether the type is a date and time value, which comparisons, choices, `default`, `has value` and its numeric parts read.
+    @_spi(Generator) public var isTemporal: Bool {
+        switch self {
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: true
+        default: false
+        }
+    }
+
+    /// The fixed range of the whole numbers of a numeric part of a date and time value of the type, or nil for a name that is
+    /// none (specs/Schemas.md#computed-date-and-time).
+    @_spi(Generator) public func partRange(_ name: String) -> (lower: Int64, upper: Int64)? { GesSchemaTemporal.partRange(self, name) }
 }
 
 /// The kinds of a computed scalar.
@@ -258,10 +305,28 @@
     case disc
     /// A Poly.
     case poly
+    /// A Tag.
+    case tag
+    /// A handle.
+    case handle
+    /// An Instant.
+    case instant
+    /// A DateTime.
+    case dateTime
+    /// A Date.
+    case date
+    /// A Time.
+    case time
+    /// A YearWeek.
+    case yearWeek
+    /// A YearMonth.
+    case yearMonth
+    /// A Duration.
+    case duration
 }
 
-/// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, or
-/// nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
+/// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, a tag,
+/// a handle, or nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
 /// zero as +0, as the virtual machine stores them; a Box, Disc or Poly holds the geometry library's value.
 @_spi(Generator) public struct GesComputedValue: Sendable {
     /// The kind.
@@ -270,16 +335,19 @@
     @_spi(Generator) public let integer: Int64
     /// The binary64 of a float, or the ratio of a percentage.
     @_spi(Generator) public let number: Double
-    /// The spatial value.
+    /// The spatial value, the name of a tag or a handle.
     let shape: Shape?
 
-    /// The spatial value of a computed value.
+    /// The spatial value, tag name or handle of a computed value.
     enum Shape: Sendable {
         case vector(GesVector)
         case point(GesPoint)
         case box(GesBox)
         case disc(GesDisc)
         case poly(GesPoly)
+        case tag(String)
+        case handle(GesHandle)
+        case calendar(months: Int64, days: Int64)
     }
 
     init(kind: GesComputedKind, integer: Int64, number: Double, shape: Shape? = nil) {
@@ -324,6 +392,51 @@
     static func of(disc: GesDisc) -> GesComputedValue { GesComputedValue(kind: .disc, integer: 0, number: 0, shape: .disc(disc)) }
 
     static func of(poly: GesPoly) -> GesComputedValue { GesComputedValue(kind: .poly, integer: 0, number: 0, shape: .poly(poly)) }
+
+    static func of(tag name: String) -> GesComputedValue { GesComputedValue(kind: .tag, integer: 0, number: 0, shape: .tag(name)) }
+
+    static func of(handle: GesHandle) -> GesComputedValue { GesComputedValue(kind: .handle, integer: 0, number: 0, shape: .handle(handle)) }
+
+    /// The root of a handle of a type with a root, which holds that handle instead of a new one: the root has its id and no part.
+    static func of(rootOf handle: GesHandle) -> GesComputedValue { GesComputedValue(kind: .handle, integer: 1, number: 0, shape: .handle(handle)) }
+
+    var isRoot: Bool { kind == .handle && integer == 1 }
+
+    /// A date or time value of one count (specs/Semantics/Time.md#values).
+    static func of(temporal kind: GesComputedKind, _ count: Int64) -> GesComputedValue { GesComputedValue(kind: kind, integer: count, number: 0) }
+
+    /// A Duration: its milliseconds, and its months and days where either is not zero.
+    static func of(durationMonths months: Int64, days: Int64, milliseconds: Int64) -> GesComputedValue {
+        GesComputedValue(kind: .duration, integer: milliseconds, number: 0, shape: months == 0 && days == 0 ? nil : .calendar(months: months, days: days))
+    }
+
+    var isTemporal: Bool {
+        switch kind {
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: true
+        default: false
+        }
+    }
+
+    var months: Int64 {
+        if case .calendar(let months, _) = shape { return months }
+        return 0
+    }
+
+    var days: Int64 {
+        if case .calendar(_, let days) = shape { return days }
+        return 0
+    }
+
+    var handle: GesHandle {
+        guard case .handle(let handle) = shape else { preconditionFailure("The value is no handle.") }
+        return handle
+    }
+
+    /// The name of a tag.
+    @_spi(Generator) public var tagName: String {
+        guard case .tag(let name) = shape else { preconditionFailure("The value is no Tag.") }
+        return name
+    }
 
     var isNothing: Bool { kind == .nothing }
     var isNumeric: Bool { kind == .integer || kind == .float || kind == .percentage }
@@ -372,8 +485,8 @@
     @_spi(Generator) public let literal: GesComputedValue
     /// The exact decimal of a literal, which the canonical form writes.
     @_spi(Generator) public let decimal: GesSchemaDecimal
-    /// The field names from the record, or from the element for an item; for sum and count, the list; for a part, the part's
-    /// name.
+    /// The field names from the record, or from the element for an item; for a part, the part's
+    /// name; for a meta member, its name.
     @_spi(Generator) public let path: [String]
     /// The first unit check.
     @_spi(Generator) public let first: Bool
@@ -384,10 +497,48 @@
     /// For a path: whether each field on it is optional. The checker sets it and the next two while it builds the
     /// expression, before the node is shared, so the node is immutable once a schema set holds it.
     @_spi(Generator) public internal(set) var optionalSteps: [Bool] = []
+    /// The members of the closed tag set a Tag field reads; nil for a tag literal and every other node.
+    @_spi(Generator) public internal(set) var tags: [String]?
+    /// The handle type a node of type Handle gives.
+    var handle: GesResolvedHandle?
+    /// The parts a node of type Duration may hold: those of its field's form, or all where the forms of a choice differ.
+    var form = GesSchemaDurationForm.full
+    /// For a path, the declared type of the stored value it reaches, or the computed field it ends at, which lives as long as
+    /// its schema.
+    var stored: GesResolvedType?
+    unowned var computed: GesResolvedComputed?
     /// How many leading fields of the path `has value` around the read proves present.
     @_spi(Generator) public internal(set) var present = 0
     /// Whether the node gives nothing where an optional field it reads is absent; NaN, which is nothing too, is not counted.
     @_spi(Generator) public internal(set) var mayBeAbsent = false
+
+    /// The handle read whose identity a meta member gives, through every meta member; the node itself for any other node. A
+    /// meta member is present exactly where that handle is.
+    @_spi(Generator) public var identified: GesComputedNode {
+        var node = self
+        while node.op == .meta { node = node.children[0] }
+        return node
+    }
+
+    /// How a handle of the node's type is keyed: whether it has a part beside its root, and whether its id, or the part it
+    /// has, is a Text or a whole number with a declared range, unbounded without one.
+    @_spi(Generator) public var handleKey: (hasPart: Bool, isText: Bool, lower: Double, upper: Double) {
+        let type = handle!.id!
+        return (
+            hasPart: handle!.hasPart,
+            isText: type.kind == .text,
+            lower: type.constraints.lower.map { Double($0.value.canonical)! } ?? -Double.infinity,
+            upper: type.constraints.upper.map { Double($0.value.canonical)! } ?? Double.infinity
+        )
+    }
+
+    /// Whether the id of a handle of the node's type, its root's for a type with a part, holds several values, so that generated
+    /// handles hold its canonical text (specs/Schemas.md#ids-of-several-values).
+    @_spi(Generator) public var handleHoldsIdValues: Bool {
+        var declarer = handle!
+        while let root = declarer.root { declarer = root }
+        return declarer.id.idForm != nil
+    }
 
     init(
         _ op: GesComputedOp,
@@ -500,7 +651,14 @@ enum GesComputedMath {
     static func equal(_ a: GesComputedValue, _ b: GesComputedValue, _ sameUnit: Bool, _ negate: Bool) -> GesComputedValue {
         if a.isNothing || b.isNothing { return .nothing }
         let equal: Bool
-        if !a.isNumeric || !b.isNumeric {
+        // Tags compare their names as exact scalar sequences, handles their type and identity without the version.
+        if case .tag(let left) = a.shape {
+            if case .tag(let right) = b.shape { equal = left.unicodeScalars.elementsEqual(right.unicodeScalars) } else { equal = false }
+        } else if case .handle(let left) = a.shape {
+            if case .handle(let right) = b.shape { equal = left == right } else { equal = false }
+        } else if a.isTemporal {
+            equal = GesComputedTemporal.equal(a, b)
+        } else if !a.isNumeric || !b.isNumeric {
             equal = a.kind == b.kind
         } else if a.kind == .integer && b.kind == .integer {
             equal = sameUnit && a.integer == b.integer
@@ -508,6 +666,26 @@ enum GesComputedMath {
             equal = sameUnit && GesComparison.near(a.numeric, b.numeric)
         }
         return .of(boolean: equal != negate)
+    }
+
+    /// `=` or `<>` of two handles of which at least one is the root of another. Binding gives both one handle type, whose handles
+    /// have no part, so the ids decide; a handle read from a state that holds one of another type is never equal.
+    static func equalRoots(_ a: GesComputedValue, _ b: GesComputedValue, _ type: String, _ negate: Bool) -> GesComputedValue {
+        if a.isNothing || b.isNothing { return .nothing }
+        let left = a.handle
+        let right = b.handle
+        let equal: Bool = (a.isRoot || GesText.scalarEqual(left.typeName, type)) && (b.isRoot || GesText.scalarEqual(right.typeName, type)) && GesHandle.keyEquals(left.id, right.id)
+        return .of(boolean: equal != negate)
+    }
+
+    /// A meta member of a handle of the type, without reading a state and without a new handle; nothing for nothing and for a
+    /// handle of another type, which only a state that does not fit its schema holds.
+    static func meta(_ value: GesComputedValue, _ type: String, _ name: String) -> GesComputedValue {
+        if value.kind != .handle { return .nothing }
+        let handle = value.handle
+        if !value.isRoot && !GesText.scalarEqual(handle.typeName, type) { return .nothing }
+        if name == "root" { return .of(rootOf: handle) }
+        return (name == "id" ? handle.id : handle.part).integerValue.map { .of(integer: $0) } ?? .nothing
     }
 
     static func not(_ a: GesComputedValue) -> GesComputedValue { a.kind == .true ? .of(boolean: false) : a.kind == .false ? .of(boolean: true) : .nothing }
@@ -715,6 +893,44 @@ protocol GesComputedScope {
     func count(_ path: [String]) -> Int
 
     func element(_ path: [String], _ index: Int) -> any GesComputedScope
+
+    /// The handle of the entry a visibility rule tests; nothing outside a rule.
+    func entry() -> GesComputedValue
+
+    /// A party value of the network whose visibility rule reads it; nothing where it is not set and outside a rule.
+    func party(_ name: String) -> GesComputedValue
+}
+
+extension GesComputedScope {
+    func entry() -> GesComputedValue { .nothing }
+
+    func party(_ name: String) -> GesComputedValue { .nothing }
+}
+
+/// The date and time values of computed fields (specs/Schemas.md#computed-date-and-time): they compare, and their numeric parts
+/// are whole numbers, as the virtual machine reads them.
+enum GesComputedTemporal {
+    /// The order of two values of one type, nothing where either is nothing or where two Durations do not compare (R11).
+    static func compare(_ a: GesComputedValue, _ b: GesComputedValue, _ relation: Int) -> GesComputedValue {
+        if a.isNothing || b.isNothing || a.kind != b.kind { return .nothing }
+        let order: Int?
+        if a.kind == .duration {
+            order = GesTemporalMath.compareDurations(a.months, a.days, a.integer, b.months, b.days, b.integer)
+        } else {
+            order = a.integer < b.integer ? -1 : a.integer > b.integer ? 1 : 0
+        }
+        guard let order else { return .nothing }
+        return .of(boolean: relation == 0 ? order < 0 : relation == 1 ? order <= 0 : relation == 2 ? order > 0 : order >= 0)
+    }
+
+    /// Equality of kind and count, and of every part of a Duration.
+    static func equal(_ a: GesComputedValue, _ b: GesComputedValue) -> Bool { a.kind == b.kind && a.integer == b.integer && a.months == b.months && a.days == b.days }
+
+    /// A numeric part as an integer; nothing for nothing.
+    static func part(_ value: GesComputedValue, _ name: String) -> GesComputedValue {
+        if value.isNothing { return .nothing }
+        return GesSchemaTemporal.part(value.kind, value.integer, value.months, value.days, name).map { .of(integer: $0) } ?? .nothing
+    }
 }
 
 enum GesComputedEvaluation {
@@ -727,6 +943,10 @@ enum GesComputedEvaluation {
             return scope.read(node.path, percentage: node.type == .percentage)
         case .item:
             return item!.read(node.path, percentage: node.type == .percentage)
+        case .`self`:
+            return scope.entry()
+        case .party:
+            return scope.party(node.path[0])
         case .negate where node.type == .vector:
             return GesComputedSpatial.negate(evaluate(children[0], scope, item))
         case .negate:
@@ -775,6 +995,8 @@ enum GesComputedEvaluation {
                 points.append(point.point)
             }
             return .of(poly: GesPoly(points))
+        case .part where children[0].type.isTemporal:
+            return GesComputedTemporal.part(evaluate(children[0], scope, item), node.path[0])
         case .part:
             return GesComputedSpatial.part(evaluate(children[0], scope, item), node.path[0])
         case .pointCount:
@@ -789,13 +1011,23 @@ enum GesComputedEvaluation {
             return GesComputedMath.divide(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, node.second, node.third)
         case .less, .lessOrEqual, .greater, .greaterOrEqual:
             let relation = node.op == .less ? 0 : node.op == .lessOrEqual ? 1 : node.op == .greater ? 2 : 3
+            if children[0].type.isTemporal { return GesComputedTemporal.compare(evaluate(children[0], scope, item), evaluate(children[1], scope, item), relation) }
             return GesComputedMath.compare(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, relation)
+        case .meta:
+            return GesComputedMath.meta(evaluate(children[0], scope, item), children[0].handle!.name, node.path[0])
+        case .equal where children[0].op == .meta || children[1].op == .meta, .notEqual where children[0].op == .meta || children[1].op == .meta:
+            let a = evaluate(children[0], scope, item)
+            let b = evaluate(children[1], scope, item)
+            guard let type = children[0].handle else { return GesComputedMath.equal(a, b, node.first, node.op == .notEqual) }
+            return GesComputedMath.equalRoots(a, b, type.name, node.op == .notEqual)
         case .equal, .notEqual:
             return GesComputedMath.equal(evaluate(children[0], scope, item), evaluate(children[1], scope, item), node.first, node.op == .notEqual)
-        case .and:
-            return GesComputedMath.and(evaluate(children[0], scope, item), evaluate(children[1], scope, item))
-        case .or:
-            return GesComputedMath.or(evaluate(children[0], scope, item), evaluate(children[1], scope, item))
+        case .and, .or:
+            // Like the VM, a false left side of `and` (a true one of `or`) decides without the right side.
+            let left = evaluate(children[0], scope, item)
+            if left.kind == (node.op == .and ? .false : .true) { return left }
+            let right = evaluate(children[1], scope, item)
+            return node.op == .and ? GesComputedMath.and(left, right) : GesComputedMath.or(left, right)
         case .choice:
             for index in stride(from: 0, to: children.count - 1, by: 2) where evaluate(children[index + 1], scope, item).kind == .true {
                 return evaluate(children[index], scope, item)
@@ -827,7 +1059,19 @@ enum GesComputedEvaluation {
             return count == 0 ? .of(integer: 0) : sum
         case .count:
             let source = children[0]
-            return .of(integer: Int64((source.op == .item ? item! : scope).count(source.path)))
+            let list = source.op == .item ? item! : scope
+            let count = list.count(source.path)
+            if children.count == 1 { return .of(integer: Int64(count)) }
+            var passed: Int64 = 0
+            for index in 0..<count where evaluate(children[1], scope, list.element(source.path, index)).kind == .true { passed += 1 }
+            return .of(integer: passed)
+        case .any, .all:
+            // `any` stops at the first condition that is true, `all` at the first that is not.
+            let source = children[0]
+            let list = source.op == .item ? item! : scope
+            let any = node.op == .any
+            for index in 0..<list.count(source.path) where (evaluate(children[1], scope, list.element(source.path, index)).kind == .true) == any { return .of(boolean: any) }
+            return .of(boolean: !any)
         case .power:
             return GesComputedMath.power(evaluate(children[0], scope, item), evaluate(children[1], scope, item))
         case .atan2:
@@ -847,6 +1091,7 @@ enum GesComputedCanonical {
         switch node.op {
         case .literal:
             switch node.literal.kind {
+            case .tag: output += "tag " + node.literal.tagName
             case .true: output += "true"
             case .false: output += "false"
             default:
@@ -861,9 +1106,11 @@ enum GesComputedCanonical {
         case .field, .item:
             output += node.op == .field ? "field" : "item"
             for name in node.path { output += " " + name }
-        case .part:
-            output += "part " + node.path[0] + " "
+        case .part, .meta:
+            output += node.op.name + " " + node.path[0] + " "
             write(node.children[0], &output)
+        case .party:
+            output += "party " + node.path[0]
         default:
             output += node.op.name
             for child in node.children {

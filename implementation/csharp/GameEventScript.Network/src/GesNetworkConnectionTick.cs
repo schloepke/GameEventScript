@@ -98,7 +98,7 @@ public sealed partial class GesNetworkConnection
     {
         if (!_tickOpen) throw new InvalidOperationException("No tick is open.");
         _tickOpen = false;
-        if (State != GesNetworkState.Connected)
+        if (!Live)
         {
             ClearStage();
             return GesNetworkSendStatus.NotConnected;
@@ -139,7 +139,7 @@ public sealed partial class GesNetworkConnection
     {
         for (var route = 0; route < _routeCount; route++)
         {
-            if (_stageKinds[route] == StagePublished && _topics[route]!.Subscribed) _sendLatest[route]!.Set(_stageRecords[route].AsSpan(0, _stageLengths[route]));
+            if (_stageKinds[route] == StagePublished && _topics[route]!.Subscribed) _sendLatest[route]!.Set(_stageRecords[route].AsSpan(0, _stageLengths[route]), false, _storeBarrier);
         }
 
         ClearStage();
@@ -178,7 +178,7 @@ public sealed partial class GesNetworkConnection
                 continue;
             }
 
-            slot.Set(kind == StagePublished ? _stageRecords[route].AsSpan(0, _stageLengths[route]) : _lastRecords[route].AsSpan(0, _lastLengths[route]), true);
+            slot.Set(kind == StagePublished ? _stageRecords[route].AsSpan(0, _stageLengths[route]) : _lastRecords[route].AsSpan(0, _lastLengths[route]), true, _storeBarrier);
             _tickUnsent[route] = true;
             _tickPending++;
         }
@@ -230,6 +230,22 @@ public sealed partial class GesNetworkConnection
     {
         ClearStage();
         _tickWaiting = _tickSending = _tickCurrent = _tickFrameDue = false;
+    }
+
+    // A new session after a reconnect: no tick is in transmission or held, the numbering restarts, and the topics have no
+    // published state to include.
+    private void ResetTicks()
+    {
+        DropTicks();
+        _tickNumber = _nextTick = 0;
+        _tickPending = 0;
+        Array.Clear(_tickMembers, 0, _tickMembers.Length);
+        Array.Clear(_tickUnsent, 0, _tickUnsent.Length);
+        Array.Clear(_held, 0, _held.Length);
+        Array.Clear(_reported, 0, _reported.Length);
+        Array.Clear(_hasLast, 0, _hasLast.Length);
+        _hasHeldTick = _hasReportedTick = false;
+        _heldTickCount = 0;
     }
 
     private int TickFrameSize()
@@ -364,7 +380,7 @@ public sealed partial class GesNetworkConnection
             ReadOnlySpan<byte> record;
             if (fromHeld) record = _heldRecords[route].AsSpan(0, _heldLengths[route]);
             else _topics[route]!.Find(number, out record);
-            if (!AddEvent(GesNetworkEventKind.Message, route, record, Counter.Pending, string.Empty, string.Empty, false)) return Fail(GesNetworkCodes.QueueFull);
+            if (!AddMessage(route, record)) return Fail(GesNetworkCodes.QueueFull);
             _reported[route] = true;
             _reportedNumbers[route] = number;
         }

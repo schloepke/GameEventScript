@@ -34,7 +34,7 @@ public sealed class GameEventScriptDocumentationConsistencyTests
             "Builder, CompileOptions, CompileException",
             "Program, all segment/entry/view types, instruction and ID types",
             "BinaryFormat constants, Reader, read options/limits/retention, Writer, Validator, format error, Dumper",
-            "Message, MessageArgument(s), MessageSignature",
+            "Message, MessageArgument(s), MessageSignature, MessageTags",
             "Value, ValueSlice, ValueArguments, ValueMap, integer/float range",
             "HostBuilder, RuntimeLimits, Host, StartResult/State, Instance, Subscription",
             "Context, NativeMessageHandler, PublishSink/Result, Observer, ExecutionResult/State",

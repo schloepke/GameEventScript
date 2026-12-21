@@ -5,7 +5,11 @@ import Foundation
 import GameEventScriptCompiler
 import GameEventScriptRuntime
 
-let capabilities = ["compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api"]
+let capabilities = [
+    "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing",
+    "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records",
+    "message-derivation", "temporal",
+]
 let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi"]
 let identity = ["id": "swift", "version": "development"]
 let maxBytes = 32 * 1024 * 1024
@@ -69,9 +73,10 @@ do {
                         let name = try source.text("program")
                         if !programs.contains(where: { $0.id == name }) { programs.append((name, try CompilerObservations.compile(test, programID: name))) }
                     }
-                    observations[id] = try ["status": "ok", "runtime": runtime(programs, test.required("runtime"))]
+                    observations[id] = try ["status": "ok", "runtime": runtime(programs, test.required("runtime"), handles: AdapterHandles.from(test))]
                 } else {
-                    observations[id] = try CompilerObservations.observe(kind, CompilerObservations.compile(test))
+                    let compiled = try CompilerObservations.compileWithWarnings(test)
+                    observations[id] = CompilerObservations.observe(kind, compiled.program, warnings: compiled.warnings)
                 }
             } catch let error as GesCompileError {
                 if ["scriptApi", "loadError", "programBinary"].contains(kind) {

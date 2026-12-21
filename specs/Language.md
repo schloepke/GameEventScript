@@ -40,7 +40,7 @@ meaning and is specified separately in [Bytecode](Bytecode.md).
 The following guarantees apply from release 1.0 onward, within one major release
 line. They do not freeze the current 0.x language. A later compatible compiler
 must continue to accept previously valid source under equivalent compiler options
-and native catalogs, preserving its defined meaning. Additions must not silently
+and native stores, preserving its defined meaning. Additions must not silently
 reinterpret existing valid source. Incompatible language changes require a major
 release under the [version policy](../docs/guide/distribution/Packages.md#version-policy).
 
@@ -60,22 +60,33 @@ contract itself. Previously invalid source has no acceptance guarantee.
 
 ## State ownership
 
-GES has immutable script bindings and data values, with no script-owned mutable
-store or persistence facility.
+> **Since: 0.7.0** — transactions and stores
 
-The embedding application owns mutable game state and its persistence. Native
-message handlers and extensions may change that application state under the
-embedding's own contract. Script immutability does not imply that native calls
-are pure. External field access still obeys the per-handler logical-value
-stability required by the [External-type API](PublicApi.md#external-type-api);
-mutating application state does not relax that requirement. Such effects do not
-introduce assignment or mutable collections into GES.
+Script bindings and data values are immutable. A script changes state in exactly
+one way: a [transaction](#transactions) writes the entries of a store its host
+[owns](#ownership) through a writable source, such as the
+[internal stores](#internal-stores) its Program declares with `handle`. The host
+keeps its own stores across handlers and detaches, applies each block atomically
+and counts their bytes ([Host runtime](HostRuntime.md#storage)); a writable native
+source takes what a block commits. There is no assignment, no mutable collection
+and no other script-owned storage.
 
-The runtime does not provide a transaction or rollback guarantee for application
-state changed by native callbacks. The embedding defines synchronization,
-failure recovery and persistence for that state while respecting the host's
-serial execution contract. Reproducibility remains subject to the inputs and
-native behavior required by [Determinism](Semantics/Determinism.md).
+The embedding application owns every other mutable game state and all
+persistence, the host's stores included: it reads them through the host and
+decides whether and how to save them. Native message handlers and extensions may
+change application state under the embedding's own contract. Script immutability
+does not imply that native calls are pure. External field access still obeys the
+per-handler logical-value stability required by the
+[External-type API](PublicApi.md#external-type-api); mutating application state
+does not relax that requirement.
+
+A transaction block is atomic: it writes the types of at most one source, the host's own storage or one
+writable native source, and commits all or nothing (`#severalSources`, [Sources](HostRuntime.md#sources)). The runtime provides no
+transaction or rollback guarantee for application state changed by native
+callbacks. The embedding defines synchronization, failure recovery and
+persistence for that state while respecting the host's serial execution
+contract. Reproducibility remains subject to the inputs and native behavior
+required by [Determinism](Semantics/Determinism.md).
 
 ## Program Structure
 
@@ -106,12 +117,15 @@ Top-level declarations are:
 
 - `constant $name be scalarLiteral`
 - `record :Name as { ... }`
+- `handle @Name of :Record with id ...` and `handle @Name of :Record keyed by @Root ...`
+  ([internal stores](#internal-stores))
 - `predicate name(...) be expression`
 - `function name(...) be expression`
 - `on Message(...) { ... }`
 - `on Message as localName { ... }`
 - `on initialization { ... }`
 - `on undeliverable as localName { ... }`
+- `on changeRequest(request) for @Type { ... }` ([change requests](#change-requests))
 
 A source has at most one module declaration, before every other declaration; a
 later or repeated `module` is a `parse.syntax` error at that keyword. The module
@@ -128,9 +142,11 @@ from the complete compiler output. Module identity does not change expression
 semantics.
 
 Constants are immutable compile-time names rather than runtime storage. There are
-no global variables or mutable script storage. Each handler or callable
-invocation receives fresh parameters and locals. State that outlives a handler
-exists only through messages or host-provided facilities outside this language.
+no global variables. Each handler or callable invocation receives fresh
+parameters and locals. State that outlives a handler exists in the
+[internal stores](#internal-stores) a `handle` declaration creates and a
+[transaction](#transactions) changes, in messages, or in host-provided
+facilities outside this language.
 
 ### Functions and predicates
 
@@ -163,7 +179,8 @@ static errors.
 
 Record identity is likewise the custom type name alone. A record cannot be
 overloaded by changing its fields or constructor labels, and a script record
-cannot use the name of a configured external type. The type namespace is
+cannot use the name of a configured external type or of a built-in type such as
+`:Tag` or `:Number` (`validate.duplicateType`). The type namespace is
 separate from the callable namespace, so `record :Damage ...` and `function
 damage(...) ...` may coexist.
 
@@ -218,7 +235,7 @@ Names are intentionally narrow:
   extension namespace/function components start with a lowercase ASCII letter
   and continue with ASCII letters or digits. They never contain `_`.
 - An argument label is such a name or one of the keyword-like words `to`,
-  `nothing`, `pi`, `e`, `tau`, `infinity` and the prefix intrinsic names (`abs`,
+  `transaction` (*Since: 0.7.0*), `nothing`, `pi`, `e`, `tau`, `infinity` and the prefix intrinsic names (`abs`,
   `ln`, `exp`, `sqrt`, `cbrt`, `chance`, `floor`, `ceil`, `truncate`, `rad`,
   `deg`, `wrap`, `round`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`,
   `hypot`, `distance`, `squared`, `length`, `normalize`, `dot`, `cross`,
@@ -357,6 +374,13 @@ of attached spellings such as `10m/s`, `6m/s²`, `2/s` or `2m²`, which earlier
 versions read as a division or a power. Without a matching spelling the number
 ends before the letters, as before.
 
+> **Since: 0.7.0** — `m/kW`
+
+`5m/kW` is 0.005 meters per watt even where a binding `kW` is visible; `5m / kW`
+divides by that binding. `50m / 2kW` and `50m/2kW` divide two quantities, and
+`5m/kWh` divides by a binding `kWh`, because no spelling matches up to a
+boundary.
+
 Literal value decoding shares the numeric conversion rules with text casts as
 defined in [Number semantics](Semantics/Numbers.md#shared-conversion-and-source-token-boundaries).
 The source lexer still owns token boundaries; in particular, commas remain
@@ -367,7 +391,11 @@ argument and list separators rather than numeric digit separators.
 Messages have a name, ordered argument names, argument values, and tags. The
 ordered argument names form the signature. An unlabeled argument uses `_`.
 Argument order is observable; named arguments are not a dictionary. Duplicate
-named labels are invalid, while multiple `_` positions are valid.
+named labels are invalid, while multiple `_` positions are valid. A send keeps
+the arguments as written: neither the compiler nor the host fills an argument
+that a [schema](Schemas.md#argument-defaults) gives a default; a receiver that
+wants them completes the message with a
+[lenient read](Schemas.md#lenient-read).
 
 ```ges
 emit Hit(target: unit, amount: 10)
@@ -572,17 +600,19 @@ Legacy immediate statement sends retain their full-expression operands.
 form add a delay. Duration is evaluated first, then additional tags and message
 arguments using the existing send argument order; each is evaluated once. The
 message and tags are captured immediately. Duration must be a numeric Quantity(s),
-not a unitless number or another unit. Unit-preserving computations such as
-`abs (-0.2s)`, `floor 1.5s` or `abs` of a time Vector are valid durations; a
+not a unitless number or another unit, or an exact `:Duration` (*Since: 0.7.0*;
+see [Time](Semantics/Time.md#exact-durations-and-time-quantities)); a statically calendar
+`:Duration` constant is `validate.invalidTypeConstructor` and a calendar Duration at run time gives false. Unit-preserving computations such as
+`abs (-0.2s)`, `floor 1.5s` or `abs` of a time Vector (*Since: 0.5.0* — rounded and Vector durations) are valid durations; a
 numeric result must not be assumed unitless when its unit is unknown, for
-example an untyped function parameter. `:Number(value, unit)` with a literal
+example an untyped function parameter. *Since: 0.5.0:* `:Number(value, unit)` with a literal
 unit Text has that unit's Quantity type, so `:Number(0, "s")` is a valid
 duration; with a computed unit its type is unknown, and an unknown unit name
 yields `nothing`. Statically established wrong types, such
 as `10m`, `floor 1.5m`, `:Number(0, "m")` or a rounded Vector, produce
 `validate.invalidTypeConstructor`; dynamically invalid values, nothing, negative
 values, nonfinite values or unrepresentable delays produce false without sending.
-A zero duration is identical to the same result-bearing send without `after`:
+*Since: 0.5.0:* a zero duration is identical to the same result-bearing send without `after`:
 the message is not delayed and has the same result, acceptance, ordering,
 queue-limit behavior and observations. Timing, rounding, delivery snapshots and
 initialization staging are defined in HostRuntime. Emit/publish do not become
@@ -604,6 +634,140 @@ The publication reaches the outbound sink only when due. The Boolean check in
 the last example confirms acceptance, not successful delivery. Use a time
 quantity such as `0.2s`; `emit after 10 Fire()` is invalid because `10` has no
 time unit.
+
+#### Named Timers and Heartbeats
+
+> **Since: 0.7.0**
+
+`emit after duration named key Message(...) with tags` and the corresponding
+`publish` form give a delayed send a name. `emit every period named key Message(...)`
+and `publish every period named key ...` repeat the send every period until it is
+cancelled; `every` always requires `named`, otherwise the send is `parse.syntax`.
+The key uses unary precedence like the message operand and is evaluated after the
+duration and before tags and message arguments. It must be Text, a Tag or a
+[handle](#handles); a Tag names the timer by its text, so `'beat'` and `#beat` are the
+same name, and a handle names it by its type and identity. *Since: 0.7.0 — handle names.* A
+statically established other type is `validate.invalidTypeConstructor`; any other
+runtime value yields false without sending.
+
+Names are scoped to the sending Program instance, and emit and publish share one
+namespace. A named send replaces a pending entry of the same name. The duration
+rules of delayed sends apply; an `every` period must additionally be greater than
+zero, otherwise the send yields false. Like every result-bearing send, a named send
+yields whether the host accepted it.
+
+`cancel key` removes the sending instance's timer of that name, `cancel named` all
+of its named timers, and `cancel all` additionally its unnamed delayed sends. The
+expression yields true if it removed anything and false otherwise, including for a
+key that is neither Text nor a Tag.
+
+```ges
+on Start {
+  emit every 1s named 'beat' Heartbeat()
+  emit after 30s named #timeout GiveUp()
+}
+on Answered {
+  let stopped be cancel #timeout
+  if stopped { emit Log("timeout cancelled") }
+}
+on Shutdown { cancel all }
+```
+
+`cancel` is a reserved keyword: it always starts a cancel expression and cannot
+name a binding, function, predicate, parameter or argument label; in backticks,
+`` `cancel` `` is such a name, for example a message argument label. `every`, `named`
+and `all` are contextual words, not reserved keywords; `every` and `named` have
+their meaning only at their send positions. After `cancel`, the names `named` and
+`all` always select the modes, so a binding with one of those names is cancelled
+as `cancel (named)`. Replacement, firing, re-arming, limits and
+lifecycle effects are defined in
+[Host runtime](HostRuntime.md#named-timers).
+
+#### Deferred Sends
+
+> **Since: 0.7.0**
+
+A deferred send waits for an event on a [handle](#handles) instead of a time:
+
+```ges
+emit on change of drone Redraw(drone: drone)
+emit on every change of @Stats(t) named t Review(target: t)
+emit on every creation of @Wave as wave named 'waves' Track(wave: wave)
+emit on removal of @Enemy(t) Forget(target: t)
+let x be transaction { subtract 1 from @Ammo(unit).count }
+emit on success of x Done()
+emit on failure of x Report(shot: x)
+```
+
+The form is `emit|publish on [every] condition of operand [as name] [named key] Message(...) with tags`. The
+conditions are `change`, `creation` and `removal`, which watch a store the host [owns](#ownership), and `success`,
+`failure`, `conflict` and `result`, which watch an `@Transaction`. The operand uses unary precedence like the message
+operand. For `change`, `creation` and `removal` it is an entry handle (`drone`, `@Enemy(t)`), the partless handle of a
+root of a type with a part (`@Stats(t)`, all parts of that root) or a store expression without root (`@Wave`, the whole
+store).
+
+- A **change** is a committed insert or a committed modification that changes at least one field of what is watched;
+  a removal is not a change. A **creation** is a committed insert only. A **removal** is a committed removal.
+- **success** holds when the transaction was applied, **failure** when it was rejected, **result** at its first outcome,
+  whichever it is. A local transaction's outcome is known when its block ends, so these conditions hold at once; a
+  pending [change request](#ownership) fires them when the owner's answer arrives, and a condition its answer does not
+  satisfy ends the watch.
+  **conflict** holds when the owner rejected a change request with `#conflict` and [parked](#parked-conflicts) its
+  conflicts, so the entry's `conflicts` is at least 1; such an outcome is also a failure. A local block never parks.
+- **Once or every.** Without `every` the send fires at the first event and is done. `every` repeats it after each event
+  until it is cancelled and requires `named`, otherwise the send is `parse.syntax`; only `change`, `creation` and
+  `removal` repeat. Watching a single entry, `every change` ends with the entry's removal and `every removal` ends after
+  it fired. A once `change` watcher survives a removal and fires at a later insert.
+- **Captured at once.** The operand, the key, the tags and the message arguments are evaluated when the send runs, in
+  that order, as for [named timers](#named-timers-and-heartbeats). The receiving handler reads the current state
+  through the handle.
+- **`as name`** binds the entry that fired. The name must be used exactly once, as the whole value of one direct argument
+  of the message literal, for example `Track(wave: wave)`; anything else is `validate.boundEntryArgument`. That argument
+  carries the fired entry's handle; every other argument is captured at once.
+- **Always after the handler.** A firing is delivered after the handler that caused it, never inside it. When the
+  condition holds already as the send runs, the firing is queued at once: the outcome of a settled transaction,
+  `on removal of` an absent entry and `on creation of` a present one. So a later handler can still watch the outcome
+  of a transaction it received.
+- **Names** share the namespace and the `cancel` forms of named timers: a named deferred send replaces a pending
+  timer or deferred send of the same name, and `cancel` takes either back.
+
+The send yields true if the host set it up or queued its firing, otherwise false without effect. A watched operand
+that is nothing or of the wrong kind at run time (a Text, a non-transaction handle for an outcome, an `@Transaction`
+for `change`), a type its host neither owns nor caches under a covering [subscription](#subscriptions), an outcome
+condition that does not hold, and an `@Transaction` that has left the [transaction log](HostRuntime.md#transaction-log)
+all yield false. A watch reports
+true only where it can fire.
+
+**Through a filtered projection.** The operand may name a [projection](#projections) of an external type, as an
+entry handle that carries it (`target` with `as @Target(:Strong)`) or as a store expression without root
+(`@Target(:Strong)`). With a filtered projection the conditions follow membership in the view: an entry that comes to
+pass the projection's rules is a creation, one that stops passing them or is removed is a removal, and a change of a
+member that stays inside is a change; a change outside the view fires nothing. An entry is not removed because a cache
+forgets it. Watching one entry, `every change` ends when it leaves the view. `as name` binds the entry's handle through
+the projection. A projection without rules watches like the type itself. A projection that is not one of the type's
+state is `validate.invalidProjection`, a store of a type with a part cannot be watched through one, and a store watch
+needs a store that can list its entries (see [Host runtime](HostRuntime.md#deferred-sends)).
+
+**Owned stores.** `change`, `creation` and `removal` watch a type whose store the host keeps: an internal type, an
+external type the host stores itself, or one a writable or authoritative read-only native
+[source](HostRuntime.md#sources) serves. Commits and the batches such a source reports fire them. A type served by a
+cache, a type with no source and a type without a state are not owned.
+
+**Cached stores.** A type served by a cache behind a route to its owner can be watched only while the host holds a
+[subscription](#subscriptions) that covers the watch, since only the owner's pushes change the cache: a store
+subscription covers every watch of the type, a root subscription the watches of that root's parts and of each of its
+entries, and an entry subscription the watches of that entry. Otherwise the send yields false. Through a filtered
+projection a covered watch follows what the cache applies: an entry that enters the view is a creation, one that leaves
+it, is removed or becomes invisible to the host is a removal, and a change inside the view is a change; an eviction never
+fires. Where the owner shares the type in [several views](HostRuntime.md#several-views), a watch belongs to the view its
+operand reads: only a subscription of that view covers it, only changes in that view fire it, and `as name` binds the entry's
+handle through the projection the operand names, also one without rules.
+
+Where the compiler knows the operand's type and it is wrong (an outcome of a non-`@Transaction`, `change`, `creation`
+or `removal` of a non-handle, of `@Transaction` or of a type without a state), the send is `validate.invalidWatch`; after `let y be x` the type is not known
+and the check happens at run time. There are no value conditions: a script that waits for `hp < 10` watches the entry
+and tests the value in its handler. Firing, coalescing, ordering, limits and lifecycle are defined in
+[Host runtime](HostRuntime.md#deferred-sends).
 
 ### `let`
 
@@ -714,6 +878,8 @@ defined for their value kind. A non-iterable or `nothing` source performs zero
 iterations. Each iteration assigns the next value to the immutable loop binding;
 bindings created inside a braced loop body do not escape the iteration body.
 
+> **Since: 0.4.0** — compact loop chains
+
 A compact chain is equivalent to nested loops, with the leftmost clause outermost:
 
 ```ges
@@ -796,12 +962,258 @@ The portable seeded PRNG algorithm, bounded sampling rules, and known-answer
 vectors are specified in
 [Determinism](Semantics/Determinism.md).
 
+### Transactions
+
+> **Since: 0.7.0**
+
+A `transaction` block changes the stores its host [owns](#ownership) through a writable source, the Program's
+[internal stores](#internal-stores) among them, atomically: its verbs stage changes, and the host applies all of them at
+the end of the block or none.
+
+```ges
+on Hit(unit as @Unit, damage) {
+  let result be transaction {
+    subtract damage from unit.hp
+    append "hit" to unit.tags
+  }
+  if result.status is #rejected { emit Failed(reason: result.reason) }
+}
+```
+
+`transaction { … }` is a statement, and `let name be transaction { … }` binds the block's entry in the
+[transaction log](HostRuntime.md#transaction-log) as an `@Transaction` handle. `transaction overwrite { … }` marks a
+block whose sets need no base; a host applies its own stores' blocks on the current state, where the flag does not
+change the result, and a routed block sends the flag and no [bases](HostRuntime.md#change-bases) to the owner.
+
+**Body.** The body has its own scope like any block, may contain `let`, `if`, `for`, expression statements and verbs,
+and reads every store as it was before the block: a verb's change is visible only after the commit. A body cannot
+`emit`, `publish`, start or cancel a send, or contain another transaction block (`validate.forbiddenInTransaction`).
+A verb outside a block is `validate.verbOutsideTransaction`.
+
+**Verbs.** A verb starts a statement only when an operand follows on the same line, so the verb words remain ordinary
+names elsewhere. A *path* starts at one entry, `@Name(key)`, `@Name(root, part)` or a binding of an internal handle
+type, or a binding of an external handle type, followed by at most one field and at most one List index, and may go on
+from there [inside the field](#places-inside-a-field):
+
+| Verb | Path | Effect |
+| --- | --- | --- |
+| `set P to E` | entry, field or element | writes `E`; an entry takes a Record of its type, a field is cast to its type, and `nothing` resets a field to its default |
+| `add E to P`, `subtract E from P` | number, date or time field or element | adds or subtracts `E` |
+| `scale P by E` | number field or element | multiplies by a unitless or percentage `E` |
+| `raise P to at least E`, `lower P to at most E` | number, date or time field or element | keeps the larger or smaller of both |
+| `append E to P` | bounded List field | appends `E`, cast to the element type |
+| `remove first from P` | bounded List field | removes the first element |
+| `remove P` | entry, `@Name(root)` of a type with a part, or `@Name` | removes the entry, every part of the root, or every entry |
+
+An arithmetic verb on a whole number List applies to each element. A List index in a path counts from 1, as in a
+read. A path that names no entry of a store with a state, an external type marked read only
+([Ownership](#ownership)), a field the record lacks, a computed field, a verb its
+target does not admit (such as `append` to a List with an exact length, `add` to a Text field or `scale` of a date), and a `.@member`
+are `validate.invalidVerb`.
+
+<a id="date-and-time-verbs"></a>**Date and time fields.** On a field or element of one of the [date and time types](Semantics/Time.md)
+*(Since: 0.7.0)* `set` casts `E` to the field's type as `E as :T` does, also on an external type, where the owner casts:
+Text in another form or a value of another kind is `#typeMismatch` at that verb. `add` and `subtract` compute
+`P + E` and `P - E` ([Arithmetic](Semantics/Time.md#arithmetic)) with a Duration or a seconds Quantity `E`, so
+`add :Duration('P1M') to task.due` clamps to the month's end. `raise` and `lower` take `E` of the same type and keep the later
+or earlier value where the two [compare](Semantics/Time.md#comparison). An arithmetic result that is `nothing` and an `E`
+these verbs do not take are `#typeMismatch`, never a dropped write; a result outside the field's `between` breaks its rule
+(`#fieldRule`). `scale` does not apply.
+
+<a id="places-inside-a-field"></a>**Places inside a field.** The path may go on through records and elements of Lists of records, and every verb but
+`remove` works at the place it ends at:
+
+```ges
+transaction {
+  set profile.card.bio to 'Knows the hills'
+  add 1 to flow.steps[at].card.points
+  append 'urgent' to flow.steps[at + 1].tags
+  set flow.steps[1].tags[2] to 'done'
+}
+```
+
+A name or index the state's record type has no place for, a path that goes on below a List without an index or below a field
+that holds no record, a computed field at any depth and a path of more than 16 names and indexes are
+`validate.invalidVerb`; [Change paths](HostRuntime.md#change-paths) lists what a path goes through. Each index may be any
+expression; the indexes of a path run from left to right before the value. The verb does at its place what it does at a
+field of the entry, on an external type as the owner of a [change request](HostRuntime.md#change-paths) does it: a write below an absent record
+creates the record with its defaults, in an internal store by its constructor without arguments, `set` to `nothing` there creates nothing, and no write creates an element, so an index
+outside its List rejects the block. A routed block sends one operation with the path, and on a type that asks for them
+its [base](HostRuntime.md#change-bases). In an internal store a path goes only through records the program defines; a field
+typed with a [schema type](Schemas.md) of an external type is written whole, since a script has no constructor for it.
+
+A binding of a [projected handle type](#projections) such as `reactor as @Reactor(:Hot)` writes the entry of
+`@Reactor`: a field of the projection names the place of the state it takes, through every projection between
+them, so `set reactor.title to 'Cooled'` writes `name` for `title: name`, and `set reactor.icon to 'fire'` writes
+`look.icon` for `icon: look.icon`. A path that goes on [inside the field](#places-inside-a-field) goes on from that place. The rule of a
+[filtered view](#filtered-views) does not apply to the verb, and a write that takes the entry out of the view still
+commits; the block's later reads and every later read of the view see the committed state. A field the projection does
+not show and `set` of the whole entry are `validate.invalidVerb`; `remove reactor` removes the entry.
+
+**Entries.** Writing a missing entry creates it from the record defaults first. When the block ends, every entry it
+wrote passes through its record's constructor whenever the record clamps, computes or bounds a field, so the store holds
+only Records the constructor can build: `add 200 to @Unit(2).hp` with `clamped between 0 and 100` stores 100. The same
+holds for the records that the block's paths lead through, such as the `weapon` of `set @Unit(2).weapon.power to 200`:
+where one of them clamps, computes or bounds a field, they pass through their constructors from the inside out, before the
+entry's, and behind a List in every element. Until then a later verb of the block works on what the earlier ones wrote, without
+clamps, at every depth.
+
+**Rejection.** A verb that cannot apply rejects the whole block; the remaining verbs are skipped and no store changes.
+None of these is a script fault:
+
+| Reason | Cause |
+| --- | --- |
+| `#indexOutOfBounds` | an index outside the List, `append` beyond `max`, `remove first from` an empty List |
+| `#typeMismatch` | a value the field cannot hold, a handle of another type, arithmetic across units or on a non-number |
+| `#fieldRule` | normalization turned a field with a value into `nothing`, of the entry or of a record on a written path |
+| `#storageLimit` | the commit would exceed the host's [storage limit](HostRuntime.md#storage) |
+| `#notOwned` | this host does not own the store: a cache or no source |
+| `#readOnly` | this host owns the store through a read-only source |
+| `#sourceFailed` | a writable native source refused the changes |
+| `#severalSources` | the block writes the types of more than one source; the host's own storage counts as one |
+| `#noRight` | the owner found that the author may not change the type ([change requests](HostRuntime.md#change-requests)) |
+| `#refused` | the owner refused the change request; `detail` may hold a tag saying why |
+| `#undecided` | a check of the change request stopped without deciding it |
+| `#ownerLimit` | the owner could not take the change request: its queue is full |
+| `#unreachable` | no answer to the change request arrived in time, or the owner was reset |
+| `#pendingLimit` | the host already waits for as many change request answers as it allows |
+| `#conflict` | another writer changed what the change request read since the read ([bases](HostRuntime.md#change-bases)) |
+| `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
+| `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: 0.7.0* |
+| `#leased` | another session holds the [lease](HostRuntime.md#leases) of an entry the change request changes or wants to lease; *Since: 0.7.0* |
+
+The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
+never become a transaction's reason.
+
+An arithmetic result that is not a number keeps the old value without rejecting and counts as a dropped write
+([storage](HostRuntime.md#storage)). Only an arithmetic verb computes such a result: the value a `set` writes is
+evaluated first, and an expression that would be `NaN` is already `nothing` ([Numbers](Semantics/Numbers.md)), so
+`set P to 0 / 0` resets the field to its default like `set P to nothing`, without counting a dropped write, while a
+value the cast to the field's type turns into `nothing` rejects the block with `#typeMismatch`. The `@Transaction` entry reads
+`status` (`#applied`, `#rejected`, or `#pending` while a change request waits for its owner or its participant), `reason`
+(`nothing` unless rejected), `detail` (the tag a change request was rejected with, else `nothing`) and `conflicts` (the number of
+conflicts the owner [parked](#parked-conflicts), else 0), `issues` (a List of `ChangeIssue` Records, one per operation a
+rejected change request names, each with the `entry` handle, the [`path`](HostRuntime.md#change-paths) Text such as `strength` or `tags[2]`, empty for the
+whole entry, and the `detail` tag or `nothing`, else empty, [answer issues](HostRuntime.md#answer-issues)), `orphanType` (after `#missingRoot` the Text name of
+the type whose entry would have no root, else `nothing`) and
+`compensated` (true once the owner undid a change request
+this host settled `#unreachable` but the owner applied late, [compensation](HostRuntime.md#compensation)), and its `.@id` is the transaction's number from 1. The change request reasons apply only to change requests,
+of other parties to this host or of this host's blocks to an owner elsewhere
+([Host runtime](HostRuntime.md#change-requests)).
+
+#### Transaction keys
+
+> **Since: 0.7.0**
+
+`transaction keyed by K { … }`, also with `overwrite` before `keyed` and with `let name be`, makes a block idempotent:
+the host keeps the first result of each key for its [idempotency window](HostRuntime.md#idempotency-keys), and the same
+key within the window does nothing and reports that first result.
+
+```ges
+on Buy(order, item) {
+  let t be transaction keyed by order { append item to @Inventory(1).items }
+  emit Bought(order: order, status: t.status)
+}
+```
+
+`keyed` is a word only in this position. The key expression ends at the block's `{` and is evaluated once, before the
+body, in the scope around the block. A key is a Text of 1 to 128 UTF-8 bytes or an integral unitless Number in the
+Int64 range; the Text `"1"` and the Number `1` are different keys. A key statically known to be another type is
+`validate.invalidTransactionKey`; any other value at run time stops the handler with `runtime.invalidTransactionKey`
+before the block begins.
+
+A repeated key does nothing: the body does not run, no transaction id is taken, nothing is logged, sent or watched,
+and `let name be` binds the `@Transaction` handle of the first transaction, whose `status` stays `#pending` while that
+one waits. A repeat whose body differs from the first is still a repeat: it does nothing and reports the first result.
+A result the host decided without deciding the change, `#unreachable`, `#pendingLimit` or `#ownerLimit`, leaves the
+key free, so a retry with it runs anew, and so does `#missingRoot` or `#leased`, whose cause may be gone by then. A key beyond the host's [bounds](HostRuntime.md#idempotency-keys) rejects the
+block with `#ownerLimit`.
+
+#### Parked conflicts
+
+> **Since: 0.7.0**
+
+An owner that rejects a change request with `#conflict` on types declared `conflicts keep` ([Schemas](Schemas.md#handles))
+parks the conflicts in the host's built-in store `@Conflict`, one entry per conflicting place
+([Host runtime](HostRuntime.md#parked-conflicts)), so that a script can resolve them later. An entry's key is the
+owner's transaction id with a Text part naming the entry and path, for example `@Conflict:7/'Target:3/strength'`, and
+its fields are `author` and `transaction` (the writer's party and transaction id, Numbers), `entry` and `path` (Texts),
+and `base`, `current` and `proposed`, the values printed as Text, each absent when there is none.
+
+```ges
+on Review(c as @Conflict) {
+  emit Ask(path: c.path, mine: c.current, theirs: c.proposed)
+  transaction { remove c }
+}
+```
+
+A script reads `@Conflict` like any internal store, `[:count]` and `[:keys]` included, and changes it only with
+`remove`: of an entry, of every part of one transaction id, or of the whole store. Any other verb on it is
+`validate.invalidVerb`.
+
+### Subscriptions
+
+> **Since: 0.7.0**
+
+A host that serves a type from a cache of another side's store keeps the cache current by *subscribing*: the owner
+then pushes the changes of what the subscription covers ([Host runtime](HostRuntime.md#subscriptions)).
+
+```ges
+on Spotted(target as @Target, fleet as @Fleet) {
+  subscribe target        // one entry
+  subscribe @Ship(fleet)  // every part of one root
+  subscribe @Contact      // the whole store
+}
+on Lost(target as @Target) { unsubscribe target }
+```
+
+`subscribe` and `unsubscribe` are contextual words: they start a subscription only before an operand on the same line,
+the operand tokens of a [verb](#transactions). The operand uses unary precedence and is one of three forms:
+
+| Form | Covers |
+| --- | --- |
+| `@X`, or `@X(:P)` through a [projection](#projections) of the type's state | every entry of the store, present and future |
+| `@X(root)`, where `@X` has a part | every part of that root, present and future |
+| an entry handle, such as `target` | that entry; a partless handle of a type with a part covers the root's parts |
+
+A subscription is an expression of type `:Boolean` and may stand as a statement. It yields true when the host holds the
+subscription afterwards (for `unsubscribe`: when the instance held it), and false otherwise, without effect. A
+subscription belongs to the subscribing Program instance and ends with it. The host's own store needs none: a
+subscription of a type the host owns does nothing and yields true. Version and reference of a handle are ignored. The owner may refuse a subscription, for example at a
+limit; a refusal ends it for every instance of the host, and a later `subscribe` asks again.
+
+**Views.** A network may share a type in [several views](Network.md#owns-blocks). A subscription names one of them and never
+gets a wider one: `@Workflow(:ArchivedWorkflow)` is the view of that projection, `@Workflow` the full state or else the only
+view. A handle that carries a projection subscribes exactly the view of its projection; while the owner shares the type
+in a single view, the handle's projection is ignored and the entry is subscribed in that view. A view the network does not list is
+refused: the subscription yields false. `unsubscribe` ends the subscription of the view it names.
+
+```ges
+on Open(workflow as @Workflow(:WorkflowPublic)) {
+  subscribe @Workflow(:ArchivedWorkflow)  // the archive
+  subscribe workflow                      // one entry, as :WorkflowPublic
+  emit on every change of @Workflow(:ArchivedWorkflow) as entry named 'archive' Archived(workflow: entry)
+}
+```
+
+Where the compiler knows the operand's type and it cannot be subscribed (a value that is not a handle, `@Transaction`
+or `@Conflict`, or a type without state), the subscription is `validate.invalidSubscription`; a store form with a projection
+the type's state does not have, or of a type with a root, is `validate.invalidProjection`; an operand of unknown type compiles and subscribes nothing at run time unless it is
+a handle. A transaction block cannot subscribe (`validate.forbiddenInTransaction`), nor can a
+[change request handler](#change-requests) (`validate.forbiddenInChangeRequest`).
+
 ## Expressions and Operators
 
 Operands are evaluated from left to right except where short-circuiting omits an
 operand. Binary operators at one precedence level associate left-to-right, except
-implication and power. `and`, `or`, and implication short-circuit. `xor` always
-evaluates both operands.
+implication and power. `and`, `or`, implication, `default` and the guarded choice
+short-circuit. `xor` always evaluates both operands.
+
+> **Since: 0.7.0** — lazy fallbacks
+
+An operand that short-circuiting omits is not evaluated and has no effect: it draws
+no random value, sends no message, calls no extension or function and reads no store.
+A literal operand has no effect in any case, so an implementation may load it beforehand.
 
 From high to low precedence:
 
@@ -904,6 +1316,8 @@ let status be
   otherwise #healthy
 ```
 
+> **Since: 0.4.0** — condition-first choices
+
 The condition-first spelling is an equivalent expression:
 
 ```ges
@@ -924,9 +1338,14 @@ branch result, fallback or higher-precedence expression.
 
 Branch conditions are evaluated in source order. The first condition whose truth
 view is true selects its associated value; false and indeterminate conditions are
-skipped. If none is true, only the `otherwise` expression is evaluated.
+skipped. Evaluation stops at the first true condition: later conditions and branch
+values are not evaluated, and of the selected branch only its value is. If none is
+true, only the `otherwise` expression is evaluated. Like `default`, the choice
+short-circuits (see [Expressions and Operators](#expressions-and-operators)).
 
 ### Predicate Sugar
+
+> **Since: 0.4.0** — parameterless `is name`
 
 Parameterless script predicates can be called as `is name` or `is not name`,
 equivalent to `name()` and `not name()`. This is a primary expression, available
@@ -976,7 +1395,7 @@ value is empty
 value has value
 ```
 
-> **Since: 0.5.0** — inclusive range comparisons
+> **Since: 0.4.0** — inclusive range comparisons
 
 `value is between lower and upper` is an inclusive range check with the same
 comparison and three-valued Boolean semantics as `value >= lower and value <= upper`,
@@ -1171,12 +1590,17 @@ The source language recognizes these built-in types:
 - `:Range`
 - `:Message`
 - `:Handler`
+- `:HandlerSet` ([handler sets](#handler-sets), *Since: 0.7.0*)
+- `:Type` ([type values](#type-values), *Since: 0.7.0*)
 - `:Tag`
 - `:Text`
 - `:List`
 - `:Map`
 - `:Dice`
 - `:Bytes`
+- `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` ([date and time values](#date-and-time-values), *Since: 0.7.0*)
+
+[Handle types](#handles), written `@Name`, come from schema sources and are no built-in types. *Since: 0.7.0.*
 
 ### Casts
 
@@ -1204,6 +1628,7 @@ component constructors.
 | `:Bytes` | preserves bytes; converts a list of unitless integers from 0 to 255 and hexadecimal Text as in `:Bytes("…")`; anything else is `nothing` |
 | `:Range`, `:Series`, `:Message`, `:Handler` | preserves the same runtime kind and returns `nothing` for another kind |
 | custom record | preserves the same record type or invokes that record constructor from a map; other values become `nothing` |
+| known schema type | preserves a Record of that type; a handle gives its state and a Record of a projection's source its projection as described for [handles](#handles) and [projections](#projections); other values, Maps included, become `nothing` ([Schemas](Schemas.md#schema-types-in-scripts)) |
 
 Tag casts are strict. A runtime tag name is valid only when it matches the same
 shape as `#` tag names: the first character must be a lowercase ASCII letter,
@@ -1338,10 +1763,8 @@ exact scalar sequence. Empty pieces become `nothing`; nonempty pieces remain
 Text without trimming or literal recognition. An empty/non-Text separator or a
 non-Text receiver yields `nothing`.
 
-`text[:split on whitespace]` merges runs of the fixed Unicode White_Space set:
-U+0009–000D, 0020, 0085, 00A0, 1680, 2000–200A, 2028, 2029, 202F, 205F, 3000.
-Leading/trailing runs are discarded; empty or whitespace-only Text yields `[]`.
-U+200B and U+FEFF are not separators. `whitespace` is contextual in this selector.
+`text[:split on whitespace]` merges runs of GES [white space](Semantics/Text.md#white-space).
+Leading/trailing runs are discarded; empty or whitespace-only Text yields `[]`. `whitespace` is contextual in this selector.
 
 ```ges
 let parts be "A,,B,"[:split on ","] // ["A", nothing, "B", nothing]
@@ -1358,7 +1781,10 @@ This operation performs no CSV quoting, escaping or tabular interpretation.
 plain maps and map-backed custom values. Quantity checks require the exact unit
 and accept numeric, vector, or point values. Other built-in checks require the
 corresponding runtime kind; a custom check requires the exact declared or
-external type name. `nothing` is written without `:` in casts and checks.
+external type name. An external value never passes as a Record type the Program
+knows, a script record, the record of an internal store or a known schema type,
+even under the same name ([Schemas](Schemas.md#schema-types-in-scripts));
+*Since: 0.7.0*. `nothing` is written without `:` in casts and checks.
 
 Custom record types are type references using the same `:name` syntax:
 
@@ -1368,6 +1794,10 @@ record :Unit as {
   name: :Text
 }
 ```
+
+The schema types a Program knows through its declared handle types are type references
+too, in parameter hints, casts and checks, with fields the validator knows; they have no
+constructor ([Schemas](Schemas.md#schema-types-in-scripts)). *Since: 0.7.0.*
 
 ### Numbers
 
@@ -1566,6 +1996,26 @@ portable name used by bytecode, assembler text and host APIs:
 | kilogram per second | `kg/s` | | `kilogramPerSecond` |
 | ohm | `Ω` | `ohm` | `ohm` |
 | coulomb | `C` | | `coulomb` |
+| byte | `B` | | `byte` |
+| byte per second | `B/s` | | `bytePerSecond` |
+| display point | `dp` | | `displayPoint` |
+| em | `em` | | `em` |
+| newton second | `N·s` | `N*s`, `Ns` | `newtonSecond` |
+| newton per meter | `N/m` | | `newtonPerMeter` |
+| newton second per meter | `N·s/m` | `N*s/m`, `Ns/m` | `newtonSecondPerMeter` |
+| cubic meter per second | `m³/s` | `m^3/s` | `cubicMeterPerSecond` |
+| kilogram per square meter | `kg/m²` | `kg/m^2` | `kilogramPerSquareMeter` |
+| decibel per meter | `dB/m` | | `decibelPerMeter` |
+| farad | `F` | | `farad` |
+| lux | `lx` | | `lux` |
+| lumen | `lm` | | `lumen` |
+| tesla | `T` | | `tesla` |
+| watt per meter kelvin | `W/(m·K)` | `W/(m*K)` | `wattPerMeterKelvin` |
+| joule per square meter | `J/m²` | `J/m^2` | `joulePerSquareMeter` |
+| henry | `H` | | `henry` |
+| sievert | `Sv` | | `sievert` |
+| character | `ch` | | `character` |
+| meter per watt | `m/W` | | `meterPerWatt` |
 
 Each quantity has exactly one unit: temperature is kelvin only, mass kilogram
 only, and display scales such as Celsius are the host's business. The square
@@ -1585,6 +2035,35 @@ U+2126 reads as `Ω` (U+03A9), which formatting uses. A torque and an energy
 are different units even though both are a force times a distance: `N × m`
 derives `J`, and `N·m` arises only from a literal, a cast or a derivation of
 its own.
+
+> **Since: 0.7.0** — byte through meter per watt
+
+The byte carries an amount of data and the byte per second a data rate, such as
+a download size or a bandwidth. `:Quantity(B)` is a number of bytes; the
+separate value kind `:Bytes` holds raw data itself. The display point carries a
+logical user-interface length, the em a multiple of the theme text size and the
+character (`ch`, as in CSS) a multiple of the advance width of the digit zero in
+the current font.
+The newton second carries impulse and momentum, the newton per meter spring
+stiffness and the newton second per meter damping. The cubic meter per second
+carries volume flow, the kilogram per square meter area density, the decibel
+per meter attenuation over distance, the farad capacitance, the lux
+illuminance, the lumen luminous flux, the tesla magnetic flux density, the watt
+per meter kelvin thermal conductivity, the joule per square meter energy per
+area, such as a fluence or a radiant exposure, the henry inductance, the
+sievert a radiation dose and the meter per watt range per power, such as how far
+a radar reaches for the power it gets.
+
+The em, the character and the display point do not convert into each other or
+into meters: turning an em or a character into display points depends on the
+theme and its font, and turning any of them into pixels or meters depends on
+the screen, so the host converts them, as it converts kelvin into Celsius. A sievert is a unit of its own although its
+dimension equals `J/kg`, as `N·m` stands beside `J`; likewise `N/m` and `J/m²`
+are different units. The tesla, the henry and the sievert are storage-only
+units: they keep their unit through the same-unit rules and multiplication or
+division by a unitless number, but have no derivations, because the products
+they would need, such as `T × m²` (weber) or `V·s/A` (henry), are outside the
+closed set.
 
 Literals additionally accept prefixed spellings as sugar. They scale the value
 exactly to the base unit at compile time; the value keeps the base unit and
@@ -1610,12 +2089,54 @@ formats with the base symbol:
 | `mΩ`, `kΩ`, `MΩ` | 0.001 Ω, 1000 Ω, 1 000 000 Ω |
 | `Ah`, `mAh` | 3600 C, 3.6 C |
 | `/s` | 1 Hz |
+| `µs`/`us`, `ns` | 0.000001 s, 0.000000001 s |
+| `µm`/`um` | 0.000001 m |
+| `rpm` | 6 °/s |
+| `MHz`, `GHz` | 1 000 000 Hz, 1 000 000 000 Hz |
+| `L`, `mL`, `cm³`/`cm^3` | 0.001 m³, 0.000001 m³, 0.000001 m³ |
+| `mV`, `mA` | 0.001 V, A |
+| `kB`, `MB`, `GB`, `TB` | 10³, 10⁶, 10⁹, 10¹² B |
+| `KiB`, `MiB`, `GiB`, `TiB` | 1024, 1024², 1024³, 1024⁴ B |
+| `bit` | 0.125 B |
+| `kB/s`, `MB/s`, `GB/s` | 10³, 10⁶, 10⁹ B/s |
+| `KiB/s`, `MiB/s`, `GiB/s` | 1024, 1024², 1024³ B/s |
+| `bit/s`, `kbit/s`, `Mbit/s`, `Gbit/s` | 0.125, 125, 125 000, 125 000 000 B/s |
+| `kN·s`/`kN*s`/`kNs` | 1000 N·s |
+| `kN/m`, `N/mm` | 1000 N/m |
+| `kN·s/m`/`kN*s/m`/`kNs/m` | 1000 N·s/m |
+| `L/s`, `mL/s` | 0.001 m³/s, 0.000001 m³/s |
+| `dB/km` | 0.001 dB/m |
+| `mF`, `µF`/`uF`, `nF`, `pF` | 10⁻³, 10⁻⁶, 10⁻⁹, 10⁻¹² F |
+| `klx` | 1000 lx |
+| `klm` | 1000 lm |
+| `mT`, `µT`/`uT`, `nT` | 10⁻³, 10⁻⁶, 10⁻⁹ T |
+| `kJ/m²`/`kJ/m^2`, `MJ/m²`/`MJ/m^2` | 1000 J/m², 1 000 000 J/m² |
+| `J/cm²`/`J/cm^2` | 10 000 J/m² |
+| `mH`, `µH`/`uH` | 0.001 H, 0.000001 H |
+| `mSv`, `µSv`/`uSv` | 0.001 Sv, 0.000001 Sv |
+| `m/kW` | 0.001 m/W |
+
+> **Since: 0.7.0** — the spellings from `µs` on
+
+Every prefixed spelling scales by an exact factor, an integer times a power of
+ten such as `36 × 10⁵` for `kWh`, `1024` for `KiB` or `125 × 10⁻³` for `bit`, so
+the literal is rounded to binary64 once, from the exact scaled decimal. A
+spelling that would need any other factor, such as a division by minutes or
+hours, is not added: there are no spellings `km/h`, `L/min` or `L/h`, and the
+hour appears only inside the whole spellings `Wh`, `kWh`, `Ah` and `mAh`.
+`rpm` reads revolutions per minute as an angular speed, one turn of 360° per 60
+seconds, not as a frequency. The prefix `µ` is written with the micro sign
+U+00B5 or the Greek letter mu U+03BC, which reads the same, or as the ASCII
+letter `u`; formatting uses the micro sign. Within a spelling the dot operator
+U+22C5 reads as the middle dot `·` (U+00B7), which formatting uses, as the ohm
+sign reads as `Ω`. The decimal prefixes of the byte use a lowercase `k`, the
+binary prefixes `Ki`, `Mi`, `Gi` and `Ti`; bytes take no prefix below one.
 
 For example `1.5kWh` is `5400000J`, `250ms` is `0.25s`, `14mW/m²` is
-`0.014W/m²` and `2t` is `2000kg`. `/s` directly after the number reads a rate
-that is not periodic, such as messages per second: `4/s` is `4Hz`. Gram,
-Celsius, Fahrenheit, bits, bytes and bit rates are not units; rates of
-information are frequencies.
+`0.014W/m²` and `2t` is `2000kg`; `1KiB` is `1024B`, `1bit` is `0.125B`,
+`3rpm` is `18°/s` and `1L` is `0.001m³`. `/s` directly after the number reads a
+rate that is not periodic, such as messages per second: `4/s` is `4Hz`; a data
+rate uses `B/s`. Gram, Celsius and Fahrenheit are not units.
 
 A literal's unit runs to the first character that cannot continue a unit
 spelling, and a `(` directly after `/` opens a parenthesized part whose `)`
@@ -1623,12 +2144,39 @@ belongs to the unit. So `5N*m`, `3kg*m^2`, `10kg/s` and `4J/(kg*K)` are single
 literals, not products or quotients; write `5N * 1m` or `10kg / 1s` with
 whitespace for the operation.
 
+The unit is written directly after the number; `2 em` is the number `2`
+followed by the name `em`. Spellings are case-sensitive: `2T` is two tesla and
+`2t` two tonnes, `5B` five bytes and `5dB` five decibels, and the decibel takes
+no byte prefix. The longest spelling wins, so `2dp`, `5dB`, `3mT`, `2mL`,
+`4Ns/m`, `4N/mm`, `1m³/s`, `2dB/m`, `8B/s`, `3kg/m²`, `5J/m²` and
+`2W/(m·K)` are single literals of the units in their spellings, never a shorter
+spelling followed by more text. A `d` with a digit after a number still starts a
+dice pattern, as in `2d6`, because no spelling starts with `d` and a digit; a
+hexadecimal literal reads its digits greedily and never takes a unit, so `0x1B`
+is 27, not bytes.
+
+Wherever number text has an exponent, as in `parse`, documents and schemas, an
+`e` or `E` directly after the digits starts the exponent only when digits,
+with an optional sign, follow; otherwise it starts the unit. So `2e3` is
+`2000`, `2em` is two em and `1e2em` is `100em`. Source literals have no
+exponent, so there `2em` is two em as well.
+
+The spellings `KB`, `Kb` and `kb` and their rates `KB/s`, `Kb/s` and `kb/s` are
+ambiguous between `kB` and `KiB`, so they are no units and readers reject them
+instead of reading something else: directly after a number in source they are
+the syntax error `parse.ambiguousUnit`, whose symbol is the spelling, and in a
+document `document.ambiguousUnit`. The fix is `kB` or `KiB` (`kB/s` or `KiB/s`).
+`parse` yields the original Text and `parse strict` `nothing`, as for every
+unrecognized text.
+
 `:Quantity(unit)` accepts `none`, every symbol and ASCII spelling, and the long
 names `meter`, `second` and `degree`; `degree/s` is accepted for `°/s` because
 `°` reads as `degree`. Whitespace between the parts of a unit name is ignored and
 `÷` reads as `/`, so `:Quantity(m / s)` and `:Quantity(m÷s)` are `:Quantity(m/s)`
 and `:Quantity(W / m ^ 2)` is `:Quantity(W/m²)`; likewise `:Quantity(J / (kg * K))`
-is `:Quantity(J/(kg·K))`.
+is `:Quantity(J/(kg·K))`. The new units follow the same rule, so `:Quantity(B/s)`,
+`:Quantity(N*s/m)`, `:Quantity(W/(m*K))` and `:Quantity(dp)` are type names, while
+`byte`, `KiB` or `bit` are not.
 Prefixed spellings are not type names. `:Percentage` is
 not a quantity unit; it is a separate value kind. The names `meter`, `second`,
 `degree`, and `seconds` are not quantity types of their own. `:Quantity(none)`
@@ -1754,6 +2302,35 @@ multiplication is commutative; every other combination, such as `2N + 3J`,
 | `V × C` | `J` |
 | `J / V` | `C` |
 | `J / C` | `V` |
+| `B / s` | `B/s` |
+| `B/s × s` | `B` |
+| `B / (B/s)` | `s` |
+| `N × s` | `N·s` |
+| `kg × m/s` | `N·s` |
+| `N·s / kg` | `m/s` |
+| `N·s / s` | `N` |
+| `N/m × m` | `N` |
+| `N / m` | `N/m` |
+| `N·s/m × m/s` | `N` |
+| `m³/s × s` | `m³` |
+| `m³ / s` | `m³/s` |
+| `kg/m² × m²` | `kg` |
+| `kg / m²` | `kg/m²` |
+| `dB/m × m` | `dB` |
+| `F × V` | `C` |
+| `C / V` | `F` |
+| `lm / m²` | `lx` |
+| `lx × m²` | `lm` |
+| `J / m²` | `J/m²` |
+| `J/m² × m²` | `J` |
+| `W/(m·K) × m` | `W/K` |
+| `W/K / m` | `W/(m·K)` |
+| `W/K / (W/(m·K))` | `m` |
+| `m / W` | `m/W` |
+| `m/W × W` | `m` |
+| `m / (m/W)` | `W` |
+
+> **Since: 0.7.0** — the derivations from `B / s` on
 
 So `1 / 2s` is `0.5Hz`; use `as :Quantity(none)` when a plain number is
 needed. The derivations apply to numbers and to a vector multiplied or divided
@@ -1765,7 +2342,14 @@ The table derives no radians: a torque over a moment of inertia,
 gives `nothing`, as does a torque times an angle. A squared speed is not a
 specific energy, so `3m/s * 3m/s` is `nothing` too.
 
-The decibel has no derivations: a level never converts to or from watts, so
+The new derivations list their quotients explicitly: `N·s / N`, `N / (N/m)`,
+`m³ / (m³/s)` or `J / (J/m²)`, for example, give `nothing`. `2T * 3m²`, a tesla
+times an area, is `nothing` as well, and so is every product or quotient with a
+henry, a sievert, an em, a character or a display point other than by a
+unitless number or the same unit.
+
+The decibel has no derivations apart from an attenuation over a distance,
+`dB/m × m`: a level never converts to or from watts, so
 `3dB * 2W` is `nothing`. Same-unit rules apply as for every unit, so levels add
 (`3dB + 3dB` is `6dB`), compare and pass through `min`, `max`, `clamp` and
 `abs`; multiplying or dividing by a unitless number keeps `dB`, so `6dB * 0.5`
@@ -1773,7 +2357,9 @@ is `3dB`, and `6dB / 2dB` is `3`. A percentage scales and offsets a quantity by
 its own magnitude, which has no meaning for a logarithmic level: every
 arithmetic combination of a `dB` operand with a percentage, such as
 `6dB + 50%`, `6dB * 50%` or `50% * 6dB`, gives `nothing`. The mapping of a
-control position to a level belongs to the host or the script.
+control position to a level belongs to the host or the script. A decibel per
+meter is a rate of change of a level rather than a level, so it accepts
+percentages like every other unit: `2dB/m * 50%` is `1dB/m`.
 
 ### Percentages
 
@@ -1869,6 +2455,26 @@ every other value:
 let encoded be :Bytes(utf8: "hé")             // :Bytes("68c3a9")
 let decoded be :Text(utf8: :Bytes("6869"))    // "hi"
 ```
+
+### Date and time values
+
+> **Since: 0.7.0**
+
+The seven types `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` hold moments,
+local dates and times, ISO weeks, months and amounts of time without a time zone. They have no literal; their
+constructors read ISO 8601 text or numeric parts, and `as :Text` writes the constructor form:
+
+```ges
+let due be :Date("2026-12-16")
+let start be :DateTime(due, :Time("09:00"))
+let meeting be :Instant(start, offset: "+01:00")
+let later be due + :Duration("P1M")
+emit Reminder(day: due.iso, weekday: due.weekday, week: :YearWeek(due))
+emit after :Duration("PT0.5S") Tick()
+```
+
+Their values, text forms, constructors, parts, offsets, casts, arithmetic, comparison and binding errors are owned by
+[Time](Semantics/Time.md); their sort order and hashing by [Determinism](Semantics/Determinism.md#date-and-time-values).
 
 ### Vector and Point
 
@@ -1971,6 +2577,603 @@ Handler values are created with message-style parameter declarations:
 let callback be Done(value)
 ```
 
+> **Since: 0.7.0** — signature checks
+
+`value is Name(labels)` tests a message signature: it is true for a Message or a
+Handler whose name and ordered argument labels equal it, and false for every other
+value. Each label is a name or `_` for an unlabeled position. `value is Name` is
+`value is Name()`, as `on Ready` is `on Ready()`. Tags take no part. A labeled
+argument list, as in `value is Hit(target: 1)`, still compares with that Message.
+
+```ges
+on Input(event) {
+  if event is Hit(target, _) { emit Struck(target: event.target) }
+  if event is not Stop { emit Busy() }
+}
+```
+
+A bare message name is no value: `let x be Hit` stays invalid.
+
+### Type values
+
+> **Since: 0.7.0**
+
+A value of kind `:Type` holds a type reference: a built-in type from
+[Built-in Types](#built-in-types) except `:Nothing`, with `:Quantity(unit)` in its
+canonical unit and `:Quantity(none)` as `:Number`; a record, schema or external type
+`:Name`; or a handle type `@Name` or `@Name(:Projection)`. Source writes it only in the
+explicit form `:Type(reference)`; a bare type reference in an expression stays a
+constructor or cast operand. A handle type in it must be declared; a custom name
+need not be, as for type checks.
+
+```ges
+let speed be :Type(:Quantity(m/s))
+if type of value = :Type(:Unit) { emit IsUnit() }
+```
+
+`type of expression` gives the runtime type of a value; `type` is a keyword only
+before `of`, and `type of` binds like a prefix operator:
+
+| Value | `type of` |
+| --- | --- |
+| `nothing` | `nothing` |
+| Number | `:Type(:Number)` |
+| Quantity | `:Type(:Quantity(unit))` with its canonical unit |
+| Boolean, Percentage, Text, Tag, Vector, Point, Range, Series, List, Map, Dice, Bytes, Handler, HandlerSet, Type | the built-in type |
+| Record, external value | `:Type(:Name)` |
+| handle | `:Type(@Name)`; a projection is static only |
+| Message | its signature as a Handler, such as `:Handler(Hit(target, _))` |
+
+Two type values are equal when their canonical texts are equal; they order by that
+text within rank 8 ([Determinism](Semantics/Determinism.md#values)). `as :Type`
+keeps a type value and gives `nothing` for every other value; `is :Type` tests the
+kind. There is no dynamic `is` or `as` with a type value: compare with
+`type of value = t`. `as :Text`, `parse`, `parse strict` and documents read and
+write `:Type(reference)`; `parse` does not resolve the name inside it.
+
+A custom name may also name a [named type](Schemas.md#dependent-fields) of a schema set, such as `:Type(:Username)` for
+`type :Username as :Text max 24`, which a `:Type` field of a document or a store takes. It stays a name: a value carries
+no type name at run time, so `type of "ab"` is `:Type(:Text)` and `type of v = :Type(:Username)` is always false, and
+`:Type(:Username)` is not equal to `:Type(:Text)`. *Since: 0.7.0 — named types.* A tag set of a schema set is named
+the same way, `:Type(:Actor)` for `tags :Actor as (#office, #client)`. *Since: 0.7.0 — tag sets.*
+
+Documents and `parse` also read a List type as a type value: `:Type(:List(:Actor) max 3)`, with an element that is
+again a type reference or List type and an optional `max n` or `exactly n` ([Schemas](Schemas.md#dependent-fields) owns
+its form and canonical text). Source has no List type reference, so a script obtains such a value only as data, from a
+document, a store or `parse`, and compares it with `=`; no value has it as its runtime type, so `type of` a List is
+`:Type(:List)`. *Since: 0.7.0 — List types.*
+
+### Handler sets
+
+> **Since: 0.7.0**
+
+A value of kind `:HandlerSet` holds distinct message signatures in a given order, as a
+Handler holds one. Source writes it in the explicit form `:HandlerSet(handler, ...)`, whose
+unlabeled arguments are Handlers, often handler literals; `:HandlerSet()` is empty.
+
+```ges
+let actions be :HandlerSet(SetLevel(level), Stop())
+if type of message in actions { emit Accepted() }
+for handler in actions { emit Offer(action: handler) }
+```
+
+- A labeled argument, a message literal and a handler literal that repeats a signature
+  are `validate.invalidTypeConstructor`. At run time, an argument that is no Handler or a
+  repeated signature makes the form `nothing`.
+- `handler in set` is true for a Handler with a signature of the set and false for every
+  other value; a Message is no member, so `type of message in set` tests its signature.
+- `set[:count]` gives the number of signatures, and `for handler in set` yields them as
+  Handlers in their order.
+- Two handler sets are equal when they hold the same signatures in the same order, since
+  the order of a message set is part of its wire format. They order by their text within
+  rank 8 ([Determinism](Semantics/Determinism.md#values)).
+- `as :HandlerSet` keeps a handler set and gives `nothing` for every other value;
+  `is :HandlerSet` tests the kind. `as :Text`, `parse`, `parse strict` and documents read
+  and write `:HandlerSet(SetLevel(level), Stop())`, with the labels of each signature as in
+  `:Handler(...)`; a repeated signature makes the text no literal, and a document reports
+  `document.duplicateKey` at it.
+
+### Handles
+
+> **Since: 0.7.0**
+
+A handle refers to an object that lives outside the host: a drone of the simulation, a radar contact, a unit definition.
+Its type is declared in a schema source as a [handle type](Schemas.md#handles) and reaches the compiler through the
+[handle types](PublicApi.md#handle-api); scripts write it with `@`, in a namespace of its own beside `:Types` and
+messages. A handle holds the identity of its object and, optionally, a version. It is never a Record: a script has no
+handle literal, no constructor and no cast to `@Name`; handles arrive in messages, documents, state, extension results
+and Map keys. A [store](Documents.md#stores) is the host's source of handles for content written by hand.
+
+```ges
+on Spotted(target as @Target, by as @Drone | @Unit_Probe) {
+  let contact be target as :Contact
+  if target.strength > 50 { emit Track(target: target, label: contact.label) }
+  emit after 5s named target Forget(target: target)
+}
+```
+
+**Types.** `@Name` is a handle of that type, with or without a version; `@Name~` is one with a version and exists
+only for a type with versions. A record field may have a handle type, and a handler, function or predicate parameter
+may name one or a union of several, `name as @A | @B~`; a union is written only of handle types. A parameter or field
+type of handles checks without converting: a value that is no handle of one of the types, or lacks a version that
+`~` requires, binds `nothing`, as a failed cast does. `value is @Name` and `value is @Name~` test the same in any
+expression. `as @Name` outside a parameter or field declaration is `validate.invalidHandleUse`; a handle type the
+store does not declare is `validate.unknownHandleType`.
+
+**Members.** A plain member `h.name` reads the field `name` of the object's state, so a state may have fields named
+`id`, `version`, `root` or `part`. What a handle knows about itself is read through its
+[meta members](#handle-meta-members), written `.@`. `h as :State`, with the handle type's state schema, gives the whole
+state as a plain Record of that name. A missing object reads as `nothing`. On a
+[stateless type](Schemas.md#handles), declared without `of`, a state read or a cast to a state is
+`validate.invalidHandleUse`, whose message names the missing `of`. `h as :Text` gives the
+[text form](#handle-text-form). Any other cast gives `nothing`. Resolution, caching and failures are owned by
+[Host runtime](HostRuntime.md#handles).
+
+**Identity, not presence.** A handle guarantees the identity of its object, not that the object exists: the object may
+be missing when a member reads it, which then gives `nothing`. A script lists the objects of a type only through a
+[store read](#stores), which asks the host.
+
+**Equality and order.** Two handles are equal when they have the same type and identity; the version does not take
+part, so a handle with and one without a version of the same object are equal. Handles of different types are never
+equal, also not an attached or keyed handle and its root. A handle equals no other kind of value.
+Handles have no numeric view, so `<` and its relatives give `nothing`. Sorting, Map keys and grouping use the key order:
+Text keys first, then handles by type name in scalar order, then by identity, integer ids numerically and Text ids in
+scalar order; a type with a root orders by its root's identity and then by its part, a handle without a part first.
+
+**Map keys.** A Map key is a Text or a handle. `[:map x by key]` and `[:group by item => key]` keep a handle key as a
+handle instead of its text; `m[h]`, `h in m` and `m[:contains key h]` look one up. A Map literal and member syntax
+name only Text keys. `[:Map]` checks treat both alike.
+
+**Timers.** A [named timer](#named-timers-and-heartbeats) may be named by a handle, so `emit after 5s named target
+Forget(target: target)` keeps one timer per target. A handle name differs from every Text name.
+
+#### Handle meta members
+
+> **Since: 0.7.0**
+
+A meta member reads the handle itself or what the host knows about its object; it never reads a state field and has
+no alias without `@`. Meta members chain like other members, so `h.@id.root` and `h.@root.@id` are valid.
+
+| Member | Value |
+| --- | --- |
+| `h.@id` | the identity: an integer Number, a Text, or the value of an [id of several values](Schemas.md#ids-of-several-values); for a type [attached to or keyed by](Schemas.md#handles) a root a Map with `root`, the root's id, and `part`, the part, `nothing` without one |
+| `h.@version` | the version the handle carries, a Number for a revision or Bytes for a hash, and `nothing` without one; an attached handle's is the root's version, a keyed handle carries its own |
+| `h.@root` | the root's handle without a version, for a type with a root |
+| `h.@part` | the part, `nothing` without one |
+| `h.@cached` | whether the host holds the object's state without asking another side |
+| `h.@resolved` | whether the state the handler reads is current |
+| `h.@missing` | whether the object is missing, `nothing` when that is not known |
+
+`@id`, `@version`, `@root` and `@part` need no state and never resolve. *Since: 0.7.0 —* an id of several values,
+also a root's in `root`, reads as the List or the Record of the schema that its canonical text stands for, with the units
+and kinds a field of the type decodes, an absent optional field as `nothing`; `h as :Text` still gives the
+[text form](#handle-text-form). A Text that is not canonical names no object, and its id reads as `nothing`. The host's
+type converts, so a statically typed `@id` of such a type needs the type registered, as a state read does
+([`link.missingHandleResolver`](HostRuntime.md#handles)); without a static type the id converts when the host knows the
+handle's type and is its Text otherwise. A script's own [internal types](#internal-stores) have Number and Text ids only.
+`@version` on a type without versions, and
+`@root` on a union whose alternatives do not share one root type, are `validate.invalidHandleUse`. On an authoritative
+[resolver](HostRuntime.md#resolver-authority) `@resolved` is true, and `@cached` and `@missing` tell whether the object
+exists; a type without a resolver counts as resolved and missing. On a cache resolver `@cached` tells whether the cache
+holds the object; only a [resolved argument](#resolved-parameters), a handle whose state came with the message and a
+pinned handle that the cache holds in exactly that version count as resolved, and `@missing` is `nothing` for every
+other handle.
+
+An unknown meta member, such as `h.@name`, and `.@` on a value whose static type is no handle type are
+`validate.invalidHandleUse`. Without a static type a meta member of a value that is no handle gives `nothing`.
+
+**Not deterministic.** `@cached`, `@resolved` and `@missing` describe the receiving host's cache, which depends on
+arrival times, eviction and the network. Two hosts that receive the same messages may read different values, so a
+script that branches on them is not [deterministic](Semantics/Determinism.md) on receivers. A script that must agree on
+every receiver marks its arguments [`resolved`](#resolved-parameters) instead.
+
+#### Resolved parameters
+
+> **Since: 0.7.0**
+
+A handler parameter of a handle type may be marked `resolved`: the handler then runs only with the current state of
+that object.
+
+```ges
+on Steer(self as @Drone resolved, target as @Target) {
+  emit Heading(altitude: self.altitude, label: target.label)
+}
+```
+
+- **Where.** `resolved` follows the declared type of a handler parameter, also a union of handle types. After any other
+  type, and on a function or predicate parameter, it is `validate.invalidHandleUse`; without a declared type it is a
+  syntax error.
+- **Waiting.** Before the handler runs, the host makes the state of every `resolved` argument current. A cache resolver
+  may have to ask the object's owner; the host then holds the message until the answer arrives. The wait happens before
+  the handler: a handler never pauses for it. No round trip is needed when the state came with the message, when a
+  pinned handle's exact version is cached, or when the script runs on the owner.
+- **Missing.** When a `resolved` argument is missing, the handlers that mark it do not run; the host counts each such
+  skip. The message's other handlers run.
+- **One state per message.** Every handler of the message reads the state the host resolved for it, and reads the same
+  state for a handle again; `@resolved` is true for it. Handles nested in that state, a List or a Record are not
+  resolved.
+
+Holding, ordering, replacing and dropping held messages are owned by
+[Host runtime](HostRuntime.md#resolved-arguments).
+
+#### Projections
+
+> **Since: 0.7.0**
+
+A [projection](Schemas.md#projections) of a handle type's state names the part of the state a handle may read.
+`@Unit(:UnitDisplay)` is a handle of `@Unit` through which a script reads only `:UnitDisplay`, and `@Unit(:UnitDisplay)~`
+one that carries the version of that projection. `@Unit` is the full view.
+
+```ges
+on Listed(units as @Unit(:UnitDisplay)) {
+  emit Show(name: units.name, icon: units.icon)
+  let display be units as :UnitDisplay
+}
+```
+
+- **Types.** A projected handle type stands wherever `@Name` stands in a parameter or field type, also in a union
+  `@Unit(:UnitDisplay) | @Drone`. A name that is no projection of the type's state, a projection of an attached type, and
+  `@Name` beside `@Name(:P)` in one union are `validate.invalidProjection`.
+- **Members.** The meta members read the identity as for `@Unit`, and `@version` is the projection's version.
+  Any other member must be a field of the projection: `units.mass` is `validate.invalidProjection` although `:Composition`
+  has `mass`. `h as :P` gives the projected state as a Record named `P`, and so does `h as :Q` for a projection `:Q` that
+  narrows `:P`.
+- **Narrowing.** A handle converts to a narrower view where a parameter or field declares one: `@Unit` and
+  `@Unit(:UnitDisplay)` both pass to `@Unit(:UnitLabel)`, since `:UnitLabel` narrows `:UnitDisplay`. An unpinned target
+  drops the carried version, since it named the wider state. A pinned target `@Unit(:UnitLabel)~` computes the
+  projection's version: the host reads the wider state and hashes the projection for a type `versioned by hash(#ges)`; a revision
+  or owner's hash stays, as it versions the whole object. A value whose state cannot be read passes as `nothing`.
+- **No widening.** A script never reads more than its view, also not with `as`: passing `@Unit(:UnitDisplay)` to
+  `@Unit` or to a projection that does not narrow `:UnitDisplay`, and `h as :Composition` on it, are
+  `validate.handleWidening`. Only the object's owner sees the whole state, so a script on a server that runs a bot
+  with a projected view cannot see past it. A value whose static view is unknown, such as an untyped binding, is checked
+  at run time: a handle that carries a projection never passes to a wider view and reads as `nothing` there. For a
+  union `@Unit(:UnitLabel) | @Squad(:UnitDisplay)`, `h as :UnitDisplay` is accepted when one alternative can read
+  `:UnitDisplay`; it is `validate.handleWidening` only when every alternative with that projection would widen, and at
+  run time an alternative that cannot read it gives `nothing`. A member read on an expression of a projected type, such
+  as `(item as @Unit(:UnitDisplay)).name`, reads through that view.
+- **Filtered views.** <a id="filtered-views"></a>Through a [filtered projection](Schemas.md#filtered-projections) the
+  view holds only the objects whose state passes the rule, which reads the state of the projection's immediate source.
+  A handle of an object outside the filter, or whose state cannot be read, converts to `nothing` where a parameter or
+  field declares the filtered view, and `h as :P` on it gives `nothing`; narrowing to a filtered view always reads the
+  state, also for an unpinned target. A pinned target outside the filter has no version. The rule is tested when the
+  conversion runs: a handle that passed keeps its view when the state changes later.
+- **Identity.** The projection is part of the static type, not of the value's identity: a projected handle equals and
+  orders like the same handle without projection, is the same Map key and timer name, and writes the same
+  [text form](#handle-text-form) and wire form.
+
+`c as :UnitDisplay` converts a plain value too: a Record of `:Composition`, or of any schema `:UnitDisplay` narrows,
+becomes a Record named `UnitDisplay` with the taken fields read along their paths; any other value, and a Record that
+does not pass the rule of a filtered projection, gives `nothing`. The
+conversion belongs to the schema and calls no resolver. A script knows the projections of the handle types the
+[handle types](PublicApi.md#handle-api) declares, and the host knows a schema only through a registered handle type,
+so the conversion names the first handle type with that projection and links its schema like any named handle type; it
+reads no state and needs no resolver. A cast reads state only when its operand is statically a handle.
+
+#### Stores
+
+> **Since: 0.7.0**
+
+`@Name` followed by a selector reads the host's *store* of a handle type: every object of the type the host knows,
+such as the entries of a [store](Documents.md#stores) read from files. `@Name(root)` reads the parts of one root of a
+type attached to or keyed by a root with a part, such as the slots of one unit.
+
+```ges
+on Inspect(fleet as @Fleet) {
+  for hull in @Hull[:values] { emit Hull(name: hull.name, armor: hull.armor) }
+  emit Fleet(ships: @Ship(fleet)[:count], first: @Ship(fleet)[:keys][:first])
+}
+```
+
+| Read | Value |
+| --- | --- |
+| `@Name[:count]` | the number of objects |
+| `@Name[:keys]` | a List of their handles, without version |
+| `@Name[:values]` | a List of their states, as `h as :State` gives them; `nothing` for a missing object |
+| `@Name[:entries]` | a List of Maps `{key: handle, value: state}` |
+| `@Name[:argmax e => …]`, `@Name[:argmin e => …]` | the handle of the first object whose projected state is greatest or least ([Aggregates](#aggregates)); `nothing` for an empty store |
+
+- **Order.** Every read lists in the [key order](#handles) of the handles, whatever order the host answers in.
+- **Projections.** `@Name(:P)` followed by a selector reads the store through the view of a projection of the type's
+  state: the handles carry the view and the states are Records named `P`, as `h as :P` gives them. Through a
+  [filtered projection](#filtered-views) only the objects that pass the rule are listed, so `@Name(:P)[:count]`
+  reads every state; through a projection without a rule `[:count]` reads none. A projection the type's state does not
+  have, of a type without state or with a root, is `validate.invalidProjection`. Of a cached type with
+  [several views](HostRuntime.md#several-views) the read lists the entries of the view it names, and without a name those of the
+  full state, or `nothing` where that is not shared.
+- **Scope.** A store covers the objects of the type in every loaded module, not only the reading Program's. Within one
+  handler invocation every read of the same store, or of the parts of the same root, sees the same handles, also
+  across a pause, and a state read once is read again from the same answer.
+- **Nothing.** When the host's resolver of the type does not enumerate, every read of its store is `nothing`, and so
+  is a read of the parts of a value that is no handle of the root type. A host may tell the compiler which types
+  enumerate; a read of another type then compiles with the warning `validate.handleTypeNotEnumerable`. How a host lists
+  and checks the handles is owned by [Host runtime](HostRuntime.md#stores).
+- **Views.** A store read is a List, so further selectors, `for` and `in` apply to it like to any List; it is computed
+  when the read runs and is no live view of later changes.
+- **Lazy reads.** <a id="lazy-store-reads"></a>A read of `[:keys]`, `[:values]` or `[:entries]` that is the source of a
+  `for` loop or of an iterator chain, directly or through a `let` whose only use is that source in the next statement,
+  reads the entries one at a time in key order as the iteration reaches them, so a chain that drops most entries never
+  lists them; `[:argmax]` and `[:argmin]` fold over the store the same way. It sees the same entries and states as the
+  List would: the keys are listed once per type, root and invocation, and a state read once is read again from the same
+  answer. A body that commits a [transaction block](#transactions) reads the List before the loop instead. Every other
+  use of a read, such as a List field, an argument or a materializing selector, holds the List.
+- **Names.** A store is named by its type, optionally with a projection. `@Name` alone, `@Name~`, `@Name(:P)` before
+  `[:bytes]` or `[:entryBytes]`, and `@Name(root)` of a type without a part are `validate.invalidHandleUse`; a type the store does not declare is
+  `validate.unknownHandleType`. Other selectors than these, `[:argmax]`, `[:argmin]` and the size reads of [internal stores](#internal-stores) on
+  `@Name` are `validate.invalidHandleUse` as well.
+
+#### Internal stores
+
+> **Since: 0.7.0**
+
+A Program declares an *internal store* with `handle`: a handle type whose objects the host itself keeps, each entry a
+Record of a record type of the Program. Scripts change internal stores only in [transactions](#transactions).
+
+```ges
+record :Unit as { hp: :Number clamped between 0 and 100 default 50, tags: :List(:Text) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+record :Part as { mass: :Number default 1 }
+handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
+```
+
+- **Keys.** `with id` gives a type without a root its key; `keyed by @Root` gives each entry the id of a root handle,
+  and `with part` adds a part key, so one root holds several parts. A key is `:Number integer between a and b`, whose
+  bounds are integer literals with an optional `-`, or `:Text max n`, a Text of at most `n` UTF-8 bytes with
+  `1 <= n <= 65535`.
+- **Roots.** The root is a declared or internal handle type without a part; internal types may name each other as
+  roots in any order, but not in a cycle.
+- **Bounded entries.** Every stored field has a bounded size: a List field needs `max n`, and no field holds an untyped
+  or unbounded List, a Map, a Handler, a Message or `:Any`; a nested record field follows the same rule, and records
+  nest at most 8 levels below the stored record. Computed fields
+  are exempt, since the record recomputes them.
+- **Labeled fields.** Every constructor field of a stored record has a label: a [store document](Documents.md#stores)
+  names each field it writes, so a field declared positional with `_` is not allowed.
+- **Handles.** `@Name(id)`, `@Name(root)` for a type keyed by a root without a part, and `@Name(root, part)` make the
+  handle of one entry, without version. A key outside the declared range, an integral unitless Float excepted, and a
+  root of another type give `nothing`. Only internal types construct handles this way, and only with the form their
+  declaration has.
+- **Reads.** An entry reads like any handle: its fields through member access, `nothing` for a missing entry, whose
+  `.@missing` is `true`. A field never written reads its record default. Every [store read](#stores) applies, and
+  two more selectors read sizes in [logical bytes](HostRuntime.md#logical-bytes):
+
+  | Read | Value |
+  | --- | --- |
+  | `@Name[:bytes]` | the bytes the store's entries hold now |
+  | `@Name[:entryBytes]` | the constant bytes of one entry with a Text key at its maximum length, every List full and each Text value counted by its length prefix only |
+
+  `@Name(root)[:bytes]` and both selectors on a type that is not internal are `validate.invalidHandleUse`.
+- **Local only.** A handle of an internal type never leaves the host: a `publish` whose message argument has an internal
+  handle type is `validate.internalHandleOutbound`, and the host rejects any other attempt at runtime
+  ([Host runtime](HostRuntime.md#internal-stores)). Send its id instead.
+- **Transaction log.** The built-in internal type `@Transaction` needs no declaration; its entries are the latest
+  transactions ([Transactions](#transactions)), and `@Transaction(id)` names the entry of a transaction id.
+- **Parked conflicts.** The built-in internal type `@Conflict` needs no declaration either; its entries are the
+  [parked conflicts](#parked-conflicts) of the host. *(Since: 0.7.0)*
+
+An invalid declaration is `validate.invalidHandleDeclaration`: a handle type declared twice, a record that the Program
+does not declare, a field without a bounded size, an unlabeled field, an empty or too large key range, a root that has a part, and a root
+that names no handle type or closes a cycle. A Program that declares an internal type also declared by an already
+loaded Program shares its store when both declarations are equal; how the host keeps stores is owned by
+[Host runtime](HostRuntime.md#storage).
+
+#### Ownership
+
+> **Since: 0.7.0**
+
+Every handle type has one *store*, the objects of the type, and in a host at most one *source* of it: the host's own
+storage, a native source, store files or a resolver of another side's objects. A host *owns* a type exactly when it holds
+its *authoritative* source, the truth for it ([Host runtime](HostRuntime.md#sources)). Owning decides whose reads are
+current; whether a block commits depends also on whether that source takes writes.
+
+| Store | Source | Owner | Reads on this host | Transaction blocks on this host |
+| --- | --- | --- | --- | --- |
+| internal | the Program's `handle` declaration | this host | current | commit |
+| external, writable here | the host's storage or a writable native source | this host | current | commit |
+| external, read only here | an authoritative resolver: an engine's state, store files, the [leases](HostRuntime.md#leases-in-a-host) of a host | this host | as the source last reported | `validate.invalidVerb` where the type is marked read only, otherwise rejected with `#readOnly` |
+| external, owned elsewhere | a cache resolver, or none | another side | the cache, perhaps stale | sent to the owner as a [change request](HostRuntime.md#change-requests) where the host has a route to it, otherwise rejected with `#notOwned` |
+
+- **Internal or external** follows the place of declaration: a `handle` in a source is internal, a handle type from a
+  [schema](Schemas.md) is external. A script names the external types the compiler is given; it has no handle literal
+  for them and reaches their entries through handles it receives, such as `on Seen(target as @Target)`.
+- **Access marks.** The compiler may be told what the sources of external types allow: *writable*, *accepts changes*
+  (another side owns the type and takes change requests), *read only*, or *cached* (another side owns the type and
+  takes no changes; this host reads a cache that [subscriptions](#subscriptions) keep current). A block that writes a
+  type marked read only or cached is `validate.invalidVerb`, and a cached type has no change request handler
+  (`validate.invalidChangeRequestHandler`); any other type compiles, and the host decides at the commit.
+- **Change requests.** A block that writes only types owned elsewhere, all behind one route, commits as a *pending*
+  transaction: the host sends its verbs in block order to the owner, and the owner applies them whole or rejects them
+  whole. Until the answer arrives the block's `@Transaction` entry has the outcome `#pending`, and the reads of the block
+  stay as before; the owner's changes reach this host through the type's cache like any other change. A block that
+  writes a routed type beside a type of another source, or of a second route, is rejected with `#severalSources`; a
+  host that already waits for as many answers as it allows rejects with `#pendingLimit`. The owner's rejection reason
+  becomes the transaction's reason, and no answer in time is `#unreachable`. The verbs carry the values the handler read
+  as [bases](HostRuntime.md#change-bases), so that the owner rejects a change another writer overtook with `#conflict`.
+- **Reads.** An external entry reads like any handle. On a writable source a committed block is visible at once; a
+  native source reads as it last [reported](HostRuntime.md#sources) its changes, unchanged between reports within and
+  across handlers.
+- **Watchers.** A [deferred send](#deferred-sends) may watch an external entry or store the host owns as it watches an
+  internal one; it fires on the host's own commits and on the changes a native source reports. A watch of a cached type
+  fires on the owner's pushes and holds only under a covering [subscription](#subscriptions); at run time a watch of a
+  type the host neither owns nor so caches yields false.
+- **One source.** A type has exactly one source in a host; registering a second one is an embedding fault.
+- **Network.** A network's `owns` side must hold an authoritative source of the type, never a cache
+  ([Network](Network.md#stores)).
+
+#### Change requests
+
+> **Since: 0.7.0**
+
+A host that owns an external handle type may let other sides propose changes to it. A writer's `transaction` block on a
+type it does not own becomes a *change request* to the owner. The owner checks the request and then applies it or
+rejects it as a whole. A Program takes part in the check through a change request handler. In this example,
+`designer` is an extension function that the embedding provides:
+
+```ges
+on changeRequest(request) for @Design {
+  if not designer(request.author) { reject #notADesigner }
+  for change in request.changes {
+    if change.proposed has value and change.proposed.mass > 500 kg { reject #tooHeavy }
+  }
+  accept
+}
+```
+
+`changeRequest` is an entry point that only the host invokes, like `initialization` and `undeliverable`. No Message can
+be constructed with that name, and no script can send to it.
+
+**The request.** `request` is a built-in record with these fields:
+
+| Field | Value |
+| --- | --- |
+| `author` | the party that sent the request: a `:Number`, the host-local party number a [network](Network.md) assigns to the connection, as a resolver's party ([Host runtime](HostRuntime.md#sources)) |
+| `transaction` | the writer's local transaction id, a `:Number`; unique only together with `author` |
+| `key` | the request's [idempotency key](#transaction-keys), a `:Text` or `:Number`, or `nothing` without one |
+| `changes` | a List with one element per entry of the handler's type that the request changes, in the [key order](#handles) of their handles |
+
+Each element of `changes` is a built-in record:
+
+| Field | Value |
+| --- | --- |
+| `entry` | the entry's handle, of the handler's type |
+| `current` | the entry's state as this host holds it, typed as the type's record (`:Design`); `nothing` when the request creates the entry |
+| `proposed` | the state after the request's operations on `current`, typed as the type's record and normalized by its constructor; `nothing` when the request removes the entry |
+
+`current` and `proposed` read as `h as :Design` reads a committed state: with the [computed fields](Schemas.md#computed-fields)
+of every schema they reach, so a rule can name a count such as `change.proposed.favoriteCount`.
+| `fields` | a List of the field paths the request's operations name, as Text in source spelling (`"hp"`, `"tags[2]"`), each path once, in the order of its first operation; empty for a creation or removal of the whole entry |
+
+The text in printed [document](Documents.md) form does not appear in the handler. Inside the handler, values are typed and fields are read like any record's.
+
+Roles are not part of the language. Whether a party may write something is a question for the embedding, answered for
+example by an extension function (`designer(request.author)`) or by a store lookup
+(`request.author in @Designer[:keys]`).
+
+**Deciding.** Inside the handler body, `accept`, `reject` and `refuse` are statements. Elsewhere they remain ordinary names.
+
+- `accept` accepts the request for the handler's type when the handler has collected no issue with `refuse`. After a
+  `refuse`, `accept` rejects the request with `#refused`, no detail, and the collected issues.
+- `reject` and `reject #detail` reject the whole request. The writer's `@Transaction` entry then has the reason
+  `#refused` (the owner's check refused the request), and its field `detail` holds the tag, or `nothing`. The issues
+  collected before go with the rejection.
+
+Both end the handler like a `return`. A statement that no path can reach draws the warning
+`validate.unreachableStatement`; here that is a statement after `accept` or `reject` in the same block. Every path through the body must end in `accept` or `reject`, otherwise the handler is
+`validate.undecidedChangeRequest`.
+
+**Refusing at places.** `refuse` names one wrong place, collects it as an *issue*, and the handler goes on, so one handler
+can name every wrong field before it decides:
+
+```ges
+on changeRequest(request) for @Profile {
+  for change in request.changes {
+    if change.proposed.card.displayName = '' { refuse change at card.displayName with #displayNameEmpty }
+    for at from 1 to change.proposed.steps[:count] {
+      if change.proposed.steps[at].name = '' { refuse change at steps[at].name with #stepNameEmpty }
+    }
+  }
+  accept
+}
+```
+
+| Form | Issue |
+| --- | --- |
+| `refuse entry` | the whole entry |
+| `refuse entry at place` | a place in the entry's state |
+| `… with #tag` | the issue's detail, a tag literal as `reject #tag` takes it; without it the issue has none |
+
+`refuse` starts a statement only inside a change request handler and only when an operand follows it on its line, as a
+[verb](#transactions) does; elsewhere, and alone on its line, it is an ordinary name. `at` and `with` are read only in this
+position. A `refuse` decides nothing: every path still ends in `accept` or `reject`.
+
+- **The entry** is any expression. At run time it must give an element of `request.changes` or a handle of the handler's
+  type that the request changes; anything else stops the handler without a decision (`#undecided`, see *Failure*).
+- **The place** is a path into the state of the handler's type, in the grammar of the verbs' places inside a field: field
+  names joined by `.`, each optionally followed by `[index]`, where the index is any expression, evaluated left to right.
+  The compiler checks it against the type's record: a name the record lacks, a [computed field](Schemas.md#computed-fields),
+  a path that goes on through anything but a record or one element of a List, more than 16 parts, and a place in a type
+  without a state are `validate.invalidRefusal`. An index must give a whole number from 1 to 2³¹−1, otherwise the handler
+  stops without a decision; an index beyond the List is allowed.
+
+The host turns each issue into the issues of the operations it concerns, by the rule of
+[issues at places](HostRuntime.md#issues-at-places), and the answer carries them ([answer issues](HostRuntime.md#answer-issues)):
+at most one per operation, in operation order, the first issue that concerns an operation kept. Only the handler that
+decides the request reports its issues; a later handler does not run.
+
+**The handler only decides.** The body may read stores, call functions, predicates and extensions, and compute. It must
+not:
+
+- write stores: a `transaction` block or a verb;
+- `emit`, `publish`, start or `cancel` a send;
+- draw random values: `roll`, `random with`, or a random selector (`:shuffle`, `:choose … at random`,
+  `:choose … weighted by`).
+
+Each of these is `validate.forbiddenInChangeRequest`. This keeps the decision free of side effects, so the host can
+evaluate it before anything applies. It is deterministic as long as the extensions it calls are deterministic.
+
+**Declaration rules.**
+
+- A Program has at most one change request handler per type. A second handler for the same type is
+  `validate.duplicateChangeRequestHandler`. Handlers in different Programs of one host all receive the same
+  `request`, in load order.
+- The type after `for` must be an external handle type that this host may receive change requests for. Each of the
+  following is `validate.invalidChangeRequestHandler`:
+  - an internal type: internal types never leave the host;
+  - a type marked read only or accepts changes: that side writes requests, it does not receive them.
+- If the host has no source for the type that takes change requests at Load, the result is
+  `link.invalidChangeRequestHandler`.
+
+**Order of checks.** When a request arrives, the owner runs its checks in a fixed order:
+
+1. the route: the host must own every type the request names ([Host runtime](HostRuntime.md#change-requests));
+2. the native change validator (`WithChangeValidator`, [Host runtime](HostRuntime.md#change-requests)), which answers
+   accept, or reject with `#noRight` or `#refused`, each with an optional detail tag;
+3. the type's rules on `proposed`: computing `proposed` applies the operations to `current` as a commit would, so a
+   verb that cannot apply rejects with its reason ([Transactions](#transactions)), and a record that the type's
+   field rules turn invalid rejects with `#fieldRule`. A handler therefore only ever sees valid records;
+4. the change request handlers, which reject with `#refused` and the issues they collected;
+5. for a read-only type, the embedding's participant ([Host runtime](HostRuntime.md#change-requests)).
+
+The first rejection decides, its reason is reported, and later checks do not run. This also holds across Programs:
+the handlers of several Programs run in load order, and the first one that rejects decides. A request that changes several types
+passes each step for every type before the next step begins, with the types in the order the request names them. Each
+handler sees only the changes to its own type. The request is accepted only when every handler of every type accepts.
+After acceptance, the owner commits the request as one transaction ([Transactions](#transactions)).
+
+The checks and the commit run as one logical work item in the host's queue. No other message runs between
+the decision and the commit, so `current` is still the state the commit starts from.
+
+**Failure.** If a handler stops without deciding (a script fault, or a [limit](PublicApi.md#runtimelimits) such as its
+instruction budget), the request is rejected with `#undecided`. It is never accepted by default.
+
+#### Handle text form
+
+A handle's text is `@Type:id`, followed by `~version` when it carries one. A type with a root writes its root's id in
+place of `id` and appends `/part` when it has a part; an attached handle writes the root's version before the part, a
+keyed handle its own version after it:
+
+| Text | Handle |
+| --- | --- |
+| `@Target:3` | `@Target` with the integer id 3 |
+| `@Unit:'One Two'`, `@Unit:drone.gnabblo` | `@Unit` with a quoted or bare Text id |
+| `@WorkflowPage:'{"tags":["Partner"],"page":1}'` | `@WorkflowPage` with an [id of several values](Schemas.md#ids-of-several-values), whose Text is always quoted *Since: 0.7.0.* |
+| `@Drone:7~120` | `@Drone` 7 at revision 120 |
+| `@UnitFile:content~3f2a…/Units/Tier1/radar.basic.gesd` | the file of a repository at a commit |
+| `@UnitSlot:drone.gnabblo/1`, `@UnitSlot:drone.gnabblo~3f2a…/1` | slot 1 attached to a unit, with the root's version |
+| `@Enemy:3`, `@Enemy:3~12` | keyed by `@Drone` 3 without a part, with its own revision |
+| `@Stats:3/7`, `@Stats:3/7~12` | part 7 keyed by `@Drone` 3, with its own revision |
+
+An integer id is a decimal with an optional `-` and no leading zero. A Text id is bare when it is not empty, consists
+of the ASCII letters, digits, `.`, `_` and `-` and does not read as an integer, and otherwise quoted with `'`, a quote
+inside doubled. A revision
+is decimal; a hash version is its bytes as lowercase hexadecimal, 40 digits for SHA-1 and 64 for SHA-256 and content
+hashes. A part follows the first `/` after the root and its version, which no id, version or ref contains; a bare Text
+part also contains `/`, but neither starts with `/` nor contains `//`, which begins a comment in a document, so such a
+part is quoted. A keyed handle's version follows the part after `~`, so a Text part containing `~` is quoted as well. Without a version or ref the text of an attached and of a keyed handle with a part are the same, such as `@Stats:3/7`; the handle's type decides which it is. Writers use the bare form whenever it applies. `parse` does not recognize handles;
+[documents](Documents.md#handles) and the host's `GesHandle.Parse` do. A *ref* names a version through the owner instead
+of stating it: `~#name` with the characters of a [tag](#text-and-tags), as in `@Unit:drone.gnabblo~#live`, and any other ref as
+quoted Text, as in `~'1.0'` or `~'feature/x'`. Refs exist only in documents and the host API, which
+[resolve](HostRuntime.md#handles) them before a value reaches a script.
+
 ### Presence and Emptiness
 
 `nothing` is the absence value. NaN is not a DSL value or special tag. If an
@@ -1994,6 +3197,11 @@ It is false for ordinary values, including `0`, `false`, `Infinity`, and
 ```ges
 let displayName be unit.name default 'Unknown'
 ```
+
+`a default b` evaluates `a` and evaluates `b` only when `a` has no value, like
+`b when a is empty, otherwise a` without evaluating `a` twice. A chain
+`a default b default c` stops at the first operand that has a value; later
+operands are not evaluated (see [Expressions and Operators](#expressions-and-operators)).
 
 ## Collections and Selectors
 
@@ -2132,6 +3340,20 @@ identity exception is introduced.
 
 `min`/`max` and `highest`/`lowest` return the winning source item, selected by
 the projection.
+
+> **Since: 0.7.0** — `argmax` and `argmin`
+
+```ges
+[3, 9, 9, 1][:argmax]
+units[:argmin unit => unit.hp]
+@Unit[:argmax unit => unit.hp]
+```
+
+`argmax` and `argmin` select the same winner as `max` and `min`, with the same
+comparison and optional projection, but return its 1-based position in the
+source: `[3, 9, 9, 1][:argmax]` is 2, since the first of equal winners wins.
+Empty input gives Nothing. Over a [store](#stores), `@Name[:argmax e => …]` and
+`@Name(root)[:argmax e => …]` project the states and return the winner's handle.
 
 ### Fold and Reduce Selectors
 
@@ -2496,6 +3718,26 @@ Unknown extension signatures are static errors. A known compile-time signature
 that cannot be linked by a particular Host is a link error, not a language
 evaluation result.
 
+### Standard host library
+
+> **Since: 0.7.0**
+
+The extension namespace `host` belongs to GES. A host that offers the *standard host library* gives the compiler its
+catalog and the host its function; without it, and for every name the library does not have, a `:host` call is
+`validate.missingCallable`. An embedding cannot register its own extension in it: the Bridge registries reject one at
+registration ([Public API](PublicApi.md#handle-sources)).
+
+| Call | Result |
+| --- | --- |
+| `:host.storage()` | `:HostStorage(free:, bytes:, limit:)`, Number fields with exact integer [logical bytes](HostRuntime.md#logical-bytes) of the host's own storage, read once per call |
+| `:host.now()` | the `:Instant` of the host's [wall clock](HostRuntime.md#wall-clock), read once per logical message |
+
+`bytes` is what the host's own stores hold, `limit` its [storage limit](HostRuntime.md#storage) and `free` is
+`limit - bytes`, never below 0. Without a limit, `limit` and `free` are `nothing`. Entries of native sources do not count.
+
+`:host.now()` gives the same instant to every call in one logical message, in each of its handlers; a reading outside the
+years 0001 to 9999 is `nothing`. Computed fields cannot call it.
+
 ## Records and Custom Types
 
 Records are immutable map-like values with declared fields:
@@ -2503,13 +3745,13 @@ Records are immutable map-like values with declared fields:
 ```ges
 record :Gauge as {
   current: :Number clamped between 0 and maximum,
-  maximum: :Number clamped between 0 and infinity,
+  maximum: :Number clamped between 0 and infinity default 100,
   percentage: :Percentage computed by
     0% when maximum <= 0,
     otherwise (current / maximum) as :Percentage
 }
 
-let hp be :Gauge(current: 25, maximum: 100)
+let hp be :Gauge(current: 25)
 ```
 
 Field constraints:
@@ -2527,6 +3769,25 @@ Field constraints:
 - `clamped between min and max` evaluates both bounds in the constructor frame,
   clamps the already cast numeric value, and casts the result to the field type
   again.
+- `default expression` gives a constructor parameter the value it takes when its
+  argument is left out or gives `nothing`, in a static call, a Map cast and
+  `parse` alike. It is evaluated in the constructor frame like the clamp bounds,
+  only when needed, and then cast and clamped like a given argument. A field
+  without a default binds `nothing` as before. A computed field takes no
+  default; `default` before `computed by` is `parse.syntax`. A default means the
+  same as a [schema default](Schemas.md#defaults): the value of a field that is
+  left out; since `nothing` is absence in a script, an argument that gives
+  `nothing` counts as left out. *Since: 0.7.0.*
+- `:List(T)` casts every element to `T` and gives the field `nothing` when an
+  element does not convert. `max n` bounds it from above and `exactly n` makes
+  it a fixed List of `n` elements, `n` being a positive whole number of at most
+  12 digits; the same bounded List as a [schema List](Schemas.md#fixed-lists).
+  A List longer than its bound gives `nothing`. A fixed List's `default` is
+  its fill element, cast to `T`: a left-out argument becomes `n` copies of it
+  and a shorter List is filled at its end; without a default a shorter List
+  gives `nothing`. `default []` on a fixed List, `clamped` on a List field and
+  a bound other than a positive whole number are `parse.syntax`; an unknown
+  element type is `validate.invalidTypeConstructor`. *Since: 0.7.0.*
 - `computed by expression` derives the field from constructor fields and fields
   computed earlier in declaration order, then casts the result to its field
   type.
@@ -2682,7 +3943,7 @@ IntelliJ-based editors. A rule uses `::=`; adjacent expressions form a sequence;
 `|` separates alternatives; `[ X ]` is optional; and `( X )*` / `( X )+` mean
 zero-or-more / one-or-more repetitions. Quoted text is a terminal. Uppercase
 bare names such as `LOWER_NAME`, `VARIABLE_NAME`, `TYPE_TAG`, `MODULE_NAME`,
-`CONSTANT_REFERENCE`, `MESSAGE_NAME`, `NUMBER`, and `NL` are lexical token
+`CONSTANT_REFERENCE`, `MESSAGE_NAME`, `HANDLE_TYPE`, `NUMBER`, and `NL` are lexical token
 categories governed by the lexical rules above; `LOWER_NAME` and
 `VARIABLE_NAME` include a name in backticks; `UNIT_SYMBOL` is a unit symbol
 or ASCII spelling from [Quantities](#quantities).
@@ -2697,18 +3958,23 @@ token separation is unambiguous.
 compilation_unit ::= separators [module_declaration separators] (top_level_declaration separators)* EOF
 separators ::= (NL | ';')*
 module_declaration ::= 'module' MODULE_NAME
-top_level_declaration ::= constant_definition | record_definition | predicate_definition | function_definition | event_handler
+top_level_declaration ::= constant_definition | record_definition | handle_definition | predicate_definition | function_definition | event_handler
 
 constant_definition ::= 'constant' CONSTANT_REFERENCE 'be' scalar_literal
 
+handle_definition ::= 'handle' HANDLE_TYPE 'of' custom_type_tag ('with' 'id' handle_key | 'keyed' 'by' HANDLE_TYPE ['with' 'part' handle_key])
+handle_key ::= ':Number' 'integer' 'between' handle_key_bound 'and' handle_key_bound | ':Text' 'max' POSITIVE_INTEGER
+handle_key_bound ::= ['-' | '−'] NUMBER
+
 record_definition ::= 'record' custom_type_tag 'as' '{' separators [record_field (record_field_separator record_field)*] separators '}'
 record_field_separator ::= ',' separators | separators
-record_field ::= ['_'] field_name ':' type_reference ['clamped' 'between' expression 'and' expression] ['computed' 'by' expression]
+record_field ::= ['_'] field_name ':' (list_field_type | (type_reference | handle_union) ['clamped' 'between' expression 'and' expression]) ['default' expression | 'computed' 'by' expression]
+list_field_type ::= ':List' '(' type_reference ')' [('max' | 'exactly') LIST_BOUND]
 
 predicate_definition ::= 'predicate' LOWER_NAME definition_parameters 'be' expression
 function_definition ::= 'function' LOWER_NAME definition_parameters 'be' expression
 definition_parameters ::= '(' [parameter (',' parameter)*] ')'
-parameter ::= LOWER_NAME ['as' type_reference] | '_' VARIABLE_NAME ['as' type_reference]
+parameter ::= LOWER_NAME ['as' (type_reference | handle_union)] | '_' VARIABLE_NAME ['as' (type_reference | handle_union)]
 
 event_handler ::= 'on' handler_endpoint [handler_binding] handler_tag_filter* '{' separators [statement (statement_separator statement)*] separators '}'
 handler_endpoint ::= MESSAGE_NAME | 'initialization' | 'undeliverable'
@@ -2718,16 +3984,24 @@ handler_tag_filter ::= 'matching' tag_alternatives (',' tag_alternatives)*
 tag_alternatives ::= TAG_LITERAL ('|' NL* TAG_LITERAL)*
 statement_separator ::= NL | ';'
 
-statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | expression_statement
+statement ::= emit_statement | publish_statement | let_statement | if_statement | for_statement | seeded_random_statement | transaction_block | verb_statement | expression_statement
 emit_statement ::= 'emit' (message_expression [tag_clause] | delayed_send)
 publish_statement ::= 'publish' (message_expression [tag_clause] | delayed_send)
 message_expression ::= MESSAGE_NAME [parenthesized_arguments] | expression
 tag_clause ::= 'with' expression (',' expression)*
 send_expression ::= ('emit' | 'publish') (send_message_expression [send_tag_clause] | delayed_send)
-delayed_send ::= 'after' expression send_message_expression [send_tag_clause]
+delayed_send ::= ('after' expression [timer_name] | 'every' expression timer_name) send_message_expression [send_tag_clause]
+timer_name ::= 'named' unary_expression
+cancel_expression ::= 'cancel' ('named' | 'all' | unary_expression)
 send_message_expression ::= MESSAGE_NAME [parenthesized_arguments] | unary_expression
 send_tag_clause ::= 'with' unary_expression (',' unary_expression)*
-let_statement ::= 'let' VARIABLE_NAME 'be' expression
+let_statement ::= 'let' VARIABLE_NAME 'be' (transaction_block | expression)
+transaction_block ::= 'transaction' ['overwrite'] ['keyed' 'by' expression] '{' separators [statement (statement_separator statement)*] separators '}'
+verb_statement ::= 'set' verb_path 'to' expression | 'add' expression 'to' verb_path | 'append' expression 'to' verb_path |
+                   'subtract' expression 'from' verb_path | 'scale' verb_path 'by' expression |
+                   'raise' verb_path 'to' 'at' 'least' expression | 'lower' verb_path 'to' 'at' 'most' expression |
+                   'remove' 'first' 'from' verb_path | 'remove' verb_path
+verb_path ::= (store_expression | HANDLE_TYPE | VARIABLE_NAME) ('.' field_name ['[' expression ']'])*
 if_statement ::= 'if' if_check (';' if_check)* [';'] statement_body ['else' statement_body]
 if_check ::= expression | 'let' VARIABLE_NAME 'be' expression
 binding_names ::= VARIABLE_NAME (',' VARIABLE_NAME)*
@@ -2756,7 +4030,8 @@ membership_expression ::= type_operation_expression (membership_operator type_op
 membership_operator ::= 'in' | '∈' | '∉' | 'has' 'value' | 'in' 'values' 'of' | 'starts' 'with' | 'ends' 'with'
 type_operation_expression ::= relational_expression type_operation*
 type_operation ::= 'as' type_reference |
-                   'is' [not_operator] ('nothing' | type_reference | numeric_check | 'empty' | extension_reference | LOWER_NAME |
+                   'is' [not_operator] ('nothing' | type_reference | HANDLE_TYPE | numeric_check | 'empty' | extension_reference | LOWER_NAME |
+                   signature_check |
                    'between' additive_expression 'and' additive_expression |
                    'at' ('least' | 'most') additive_expression | ('less' | 'more') 'than' additive_expression |
                    additive_expression ['or' ('less' | 'more')])
@@ -2767,7 +4042,10 @@ unary_expression ::= ('-' | '−' | not_operator | 'empty' | 'parse' ['strict'])
 not_operator ::= 'not' | '!' | '~' | '¬'
 power_expression ::= power_base_expression [('^' unary_expression) | '²' | '³']
 power_base_expression ::= parenthesized_intrinsic_expression | series_expression | extension_call_expression | intrinsic_call_expression |
-                          clamp_expression | variadic_expression | postfix_expression
+                          clamp_expression | variadic_expression | type_of_expression | postfix_expression
+type_of_expression ::= 'type' 'of' unary_expression
+signature_check ::= MESSAGE_NAME ['(' [signature_label (',' signature_label)*] ')']
+signature_label ::= LOWER_NAME | '_'
 
 unary_intrinsic_expression ::= unary_intrinsic unary_expression
 parenthesized_intrinsic_expression ::= unary_intrinsic '(' expression ')'
@@ -2786,11 +4064,14 @@ postfix_suffix ::= '.' field_name | '[' collection_selector structured_selector*
 primary_expression ::= nullary_predicate_expression | literal | CONSTANT_REFERENCE | call_expression | uppercase_call_expression |
                        type_constructor_expression | VARIABLE_NAME |
                        '(' expression ')' | bracket_literal | generated_list_expression | combined_source_expression |
-                       range_expression | random_expression | seeded_random_expression | dice_expression | send_expression
+                       range_expression | random_expression | seeded_random_expression | dice_expression | send_expression | cancel_expression |
+                       store_expression
+store_expression ::= HANDLE_TYPE ['(' expression [',' expression] ')']
 nullary_predicate_expression ::= 'is' [not_operator] LOWER_NAME
 call_expression ::= LOWER_NAME parenthesized_arguments
 uppercase_call_expression ::= MESSAGE_NAME parenthesized_arguments
-type_constructor_expression ::= (built_in_type_tag | custom_type_tag) parenthesized_arguments
+type_constructor_expression ::= (built_in_type_tag | custom_type_tag) parenthesized_arguments | type_value_expression
+type_value_expression ::= ':Type' '(' (type_reference | HANDLE_TYPE) ')'
 parenthesized_arguments ::= '(' [argument (',' argument)*] ')'
 argument ::= [argument_label ':'] expression
 argument_label ::= LOWER_NAME | label_word
@@ -2828,7 +4109,8 @@ structured_selector ::= quantified_selector | pattern_selector | take_selector |
                         shuffle_selector | reverse_selector | edge_selector | filter_selector |
                         sum_selector | average_selector | extrema_selector | projection_selector |
                         map_selector | contains_selector | distinct_selector | group_selector |
-                        sort_selector | order_selector | fold_selector | reduce_selector | split_selector | foreach_selector | combined_selector | ':keys' | ':values' | ':entries'
+                        sort_selector | order_selector | fold_selector | reduce_selector | split_selector | foreach_selector | combined_selector | arg_extrema_selector |
+                        ':keys' | ':values' | ':entries' | ':bytes' | ':entryBytes'
 quantified_selector ::= (':any' | ':all') binding_names 'where' expression
 pattern_selector ::= ':has' (object_pattern | dice_pattern)
 take_selector ::= ':take' (slice | dice_pattern)
@@ -2844,6 +4126,7 @@ filter_selector ::= ':filter' binding_names 'where' expression
 sum_selector ::= ':sum' [binding_names projection_arrow expression]
 average_selector ::= ':average' [binding_names projection_arrow expression]
 extrema_selector ::= (':min' | ':max' | ':highest' | ':lowest') binding_names projection_arrow expression
+arg_extrema_selector ::= (':argmax' | ':argmin') [binding_names projection_arrow expression]
 projection_selector ::= ':select' binding_names projection_arrow expression
 map_selector ::= ':map' binding_names 'by' expression [projection_arrow expression]
 contains_selector ::= ':contains' ['all' | 'any'] expression
@@ -2869,9 +4152,10 @@ object_entry ::= LOWER_NAME ':' (expression | object_pattern)
 type_reference ::= built_in_type_tag | custom_type_tag
 built_in_type_tag ::= ':Boolean' | ':Number' | ':Percentage' |
                       ':Quantity' '(' unit_name ')' | ':Vector' | ':Point' |
-                      ':Series' | ':Range' | ':Message' | ':Handler' | ':Tag' |
+                      ':Series' | ':Range' | ':Message' | ':Handler' | ':HandlerSet' | ':Tag' |
                       ':Text' | ':List' | ':Map' | ':Dice' | ':Bytes' | ':Nothing'
 custom_type_tag ::= TYPE_TAG
+handle_union ::= HANDLE_TYPE ('|' HANDLE_TYPE)*
 unit_name ::= 'none' | 'meter' | 'second' | 'degree' | 'degree/s' | UNIT_SYMBOL
 numeric_check ::= 'numeric' | 'integer' | 'fractional'
 ```
@@ -2892,8 +4176,15 @@ implicit multiplication. This applies only to numeric literals followed by an
 identifier or math constant; ordinary expressions require an explicit
 multiplication operator.
 
+`transaction` is a keyword. `handle` begins a declaration only at the top level,
+and the verb words `set`, `add`, `append`, `subtract`, `scale`, `raise`, `lower`
+and `remove` begin a `verb_statement` only at the start of a statement when an
+operand follows on the same line; elsewhere they remain ordinary names.
+
 
 ## Inline assembly
+
+> **Since: 0.4.0**
 
 Inline `asm { ... }` blocks expose explicit instructions inside ordinary GES
 source. The normative syntax, binding and safety rules and operand forms are
@@ -2903,7 +4194,7 @@ and computed-field bodies accept this form. Ordinary expressions do not.
 
 ## Compact selector chains and extension names
 
-> **Since: 0.5.0** — compact selector syntax
+> **Since: 0.4.0** — compact selector syntax
 
 A selector bracket may contain multiple colon-prefixed steps. For example,
 `items[:filter x where x > 0 :select x => x * 2]` is equivalent to
@@ -2917,6 +4208,8 @@ function name. Whitespace may precede an argument list, as in
 `:board.cards (zone: #draw)`.
 
 ## Combined collection sources and component bindings
+
+> **Since: 0.4.0**
 
 `[:cartesian A, B, C]` and `A[:cartesian B, C]` enumerate flat component
 Lists, with the last source advancing fastest. `:lockstep` (alias `:zip`)

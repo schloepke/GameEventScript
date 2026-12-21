@@ -1,0 +1,46 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Run without arguments. Finite, deterministic work; no sleeps, random draws or watchers.
+module ges.cli.nestedtransactionbenchmark
+
+constant $rounds be 48
+constant $commits be 1024
+
+record :Motion as { origin: :Number default 0, direction: :Number default 1, speed: :Number default 0 }
+record :Wave as { motion: :Motion default :Motion() }
+handle @Wave of :Wave with id :Number integer between 0 and 65535
+
+on Main(args) {
+    // Create or reset the entries, so a repeated run starts alike; every later block commits to existing entries.
+    transaction {
+        set @Wave(1).motion.speed to 0
+        set @Wave(2).motion.origin to 0
+        set @Wave(3).motion.direction to 1
+    }
+    emit Commit(batch: 1)
+}
+
+on Commit(batch) {
+    let first be @Wave(1)
+    let second be @Wave(2)
+    let third be @Wave(3)
+    for step in (from 1 to $commits) as :Range {
+        transaction {
+            add 1 to first.motion.speed
+            add step to second.motion.origin
+            scale third.motion.direction by 1
+        }
+    }
+    if batch < $rounds {
+        emit Commit(batch: batch + 1)
+    } else {
+        let commits be $rounds * $commits
+        let expected be $rounds * ($commits * ($commits + 1) / 2)
+        if @Wave(1).motion.speed <> commits or @Wave(2).motion.origin <> expected or @Wave(3).motion.direction <> 1 {
+            emit ConsoleErr("Benchmark failed: speed=", @Wave(1).motion.speed, ", origin=", @Wave(2).motion.origin)
+            emit ErrorCode(code: 1)
+        } else {
+            emit ConsoleOut("Benchmark OK: rounds=", $rounds, ", commits=", commits, ", origin=", expected)
+        }
+    }
+}

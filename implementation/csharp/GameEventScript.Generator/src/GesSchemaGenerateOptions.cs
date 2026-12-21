@@ -13,7 +13,13 @@ public enum GesSchemaLanguage
     CSharp,
 
     /// <summary>Swift 6.</summary>
-    Swift
+    Swift,
+
+    /// <summary>
+    /// TypeScript 5 or later in strict mode as ES modules, which import only <c>@gameeventscript/runtime</c> and
+    /// <c>@gameeventscript/network</c>: wire code without GES value conversions and models with them.
+    /// </summary>
+    TypeScript
 }
 
 /// <summary>The visibility of generated types.</summary>
@@ -95,6 +101,13 @@ public sealed class GesSchemaGenerateOptions
     public bool Documents { get; set; }
 
     /// <summary>
+    /// Gets or sets whether model generation also writes a typed store <c>&lt;Name&gt;Store</c> for every handle type whose
+    /// state is a model root, whose id is Text and that has no root (specs/Schemas.md#model-stores). It reads, holds
+    /// and resolves the states of that type and includes <see cref="Documents"/>. Only model generation takes it.
+    /// </summary>
+    public bool Stores { get; set; }
+
+    /// <summary>
     /// Gets or sets whether generated Swift classes keep the dynamic exclusivity checks of their stored properties. By
     /// default they mark them <c>@exclusivity(unchecked)</c>, which halves the time of reading and writing; overlapping
     /// accesses to one record, such as passing a list <c>inout</c> while the record reads into it, are then undefined
@@ -150,6 +163,29 @@ public sealed class GesSchemaGenerateOptions
     /// <c>generate.usage</c>.
     /// </summary>
     public IReadOnlyList<string> Imports { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the other model generations of the same module or assembly whose model types this model generation uses,
+    /// empty for none, the default. Every schema, protocol, handle type, tag set and named type that the roots of a used
+    /// generation reach and that this generation lays out exactly alike, together with everything it holds, is referenced in
+    /// that generation's namespace instead of being generated again; the roots of this generation and everything else are
+    /// generated as before (specs/Schemas.md#shared-models). A part that several used generations declare is taken from the
+    /// first of them, so a generation that itself uses another one's models follows it. The used generations convert values
+    /// whenever this one does. Their namespaces differ from each other and from <see cref="Namespace"/>, and they exclude
+    /// <see cref="Bindings"/>. Only model generation takes them.
+    /// </summary>
+    public IReadOnlyList<GesSchemaUsedModels> UseModels { get; set; } = [];
+
+    /// <summary>
+    /// Gets or sets the text appended to the name of every generated message type, empty for none, the default: with
+    /// <c>Message</c>, the message <c>Move</c> generates the type <c>MoveMessage</c>. It consists of ASCII letters, digits and
+    /// underscores, else generation fails with <c>generate.usage</c>. It names the messages of wire code and the model messages
+    /// of model code alike, and wire code with <see cref="Models"/> names the models' messages with it, so those models take the
+    /// same suffix. It changes only generated type names: message sets, the cases and fields of message sets, route members,
+    /// GES message names, hashes, documents and wire bytes keep the declared name, so generations with different suffixes
+    /// interoperate.
+    /// </summary>
+    public string MessageSuffix { get; set; } = "";
 }
 
 /// <summary>

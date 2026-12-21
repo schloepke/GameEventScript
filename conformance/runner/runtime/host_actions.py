@@ -1,11 +1,22 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 """Lifecycle fixture inputs and independent action-result assertions."""
+import re
+
 from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import LINK_NULLABLE, diagnostic
 from checks.lifecycle_checks import duration
+from checks import change_checks, lease_checks
+from runtime.native_handlers import tags as tag_names
 
-OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds'}
+OPERATIONS = {'loadProgram', 'detachProgram', 'subscribeHandler', 'unsubscribeHandler', 'advanceMicroseconds', 'resetHost', 'startHost', 'setStorageLimit', 'reportChanges', 'acceptSubscription', 'loadStores', 'printStores', 'submitChangeRequest', 'checkChangeRequest', 'answerChangeRequest', 'receiveChangeAnswer', 'compensateChangeRequest', 'receiveCompensationAnswer', 'wantsMessage', 'handlerRevisionChanged', 'lease'}
+CHANGE_KINDS = ('created', 'changed', 'removed')
+# A Program load fails while linking; a store load fails while reading its document.
+ERROR_PHASES = {'loadProgram': ('link',), 'loadStores': ('store',)}
+TYPE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*')
+HANDLE = re.compile(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', re.S)
+# A message name as Wants takes it: an ordinary name, or a system endpoint name, which Wants answers with false.
+MESSAGE = re.compile(r'[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable')
 
 
 def actions(raw, programs, deferred, handlers):
@@ -20,23 +31,132 @@ def actions(raw, programs, deferred, handlers):
         operation = next(iter(operations))
         target = action[operation]
         targets = deferred if operation == 'loadProgram' else programs if operation == 'detachProgram' else handlers
-        if operation == 'advanceMicroseconds':
+        if operation in ('advanceMicroseconds', 'setStorageLimit'):
+            # A storage limit is a nonnegative Int64 byte count like a duration; 0 means no limit.
             duration(target)
+        elif operation == 'reportChanges':
+            changes(target)
+        elif operation == 'acceptSubscription':
+            accepted(target)
+        elif operation == 'loadStores':
+            stores(target)
+        elif operation == 'printStores':
+            printed(target)
+        elif operation in ('submitChangeRequest', 'checkChangeRequest'):
+            change_checks.request(target, session=operation == 'submitChangeRequest')
+        elif operation == 'lease':
+            # One step on the host's leases as in a schemaApi case. Only advanceMicroseconds moves time.
+            target = lease_checks.step(target)
+            if target['action'] == 'clock' or target['action'] == 'advance' and target['target'] != 0:
+                raise InvalidDocument('advanceMicroseconds moves the clock of the leases')
+        elif operation == 'answerChangeRequest':
+            change_checks.answer_action(target)
+        elif operation == 'receiveChangeAnswer':
+            change_checks.receive_action(target)
+        elif operation == 'compensateChangeRequest':
+            change_checks.compensate_action(target)
+        elif operation == 'receiveCompensationAnswer':
+            change_checks.compensation_answer_action(target)
+        elif operation == 'wantsMessage':
+            target = wanted(target)
+        elif operation in ('resetHost', 'startHost', 'handlerRevisionChanged'):
+            # The host itself is the only target. A reset or start reports whether the host accepted the call; a revision
+            # check whether HandlerRevision changed since the previous check, or since the host was built.
+            if target != 'host':
+                raise InvalidDocument('Host actions target host')
         elif not isinstance(target, str) or target not in targets:
             raise InvalidDocument('Unknown host action target')
         if 'expectResult' in action and type(action['expectResult']) is not bool:
             raise InvalidDocument('Expected Boolean action result')
         # `expectError` constrains the first diagnostic; `expectErrors` lists every diagnostic in order.
         if 'expectError' in action or 'expectErrors' in action:
-            if operation != 'loadProgram' or 'expectResult' in action or ('expectError' in action and 'expectErrors' in action):
-                raise InvalidDocument('Only load supports an exclusive error expectation')
+            if operation not in ERROR_PHASES or 'expectResult' in action or ('expectError' in action and 'expectErrors' in action):
+                raise InvalidDocument('Only loads support an exclusive error expectation')
             expected = action['expectErrors'] if 'expectErrors' in action else [action['expectError']]
             if not isinstance(expected, list) or not expected:
                 raise InvalidDocument('Expected load diagnostics')
             for item in expected:
-                diagnostic(item, expectation=True, phases=('link',), nullable=LINK_NULLABLE)
+                diagnostic(item, expectation=True, phases=ERROR_PHASES[operation], nullable=LINK_NULLABLE)
         result.append({'operation': operation, 'target': target})
     return result
+
+
+def wanted(raw):
+    # The message a Wants call asks about: its name and its tags as given, with or without `#`; no tags by default.
+    closed(raw, {'name', 'tags'}, 'wanted message')
+    if not isinstance(raw.get('name'), str) or not MESSAGE.fullmatch(raw['name']):
+        raise InvalidDocument('A wanted message names a message')
+    return {'name': raw['name'], 'tags': tag_names(raw.get('tags', []))}
+
+
+def stores(raw):
+    # A store document to load, or the scenario's last printed text, and, optionally, the handle types it replaces;
+    # without them the header's types.
+    closed(raw, {'document', 'printed', 'types'}, 'store load')
+    if ('document' in raw) == ('printed' in raw):
+        raise InvalidDocument('A store load names its document text or the printed text')
+    if 'document' in raw and not isinstance(raw['document'], str):
+        raise InvalidDocument('A store load names its document text')
+    if 'printed' in raw and raw['printed'] is not True:
+        raise InvalidDocument('A store load of the printed text sets printed to true')
+    type_names(raw)
+
+
+def printed(raw):
+    # The handle types to print in section order; without them every type the host owns. `blocks` writes the records of
+    # state schemas with a block form as blocks.
+    closed(raw, {'types', 'blocks'}, 'store print')
+    if 'blocks' in raw and raw['blocks'] is not True:
+        raise InvalidDocument('A store print writes blocks when blocks is true')
+    type_names(raw)
+
+
+def type_names(raw):
+    if 'types' in raw:
+        types = raw['types']
+        if not isinstance(types, list) or any(not isinstance(t, str) or not t for t in types) or len(set(types)) != len(types):
+            raise InvalidDocument('A store action lists distinct type names')
+
+
+def projection(raw):
+    # The view of a type with several, named by its projection without `:`; left out for the full state.
+    if 'projection' in raw and (not isinstance(raw['projection'], str) or not TYPE.fullmatch('@' + raw['projection'])):
+        raise InvalidDocument('A view is named by its projection without :')
+
+
+def changes(raw):
+    # One reported batch: each change names a handle, its kind and, unless it removes the entry, the new state as a record
+    # literal the source answers from then on.
+    if not isinstance(raw, list) or not raw:
+        raise InvalidDocument('Expected a non-empty batch of reported changes')
+    for change in raw:
+        closed(change, {'handle', 'kind', 'record', 'projection'}, 'reported change')
+        projection(change)
+        if not isinstance(change.get('handle'), str) or not HANDLE.fullmatch(change['handle']):
+            raise InvalidDocument('A reported change names a handle in its text form')
+        if change.get('kind') not in CHANGE_KINDS:
+            raise InvalidDocument('A reported change is created, changed or removed')
+        if (change['kind'] == 'removed') == ('record' in change) or ('record' in change and not isinstance(change['record'], str)):
+            raise InvalidDocument('A created or changed entry reports its record text, a removed one none')
+
+
+def accepted(raw):
+    # An accepted subscription: its target, `@Type` for a store, `root <handle>` for a root's parts or a handle text, and the initial state the cache applied
+    # before the answer, without reporting it, as handles with record literals.
+    closed(raw, {'target', 'fill', 'projection'}, 'accepted subscription')
+    projection(raw)
+    target = raw.get('target')
+    if isinstance(target, str) and target.startswith('root '):
+        target = target[5:]
+    if not isinstance(target, str) or not (HANDLE.fullmatch(target) or TYPE.fullmatch(target)):
+        raise InvalidDocument('An accepted subscription names a store, a root or a handle')
+    fill = raw.get('fill')
+    if not isinstance(fill, list):
+        raise InvalidDocument('An accepted subscription lists its initial state')
+    for entry in fill:
+        closed(entry, {'handle', 'record'}, 'initial state')
+        if not isinstance(entry.get('handle'), str) or not HANDLE.fullmatch(entry['handle']) or not isinstance(entry.get('record'), str):
+            raise InvalidDocument('An initial state names a handle and its record text')
 
 
 def prepare(case, native):
@@ -92,7 +212,7 @@ def compare(case, observed, step, check):
                     check(path + '/result', action['expectResult'], result['result'])
             else:
                 for error in errors:
-                    diagnostic(error, phases=('link',))
+                    diagnostic(error, phases=('link', 'store'))
                 if result['result'] is not None:
                     raise InvalidDocument('Error action has a Boolean result')
                 if 'expectErrors' in action:

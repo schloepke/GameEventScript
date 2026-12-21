@@ -40,15 +40,15 @@ extension TreeWire {
 
         /// The field `units`, at most 4 elements.
         @exclusivity(unchecked) var units: [Bind] = []
-        @exclusivity(unchecked) private var __unitsPool: [Bind] = []
+        @exclusivity(unchecked) private var __units_Pool: [Bind] = []
 
         /// Sets `units` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setUnitsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.units.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__unitsPool.count { self.__unitsPool.append(Bind()) }
-                self.units.append(self.__unitsPool[position])
+                if position == self.__units_Pool.count { self.__units_Pool.append(Bind()) }
+                self.units.append(self.__units_Pool[position])
             }
         }
 
@@ -135,8 +135,8 @@ extension TreeWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.units.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__unitsPool.count { self.__unitsPool.append(Bind()) }
-                    let item = self.__unitsPool[position]
+                    if position == self.__units_Pool.count { self.__units_Pool.append(Bind()) }
+                    let item = self.__units_Pool[position]
                     try item.__readFields(&reader, paths, at + 3, level + 1)
                     self.units.append(item)
                 }
@@ -148,7 +148,7 @@ extension TreeWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__unitsPool { item.__mark(busy) }
+            for item in self.__units_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -195,8 +195,8 @@ extension TreeWire {
             self.nameUTF8.append(contentsOf: other.nameUTF8)
             self.units.removeAll(keepingCapacity: true)
             for index1 in 0..<other.units.count {
-                if index1 == self.__unitsPool.count { self.__unitsPool.append(Bind()) }
-                let item1 = self.__unitsPool[index1]
+                if index1 == self.__units_Pool.count { self.__units_Pool.append(Bind()) }
+                let item1 = self.__units_Pool[index1]
                 item1.copy(from: other.units[index1])
                 self.units.append(item1)
             }
@@ -373,8 +373,8 @@ extension TreeWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                         self.units.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__unitsPool.count { self.__unitsPool.append(Bind()) }
-                            let item = self.__unitsPool[position]
+                            if position == self.__units_Pool.count { self.__units_Pool.append(Bind()) }
+                            let item = self.__units_Pool[position]
                             try item.__readFields(&reader, paths, at + 3, level + 1)
                             self.units.append(item)
                         }
@@ -384,8 +384,8 @@ extension TreeWire {
                 } else {
                     self.units.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.units.count {
-                        if index1 == self.__unitsPool.count { self.__unitsPool.append(Bind()) }
-                        let item1 = self.__unitsPool[index1]
+                        if index1 == self.__units_Pool.count { self.__units_Pool.append(Bind()) }
+                        let item1 = self.__units_Pool[index1]
                         item1.copy(from: baseline.units[index1])
                         self.units.append(item1)
                     }
@@ -399,13 +399,13 @@ extension TreeWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -443,15 +443,15 @@ extension TreeWire {
 
         /// The field `units`, at most 4 elements.
         @exclusivity(unchecked) var units: [UnitsItem] = []
-        @exclusivity(unchecked) private var __unitsPool: [UnitsItem] = []
+        @exclusivity(unchecked) private var __units_Pool: [UnitsItem] = []
 
         /// Sets `units` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setUnitsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.units.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__unitsPool.count { self.__unitsPool.append(UnitsItem()) }
-                self.units.append(self.__unitsPool[position])
+                if position == self.__units_Pool.count { self.__units_Pool.append(UnitsItem()) }
+                self.units.append(self.__units_Pool[position])
             }
         }
 
@@ -538,8 +538,8 @@ extension TreeWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.units.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__unitsPool.count { self.__unitsPool.append(UnitsItem()) }
-                    let item = self.__unitsPool[position]
+                    if position == self.__units_Pool.count { self.__units_Pool.append(UnitsItem()) }
+                    let item = self.__units_Pool[position]
                     try item.__readFields(&reader, paths, at + 2, level)
                     self.units.append(item)
                 }
@@ -551,7 +551,7 @@ extension TreeWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__unitsPool { item.__mark(busy) }
+            for item in self.__units_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -598,8 +598,8 @@ extension TreeWire {
             self.nameUTF8.append(contentsOf: other.nameUTF8)
             self.units.removeAll(keepingCapacity: true)
             for index1 in 0..<other.units.count {
-                if index1 == self.__unitsPool.count { self.__unitsPool.append(UnitsItem()) }
-                let item1 = self.__unitsPool[index1]
+                if index1 == self.__units_Pool.count { self.__units_Pool.append(UnitsItem()) }
+                let item1 = self.__units_Pool[index1]
                 item1.copy(from: other.units[index1])
                 self.units.append(item1)
             }
@@ -776,8 +776,8 @@ extension TreeWire {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                         self.units.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__unitsPool.count { self.__unitsPool.append(UnitsItem()) }
-                            let item = self.__unitsPool[position]
+                            if position == self.__units_Pool.count { self.__units_Pool.append(UnitsItem()) }
+                            let item = self.__units_Pool[position]
                             try item.__readFields(&reader, paths, at + 2, level)
                             self.units.append(item)
                         }
@@ -787,8 +787,8 @@ extension TreeWire {
                 } else {
                     self.units.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.units.count {
-                        if index1 == self.__unitsPool.count { self.__unitsPool.append(UnitsItem()) }
-                        let item1 = self.__unitsPool[index1]
+                        if index1 == self.__units_Pool.count { self.__units_Pool.append(UnitsItem()) }
+                        let item1 = self.__units_Pool[index1]
                         item1.copy(from: baseline.units[index1])
                         self.units.append(item1)
                     }
@@ -802,13 +802,13 @@ extension TreeWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -972,15 +972,15 @@ extension TreeWire {
             get { String(decoding: self.nameUTF8, as: UTF8.self) }
             set { self.nameUTF8 = Array(newValue.utf8) }
         }
-        @exclusivity(unchecked) private var __kidsPool: [Node] = []
+        @exclusivity(unchecked) private var __kids_Pool: [Node] = []
 
         /// Sets `kids` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setKidsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.kids.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                self.kids.append(self.__kidsPool[position])
+                if position == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                self.kids.append(self.__kids_Pool[position])
             }
         }
 
@@ -1065,8 +1065,8 @@ extension TreeWire {
                 if count > 2 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.kids.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                    let item = self.__kidsPool[position]
+                    if position == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                    let item = self.__kids_Pool[position]
                     try item.__readFields(&reader, paths, at + 3)
                     self.kids.append(item)
                 }
@@ -1084,7 +1084,7 @@ extension TreeWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__kidsPool { item.__mark(busy) }
+            for item in self.__kids_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -1129,8 +1129,8 @@ extension TreeWire {
             self.tagUTF8.append(contentsOf: other.tagUTF8)
             self.kids.removeAll(keepingCapacity: true)
             for index1 in 0..<other.kids.count {
-                if index1 == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                let item1 = self.__kidsPool[index1]
+                if index1 == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                let item1 = self.__kids_Pool[index1]
                 item1.copy(from: other.kids[index1])
                 self.kids.append(item1)
             }
@@ -1314,8 +1314,8 @@ extension TreeWire {
                         if count > 2 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                         self.kids.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                            let item = self.__kidsPool[position]
+                            if position == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                            let item = self.__kids_Pool[position]
                             try item.__readFields(&reader, paths, at + 3)
                             self.kids.append(item)
                         }
@@ -1325,8 +1325,8 @@ extension TreeWire {
                 } else {
                     self.kids.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.kids.count {
-                        if index1 == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                        let item1 = self.__kidsPool[index1]
+                        if index1 == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                        let item1 = self.__kids_Pool[index1]
                         item1.copy(from: baseline.kids[index1])
                         self.kids.append(item1)
                     }
@@ -1360,13 +1360,13 @@ extension TreeWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -1766,13 +1766,13 @@ extension TreeWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -1806,15 +1806,15 @@ extension TreeWire {
 
         /// The field `kids`, at most 2 elements.
         @exclusivity(unchecked) var kids: [Node] = []
-        @exclusivity(unchecked) private var __kidsPool: [Node] = []
+        @exclusivity(unchecked) private var __kids_Pool: [Node] = []
 
         /// Sets `kids` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setKidsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.kids.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                self.kids.append(self.__kidsPool[position])
+                if position == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                self.kids.append(self.__kids_Pool[position])
             }
         }
 
@@ -1901,8 +1901,8 @@ extension TreeWire {
                 if count > 2 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.kids.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                    let item = self.__kidsPool[position]
+                    if position == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                    let item = self.__kids_Pool[position]
                     try item.__readFields(&reader, paths, at + 3, level + 1)
                     self.kids.append(item)
                 }
@@ -1914,7 +1914,7 @@ extension TreeWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__kidsPool { item.__mark(busy) }
+            for item in self.__kids_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -1961,8 +1961,8 @@ extension TreeWire {
             self.tagUTF8.append(contentsOf: other.tagUTF8)
             self.kids.removeAll(keepingCapacity: true)
             for index1 in 0..<other.kids.count {
-                if index1 == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                let item1 = self.__kidsPool[index1]
+                if index1 == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                let item1 = self.__kids_Pool[index1]
                 item1.copy(from: other.kids[index1])
                 self.kids.append(item1)
             }
@@ -2139,8 +2139,8 @@ extension TreeWire {
                         if count > 2 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                         self.kids.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                            let item = self.__kidsPool[position]
+                            if position == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                            let item = self.__kids_Pool[position]
                             try item.__readFields(&reader, paths, at + 3, level + 1)
                             self.kids.append(item)
                         }
@@ -2150,8 +2150,8 @@ extension TreeWire {
                 } else {
                     self.kids.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.kids.count {
-                        if index1 == self.__kidsPool.count { self.__kidsPool.append(Node()) }
-                        let item1 = self.__kidsPool[index1]
+                        if index1 == self.__kids_Pool.count { self.__kids_Pool.append(Node()) }
+                        let item1 = self.__kids_Pool[index1]
                         item1.copy(from: baseline.kids[index1])
                         self.kids.append(item1)
                     }
@@ -2165,13 +2165,13 @@ extension TreeWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -2200,15 +2200,15 @@ extension TreeWire {
 
         /// The field `units`, at most 4 elements.
         @exclusivity(unchecked) var units: [Unit] = []
-        @exclusivity(unchecked) private var __unitsPool: [Unit] = []
+        @exclusivity(unchecked) private var __units_Pool: [Unit] = []
 
         /// Sets `units` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setUnitsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.units.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                self.units.append(self.__unitsPool[position])
+                if position == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                self.units.append(self.__units_Pool[position])
             }
         }
 
@@ -2305,8 +2305,8 @@ extension TreeWire {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                 self.units.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                    let item = self.__unitsPool[position]
+                    if position == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                    let item = self.__units_Pool[position]
                     try item.__readFields(&reader, paths, at + 3, level + 1)
                     self.units.append(item)
                 }
@@ -2318,7 +2318,7 @@ extension TreeWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__unitsPool { item.__mark(busy) }
+            for item in self.__units_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -2461,8 +2461,8 @@ extension TreeWire {
                     if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 1]) }
                     self.units.removeAll(keepingCapacity: true)
                     for position in 0..<count {
-                        if position == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                        let item = self.__unitsPool[position]
+                        if position == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                        let item = self.__units_Pool[position]
                         try item.__readFields(&reader, paths, at + 3, level + 1)
                         self.units.append(item)
                     }
@@ -2504,8 +2504,8 @@ extension TreeWire {
                         other += 1
                     }
                     reader.seek(to: start)
-                    if self.__unitsPool.isEmpty { self.__unitsPool.append(Unit()) }
-                    try self.__unitsPool[0].__readFields(&reader, paths, at + 3, level + 1)
+                    if self.__units_Pool.isEmpty { self.__units_Pool.append(Unit()) }
+                    try self.__units_Pool[0].__readFields(&reader, paths, at + 3, level + 1)
                 }
             }
             var changedLeft = try reader.read(3, path: paths[at + 1])
@@ -2525,8 +2525,8 @@ extension TreeWire {
                 let element = held[Int(position)]
                 let order = try element.__keyOrder(paths, at + 3)
                 while addedLeft > 0 && addedOrder < order {
-                    if self.units.count == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                    let item = self.__unitsPool[self.units.count]
+                    if self.units.count == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                    let item = self.__units_Pool[self.units.count]
                     reader.seek(to: addedCursor)
                     try item.__readFields(&reader, paths, at + 3, level + 1)
                     addedCursor = reader.bitPosition
@@ -2538,8 +2538,8 @@ extension TreeWire {
                     if position == nextChanged { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 1]) }
                     nextRemoved = try Self.__nextPosition(&reader, &removedCursor, &removedLeft, 2, paths[at + 1])
                 } else if position == nextChanged {
-                    if self.units.count == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                    let item = self.__unitsPool[self.units.count]
+                    if self.units.count == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                    let item = self.__units_Pool[self.units.count]
                     reader.seek(to: changedCursor)
                     if !(try item.__readDelta(element, &reader, paths, at + 3, true, level + 1)) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 2]) }
                     changedCursor = reader.bitPosition
@@ -2548,8 +2548,8 @@ extension TreeWire {
                     nextChanged = try Self.__nextPosition(&reader, &changedCursor, &changedLeft, 2, paths[at + 1])
                     if nextChanged <= before { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 1]) }
                 } else {
-                    if self.units.count == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                    let item = self.__unitsPool[self.units.count]
+                    if self.units.count == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                    let item = self.__units_Pool[self.units.count]
                     item.copy(from: element)
                     self.units.append(item)
                 }
@@ -2557,8 +2557,8 @@ extension TreeWire {
             // A changed position beyond the baseline was never reached.
             if nextChanged != UInt64.max { throw GesWireError(code: GesWireError.invalidDelta, path: paths[at + 1]) }
             while addedLeft > 0 {
-                if self.units.count == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                let item = self.__unitsPool[self.units.count]
+                if self.units.count == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                let item = self.__units_Pool[self.units.count]
                 reader.seek(to: addedCursor)
                 try item.__readFields(&reader, paths, at + 3, level + 1)
                 addedCursor = reader.bitPosition
@@ -2614,8 +2614,8 @@ extension TreeWire {
             self.id = other.id
             self.units.removeAll(keepingCapacity: true)
             for index1 in 0..<other.units.count {
-                if index1 == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                let item1 = self.__unitsPool[index1]
+                if index1 == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                let item1 = self.__units_Pool[index1]
                 item1.copy(from: other.units[index1])
                 self.units.append(item1)
             }
@@ -2803,8 +2803,8 @@ extension TreeWire {
                 } else {
                     self.units.removeAll(keepingCapacity: true)
                     for index1 in 0..<baseline.units.count {
-                        if index1 == self.__unitsPool.count { self.__unitsPool.append(Unit()) }
-                        let item1 = self.__unitsPool[index1]
+                        if index1 == self.__units_Pool.count { self.__units_Pool.append(Unit()) }
+                        let item1 = self.__units_Pool[index1]
                         item1.copy(from: baseline.units[index1])
                         self.units.append(item1)
                     }
@@ -2818,13 +2818,13 @@ extension TreeWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -2881,7 +2881,7 @@ private enum __GesSchemas1ffb3e2412563d4e {
     static func bind(_ root: String, _ bindingHash: UInt64) -> Result<GesBoundSchema, any Error> {
         Result {
             let parameters = GesSchemaParameters()
-            let bound = try set.get().schema(root).bind(parameters: parameters)
+            let bound = try set.get().schema(root).bindReached(parameters: parameters)
             if bound.bindingHash != bindingHash { throw Mismatch() }
             return bound
         }

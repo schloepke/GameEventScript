@@ -46,7 +46,7 @@ extension GesNetworkConnection {
     public func endTick() throws -> GesNetworkSendStatus {
         if !tickOpen { throw GesApiError.invalidOperation("No tick is open.") }
         tickOpen = false
-        if state != .connected {
+        if !live {
             clearStage()
             return .notConnected
         }
@@ -75,7 +75,7 @@ extension GesNetworkConnection {
     private func releaseStage() {
         for route in 0..<routeCount where stageKinds[route] == Self.stagePublished && topics[route]!.subscribed {
             let length = stageLengths[route]
-            stageRecords[route].withUnsafeBytes { sendLatest[route]!.set(UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
+            stageRecords[route].withUnsafeBytes { sendLatest[route]!.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), barrier: storeBarrier) }
         }
         clearStage()
     }
@@ -87,7 +87,7 @@ extension GesNetworkConnection {
 
     // Starts the waiting tick: published members become latest states of their routes, and an included member names the
     // topic's newest state when the receiver holds it, else publishes that state again.
-    private func startTick() {
+    func startTick() {
         tickWaiting = false
         tickSending = true
         tickCurrent = false
@@ -110,7 +110,7 @@ extension GesNetworkConnection {
             }
             let length = kind == Self.stagePublished ? stageLengths[route] : lastLengths[route]
             let record = kind == Self.stagePublished ? stageRecords[route] : lastRecords[route]
-            record.withUnsafeBytes { slot.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), member: true) }
+            record.withUnsafeBytes { slot.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), member: true, barrier: storeBarrier) }
             tickUnsent[route] = true
             tickPending += 1
         }
@@ -155,6 +155,25 @@ extension GesNetworkConnection {
         tickSending = false
         tickCurrent = false
         tickFrameDue = false
+    }
+
+    // A new session after a reconnect: no tick is in transmission or held, the numbering restarts, and the topics have no
+    // published state to include.
+    func resetTicks() {
+        dropTicks()
+        tickNumber = 0
+        nextTick = 0
+        tickPending = 0
+        for route in 0..<routeCount {
+            tickMembers[route] = false
+            tickUnsent[route] = false
+            held[route] = false
+            reported[route] = false
+            hasLast[route] = false
+        }
+        hasHeldTick = false
+        hasReportedTick = false
+        heldTickCount = 0
     }
 
     private func tickFrameSize() -> Int {
@@ -219,12 +238,12 @@ extension GesNetworkConnection {
         let number = Wire.readUInt16(packet, position)
         position += 2
         var count: UInt32 = 0
-        if Wire.readVarint(packet, &position, &count) != 1 || count == 0 || Int(count) > routeCount { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &count) != 1 || count == 0 || Wire.int(count) > routeCount { return fail(GesNetworkCodes.malformed) }
         let start = position
         var previous: UInt32 = 0
         for _ in 0..<Int(count) {
             var channel: UInt32 = 0
-            if Wire.readVarint(packet, &position, &channel) != 1 || channel <= previous || Int(channel) > routeCount || packet.count - position < 2 {
+            if Wire.readVarint(packet, &position, &channel) != 1 || channel <= previous || Wire.int(channel) > routeCount || packet.count - position < 2 {
                 return fail(GesNetworkCodes.malformed)
             }
             let route = Int(channel) - 1
@@ -282,11 +301,11 @@ extension GesNetworkConnection {
             let added: Bool
             if fromHeld {
                 let length = heldLengths[route]
-                added = heldRecords[route].withUnsafeBytes { addEvent(.message, route, UnsafeRawBufferPointer(rebasing: $0[0..<length]), .pending, "", "", false) }
+                added = heldRecords[route].withUnsafeBytes { addMessage(route, UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
             } else {
                 var record = UnsafeRawBufferPointer(start: nil, count: 0)
                 _ = topics[route]!.find(number, &record)
-                added = addEvent(.message, route, record, .pending, "", "", false)
+                added = addMessage(route, record)
             }
             if !added { return fail(GesNetworkCodes.queueFull) }
             reported[route] = true

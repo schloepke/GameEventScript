@@ -1,0 +1,14 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The wire roots of a small game for the build tests: a pose bounded by a parameter and a status that is also a model root.
+parameter worldWidth: :Quantity(m)
+
+wire(world) schema :Pose as {
+  x: :Quantity(m) between 0m and worldWidth step 1cm
+  y: :Quantity(m) between 0m and 100m step 1cm
+}
+
+wire(world) model(view) schema :Status as {
+  name: :Text max 16
+  level: :Percentage between 0% and 100% step 1%
+}

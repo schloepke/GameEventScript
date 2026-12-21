@@ -1,20 +1,21 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptNetwork
 import GameEventScriptRuntime
 import XCTest
+
+@testable import GameEventScriptNetwork
 
 final class NetworkConnectionTests: XCTestCase {
     private static let source = """
         wire schema :World as { tick: :Number integer between 0 and 65535 }
         wire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }
         wire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }
-        wire messages :Commands as (Move)
+        wire messages Commands as (Move)
         message Move(x: :Number integer between 0 and 255)
 
         network :Game as {
-          client sends :Commands reliable
+          client sends Commands reliable
           server sends :Blob reliable
           server publishes :World latest at most every 50ms
           server sends :Pack bulk
@@ -58,7 +59,7 @@ final class NetworkConnectionTests: XCTestCase {
                 events.append("message \(next.route) \(hex(next.payload))")
             case .closed:
                 events.append("closed \(next.code) '\(next.detail)' \(next.byPeer ? "peer" : "local")")
-            case .transferProgress, .transferCancelled, .tick:
+            case .transferProgress, .transferCancelled, .tick, .storeUpdated, .changeRequested, .changeAnswered, .compensationRequested, .compensationAnswered, .subscriptionRefused:
                 break
             }
         }
@@ -89,9 +90,12 @@ final class NetworkConnectionTests: XCTestCase {
 
     func testUntakenEventsBeyondTheLimitCloseWithQueueFull() throws {
         let loop = try connected(fastFrames())
-        // At most 65536 reliable messages wait to be sent, so the last one follows once the first have left.
+        // At most 65536 reliable messages wait to be sent or acknowledged, so the last one follows once the first have
+        // been acknowledged.
         for _ in 0..<65536 { XCTAssertEqual(loop.server.send(route: blob, payload: [0]), .queued) }
         try loop.advance(0)
+        XCTAssertEqual(loop.server.send(route: blob, payload: [0]), .queueFull)
+        try loop.advance(10_000)
         XCTAssertEqual(loop.server.send(route: blob, payload: [0]), .queued)
         var now: Int64 = 10_000
         while now < 60_000_000 && loop.client.state != .closed {
@@ -175,8 +179,66 @@ final class NetworkConnectionTests: XCTestCase {
         XCTAssertEqual(loop.server.send(route: blob, payload: second), .queued)
         try loop.advance(1)
         XCTAssertEqual(drain(loop.client), ["message \(blob) \(hex(first))", "message \(blob) \(hex(second))", "message \(bulkBlob) \(hex(bulk))"])
+        // The written messages stay queued until the client acknowledges their packets.
+        XCTAssertGreaterThan(loop.server.queuedSendBytes, 0)
+        try loop.advance(20_000)
         XCTAssertEqual(loop.server.queuedSendBytes, 0)
         XCTAssertEqual(loop.client.pendingReceiveBytes, 0)
+    }
+
+    func testSentMessagesStayQueuedUntilAcknowledgedOnStreamTransport() throws { try sentMessagesStayQueuedUntilAcknowledged(.stream) }
+
+    func testSentMessagesStayQueuedUntilAcknowledgedOnMessageTransport() throws { try sentMessagesStayQueuedUntilAcknowledged(.message) }
+
+    func testSentMessagesStayQueuedUntilAcknowledgedOnDatagramTransport() throws { try sentMessagesStayQueuedUntilAcknowledged(.datagram) }
+
+    private func sentMessagesStayQueuedUntilAcknowledged(_ transport: GesNetworkTransport) throws {
+        var options = GesNetworkOptions.plain
+        options.transport = transport
+        options.maxPacketBytes = 1200
+        let loop = try connected(options)
+        let server = loop.server
+        let client = loop.client
+        let bulk = bytes(2000, 3)
+        XCTAssertEqual(server.send(route: blob, payload: bytes(3000, 1)), .queued)
+        XCTAssertEqual(server.send(route: blob, payload: [7]), .queued)
+        XCTAssertEqual(server.send(route: bulkBlob, payload: bulk), .queued)
+        let queued = server.queuedSendBytes
+        XCTAssertGreaterThan(queued, 3000)
+
+        // The client receives everything but acknowledges only after its delay.
+        try loop.advance(1)
+        XCTAssertEqual(drain(client).count, 3)
+        XCTAssertEqual(server.queuedSendBytes, queued)
+        XCTAssertEqual(client.receivedReliableCount, 2)
+        XCTAssertEqual(client.receivedTransferCount, 1)
+        XCTAssertEqual(server.receivedReliableCount, 0)
+
+        // The acknowledgement after the client's delay frees them.
+        try loop.advance(20_000)
+        XCTAssertEqual(server.queuedSendBytes, 0)
+
+        XCTAssertEqual(client.send(route: commands, payload: [1]), .queued)
+        XCTAssertEqual(server.send(route: bulkBlob, payload: bulk), .queued)
+        XCTAssertTrue(try server.cancel(route: bulkBlob, transferId: server.lastTransferId))
+        try loop.advance(40_000)
+        XCTAssertEqual(server.receivedReliableCount, 1)
+        XCTAssertEqual(client.receivedTransferCount, 2)
+        XCTAssertEqual(server.queuedSendBytes, 0)
+        XCTAssertEqual(client.queuedSendBytes, 0)
+    }
+
+    func testRetainedMessagesCountTowardTheSendQueueLimit() throws {
+        var options = GesNetworkOptions.plain
+        options.maxSendQueueBytes = 100
+        let loop = try connected(options)
+        XCTAssertEqual(loop.server.send(route: blob, payload: bytes(80, 1)), .queued)
+        try loop.advance(1)
+        XCTAssertEqual(drain(loop.client).count, 1)
+        // Written but not acknowledged: the queue still holds its bytes.
+        XCTAssertEqual(loop.server.send(route: blob, payload: bytes(80, 2)), .queueFull)
+        try loop.advance(20_000)
+        XCTAssertEqual(loop.server.send(route: blob, payload: bytes(80, 2)), .queued)
     }
 
     func testLatestDeliversOnlyTheNewestUnstartedMessage() throws {

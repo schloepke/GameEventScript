@@ -3,7 +3,7 @@
 
 import Foundation
 import GameEventScriptGenerator
-import GameEventScriptRuntime
+@_spi(Tool) @_spi(Generator) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension ToolHelp {
@@ -18,10 +18,12 @@ extension ToolHelp {
                             [--param <name>=<literal> ...] [-o <layout.json>]
           ges schema generate <schema.gess> [more.gess ...] (--root <Name> ... | --all-roots | --wire <group> | --model <group>)
                               [--param <name>=<literal> ...]
-                              --language csharp|swift [--namespace <A.B>] [--access public|internal] [--values]
-                              [--checked-exclusivity] [--bindings] [--documents] [--models <namespace>] [--extend-namespace <A>]
+                              --language csharp|swift|typescript [--namespace <A.B>] [--access public|internal] [--values]
+                              [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>]
+                              [--use-models <group>=<namespace>] [--extend-namespace <A>]
                               [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
                               [-o <file> | -d <dir> [--split schema|file]] [--check]
+          ges schema builtin [<Name>]
 
         Commands:
           check      Read schemas and report the first error with its line and column.
@@ -30,18 +32,25 @@ extension ToolHelp {
           canonical  Print the canonical form that the schema hash runs over.
           dump       List each field of binary data with its bit offset, width and value.
           layout     Print the language-neutral generation layout of the roots and every type they reach as JSON.
-          generate   Generate C# or Swift code that writes and reads the records of the roots and every type they reach.
+          generate   Generate C#, Swift or TypeScript code that writes and reads the records of the roots and every type they reach.
+          builtin    List the built-in schemas that documents name without --schema, or print the source of one, such as GesBuild.
 
         Options:
           --root <Name>             The schema, message or message set; layout and generate accept several and a network.
-          --all-roots               Make every declaration of the files a root of layout or generate.
+          --all-roots               Make every declaration of the files a root of layout or generate, except abstract
+                                    schemas and those whose anchors only an enclosing record holds.
           --wire <group>            Make the wire roots of the group the roots, in declaration order; wire alone is the group default.
           --model <group>           Generate plain model types of the model roots of the group instead of wire code.
-          --language <name>         The language that generate writes: csharp or swift.
-          --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums.
-          --access <level>          The visibility of the generated types: public (default) or internal.
+          --language <name>         The language that generate writes: csharp, swift or typescript.
+          --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums, and TypeScript
+                                    modules use it only to name split files.
+          --access <level>          The visibility of the generated types: public (default) or internal. TypeScript exports
+                                    every type, so generate warns that --access has no effect there.
           --values                  Also convert generated records and models to and from GES values and messages.
           --checked-exclusivity     Keep the dynamic exclusivity checks of generated Swift classes.
+          --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage,
+                                    in wire and model code; wire code with --models names the models' messages with it too.
+                                    Hashes, documents and wire bytes keep the declared names.
           --extend-namespace <A>    Extend this leading part of the Swift namespace, which another generation of the module
                                     declares, instead of declaring it; wire code with --models does so for the part it shares.
           --schemas <Name>          Declare the schema set type <Name>, which holds the embedded sources and parameter values
@@ -50,8 +59,13 @@ extension ToolHelp {
           --import <Module>         Import this Swift module in every generated file, such as the module of --use-schemas.
           --bindings                Also offer generated model types to scripts as external types; only with --model.
           --documents               Also read model roots from GES document text; includes --values, only with --model.
+          --stores                Also generate a typed store per handle type whose state is a model root; includes --documents.
           --models <namespace>      Share the packed types of the model code in that namespace ("" for the global one) and
                                     convert wire records directly to and from the models of their schemas; only wire code.
+          --use-models <group>=<namespace>
+                                    Use the models that the generation of the model group in that namespace (empty for the top
+                                    level) declares alike, instead of generating them again; only model code, without --bindings.
+                                    Repeatable: a part comes from the first generation that declares it.
           -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
           --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
           --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -66,12 +80,35 @@ extension ToolHelp {
 }
 
 extension Tool {
+    // `schema builtin`: the names of the built-in schemas, or the source of the one that a name selects.
+    private func builtinSchema(_ arguments: [String]) throws -> Int {
+        guard arguments.count <= 2 else { throw ToolError.usage("builtin accepts at most one name.") }
+        guard arguments.count == 2 else {
+            for provider in ToolBuiltinSchemas.providers { io.line(provider.name) }
+            return 0
+        }
+        if arguments[1] == "--help" || arguments[1] == "-h" {
+            io.line(ToolHelp.schema)
+            return 0
+        }
+        guard !arguments[1].hasPrefix("-") else { throw ToolError.usage("Unknown schema builtin option '\(arguments[1])'.") }
+        guard let found = try ToolBuiltinSchemas.named(arguments[1]) else {
+            io.line("schema: error schema.unknownName: No built-in schema is named '\(arguments[1])'.", toError: true)
+            return 1
+        }
+        for source in try found.set.sources { io.write(source.text) }
+        return 0
+    }
+
+    static let ignoredAccess = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type."
+
     func schema(_ arguments: [String]) throws -> Int {
         if arguments.isEmpty || arguments == ["--help"] || arguments == ["-h"] {
             io.line(ToolHelp.schema)
             return arguments.isEmpty ? 2 : 0
         }
         let command = arguments[0]
+        if command == "builtin" { return try builtinSchema(arguments) }
         guard ["check", "format", "hash", "canonical", "dump", "layout", "generate"].contains(command) else { throw ToolError.usage("Unknown schema command '\(command)'.") }
         var paths: [String] = []
         var root: String?
@@ -85,9 +122,12 @@ extension Tool {
         var extendNamespace: String?
         var bindings = false
         var documents = false
+        var stores = false
         var models: String?
+        var useModels: [(group: String, space: String)] = []
         var schemaSet: String?
         var useSchemaSet: String?
+        var messageSuffix: String?
         var imports: [String] = []
         var language: String?
         var space: String?
@@ -120,8 +160,11 @@ extension Tool {
                 bindings = true
             } else if argument == "--documents" && command == "generate" {
                 documents = true
+            } else if argument == "--stores" && command == "generate" {
+                stores = true
             } else if [
                 "--root", "--data", "--baseline", "--param", "-o", "--output", "--language", "--namespace", "--access", "--wire", "--model", "-d", "--out-dir", "--split", "--models", "--extend-namespace", "--schemas", "--use-schemas", "--import",
+                "--message-suffix", "--use-models",
             ].contains(argument) {
                 let applies: Bool
                 switch argument {
@@ -129,7 +172,8 @@ extension Tool {
                 case "--wire", "--model": applies = command == "layout" || command == "generate"
                 case "--param": applies = ["hash", "dump", "layout", "generate"].contains(command)
                 case "--data", "--baseline": applies = command == "dump"
-                case "--language", "--namespace", "--access", "-d", "--out-dir", "--split", "--models", "--extend-namespace", "--schemas", "--use-schemas", "--import": applies = command == "generate"
+                case "--language", "--namespace", "--access", "-d", "--out-dir", "--split", "--models", "--use-models", "--extend-namespace", "--schemas", "--use-schemas", "--import", "--message-suffix":
+                    applies = command == "generate"
                 default: applies = ["format", "layout", "generate"].contains(command)
                 }
                 guard applies else { throw ToolError.usage("Unknown schema \(command) option '\(argument)'.") }
@@ -153,9 +197,15 @@ extension Tool {
                 case "-d", "--out-dir": outDir = next
                 case "--split": split = next
                 case "--models": models = next
+                case "--use-models":
+                    guard let separator = next.firstIndex(of: "="), separator != next.startIndex else { throw ToolError.usage("--use-models is written group=namespace.") }
+                    let group = String(next[..<separator])
+                    if useModels.contains(where: { $0.group == group }) { throw ToolError.usage("The model group '\(group)' is given twice to --use-models.") }
+                    useModels.append((group, String(next[next.index(after: separator)...])))
                 case "--extend-namespace": extendNamespace = next
                 case "--schemas": schemaSet = next
                 case "--use-schemas": useSchemaSet = next
+                case "--message-suffix": messageSuffix = next
                 case "--import":
                     if imports.contains(next) { throw ToolError.usage("The module '\(next)' is given twice.") }
                     imports.append(next)
@@ -183,8 +233,12 @@ extension Tool {
         if modelGroup != nil && checkedExclusivity { throw ToolError.usage("--checked-exclusivity concerns wire code, not --model.") }
         if bindings && modelGroup == nil { throw ToolError.usage("--bindings concerns model code and requires --model.") }
         if documents && modelGroup == nil { throw ToolError.usage("--documents concerns model code and requires --model.") }
+        if stores && modelGroup == nil { throw ToolError.usage("--stores concerns model code and requires --model.") }
         if models != nil && modelGroup != nil { throw ToolError.usage("--models concerns wire code, not --model.") }
-        if command == "generate" && language != "csharp" && language != "swift" { throw ToolError.usage("generate requires --language csharp or --language swift.") }
+        if !useModels.isEmpty && modelGroup == nil { throw ToolError.usage("--use-models concerns model code and requires --model.") }
+        if command == "generate" && language != "csharp" && language != "swift" && language != "typescript" {
+            throw ToolError.usage("generate requires --language csharp, --language swift or --language typescript.")
+        }
         if extendNamespace != nil && language != "swift" {
             throw ToolError.usage("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.")
         }
@@ -202,6 +256,7 @@ extension Tool {
             guard !output.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ToolError.usage("The output path must not be empty.") }
             try ToolFiles.ensureDistinct(output, from: paths)
         }
+        if command == "generate" && language == "typescript" && access != nil { io.line(Self.ignoredAccess, toError: true) }
         do {
             if command == "format" {
                 let syntax = GesSchemaSourceReader.read(try ToolFiles.source(paths[0]))
@@ -213,7 +268,7 @@ extension Tool {
                 if let output { try ToolFiles.write(Data(printed.utf8), to: try ToolFiles.fullPath(output)) } else { io.write(printed) }
                 return 0
             }
-            let set = try GesSchemaSet(sources: try paths.map { GesSchemaSource(name: $0, text: try ToolFiles.source($0)) })
+            let set = try ToolBuiltinSchemas.parse(try paths.map { GesSchemaSource(name: $0, text: try ToolFiles.source($0)) })
             switch command {
             case "check":
                 if !quiet { io.line(paths.count == 1 ? "Checked \(paths[0])." : "Checked \(paths.count) schemas.") }
@@ -226,19 +281,22 @@ extension Tool {
                     command == "layout"
                     ? nil
                     : GesSchemaGenerateOptions(
-                        language: language == "swift" ? .swift : .csharp,
+                        language: language == "swift" ? .swift : language == "typescript" ? .typescript : .csharp,
                         namespace: space ?? "",
                         access: access == "internal" ? .internal : .public,
                         values: withValues,
                         checkedExclusivity: checkedExclusivity,
                         bindings: bindings,
                         documents: documents,
+                        stores: stores,
                         split: outDir == nil ? .none : split == "file" ? .file : .schema,
                         models: models,
                         extendNamespace: extendNamespace,
                         schemaSet: schemaSet,
                         useSchemaSet: useSchemaSet,
-                        imports: imports
+                        imports: imports,
+                        messageSuffix: messageSuffix ?? "",
+                        useModels: useModels.map { GesSchemaUsedModels(namespace: $0.space, roots: GesSchemaGenerator.modelRoots(set, group: $0.group)) }
                     )
                 if let group = wireGroup ?? modelGroup {
                     roots = wireGroup != nil ? GesSchemaGenerator.wireRoots(set, group: group) : GesSchemaGenerator.modelRoots(set, group: group)
@@ -247,7 +305,11 @@ extension Tool {
                         return 1
                     }
                 }
-                return try layout(set, allRoots ? set.schemas.map(\.name) : roots, parameters, output, outDir, options, check, model: modelGroup != nil)
+                for (index, used) in useModels.enumerated() where options?.useModels[index].roots.isEmpty == true {
+                    io.line("schema: error generate.usage: The files have no model root in the group '\(used.group)' of --use-models.", toError: true)
+                    return 1
+                }
+                return try layout(set, allRoots ? Self.allRoots(set) : roots, parameters, output, outDir, options, check, model: modelGroup != nil)
             default: break
             }
             let schema = try set.schema(root!)
@@ -281,11 +343,23 @@ extension Tool {
     }
 
     // Whether a root reaches a parameter; a network reaches the parameters of its route roots.
-    private static func reaches(_ set: GesSchemaSet, _ root: String, _ name: String) throws -> Bool {
-        if let network = set.networks.first(where: { $0.name == root }) {
+    static func reaches(_ set: GesSchemaSet, _ root: String, _ name: String) throws -> Bool {
+        let plain = root.hasPrefix(":") ? String(root.dropFirst()) : root
+        if let network = set.networks.first(where: { $0.name == plain }) {
             return network.routes.contains { route in route.root.parameters.contains { $0.name == name } }
         }
         return try set.schema(root).parameters.contains { $0.name == name }
+    }
+
+    // Every declaration that can be a root, as a root: by its plain name, unless a message and a schema, set or network share
+    // it. An abstract schema is no root, and neither is one whose dependent fields look up an anchor in an enclosing record;
+    // the declarations that hold its anchors reach it.
+    static func allRoots(_ set: GesSchemaSet) -> [String] {
+        let messages = Set(set.schemas.filter { $0.kind == .message }.map(\.name))
+        let others = Set(set.schemas.filter { $0.kind != .message }.map(\.name) + set.networks.map(\.name))
+        return set.schemas.filter { !$0.isAbstract && !$0.needsEnclosingRecord }.map { schema in
+            !messages.contains(schema.name) || !others.contains(schema.name) ? schema.name : schema.kind == .message ? schema.name + "()" : ":" + schema.name
+        }
     }
 
     // Prints the layout, or with options the generated code; with check it compares the code with the output file.
@@ -314,6 +388,7 @@ extension Tool {
                     model
                     ? try GesSchemaGenerator.generateModelFiles(set, roots: roots, options: options)
                     : try GesSchemaGenerator.generateFiles(set, roots: roots, parameters: values, options: options)
+                if !model { warn(try GesSchemaGenerator.warnings(set, roots: roots, parameters: values, options: options)) }
                 let directory = ToolGeneratedDirectory(io: io)
                 return check ? try directory.check(outDir, files) : try directory.write(outDir, files)
             }
@@ -321,6 +396,7 @@ extension Tool {
                 text = try options.map { try GesSchemaGenerator.generateModels(set, roots: roots, options: $0) } ?? GesSchemaGenerator.modelLayout(set, roots: roots)
             } else {
                 text = try options.map { try GesSchemaGenerator.generate(set, roots: roots, parameters: values, options: $0) } ?? GesSchemaGenerator.layout(set, roots: roots, parameters: values)
+                if let options { warn(try GesSchemaGenerator.warnings(set, roots: roots, parameters: values, options: options)) }
             }
         } catch let error as GesGeneratorError {
             io.line("schema: error \(error.code): \(error.message)", toError: true)
@@ -338,6 +414,11 @@ extension Tool {
         }
         if let output { try ToolFiles.write(Data(text.utf8), to: try ToolFiles.fullPath(output)) } else { io.write(text) }
         return 0
+    }
+
+    // Reports the warnings of a generation that succeeded; they leave the exit code alone.
+    private func warn(_ warnings: [GesGeneratorWarning]) {
+        for warning in warnings { io.line("schema: warning \(warning.code): \(warning.message)", toError: true) }
     }
 
     private func generateUsage(_ message: String) -> Int {

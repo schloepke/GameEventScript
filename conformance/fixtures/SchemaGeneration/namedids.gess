@@ -1,0 +1,15 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Handle ids and parts written as named types, whose layouts name them like fields: the model layout lists every named
+// type it names, also one that only a handle's id or another named type's definition names.
+type :WorkflowQuery as :Text max 32
+type :Query as :WorkflowQuery
+type :Slot as :Number integer between 0 and 15
+type :Labels as :List(:Query) max 4
+
+model(view) schema :WorkflowList as { title: :Text max 32, labels: :Labels }
+handle @WorkflowList of :WorkflowList with id :WorkflowQuery versioned by revision
+handle @Entry of :WorkflowList keyed by @WorkflowList with part :Slot versioned by revision
+handle @Notes of :WorkflowList attached to @WorkflowList
+
+model(view) schema :View as { list: @WorkflowList, entry: @Entry, notes: @Notes }

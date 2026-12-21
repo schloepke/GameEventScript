@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Vm;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
 
@@ -42,8 +43,8 @@ internal static partial class GesCompiler
 
         public GameEventScriptProgram Build()
         {
-            var callables = Ordered(module.Callables, static (left, right) => string.CompareOrdinal(left.SignatureId, right.SignatureId));
-            var types = Ordered(module.TypeDefinitions, static (left, right) => string.CompareOrdinal(left.Name, right.Name));
+            var callables = Ordered(module.Callables, static (left, right) => GesText.CompareScalarOrdinal(left.SignatureId, right.SignatureId));
+            var types = Ordered(module.TypeDefinitions, static (left, right) => GesText.CompareScalarOrdinal(left.Name, right.Name));
             for (var index = 0; index < callables.Length; index++)
             {
                 var callable = callables[index];
@@ -64,6 +65,7 @@ internal static partial class GesCompiler
             EmitCallables(callables);
             EmitRecordConstructors(types);
             EmitHandlers();
+            AddHandleTypes();
             return _builder.Build();
         }
 
@@ -197,6 +199,7 @@ internal static partial class GesCompiler
                         : context.Declare(field.Name);
                     fieldRegisters[fieldIndex] = fieldRegister;
                     context.DeclareExisting(field.Name, fieldRegister);
+                    context.DeclareType(field.Name, field.TypeName);
                 }
 
                 var state = new ExpressionState(context.RegisterCount);
@@ -210,17 +213,39 @@ internal static partial class GesCompiler
                         var computed = fieldRegister;
                         if (field.ComputedExpression is GesAssemblyExpressionNode assembly) EmitAssembly(assembly.Block, fieldRegister, context);
                         else computed = EmitExpressionForRead(field.ComputedExpression, context, state);
-                        EmitCastInto(fieldRegister, computed, field.TypeName);
+                        EmitCastInto(fieldRegister, computed, field.TypeName, context);
                         continue;
                     }
 
-                    EmitCastInto(fieldRegister, fieldRegister, field.TypeName);
+                    if (field.DefaultExpression is not null && !field.ListExact)
+                    {
+                        var fill = _builder.AddLabel();
+                        var given = _builder.AddLabel();
+                        _builder.JumpIfNothing(fieldRegister, fill);
+                        _builder.Jump(given);
+                        _builder.MarkLabel(fill);
+                        if (!EmitExpressionToRegister(field.DefaultExpression, fieldRegister, context, state))
+                        {
+                            var value = EmitExpression(field.DefaultExpression, context, state);
+                            if (value.Id != fieldRegister.Id) _builder.Move(fieldRegister, value);
+                        }
+
+                        _builder.MarkLabel(given);
+                    }
+
+                    if (field.IsTypedList)
+                    {
+                        EmitTypedList(field, fieldRegister, context, state);
+                        continue;
+                    }
+
+                    EmitCastInto(fieldRegister, fieldRegister, field.TypeName, context);
                     if (field.MinimumExpression is not null && field.MaximumExpression is not null)
                     {
                         var minimum = EmitExpressionForRead(field.MinimumExpression, context, state);
                         var maximum = EmitExpressionForRead(field.MaximumExpression, context, state);
                         _builder.Clamp(fieldRegister, fieldRegister, minimum, maximum);
-                        EmitCastInto(fieldRegister, fieldRegister, field.TypeName);
+                        EmitCastInto(fieldRegister, fieldRegister, field.TypeName, context);
                     }
                 }
 
@@ -237,7 +262,7 @@ internal static partial class GesCompiler
         private void EmitHandlers()
         {
             // Groups are keyed by their handlers' message name and never empty.
-            var orderedHandlerGroups = Ordered(module.Handlers, static (left, right) => string.CompareOrdinal(left[0].Message, right[0].Message));
+            var orderedHandlerGroups = Ordered(module.Handlers, static (left, right) => GesText.CompareScalarOrdinal(left[0].Message, right[0].Message));
             for (var groupIndex = 0; groupIndex < orderedHandlerGroups.Length; groupIndex++)
             {
                 var handlerGroup = orderedHandlerGroups[groupIndex];
@@ -245,20 +270,91 @@ internal static partial class GesCompiler
                 {
                     var handler = handlerGroup[handlerIndex];
                     using var sourceRange = _builder.SourceRange(handler.SourceRange);
-                    using var routine = handler.DispatchKind == GesEventHandlerDispatchKind.MessageName
+                    using var routine = handler.DispatchKind == GesEventHandlerDispatchKind.ChangeRequest
+                        ? _builder.BeginChangeRequestHandler(handler.Message[1..], handler.Parameters[0])
+                        : handler.DispatchKind == GesEventHandlerDispatchKind.MessageName
                         ? _builder.BeginMessageNameHandler(handler.Message, ReadSingleOrDefault(handler.Parameters, "message"), (ushort)handlerIndex, handler.MatchingTags, handler.WithoutTags, handler.MatchingAlternatives)
-                        : _builder.BeginHandler(handler.Message, handler.SignatureLabels, (ushort)handlerIndex, handler.MatchingTags, handler.WithoutTags, handler.MatchingAlternatives);
+                        : _builder.BeginHandler(handler.Message, handler.SignatureLabels, (ushort)handlerIndex, handler.MatchingTags, handler.WithoutTags, handler.MatchingAlternatives, handler.ResolvedArguments);
                     var context = LoweringContext.ForRoutine(routine);
                     for (var index = 0; index < handler.Parameters.Count; index++)
                     {
                         context.DeclareExisting(handler.Parameters[index], routine.Arguments[index]);
-                        if (!string.IsNullOrEmpty(handler.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], handler.ParameterList[index].DeclaredType);
+                        context.DeclareType(handler.Parameters[index], handler.ParameterList[index].DeclaredType);
+                        if (!string.IsNullOrEmpty(handler.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], handler.ParameterList[index].DeclaredType, context);
+                    }
+
+                    // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag
+                    // that says whether it holds any (specs/Bytecode.md#entry-tables); a builder may only be added to or
+                    // finished, so the flag answers that. A handler without `refuse` compiles as it did before.
+                    if (handler.DispatchKind == GesEventHandlerDispatchKind.ChangeRequest && ContainsRefusal(handler.Statements))
+                    {
+                        _refusals = (context.AddTemporary(), context.AddTemporary());
+                        _builder.LoadFalse(_refusals.Value.Refused);
                     }
 
                     EmitStatements(handler.Statements, context);
+                    _refusals = null;
                     _builder.ReturnVoid();
                 }
             }
+        }
+
+        // The list builder of the issues the running change request handler's `refuse` statements collect and the flag that is
+        // true once it holds one; null in a handler without `refuse`.
+        private (GesRegisterRef Builder, GesRegisterRef Refused)? _refusals;
+
+        private static bool ContainsRefusal(IReadOnlyList<GesStatementNode> statements)
+        {
+            foreach (var statement in statements)
+            {
+                switch (statement)
+                {
+                    case GesRefusalStatementNode: return true;
+                    case GesIfStatementNode branch when ContainsRefusal(branch.ThenBody.Statements) || branch.ElseBody is { } other && ContainsRefusal(other.Statements): return true;
+                    case GesForStatementNode loop when ContainsRefusal(loop.Body.Statements): return true;
+                }
+            }
+
+            return false;
+        }
+
+        // `refuse`: one issue, a List of the entry, the place's template with `[]` for each index (Nothing for the whole entry),
+        // the detail (Nothing without one) and the indexes from left to right, added to the handler's list builder.
+        private void EmitRefusal(GesRefusalStatementNode refusal, LoweringContext context)
+        {
+            var refusals = _refusals ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript refuses only inside a change request handler.");
+            var state = new ExpressionState(context.RegisterCount);
+            var entry = EmitExpressionForRead(refusal.Entry, context, state);
+            var indexes = new List<GesRegisterRef>();
+            string? template = null;
+            if (refusal.Place is { } place)
+            {
+                var text = new System.Text.StringBuilder();
+                foreach (var step in place)
+                {
+                    text.Append(text.Length == 0 ? "" : ".").Append(step.Name);
+                    if (step.Index is null) continue;
+                    text.Append("[]");
+                    indexes.Add(EmitExpressionForRead(step.Index, context, state));
+                }
+
+                template = text.ToString();
+            }
+
+            _builder.StageRegister(entry);
+            if (template is null) _builder.StageNothing();
+            else _builder.StageText(template);
+            if (refusal.Detail is null) _builder.StageNothing();
+            else _builder.StageTag(refusal.Detail);
+            foreach (var index in indexes) _builder.StageRegister(index);
+            var issue = context.AddTemporary();
+            _builder.CreateList(issue);
+            var add = _builder.AddLabel("refusal_add");
+            _builder.JumpIfTrue(refusals.Refused, add);
+            _builder.ListBuilderCreate(refusals.Builder);
+            _builder.LoadTrue(refusals.Refused);
+            _builder.MarkLabel(add);
+            _builder.ListBuilderAdd(refusals.Builder, issue);
         }
 
         private void EmitCallables(GesCallableDefinition[] orderedCallables)
@@ -272,7 +368,8 @@ internal static partial class GesCompiler
                 for (var index = 0; index < callable.Parameters.Count; index++)
                 {
                     context.DeclareExisting(callable.Parameters[index], routine.Arguments[index]);
-                    if (!string.IsNullOrEmpty(callable.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], callable.ParameterList[index].DeclaredType);
+                    context.DeclareType(callable.Parameters[index], callable.ParameterList[index].DeclaredType);
+                    if (!string.IsNullOrEmpty(callable.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], callable.ParameterList[index].DeclaredType, context);
                 }
 
                 var result = EmitExpressionForRead(callable.Expression, context, new ExpressionState(context.RegisterCount));
@@ -282,9 +379,12 @@ internal static partial class GesCompiler
 
         private void EmitStatements(IReadOnlyList<GesStatementNode> statements, LoweringContext context)
         {
+            GesRegisterRef? deferredLet = null;
             for (var statementIndex = 0; statementIndex < statements.Count; statementIndex++)
             {
                 var statement = statements[statementIndex];
+                var awaitingUse = deferredLet;
+                deferredLet = null;
                 using var sourceRange = _builder.SourceRange(statement.SourceRange);
                 switch (statement)
                 {
@@ -293,13 +393,15 @@ internal static partial class GesCompiler
                     case GesLetStatementNode let:
                     {
                         var destination = context.Declare(let.Identifier);
-                        if (!EmitExpressionToRegister(let.Expression, destination, context, new ExpressionState(context.RegisterCount)))
+                        if (TryDeferStoreLet(let, statements, statementIndex, destination)) deferredLet = destination;
+                        else if (!EmitExpressionToRegister(let.Expression, destination, context, new ExpressionState(context.RegisterCount)))
                         {
                             var value = EmitExpression(let.Expression, context, new ExpressionState(context.RegisterCount));
                             if (value.Id != destination.Id) _builder.Move(destination, value);
                         }
 
                         if (IsKnownNonList(let.Expression, context)) _nonListBindings.Add(destination.Id);
+                        context.DeclareType(let.Identifier, StaticTypeName(let.Expression, context));
                         if (ClassifyHandlerSignature(let.Expression, context) is { } handlerSignature) context.DeclareHandlerSignature(let.Identifier, handlerSignature);
                         else context.ClearHandlerSignature(let.Identifier);
 
@@ -314,6 +416,35 @@ internal static partial class GesCompiler
 
                     case GesForStatementNode forStatement: EmitFor(forStatement, context); break;
 
+                    case GesTransactionStatementNode transaction: EmitTransaction(transaction, context); break;
+
+                    case GesVerbStatementNode verb: EmitVerb(verb, context); break;
+
+                    case GesRefusalStatementNode refusal: EmitRefusal(refusal, context); break;
+
+                    case GesDecisionStatementNode decision:
+                    {
+                        // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
+                        if (_refusals is { } refusals)
+                        {
+                            var plain = _builder.AddLabel("decision_plain");
+                            _builder.JumpIfNotTrue(refusals.Refused, plain);
+                            var detailRegister = context.AddTemporary();
+                            if (decision.Detail is { } tag) _builder.LoadTag(detailRegister, tag);
+                            else _builder.LoadNothing(detailRegister);
+                            _builder.ListBuilderAdd(refusals.Builder, detailRegister);
+                            var issues = context.AddTemporary();
+                            _builder.ListBuilderFinish(issues, refusals.Builder);
+                            _builder.ReturnValue(issues);
+                            _builder.MarkLabel(plain);
+                        }
+
+                        // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables).
+                        GesExpressionNode value = decision.Detail is { } detail ? new GesTagLiteralExpressionNode(detail) : new GesBooleanLiteralExpressionNode(decision.Accept);
+                        _builder.ReturnValue(EmitExpressionForRead(value, context, new ExpressionState(context.RegisterCount)));
+                        break;
+                    }
+
                     case GesSeededRandomStatementNode seededRandom:
                     {
                         EmitRandomPush(seededRandom.SeedExpression, context, new ExpressionState(context.RegisterCount));
@@ -324,6 +455,8 @@ internal static partial class GesCompiler
 
                     default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support statement node '{statement.GetType().Name}'.");
                 }
+
+                if (awaitingUse is { } pending) RequireNoDeferredStoreRead(pending);
             }
         }
 
@@ -358,7 +491,7 @@ internal static partial class GesCompiler
             var items = new GesRegisterRef[names.Count];
             for (var index = 0; index < names.Count; index++) items[index] = loopContext.Declare(names[index]);
             var state = new ExpressionState(loopContext.RegisterCount);
-            var iterator = EmitIterator(forStatement.Source, context, state);
+            var iterator = EmitIterator(forStatement.Source, context, state, lazy: !ContainsTransaction(forStatement.Body.Statements));
             var loopLabel = _builder.AddLabel("for_next");
             var endLabel = _builder.AddLabel("for_end");
 
@@ -373,7 +506,14 @@ internal static partial class GesCompiler
 
         private void EmitSend(GesRegisterRef destination, GesSendExpressionNode send, LoweringContext context, ExpressionState state)
         {
+            if (send.Watch is not null)
+            {
+                EmitWatch(destination, send, context, state);
+                return;
+            }
+
             var delay = send.Delay is null ? (GesRegisterRef?)null : EmitExpressionForRead(send.Delay, context, state);
+            var name = send.Name is null ? (GesRegisterRef?)null : EmitExpressionForRead(send.Name, context, state);
             var tags = EmitExpressionRegisters(send.Tags, context, state);
             GesOperand messageOperand;
             GesOperand arguments = default;
@@ -389,11 +529,87 @@ internal static partial class GesCompiler
                 messageOperand = GesOperand.Register(EmitExpressionForRead(send.Message, context, state));
                 flags |= GesInstructionFlag.Indirect;
             }
-            var opcode = send.Kind == GesPublishStatementKind.Publish
-                ? delay is null ? GesBytecodeOpCode.PublishInstant : GesBytecodeOpCode.PublishAfter
-                : delay is null ? GesBytecodeOpCode.EmitInstant : GesBytecodeOpCode.EmitAfter;
+            var opcode = name is not null
+                ? send.Kind == GesPublishStatementKind.Publish ? GesBytecodeOpCode.PublishNamed : GesBytecodeOpCode.EmitNamed
+                : send.Kind == GesPublishStatementKind.Publish
+                    ? delay is null ? GesBytecodeOpCode.PublishInstant : GesBytecodeOpCode.PublishAfter
+                    : delay is null ? GesBytecodeOpCode.EmitInstant : GesBytecodeOpCode.EmitAfter;
+            if (send.Repeat) flags |= GesInstructionFlag.Repeat;
             _builder.AddOpcode(opcode, flags: flags, dst: GesOperand.Register(destination), x: messageOperand, y: arguments,
-                a: tags.Length > 0 ? GesOperand.RegisterList(tags) : default, b: delay is { } time ? GesOperand.Register(time) : default);
+                a: tags.Length > 0 ? GesOperand.RegisterList(tags) : default, b: delay is { } time ? GesOperand.Register(time) : default,
+                c: name is { } key ? GesOperand.Register(key) : default);
+        }
+
+        // A deferred send: the watched handle (or a whole store's type name) in BU, the condition word in DU.
+        private void EmitWatch(GesRegisterRef destination, GesSendExpressionNode send, LoweringContext context, ExpressionState state)
+        {
+            var word = (ushort)send.Watch!.Value;
+            GesRegisterRef watched;
+            if (send.Watched is GesStoreExpressionNode { Root: null } store)
+            {
+                watched = state.AllocateTemporary(_builder, context);
+                _builder.LoadText(watched, store.TypeName.Substring(1));
+                word |= GesWatchWord.Store;
+            }
+            else watched = EmitExpressionForRead(send.Watched!, context, state);
+
+            var name = send.Name is null ? (GesRegisterRef?)null : EmitExpressionForRead(send.Name, context, state);
+            if (name is not null) word |= GesWatchWord.Named;
+            if (send.BoundIndex >= 0) word |= (ushort)((send.BoundIndex + 1) << GesWatchWord.BoundShift);
+            var tags = EmitExpressionRegisters(send.Tags, context, state);
+            GesOperand messageOperand;
+            GesOperand arguments = default;
+            var flags = tags.Length > 0 ? GesInstructionFlag.WithTags : GesInstructionFlag.None;
+            if (send.Message is GesMessageLiteralExpressionNode message)
+            {
+                var registers = EmitArgumentExpressionRegisters(message.Arguments, context, state);
+                messageOperand = GesOperand.Bind(ResolveOutboundMessage(message.Message, ReadArgumentNames(message.Arguments)));
+                arguments = GesOperand.RegisterList(registers);
+            }
+            else
+            {
+                messageOperand = GesOperand.Register(EmitExpressionForRead(send.Message, context, state));
+                flags |= GesInstructionFlag.Indirect;
+            }
+
+            if (send.Repeat) flags |= GesInstructionFlag.Repeat;
+            _builder.AddOpcode(send.Kind == GesPublishStatementKind.Publish ? GesBytecodeOpCode.PublishOn : GesBytecodeOpCode.EmitOn, flags: flags, dst: GesOperand.Register(destination),
+                x: messageOperand, y: arguments, a: tags.Length > 0 ? GesOperand.RegisterList(tags) : default, b: GesOperand.Register(watched),
+                c: name is { } key ? GesOperand.Register(key) : default, d: GesOperand.U16(word));
+        }
+
+        private void EmitCancel(GesRegisterRef destination, GesCancelExpressionNode cancel, LoweringContext context, ExpressionState state)
+        {
+            var name = cancel.Name is null ? (GesRegisterRef?)null : EmitExpressionForRead(cancel.Name, context, state);
+            _builder.AddOpcode(GesBytecodeOpCode.CancelTimers, dst: GesOperand.Register(destination), x: name is { } key ? GesOperand.Register(key) : default,
+                a: GesOperand.U16((ushort)cancel.Mode));
+        }
+
+        // A subscription: the handle in X with AU 0, a whole store's type name with AU 1, or the type name and the root's
+        // handle in Y with AU 2.
+        private void EmitSubscribe(GesRegisterRef destination, GesSubscribeExpressionNode subscribe, LoweringContext context, ExpressionState state)
+        {
+            GesRegisterRef target;
+            GesRegisterRef? root = null;
+            ushort mode = 0;
+            if (subscribe.Target is GesStoreExpressionNode { Part: null } store && (store.Root is null || GesAstValidator.IsRootSubscription(store, module.HandleTypes)))
+            {
+                target = state.AllocateTemporary(_builder, context);
+                // The name keeps a projection, which names the subscribed view: `X(:P)`.
+                var (name, _) = GesHandleTypeNames.Split(store.TypeName);
+                var projection = GesHandleTypeNames.Projection(store.TypeName);
+                _builder.LoadText(target, projection.Length == 0 ? name : $"{name}(:{projection})");
+                mode = 1;
+                if (store.Root is not null)
+                {
+                    root = EmitExpressionForRead(store.Root, context, state);
+                    mode = 2;
+                }
+            }
+            else target = EmitExpressionForRead(subscribe.Target, context, state);
+
+            _builder.AddOpcode(subscribe.Unsubscribe ? GesBytecodeOpCode.Unsubscribe : GesBytecodeOpCode.Subscribe, dst: GesOperand.Register(destination),
+                x: GesOperand.Register(target), y: root is { } rootRegister ? GesOperand.Register(rootRegister) : default, a: GesOperand.U16(mode));
         }
 
         private void EmitPublish(GesPublishStatementNode publish, LoweringContext context)
@@ -449,6 +665,7 @@ internal static partial class GesCompiler
                 case GesIdentifierExpressionNode identifier:
                 {
                     var source = context.Require(identifier.Name, identifier.SourceRange);
+                    EmitDeferredStoreRead(source, context, state, iterate: false);
                     if (source.Id != destination.Id) _builder.Move(destination, source);
                     return true;
                 }
@@ -459,13 +676,15 @@ internal static partial class GesCompiler
                     return EmitExpressionToRegister(value with { SourceRange = constant.SourceRange }, destination, context, state);
                 }
                 case GesSendExpressionNode send: EmitSend(destination, send, context, state); return true;
+                case GesCancelExpressionNode cancel: EmitCancel(destination, cancel, context, state); return true;
+                case GesSubscribeExpressionNode subscribe: EmitSubscribe(destination, subscribe, context, state); return true;
                 case GesUnaryExpressionNode unary:
                 {
                     var operand = EmitExpressionForRead(unary.Operand, context, state);
                     EmitUnary(destination, unary.Operator, operand);
                     return true;
                 }
-                case GesBinaryExpressionNode { Operator: not (GesBinaryOperator.Or or GesBinaryOperator.And or GesBinaryOperator.Implies) } binary:
+                case GesBinaryExpressionNode { Operator: not (GesBinaryOperator.Or or GesBinaryOperator.And or GesBinaryOperator.Implies or GesBinaryOperator.Default) } binary:
                 {
                     var left = EmitExpressionForRead(binary.Left, context, state);
                     var right = EmitExpressionForRead(binary.Right, context, state);
@@ -490,7 +709,8 @@ internal static partial class GesCompiler
                 case GesTypeCastExpressionNode cast:
                 {
                     var value = EmitExpressionForRead(cast.Value, context, state);
-                    EmitCastInto(destination, value, cast.TypeName);
+                    if (NoteHandleStateCast(cast, context) is { } stateReads) _builder.HandleStateCast(destination, value, cast.TypeName, stateReads);
+                    else EmitCastInto(destination, value, cast.TypeName);
                     return true;
                 }
                 case GesPredicateCallExpressionNode predicate: EmitPredicateCallInto(predicate, destination, context, state); return true;
@@ -563,6 +783,7 @@ internal static partial class GesCompiler
                     return true;
                 case GesGeneratedCollectionExpressionNode generatedCollection: EmitGeneratedCollectionInto(generatedCollection, destination, context, state); return true;
                 case GesGuardedChoiceExpressionNode guardedChoice: EmitGuardedChoiceInto(guardedChoice, destination, context, state); return true;
+                case GesBinaryExpressionNode { Operator: GesBinaryOperator.Default } binary: EmitDefaultBinary(binary, destination, context, state); return true;
                 case GesBinaryExpressionNode binary: EmitShortCircuitBinary(binary, destination, context, state); return true;
                 case GesVariadicTaggedExpressionNode variadic: EmitVariadic(variadic, destination, context, state); return true;
                 case GesIntrinsicCallExpressionNode intrinsic: EmitIntrinsicCallInto(intrinsic, destination, context, state); return true;
@@ -570,10 +791,17 @@ internal static partial class GesCompiler
                 case GesExtensionPredicateExpressionNode extensionPredicate: EmitExtensionPredicateInto(extensionPredicate, destination, context, state); return true;
                 case GesTypeCheckExpressionNode check: EmitCheckInto(destination, EmitExpressionForRead(check.Value, context, state), check.TypeName); return true;
                 case GesNothingCheckExpressionNode check: EmitCheckInto(destination, EmitExpressionForRead(check.Value, context, state), "nothing"); return true;
+                case GesSignatureCheckExpressionNode check: _builder.CheckSignature(destination, EmitExpressionForRead(check.Value, context, state), MessageShape(check.Message, check.Labels)); return true;
+                case GesTypeValueExpressionNode typeValue:
+                    _builder.LoadType(destination, GesTypeValueNames.ReferenceText(typeValue.TypeName)
+                        ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"':Type' cannot hold '{typeValue.TypeName}'."));
+                    return true;
                 case GesTypeConstructorExpressionNode constructor: EmitTypeConstructorInto(constructor, destination, context, state); return true;
-                case GesMemberAccessExpressionNode member: _builder.MemberAccess(destination, member.Member, EmitExpressionForRead(member.Target, context, state)); return true;
+                case GesMemberAccessExpressionNode member: EmitMemberAccessInto(member, destination, context, state); return true;
                 case GesCombinedCollectionExpressionNode combined: EmitCombinedCollection(destination, combined, context, state); return true;
                 case GesCollectionAccessExpressionNode access: EmitCollectionAccessInto(access, destination, context, state); return true;
+                case GesStoreReadExpressionNode storeRead: EmitStoreReadInto(storeRead, destination, context, state); return true;
+                case GesStoreExpressionNode store: EmitStoreHandleInto(store, destination, context, state); return true;
                 default: return false;
             }
         }
@@ -588,9 +816,10 @@ internal static partial class GesCompiler
 
         private GesRegisterRef EmitExpressionForRead(GesExpressionNode expression, LoweringContext context, ExpressionState state)
         {
-            return expression is GesIdentifierExpressionNode identifier
-                ? context.Require(identifier.Name, identifier.SourceRange)
-                : EmitExpression(expression, context, state);
+            if (expression is not GesIdentifierExpressionNode identifier) return EmitExpression(expression, context, state);
+            var register = context.Require(identifier.Name, identifier.SourceRange);
+            EmitDeferredStoreRead(register, context, state, iterate: false);
+            return register;
         }
 
         private GesRegisterRef EmitShortCircuitBinary(GesBinaryExpressionNode binary, GesRegisterRef destination, LoweringContext context, ExpressionState state)
@@ -610,6 +839,47 @@ internal static partial class GesCompiler
             _builder.MarkLabel(end);
             return destination;
         }
+
+        // `a default b` evaluates b only when a has no value (specs/Language.md#presence-and-emptiness). A scalar literal left operand decides
+        // at compile time which operand remains; a scalar literal fallback has no effect, so it keeps the single Default opcode.
+        private void EmitDefaultBinary(GesBinaryExpressionNode binary, GesRegisterRef destination, LoweringContext context, ExpressionState state)
+        {
+            if (IsScalarLiteral(binary.Left))
+            {
+                var kept = binary.Left is GesNothingLiteralExpressionNode or GesTextLiteralExpressionNode { Value.Length: 0 } ? binary.Right : binary.Left;
+                if (!EmitExpressionToRegister(kept, destination, context, state))
+                {
+                    var result = EmitExpressionForRead(kept, context, state);
+                    if (result.Id != destination.Id) _builder.Move(destination, result);
+                }
+
+                return;
+            }
+
+            var left = EmitExpressionForRead(binary.Left, context, state);
+            if (IsScalarLiteral(binary.Right))
+            {
+                _builder.Default(destination, left, EmitExpressionForRead(binary.Right, context, state));
+                return;
+            }
+
+            var check = state.AllocateTemporary(_builder, context);
+            _builder.HasValue(check, left);
+            _builder.Move(destination, left);
+            var end = _builder.AddLabel("default_end");
+            _builder.JumpIfTrue(check, end);
+            var right = EmitExpressionForRead(binary.Right, context, state);
+            _builder.Move(destination, right);
+            _builder.MarkLabel(end);
+        }
+
+        // A scalar literal, including a negated numeric literal such as `-2.5`.
+        private static bool IsScalarLiteral(GesExpressionNode expression)
+            => expression is GesNothingLiteralExpressionNode or GesBooleanLiteralExpressionNode or GesTextLiteralExpressionNode or GesTagLiteralExpressionNode || IsNumericLiteral(expression) ||
+               (expression is GesUnaryExpressionNode { Operator: GesUnaryOperator.Negate } negation && IsNumericLiteral(negation.Operand));
+
+        private static bool IsNumericLiteral(GesExpressionNode expression)
+            => expression is GesIntegerLiteralExpressionNode or GesFloatLiteralExpressionNode or GesPercentageLiteralExpressionNode or GesUnitIntegerLiteralExpressionNode or GesUnitFloatLiteralExpressionNode;
 
         private void EmitShortCircuitCombine(GesBinaryOperator operation, GesRegisterRef destination, GesRegisterRef left, GesRegisterRef right)
         {
@@ -727,7 +997,7 @@ internal static partial class GesCompiler
 
             if (EmitCollectionPipelineInto(access, destination, context, state)) return;
 
-            var target = EmitExpressionForRead(access.Target, context, state);
+            var target = (IteratesSource(access.Selector) ? TryEmitLazyStoreSource(access.Target, context, state) : null) ?? EmitExpressionForRead(access.Target, context, state);
             switch (access.Selector)
             {
                 case GesExpressionSelectorNode { Expression: GesIntegerLiteralExpressionNode { Value: >= 0 and <= ushort.MaxValue } integer }: _builder.IndexAccess(destination, (ushort)integer.Value, target); return;
@@ -768,6 +1038,7 @@ internal static partial class GesCompiler
                 case GesAverageSelectorNode average: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { average }, 0, average, context, state); return;
                 case GesMinSelectorNode min: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { min }, 0, min, context, state); return;
                 case GesMaxSelectorNode max: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { max }, 0, max, context, state); return;
+                case GesArgExtremaSelectorNode arg: EmitInlineIteratorPipeline(destination, target, new GesCollectionSelectorNode[] { arg }, 0, arg, context, state); return;
                 case GesMapSelectorNode map: EmitMapSelectorLoop(destination, target, map, context, state); return;
                 case GesSortSelectorNode sort:
                     if (sort.Direction == "descending") _builder.SortDescending(destination, target);
@@ -811,6 +1082,13 @@ internal static partial class GesCompiler
                 terminal is GesCountSelectorNode count &&
                 IsAlwaysTrue(count.Predicate))
             {
+                // Counting the keys, values or entries of a store reads no state.
+                if (source is GesStoreReadExpressionNode { Selector: GesStoreSelector.Keys or GesStoreSelector.Values or GesStoreSelector.Entries } storeRead)
+                {
+                    EmitStoreReadInto(storeRead with { Selector = GesStoreSelector.Count }, destination, context, state);
+                    return true;
+                }
+
                 var countSource = EmitExpressionForRead(source, context, state);
                 _builder.Count(destination, countSource);
                 return true;
@@ -831,11 +1109,45 @@ internal static partial class GesCompiler
             }
             else
             {
-                var sourceRegister = EmitExpressionForRead(source, context, state);
+                var sourceRegister = TryEmitLazyStoreSource(source, context, state) ?? EmitExpressionForRead(source, context, state);
                 EmitInlineIteratorPipeline(destination, sourceRegister, selectors, prefixCount, terminal, context, state);
             }
             return true;
         }
+
+        // Selectors whose lowering only iterates their source, so a store read can feed them lazily.
+        private static bool IteratesSource(GesCollectionSelectorNode selector)
+            => selector switch
+            {
+                GesEdgeSelectorNode { Predicate: not null, Identifier: not null } or GesFilterSelectorNode or GesFoldSelectorNode or GesSelectSelectorNode or
+                    GesPredicateSelectorNode or GesSumSelectorNode or GesAverageSelectorNode or GesMinSelectorNode or GesMaxSelectorNode or
+                    GesArgExtremaSelectorNode or GesMapSelectorNode or GesDistinctSelectorNode { Identifier: not null, Projection: not null } or
+                    GesGroupBySelectorNode or GesOrderBySelectorNode or GesObjectMatchSelectorNode => true,
+                GesCountSelectorNode count => !IsAlwaysTrue(count.Predicate),
+                GesChooseSelectorNode choose => choose.WeightExpression is not null && !string.IsNullOrEmpty(choose.WeightIdentifier) ||
+                    choose.Predicate is not null && !string.IsNullOrEmpty(choose.Identifier),
+                _ => false
+            };
+
+        private static bool ContainsTransaction(IReadOnlyList<GesStatementNode> statements)
+        {
+            foreach (var statement in statements)
+            {
+                if (ContainsTransaction(statement)) return true;
+            }
+
+            return false;
+        }
+
+        private static bool ContainsTransaction(GesStatementNode statement)
+            => statement switch
+            {
+                GesTransactionStatementNode => true,
+                GesIfStatementNode branch => ContainsTransaction(branch.ThenBody.Statements) || branch.ElseBody is { } other && ContainsTransaction(other.Statements),
+                GesForStatementNode loop => ContainsTransaction(loop.Body.Statements),
+                GesSeededRandomStatementNode random => ContainsTransaction(random.Body.Statements),
+                _ => false
+            };
 
         private static bool CanEmitInlineIteratorPipelineTerminal(GesCollectionSelectorNode terminal, bool hasPrefix)
             => terminal switch
@@ -849,6 +1161,7 @@ internal static partial class GesCompiler
                     GesAverageSelectorNode or
                     GesMinSelectorNode or
                     GesMaxSelectorNode or
+                    GesArgExtremaSelectorNode or
                     GesMapSelectorNode or
                     GesDistinctSelectorNode { Identifier: not null, Projection: not null } or
                     GesGroupBySelectorNode or
@@ -897,8 +1210,9 @@ internal static partial class GesCompiler
             ComponentRow? row = null;
             if (iteratorSource is null)
             {
-                EmitInlinePipelineSourceGuard(source, terminal, prefixCount, invalidIteratorLabel, context, state);
-                _builder.IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
+                // A lazy store read always lists, so it needs no source guard.
+                if (!IsLazyStoreSource(source)) EmitInlinePipelineSourceGuard(source, terminal, prefixCount, invalidIteratorLabel, context, state);
+                iterator = IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
             }
             else row = EmitComponentIterator(iterator, iteratorSource, invalidIteratorLabel, context, state, prefixCount == 0 ? terminal : null);
 
@@ -953,13 +1267,22 @@ internal static partial class GesCompiler
                     _builder.LoadFalse(hasSum.Value);
                     _builder.LoadNothing(sum.Value);
                     break;
-                case GesMinSelectorNode or GesMaxSelectorNode:
+                case GesMinSelectorNode or GesMaxSelectorNode or GesArgExtremaSelectorNode:
                     hasSum = state.AllocateTemporary(_builder, context);
                     extremaKey = state.AllocateTemporary(_builder, context);
                     extremaCompare = state.AllocateTemporary(_builder, context);
                     _builder.LoadFalse(hasSum.Value);
                     _builder.LoadNothing(destination);
                     _builder.LoadNothing(extremaKey.Value);
+                    if (terminal is GesArgExtremaSelectorNode)
+                    {
+                        // The 1-based position of the current element, counted from 0 so that each step first advances it.
+                        count = state.AllocateTemporary(_builder, context);
+                        one = state.AllocateTemporary(_builder, context);
+                        _builder.LoadInteger(count.Value, 0);
+                        _builder.LoadInteger(one.Value, 1);
+                    }
+
                     break;
                 case GesEdgeSelectorNode { Mode: "single" }:
                     count = state.AllocateTemporary(_builder, context);
@@ -1022,6 +1345,15 @@ internal static partial class GesCompiler
                     _builder.JumpIfTrue(hasSum!.Value, closeLabel);
                     _builder.LoadInteger(destination, 0);
                     break;
+                case GesArgExtremaSelectorNode { Keys: { } keysExpression }:
+                {
+                    _builder.JumpIfNotTrue(hasSum!.Value, closeLabel);
+                    var keys = EmitExpressionForRead(keysExpression, context, state);
+                    var position = state.AllocateTemporary(_builder, context);
+                    _builder.Move(position, destination);
+                    _builder.PropertyAccess(destination, position, keys);
+                    break;
+                }
                 case GesAverageSelectorNode:
                 {
                     var noAverageLabel = _builder.AddLabel("pipeline_average_empty");
@@ -1096,7 +1428,7 @@ internal static partial class GesCompiler
                 one = state.AllocateTemporary(_builder, context);
             }
 
-            _builder.IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
+            iterator = IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
 
             _builder.MarkLabel(firstLabel);
             _builder.IteratorNext(item, iterator, emptyLabel);
@@ -1231,6 +1563,23 @@ internal static partial class GesCompiler
                 case GesMaxSelectorNode maxSelector:
                     EmitInlineExtremaStep(destination, current, maxSelector.Identifier, maxSelector.Projection, maxSelector.BindingNames, hasSum!.Value, extremaKey!.Value, extremaCompare!.Value, isMax: true, nextLabel, context, state);
                     return;
+                case GesArgExtremaSelectorNode argSelector:
+                    _builder.Add(count!.Value, count.Value, one!.Value);
+                    EmitInlineExtremaStep(
+                        destination,
+                        current,
+                        argSelector.Identifier,
+                        argSelector.Projection,
+                        argSelector.BindingNames,
+                        hasSum!.Value,
+                        extremaKey!.Value,
+                        extremaCompare!.Value,
+                        argSelector.IsMax,
+                        nextLabel,
+                        context,
+                        state,
+                        count.Value);
+                    return;
                 case GesEdgeSelectorNode edge:
                     if (edge.Predicate is not null && edge.Identifier is not null)
                     {
@@ -1284,12 +1633,15 @@ internal static partial class GesCompiler
             bool isMax,
             GesLabelRef nextLabel,
             LoweringContext context,
-            ExpressionState state)
+            ExpressionState state,
+            GesRegisterRef? position = null)
         {
             var projection = EmitProjectionForRead(identifier, current, projectionExpression, context, state, names);
+            // `[:argmax]` and `[:argmin]` keep the winner's position instead of the winner.
+            var winner = position ?? current;
             var compareLabel = _builder.AddLabel(isMax ? "pipeline_max_compare" : "pipeline_min_compare");
             _builder.JumpIfTrue(hasWinner, compareLabel);
-            if (current.Id != destination.Id) _builder.Move(destination, current);
+            if (winner.Id != destination.Id) _builder.Move(destination, winner);
             if (projection.Id != winnerKey.Id) _builder.Move(winnerKey, projection);
             _builder.LoadTrue(hasWinner);
             _builder.Jump(nextLabel);
@@ -1302,7 +1654,7 @@ internal static partial class GesCompiler
             _builder.LoadTrue(hasWinner);
             _builder.Jump(nextLabel);
             _builder.MarkLabel(updateLabel);
-            if (current.Id != destination.Id) _builder.Move(destination, current);
+            if (winner.Id != destination.Id) _builder.Move(destination, winner);
             if (projection.Id != winnerKey.Id) _builder.Move(winnerKey, projection);
             _builder.LoadTrue(hasWinner);
         }
@@ -1321,6 +1673,83 @@ internal static partial class GesCompiler
             _builder.Jump(nextLabel);
             _builder.MarkLabel(addLabel);
             _builder.NumericBinary(GesBytecodeOpCode.Add, sum, sum, value);
+        }
+
+        // A record field `:List(T)`, `:List(T) max n` or `:List(T) exactly n`: the value as a List whose elements are each cast
+        // to T; a fixed List shorter than n is padded with its fill element, the cast default. An element that does not
+        // convert, a List longer than n or a fixed List too short without a fill makes the field nothing.
+        private void EmitTypedList(GesTypeFieldDefinitionNode field, GesRegisterRef value, LoweringContext context, ExpressionState state)
+        {
+            var fills = field.ListExact && field.DefaultExpression is not null;
+            var builder = state.AllocateTemporary(_builder, context);
+            var count = state.AllocateTemporary(_builder, context);
+            var bound = state.AllocateTemporary(_builder, context);
+            var flag = state.AllocateTemporary(_builder, context);
+            var iterator = state.AllocateTemporary(_builder, context);
+            var item = state.AllocateTemporary(_builder, context);
+            var loop = _builder.AddLabel("list_next");
+            var end = _builder.AddLabel("list_end");
+            var rejected = _builder.AddLabel("list_rejected");
+            var finish = _builder.AddLabel("list_finish");
+            var invalid = _builder.AddLabel("list_invalid");
+            var done = _builder.AddLabel("list_done");
+            _builder.ListBuilderCreate(builder);
+            _builder.LoadInteger(count, 0);
+            if (field.ListBound > 0) _builder.LoadInteger(bound, field.ListBound);
+            EmitCastInto(value, value, field.TypeName, context);
+            _builder.JumpIfNothing(value, invalid);
+            _builder.Count(count, value);
+            if (field.ListBound > 0)
+            {
+                _builder.Greater(flag, count, bound);
+                _builder.JumpIfTrue(flag, invalid);
+                if (field.ListExact && !fills)
+                {
+                    _builder.Less(flag, count, bound);
+                    _builder.JumpIfTrue(flag, invalid);
+                }
+            }
+
+            _builder.IteratorCreateOrJump(iterator, value, invalid);
+            _builder.MarkLabel(loop);
+            _builder.IteratorNext(item, iterator, end);
+            EmitCastInto(item, item, field.ElementTypeName!, context);
+            _builder.JumpIfNothing(item, rejected);
+            _builder.ListBuilderAdd(builder, item);
+            _builder.Jump(loop);
+            _builder.MarkLabel(rejected);
+            _builder.IteratorClose(iterator);
+            _builder.Jump(invalid);
+            _builder.MarkLabel(end);
+            _builder.IteratorClose(iterator);
+            if (fills)
+            {
+                var padNext = _builder.AddLabel("list_pad_next");
+                _builder.Less(flag, count, bound);
+                _builder.JumpIfNotTrue(flag, finish);
+                if (!EmitExpressionToRegister(field.DefaultExpression!, item, context, state))
+                {
+                    var fill = EmitExpression(field.DefaultExpression!, context, state);
+                    if (fill.Id != item.Id) _builder.Move(item, fill);
+                }
+
+                EmitCastInto(item, item, field.ElementTypeName!, context);
+                _builder.JumpIfNothing(item, invalid);
+                var one = state.AllocateTemporary(_builder, context);
+                _builder.LoadInteger(one, 1);
+                _builder.MarkLabel(padNext);
+                _builder.ListBuilderAdd(builder, item);
+                _builder.Add(count, count, one);
+                _builder.Less(flag, count, bound);
+                _builder.JumpIfTrue(flag, padNext);
+            }
+
+            _builder.MarkLabel(finish);
+            _builder.ListBuilderFinish(value, builder);
+            _builder.Jump(done);
+            _builder.MarkLabel(invalid);
+            _builder.LoadNothing(value);
+            _builder.MarkLabel(done);
         }
 
         private void EmitFold(GesRegisterRef destination, GesRegisterRef source, GesFoldSelectorNode fold, LoweringContext context, ExpressionState state, GesExpressionNode? iteratorSource = null)
@@ -1350,7 +1779,7 @@ internal static partial class GesCompiler
                 _builder.Move(accumulator, seed);
             }
             if (validSource is { } valid) _builder.JumpIfNotTrue(valid, invalid);
-            else _builder.IteratorCreateOrJump(iterator, source, invalid);
+            else iterator = IteratorCreateOrJump(iterator, source, invalid);
             if (fold.Seed is null) _builder.IteratorNext(accumulator, iterator, end);
             _builder.MarkLabel(loop);
             if (row is null) _builder.IteratorNext(item, iterator, end);
@@ -1491,7 +1920,7 @@ internal static partial class GesCompiler
             var invalidIteratorLabel = _builder.AddLabel("weighted_invalid_iterator");
             var doneLabel = _builder.AddLabel("weighted_done");
 
-            _builder.IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
+            iterator = IteratorCreateOrJump(iterator, source, invalidIteratorLabel);
             _builder.ListBuilderCreate(itemsBuilder);
             _builder.ListBuilderCreate(weightsBuilder);
 
@@ -1646,7 +2075,9 @@ internal static partial class GesCompiler
             _builder.MarkLabel(endLabel);
         }
 
-        private GesRegisterRef EmitIterator(GesIterationSourceNode source, LoweringContext context, ExpressionState state)
+        // A lazy store read is the iterator itself; IteratorNext ends at once when it wrote Nothing. A body that commits
+        // reads the List before its first commit instead (specs/Language.md#lazy-store-reads).
+        private GesRegisterRef EmitIterator(GesIterationSourceNode source, LoweringContext context, ExpressionState state, bool lazy = true)
         {
             switch (source)
             {
@@ -1667,6 +2098,10 @@ internal static partial class GesCompiler
 
                     return iterator;
                 }
+
+                case GesCollectionIterationSourceNode collection when lazy && TryEmitLazyStoreSource(collection.Expression, context, state) is { } lazySource:
+                    _lazyStoreSources.Remove(lazySource.Id);
+                    return lazySource;
 
                 case GesCollectionIterationSourceNode collection:
                 {
@@ -1865,7 +2300,7 @@ internal static partial class GesCompiler
                 );
                 return;
             }
-            if (constructor.TypeName == "record" || constructor.TypeName is "number" or "range" or "series" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" &&
+            if (constructor.TypeName is "record" or "handlerSet" || constructor.TypeName is "number" or "range" or "series" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" or "instant" or "dateTime" or "date" or "time" or "yearWeek" or "yearMonth" or "duration" &&
                 (constructor.Arguments.Count != 1 || constructor.Arguments[0].Label is not null || constructor.TypeName == "series"))
             {
                 var inputs = EmitArgumentExpressionRegisters(constructor.Arguments, context, state);
@@ -1939,9 +2374,14 @@ internal static partial class GesCompiler
             return true;
         }
 
-        private void EmitCastInto(GesRegisterRef destination, GesRegisterRef value, string? typeName)
+        private void EmitCastInto(GesRegisterRef destination, GesRegisterRef value, string? typeName, LoweringContext? context = null)
         {
             if (string.IsNullOrWhiteSpace(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript binary compiler requires a type name.");
+            if (GesHandleTypeNames.IsHandleType(typeName))
+            {
+                EmitHandleTypeCast(destination, value, typeName!, context);
+                return;
+            }
 
             if (GetQuantityUnit(typeName) is { } unit) _builder.CastUnit(destination, value, unit);
             else if (GesQuantityUnits.IsQuantityTypeName(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support quantity type '{typeName}'.");
@@ -1953,6 +2393,11 @@ internal static partial class GesCompiler
         private void EmitCheckInto(GesRegisterRef destination, GesRegisterRef value, string? typeName)
         {
             if (string.IsNullOrWhiteSpace(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript binary compiler requires a type name.");
+            if (GesHandleTypeNames.IsHandleType(typeName))
+            {
+                EmitHandleTypeCheck(destination, value, typeName!);
+                return;
+            }
 
             if (GetQuantityUnit(typeName) is { } unit) _builder.CheckUnit(destination, value, unit);
             else if (GesQuantityUnits.IsQuantityTypeName(typeName)) throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support quantity type '{typeName}'.");
@@ -1995,6 +2440,7 @@ internal static partial class GesCompiler
                 case GesUnaryOperator.Asin: _builder.Asin(destination, operand); return;
                 case GesUnaryOperator.Acos: _builder.Acos(destination, operand); return;
                 case GesUnaryOperator.Atan: _builder.Atan(destination, operand); return;
+                case GesUnaryOperator.TypeOf: _builder.TypeOf(destination, operand); return;
                 default: throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, $"GameEventScript binary compiler does not support unary operator '{operation.ToSourceText()}'.");
             }
         }
@@ -2207,9 +2653,18 @@ internal static partial class GesCompiler
                 "range" => GesBytecodeTypeKind.Range,
                 "message" => GesBytecodeTypeKind.Message,
                 "handler" => GesBytecodeTypeKind.Handler,
+                "type" => GesBytecodeTypeKind.Type,
+                "handlerSet" => GesBytecodeTypeKind.HandlerSet,
                 "map" => GesBytecodeTypeKind.Map,
                 "dice" => GesBytecodeTypeKind.Dice,
                 "bytes" => GesBytecodeTypeKind.Bytes,
+                "instant" => GesBytecodeTypeKind.Instant,
+                "dateTime" => GesBytecodeTypeKind.DateTime,
+                "date" => GesBytecodeTypeKind.Date,
+                "time" => GesBytecodeTypeKind.Time,
+                "yearWeek" => GesBytecodeTypeKind.YearWeek,
+                "yearMonth" => GesBytecodeTypeKind.YearMonth,
+                "duration" => GesBytecodeTypeKind.Duration,
                 _ => (GesBytecodeTypeKind)0
             };
 
@@ -2221,6 +2676,7 @@ internal static partial class GesCompiler
     private sealed class LoweringContext
     {
         private readonly Dictionary<string, GesRegisterRef> _registers;
+        private Dictionary<string, string>? _types;
         private readonly Dictionary<string, GesMessageSignature> _handlerSignatures;
         private readonly HashSet<string> _handlerSignatureShadows;
         private readonly LoweringContext? _parent;
@@ -2265,6 +2721,18 @@ internal static partial class GesCompiler
         }
 
         public bool Contains(string name) => _registers.ContainsKey(name) || _parent?.Contains(name) == true;
+
+        // The declared or static type of a binding, which handle lowering reads.
+        public void DeclareType(string name, string? typeName)
+        {
+            if (!string.IsNullOrEmpty(typeName)) (_types ??= new Dictionary<string, string>(StringComparer.Ordinal))[name] = typeName!;
+        }
+
+        public string? TypeOf(string name)
+        {
+            if (_types is not null && _types.TryGetValue(name, out var typeName)) return typeName;
+            return _registers.ContainsKey(name) ? null : _parent?.TypeOf(name);
+        }
 
         // An unknown name fails at the referencing identifier when its range is given, otherwise at the construct being lowered.
         public GesRegisterRef Require(string name, GesSourceLocation? location = null)

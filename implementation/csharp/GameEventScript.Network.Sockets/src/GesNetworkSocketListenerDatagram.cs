@@ -139,7 +139,7 @@ public sealed partial class GesNetworkSocketListener
 
                         break;
                     case GesNetworkCookieResult.Accept:
-                        Admit(socket, address, source.Address, chunk);
+                        Admit(socket, address, GesNetworkSocketProxies.Address(source), chunk);
                         break;
                     default:
                         ArrayPool<byte>.Shared.Return(bytes);
@@ -155,7 +155,7 @@ public sealed partial class GesNetworkSocketListener
 
     // Registers a validated address with its hello and offers it to the host; a full queue or an IP address that
     // holds its limit drops the hello, and the client sends it again.
-    private void Admit(Socket socket, SocketAddress address, IPAddress source, GesNetworkSocketSession.Chunk hello)
+    private void Admit(Socket socket, SocketAddress address, GesNetworkAddress? source, GesNetworkSocketSession.Chunk hello)
     {
         if (!_places.Wait(0))
         {
@@ -175,7 +175,7 @@ public sealed partial class GesNetworkSocketListener
         var peer = new GesNetworkDatagramPeer(this, socket, copy);
         peer.Received.Writer.TryWrite(hello);
         _peers[copy] = peer;
-        Offer(new Pending(null, null, peer, source));
+        Offer(new Pending(null, null, null, peer, source));
     }
 
     // The address for validation: the 4 or 16 bytes of the IP address and the port, most significant byte first.

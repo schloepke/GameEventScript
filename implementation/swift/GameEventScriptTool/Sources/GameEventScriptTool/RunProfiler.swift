@@ -4,6 +4,7 @@
 import Dispatch
 import Foundation
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 final class RunProfiler: GesProfiler {
     final class Measurement: GesProgramProfiler {
@@ -144,7 +145,7 @@ final class RunProfiler: GesProfiler {
         for (index, measurement) in programs.enumerated() { output += "| \(index + 1) | \(Self.escape(measurement.program.moduleName)) | \(measurement.program.code.count) |\n" }
 
         func table(_ title: String, _ rows: [Row], limit: Int? = nil) {
-            let sorted = rows.sorted { $0.ns == $1.ns ? $0.name.utf8.lexicographicallyPrecedes($1.name.utf8) : $0.ns > $1.ns }
+            let sorted = rows.sorted { $0.ns == $1.ns ? GesText.scalarLess($0.name, $1.name) : $0.ns > $1.ns }
             output += "\n## \(title)\n\n"
             if let limit { output += "Top \(min(limit, sorted.count)) of \(sorted.count), sorted by measured time. Counts are instruction starts.\n\n" }
             output += "| Location | Executions | Total ms | Share | Mean ns | State ns | Budget ns | Slice ns | Fetch ns | Execute ns | Advance ns |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n"

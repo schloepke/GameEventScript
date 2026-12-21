@@ -20,6 +20,7 @@ public enum GesAnsiRenderer {
     /// - Throws: `invalidSpans` for overlapping/out-of-bounds spans or split Unicode scalars;
     ///   `invalidAnsiColor` when a palette returns a color outside 30...37, 39, 90...97.
     public static func render(_ source: String, spans: [GesHighlightSpan], color: (GesSyntaxKind) -> Int? = defaultColor) throws -> String {
+        // Spans are UTF-16 offsets (specs/SyntaxHighlighting.md).
         let units = Array(source.utf16)
         var output = ""
         var position = 0

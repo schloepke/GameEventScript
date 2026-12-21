@@ -45,6 +45,9 @@ here.
   would also allow combinations the list rejects, such as `J/(kg·m²)`, and keep
   torque distinct from energy without special rules. Update Bytecode, Language,
   both unit tables, the schema wire format and the Swift macro mirror together.
+  The unit field holds five UnitId bits of the opcode-defined `Modifiers`
+  byte; the unit opcodes define no flags, so the field can grow into the
+  remaining bits.
 
 ## Language
 
@@ -64,7 +67,11 @@ here.
   Also evaluate importing `.gess` schemas as the source of record shapes, so
   the compiler checks field names, Tag sets and `:Flags` members (for example a
   misspelled `#enmy`) against them. Schemas cannot declare external functions
-  and predicates; those stay in declaration modules.
+  and predicates; those stay in declaration modules. With imported schemas,
+  scripts also see tag sets and message sets by name: a `:TagSet` value kind
+  beside `:Type` and `:HandlerSet` would carry a tag set as an enum type
+  (`:Type(:Severity)`, `tone is :Severity`), and `m is GeneratorActions` would
+  test a message against a message set.
 - Offer a C# incremental source generator for `[GesExtension]` and `[GesType]` declarations, so that
   Unity IL2CPP builds need neither Reflection nor `link.xml` entries for annotated types, with the
   same rules as the Reflection registries and the Swift macros. Generated adapters would also lift the
@@ -80,7 +87,12 @@ here.
   ports green:
   - path MTU discovery for datagrams: probe larger packets than the default 1200 bytes and fall back on loss, as in
     RFC 8899 (DPLPMTUD);
-  - resume a transfer after a dropped connection, using its hash as the transfer's identity;
+  - resume a transfer after a dropped connection, using its hash as the transfer's identity; a resumed session
+    (specs/Network.md#resuming) sends an unfinished transfer again from offset 0 today;
+  - coalesce what queues for a suspended client (specs/Network.md#resuming): pushes of the same entry and change
+    answers queue live today, in exact order, bounded by the send queue; mark entries dirty and re-test them at the
+    resumption instead, as a party change does, only if measurements with long resume windows show the queue as the
+    limit, and without breaking the order of a commit's `pushed` frame before later messages;
   - a second cipher suite with P-256 ECDH and AES-256-GCM for platforms with hardware AES and certified P-256, chosen
     in the handshake; test `AesGcm` and `ECDiffieHellman` on .NET for iOS first;
   - signed server keys, so a client trusts a signing key instead of pinning each server's key, with rotation;
@@ -88,6 +100,19 @@ here.
   - benchmarks with 64 subscribers, a World of about 33 KB and deltas of about 100 bytes.
   - models for network routes whose root is a message or message set: `--models` generates typed ends over wire
     types only; a model end would convert each event's wire value into the model.
+  - trusted proxies beyond `X-Forwarded-For` (specs/Network.md#trusted-proxies): the WebSocket listener reads only
+    that header; the `Forwarded` header and the PROXY protocol for TCP listeners are deferred until a deployment needs
+    them.
+  - pausing resolvers: a resolver call never pauses the handler today (specs/HostRuntime.md#handles); resolution could
+    pause it like a frame, for owners that answer asynchronously.
+  - party visibility follow-ups (specs/Network.md#party-values, #visibility-rules; deferred by the accepted design):
+    handlers that run for a party: set the VM party from the message's source, so that reads of owned types apply that
+    connection's visibility rule (the state cache keys by party already) (Q14); party values that are Lists (sets of
+    handles such as "what my sensors have seen", "my squad"), Records, Text or unions, with membership operators in rules
+    (Q2); rules on handle declarations and projections; a shared or per-party cached index
+    instead of filtering every answer (Q10); rejecting change requests to invisible entries at the GES level; and a rule
+    analysis, with a declaration of the party values each resolver reads, that limits the re-test after a party change
+    (today every owned store) to the stores and entries whose answer can change.
 - Extend packed schemas (specs/Schemas.md#packed-schemas): `optional` fields as a presence bit, spatial fields with
   fixed axes, computed fields over the word, and a block copy of a List of packed records between the bit reader or
   writer and an array of words when the bit position is byte-aligned, which needs new public bit-primitive API. Also a
@@ -125,6 +150,28 @@ here.
 - A portable per-value size limit (Text scalars and List, Dice and Bytes items) checked by concatenation and
   conversion to Text, so that a host can run untrusted Programs without an outside memory bound. Runtime limits
   bound work and nesting today, not memory (specs/HostRuntime.md#memory).
+- Sagas: transaction blocks across several owners (step 5 phase D2–D4, drafted in phase D; D1, the compensation of
+  single change requests, is done). Until then such a block stays `#severalSources`, and a block on a read-only source
+  with a participant stays `#readOnly`. Agreed answers: a part for the host's own native participant counts as a
+  remote part (Q1, D3, Doctrine's model); compensation inverts only exact Int64 `add`/`subtract` of a whole field and
+  restores the before-image after a revision check otherwise, no `scale` inverse (Q2); a saga settles at its first
+  failure, `on failure of`/`on result of` fire once then, and `compensated` (false until every applied part
+  confirmed, false for good if one failed) with `CompensationFailed(id, part, reason)` reports the rest (Q3); the host
+  orders a non-compensable part last and more than one is `#severalSources` (Q4); compensation is always exempt from the
+  storage limit (Q5); a compensation is sent once and its silence or a lost connection reported `#unreachable`, never
+  retried (Q6); no `parts` field on `@Transaction` (Q7); the conservative warning `validate.sagaKeepType` for a block
+  that writes a `conflicts keep` type together with another type (Q8). Scope: parts, their order and settlement, keys
+  sent with every part, the own part's compensation (its before-images kept until the saga settles), participant parts
+  and `IGesCompensatingParticipant` (a participant without it cannot be compensated), participant late acceptance, the
+  warning, and cross-port frame and after-load cases.
+- Date and time follow-ups that UI-6 left out (specs/Semantics/Time.md): time zone names and zone-aware conversion;
+  intervals, recurring intervals, ISO 8601-2, expanded years and month-day values; a literal syntax; `step`, `key`,
+  handle ids and store keys of these types; arithmetic in computed fields and computed fields of a date or time type;
+  `scale` on Durations, Duration division, date ranges and iterating a month; a typed check of script operators;
+  folding temporal constants and `constant $x be` with a date; leap seconds and sub-millisecond resolution; Durations
+  in the lease protocol; C# `DateOnly`/`TimeOnly` overloads once a library targets .NET 6+. The TypeScript client
+  keeps parts, arithmetic and temporal computed evaluation in `@gameeventscript/runtime/time`, because the
+  runtime + network client gate had about 100 bytes left after UI-6.
 
 ## Language ports and distribution
 
@@ -136,12 +183,6 @@ here.
   preserve the independently measured zero-allocation dispatch contract.
 - Implement Go and Rust as additional planned language ports, preserving the
   same portable Core, `.gesb` format, and shared Markdown Conformance contracts.
-- Add TypeScript/JavaScript as a target language of schema code generation
-  (`ges schema generate --language typescript`): wire records and models with the
-  same layout, byte-identical encoding and goldens as C# and Swift, checked by
-  `compare-schema-generation.py` and compiled by `test-generated-schemas.py`.
-  JavaScript numbers are binary64, so Int64 fields need `bigint` or a checked
-  safe-integer range.
 - Consider a GES-to-JavaScript transpiler that turns a Program into a
   JavaScript module with a small runtime for host, queue and values, verified
   against the shared Markdown Conformance; it must keep the VM's deterministic
@@ -172,6 +213,19 @@ here.
 
 ## Developer tooling
 
+- `ges build` and `ges launch` (approved design, [Build](specs/Build.md)): the build file, its validation, the steps,
+  launches, incremental builds and `--watch` with `restart` handling exist.
+  Later: schema library modules (NuGet/SwiftPM/npm packages with `.gess` files and generated code, Runtime-only
+  dependencies, plugging into the CLI registry as one more provider), a comment-keeping formatter and a `format` step,
+  named variants, `--jobs` and standard script imports in `scripts` steps.
+
+- `ges store export --computed`: write each Record's computed fields next to its stored ones, as decoding derives
+  them, for readers without a GES runtime (layout-aware readers keep replacing keys of the same names, layout-free
+  readers read them as written). Deferred: the C# and Swift Runtimes derive computed fields only while decoding bits
+  and in the VM, so both need a new value-level derivation over a schema set, and Box, Disc and Poly results would make
+  an export the TypeScript client cannot read without a rule for them; the TypeScript client derives the fields from a
+  generation or model layout already, which covers the known reader.
+
 - Configure Developer ID signing/notarization and Windows Authenticode signing before
   promising platform-verified publisher identity.
 - Consider optional NuGet author signing when an independent publisher signature
@@ -197,12 +251,58 @@ here.
   in single expressions, which a C++ compiler under `-ffp-contract=on` may fuse into one rounding, unlike .NET and Swift;
   specs/Semantics/Determinism.md requires separate operations. Generated computed-field code already avoids the shape
   (specs/Schemas.md#tools); measure on a device build before changing the hot path.
+- Add a GES Language Server (`ges lsp` over stdio) for intelligent editor support beyond the
+  syntax-only completions: completion of visible bindings, `$constants`, message argument labels,
+  record fields, the project's records, functions and predicates and `.gess` names; live diagnostics;
+  hover; go-to-definition; and semantic tokens. Build it on the Syntax parser's lossless tree, name
+  roles and visibility, and the Compiler validator for cross-source rules, so VS Code, Sublime LSP,
+  Neovim and other LSP clients share one implementation. Start in one CLI port and reach parity in
+  the other; replace the AGENTS.md rule that completion is syntax-only without a Language Server.
 - After the Kotlin port is stable, build a dedicated IntelliJ plugin with native
   `.ges`/`.gesa` support beyond portable TextMate highlighting and `.region`
   folding. Keep the portable dump and TextMate bundles free of IntelliJ-specific
   markers in the meantime.
 
 ## Performance and optimizer follow-ups
+
+- Check resolved handle states with a schema validator in the resolve path instead of the document round trip. Each
+  Record or document answer is printed to a document, read back, checked against the schema, normalized and projected
+  (`GesHandleStates.Check` in both ports); model answers are trusted and stay lazy. Measured per BotCard-like answer
+  (12 fields): C# 2.3 µs and 4.3 KB, Swift 12.5 µs and 57 allocations; with `hash(#ges)` versions, whose content hash
+  now streams without text, C# 3.9 µs and 4.5 KB, Swift 20 µs and 66 allocations. A network owner runs it once per
+  change and resolver group, not per connection. A validator that walks the Record against the bound schema could
+  check, normalize and project in one pass. First establish how much resolving matters on real hot paths (bot scripts,
+  store reads) before choosing the design. The projection-keyed cache and `ResolveMany` already serve several views
+  and batches with one resolve; Swift's link-hash projections and handle context in `runSlice` cost nothing measurable.
+
+- Lazy decode of received store entries: a receiver's cache (C#, Swift, TypeScript) decodes every entry it applies,
+  after checking the entry hash over the rebuilt record. Per BotCard-like entry the decode is now most of the apply:
+  C# 0.82 of 1.10 µs and 2.5 of 2.8 KB, Swift 3.1 of 3.8 µs and 19 of 23 allocations. Keeping the record bytes and
+  giving a lazy Record over them that decodes on the first read would make entries that nobody reads before the next
+  change free. Deferred because the entry hash already removed about 93 % of the Swift receiver's cost; measure with a
+  client that subscribes many frequently changing entries first.
+
+- Lazy rule scope for filtered projections and visibility rules: the rule of a filtered projection (`StateScope`)
+  builds the map of a lazy handle state (uncharged) before it decides, so a filtered view of a lazy model answer costs
+  the full conversion; unfiltered projections are lazy. A network owner's visibility rule likewise reads the full
+  state, once per change and group of party values. A rule scope that reads fields by index through the Record's
+  shape would keep both lazy. The public `GesSchemaValues.Project` (Swift `project(_:state:)`) also still returns an
+  eager Record. Deferred until an embedding uses filtered views or visibility rules on hot paths.
+
+- Lazy model values beyond Lists of lazy Records (Doctrine-2, deferred): a lazy Record reads its handle and nested fields
+  at creation to compute its nesting word (`ReadsAtCreation`), so every nested lazy Record of a model state is created
+  with the state, only without converting its fields. A shape that declares a static nesting word (public API on
+  `GesRecordShape`) would create nothing until it is read; estimated another 20–25 % of a Swift nested-field read, and
+  more for bots that run a list operator over every element. Decide with Doctrine's think-phase share. Records in Maps,
+  unions and handle Maps of model values stay eager (none on Doctrine's hot path). A lazy List value kind (built element
+  by element, `[:count]` without building the List) would touch every List operation in both VMs; a List of lazy
+  Records already counts without converting an element.
+
+- Handle refs and `@Root`: `Receive`, `Emit`, `Publish` and callback results check every argument for a handle with a
+  ref by walking Lists, Maps, Records and Messages (`HoldsRef`, O(n) per value), and each `.@Root` read allocates a new
+  root handle. Give composite values a cached "may contain a ref" flag, set when a handle with a ref enters them, so the
+  check stops at values without one, and measure whether caching root handles pays off. Deferred because both costs only
+  arise with handles and the flag touches every collection constructor in both ports.
 
 - Scope-based register reuse for named locals: today every `let`, loop and `if let` binding pins its own register for the
   whole routine, so the frame grows with the number of bindings rather than with the values live at once (a generated
@@ -217,7 +317,18 @@ here.
   76.5 ms for locally built Swift, 86.8 ms for the Homebrew Swift binary, and
   33.9 ms for the directly invoked .NET AOT CLI (`dotnet-ges`). These are
   end-to-end observations, not isolated VM timings or general language claims.
-  Separate startup, loading/validation and execution using native harnesses
+  Update 2026-11 (M3 Max): VM computation has since reached parity: `ges bench`
+  of the same `compute-benchmark.gesb` takes a median 15.5 ms per run in Swift
+  and 17.8 ms in C# (JIT). The remaining gap is the per-message host path. In an
+  in-process harness, `Receive` plus `RunToCompletion` of a handler that only
+  emits one message without recipients costs about 155 ns in C# and 800 ns in
+  Swift, and handle-resolving handlers keep that factor of about 5 with equal
+  allocations. Of the Swift samples of that loop, about 31% are retain/release,
+  18% dynamic exclusivity checks (`swift_beginAccess`/`endAccess` on Host and VM
+  class properties; the Runtime package does not disable them), 7% malloc/free
+  and 5% hashing/dictionary lookups, plus a clock read per message. With handles,
+  String scalar operations (`UnicodeScalarView` distance/equality,
+  `GesText.isUpperName`, small-string appends) are added. Separate startup, loading/validation and execution using native harnesses
   that load once and execute repeatedly; verify matching results and executed
   opcode counts. Profile Swift dispatch, register access, value copies, ARC and
   temporary allocations against C# before selecting optimizations. Record exact

@@ -14,16 +14,18 @@ for updates, uninstalling and direct release archives. No Swift SDK is needed
 for these installations. The build instructions below use a repository checkout.
 
 `GameEventScriptTool` is a separate SwiftPM executable package. It installs `ges`
-and depends on the local Runtime and Compiler packages, Foundation, and a small
+and depends on the local Syntax, Runtime, Compiler and Generator packages, Foundation, and a small
 POSIX terminal adapter. It has no .NET or third-party package dependency.
 Runtime and Compiler remain independent of terminal and filesystem services.
 
 ## Build, install and update
 
-Use Swift 6.1 or newer on macOS 10.15.4 or newer, or on Linux. The CLI requires
-macOS 10.15.4 for Foundation's throwing file-handle I/O APIs; this minimum applies
-only to the executable package. macOS is verified by the native tests
-and real pseudoterminal checks; Linux uses the same POSIX adapter.
+Use Swift 6.1 or newer on macOS 13 or newer, or on Linux. The CLI package requires
+macOS 13, the target the SDK's Swift runtime libraries are built for; this minimum
+applies only to the executable package. On macOS, `install-swift-tool.sh` builds for
+macOS 15 like the release archives, so the installed `ges` needs macOS 15 or newer.
+macOS is verified by the native tests and real pseudoterminal checks; Linux uses
+the same POSIX adapter.
 
 From the repository root:
 
@@ -61,7 +63,7 @@ Without installing:
 
 ```sh
 swift run --package-path implementation/swift/GameEventScriptTool \
-  --scratch-path artifacts/swift/tool --configuration release ges --help
+  --scratch-path artifacts/swift/tool --disable-build-manifest-caching --configuration release ges --help
 ```
 
 ## Commands
@@ -77,20 +79,31 @@ ges compile handlers.ges definitions.ges -o build/game.gesb --verbose
 ges check "scripts/*.ges"
 ges dump build/game.gesb --addresses
 ges document check data/drive.gesd
+ges document check content/hulls.gesd content/units.gesd --schema units.gess
+ges document check content/all.gesd --schema units.gess --store @Hull
+ges document check saves/tides.gesd --program tides.ges
 ges document format data/drive.gesd --color
+ges document format views/main.gesd --schema ui-view.gess --blocks
+ges store export content/hulls.gesd content/units.gesd --schema units.gess -o stores.json
+ges build verify programs --keep-going
+ges build --plan dist --param worldWidth=2km
+ges launch local --port 47100 -- --fullscreen
+ges launch dev --watch
 ges schema check bot.gess
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data data.bin
 ges schema dump bot.gess --root Bot --param worldWidth=5000m --param worldHeight=5km --data delta.bin --baseline record.bin
 ges schema layout world.gess --root Bot --root Fleet --param worldWidth=2000m -o wire.layout.json
 ges schema generate world.gess --root Bot --param worldWidth=2000m --language swift --namespace Wire -o Bot.swift
+ges schema generate network.gess --root Game --param worldSize=2km --language typescript -o game.ts
 ges run game.ges --args 12 Hello 34
 ges run first.gesb second.gesb -- 12 Hello --color
 ges run game.ges --scenario scenario.ges --seed 42
+ges run game.ges --schema store.gess
 ges run --interactive --color
 ```
 
 `compile` and `check` compile all supplied source documents together, preserving
-input order. Filename wildcards expand in ordinal order and duplicate paths are
+input order. Filename wildcards expand in scalar order and duplicate paths are
 included once. `check` writes no binary and executes no handlers. `compile`
 includes debug symbols, source map and source archive unless `--no-debug` is used.
 Multiple source files require an explicit output path. Outputs are replaced only
@@ -112,10 +125,61 @@ stopping execution. Runtime/CLI failures override it with 1; invalid command-lin
 usage returns 2. Diagnostics, event traces and run summaries go to stderr.
 Compilation/check reports and ordinary dumps go to stdout.
 
+`schema generate --language typescript` exports every type, so `--access` there only prints
+`warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type.` to
+stderr. TypeScript wire code for a network whose client owns stores prints `schema: warning generate.clientOwnedStore: ...`
+to stderr, since the TypeScript client answers those stores as an owner without objects. Both keep the exit code 0, and
+the C# CLI prints the same text.
+
 `document check` reads GES documents and reports the first error of each as
-`path(line,column): error document.code: message`; `document format` prints a
-document in the recommended layout or writes it with `-o`. Both behave like the
-C# commands documented in the C# CLI README.
+`path(line,column): error document.code: message`, and with `--schema <file.gess>`
+also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with
+`--schema` or `--program`) are read together as the roots of one store read, of every type their headers name or only of
+the types of `--store @Type` (repeatable), where a line `path(line,column): note: The entry is declared here.` follows an
+error about a [name in another entry](../../../specs/Schemas.md#names-in-another-entry) or a
+[restricted handle](../../../specs/Schemas.md#restricted-handles); the internal types of a `--program` Program are read as its host loads them.
+A document whose header names the state of a type read as a store is read after the stores as a
+[state document](../../../specs/Documents.md#state-documents), its references naming their entries, and `--param
+name=literal` binds the parameters of the schemas of `--schema` (Since: 0.7.0). `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
+the C# commands documented in the C# CLI README.
+
+A header that names one of GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`, is
+checked against it without `--schema` (Since: 0.7.0), so `ges document check build.gesd` checks a build file;
+`document format` and the console's `:show` use them too, and a schema of `--schema` with the same name comes first.
+`ges schema builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source. Only GES's own
+schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the CLI reads a `.gess`
+file as GES's own when its text is a source it embeds. See [Built-in schemas](../../../specs/Build.md#built-in-schemas).
+
+`build` runs the steps of a [build file](../../../specs/Build.md#running-a-build) in dependency order
+(Since: 0.7.0): the CLI steps in process, `run` steps through `posix_spawn` in a process group of their own (Ctrl-C
+kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
+`--set`, `{variables}` from `build.local.gesd`, and skips the steps that are up to date by the keys in
+`.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)); it prints the same text as
+`dotnet ges build` apart from durations; `python3 scripts/test-cli-build.py --swift artifacts/swift/packages/debug/ges` checks it against the
+shared expectations. See the C# CLI README.
+
+`launch` builds a [launch's](../../../specs/Build.md#launches) target incrementally (`--force` runs every step) and
+starts its processes together (Since: 0.7.0), each through `posix_spawn` in a process group of its own, with prefixed output lines, parameters, flags and
+the rest of the command line (a `.gesd` argument after a parameter is its value when another argument or `build.gesd`
+here gives the build file); when one process ends, or on Ctrl-C or SIGTERM, it stops every group with SIGINT, SIGTERM
+after 5 s and SIGKILL after another 5 s. It prints the same text and exit codes as `dotnet ges launch`, checked by the
+same script.
+
+`store export` reads store files as `document check` does and writes their entries as one
+[store export](../../../specs/Documents.md#store-exports) (`--format json`, the default), the same bytes as
+`dotnet ges store export`; see the C# CLI README.
+
+### Handle types
+
+> **Since: 0.7.0**
+
+`--schema <file.gess>` loads a schema set and declares its handle types to `compile`, `check` and `run`, as the
+[C# CLI's handle types](../../csharp/GameEventScript.Tool/README.md#handle-types) describe: it is repeatable, expands
+file-name patterns, reads all files as one schema set and reports schema errors in the `schema check` format.
+`run` passes the types to every compilation of the session (scenarios, console input, `:load`, `:reload`, `:edit`)
+and checks every HandleType import of a binary input against them (`link.mismatchedHandleType`). `:reload` reads the
+schema files again and keeps the old session if they fail. The CLI registers no handle resolver, so a Program that reads
+handle state fails to load with `link.missingHandleResolver`.
 
 ## Event console
 
@@ -170,7 +234,7 @@ suites. Portable language behavior continues to use that shared corpus.
 Optional direct C#/Swift CLI interoperability verification:
 
 ```sh
-python3 scripts/test-swift-tool.py artifacts/swift/tool/debug/ges \
+python3 scripts/test-swift-tool.py artifacts/swift/packages/debug/ges \
   --reference artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
 ```
 

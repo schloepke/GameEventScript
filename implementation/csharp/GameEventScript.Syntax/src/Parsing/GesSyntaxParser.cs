@@ -4,6 +4,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using GameEventScript.Api;
 using static GameEventScript.Syntax.GesTokenKind;
 
 namespace GameEventScript.Syntax;
@@ -45,6 +46,9 @@ internal sealed partial class GesSyntaxParser
     private readonly List<(int Depth, GesSyntaxTreeBuilder.Checkpoint Start)> _recoveryPoints = [];
     private string _moduleName = string.Empty;
     private bool _fragment;
+
+    // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
+    private bool _inChangeRequest;
     private int _expressionNesting;
     private int _statementNesting;
     private int _delimiterDepth;
@@ -57,20 +61,40 @@ internal sealed partial class GesSyntaxParser
         _tree = new GesSyntaxTreeBuilder(sourceLength);
     }
 
-    private sealed class ParseException(string message, int line, int column, int endLine, int endColumn) : Exception($"{message} (line {line}, col {column})")
+    private sealed class ParseException(string message, int line, int column, int endLine, int endColumn, string code = GesSyntaxDiagnostic.Syntax, string? symbol = null)
+        : Exception($"{message} (line {line}, col {column})")
     {
         public int Line { get; } = line;
         public int Column { get; } = column;
         public int EndLine { get; } = endLine;
         public int EndColumn { get; } = endColumn;
+        public string Code { get; } = code;
+        public string? Symbol { get; } = symbol;
 
         public ParseException(string message, int line, int column) : this(message, line, column, line, column)
         {
         }
 
-        public ParseException(string message, GesToken token) : this(message, token.Line, token.Column, token.EndLine, token.EndColumn)
+        // Every failure at an ambiguous data literal such as `5KB` reports it with its hint, whatever was expected there.
+        public ParseException(string message, GesToken token) : this(message, token, AmbiguousUnitSpelling(token))
         {
         }
+
+        private ParseException(string message, GesToken token, string? ambiguous)
+            : this(ambiguous is null ? message : $"The unit '{ambiguous}' is ambiguous; write {GesQuantityUnits.AmbiguousSpellingHint(ambiguous)}.",
+                token.Line, token.Column, token.EndLine, token.EndColumn, ambiguous is null ? GesSyntaxDiagnostic.Syntax : GesSyntaxDiagnostic.AmbiguousUnit, ambiguous)
+        {
+        }
+    }
+
+    // The ambiguous data spelling that ends an illegal number word such as `5KB`, or null.
+    private static string? AmbiguousUnitSpelling(GesToken token)
+    {
+        if (token.Kind != Illegal || token.Text.Length == 0 || !GesText.IsAsciiDigit(token.Text[0])) return null;
+        var text = token.Text;
+        var index = 0;
+        while (index < text.Length && (GesText.IsAsciiDigit(text[index]) || text[index] is '_' or '.')) index++;
+        return GesQuantityUnits.AmbiguousSpellingAt(text, index, text.Length) is { } spelling && index + spelling.Length == text.Length ? spelling : null;
     }
 
     private sealed class NestingLimitException : Exception;
@@ -226,7 +250,7 @@ internal sealed partial class GesSyntaxParser
         SkipStatementSeparators();
         while (!Is(EndOfFile))
         {
-            if (_fragment && !Is(Constant) && !Is(Record) && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
+            if (_fragment && !Is(Constant) && !Is(Record) && !IsHandleDefinitionStart() && !Is(Predicate) && !Is(Function) && !Is(Module) && !Is(On) && !Is(Illegal))
             {
                 ParseFragmentStatement();
                 continue;
@@ -236,7 +260,7 @@ internal sealed partial class GesSyntaxParser
             EnterRecoveryPoint();
             try
             {
-                _tree.StartNode(Current.Kind switch
+                _tree.StartNode(IsHandleDefinitionStart() ? GesSyntaxNodeKind.HandleDefinition : IsChangeRequestHandlerStart() ? GesSyntaxNodeKind.ChangeRequestHandler : Current.Kind switch
                 {
                     Constant => GesSyntaxNodeKind.ConstantDefinition,
                     Record => GesSyntaxNodeKind.RecordDefinition,
@@ -255,7 +279,9 @@ internal sealed partial class GesSyntaxParser
                 if (Match(Module)) throw new ParseException("A module declaration must precede all other declarations and appear once.", Previous);
                 if (Match(Constant)) ParseConstantDefinition();
                 else if (Match(Record)) ParseTypeDefinition();
+                else if (IsHandleDefinitionStart()) ParseHandleDefinition();
                 else if (Match(Predicate) || Match(Function)) ParseCallableDefinition();
+                else if (IsChangeRequestHandlerStart()) ParseChangeRequestHandler();
                 else ParseEventHandler();
                 _tree.FinishNode();
 
@@ -350,6 +376,83 @@ internal sealed partial class GesSyntaxParser
         Expect(RightBrace);
     }
 
+    // `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]` declares an internal handle type
+    // (specs/Language.md#internal-stores).
+    private bool IsHandleDefinitionStart() => IsWord("handle") && _reader.PeekSignificant(1).Kind == HandleTypeName;
+
+    private void ParseHandleDefinition()
+    {
+        AdvanceKeyword();
+        SkipNewLines();
+        Expect(HandleTypeName);
+        SkipNewLines();
+        Expect(Of);
+        SkipNewLines();
+        ParseTypeName();
+        SkipNewLines();
+        if (MatchWord("keyed"))
+        {
+            ExpectWord("by");
+            SkipNewLines();
+            Expect(HandleTypeName);
+            if (!IsHandleKeyClauseAhead("part")) return;
+            SkipNewLines();
+            Expect(With);
+            ExpectWord("part");
+            ParseHandleKeyType();
+            return;
+        }
+
+        Expect(With);
+        ExpectWord("id");
+        ParseHandleKeyType();
+    }
+
+    private bool IsHandleKeyClauseAhead(string word) => _reader.PeekSignificant(0).Kind == With && _reader.PeekSignificant(1).IsWord(word);
+
+    // `:Number integer between <integer> and <integer>` or `:Text max <whole number>`.
+    private void ParseHandleKeyType()
+    {
+        SkipNewLines();
+        var typeToken = Current;
+        var typeName = ParseTypeName();
+        SkipNewLines();
+        if (typeName == "Text")
+        {
+            Expect(Max);
+            Role(GesSyntaxRole.Keyword);
+            ExpectHandleKeyBound(negative: false);
+            return;
+        }
+
+        if (typeName != "Number") throw new ParseException("A handle key is ':Number integer between' or ':Text max'.", typeToken);
+        ExpectWord("integer");
+        ExpectWord("between");
+        ExpectHandleKeyBound(negative: true);
+        Expect(OperatorAnd);
+        ExpectHandleKeyBound(negative: true);
+    }
+
+    private void ExpectHandleKeyBound(bool negative)
+    {
+        SkipNewLines();
+        if (negative) Match(OperatorMinus);
+        var bound = Current;
+        if (bound.Kind != Float || !IsHandleKeyBound(bound.Text)) throw new ParseException("A handle key bound is a whole number.", bound);
+        Advance();
+    }
+
+    internal static bool IsHandleKeyBound(string text)
+    {
+        if (text.Length is 0 or > 19 || (text[0] == '0' && text.Length > 1)) return false;
+        foreach (var c in text)
+        {
+            if (c is < '0' or > '9') return false;
+        }
+
+        return true;
+    }
+
     private void ParseTypeFieldDefinition()
     {
         _tree.StartNode(GesSyntaxNodeKind.RecordField);
@@ -361,11 +464,15 @@ internal sealed partial class GesSyntaxParser
         Role(isUnlabeledConstructorParameter ? GesSyntaxRole.UnlabeledField : GesSyntaxRole.Field);
         Expect(Colon);
         SkipNewLines();
-        ParseTypeName();
+        var typeName = ParseTypeName(allowHandle: true, allowUnion: true);
+        var list = typeName == "List" && Match(LeftParen);
+        var exact = list && ParseListElement();
         SkipNewLines();
 
-        if (MatchWord("clamped"))
+        if (IsWord("clamped"))
         {
+            if (list) throw new ParseException("A List field with an element type is not clamped.", Current);
+            AdvanceKeyword();
             ExpectWord("between");
             ParseEqualityExpression();
             Expect(OperatorAnd);
@@ -373,15 +480,57 @@ internal sealed partial class GesSyntaxParser
             SkipNewLines();
         }
 
+        var defaultToken = Current;
+        var hasDefault = Match(Default);
+        if (hasDefault)
+        {
+            SkipNewLines();
+            if (exact && Is(LeftBracket) && _reader.PeekSignificant(1).Kind == RightBracket)
+                throw new ParseException("The default of a fixed List is its fill element, not an empty List.", defaultToken);
+            ParseEqualityExpression();
+            SkipNewLines();
+        }
+
         var computed = MatchWord("computed");
         if (computed)
         {
+            if (hasDefault) throw new ParseException("Computed record fields cannot have a default.", defaultToken);
             ExpectWord("by");
             ParseAssemblyOrExpression();
         }
 
         if (isUnlabeledConstructorParameter && computed) throw new ParseException("Computed record fields cannot be constructor parameters.", startToken);
         _tree.FinishNode();
+    }
+
+    // The element type of a record field's `:List(T)` and its optional bound, `max n` or `exactly n` with a positive whole n
+    // of at most 12 digits. Returns whether the List is fixed.
+    private bool ParseListElement()
+    {
+        SkipNewLines();
+        ParseTypeName();
+        SkipNewLines();
+        Expect(RightParen);
+        var exact = false;
+        if (Match(Max)) Role(GesSyntaxRole.Keyword);
+        else if (MatchWord("exactly")) exact = true;
+        else return false;
+
+        var bound = Current;
+        if (bound.Kind != Float || !IsListBound(bound.Text)) throw new ParseException("A List bound is a positive whole number of at most 12 digits.", bound);
+        Advance();
+        return exact;
+    }
+
+    internal static bool IsListBound(string text)
+    {
+        if (text.Length is 0 or > 12 || text[0] == '0') return false;
+        foreach (var c in text)
+        {
+            if (c is < '0' or > '9') return false;
+        }
+
+        return true;
     }
 
     private void ParseCallableDefinition()
@@ -425,7 +574,10 @@ internal sealed partial class GesSyntaxParser
         if (!Match(As)) return;
 
         SkipNewLines();
-        ParseTypeName();
+        ParseTypeName(allowHandle: true, allowUnion: true);
+        // `resolved` marks a handle parameter whose state must be current before the handler runs; the validator
+        // restricts it to handler parameters of handle types.
+        if (Current.IsWord("resolved")) AdvanceKeyword();
     }
 
     private void ParseEventHandler()
@@ -465,6 +617,85 @@ internal sealed partial class GesSyntaxParser
         ParseStatementsUntil(RightBrace);
         Expect(RightBrace);
         _tree.FinishNode();
+    }
+
+    // `on changeRequest(request) for @Type { ... }` declares a change request handler (specs/Language.md#change-requests).
+    private bool IsChangeRequestHandlerStart() => Is(On) && _reader.PeekSignificant(1).IsWord("changeRequest");
+
+    private void ParseChangeRequestHandler()
+    {
+        Expect(On);
+        SkipNewLines();
+        AdvanceKeyword();
+        SkipNewLines();
+        ParseDefinitionParameters();
+        SkipNewLines();
+        Expect(For);
+        SkipNewLines();
+        Expect(HandleTypeName);
+        SkipNewLines();
+        _tree.StartNode(GesSyntaxNodeKind.Block);
+        Expect(LeftBrace);
+        var outer = _inChangeRequest;
+        _inChangeRequest = true;
+        try
+        {
+            ParseStatementsUntil(RightBrace);
+        }
+        finally
+        {
+            _inChangeRequest = outer;
+        }
+
+        Expect(RightBrace);
+        _tree.FinishNode();
+    }
+
+    // Inside a change request handler, `accept` and `reject [#detail]` at the start of a statement decide the request;
+    // elsewhere, and when another token follows on the line, they remain names.
+    private bool IsDecisionStatementStart()
+    {
+        if (!_inChangeRequest || Current.Kind != Identifier || Current.Text is not ("accept" or "reject")) return false;
+        var next = _reader.Peek(1).Kind;
+        return next is NewLine or Semicolon or RightBrace or EndOfFile || next == Tag && Current.Text == "reject";
+    }
+
+    private void ParseDecisionStatement()
+    {
+        var reject = Current.Text == "reject";
+        AdvanceKeyword();
+        if (reject && Is(Tag)) Advance();
+    }
+
+    // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
+    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
+    private bool IsRefusalStatementStart()
+        => _inChangeRequest && Current.Kind == Identifier && Current.Text == "refuse" && IsVerbOperandStart(_reader.Peek(1).Kind);
+
+    // The place names fields of the state from the handler's type on; each index is an expression.
+    private void ParseRefusalStatement()
+    {
+        AdvanceKeyword();
+        ParseExpression();
+        if (MatchWord("at"))
+        {
+            SkipNewLines();
+            do
+            {
+                Expect(Identifier);
+                Role(GesSyntaxRole.Member);
+                if (!Match(LeftBracket)) continue;
+                SkipNewLines();
+                ParseExpression();
+                SkipNewLines();
+                Expect(RightBracket);
+            }
+            while (Match(Dot));
+        }
+
+        if (!Match(With)) return;
+        SkipNewLines();
+        Expect(Tag);
     }
 
     private void ParseEventHandlerMessageName()
@@ -544,15 +775,19 @@ internal sealed partial class GesSyntaxParser
 
     private void ParseStatement()
     {
-        _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement : Current.Kind switch
-        {
-            Emit => GesSyntaxNodeKind.EmitStatement,
-            Publish => GesSyntaxNodeKind.PublishStatement,
-            Let => GesSyntaxNodeKind.LetStatement,
-            If => GesSyntaxNodeKind.IfStatement,
-            For => GesSyntaxNodeKind.ForStatement,
-            _ => GesSyntaxNodeKind.ExpressionStatement
-        });
+        _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsDecisionStatementStart() ? GesSyntaxNodeKind.DecisionStatement :
+            IsRefusalStatementStart() ? GesSyntaxNodeKind.RefusalStatement :
+            IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement :
+            IsVerbStatementStart() ? GesSyntaxNodeKind.VerbStatement : Current.Kind switch
+            {
+                Transaction => GesSyntaxNodeKind.TransactionBlock,
+                Emit => GesSyntaxNodeKind.EmitStatement,
+                Publish => GesSyntaxNodeKind.PublishStatement,
+                Let => GesSyntaxNodeKind.LetStatement,
+                If => GesSyntaxNodeKind.IfStatement,
+                For => GesSyntaxNodeKind.ForStatement,
+                _ => GesSyntaxNodeKind.ExpressionStatement
+            });
         ParseStatementCore();
         _tree.FinishNode();
     }
@@ -560,19 +795,130 @@ internal sealed partial class GesSyntaxParser
     private void ParseStatementCore()
     {
         if (MatchWord("asm")) ParseAssemblyBlock(standalone: true);
+        else if (IsDecisionStatementStart()) ParseDecisionStatement();
+        else if (IsRefusalStatementStart()) ParseRefusalStatement();
         else if (IsSeededRandomStatementStart()) ParseSeededRandomStatement();
         else if (Match(Emit) || Match(Publish)) ParsePublishStatement();
         else if (Match(Let)) ParseLetStatement();
         else if (Match(If)) ParseIfStatement();
         else if (Match(For)) ParseForStatement();
+        else if (Is(Transaction)) ParseTransactionBlockCore();
+        else if (IsVerbStatementStart()) ParseVerbStatement();
         else ParseExpression();
+    }
+
+    // `transaction [overwrite] [keyed by EXPR] { … }`: the statements of one transaction (specs/Language.md#transactions).
+    // The key expression ends at the block's `{`, which no expression form contains.
+    private void ParseTransactionBlockCore()
+    {
+        Expect(Transaction);
+        SkipNewLines();
+        MatchWord("overwrite");
+        SkipNewLines();
+        if (MatchWord("keyed"))
+        {
+            ExpectWord("by");
+            SkipNewLines();
+            ParseExpression();
+            SkipNewLines();
+        }
+
+        if (!Is(LeftBrace)) throw new ParseException($"Expected '{{' but found {Current.Kind}", Current);
+        if (_statementNesting >= MaximumStatementDepth) ThrowNestingLimitAtCurrent();
+        _statementNesting++;
+        try
+        {
+            _tree.StartNode(GesSyntaxNodeKind.Block);
+            Advance();
+            ParseStatementsUntil(RightBrace);
+            Expect(RightBrace);
+            _tree.FinishNode();
+        }
+        finally { _statementNesting--; }
+    }
+
+    // The verbs of a transaction are contextual: a verb word starts a verb statement only when an operand follows it on the
+    // same line, so a variable named like a verb still reads as an expression.
+    private bool IsVerbStatementStart()
+    {
+        if (Current.Kind != Identifier || !IsVerbWord(Current.Text)) return false;
+        return IsVerbOperandStart(_reader.Peek(1).Kind);
+    }
+
+    private static bool IsVerbOperandStart(GesTokenKind kind)
+        => kind is HandleTypeName or Identifier or GesTokenKind.Float or UnitNumber or Percentage or Text or True or False or Nothing or Tag or TypeName or
+            ConstantReference or OperatorMinus or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity;
+
+    // `subscribe` and `unsubscribe` start a subscription only before an operand on the same line, like a verb.
+    private bool IsSubscribeStart()
+        => Current.Kind == Identifier && Current.Text is "subscribe" or "unsubscribe" && IsVerbOperandStart(_reader.Peek(1).Kind);
+
+    internal static bool IsVerbWord(string text) => text is "set" or "add" or "subtract" or "scale" or "raise" or "lower" or "append" or "remove";
+
+    private void ParseVerbStatement()
+    {
+        var verb = Current.Text;
+        AdvanceKeyword();
+        switch (verb)
+        {
+            case "set":
+                ParseVerbPath();
+                Expect(To);
+                ParseVerbValue();
+                break;
+            case "add":
+            case "append":
+                ParseVerbValue();
+                Expect(To);
+                ParseVerbPath();
+                break;
+            case "subtract":
+                ParseVerbValue();
+                ExpectWord("from");
+                ParseVerbPath();
+                break;
+            case "scale":
+                ParseVerbPath();
+                ExpectWord("by");
+                ParseVerbValue();
+                break;
+            case "raise":
+            case "lower":
+                ParseVerbPath();
+                Expect(To);
+                ExpectWord("at");
+                ExpectWord(verb == "raise" ? "least" : "most");
+                ParseVerbValue();
+                break;
+            default:
+                if (IsWord("first") && IsNextSignificantWord("from"))
+                {
+                    AdvanceKeyword();
+                    ExpectWord("from");
+                }
+
+                ParseVerbPath();
+                break;
+        }
+    }
+
+    private void ParseVerbPath()
+    {
+        SkipNewLines();
+        ParseUnaryExpression();
+    }
+
+    private void ParseVerbValue()
+    {
+        SkipNewLines();
+        ParseExpression();
     }
 
     private void ParsePublishStatement()
     {
         var startToken = PreviousIndex;
         SkipNewLines();
-        if (IsWord("after"))
+        if (IsWord("after") || IsWord("every") || Is(On))
         {
             ParseSendExpression(startToken, _tree.Mark());
             return;
@@ -586,7 +932,38 @@ internal sealed partial class GesSyntaxParser
     {
         _tree.StartNodeAt(start, GesSyntaxNodeKind.SendExpression);
         SkipNewLines();
-        var delay = MatchWord("after") ? ParseExpression().Depth : 0;
+        var delay = 0;
+        var repeat = IsWord("every");
+        if (Match(On))
+        {
+            // `on [every] CONDITION of OPERAND [as name] [named key]`: only change, creation and removal repeat.
+            SkipNewLines();
+            repeat = MatchWord("every");
+            if (repeat) SkipNewLines();
+            if (!(MatchWord("change") || MatchWord("creation") || MatchWord("removal")
+                || !repeat && (MatchWord("success") || MatchWord("failure") || MatchWord("conflict") || MatchWord("result"))))
+                throw new ParseException($"Expected a watched condition but found {Current.Text}", Current);
+            SkipNewLines();
+            Expect(Of);
+            SkipNewLines();
+            delay = ParseUnaryExpression().Depth;
+            if (Match(As))
+            {
+                SkipNewLines();
+                Expect(Identifier);
+                Role(GesSyntaxRole.WatchBinding);
+            }
+
+            if (repeat) ExpectWord("named");
+            if (repeat || MatchWord("named")) delay = Deepest(delay, ParseUnaryExpression().Depth);
+        }
+        else if (MatchWord("after") || MatchWord("every"))
+        {
+            delay = ParseExpression().Depth;
+            // A repeating send needs a name: only a name can cancel it.
+            if (repeat) ExpectWord("named");
+            if (repeat || MatchWord("named")) delay = Deepest(delay, ParseUnaryExpression().Depth);
+        }
         var message = Current.Kind == Message ? ParseMessageLiteralExpressionCore() : ParseUnaryExpression();
         var tags = ParseOptionalTagExpressions(resultSend: true);
         return FinishNode(Node(Deepest(message.Depth, delay, tags), startToken));
@@ -698,6 +1075,15 @@ internal sealed partial class GesSyntaxParser
         Role(GesSyntaxRole.LetBinding);
         if (Match(Be))
         {
+            if (_reader.PeekSignificant(0).Kind == Transaction)
+            {
+                SkipNewLines();
+                _tree.StartNode(GesSyntaxNodeKind.TransactionBlock);
+                ParseTransactionBlockCore();
+                _tree.FinishNode();
+                return;
+            }
+
             ParseAssemblyOrExpression();
             return;
         }
@@ -835,12 +1221,30 @@ internal sealed partial class GesSyntaxParser
         ParseStatement();
     }
 
-    // The type name without its colon, such as `Number` or `Quantity`.
-    private string ParseTypeName()
+    // The type name without its colon, such as `Number` or `Quantity`. A handle type keeps its `@` and `~`, and a union of
+    // parameter and field types joins further alternatives with `|`; a union without any handle alternative is no type.
+    private string ParseTypeName(bool allowHandle = false, bool allowUnion = false)
     {
         ThrowIfIllegalToken();
         _tree.StartNode(GesSyntaxNodeKind.TypeReference);
-        return FinishNode(ParseTypeNameCore());
+        var first = Current;
+        var name = allowHandle && Is(HandleTypeName) ? Advance().Text : ParseTypeNameCore();
+        if (!allowUnion || !Is(OperatorCollectionUnion)) return FinishNode(name);
+        var handles = name[0] == '@';
+        while (Match(OperatorCollectionUnion))
+        {
+            SkipNewLines();
+            ThrowIfIllegalToken();
+            if (Is(HandleTypeName))
+            {
+                handles = true;
+                Advance();
+            }
+            else ParseTypeNameCore();
+        }
+
+        if (!handles) throw new ParseException("A type union is written only of handle types", first);
+        return FinishNode(name);
     }
 
     private string ParseTypeNameCore()
@@ -896,7 +1300,8 @@ internal sealed partial class GesSyntaxParser
                 depth--;
             }
             else if (kind == LeftParen) depth++;
-            else if (kind is not (Identifier or Message or OperatorDivide or OperatorMultiply or OperatorPower or SuperscriptInteger or GesTokenKind.Float)) return false;
+            // A unit number covers `3/s` in `m^3/s`.
+            else if (kind is not (Identifier or Message or OperatorDivide or OperatorMultiply or OperatorPower or SuperscriptInteger or GesTokenKind.Float or UnitNumber)) return false;
         }
 
         return false;
@@ -1015,7 +1420,7 @@ internal sealed partial class GesSyntaxParser
 
     // The token kinds an argument label may have; the Compiler binder reads labels by the same rule.
     internal static bool IsArgumentLabelKind(GesTokenKind kind)
-        => kind is Identifier or To or Nothing or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity or
+        => kind is Identifier or To or Transaction or Nothing or MathConstantPi or MathConstantE or MathConstantTau or MathConstantInfinity or
             IntrinsicAbs or IntrinsicLn or IntrinsicExp or IntrinsicSqrt or IntrinsicCbrt or IntrinsicChance or
             IntrinsicFloor or IntrinsicCeil or IntrinsicTruncate or IntrinsicRad or IntrinsicDeg or IntrinsicWrap or IntrinsicRound or
             IntrinsicSin or IntrinsicCos or IntrinsicTan or IntrinsicAsin or IntrinsicAcos or IntrinsicAtan or IntrinsicAtan2 or
@@ -1151,7 +1556,8 @@ internal sealed partial class GesSyntaxParser
     private GesToken Previous => _reader.Previous;
 
     private void AddParseError(ParseException exception)
-        => _errors.Add(new GesSyntaxDiagnostic(GesSyntaxDiagnostic.Syntax, exception.Message, exception.Line, exception.Column, exception.EndLine, exception.EndColumn, _moduleName));
+        => _errors.Add(new GesSyntaxDiagnostic(exception.Code, exception.Message, exception.Line, exception.Column, exception.EndLine, exception.EndColumn, _moduleName,
+            exception.Symbol));
 
     private void SynchronizeTopLevel()
     {

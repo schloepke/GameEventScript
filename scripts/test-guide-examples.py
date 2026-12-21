@@ -15,6 +15,28 @@ OUTPUT = ROOT / "artifacts/website/examples"
 CHECK = object()
 FRAGMENTS = object()
 SCHEMA_OUTPUT = "4 bytes: target 7, damage 25, critical True"
+HANDLE_OUTPUT = "Alpha @Target:3"
+
+
+def store_programs():
+    """Group the store guide's GES blocks: a block starting with `module` begins a program."""
+    programs = []
+    for example in blocks("Stores.md", "ges"):
+        if example.startswith("module ") or not programs:
+            programs.append(example)
+        else:
+            programs[-1] += "\n" + example
+    return programs
+
+
+def store_output():
+    """The host example's output: the last `text` block of the store guide."""
+    return blocks("Stores.md", "text")[-1].strip()
+
+
+def id_output():
+    """The output of the example of an id of several values: the first `text` block of the handle guide."""
+    return blocks("Handles.md", "text")[0].strip()
 
 
 def blocks(name, language):
@@ -59,7 +81,8 @@ def csharp():
     run(["dotnet", "build", str(tool), "--configuration", "Release", "--nologo"])
     # A string is the expected Main output. CHECK compiles definitions without Main.
     # FRAGMENTS evaluates each `expression // result` line against its comment.
-    expectations = ["Damage: 42", "42\n42", "8 4 1", "Damage: 120", "Hello, player", "Energy: 100000W", "No player supplied",
+    expectations = ["Damage: 42", "42\n42", "8 4 1", "Damage: 120",
+                    "Due 2026-12-16, week 51, remind on 2026-12-13, meeting at 2026-12-16T08:30Z", CHECK, "Hello, player", "Energy: 100000W", "No player supplied",
                     "[20, 60, 40]\nTotal: 60", "160, 60", CHECK, "clubs 7\nclubs A\nhearts 7\nhearts A", CHECK,
                     "Ready", FRAGMENTS]
     examples = blocks("Language.md", "ges")
@@ -89,7 +112,51 @@ def csharp():
         source = OUTPUT / f"schema-{index + 1}.gess"
         source.write_text(example)
         run(ges + ["schema", "check", str(source)])
-    print(f"C# embedding, bridge annotations, {len(examples)} language examples and the schema guide passed.")
+    (directory / "Program.cs").write_text(blocks("Handles.md", "csharp")[0])
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")]) != HANDLE_OUTPUT:
+        raise RuntimeError("C# handle guide did not produce the documented output.")
+    (directory / "Program.cs").write_text(blocks("Handles.md", "csharp")[1])
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if (actual := run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")])) != id_output():
+        raise RuntimeError(f"C# id guide did not produce the documented output but {actual}")
+    ids = OUTPUT / "handle-ids.gess"
+    ids.write_text(blocks("Handles.md", "gess")[2])
+    run(ges + ["schema", "check", str(ids)])
+    store = OUTPUT / "handles.gess"
+    store.write_text(blocks("Handles.md", "gess")[0])
+    run(ges + ["schema", "check", str(store)])
+    for index, example in enumerate(blocks("Handles.md", "ges")):
+        source = OUTPUT / f"handles-{index + 1}.ges"
+        source.write_text(example)
+        run(ges + ["check", str(source), "--schema", str(store)])
+    # Store guide: programs with Main print the next `text` block; the others compile against its schemas.
+    designs = []
+    for index, example in enumerate(blocks("Stores.md", "gess")):
+        design = OUTPUT / f"stores-{index + 1}.gess"
+        design.write_text(example)
+        run(ges + ["schema", "check", str(design)])
+        designs += ["--schema", str(design)]
+    outputs = iter(blocks("Stores.md", "text"))
+    for index, example in enumerate(store_programs()):
+        source = OUTPUT / f"stores-{index + 1}.ges"
+        source.write_text(example)
+        if "on Main(" not in example:
+            run(ges + ["check", str(source)] + designs)
+            continue
+        expected = next(outputs).strip()
+        actual = run(ges + ["run", str(source), "--quiet"])
+        if actual != expected:
+            raise RuntimeError(f"Store example {index + 1}: expected {expected!r}, got {actual!r}")
+        if index == 0:
+            document = OUTPUT / "stores.gesd"
+            document.write_text(blocks("Stores.md", "gesd")[0])
+            run(ges + ["document", "check", str(document), "--program", str(source)])
+    (directory / "Program.cs").write_text(blocks("Stores.md", "csharp")[0])
+    run(["dotnet", "build", str(directory / "GuideExample.csproj"), "--configuration", "Release", "--nologo"])
+    if run(["dotnet", str(directory / "bin/Release/net8.0/GuideExample.dll")]) != store_output():
+        raise RuntimeError("C# store guide did not produce the documented output.")
+    print(f"C# embedding, bridge annotations, {len(examples)} language examples, the schema, handle and store guides passed.")
 
 
 def swift():
@@ -114,7 +181,23 @@ def swift():
          "--disable-build-manifest-caching", "--configuration", "release"])
     if run([str(scratch / "release/GesExample")]) != SCHEMA_OUTPUT.replace("True", "true"):
         raise RuntimeError("Swift schema guide did not produce the documented output.")
-    print("Swift embedding, annotation and schema guide examples passed.")
+    (source / "main.swift").write_text(blocks("Handles.md", "swift")[0])
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    if run([str(scratch / "release/GesExample")]) != HANDLE_OUTPUT:
+        raise RuntimeError("Swift handle guide did not produce the documented output.")
+    (source / "main.swift").write_text(blocks("Handles.md", "swift")[1])
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    if (actual := run([str(scratch / "release/GesExample")])) != id_output():
+        raise RuntimeError(f"Swift id guide did not produce the documented output but {actual}")
+    (source / "main.swift").write_text(blocks("Stores.md", "swift")[0])
+    run(["swift", "build", "--package-path", str(directory), "--scratch-path", str(scratch),
+         "--disable-build-manifest-caching", "--configuration", "release"])
+    # Swift prints the status symbol with its `#`, as the guide notes.
+    if run([str(scratch / "release/GesExample")]) != store_output().replace(", applied", ", #applied"):
+        raise RuntimeError("Swift store guide did not produce the documented output.")
+    print("Swift embedding, annotation, schema, handle and store guide examples passed.")
 
 
 if __name__ == "__main__":

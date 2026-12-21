@@ -7,6 +7,9 @@ public enum GesSchemaLanguage: Sendable {
     case csharp
     /// Swift 6.
     case swift
+    /// TypeScript 5 or later in strict mode as ES modules, which import only `@gameeventscript/runtime` and
+    /// `@gameeventscript/network`: wire code without GES value conversions and models with them.
+    case typescript
 }
 
 /// The visibility of generated types.
@@ -68,6 +71,10 @@ public struct GesSchemaGenerateOptions: Sendable {
     /// `ModelDocument` without one. It includes `values`.
     /// The code reads text and does no file I/O. Only model generation takes it.
     public var documents: Bool
+    /// Whether model generation also writes a typed store `<Name>Store` for every handle type whose state is a model root,
+    /// whose id is Text and that has no root (specs/Schemas.md#model-stores). It reads, holds and resolves the states
+    /// of that type and includes `documents`. Only model generation takes it.
+    public var stores: Bool
     /// How the code is divided into files. `.none`, the default, is the single text of `generate` and `generateModels`; the
     /// other choices are the files of `generateFiles` and `generateModelFiles`.
     public var split: GesSchemaSplit
@@ -96,6 +103,22 @@ public struct GesSchemaGenerateOptions: Sendable {
     /// The Swift modules that the generated files import beside the runtime, such as the module that declares the
     /// `useSchemaSet` type. C# names types with qualified names, so C# generation rejects it with `generate.usage`.
     public var imports: [String]
+    /// The text appended to the name of every generated message type, empty for none, the default: with `Message`, the
+    /// message `Move` generates the type `MoveMessage`. It consists of ASCII letters, digits and underscores, else generation
+    /// fails with `generate.usage`. It names the messages of wire code and the model messages of model code alike, and
+    /// wire code with `models` names the models' messages with it, so those models take the same suffix. It changes only
+    /// generated type names: message sets, the cases and fields of message sets, route members, GES message names, hashes,
+    /// documents and wire bytes keep the declared name, so generations with different suffixes interoperate.
+    public var messageSuffix: String
+    /// The other model generations of the same module or assembly whose model types this model generation uses, empty for
+    /// none, the default. Every schema, protocol, handle type, tag set and named type that the roots of a used generation
+    /// reach and that this generation lays out exactly alike, together with everything it holds, is referenced in that
+    /// generation's namespace instead of being generated again; the roots of this generation and everything else are
+    /// generated as before (specs/Schemas.md#shared-models). A part that several used generations declare is taken from the
+    /// first of them, so a generation that itself uses another one's models follows it. The used generations convert values
+    /// whenever this one does. Their namespaces differ from each other and from `namespace`, and they exclude `bindings`.
+    /// Only model generation takes them.
+    public var useModels: [GesSchemaUsedModels]
 
     /// Creates options.
     /// - Parameters:
@@ -106,12 +129,15 @@ public struct GesSchemaGenerateOptions: Sendable {
     ///   - checkedExclusivity: Whether generated Swift classes keep dynamic exclusivity checks.
     ///   - bindings: Whether generated model types also offer themselves to scripts as external types.
     ///   - documents: Whether generated model roots also read GES document text.
+    ///   - stores: Whether model generation also writes a typed store for every handle type whose state is a model root.
     ///   - split: How the code is divided into files.
     ///   - models: The namespace of the model code that wire code shares types with, or nil for none.
     ///   - extendNamespace: The leading part of the Swift namespace that another generation of the module declares, or nil.
     ///   - schemaSet: The name of a schema set type to declare, or nil for none.
     ///   - useSchemaSet: The qualified name of a schema set type that another generation declares, or nil for none.
     ///   - imports: The Swift modules that the generated files import beside the runtime.
+    ///   - messageSuffix: The text appended to the name of every generated message type, empty for none.
+    ///   - useModels: The other model generations whose model types this one uses, in order, empty for none.
     public init(
         language: GesSchemaLanguage = .csharp,
         namespace: String = "",
@@ -120,12 +146,15 @@ public struct GesSchemaGenerateOptions: Sendable {
         checkedExclusivity: Bool = false,
         bindings: Bool = false,
         documents: Bool = false,
+        stores: Bool = false,
         split: GesSchemaSplit = .none,
         models: String? = nil,
         extendNamespace: String? = nil,
         schemaSet: String? = nil,
         useSchemaSet: String? = nil,
-        imports: [String] = []
+        imports: [String] = [],
+        messageSuffix: String = "",
+        useModels: [GesSchemaUsedModels] = []
     ) {
         self.language = language
         self.namespace = namespace
@@ -134,12 +163,15 @@ public struct GesSchemaGenerateOptions: Sendable {
         self.checkedExclusivity = checkedExclusivity
         self.bindings = bindings
         self.documents = documents
+        self.stores = stores
         self.split = split
         self.models = models
         self.extendNamespace = extendNamespace
         self.schemaSet = schemaSet
         self.useSchemaSet = useSchemaSet
         self.imports = imports
+        self.messageSuffix = messageSuffix
+        self.useModels = useModels
     }
 }
 
@@ -159,5 +191,39 @@ public struct GesGeneratorError: Error, Sendable, Equatable {
     init(_ code: String, _ message: String) {
         self.code = code
         self.message = message
+    }
+}
+
+/// A remark on a generation that succeeds, such as a declaration whose generated code supports it only in part. Callers
+/// branch on `code`, a stable `generate.*` code; the message is informative text.
+public struct GesGeneratorWarning: Sendable, Equatable {
+    /// The stable `generate.*` code.
+    public let code: String
+    /// Informative text, not a portable comparison value.
+    public let message: String
+
+    static let clientOwnedStore = "generate.clientOwnedStore"
+
+    init(_ code: String, _ message: String) {
+        self.code = code
+        self.message = message
+    }
+}
+
+/// A model generation whose model types another model generation of the same module or assembly uses
+/// (`GesSchemaGenerateOptions.useModels`, specs/Schemas.md#shared-models).
+public struct GesSchemaUsedModels: Sendable, Hashable {
+    /// The namespace that the used generation declares its types in; empty for the top level of the module.
+    public var namespace: String
+    /// The model roots of the used generation, as that generation was given them.
+    public var roots: [String]
+
+    /// Creates the description of a used model generation.
+    /// - Parameters:
+    ///   - namespace: The namespace that generation declares its types in; empty for the top level.
+    ///   - roots: The model roots that generation was given, at least one.
+    public init(namespace: String, roots: [String]) {
+        self.namespace = namespace
+        self.roots = roots
     }
 }

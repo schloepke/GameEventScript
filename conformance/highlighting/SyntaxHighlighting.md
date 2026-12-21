@@ -38,6 +38,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"meter per watt literals and quantity type","language":"ges","source":"let a be 5m/kW\nlet b be 5m / kW\nlet c be 5m/kWh\nlet d be 50m/2kW\nlet x be 5 as :Quantity(m/W)","expect":[{"text":"5m/kW","kind":"number"},{"text":"5m","kind":"number","occurrence":1},{"text":"kW","kind":"identifier","occurrence":1},{"text":"5m","kind":"number","occurrence":2},{"text":"kWh","kind":"identifier"},{"text":"50m","kind":"number"},{"text":"2kW","kind":"number"},{"text":"m/W","kind":"builtin"}]}
+```
+
+```highlight
 {"name":"thermal unit literals and quantity types","language":"ges","source":"let g be 3W/K\nlet m be 250mW/K\nlet c be 2kJ/K\nlet split be 10W / K\nlet x be 5 as :Quantity(J/K)","expect":[{"text":"3W/K","kind":"number"},{"text":"250mW/K","kind":"number"},{"text":"2kJ/K","kind":"number"},{"text":"10W","kind":"number"},{"text":"J/K","kind":"builtin","occurrence":1}]}
 ```
 
@@ -51,6 +55,18 @@ and ANSI text preservation.
 
 ```highlight
 {"name":"new syntax and selectors","language":"ges","source":"if let x be value; x has value { emit after 0.2s Done(x) }\nlet result be values[:fold acc be 0, item => acc + item]\nlet parts be text[:split on whitespace]","expect":[{"text":"if","kind":"keyword"},{"text":"let","kind":"keyword"},{"text":"after","kind":"keyword"},{"text":"0.2s","kind":"number"},{"text":":fold","kind":"builtin"},{"text":":split","kind":"builtin"},{"text":"=>","kind":"keyword"}]}
+```
+
+```highlight
+{"name":"named timers and cancel","language":"ges","source":"on Start { emit every 1s named 'beat' Beat(); let gone be cancel 'beat'; let some be cancel named; let any be cancel all }\non Beat(`cancel`) { let `cancel` be 1 }","expect":[{"text":"every","kind":"keyword"},{"text":"1s","kind":"number"},{"text":"named","kind":"keyword"},{"text":"'beat'","kind":"string"},{"text":"cancel","kind":"keyword"},{"text":"named","kind":"keyword","occurrence":1},{"text":"cancel","kind":"keyword","occurrence":2},{"text":"all","kind":"keyword"},{"text":"`cancel`","kind":"identifier"},{"text":"`cancel`","kind":"identifier","occurrence":1}]}
+```
+
+```highlight
+{"name":"transactions verbs and deferred sends","language":"ges","source":"record :Wave as { speed: :Number default 0, tags: :List(:Text) max 2 default [] }\nhandle @Wave of :Wave with id :Number integer between 0 and 9\non Go(set) {\n  let t be transaction { set @Wave(1).speed to 2; add 1 to @Wave(1).speed; scale @Wave(1).speed by 2; raise @Wave(1).speed to at least 1; append 'x' to @Wave(1).tags; remove first from @Wave(1).tags; remove @Wave(2) }\n  emit on every change of @Wave(1) named 'w' Seen()\n  emit on creation of @Wave as wave Seen()\n  emit on success of t Done()\n}","expect":[{"text":"handle","kind":"keyword"},{"text":"transaction","kind":"keyword"},{"text":"set","kind":"identifier"},{"text":"set","kind":"keyword","occurrence":1},{"text":"to","kind":"keyword"},{"text":"add","kind":"keyword"},{"text":"scale","kind":"keyword"},{"text":"by","kind":"keyword"},{"text":"raise","kind":"keyword"},{"text":"at","kind":"keyword"},{"text":"least","kind":"keyword"},{"text":"append","kind":"keyword"},{"text":"remove","kind":"keyword"},{"text":"first","kind":"keyword","occurrence":0},{"text":"remove","kind":"keyword","occurrence":1},{"text":"on","kind":"keyword","occurrence":1},{"text":"every","kind":"keyword"},{"text":"change","kind":"keyword"},{"text":"of","kind":"keyword","occurrence":1},{"text":"creation","kind":"keyword"},{"text":"success","kind":"keyword"},{"text":"@Wave","kind":"type","occurrence":2}]}
+```
+
+```highlight
+{"name":"change request refusals","language":"ges","source":"on changeRequest(request) for @P {\n  for change in request.changes { refuse change at steps[1].name with #empty }\n  accept\n}\non Check(refuse) { emit Out(value: refuse) }\n","expect":[{"text":"refuse","kind":"keyword"},{"text":"at","kind":"keyword"},{"text":"with","kind":"keyword"},{"text":"steps","kind":"identifier"},{"text":"name","kind":"identifier"},{"text":"#empty","kind":"tag"},{"text":"accept","kind":"keyword"},{"text":"refuse","occurrence":1,"kind":"identifier"},{"text":"refuse","occurrence":2,"kind":"identifier"}],"diagnostics":[]}
 ```
 
 ```highlight
@@ -130,6 +146,34 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"type values and signature checks","language":"ges","source":"let t be type of x\nlet ok be x is Hit(target, _) and t = :Type(:Quantity(m))\nlet type be 1","expect":[{"text":"type","occurrence":0,"kind":"keyword"},{"text":"of","occurrence":0,"kind":"keyword"},{"text":"Hit","kind":"message"},{"text":"target","kind":"identifier"},{"text":":Type","kind":"type"},{"text":":Quantity","kind":"type"},{"text":"type","occurrence":1,"kind":"identifier"}]}
+```
+
+```highlight
+{"name":"document type values","language":"gesd","source":"speed: :Type(:Quantity(m/s))\ndrone: :Type(@Drone(:View))\n","expect":[{"text":":Type","occurrence":0,"kind":"type"},{"text":":Quantity","kind":"type"},{"text":":Type","occurrence":1,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"handler sets","language":"ges","source":"let actions be :HandlerSet(SetLevel(level), Stop())","expect":[{"text":":HandlerSet","kind":"type"},{"text":"SetLevel","kind":"message"},{"text":"Stop","kind":"message"}]}
+```
+
+```highlight
+{"name":"document bare names under a schema","language":"gesd","source":":Schema(:View)\nsource: @Generator(:Display)\nactions: GeneratorActions\nsend: SetLevel(level)\npath: fault.text\n","expect":[{"text":":View","kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"store bare names","language":"gesd","source":":Store(@View)\nmain: [source: @Generator, actions: GeneratorActions, send: SetLevel(level), path: fault.text]\n","expect":[],"diagnostics":[]}
+```
+
+```highlight
+{"name":"document bare name without a schema","language":"gesd","source":"path: fault.text\n","expect":[],"diagnostics":[{"code":"document.unquotedText","text":"fault.text"}]}
+```
+
+```highlight
+{"name":"document handler sets","language":"gesd","source":"actions: :HandlerSet(SetLevel(level), Stop())\n","expect":[{"text":":HandlerSet","kind":"type"},{"text":"SetLevel","kind":"message"},{"text":"level","kind":"identifier"},{"text":"Stop","kind":"message"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"strict literal parsing","language":"ges","source":"let a be parse strict input\nlet b be parse input\nlet strict be 1","expect":[{"text":"parse","occurrence":0,"kind":"keyword"},{"text":"strict","occurrence":0,"kind":"keyword"},{"text":"input","occurrence":0,"kind":"identifier"},{"text":"parse","occurrence":1,"kind":"keyword"},{"text":"strict","occurrence":1,"kind":"identifier"}]}
 ```
 
@@ -162,7 +206,15 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema handle clauses","language":"gess","source":"handle @Unit of :Unit with id :Text max 64 versioned by hash(#ges)\nhandle @Repository with id :Text max 16\n  versioned by revision max 1000\nhandle @File attached to @Repository with part :Text max 256\nhandle @Stats of :Unit keyed by @Unit with part :Number integer between 0 and 9 versioned by hash(#sha1)\n","expect":[{"text":"handle","kind":"keyword"},{"text":"@Unit","kind":"type"},{"text":"of","kind":"keyword"},{"text":"versioned","occurrence":0,"kind":"keyword"},{"text":"by","occurrence":0,"kind":"keyword"},{"text":"hash","occurrence":0,"kind":"keyword"},{"text":"#ges","kind":"tag"},{"text":"@Repository","occurrence":0,"kind":"type"},{"text":"revision","kind":"keyword"},{"text":"1000","kind":"number"},{"text":"attached","kind":"keyword"},{"text":"to","occurrence":1,"kind":"keyword"},{"text":"part","occurrence":0,"kind":"keyword"},{"text":"keyed","kind":"keyword"},{"text":"@Unit","occurrence":1,"kind":"type"},{"text":"#sha1","kind":"tag"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema recursive list","language":"gess","source":"schema :Bind as { units: :List(:Bind) max 4 depth 3 }\n","expect":[{"text":":List","kind":"type"},{"text":"max","kind":"keyword"},{"text":"depth","kind":"keyword"},{"text":"3","kind":"number"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema hexadecimal numbers","language":"gess","source":"schema :Hex as {\n  id: :Number integer between -0x80 and 0x7f\n  color: :Number integer between 0 and 0xff_ff_ff default 0xFF\n  units: :List(:Hex) max 0x10 depth 0x3\n}\n","expect":[{"text":"-0x80","kind":"number"},{"text":"0x7f","kind":"number"},{"text":"0xff_ff_ff","kind":"number"},{"text":"0xFF","kind":"number"},{"text":"0x10","kind":"number"},{"text":"depth","kind":"keyword"},{"text":"0x3","kind":"number"}],"diagnostics":[]}
 ```
 
 ```highlight
@@ -170,11 +222,83 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema text default","language":"gess","source":"schema :T as {\n  due: :Text max 5 default \"17:00\" // usual\n  note: :Text default 'it''s // no comment'\n  open: :Text default \"x\n}\n","expect":[{"text":"\"17:00\"","kind":"string"},{"text":"// usual","kind":"comment"},{"text":"'it''s // no comment'","kind":"string"},{"text":"\"x","kind":"string"}],"diagnostics":[{"code":"schema.syntax","text":"\"","occurrence":2}]}
+```
+
+```highlight
 {"name":"schema functions and names in backticks","language":"gess","source":"schema :S as {\n  length: :Number\n  half: :Number computed by sqrt `length` + round half up length2\n}\n","expect":[{"text":"sqrt","kind":"keyword"},{"text":"`length`","kind":"identifier"},{"text":"round","kind":"keyword"},{"text":"half","occurrence":1,"kind":"keyword"},{"text":"up","kind":"keyword"},{"text":"length2","kind":"identifier"}],"diagnostics":[]}
 ```
 
 ```highlight
-{"name":"schema roles","language":"gess","source":"wire(world) model(view) schema :Arena as { size: :Number integer between 1 and 64 }\nwire messages :Events as (Hit)\nmessage Hit()\n","expect":[{"text":"wire","occurrence":0,"kind":"keyword"},{"text":"model","kind":"keyword"},{"text":"schema","kind":"keyword"},{"text":"wire","occurrence":1,"kind":"keyword"},{"text":"messages","kind":"keyword"}],"diagnostics":[]}
+{"name":"schema selectors with a condition","language":"gess","source":"schema :S as {\n  with :T all optional\n  steps: :List(:T) max 2\n  ready: :Boolean computed by steps[:all s where s.on] and steps[:any s where s.on]\n  count: :Number computed by steps[:count s where s.on]\n}\n","expect":[{"text":"all","occurrence":0,"kind":"keyword"},{"text":"all","occurrence":1,"kind":"identifier"},{"text":"where","occurrence":0,"kind":"keyword"},{"text":"any","kind":"identifier"},{"text":"count","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema named type","language":"gess","source":"type :Speed as :Percentage | gear: :Tag(#low, #high)\nschema :S as { s: :Speed, type: :Number | label: :Text max 4 }\n","expect":[{"text":"type","occurrence":0,"kind":"keyword"},{"text":"type","occurrence":1,"kind":"identifier"},{"text":":Speed","occurrence":0,"kind":"type"},{"text":"as","occurrence":0,"kind":"keyword"},{"text":"gear","kind":"identifier"},{"text":"#low","kind":"tag"},{"text":":Speed","occurrence":1,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema dependent fields","language":"gess","source":"schema :V as {\n  source: :Type handle\n  set: :HandlerSet\n  send: :Handler in set\n  path: :Text max 8 path in source with roots state relative to other\n  initial: type at path\n  name: :Text argument of send\n  relative: :Boolean\n  args: :List(:A) max 2 covering send\n}\n","expect":[{"text":"handle","kind":"keyword"},{"text":":HandlerSet","kind":"type"},{"text":"in","occurrence":0,"kind":"keyword"},{"text":"path","occurrence":0,"kind":"identifier"},{"text":"path","occurrence":1,"kind":"keyword"},{"text":"in","occurrence":1,"kind":"keyword"},{"text":"roots","kind":"keyword"},{"text":"relative","occurrence":0,"kind":"keyword"},{"text":"to","kind":"keyword"},{"text":"other","kind":"identifier"},{"text":"type","kind":"keyword"},{"text":"at","occurrence":3,"kind":"keyword"},{"text":"path","occurrence":2,"kind":"identifier"},{"text":"name","kind":"identifier"},{"text":"argument","kind":"keyword"},{"text":"relative","occurrence":1,"kind":"identifier"},{"text":"covering","kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema named type values","language":"gess","source":"type :Name as :Text max 8\nschema :V as {\n  named: :Type named\n  user: :Type of :Name\n}\nhandle @P with id :Name\n","expect":[{"text":"named","occurrence":0,"kind":"identifier"},{"text":"named","occurrence":1,"kind":"keyword"},{"text":":Type","occurrence":0,"kind":"type"},{"text":"of","kind":"keyword"},{"text":":Name","occurrence":1,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema enclosing paths and tag names","language":"gess","source":"schema :N as {\n  at: :Text path in source relative to enclosing path\n  set: :Tag max 8 name in state\n  enclosing: :Boolean\n}\n","expect":[{"text":"relative","kind":"keyword"},{"text":"to","kind":"keyword"},{"text":"enclosing","occurrence":0,"kind":"keyword"},{"text":"path","occurrence":1,"kind":"identifier"},{"text":":Tag","kind":"type"},{"text":"name","kind":"keyword"},{"text":"in","occurrence":1,"kind":"keyword"},{"text":"state","kind":"identifier"},{"text":"enclosing","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name": "schema conditions of a name", "language": "gess", "source": "schema :N as {\n  kind: :Tag(#row, #slot)\n  slot: :Tag max 8 name in slots or first when kind (#slot) optional\n  use: :Text name in names\n    or first\n    when kind (\n      #row // one\n    )\n  first: :Number\n  path: :Text path in source relative to enclosing first or first (#row: :N)\n}\n", "expect": [{"text": "or", "occurrence": 0, "kind": "keyword"}, {"text": "first", "occurrence": 0, "kind": "keyword"}, {"text": "when", "occurrence": 0, "kind": "keyword"}, {"text": "kind", "occurrence": 1, "kind": "identifier"}, {"text": "#slot", "occurrence": 1, "kind": "tag"}, {"text": "or", "occurrence": 1, "kind": "keyword"}, {"text": "first", "occurrence": 1, "kind": "keyword"}, {"text": "when", "occurrence": 1, "kind": "keyword"}, {"text": "// one", "occurrence": 0, "kind": "comment"}, {"text": "first", "occurrence": 2, "kind": "identifier"}, {"text": "first", "occurrence": 3, "kind": "identifier"}, {"text": "or", "occurrence": 2, "kind": "keyword"}, {"text": "first", "occurrence": 4, "kind": "identifier"}], "diagnostics": []}
+```
+
+```highlight
+{"name": "schema names in another entry", "language": "gess", "source": "schema :N as {\n  slot: :Tag name in view.slots or first optional\n  children: :List(:N) max 4\n    covering view.slots by kind (#fill: slot) or first unless open when kind (#view)\n  unless: :Number\n  by: :Number\n  revision: :List(:N) max 4 covering view.slots by revision unless hash\n}\n", "expect": [{"text": "in", "occurrence": 0, "kind": "keyword"}, {"text": "view", "occurrence": 0, "kind": "identifier"}, {"text": "slots", "occurrence": 0, "kind": "identifier"}, {"text": "covering", "occurrence": 0, "kind": "keyword"}, {"text": "by", "occurrence": 0, "kind": "keyword"}, {"text": "#fill", "kind": "tag"}, {"text": "or", "occurrence": 1, "kind": "keyword"}, {"text": "first", "occurrence": 1, "kind": "keyword"}, {"text": "unless", "occurrence": 0, "kind": "keyword"}, {"text": "open", "kind": "identifier"}, {"text": "when", "kind": "keyword"}, {"text": "unless", "occurrence": 1, "kind": "identifier"}, {"text": "revision", "occurrence": 1, "kind": "identifier"}, {"text": "unless", "occurrence": 2, "kind": "keyword"}, {"text": "hash", "kind": "identifier"}], "diagnostics": []}
+```
+
+```highlight
+{"name": "schema handles restricted by their entry", "language": "gess", "source": "schema :N as {\n  kind: :Tag(#list, #row)\n  in: @View\n  view: @View in :Page when kind (#list) optional\n  open: view: @View(:Head)~ in :Page | in: :Number\n}\n", "expect": [{"text": "in", "occurrence": 1, "kind": "identifier"}, {"text": "@View", "occurrence": 0, "kind": "type"}, {"text": "in", "occurrence": 2, "kind": "keyword"}, {"text": ":Page", "occurrence": 0, "kind": "type"}, {"text": "when", "kind": "keyword"}, {"text": "kind", "occurrence": 1, "kind": "identifier"}, {"text": "#list", "occurrence": 1, "kind": "tag"}, {"text": "@View(:Head)~", "kind": "type"}, {"text": "in", "occurrence": 4, "kind": "keyword"}, {"text": "in", "occurrence": 5, "kind": "identifier"}], "diagnostics": []}
+```
+
+```highlight
+{"name":"schema named type without space","language":"gess","source":"type:Speed as :Percentage | :Boolean\n","expect":[{"text":"type","kind":"keyword"},{"text":":Speed","kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema block markers","language":"gess","source":"schema :N as {\n  kind: :Tag(#row, #text) block word\n  value: :Text max 8 optional block value\n  body: :List(:N) max 4 depth 3 optional block body\n  block: :Number\n  word: :Boolean default block\n}\n","expect":[{"text":"block","occurrence":0,"kind":"keyword"},{"text":"word","occurrence":0,"kind":"keyword"},{"text":"value","occurrence":0,"kind":"identifier"},{"text":"block","occurrence":1,"kind":"keyword"},{"text":"value","occurrence":1,"kind":"keyword"},{"text":"body","occurrence":0,"kind":"identifier"},{"text":"block","occurrence":2,"kind":"keyword"},{"text":"body","occurrence":1,"kind":"keyword"},{"text":"block","occurrence":3,"kind":"identifier"},{"text":"word","occurrence":1,"kind":"identifier"},{"text":"block","occurrence":4,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema clauses on their own lines","language":"gess","source":"schema :N as {\n  path: :Text\n    max 8 // a size\n    path in source\n    with roots state\n    relative to other\n    optional\n    block value\n  list: :List(:N)\n    depth 3\n    covering send\n    default []\n  n: :Number\n    integer\n    between 0 and 9\n    key\n  relative: :Number\n    computed by n\n  block: :Boolean\n}\n","expect":[{"text":"path","occurrence":0,"kind":"identifier"},{"text":"max","kind":"keyword"},{"text":"// a size","kind":"comment"},{"text":"path","occurrence":1,"kind":"keyword"},{"text":"in","occurrence":0,"kind":"keyword"},{"text":"with","kind":"keyword"},{"text":"roots","kind":"keyword"},{"text":"state","kind":"identifier"},{"text":"relative","occurrence":0,"kind":"keyword"},{"text":"to","kind":"keyword"},{"text":"optional","kind":"keyword"},{"text":"block","occurrence":0,"kind":"keyword"},{"text":"value","kind":"keyword"},{"text":"depth","kind":"keyword"},{"text":"covering","kind":"keyword"},{"text":"default","kind":"keyword"},{"text":"integer","kind":"keyword"},{"text":"between","kind":"keyword"},{"text":"key","kind":"keyword"},{"text":"relative","occurrence":1,"kind":"identifier"},{"text":"computed","kind":"keyword"},{"text":"by","kind":"keyword"},{"text":"block","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema error in a clause on its own line","language":"gess","source":"schema :N as {\n  a: :Number\n    integer\n    between 0 or 9\n}\n","expect":[{"text":"integer","kind":"keyword"},{"text":"between","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"o"}]}
+```
+
+```highlight
+{"name": "document blocks under a schema", "language": "gesd", "source": ":Schema(:View)\nroot: column gap: #s, role: #main {\n  text title, wrap:\n  spacer\n  when addBefore {\n    icon 'x'\n  }\n  [kind: #text]\n}\n", "expect": [{"text": "column", "kind": "tag"}, {"text": "gap", "kind": "identifier"}, {"text": "role", "kind": "identifier"}, {"text": "{", "occurrence": 0, "kind": "symbol"}, {"text": "text", "occurrence": 0, "kind": "tag"}, {"text": "title", "kind": "plain"}, {"text": "wrap", "kind": "identifier"}, {"text": "spacer", "kind": "plain"}, {"text": "when", "kind": "tag"}, {"text": "addBefore", "kind": "plain"}, {"text": "{", "occurrence": 1, "kind": "symbol"}, {"text": "icon", "kind": "tag"}, {"text": "}", "occurrence": 0, "kind": "symbol"}, {"text": "kind", "kind": "identifier"}, {"text": "}", "occurrence": 1, "kind": "symbol"}], "diagnostics": []}
+```
+
+```highlight
+{"name": "document block without a schema", "language": "gesd", "source": "root: column {\n  text title\n}\n", "expect": [{"text": "column", "kind": "plain"}, {"text": "{", "kind": "symbol"}, {"text": "}", "kind": "symbol"}], "diagnostics": [{"code": "document.unquotedText", "text": "column"}]}
+```
+
+```highlight
+{"name": "store blocks", "language": "gesd", "source": ":Store(@View)\nmain: [root: row { text 'a', spacer }]\n", "expect": [{"text": "row", "kind": "tag"}, {"text": "{", "kind": "symbol"}, {"text": "text", "kind": "tag"}, {"text": "'a'", "kind": "string"}, {"text": "spacer", "kind": "plain"}, {"text": "}", "kind": "symbol"}], "diagnostics": []}
+```
+
+```highlight
+{"name": "document block reading error", "language": "gesd", "source": ":Schema(:View)\nroot: row gap: #s extra\n", "expect": [{"text": "row", "kind": "tag"}, {"text": "gap", "kind": "identifier"}, {"text": "extra", "kind": "plain"}], "diagnostics": [{"code": "document.unexpectedToken", "text": "extra", "length": 1}]}
+```
+
+```highlight
+{"name": "document block bodies end tokens", "language": "gesd", "source": ":Schema(:View)\nroot: row {text 5}\nother: row {@Hull:a}\n", "expect": [{"text": "text", "kind": "tag"}, {"text": "5", "kind": "number"}, {"text": "}", "occurrence": 0, "kind": "symbol"}, {"text": "@Hull", "kind": "type"}, {"text": "}", "occurrence": 1, "kind": "symbol"}], "diagnostics": []}
+```
+
+```highlight
+{"name":"schema roles","language":"gess","source":"wire(world) model(view) schema :Arena as { size: :Number integer between 1 and 64 }\nwire messages Events as (Hit)\nmessage Hit()\n","expect":[{"text":"wire","occurrence":0,"kind":"keyword"},{"text":"model","kind":"keyword"},{"text":"schema","kind":"keyword"},{"text":"wire","occurrence":1,"kind":"keyword"},{"text":"messages","kind":"keyword"}],"diagnostics":[]}
 ```
 
 ```highlight
@@ -182,7 +306,67 @@ and ANSI text preservation.
 ```
 
 ```highlight
-{"name":"schema network routes","language":"gess","source":"wire schema :World as { tick: :Boolean }\nwire messages :Commands as (Move)\nmessage Move()\nnetwork :Game as {\n  client sends :Commands reliable\n  server publishes :World latest at most every 50ms\n  server sends :World bulk\n}\n","expect":[{"text":"network","kind":"keyword"},{"text":":Game","kind":"type"},{"text":"client","kind":"keyword"},{"text":"sends","occurrence":0,"kind":"keyword"},{"text":"reliable","kind":"keyword"},{"text":"server","occurrence":0,"kind":"keyword"},{"text":"publishes","kind":"keyword"},{"text":":World","occurrence":1,"kind":"type"},{"text":"latest","kind":"keyword"},{"text":"at","kind":"keyword"},{"text":"most","kind":"keyword"},{"text":"every","kind":"keyword"},{"text":"50ms","kind":"number"},{"text":"bulk","kind":"keyword"}],"diagnostics":[]}
+{"name":"schema shared constant","language":"gess","source":"shared constant $cap be 3\nshared schema :S as { n: :Number }\n","expect":[{"text":"shared","occurrence":0,"kind":"keyword"},{"text":"constant","kind":"keyword"},{"text":"$cap","kind":"constant"},{"text":"shared","occurrence":1,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"s","occurrence":3}]}
+```
+
+```highlight
+{"name":"schema network routes","language":"gess","source":"wire schema :World as { tick: :Boolean }\nwire messages Commands as (Move)\nmessage Move()\nnetwork :Game as {\n  client sends Commands reliable\n  server publishes :World latest at most every 50ms\n  server sends :World bulk\n}\n","expect":[{"text":"network","kind":"keyword"},{"text":":Game","kind":"type"},{"text":"client","kind":"keyword"},{"text":"sends","occurrence":0,"kind":"keyword"},{"text":"reliable","kind":"keyword"},{"text":"server","occurrence":0,"kind":"keyword"},{"text":"publishes","kind":"keyword"},{"text":":World","occurrence":1,"kind":"type"},{"text":"latest","kind":"keyword"},{"text":"at","kind":"keyword"},{"text":"most","kind":"keyword"},{"text":"every","kind":"keyword"},{"text":"50ms","kind":"number"},{"text":"bulk","kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema owns with a projection and sending state","language":"gess","source":"schema :C as { state: :Boolean }\nprojection :P of :C as { state }\nhandle @U of :C with id :Text max 8 versioned by hash(#ges)\nwire schema :W as { u: @U(:P) }\nnetwork :G as {\n  server publishes :W latest\n  server owns @U as :P sending state\n}\n","expect":[{"text":"state","occurrence":0,"kind":"identifier"},{"text":"projection","kind":"keyword"},{"text":"state","occurrence":1,"kind":"identifier"},{"text":"owns","kind":"keyword"},{"text":":P","occurrence":2,"kind":"type"},{"text":"sending","kind":"keyword"},{"text":"state","occurrence":2,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema owns accepting changes","language":"gess","source":"schema :C as { state: :Boolean }\nhandle @U of :C with id :Text max 8 versioned by hash(#ges)\nwire schema :W as { u: @U }\nnetwork :G as {\n  server publishes :W latest\n  server owns @U sending state accepting changes from client\n}\n","expect":[{"text":"sending","kind":"keyword"},{"text":"accepting","kind":"keyword"},{"text":"changes","kind":"keyword"},{"text":"from","kind":"keyword"},{"text":"client","occurrence":0,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema party values and a visibility rule","language":"gess","source":"schema :C as { isPublic: :Boolean, party: :Boolean, visible: :Boolean, self: :Boolean }\nhandle @U of :C with id :Text max 8\nwire schema :W as { u: @U }\nnetwork :G as {\n  party viewer: @U\n  server publishes :W latest\n  server owns @U visible where isPublic or `party` or\n    self = party.viewer\n}\n","expect":[{"text":"party","occurrence":0,"kind":"identifier"},{"text":"visible","occurrence":0,"kind":"identifier"},{"text":"self","occurrence":0,"kind":"identifier"},{"text":"party","occurrence":1,"kind":"keyword"},{"text":"viewer","occurrence":0,"kind":"identifier"},{"text":"visible","occurrence":1,"kind":"keyword"},{"text":"where","kind":"keyword"},{"text":"`party`","kind":"identifier"},{"text":"self","occurrence":1,"kind":"keyword"},{"text":"party","occurrence":3,"kind":"keyword"},{"text":"viewer","occurrence":1,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema meta members of handles in a visibility rule","language":"gess","source":"schema :C as { open: :Boolean, peer: @S optional }\nhandle @G with id :Number integer between 0 and 9\nhandle @S of :C keyed by @G with part :Number integer between 0 and 9\nwire schema :W as { open: :Boolean }\nnetwork :N as {\n  party guild: @G\n  server publishes :W latest\n  server owns @S visible where self.@root = party.guild and self.@part < 5 or\n    peer has value and peer.@root.@id = 3\n}\n","expect":[{"text":"self","kind":"keyword"},{"text":"@root","occurrence":0,"kind":"builtin"},{"text":"@part","kind":"builtin"},{"text":"peer","occurrence":2,"kind":"identifier"},{"text":"@root","occurrence":1,"kind":"builtin"},{"text":"@id","kind":"builtin"},{"text":"@G","occurrence":2,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema owns block","language":"gess","source":"schema :C as { state: :Boolean, open: :Boolean }\nprojection :P of :C as { state }\nhandle @U of :C with id :Text max 8\nhandle @S of :C attached to @U\nwire schema :W as { u: @U(:P) }\nnetwork :G as {\n  server publishes :W latest\n  server owns @U {\n    as @U sending state accepting changes from client where open visible where open\n    as :P, attached @S visible where open\n  }\n  client subscribes @U(:P)\n}\n","expect":[{"text":"attached","occurrence":0,"kind":"keyword"},{"text":"as","occurrence":4,"kind":"keyword"},{"text":"@U","occurrence":4,"kind":"type"},{"text":"sending","kind":"keyword"},{"text":"accepting","kind":"keyword"},{"text":"changes","kind":"keyword"},{"text":"from","kind":"keyword"},{"text":"where","occurrence":0,"kind":"keyword"},{"text":"visible","occurrence":0,"kind":"keyword"},{"text":"open","occurrence":1,"kind":"identifier"},{"text":":P","occurrence":2,"kind":"type"},{"text":"attached","occurrence":1,"kind":"keyword"},{"text":"@S","occurrence":1,"kind":"type"},{"text":"open","occurrence":3,"kind":"identifier"},{"text":"subscribes","kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema owns block without a view","language":"gess","source":"schema :C as { state: :Boolean, open: :Boolean }\nprojection :P of :C as { state }\nhandle @U of :C with id :Text max 8\nhandle @S of :C attached to @U\nwire schema :W as { u: @U(:P) }\nnetwork :G as {\n  server publishes :W latest\n  server owns @U {\n    attached @S visible where open\n  }\n  client subscribes @U(:P)\n}\n","expect":[{"text":"owns","kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"{","occurrence":4}]}
+```
+
+```highlight
+{"name":"schema handle conflict policy","language":"gess","source":"schema :C as { keep: :Boolean, overwrite: :Boolean }\nhandle @U of :C with id :Text max 8 versioned by revision\n  conflicts keep max 8 without overwrite\nhandle @V with id :Text max 8 conflicts reject\n","expect":[{"text":"keep","occurrence":0,"kind":"identifier"},{"text":"overwrite","occurrence":0,"kind":"identifier"},{"text":"conflicts","occurrence":0,"kind":"keyword"},{"text":"keep","occurrence":1,"kind":"keyword"},{"text":"max","occurrence":1,"kind":"keyword"},{"text":"8","occurrence":2,"kind":"number"},{"text":"without","kind":"keyword"},{"text":"overwrite","occurrence":1,"kind":"keyword"},{"text":"reject","kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema handle removal policy","language":"gess","source":"schema :C as { on: :Boolean, remove: :Boolean, keep: :Boolean }\nprojection :P of :C as { on, remove, keep }\nhandle @R of :C with id :Text max 8\nhandle @U of :C keyed by @R without overwrite\n  on remove cascade\nhandle @V of :C keyed by @R on remove restrict\nhandle @W of :C keyed by @R on remove keep\n","expect":[{"text":"on","occurrence":0,"kind":"identifier"},{"text":"remove","occurrence":0,"kind":"identifier"},{"text":"keep","occurrence":0,"kind":"identifier"},{"text":"on","occurrence":2,"kind":"identifier"},{"text":"remove","occurrence":1,"kind":"identifier"},{"text":"keep","occurrence":1,"kind":"identifier"},{"text":"on","occurrence":3,"kind":"keyword"},{"text":"remove","occurrence":2,"kind":"keyword"},{"text":"cascade","occurrence":0,"kind":"keyword"},{"text":"on","occurrence":4,"kind":"keyword"},{"text":"remove","occurrence":3,"kind":"keyword"},{"text":"restrict","occurrence":0,"kind":"keyword"},{"text":"on","occurrence":5,"kind":"keyword"},{"text":"remove","occurrence":4,"kind":"keyword"},{"text":"keep","occurrence":2,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema lease type","language":"gess","source":"schema :C as { leases: :Boolean, idle: :Boolean, grace: :Boolean }\nhandle @U of :C with id :Text max 8\nhandle @L of :C\n  leases @U // who edits\n  idle 900s\n  grace $g\nprojection :P of :C as { leases, idle, grace }\n","expect":[{"text":"leases","occurrence":0,"kind":"identifier"},{"text":"idle","occurrence":0,"kind":"identifier"},{"text":"grace","occurrence":0,"kind":"identifier"},{"text":"leases","occurrence":1,"kind":"keyword"},{"text":"@U","occurrence":1,"kind":"type"},{"text":"idle","occurrence":1,"kind":"keyword"},{"text":"900s","occurrence":0,"kind":"number"},{"text":"grace","occurrence":1,"kind":"keyword"},{"text":"$g","occurrence":0,"kind":"constant"},{"text":"leases","occurrence":2,"kind":"identifier"},{"text":"idle","occurrence":2,"kind":"identifier"},{"text":"grace","occurrence":2,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema untrimmed Text","language":"gess","source":"schema :S as {\n  a: :Text max 8 untrimmed\n  b: :Text max 8\n    untrimmed // keeps its edges\n  untrimmed: :Boolean\n  trim: :Text max 8 // trim\n}\n","expect":[{"text":"untrimmed","occurrence":0,"kind":"keyword"},{"text":"untrimmed","occurrence":1,"kind":"keyword"},{"text":"untrimmed","occurrence":2,"kind":"identifier"},{"text":"trim","occurrence":3,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema Duration forms","language":"gess","source":"schema :S as {\n  a: :Duration exact between 'PT0S' and 'PT1H'\n  b: :Duration calendar\n  exact: :Date default '2026-12-16'\n}\n","expect":[{"text":"exact","occurrence":0,"kind":"keyword"},{"text":"calendar","occurrence":0,"kind":"keyword"},{"text":"exact","occurrence":1,"kind":"identifier"},{"text":":Date","occurrence":0,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema network trims the client","language":"gess","source":"wire message M(trim: :Text max 8, text: :Text max 8, from: :Text max 8)\nnetwork :G as {\n  trim text from client\n  client sends M reliable\n}\n","expect":[{"text":"trim","occurrence":0,"kind":"identifier"},{"text":"text","occurrence":0,"kind":"identifier"},{"text":"from","occurrence":0,"kind":"identifier"},{"text":"trim","occurrence":1,"kind":"keyword"},{"text":"text","occurrence":1,"kind":"keyword"},{"text":"from","occurrence":1,"kind":"keyword"},{"text":"client","occurrence":0,"kind":"keyword"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"schema network trims the server","language":"gess","source":"network :G as {\n  trim text from server\n}\n","expect":[{"text":"trim","occurrence":0,"kind":"keyword"},{"text":"text","occurrence":0,"kind":"keyword"},{"text":"from","occurrence":0,"kind":"keyword"},{"text":"server","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"s","occurrence":1}]}
+```
+
+```highlight
+{"name":"schema lease type without idle time","language":"gess","source":"handle @L of :C leases @U grace 60s\n","expect":[{"text":"leases","occurrence":0,"kind":"keyword"},{"text":"grace","occurrence":0,"kind":"keyword"}],"diagnostics":[{"code":"schema.syntax","text":"g"}]}
 ```
 
 ```highlight
@@ -294,6 +478,30 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name": "document handles", "language": "gesd", "source": "target: @Drone:7~120\nhome: @Base:'north'~#live/hangar\nseen: [@Drone:7: true]\n", "expect": [{"text": "@Drone", "kind": "type"}, {"text": ":", "kind": "symbol", "occurrence": 1}, {"text": "7", "kind": "number"}, {"text": "~", "kind": "symbol"}, {"text": "120", "kind": "number"}, {"text": "@Base", "kind": "type"}, {"text": "'north'", "kind": "string"}, {"text": "#live", "kind": "tag"}, {"text": "/", "kind": "symbol"}, {"text": "hangar", "kind": "plain"}, {"text": "@Drone", "kind": "type", "occurrence": 1}, {"text": "true", "kind": "keyword"}], "diagnostics": []}
+```
+
+```highlight
+{"name": "document handle key with a version", "language": "gesd", "source": "seen: [@Drone:7~3: true]\n", "expect": [{"text": "@Drone", "kind": "type"}, {"text": "3", "kind": "number"}], "diagnostics": [{"code": "document.invalidHandle", "text": "@Drone:7~3"}]}
+```
+
+```highlight
+{"name": "store file", "language": "gesd", "source": ":Store(@Unit)\nimport 'extra'\nscout-1: [name: 'Scout', hull: @Hull:light~, escort: @drone.brakk~]\nmodule drone.heavy {\n  Brakk: import 'brakk.gesd'\n}\nimport: [name: 'I']\n", "expect": [{"text": ":Store", "kind": "keyword"}, {"text": "@Unit", "kind": "type"}, {"text": "import", "kind": "keyword"}, {"text": "'extra'", "kind": "string"}, {"text": "scout-1", "kind": "identifier"}, {"text": "@Hull", "kind": "type"}, {"text": "light", "kind": "plain"}, {"text": "~", "kind": "symbol"}, {"text": "@", "kind": "symbol", "occurrence": 2}, {"text": "drone", "kind": "identifier"}, {"text": ".", "kind": "symbol"}, {"text": "brakk", "kind": "identifier"}, {"text": "~", "kind": "symbol", "occurrence": 1}, {"text": "module", "kind": "keyword"}, {"text": "drone", "kind": "identifier", "occurrence": 1}, {"text": ".", "kind": "symbol", "occurrence": 1}, {"text": "heavy", "kind": "identifier"}, {"text": "{", "kind": "symbol"}, {"text": "Brakk", "kind": "identifier"}, {"text": "import", "kind": "keyword", "occurrence": 1}, {"text": "}", "kind": "symbol"}, {"text": "import", "kind": "identifier", "occurrence": 2}], "diagnostics": []}
+```
+
+```highlight
+{"name": "store file reading error", "language": "gesd", "source": ":Store(@Unit)\nmodule a {\n  import 'x.gesd'\n}\n", "expect": [{"text": "module", "kind": "keyword"}, {"text": "import", "kind": "keyword"}], "diagnostics": [{"code": "document.unexpectedToken", "text": "import"}]}
+```
+
+```highlight
+{"name": "store file with sections", "language": "gesd", "source": ":Store(@Hull, @Unit)\n@Hull {\n  light: [armor: 20]\n}\n@Unit {\n  import 'units.gesd'\n  scout: [hull: @Hull:light~]\n}\n", "expect": [{"text": ":Store", "kind": "keyword"}, {"text": "@Hull", "kind": "type"}, {"text": "@Unit", "kind": "type"}, {"text": "@Hull", "kind": "type", "occurrence": 1}, {"text": "{", "kind": "symbol"}, {"text": "light", "kind": "identifier"}, {"text": "}", "kind": "symbol"}, {"text": "@Unit", "kind": "type", "occurrence": 1}, {"text": "import", "kind": "keyword"}, {"text": "'units.gesd'", "kind": "string"}, {"text": "scout", "kind": "identifier"}, {"text": "@Hull", "kind": "type", "occurrence": 2}], "diagnostics": []}
+```
+
+```highlight
+{"name": "state document with references", "language": "gesd", "source": ":Schema(:Composition)\nname: 'Brakk', escort: @gnabblo, hull: @Hull:light~\n", "expect": [{"text": ":Schema", "kind": "keyword"}, {"text": "@", "kind": "symbol"}, {"text": "gnabblo", "kind": "identifier"}, {"text": "@Hull", "kind": "type"}, {"text": "~", "kind": "symbol"}], "diagnostics": []}
+```
+
+```highlight
 {"name":"underscore names","language":"ges","source":"record :Unit_Weapon as {\n  a: :Number\n}\non Unit_Fire(x) {\n  emit Unit_Fire(x: x is :Unit_Weapon)\n}\n","expect":[{"text":":Unit_Weapon","occurrence":0,"kind":"type"},{"text":":Unit_Weapon","occurrence":1,"kind":"type"},{"text":"Unit_Fire","occurrence":0,"kind":"message"},{"text":"Unit_Fire","occurrence":1,"kind":"message"}]}
 ```
 
@@ -307,4 +515,8 @@ and ANSI text preservation.
 
 ```highlight
 {"name":"document underscore names","language":"gesd","source":":Schema(:Unit_Weapon)\ndone: :Message(Unit_Fire(v: 1))\non: :Handler(Unit_Fire(v))\n","expect":[{"text":":Unit_Weapon","kind":"type"},{"text":"Unit_Fire","occurrence":0,"kind":"message"},{"text":"Unit_Fire","occurrence":1,"kind":"message"}],"diagnostics":[]}
+```
+
+```highlight
+{"name":"resolved parameters and handle meta members","language":"ges","source":"on Hit(self as @Drone resolved, target as @Target) {\n  if self.@missing { emit Lost(id: target.@id) }\n  emit Seen(version: self.@version, level: self.level)\n}","expect":[{"text":"resolved","kind":"keyword"},{"text":"@missing","kind":"builtin"},{"text":"@id","kind":"builtin"},{"text":"@version","kind":"builtin"},{"text":"level","occurrence":1,"kind":"identifier"},{"text":"@Drone","kind":"type"}],"diagnostics":[]}
 ```

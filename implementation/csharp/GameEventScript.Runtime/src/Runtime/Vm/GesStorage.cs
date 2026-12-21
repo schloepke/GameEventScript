@@ -1,0 +1,1264 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using GameEventScript.Api;
+using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
+
+namespace GameEventScript.Runtime.Vm;
+
+// The host's own storage (specs/HostRuntime.md#storage): the internal stores of every loaded Program, shared by all
+// instances and kept across detach, the storage limit and usage, the transaction ids and log, and the running block.
+// A block stages its verbs as pending rows, one per entry it touches; reads see the stores before the block, and the
+// commit checks the limit against the summed byte delta and writes the rows in place.
+internal sealed class GesStorage
+{
+    private readonly Dictionary<string, GesInternalStore> _stores = new(StringComparer.Ordinal);
+    private readonly List<Row> _rows = [];
+    // The writable native sources in registration order and the shadows that hold entries, so a commit asks only them.
+    private readonly List<GesInternalStore> _writable = [];
+    private readonly List<GesInternalStore> _shadowed = [];
+    // The changes one source takes, reused, and the read-only view the source gets.
+    private readonly List<GesHandleChange> _changes = [];
+    private readonly ReadOnlyCollection<GesHandleChange> _changesView;
+    private int _rowCount;
+    // Whether a store's entries need a root in this storage; without one a commit checks no root.
+    private bool _rooted;
+    // Whether one of them is declared `on remove restrict`, so a commit also checks the roots it removes.
+    private bool _restricted;
+    // The stores the running load replaces, null for every other block, and the entries it would leave without their root.
+    private HashSet<GesInternalStore>? _replaced;
+    private List<GesHandle>? _orphans;
+    private GesTransactionReason _reason;
+    private string? _detail;
+    // The issues of the running change request's rejection (specs/HostRuntime.md#answer-issues), in ascending operation
+    // order, and the request's operations they name.
+    private readonly List<GesChangeIssue> _issues = [];
+    private IReadOnlyList<GesChangeOperation>? _issueOperations;
+    private GesValue[] _scratch = new GesValue[8];
+    // The types another host owns, which a block changes by a change request through their route
+    // (specs/HostRuntime.md#change-requests), the operations the running block records for them and the route they go to.
+    private Dictionary<string, GesRoutedType>? _routes;
+    private readonly List<GesChangeOperation> _operations = [];
+    private GesRoutedType? _route;
+
+    internal GesStorage(int logCapacity, IGesClock clock)
+    {
+        Keys = new GesIdempotencyKeys(clock);
+        Log = new GesTransactionLog(logCapacity, Keys);
+        _changesView = _changes.AsReadOnly();
+        Conflicts = GesInternalStore.Conflicts();
+        _stores.Add(GesHandleType.ConflictTypeName, Conflicts);
+    }
+
+    // The built-in `@Conflict` store of parked conflicts (specs/HostRuntime.md#parked-conflicts).
+    internal GesInternalStore Conflicts { get; }
+
+    // The most UTF-8 bytes of one printed value of a parked conflict.
+    internal int ConflictTextLimit { get; set; } = DefaultConflictTextLimit;
+
+    internal const int DefaultConflictTextLimit = 4096;
+
+    // The conflicts the running change request parks; its commit then writes only their `@Conflict` entries.
+    internal int Parked { get; private set; }
+
+    internal GesTransactionLog Log { get; }
+
+    // The idempotency keys of keyed blocks and requests (specs/HostRuntime.md#idempotency-keys).
+    internal GesIdempotencyKeys Keys { get; }
+
+    // The key of the running keyed block, recorded with its result at the commit.
+    private GesIdempotencyKey? _key;
+
+    // The limit in logical bytes; 0 or less is no limit.
+    internal long Limit { get; set; }
+
+    internal long Bytes { get; private set; }
+
+    internal long DroppedWrites { get; private set; }
+
+    internal bool InBlock { get; private set; }
+
+    internal IReadOnlyCollection<GesInternalStore> Stores => _stores.Values;
+
+    // The entries the latest commit inserted, changed or removed in stores with watchers; the host takes them after the commit.
+    internal List<GesStoreEvent> Events { get; } = [];
+
+    // Adds the route of a type another host owns; the builder checks that the host owns no source for it.
+    internal void AddRoute(GesHandleType type, IGesChangeRoute route)
+    {
+        var schema = type.Resolved.State!;
+        var names = new string[schema.Fields.Length];
+        for (var index = 0; index < names.Length; index++) names[index] = schema.Fields[index].Name;
+        Array.Sort(names, GesText.ScalarComparer);
+        (_routes ??= new(StringComparer.Ordinal)).Add(type.Name, new GesRoutedType(type, route, names));
+    }
+
+    // The routed type of a name, or null when the host has no route for it.
+    internal GesRoutedType? Routed(string typeName) => _routes is not null && _routes.TryGetValue(typeName, out var routed) ? routed : null;
+
+    // Whether the running block recorded operations for a route.
+    internal bool Routing => _operations.Count > 0;
+
+    // Records one operation of the running block on a routed type; a second route rejects the block.
+    internal void Record(GesRoutedType routed, GesChangeOperation operation)
+    {
+        if (_route is null) _route = routed;
+        else if (!ReferenceEquals(_route.Route, routed.Route)) Reject(GesTransactionReason.SeveralSources);
+        _operations.Add(operation);
+    }
+
+    // Whether an earlier operation of the running block replaced the place; a later one there carries no base
+    // (specs/HostRuntime.md#change-bases).
+    internal bool Replaced(string typeName, GesHandle entry, in GesChangePath path)
+    {
+        foreach (var operation in _operations)
+            if (operation.Replaces(typeName, entry, path)) return true;
+        return false;
+    }
+
+    // The native store listeners by type name in registration order (specs/HostRuntime.md#store-listeners); a store takes its
+    // listeners when it is created.
+    private Dictionary<string, IGesStoreListener[]>? _listeners;
+
+    internal void SetListeners(Dictionary<string, IGesStoreListener[]> listeners)
+    {
+        _listeners = listeners;
+        foreach (var store in _stores.Values) store.Listeners = Listeners(store.Type.Name);
+    }
+
+    private IGesStoreListener[]? Listeners(string typeName) => _listeners is not null && _listeners.TryGetValue(typeName, out var listeners) ? listeners : null;
+
+    // The stores of the host's own storage that have listeners and entries, in the scalar order of their type names: those a
+    // reset without the storage empties and reports (specs/HostRuntime.md#store-listeners).
+    internal List<GesInternalStore>? ListenedOwnStores()
+    {
+        List<GesInternalStore>? stores = null;
+        foreach (var store in _stores.Values)
+            if (store.Source is null && store.Listeners is not null && store.Count > 0) (stores ??= []).Add(store);
+        stores?.Sort(static (left, right) => GesText.ScalarComparer.Compare(left.Type.Name, right.Type.Name));
+        return stores;
+    }
+
+    internal GesInternalStore? Store(string typeName) => _stores.TryGetValue(typeName, out var store) ? store : null;
+
+    // Whether a handle type name is one of the host's internal types, the built-in `@Transaction` included.
+    internal bool IsInternal(string typeName)
+        => (_stores.TryGetValue(typeName, out var store) && store.Type.IsInternal) || string.Equals(typeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal);
+
+    // The store of a declaration; the same name with another declaration hash or entry size is a conflict and gives null.
+    internal GesInternalStore? Declare(GesHandleType type, ulong hash, long entryBytes, out bool created)
+    {
+        created = false;
+        if (_stores.TryGetValue(type.Name, out var store)) return store.Hash == hash && store.MaxEntryBytes == entryBytes ? store : null;
+        store = new GesInternalStore(type, hash, entryBytes) { Listeners = Listeners(type.Name) };
+        _stores.Add(type.Name, store);
+        created = true;
+        return store;
+    }
+
+    // The store of an external type the host owns (specs/HostRuntime.md#sources): its own storage without a source, or
+    // the shadow of a native source, writable or read-only.
+    internal GesInternalStore DeclareExternal(GesHandleType type, IGesHandleResolver? source, bool writable)
+    {
+        var store = new GesInternalStore(type, source, writable) { Listeners = Listeners(type.Name) };
+        _stores.Add(type.Name, store);
+        if (source is IGesHandleSource && writable) _writable.Add(store);
+        if (source is not null) return store;
+        foreach (var other in _stores.Values)
+        {
+            LinkRoot(store, other);
+            LinkRoot(other, store);
+        }
+
+        return store;
+    }
+
+    // Links a store with its root's when the host's own storage keeps both and an entry needs its root.
+    private void LinkRoot(GesInternalStore store, GesInternalStore root)
+    {
+        if (!store.Type.LivesWithRoot || store.Source is not null || root.Source is not null ||
+            !string.Equals(store.Type.Root!.Name, root.Type.Name, StringComparison.Ordinal)) return;
+        _rooted = true;
+        if (store.Type.OnRemove == GesRemovePolicy.Restrict) _restricted = true;
+        store.RootStore = root;
+        var dependents = root.Dependents ??= [];
+        var at = 0;
+        while (at < dependents.Count && GesText.CompareScalarOrdinal(dependents[at].Type.Name, store.Type.Name) < 0) at++;
+        dependents.Insert(at, store);
+    }
+
+    // The keyed types with `on remove cascade` or `on remove restrict`, with their roots, whose rule has no effect here: the
+    // host owns the type or its root, but does not keep both in its own storage. In type order.
+    internal SortedDictionary<string, string> InactiveRootRules()
+    {
+        var inactive = new SortedDictionary<string, string>(GesText.ScalarComparer);
+        foreach (var store in _stores.Values)
+        {
+            if (!store.External) continue;
+            if (store.Type is { IsKeyed: true, LivesWithRoot: true } && store.RootStore is null) inactive[store.Type.Name] = store.Type.Root!.Name;
+            foreach (var name in store.Type.RuledTypes)
+                if (Store(name) is not { RootStore: not null }) inactive[name] = store.Type.Name;
+        }
+
+        return inactive;
+    }
+
+    // Loads the committed state of a native source's entry into its shadow before a block changes it; nothing for an
+    // entry the shadow holds or a missing one.
+    internal void Shadow(GesInternalStore store, GesHandle key, in GesValue state)
+    {
+        var slot = store.Find(key);
+        if (slot >= 0 || state.IsNothing) return;
+        if (store.Count == 0) _shadowed.Add(store);
+        slot = store.Insert(~slot, key);
+        var fields = Scratch(store.FieldCount);
+        store.ReadState(state, fields);
+        store.Write(slot, fields, 0, false);
+        fields.Clear();
+    }
+
+    // Takes back a store that a failed Load created and no Program uses.
+    internal void Forget(string typeName)
+    {
+        if (_stores.TryGetValue(typeName, out var store) && store.Count == 0) _stores.Remove(typeName);
+    }
+
+    internal void Clear()
+    {
+        // Native sources keep their objects; only the host's own storage is cleared.
+        foreach (var store in _stores.Values)
+            if (store.Source is null)
+                store.Clear();
+        ClearRows();
+        ClearShadows();
+        ClearOperations();
+        InBlock = false;
+        Bytes = 0;
+    }
+
+    internal void CountDroppedWrite() => DroppedWrites++;
+
+    internal void Begin(bool overwrite = false)
+    {
+        // A block that ended without its commit, through a fault, a limit or a reset, leaves nothing behind.
+        if (_rowCount > 0) ClearRows();
+        if (_shadowed.Count > 0) ClearShadows();
+        ClearOperations();
+        InBlock = true;
+        Overwrite = overwrite;
+        _proposalChecked = false;
+        Parked = 0;
+        LimitExempt = false;
+        _replaced = null;
+        _orphans = null;
+        _key = null;
+        _reason = GesTransactionReason.None;
+        _detail = null;
+        _issues.Clear();
+        _issueOperations = null;
+        FailedEntry = null;
+    }
+
+    // Begins a keyed block: returns the transaction id of the key's first result, which the block then reports without
+    // running, or 0 for a new key, which the commit records. A new key over the bounds rejects the block with OwnerLimit.
+    internal long Begin(bool overwrite, GesIdempotencyKey key)
+    {
+        Begin(overwrite);
+        if (!Keys.Enabled) return 0;
+        if (Keys.Find(key) is var first and not 0)
+        {
+            InBlock = false;
+            return first;
+        }
+
+        _key = key;
+        if (!Keys.HasRoom(key.Author)) Reject(GesTransactionReason.OwnerLimit);
+        return 0;
+    }
+
+    // Settles a pending transaction in the log and its key.
+    internal void Settle(long id, GesTransactionReason reason, string? detail, int conflicts = 0, GesLoggedIssues? issues = null)
+    {
+        Log.Settle(id, reason, detail, conflicts, issues);
+        Keys.Settle(id, reason, detail, conflicts, issues);
+    }
+
+    internal bool Rejected => _reason != GesTransactionReason.None;
+
+    // The reason of the running block's rejection; None while it is not rejected.
+    internal GesTransactionReason Reason => _reason;
+
+    // Whether the running block is a compensation, which the storage limit never refuses (specs/HostRuntime.md#compensation).
+    internal bool LimitExempt { get; set; }
+
+    // Makes the running block a load, which never cascades (specs/HostRuntime.md#entries-and-their-root).
+    internal void BeginLoad() => _replaced = [];
+
+    // Replaces every entry of a store by those the load writes next.
+    internal void Replace(GesInternalStore store)
+    {
+        _replaced!.Add(store);
+        RemoveAll(store, null);
+    }
+
+    // The entries the last load would leave without their root, in handle order; null without any.
+    internal List<GesHandle>? Orphans => _orphans;
+
+    // Whether the running or last block is a `transaction overwrite` block, whose routed operations carry no base.
+    internal bool Overwrite { get; private set; }
+
+    // Rejects the running block; the first reason stays.
+    internal void Reject(GesTransactionReason reason, string? detail = null)
+    {
+        if (_reason != GesTransactionReason.None) return;
+        _reason = reason;
+        _detail = detail;
+    }
+
+    // Rejects the running block with a reason that replaces an earlier one, as a conflict replaces the replay's failure; the
+    // earlier rejection's issues go with it.
+    internal void Override(GesTransactionReason reason)
+    {
+        _reason = reason;
+        _detail = null;
+        _issues.Clear();
+    }
+
+    // Adds an issue of the running change request's rejection; the caller adds them in ascending operation order.
+    internal void AddIssue(IReadOnlyList<GesChangeOperation> operations, GesChangeIssue issue)
+    {
+        _issueOperations = operations;
+        _issues.Add(issue);
+    }
+
+    // The issues of the running block's rejection with the operations they name; null without issues.
+    internal GesLoggedIssues? Issues => _issues.Count == 0 ? null : new GesLoggedIssues(_issues.ToArray(), _issueOperations!);
+
+    // The entry that rejected the block in the last check: its state broke its type's record rules (#fieldRule), or it has no
+    // root (#missingRoot), then the first in handle order.
+    internal GesHandle? FailedEntry { get; private set; }
+
+    // The place in the failed entry's state that broke a rule, as far as a change path reaches; empty when it is not known.
+    internal IReadOnlyList<GesChangePathStep> FailedPlace { get; private set; } = [];
+
+    // Parks the running change request's conflicts (specs/HostRuntime.md#parked-conflicts): its own changes are dropped, and
+    // the caller stages one `@Conflict` entry per conflict, which the commit writes while it logs the request as rejected.
+    internal void Park(int conflicts)
+    {
+        ClearRows();
+        ClearShadows();
+        ClearOperations();
+        Parked = conflicts;
+    }
+
+    // The state of an entry as the running block leaves it; Nothing for a missing or removed entry.
+    internal GesValue StagedState(GesInternalStore store, GesHandle key)
+    {
+        var row = FindRow(store, key);
+        if (row >= 0) return _rows[row].Exists ? store.StateRecord(_rows[row].Fields.AsSpan(0, store.FieldCount)) : default;
+        var slot = store.Find(key);
+        return slot >= 0 ? store.Record(slot) : default;
+    }
+
+    // The pending row of an entry, made from its committed fields or from the defaults when it is missing or removed.
+    internal int Upsert(GesInternalStore store, GesHandle key)
+    {
+        var row = FindRow(store, key);
+        if (row >= 0)
+        {
+            var existing = _rows[row];
+            if (!existing.Exists)
+            {
+                store.Defaults.CopyTo(existing.Fields);
+                existing.Exists = true;
+                existing.Recreated = true;
+            }
+
+            return row;
+        }
+
+        var made = NewRow(store, key);
+        var slot = store.Find(key);
+        made.Existed = slot >= 0;
+        made.Exists = true;
+        if (slot >= 0)
+            for (var field = 0; field < store.FieldCount; field++) made.Fields[field] = store.Field(slot, field);
+        else store.Defaults.CopyTo(made.Fields);
+        return _rowCount - 1;
+    }
+
+    // Marks an entry removed; a missing one stays missing.
+    internal void Remove(GesInternalStore store, GesHandle key)
+    {
+        var row = FindRow(store, key);
+        if (row >= 0)
+        {
+            _rows[row].Exists = false;
+            return;
+        }
+
+        if (store.Find(key) < 0) return;
+        var made = NewRow(store, key);
+        made.Existed = true;
+        made.Exists = false;
+    }
+
+    // Removes every entry of a store, or every part of one root.
+    internal void RemoveAll(GesInternalStore store, GesHandle? root)
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store == store && (root is null || GesHandle.KeyEquals(row.Key.Id, root.Id))) row.Exists = false;
+        }
+
+        for (var slot = 0; slot < store.Count; slot++)
+        {
+            var key = store.Key(slot);
+            if (root is not null && !GesHandle.KeyEquals(key.Id, root.Id)) continue;
+            if (FindRow(store, key) >= 0) continue;
+            var made = NewRow(store, key);
+            made.Existed = true;
+            made.Exists = false;
+        }
+    }
+
+    internal ref GesValue Field(int row, int field) => ref _rows[row].Fields[field];
+
+    internal Span<GesValue> Fields(int row) => _rows[row].Fields.AsSpan(0, _rows[row].Store.FieldCount);
+
+    // The next row of the store from the cursor on that exists, for the normalization loop; -1 when none is left.
+    internal int Next(GesInternalStore store, ref int cursor)
+    {
+        while (cursor < _rowCount)
+        {
+            var row = _rows[cursor++];
+            if (row.Store == store && row.Exists) return cursor - 1;
+        }
+
+        return -1;
+    }
+
+    // Commits or rejects the running block and returns its transaction id.
+    internal long Commit(IGesRuntimeObserver? observer, GesVirtualMachine? vm)
+    {
+        InBlock = false;
+        if (_operations.Count > 0) return CommitRouted(observer);
+        long delta = 0;
+        // A change request's proposal was checked and normalized already, and nothing changed its rows since.
+        if (_reason == GesTransactionReason.None && !_proposalChecked) CheckOneSource();
+        if (_reason == GesTransactionReason.None && !_proposalChecked) NormalizeExternal();
+        if (_rooted && _reason == GesTransactionReason.None)
+        {
+            if (_replaced is not null) CheckLoadedRoots();
+            else if (CheckRoots()) Cascade();
+        }
+
+        if (_reason == GesTransactionReason.None)
+        {
+            for (var index = 0; index < _rowCount; index++)
+            {
+                var row = _rows[index];
+                // A native source's entries are its own; only the host's storage counts against the limit.
+                if (row.Store.Source is not null)
+                {
+                    row.NewBytes = 0;
+                    continue;
+                }
+
+                var slot = row.Existed ? row.Store.Find(row.Key) : -1;
+                row.NewBytes = row.Exists ? GesInternalStore.EntryBytesOf(row.Key, row.Fields.AsSpan(0, row.Store.FieldCount)) : 0;
+                delta += row.NewBytes - (slot >= 0 ? row.Store.EntryBytes(slot) : 0);
+            }
+
+            if (Limit > 0 && !LimitExempt && delta > 0 && Bytes + delta > Limit) _reason = GesTransactionReason.StorageLimit;
+        }
+
+        if (_reason == GesTransactionReason.None && _writable.Count > 0) CommitSources();
+        var parked = _reason == GesTransactionReason.None ? Parked : 0;
+        // A parked request's issues name its conflicts; a parked request the commit rejects after all has none.
+        var issues = parked > 0 || (_reason != GesTransactionReason.None && Parked == 0) ? Issues : null;
+        var id = parked > 0 ? Log.Add(GesTransactionReason.Conflict, null, parked, issues) : Log.Add(_reason, _detail, 0, issues, _reason == GesTransactionReason.MissingRoot ? FailedEntry!.TypeName : null);
+        RecordKey(id, parked > 0 ? GesTransactionReason.Conflict : _reason, parked > 0 ? null : _detail, parked, pending: false, issues);
+        if (_reason != GesTransactionReason.None)
+        {
+            ClearRows();
+            ClearShadows();
+            observer?.TransactionRejected(id, _reason);
+            return id;
+        }
+
+        for (var index = 0; index < _rowCount; index++) Apply(_rows[index], vm);
+        Bytes += delta;
+        ClearRows();
+        ClearShadows();
+        if (parked > 0) observer?.TransactionRejected(id, GesTransactionReason.Conflict);
+        else observer?.TransactionCommitted(id, delta);
+        return id;
+    }
+
+    // Commits a block that changes a type another host owns (specs/HostRuntime.md#change-requests): it may write no other
+    // source, and its transaction stays pending until the owner's answer; the host sends the operations through the route.
+    private long CommitRouted(IGesRuntimeObserver? observer)
+    {
+        if (_reason == GesTransactionReason.None)
+            for (var index = 0; index < _rowCount; index++)
+                if (Writes(_rows[index]))
+                {
+                    _reason = GesTransactionReason.SeveralSources;
+                    break;
+                }
+
+        if (_reason == GesTransactionReason.None && PendingLimit > 0 && Log.PendingCount >= PendingLimit) _reason = GesTransactionReason.PendingLimit;
+        ClearRows();
+        ClearShadows();
+        if (_reason != GesTransactionReason.None)
+        {
+            ClearOperations();
+            var rejected = Log.Add(_reason, _detail);
+            RecordKey(rejected, _reason, _detail, 0, pending: false, null);
+            observer?.TransactionRejected(rejected, _reason);
+            return rejected;
+        }
+
+        var id = Log.AddPending();
+        var key = _key is { } sent ? sent.Value : GesValue.GesNothing();
+        RecordKey(id, GesTransactionReason.None, null, 0, pending: true, null);
+        PendingSend = (id, _route!, key);
+        return id;
+    }
+
+    // Records the key of a change request the owner proposes to a participant as pending.
+    internal void RecordPendingKey(long id) => RecordKey(id, GesTransactionReason.None, null, 0, pending: true, null);
+
+    private void RecordKey(long id, GesTransactionReason reason, string? detail, int conflicts, bool pending, GesLoggedIssues? issues)
+    {
+        if (_key is not { } key) return;
+        _key = null;
+        Keys.Record(key, id, reason, detail, conflicts, pending, issues);
+    }
+
+    // The limit of pending transactions; 0 or less is no limit.
+    internal int PendingLimit { get; set; }
+
+    // The routed block the last commit left pending, with its key or Nothing, which the caller sends with Operations.
+    internal (long Id, GesRoutedType Route, GesValue Key)? PendingSend { get; set; }
+
+    // The recorded operations of the pending send; the list is reused and cleared by ClearRoutedSend.
+    internal IReadOnlyList<GesChangeOperation> Operations => _operations;
+
+    internal void ClearRoutedSend()
+    {
+        PendingSend = null;
+        ClearOperations();
+    }
+
+    // Checks a change request's staged rows for a participant, which applies them itself (specs/HostRuntime.md#change-requests):
+    // one source and the state schema, as a commit does. Returns false when the block is rejected; the caller then commits it
+    // to log the rejection, or else collects the changes and discards the block.
+    internal bool CheckProposal()
+    {
+        FailedEntry = null;
+        FailedPlace = [];
+        if (_reason == GesTransactionReason.None) CheckOneSource();
+        if (_reason == GesTransactionReason.None) NormalizeExternal();
+        if (_rooted && _reason == GesTransactionReason.None) CheckRoots();
+        _proposalChecked = _reason == GesTransactionReason.None;
+        return _proposalChecked;
+    }
+
+    // Whether CheckProposal accepted the running block's rows, so that its commit neither checks nor normalizes them again.
+    private bool _proposalChecked;
+
+    // Rejects a block that leaves an entry it writes without its root (specs/HostRuntime.md#entries-and-their-root): one it
+    // creates, or one whose root it removes. An entry that had no root before the block may change. The state after all
+    // operations counts, so their order does not matter. A removed root with an entry declared `on remove restrict` rejects
+    // the block as well.
+    private bool CheckRoots()
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store.RootStore is not { } root || !row.Exists || !(row.Recreated || Writes(row)) || RootExists(root, row.Key.Id)) continue;
+            if (!row.Existed || root.HasId(root.FindId(row.Key.Id), row.Key.Id)) Orphan(row.Key);
+        }
+
+        if (_restricted) CheckRestricted();
+        return _reason == GesTransactionReason.None;
+    }
+
+    // Rejects a block that removes a root while an entry of it declared `on remove restrict` stays.
+    private void CheckRestricted()
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store.Dependents is not { } dependents || row.Exists || !row.Existed) continue;
+            foreach (var store in dependents)
+            {
+                if (store.Type.OnRemove != GesRemovePolicy.Restrict) continue;
+                var touched = HasRows(store, _rowCount);
+                for (var slot = store.FindId(row.Key.Id); store.HasId(slot, row.Key.Id); slot++)
+                {
+                    if (touched && FindRow(store, store.Key(slot)) is var known and >= 0 && !_rows[known].Exists) continue;
+                    // The entries of one root are in handle order, so its first one decides.
+                    Orphan(store.Key(slot));
+                    break;
+                }
+            }
+        }
+    }
+
+    // Rejects the block for an entry without its root; the first one in handle order stays the failed entry.
+    private void Orphan(GesHandle key)
+    {
+        if (_reason == GesTransactionReason.None) FailedEntry = key;
+        else if (key.CompareTo(FailedEntry) < 0) FailedEntry = key;
+        _reason = GesTransactionReason.MissingRoot;
+    }
+
+    // Removes the entries of every root the block removes that the block does not write itself; they become rows of the
+    // block, so the commit treats them like its own removals.
+    internal void Cascade()
+    {
+        if (!_rooted) return;
+        var written = _rowCount;
+        for (var index = 0; index < written; index++)
+        {
+            var row = _rows[index];
+            if (row.Store.Dependents is not { } dependents || row.Exists || !row.Existed) continue;
+            foreach (var store in dependents)
+            {
+                var touched = HasRows(store, written);
+                for (var slot = store.FindId(row.Key.Id); store.HasId(slot, row.Key.Id); slot++)
+                {
+                    var key = store.Key(slot);
+                    // CheckRoots passed, so a row of the block that still exists leaves its entry unchanged.
+                    var known = touched ? FindRow(store, key) : -1;
+                    if (known >= 0)
+                    {
+                        _rows[known].Exists = false;
+                        continue;
+                    }
+
+                    var made = NewRow(store, key);
+                    made.Existed = true;
+                    made.Exists = false;
+                }
+            }
+        }
+    }
+
+    // Rejects a load that leaves an entry without its root in a type it replaces or whose root's type it replaces, and
+    // collects all of them; a load never cascades, since it would delete entries its document does not mention.
+    private void CheckLoadedRoots()
+    {
+        foreach (var store in _stores.Values)
+        {
+            if (store.RootStore is not { } root || !_replaced!.Contains(store) && !_replaced.Contains(root)) continue;
+            var roots = new HashSet<GesHandle>();
+            Remaining(root, key => roots.Add(key));
+            var typeName = root.Type.Name;
+            Remaining(store, key =>
+            {
+                if (roots.Contains(GesHandle.Create(typeName, key.Id))) return;
+                Orphan(key);
+                (_orphans ??= []).Add(key);
+            });
+        }
+
+        _orphans?.Sort(static (left, right) => left.CompareTo(right));
+    }
+
+    // Visits the keys a store holds after the block.
+    private void Remaining(GesInternalStore store, Action<GesHandle> visit)
+    {
+        var rows = new HashSet<GesHandle>();
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store != store) continue;
+            rows.Add(row.Key);
+            if (row.Exists) visit(row.Key);
+        }
+
+        for (var slot = 0; slot < store.Count; slot++)
+            if (!rows.Contains(store.Key(slot))) visit(store.Key(slot));
+    }
+
+    // Takes back what a compensation must not do to a root and its entries (specs/HostRuntime.md#compensation): the removal of
+    // a root that still has entries, then the restoration of an entry without its root. Returns whether it took back any.
+    internal bool KeepRoots()
+    {
+        if (!_rooted) return false;
+        var kept = false;
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store.Dependents is null || row.Exists || !row.Existed || !HasEntries(row)) continue;
+            TakeBack(row);
+            kept = true;
+        }
+
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store.RootStore is not { } root || !row.Exists || row.Existed || RootExists(root, row.Key.Id)) continue;
+            TakeBack(row);
+            kept = true;
+        }
+
+        return kept;
+    }
+
+    // Whether a root of the block has committed entries that the block does not remove.
+    private bool HasEntries(Row root)
+    {
+        foreach (var store in root.Store.Dependents!)
+            for (var slot = store.FindId(root.Key.Id); store.HasId(slot, root.Key.Id); slot++)
+                if (FindRow(store, store.Key(slot)) is var known && (known < 0 || _rows[known].Exists))
+                    return true;
+        return false;
+    }
+
+    // Makes a row leave its entry as it is.
+    private static void TakeBack(Row row)
+    {
+        row.Exists = row.Existed;
+        var slot = row.Store.Find(row.Key);
+        if (slot < 0) return;
+        for (var field = 0; field < row.Store.FieldCount; field++) row.Fields[field] = row.Store.Field(slot, field);
+    }
+
+    // Whether a store holds the root with the id after the block.
+    private bool RootExists(GesInternalStore root, in GesValue id)
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store == root && GesHandle.KeyEquals(row.Key.Id, id)) return row.Exists;
+        }
+
+        return root.HasId(root.FindId(id), id);
+    }
+
+    // Whether one of the first rows belongs to the store.
+    private bool HasRows(GesInternalStore store, int count)
+    {
+        for (var index = 0; index < count; index++)
+            if (_rows[index].Store == store) return true;
+        return false;
+    }
+
+    // The entries the staged rows change, in row order, with their state before and after the block; Nothing for a missing
+    // entry or a removed one.
+    internal void CollectChanges(List<(GesHandle Entry, GesValue Current, GesValue Proposed)> changes)
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (!Writes(row)) continue;
+            var store = row.Store;
+            var slot = store.Find(row.Key);
+            var current = default(GesValue);
+            if (slot >= 0)
+            {
+                var fields = Scratch(store.FieldCount);
+                for (var field = 0; field < fields.Length; field++) fields[field] = store.Field(slot, field);
+                current = store.StateRecord(fields);
+                fields.Clear();
+            }
+
+            changes.Add((row.Key, current, row.Exists ? store.StateRecord(row.Fields.AsSpan(0, store.FieldCount)) : default));
+        }
+    }
+
+    // Ends a checked block without writing it.
+    internal void Discard()
+    {
+        InBlock = false;
+        ClearRows();
+        ClearShadows();
+        ClearOperations();
+    }
+
+    private void ClearOperations()
+    {
+        _operations.Clear();
+        _route = null;
+    }
+
+    // Rejects a block that writes the types of more than one source (specs/HostRuntime.md#sources): the host's own
+    // storage, internal stores included, is one source and the type of each native source another, so the block makes at
+    // most one Commit call and stays all or nothing. A row that leaves its entry as it found it writes no source.
+    private void CheckOneSource()
+    {
+        object? first = null;
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (!Writes(row)) continue;
+            var store = row.Store;
+            var source = store.Source is null ? this : (object)store;
+            if (first is null) first = source;
+            else if (!ReferenceEquals(first, source))
+            {
+                _reason = GesTransactionReason.SeveralSources;
+                return;
+            }
+        }
+    }
+
+    // Whether a row changes its entry: it creates, removes or changes a field of it.
+    private static bool Writes(Row row)
+    {
+        var store = row.Store;
+        var slot = store.Find(row.Key);
+        if (!row.Exists) return slot >= 0;
+        if (slot < 0) return true;
+        var fields = row.Fields.AsSpan(0, store.FieldCount);
+        for (var field = 0; field < fields.Length; field++)
+            if (!fields[field].EqualsValue(in store.Field(slot, field))) return true;
+        return false;
+    }
+
+    // Writes one committed row into its store, forgets the states read of its entry and records the store event.
+    private void Apply(Row row, GesVirtualMachine? vm)
+    {
+        var store = row.Store;
+        var slot = store.Find(row.Key);
+        if (!row.Exists)
+        {
+            if (slot < 0) return;
+            if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Remove));
+            vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, true);
+            store.Remove(slot);
+            return;
+        }
+
+        var fields = row.Fields.AsSpan(0, store.FieldCount);
+        if (slot < 0)
+        {
+            if (store.Source is not null && store.Count == 0) _shadowed.Add(store);
+            slot = store.Insert(~slot, row.Key);
+            vm?.ForgetHandleState(row.Key, -1, true);
+            store.Write(slot, fields, row.NewBytes, true);
+            if (store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Insert));
+            return;
+        }
+
+        var changed = false;
+        for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
+        if (changed) vm?.ForgetHandleState(row.Key, store.Source is null ? store.Revision(slot) : -1, false);
+        store.Write(slot, fields, row.NewBytes, changed);
+        if (changed && store.RecordsEvents) Events.Add(new(store, row.Key, GesStoreEventKind.Change));
+    }
+
+    // Checks every entry a block leaves in an external store against the state schema and takes its normalized fields;
+    // an entry that does not fit rejects the block.
+    private void NormalizeExternal()
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (!row.Exists || !row.Store.External) continue;
+            var fields = row.Fields.AsSpan(0, row.Store.FieldCount);
+            var record = row.Store.StateRecord(fields);
+            if (GesHandleStates.Normalized(row.Store.Type, record) is not { } state)
+            {
+                _reason = GesTransactionReason.FieldRule;
+                FailedEntry = row.Key;
+                FailedPlace = GesSchemaValueCheck.FailingPlace(record.AsMap()!, row.Store.Type.Resolved.State!);
+                return;
+            }
+
+            row.Store.ReadState(state, fields);
+        }
+    }
+
+    // Hands the one writable native source the block writes its changes, in key order; a source that throws rejects it.
+    private void CommitSources()
+    {
+        var changes = _changes;
+        foreach (var store in _writable)
+        {
+            var source = (IGesHandleSource)store.Source!;
+            changes.Clear();
+            for (var index = 0; index < _rowCount; index++)
+            {
+                var row = _rows[index];
+                if (row.Store != store) continue;
+                var slot = store.Find(row.Key);
+                var fields = row.Fields.AsSpan(0, store.FieldCount);
+                GesHandleChange change;
+                if (!row.Exists)
+                {
+                    if (slot < 0) continue;
+                    change = new GesHandleChange(GesHandleChangeKind.Removed, row.Key);
+                }
+                else if (slot < 0) change = new GesHandleChange(GesHandleChangeKind.Created, row.Key, store.StateRecord(fields));
+                else
+                {
+                    var changed = false;
+                    for (var field = 0; field < fields.Length && !changed; field++) changed = !fields[field].EqualsValue(in store.Field(slot, field));
+                    if (!changed) continue;
+                    change = new GesHandleChange(GesHandleChangeKind.Changed, row.Key, store.StateRecord(fields));
+                }
+
+                changes.Add(change);
+            }
+
+            if (changes.Count == 0) continue;
+
+            changes.Sort(static (left, right) => left.Handle.CompareTo(right.Handle));
+            try
+            {
+                source.Commit(_changesView);
+            }
+            catch (GesFatalRuntimeException)
+            {
+                changes.Clear();
+                throw;
+            }
+            catch (Exception)
+            {
+                changes.Clear();
+                _reason = GesTransactionReason.SourceFailed;
+                return;
+            }
+
+            // The view is valid only during the call; the reused list keeps no changes after it.
+            changes.Clear();
+            return;
+        }
+    }
+
+    // Empties the shadows of native sources, which hold entries only while a block runs.
+    private void ClearShadows()
+    {
+        foreach (var store in _shadowed) store.Clear();
+        _shadowed.Clear();
+    }
+
+    // A scratch span for the fields of one record.
+    internal Span<GesValue> Scratch(int length)
+    {
+        if (_scratch.Length < length) _scratch = new GesValue[Math.Max(length, _scratch.Length * 2)];
+        return _scratch.AsSpan(0, length);
+    }
+
+    internal bool HasRow(GesInternalStore store, GesHandle key) => FindRow(store, key) >= 0;
+
+    private int FindRow(GesInternalStore store, GesHandle key)
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            if (row.Store == store && row.Key.CompareTo(key) == 0) return index;
+        }
+
+        return -1;
+    }
+
+    private Row NewRow(GesInternalStore store, GesHandle key)
+    {
+        Row row;
+        if (_rowCount < _rows.Count) row = _rows[_rowCount];
+        else
+        {
+            row = new Row();
+            _rows.Add(row);
+        }
+
+        _rowCount++;
+        row.Store = store;
+        row.Key = key;
+        row.Recreated = false;
+        if (row.Fields.Length < store.FieldCount) row.Fields = new GesValue[store.FieldCount];
+        return row;
+    }
+
+    private void ClearRows()
+    {
+        for (var index = 0; index < _rowCount; index++)
+        {
+            var row = _rows[index];
+            Array.Clear(row.Fields, 0, row.Fields.Length);
+            row.Store = null!;
+            row.Key = null!;
+        }
+
+        _rowCount = 0;
+        _proposalChecked = false;
+    }
+
+    private sealed class Row
+    {
+        internal GesInternalStore Store = null!;
+        internal GesHandle Key = null!;
+        internal GesValue[] Fields = [];
+        internal bool Existed;
+        internal bool Exists;
+        // Whether the block removed the entry and wrote it again, which counts as a write even with the same fields.
+        internal bool Recreated;
+        internal long NewBytes;
+    }
+}
+
+// A handle type another host owns, with its route and its state field names in canonical order.
+internal sealed class GesRoutedType(GesHandleType type, IGesChangeRoute route, string[] fieldNames)
+{
+    internal GesHandleType Type { get; } = type;
+
+    internal IGesChangeRoute Route { get; } = route;
+
+    internal string[] FieldNames { get; } = fieldNames;
+}
+
+// The store of the built-in `@Transaction`, the transaction log: a ring of the latest transactions, read only to scripts.
+// A change request that waits for a participant's answer stays readable as pending beyond the ring until it is settled.
+internal sealed class GesTransactionLog : IGesHandleResolver
+{
+    internal const int DefaultCapacity = 64;
+    private static readonly string[] FieldNames = ["compensated", "conflicts", "detail", "issues", "orphanType", "reason", "status"];
+
+    private readonly GesTransactionReason[] _reasons;
+    private readonly string?[] _details;
+    // The issues of a rejected change request (specs/HostRuntime.md#answer-issues), null without.
+    private readonly GesLoggedIssues?[] _issues;
+    // The conflicts the owner parked for a request it rejected with `#conflict`.
+    private readonly int[] _conflicts;
+    // The type of the entry that would have no root, of a `#missingRoot` rejection this host decided; null without. Such a
+    // result frees its key, so only the ring holds it, and a change request's answer does not carry it.
+    private readonly string?[] _orphanTypes;
+    // Whether the owner confirmed the compensation of a transaction (specs/HostRuntime.md#compensation).
+    private readonly bool[] _compensated;
+    private readonly SortedSet<long> _pending = [];
+    // Keyed transactions keep their result readable while their key lives, beyond the ring.
+    private readonly GesIdempotencyKeys _keys;
+
+    internal GesTransactionLog(int capacity, GesIdempotencyKeys keys)
+    {
+        _keys = keys;
+        _reasons = new GesTransactionReason[capacity > 0 ? capacity : DefaultCapacity];
+        _details = new string?[_reasons.Length];
+        _issues = new GesLoggedIssues?[_reasons.Length];
+        _orphanTypes = new string?[_reasons.Length];
+        _conflicts = new int[_reasons.Length];
+        _compensated = new bool[_reasons.Length];
+    }
+
+    // The id of the latest transaction; ids start at 1.
+    internal long LastId { get; private set; }
+
+    internal int Capacity => _reasons.Length;
+
+    internal int PendingCount => _pending.Count;
+
+    internal bool IsPending(long id) => _pending.Contains(id);
+
+    internal long Add(GesTransactionReason reason, string? detail = null, int conflicts = 0, GesLoggedIssues? issues = null, string? orphanType = null)
+    {
+        LastId++;
+        var slot = (int)(LastId % _reasons.Length);
+        _reasons[slot] = reason;
+        _details[slot] = detail;
+        _issues[slot] = issues;
+        _conflicts[slot] = conflicts;
+        _orphanTypes[slot] = orphanType;
+        _compensated[slot] = false;
+        return LastId;
+    }
+
+    // Logs a transaction that waits for its owner's later answer.
+    internal long AddPending()
+    {
+        var id = Add(GesTransactionReason.None);
+        _pending.Add(id);
+        return id;
+    }
+
+    // Settles a pending transaction; one the ring no longer holds is forgotten.
+    internal void Settle(long id, GesTransactionReason reason, string? detail, int conflicts = 0, GesLoggedIssues? issues = null)
+    {
+        if (!_pending.Remove(id) || !InRing(id)) return;
+        var slot = (int)(id % _reasons.Length);
+        _reasons[slot] = reason;
+        _details[slot] = detail;
+        _issues[slot] = issues;
+        _conflicts[slot] = conflicts;
+    }
+
+    // Marks a settled transaction the ring still holds as compensated.
+    internal void SetCompensated(long id)
+    {
+        if (InRing(id) && !_pending.Contains(id)) _compensated[(int)(id % _reasons.Length)] = true;
+    }
+
+    internal bool IsCompensated(long id) => InRing(id) && _compensated[(int)(id % _reasons.Length)];
+
+    internal void Clear()
+    {
+        LastId = 0;
+        _pending.Clear();
+        _keys.Clear();
+        Array.Clear(_details, 0, _details.Length);
+        Array.Clear(_issues, 0, _issues.Length);
+        Array.Clear(_orphanTypes, 0, _orphanTypes.Length);
+    }
+
+    // The outcome of a settled transaction the log or a live key still holds, or null, also while it is pending.
+    internal GesTransactionReason? Outcome(long id) => Settled(id, out var reason, out _, out _, out _) ? reason : null;
+
+    // The detail tag of a settled rejection the log or a live key still holds.
+    internal string? Detail(long id) => Settled(id, out var reason, out var detail, out _, out _) && reason != GesTransactionReason.None ? detail : null;
+
+    // The conflicts the owner parked for a settled rejection the log or a live key still holds; 0 otherwise.
+    internal int Conflicts(long id) => Settled(id, out var reason, out _, out var conflicts, out _) && reason == GesTransactionReason.Conflict ? conflicts : 0;
+
+    // The issues of a settled rejection the log or a live key still holds; empty otherwise.
+    internal IReadOnlyList<GesChangeIssue> Issues(long id)
+        => Settled(id, out var reason, out _, out _, out var issues) && reason != GesTransactionReason.None && issues is not null ? issues.Issues : GesChangeIssue.Empty;
+
+    private bool Settled(long id, out GesTransactionReason reason, out string? detail, out int conflicts, out GesLoggedIssues? issues)
+    {
+        if (_pending.Contains(id))
+        {
+            reason = GesTransactionReason.None;
+            detail = null;
+            conflicts = 0;
+            issues = null;
+            return false;
+        }
+
+        if (InRing(id))
+        {
+            var slot = (int)(id % _reasons.Length);
+            reason = _reasons[slot];
+            detail = _details[slot];
+            conflicts = _conflicts[slot];
+            issues = _issues[slot];
+            return true;
+        }
+
+        return _keys.Kept(id, out reason, out detail, out conflicts, out issues);
+    }
+
+    private bool InRing(long id) => id >= 1 && id <= LastId && LastId - id < _reasons.Length;
+
+    private bool Holds(long id) => InRing(id) || _pending.Contains(id) || _keys.Kept(id, out _, out _, out _, out _);
+
+    public void Resolve(GesHandleResolveCall call)
+    {
+        var id = call.Handle.Id;
+        if (id.ValueKind != GesBytecodeTypeKind.Integer || !Holds(id.AsInteger()))
+        {
+            call.SetMissing();
+            return;
+        }
+
+        var pending = !Settled(id.AsInteger(), out var reason, out var detail, out var conflicts, out var issues);
+        var values = new GesValue[7];
+        values[0] = GesValue.GesBoolean(!pending && IsCompensated(id.AsInteger()));
+        values[1] = GesValue.GesInteger(reason == GesTransactionReason.Conflict ? conflicts : 0);
+        if (reason != GesTransactionReason.None && detail is not null) values[2] = GesValue.GesTag(detail);
+        values[3] = reason != GesTransactionReason.None && issues is not null ? issues.Value() : GesValue.GesList([]);
+        if (InRing(id.AsInteger()) && _orphanTypes[(int)(id.AsInteger() % _reasons.Length)] is { } orphanType) values[4] = GesValue.GesText(orphanType);
+        if (reason != GesTransactionReason.None) values[5] = GesValue.GesTag(ReasonTag(reason));
+        values[6] = GesValue.GesTag(pending ? "pending" : reason == GesTransactionReason.None ? "applied" : "rejected");
+        var record = new GesValue();
+        record.SetRecord(GesHandleType.TransactionTypeName, new GesValueMap(FieldNames, values));
+        call.SetState(record, GesValue.GesInteger(0));
+    }
+
+    public IReadOnlyList<GesHandle> Handles(GesHandle? root)
+    {
+        var first = Math.Max(1, LastId - _reasons.Length + 1);
+        var older = new SortedSet<long>();
+        // Pending transactions and kept keyed results older than the ring come first, in id order.
+        foreach (var id in _pending)
+            if (id < first) older.Add(id);
+        foreach (var id in _keys.KeptIds)
+            if (id < first) older.Add(id);
+        var handles = new List<GesHandle>((int)(LastId - first + 1) + older.Count);
+        foreach (var id in older) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
+        for (var id = first; id <= LastId; id++) handles.Add(GesHandle.Create(GesHandleType.TransactionTypeName, GesValue.GesInteger(id)));
+        return handles;
+    }
+
+    public bool? Contains(GesHandle handle) => handle.Id.ValueKind == GesBytecodeTypeKind.Integer && Holds(handle.Id.AsInteger());
+
+    // Whether an owner answers a change request with a reason; the others answer only a compensation.
+    internal static bool AnswersChange(GesTransactionReason reason)
+        => reason is >= GesTransactionReason.None and <= GesTransactionReason.MissingRoot or GesTransactionReason.Leased;
+
+    internal static string ReasonTag(GesTransactionReason reason) => reason switch
+    {
+        GesTransactionReason.StorageLimit => "storageLimit",
+        GesTransactionReason.IndexOutOfBounds => "indexOutOfBounds",
+        GesTransactionReason.TypeMismatch => "typeMismatch",
+        GesTransactionReason.FieldRule => "fieldRule",
+        GesTransactionReason.ReadOnly => "readOnly",
+        GesTransactionReason.SourceFailed => "sourceFailed",
+        GesTransactionReason.SeveralSources => "severalSources",
+        GesTransactionReason.NoRight => "noRight",
+        GesTransactionReason.Refused => "refused",
+        GesTransactionReason.Undecided => "undecided",
+        GesTransactionReason.OwnerLimit => "ownerLimit",
+        GesTransactionReason.Unreachable => "unreachable",
+        GesTransactionReason.PendingLimit => "pendingLimit",
+        GesTransactionReason.Conflict => "conflict",
+        GesTransactionReason.OverwriteForbidden => "overwriteForbidden",
+        GesTransactionReason.MissingRoot => "missingRoot",
+        GesTransactionReason.Expired => "expired",
+        GesTransactionReason.NotFound => "notFound",
+        GesTransactionReason.NotCompensable => "notCompensable",
+        GesTransactionReason.Leased => "leased",
+        _ => "notOwned",
+    };
+}
+
+// The issues of a rejected change request (specs/HostRuntime.md#answer-issues) with the request's operations, which map
+// each issue to the entry and the path that `@Transaction.issues` reads.
+internal sealed class GesLoggedIssues(GesChangeIssue[] issues, IReadOnlyList<GesChangeOperation> operations)
+{
+    private static readonly string[] FieldNames = ["detail", "entry", "path"];
+
+    internal IReadOnlyList<GesChangeIssue> Issues { get; } = GesChangeIssue.View(issues);
+
+    // The issues of a request that name one of its operations; null without any.
+    internal static GesLoggedIssues? Of(IReadOnlyList<GesChangeIssue> issues, IReadOnlyList<GesChangeOperation> operations)
+    {
+        var count = 0;
+        while (count < issues.Count && issues[count].Operation < operations.Count) count++;
+        if (count == 0) return null;
+        var kept = new GesChangeIssue[count];
+        for (var index = 0; index < count; index++) kept[index] = issues[index];
+        return new GesLoggedIssues(kept, operations);
+    }
+
+    // The `@Transaction` field: a List of `ChangeIssue` Records with the operation's entry, Nothing for a `removeAll` of the
+    // whole store, its path or the empty Text for the whole entry, and the detail tag or Nothing.
+    internal GesValue Value()
+    {
+        var items = new GesValue[Issues.Count];
+        for (var index = 0; index < items.Length; index++)
+        {
+            var issue = Issues[index];
+            var operation = operations[issue.Operation];
+            var values = new GesValue[3];
+            if (issue.Detail is { } detail) values[0] = GesValue.GesTag(detail);
+            if (operation.Entry is { } entry) values[1] = GesValue.GesHandle(entry);
+            values[2] = GesValue.GesText(operation.Path ?? string.Empty);
+            var record = new GesValue();
+            record.SetRecord("ChangeIssue", new GesValueMap(FieldNames, values));
+            items[index] = record;
+        }
+
+        return GesValue.GesList(items);
+    }
+}

@@ -17,56 +17,146 @@ struct GesMapEntry: Hashable {
     }
 }
 
-/// An immutable map in ascending Unicode scalar key order with last-entry-wins duplicates.
+/// An immutable map in ascending Unicode scalar key order with last-entry-wins duplicates. Handle keys follow every
+/// Text key, in handle order.
 public struct GesValueMap: Hashable {
     // Canonical keys in ascending Unicode scalar order and their values at the same positions. Maps built from
-    // one constant key layout share its key array.
+    // one constant key layout share its key array. Handle keys follow the Text keys; keyStorage holds their text forms.
     let keyStorage: [String]
     let valueStorage: [GesValue]
+    // The handle keys after the first textCount Text keys; empty without handle keys.
+    let handleStorage: [GesHandle]
 
-    // Sorts entries by scalar-exact keys and keeps the last input value for each duplicate key.
+    // Derived rather than stored: handle keys must not grow every Map and Record payload.
+    var textCount: Int { keyStorage.count - handleStorage.count }
+
+    // Entries in canonical key order, the last input value of each duplicate key winning. Keys already in strictly ascending
+    // scalar order, which one comparison per key detects, are taken as they are; others are sorted.
     init(_ entries: [GesMapEntry]) {
-        let sorted = entries.enumerated().sorted {
-            if GesText.scalarEqual($0.element.key, $1.element.key) { return $0.offset < $1.offset }
-            return GesText.scalarLess($0.element.key, $1.element.key)
+        var ordered = true
+        var index = 1
+        while index < entries.count {
+            if !GesText.scalarLess(entries[index - 1].key, entries[index].key) {
+                ordered = false
+                break
+            }
+            index += 1
         }
-        var keys: [String] = []
-        var values: [GesValue] = []
-        keys.reserveCapacity(sorted.count)
-        values.reserveCapacity(sorted.count)
-        for item in sorted {
-            if let last = keys.last, GesText.scalarEqual(last, item.element.key) {
-                values[values.count - 1] = item.element.value
+        let keys = entries.map(\.key)
+        let values = entries.map(\.value)
+        if ordered {
+            keyStorage = keys
+            valueStorage = values
+        } else {
+            (keyStorage, valueStorage) = Self.sorted(keys, values, entries.count)
+        }
+        handleStorage = []
+    }
+
+    // Parallel keys and values in canonical key order, the last value of each duplicate key winning; extra keys or values
+    // beyond the shorter array are ignored. Keys already in strictly ascending scalar order, which one comparison per key
+    // detects, are taken as they are, sharing both arrays when they are equally long; others are sorted.
+    init(keys: [String], values: [GesValue]) {
+        let count = Swift.min(keys.count, values.count)
+        var ordered = true
+        var index = 1
+        while index < count {
+            if !GesText.scalarLess(keys[index - 1], keys[index]) {
+                ordered = false
+                break
+            }
+            index += 1
+        }
+        if ordered {
+            keyStorage = count == keys.count ? keys : Array(keys[..<count])
+            valueStorage = count == values.count ? values : Array(values[..<count])
+        } else {
+            (keyStorage, valueStorage) = Self.sorted(keys, values, count)
+        }
+        handleStorage = []
+    }
+
+    // Sorts the first count keys through an array of their positions, not through entries, and keeps the last input value
+    // of each duplicate key.
+    private static func sorted(_ keys: [String], _ values: [GesValue], _ count: Int) -> ([String], [GesValue]) {
+        var order = Array(0..<count)
+        order.sort { left, right in
+            if GesText.scalarEqual(keys[left], keys[right]) { return left < right }
+            return GesText.scalarLess(keys[left], keys[right])
+        }
+        var sortedKeys: [String] = []
+        var sortedValues: [GesValue] = []
+        sortedKeys.reserveCapacity(count)
+        sortedValues.reserveCapacity(count)
+        for position in order {
+            if let last = sortedKeys.last, GesText.scalarEqual(last, keys[position]) {
+                sortedValues[sortedValues.count - 1] = values[position]
             } else {
-                keys.append(item.element.key)
-                values.append(item.element.value)
+                sortedKeys.append(keys[position])
+                sortedValues.append(values[position])
             }
         }
-        keyStorage = keys
-        valueStorage = values
+        return (sortedKeys, sortedValues)
     }
 
     // Trusted entries already in canonical order without duplicate keys.
     init(canonical entries: [GesMapEntry]) {
         keyStorage = entries.map(\.key)
         valueStorage = entries.map(\.value)
+        handleStorage = []
     }
 
     // Trusted canonical keys (shared layout) and values at the same positions.
     init(canonicalKeys: [String], values: [GesValue]) {
         keyStorage = canonicalKeys
         valueStorage = values
+        handleStorage = []
+    }
+
+    // Trusted canonical keys with handle keys: unique Text keys in scalar order, then unique handles in handle order,
+    // whose values follow those of the Text keys.
+    init(canonicalKeys: [String], handles: [GesHandle], values: [GesValue]) {
+        keyStorage = handles.isEmpty ? canonicalKeys : canonicalKeys + handles.map(\.description)
+        valueStorage = values
+        handleStorage = handles
+    }
+
+    // A map of Text and handle keys in any order; the last value of an equal key wins. Nil when a key is neither a
+    // Text nor a handle.
+    static func fromKeyValues(_ keys: [GesValue], _ values: [GesValue]) -> GesValueMap? {
+        var texts: [GesMapEntry] = []
+        var handles: [GesHandle: (key: GesHandle, value: GesValue)] = [:]
+        for index in keys.indices {
+            let key = keys[index]
+            if key.valueKind == .text {
+                texts.append(GesMapEntry(key: key.textValue!, value: values[index]))
+            } else if let handle = key.handleValue {
+                handles[handle] = (handle, values[index])
+            } else {
+                return nil
+            }
+        }
+        let textMap = GesValueMap(texts)
+        let handleKeys = handles.keys.sorted()
+        return GesValueMap(
+            canonicalKeys: textMap.keyStorage,
+            handles: handleKeys.map { handles[$0]!.key },
+            values: textMap.valueStorage + handleKeys.map { handles[$0]!.value }
+        )
     }
 
     /// Maps are equal when their keys match by exact Unicode scalar sequence and their values are equal in order.
+    /// Handle keys are equal by type and identity.
     public static func == (left: Self, right: Self) -> Bool {
-        left.keyStorage.count == right.keyStorage.count && left.valueStorage == right.valueStorage
-            && zip(left.keyStorage, right.keyStorage).allSatisfy { GesText.scalarEqual($0, $1) }
+        left.keyStorage.count == right.keyStorage.count && left.textCount == right.textCount && left.valueStorage == right.valueStorage
+            && zip(left.keyStorage[..<left.textCount], right.keyStorage[..<right.textCount]).allSatisfy { GesText.scalarEqual($0, $1) }
+            && left.handleStorage == right.handleStorage
     }
 
-    /// Hashes keys by Unicode scalar sequence and values in key order, consistent with `==`.
+    /// Hashes keys by Unicode scalar sequence or handle identity and values in key order, consistent with `==`.
     public func hash(into hasher: inout Hasher) {
-        for key in keyStorage { GesText.hashScalars(key, into: &hasher) }
+        for key in keyStorage[..<textCount] { GesText.hashScalars(key, into: &hasher) }
+        for handle in handleStorage { hasher.combine(handle) }
         hasher.combine(valueStorage)
     }
 
@@ -75,29 +165,64 @@ public struct GesValueMap: Hashable {
 
     var entries: [GesMapEntry] { zip(keyStorage, valueStorage).map { GesMapEntry(key: $0, value: $1) } }
 
-    var keys: [GesValue] { keyStorage.map { .text($0) } }
+    var keys: [GesValue] { keyStorage.indices.map(keyValue(at:)) }
+
+    // The key at a position as a value: a Text or a handle.
+    func keyValue(at index: Int) -> GesValue { index < textCount ? .text(keyStorage[index]) : .handle(handleStorage[index - textCount]) }
 
     var values: [GesValue] { valueStorage }
 
-    /// Looks up an exact scalar key, distinguishing absence from a stored Nothing.
-    public func get(_ key: String) -> GesValue? {
+    /// Looks up an exact scalar Text key, distinguishing absence from a stored Nothing.
+    public func get(_ key: String) -> GesValue? { indexOfKey(key).map { valueStorage[$0] } }
+
+    /// Tests whether a scalar-exact key is present, including keys storing Nothing.
+    public func containsKey(_ key: String) -> Bool { get(key) != nil }
+
+    /// Looks up a handle key by type and identity, ignoring its version; nil when absent.
+    public func get(_ key: GesHandle) -> GesValue? { indexOfHandle(key).map { valueStorage[$0] } }
+
+    // A map of the same keys with other values, in the order of the keys.
+    func withValues(_ values: [GesValue]) -> GesValueMap { GesValueMap(canonicalKeys: handleStorage.isEmpty ? keyStorage : Array(keyStorage[..<textCount]), handles: handleStorage, values: values) }
+
+    // The position of a Text key, or nil.
+    func indexOfKey(_ key: String) -> Int? {
         var low = 0
-        var high = keyStorage.count
+        var high = textCount
         while low < high {
             let middle = low + (high - low) / 2
             let candidate = keyStorage[middle]
-            if GesText.scalarEqual(candidate, key) { return valueStorage[middle] }
+            if GesText.scalarEqual(candidate, key) { return middle }
             if GesText.scalarLess(candidate, key) { low = middle + 1 } else { high = middle }
         }
         return nil
     }
 
-    /// Tests whether a scalar-exact key is present, including keys storing Nothing.
-    public func containsKey(_ key: String) -> Bool { get(key) != nil }
+    // The position of a handle key, or nil.
+    func indexOfHandle(_ key: GesHandle) -> Int? {
+        var low = 0
+        var high = handleStorage.count
+        while low < high {
+            let middle = low + (high - low) / 2
+            let comparison = GesHandle.compare(handleStorage[middle], key)
+            if comparison == 0 { return textCount + middle }
+            if comparison < 0 { low = middle + 1 } else { high = middle }
+        }
+        return nil
+    }
+
+    /// Tests whether a handle key is present by type and identity, including keys storing Nothing.
+    public func containsKey(_ key: GesHandle) -> Bool { get(key) != nil }
+
+    /// The handle key at a zero-based index, or nil for a Text key. Invalid indices are caller errors.
+    public func handleKey(at index: Int) -> GesHandle? {
+        precondition(index >= 0 && index < keyStorage.count, "Map index out of range.")
+        return index < textCount ? nil : handleStorage[index - textCount]
+    }
 
     subscript(index: Int) -> GesMapEntry { GesMapEntry(key: keyStorage[index], value: valueStorage[index]) }
 
-    /// The key at a zero-based index in ascending Unicode scalar key order. Invalid indices are caller errors.
+    /// The key at a zero-based index in canonical key order; a handle key is its text form. Invalid indices are caller
+    /// errors.
     public func key(at index: Int) -> String { keyStorage[index] }
 
     /// The value at a zero-based index, in the same order as `key(at:)`. Invalid indices are caller errors.
@@ -118,6 +243,33 @@ public struct GesValueMap: Hashable {
             }
         }
         return .init(canonicalKeys: keys, values: values)
+    }
+
+    // A copy of a map without handle keys with one entry set, or left out for Nothing; it shares the keys when they stay.
+    func with(_ key: String, _ value: GesValue) -> GesValueMap {
+        var keys = keyStorage
+        var values = valueStorage
+        if let index = indexOfKey(key) {
+            if value.isNothing {
+                keys.remove(at: index)
+                values.remove(at: index)
+            } else {
+                values[index] = value
+            }
+        } else if !value.isNothing {
+            let index = keys.firstIndex { GesText.scalarLess(key, $0) } ?? keys.count
+            keys.insert(key, at: index)
+            values.insert(value, at: index)
+        }
+        return .init(canonicalKeys: keys, values: values)
+    }
+
+    // A copy of a Record's fields with one of them set, where a field keeps its place when it holds Nothing.
+    func withField(_ key: String, _ value: GesValue) -> GesValueMap {
+        guard let index = indexOfKey(key) else { return with(key, value) }
+        var values = valueStorage
+        values[index] = value
+        return .init(canonicalKeys: keyStorage, values: values)
     }
 
     // Key operands in scalar order for `selecting`; a map's own keys already are.

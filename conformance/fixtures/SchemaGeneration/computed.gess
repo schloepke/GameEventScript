@@ -1,8 +1,10 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 // The fixture of the checked-in computed code: the static form in plain binary64 and Boolean code, with guards, fallbacks,
-// percentages, sums, three-valued logic, functions and a name in backticks, and the dynamic form where whole numbers beyond
-// 2^53 could meet.
+// percentages, sums, three-valued logic, fallbacks evaluated only when needed, functions and a name in backticks, and the dynamic form where whole numbers beyond
+// 2^53 could meet. Two filtered projections give the model of the source their rule tests, and the cell nests a computed field.
+// The card compares closed tags of one set, of two sets and of a named set, and handles by identity, with optional operands
+// guarded by `has value` or a fallback; the tally holds such comparisons in the dynamic form.
 wire(computed) model(computed) schema :Reactor as {
   energy: :Quantity(J) between 0J and 1MJ step 1J
   duration: :Quantity(s) between 0s and 60s step 1ms
@@ -29,8 +31,149 @@ wire(computed) model(computed) schema :Reactor as {
   length: :Number between 0 and 10 step 0.5
   half: :Number computed by `length` / 2
   settled: :Number computed by floor (ticks / 3) + 1
+  fallen: :Number computed by (trim * 2) default (`length` + 1)
+  stretched: :Number computed by (ticks + trim) default (ticks * 3)
+  paired: :Boolean computed by (ticks > trim or ticks < 0) default false
 }
 
 schema :Cell as {
   draw: :Quantity(W) between 0W and 5kW step 1W
+  peak: :Quantity(W) computed by draw * 2
+}
+
+projection :Charged of :Reactor as { energy, duration } where energy > 1kJ and duration > 0s
+projection :Trimmed of :Reactor where trimmed has value and trimmed > 4
+
+schema :ProfileState as { name: :Text max 16 }
+handle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100
+tags :Rank as (#private, #public, #boss)
+
+wire(computed) model(computed) schema :Card as {
+  kind: :Tag(#minion, #boss, #elite)
+  rank: :Rank optional
+  team: :Tag(#red, #blue, #boss) optional
+  owner: @Profile
+  viewer: @Profile~ optional
+  isPublic: :Boolean
+  boss: :Boolean computed by kind = #boss
+  notBoss: :Boolean computed by kind <> #boss
+  sameTeam: :Boolean computed by (kind = team) default false
+  own: :Boolean computed by owner = viewer default false
+  visible: :Boolean computed by (isPublic or owner = viewer) default false
+  hidden: :Boolean computed by not (isPublic or owner = viewer) default true
+  ranked: :Boolean computed by rank has value and rank = #public
+  guarded: :Boolean computed by viewer has value and owner <> viewer
+}
+
+wire(computed) model(computed) schema :Tally as {
+  ticks: :Number integer
+  kind: :Tag(#minion, #boss, #elite)
+  owner: @Profile
+  viewer: @Profile optional
+  big: :Boolean computed by (ticks * 3 > 5 or kind = #boss) and (viewer has value or owner <> viewer) default false
+}
+
+// Aggregates within a selector read a List of the element, which may be a List itself, also where the record has a List of the
+// same name, and computed fields of a schema that stands behind the reader. `summed` and `pooled` are static, `ticked`
+// and `mixed` dynamic.
+wire(computed) model(computed) schema :Workflow as {
+  notes: :List(:Number integer between 0 and 9) max 5
+  steps: :List(:Step) max 4
+  rows: :List(:List(:Number integer between 0 and 9) max 3) max 4
+  counted: :Number computed by steps[:sum step => step.notes[:count]]
+  summed: :Number computed by steps[:sum step => step.notes[:sum] + step.points + notes[:sum]]
+  chosen: :Number computed by steps[:sum step => step.notes[:sum] when step.active, otherwise step.ticks[:count]]
+  ticked: :Number computed by steps[:sum step => step.ticks[:sum]]
+  mixed: :Number computed by steps[:sum step => step.ticks[:sum] + step.ticks[:sum] * notes[:sum]]
+  partly: :Number optional computed by steps[:sum step => step.extra * step.notes[:count]]
+  pooled: :Number computed by steps[:sum step => step.card.notes[:sum]]
+  cells: :Number computed by rows[:sum row => row[:count]]
+  total: :Number computed by rows[:sum row => row[:sum]]
+}
+
+schema :Step as {
+  notes: :List(:Number integer between 0 and 9) max 3
+  ticks: :List(:Number integer) max 3
+  active: :Boolean
+  extra: :Number integer between 0 and 9 optional
+  card: :StepCard
+  points: :Number computed by notes[:sum] * 2
+}
+
+schema :StepCard as { notes: :List(:Number integer between 0 and 9) max 2 }
+
+// `below` reads `size` of the elements, which is declared behind it and needs no element.
+wire(computed) model(computed) schema :Branch as {
+  own: :Number integer between 0 and 9
+  branches: :List(:Branch) max 3 depth 3
+  below: :Number computed by branches[:sum branch => branch.size]
+  grand: :Number computed by branches[:sum branch => branch.branches[:count]]
+  size: :Number computed by own * 2
+}
+
+// Counts and tests with a condition over the elements: records, numbers, tags and handles, with conditions that give nothing
+// for an absent field, aggregates within the condition, and `high` and `exact`, which are dynamic.
+wire(computed) model(computed) schema :Checklist as {
+  limit: :Number integer between 0 and 9 optional
+  owner: @Profile optional
+  open: :Boolean
+  checks: :List(:Check) max 4
+  levels: :List(:Number integer) max 3
+  ranks: :List(:Rank) max 3
+  watchers: :List(@Profile) max 3
+  done: :Number computed by checks[:count check where check.passed]
+  missing: :Boolean computed by checks[:any check where not (check.score has value)]
+  scored: :Boolean computed by checks[:all check where check.score > limit]
+  noted: :Number computed by checks[:count check where check.notes[:sum] > 4 and check.notes[:count] > 1]
+  share: :Number computed by checks[:count check where check.passed] / checks[:count]
+  ready: :Boolean computed by not checks[:any check where check.score < 5] and open
+  opened: :Number computed by checks[:count check where open]
+  bosses: :Number computed by ranks[:count rank where rank = #boss]
+  watched: :Boolean computed by watchers[:any watcher where watcher = owner]
+  high: :Number computed by levels[:count level where level + 1 > 9007199254740993]
+  exact: :Boolean computed by levels[:all level where level + 1 > 9007199254740993]
+}
+
+schema :Check as {
+  score: :Number integer between 0 and 9 optional
+  notes: :List(:Number integer between 0 and 9) max 3
+  passed: :Boolean computed by score >= 5 default false
+}
+
+// Fields written `integer`, which binding proves whole and within Int64: a Swift model holds them as an Int up to the bounds of
+// Int32 (`top`) and as an Int64 beyond (`over`), TypeScript as a number up to 2^53 - 1 (`safe`) and as a bigint beyond
+// (`beyond`). `clamped` is dynamic, `beyond` and `wide` too; the others convert the static form. `twice` negates twice
+// and `flat` does not read its variable.
+wire(computed) model(computed) schema :Totals as {
+  checks: :List(:Check) max 4
+  bonus: :Number integer between 0 and 9 optional
+  seed: :Number integer between -1000 and 1000
+  ticks: :Number integer
+  lane: :Lane
+  spare: :Lane optional
+  passed: :Number integer computed by checks[:count check where check.passed]
+  noted: :Number integer computed by checks[:sum check => check.notes[:count]]
+  points: :Number integer computed by checks[:sum check => check.notes[:sum] when check.passed, otherwise -1]
+  offset: :Number integer computed by -seed * 2 + abs seed
+  extra: :Number integer optional computed by bonus * 3 - seed
+  kept: :Number integer computed by bonus default 5
+  clamped: :Number integer computed by clamp ticks between 0 and 100
+  top: :Number integer computed by 2147483647 when seed > 0, otherwise -2147483647 - 1
+  over: :Number integer computed by 2147483648 when seed > 0, otherwise 0
+  safe: :Number integer computed by 9007199254740991 when seed > 0, otherwise -9007199254740991
+  beyond: :Number integer computed by 9007199254740992 - checks[:count]
+  wide: :Number integer optional computed by bonus * 1000000000000000003
+  width: :Quantity(m) integer computed by min of lane.width * 2 and 150m
+  across: :Quantity(m) integer optional computed by spare.double + lane.double
+  ratio: :Number optional computed by spare.width / lane.width
+  share: :Number computed by passed / checks[:count]
+  mixed: :Number computed by beyond + passed + 0.5
+  halfSpare: :Number optional computed by (spare.double + extra * 1m) / 2m
+  twice: :Boolean computed by not not checks[:any check where check.passed]
+  flat: :Number computed by checks[:sum check => 2]
+}
+
+schema :Lane as {
+  width: :Quantity(m) integer between 0m and 100m
+  double: :Quantity(m) integer computed by width * 2
 }

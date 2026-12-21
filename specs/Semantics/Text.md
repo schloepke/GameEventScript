@@ -106,6 +106,8 @@ binary. No case folding or normalization occurs.
 - Equality is exact scalar-sequence equality.
 - Ordering is lexicographic by Unicode scalar value. For valid Unicode this is
   also the order obtained by lexicographically comparing canonical UTF-8 bytes.
+  The same [text order](Determinism.md#text-order) applies to every order of
+  text in GES formats, generated code and tools.
 - Text length and `:count` count Unicode scalar values.
 - Positional text indexing is 1-based and selects one Unicode scalar value.
 - Text iteration and text-to-list conversion yield one text value per Unicode
@@ -123,6 +125,14 @@ Implementations may store strings as UTF-8, UTF-16, UTF-32, or another internal
 representation. That choice must not change the observable unit above. A host
 may precompute scalar counts for linked string constants; this metadata is a
 runtime cache and never part of `GameEventScriptProgram`.
+
+### White space
+
+White space in a Text is the fixed Unicode White_Space set: U+0009–000D, 0020, 0085, 00A0, 1680, 2000–200A, 2028, 2029,
+202F, 205F and 3000. It is the same in every port and does not follow the Unicode version or the trim function of a
+platform. U+200B, U+200C, U+200D, U+2060 and U+FEFF are no white space.
+[`[:split on whitespace]`](../Language.md#text-splitting) separates at it, and
+[trimming](../Schemas.md#untrimmed-text) removes it at both ends of a Text.
 
 ## Casting Text to Text
 
@@ -162,10 +172,16 @@ of source quoting.
 | empty Bytes | `:Bytes("")` |
 | Vector with components `10`, `20`, `0` | `:Vector(x: 10, y: 20, z: 0)` |
 | Point with components `1m`, `2m`, `0m` | `:Point(x: 1m, y: 2m, z: 0m)` |
+| Date 2026-12-16 | `:Date("2026-12-16")` (*Since: 0.7.0*) |
+| Duration of 36 hours | `:Duration("PT36H")` (*Since: 0.7.0*) |
 
 Dice output lists the stored results in descending dice order, retaining
 duplicates, with comma and space separators. Each roll uses decimal integer
 digits. It describes results rather than a random draw or a number of sides.
+
+*Since: 0.7.0:* the seven [date and time](Time.md) types write their type name and their
+[extended ISO text](Time.md#writing) as one double-quoted argument, for example
+`:Instant("2026-12-16T09:00Z")`, `:YearWeek("2026-W21")` and `:Duration("-P1Y2M")`.
 
 Vector and Point output uses the case-sensitive type name and parentheses,
 with all three labeled components in `x`, `y`, `z` order, including zero
@@ -381,9 +397,10 @@ The case-sensitive constructor forms in
 [Language](../Language.md#explicit-data-constructors) also accept literal arguments
 inside Text. This includes Number with an optional unit, Percentage, Boolean,
 Text, Tag, Nothing, List, Map, Dice, Range, built-in Series, Handler, Message and
-Record data. Existing literals remain accepted, and guessing/fallback behavior is
+Record data, and the [date and time](Time.md#constructors) forms (*Since: 0.7.0*), which read the
+extended and the basic ISO text. Existing literals remain accepted, and guessing/fallback behavior is
 unchanged. Explicit forms allow disambiguation such as `:Text("123")`.
-As in source, the type name follows its `:` directly: `: Number(5)` and
+*Since: 0.5.0 — the rules of this paragraph.* As in source, the type name follows its `:` directly: `: Number(5)` and
 `[: Text("a")]` are not typed forms and fail recognition of the complete input.
 A form is selected by its complete type name: `:VectorClock(1)` and `:Point_Of(2)`
 are Record constructors, not Vector or Point forms.
@@ -391,6 +408,8 @@ are Record constructors, not Vector or Point forms.
 `as :Text` writes Range as `:Range(from: ..., to: ..., step: ...)`, Series as
 `:Series(fibonacci, offset: ...)` or `:Series(factorial, offset: ...)`, Handler as
 `:Handler(Done(value, _))`, Message as `:Message(Done(value: ...) with #ready)`,
+a type value as `:Type(:Quantity(m))` and a handler set as
+`:HandlerSet(SetLevel(level), Stop())` (*Since: 0.7.0*),
 and Records as `:Record("TypeName", [field: value, ...])`. All nested Text values
 are quoted using the ordinary doubled-delimiter grammar, including message
 arguments and Record fields. Top-level Text still returns itself unchanged.
@@ -402,9 +421,9 @@ Record constructor. Recognition first checks the complete input, including neste
 syntax and argument labels. A malformed suffix or nested value returns the original
 Text without executing any constructor. Unknown type constructors also preserve
 Text, and so does a Message form without its argument list, such as
-`:Message(Done)`. No native/external constructor registry is consulted.
+`:Message(Done)` (*Since: 0.5.0*). No native/external constructor registry is consulted.
 
-A complete built-in form whose values are invalid is recognized and yields
+*Since: 0.5.0:* a complete built-in form whose values are invalid is recognized and yields
 `nothing` in both `parse` and `parse strict`: `:Record("hit", [a: 1])`, whose Text
 is no `TypeName`, `:Record("Hit", 1)` or `:Range(1, "x")`. A message or handler
 name is syntax rather than a value, so an invalid one is a malformed form.

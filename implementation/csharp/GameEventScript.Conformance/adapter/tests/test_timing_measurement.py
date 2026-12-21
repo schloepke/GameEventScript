@@ -20,8 +20,8 @@ class TimingTests(unittest.TestCase):
     def setUpClass(cls):
         cls.cases = [c for c in read_corpus(sorted((ROOT / 'conformance/suites/performance').glob('*.md'))) if c.kind == 'performance' and ALLOCATION_PROFILE not in c.expected['performance']['profiles']]
 
-    def test_ten_remaining_workloads_and_no_references_in_request(self):
-        self.assertEqual(10, len(self.cases))
+    def test_twelve_remaining_workloads_and_no_references_in_request(self):
+        self.assertEqual(12, len(self.cases))
         cases = copy.deepcopy(self.cases)
         before = measurement_request(cases)
         for case in cases:

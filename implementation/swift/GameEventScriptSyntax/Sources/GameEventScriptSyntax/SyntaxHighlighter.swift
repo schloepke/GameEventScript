@@ -20,6 +20,7 @@ public final class GesSyntaxHighlighter: Sendable {
     /// highlightable; GES diagnostics report its syntax errors or, without those, its violated single-source rules, and
     /// GES document diagnostics its first document error.
     public func highlight(_ text: String) -> GesHighlightResult {
+        // The input limit counts UTF-16 code units, like the spans (specs/SyntaxHighlighting.md).
         guard text.utf16.count <= maxInputLength else { return .init(spans: [], diagnostics: [], isComplete: false) }
         var spans = GesSpanBuilder(Array(text.utf8))
         if language == .ges {
@@ -188,6 +189,8 @@ enum GesSourceHighlighting {
     }
 
     private static func classify(_ token: GesToken, _ role: GesSyntaxRole) -> GesSyntaxKind {
+        // A handle meta member such as `@id` keeps its member role but names a fixed language member.
+        if token.kind == .handleMetaName { return .builtin }
         switch role {
         case .none: break
         case .keyword: return .keyword
@@ -204,7 +207,7 @@ enum GesSourceHighlighting {
         case .illegal: return token.text.utf8.first == 0x27 || token.text.utf8.first == 0x22 ? .string : .plain
         case .identifier: return .identifier
         case .message: return .message
-        case .typeName: return .type
+        case .typeName, .handleTypeName: return .type
         case .constantReference: return .constant
         case .tag: return .tag
         case .float, .percentage, .unitNumber, .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity: return .number

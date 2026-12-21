@@ -16,13 +16,19 @@ class NativeHandlerTests(unittest.TestCase):
         self.assertTrue(result['emit'][0]['forwardArguments'])
         self.assertEqual({'name': 'Pong', 'args': [], 'tags': []}, result['emit'][0]['message'])
         self.assertIsNone(result['faultCode'])
+        self.assertEqual(([], []), (result['matchingTags'], result['withoutTags']))
+
+    def test_tag_filters_keep_tags_as_given(self):
+        result = prepare({'nativeHandlers': [{'message': 'Ping', 'matchingTags': ['#radar', 'front'], 'withoutTags': ['#stale']}]}, message)[0]
+        self.assertEqual((['#radar', 'front'], ['#stale']), (result['matchingTags'], result['withoutTags']))
 
     def test_invalid_native_definitions(self):
         for change in ({'message': ''}, {'messageName': True, 'parameters': ['x']}, {'priority': True},
                        {'priority': 2**31}, {'throw': 1}, {'faultCode': 'runtime.invalid'},
                        {'faultCode': ' '}, {'faultCode': 'test.fault', 'throw': True},
                        {'faultContext': {}}, {'faultCode': 'test.fault', 'faultContext': {'programName': 1}},
-                       {'parameters': 'x'},
+                       {'parameters': 'x'}, {'matchingTags': '#radar'}, {'matchingTags': ['#Radar']},
+                       {'withoutTags': [1]}, {'withoutTags': ['']},
                        {'emit': [{'name': 'X'}]}, {'emit': [{'name': 'X', 'args': [], 'forwardArguments': True}]},
                        {'emit': [{'name': 'X', 'forwardArguments': False}]}):
             with self.subTest(change=change), self.assertRaises(InvalidDocument):

@@ -138,11 +138,11 @@ extension GesBinaryBuilder {
         }
 
         func replacingDestination(_ instruction: GesBytecodeInstruction, _ register: Int) -> GesBytecodeInstruction {
-            .init(opcode: instruction.opcode, unitAndFlags: instruction.unitAndFlags, word0: UInt16(register), word1: instruction.word1, word2: instruction.word2, payload: instruction.payload)
+            .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: UInt16(register), word1: instruction.word1, word2: instruction.word2, payload: instruction.payload)
         }
 
         func replacingTarget(_ instruction: GesBytecodeInstruction, _ label: UInt16) -> GesBytecodeInstruction {
-            .init(opcode: instruction.opcode, unitAndFlags: instruction.unitAndFlags, word0: instruction.word0, word1: instruction.word1, word2: label, payload: instruction.payload)
+            .init(opcode: instruction.opcode, modifiers: instruction.modifiers, word0: instruction.word0, word1: instruction.word1, word2: label, payload: instruction.payload)
         }
 
         // Removes the marked items in place, as C# RemoveMarked. Labels of removed instructions stay, so no jump changes.
@@ -253,7 +253,9 @@ extension GesBinaryBuilder {
         static func hasDirectEffects(_ instruction: GesBytecodeInstruction) -> Bool {
             // Dynamic external-field access can call host code. Without a purity contract it is conservative, like an extension call.
             switch instruction.opcode {
-            case .memberAccess, .propertyAccess, .keysOfMap, .valuesOfMap, .entriesOfMap: return true
+            case .memberAccess, .propertyAccess, .keysOfMap, .valuesOfMap, .entriesOfMap, .countStore, .keysOfStore, .valuesOfStore, .entriesOfStore, .countParts,
+                .keysOfParts, .valuesOfParts, .entriesOfParts:
+                return true
             case .cast: return GesBytecodeTypeKind(rawValue: instruction.word2) == .map
             default: break
             }
@@ -277,7 +279,7 @@ extension GesBinaryBuilder {
             case .castCustom, .randomTake, .randomTakeFloat, .chance, .createDice, .oneRandom, .takeRandom, .oneWeighted, .takeWeighted, .shuffle,
                 .cast, .castUnit, .castNumeric, .checkType, .checkCustomType, .checkUnit, .checkNumeric, .checkInteger, .checkFractional, .move,
                 .memberAccess, .indexAccess, .propertyAccess, .bindHandler, .loadNothing, .loadTrue, .loadFalse, .loadInteger, .loadFloat,
-                .loadPercentage, .loadText, .loadTag, .loadHandler, .loadMessage, .createSeries, .createRange, .createRangeWithStep,
+                .loadPercentage, .loadText, .loadTag, .loadHandler, .loadType, .typeOf, .checkSignature, .loadMessage, .createSeries, .createRange, .createRangeWithStep,
                 .createRangeIterator, .createRangeIteratorWithStep, .createRangeIteratorShort, .hasValue, .isEmpty, .default, .or, .and, .xor,
                 .implies, .not, .equal, .notEqual, .less, .greater, .lessOrEqual, .greaterOrEqual, .add, .subtract, .multiply, .divide, .power,
                 .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .logN, .clamp, .term, .exp, .floor, .ceil, .truncate,
@@ -287,7 +289,8 @@ extension GesBinaryBuilder {
                 .cross3D, .angleBetween, .angleBetween2D, .angleBetween3D, .takeFirst, .dropFirst, .takeLast, .dropLast, .takeHighest, .takeLowest,
                 .dropHighest, .dropLowest, .count, .startsWith, .endsWith, .contains, .containsAny, .containsAll, .hasAny, .hasAll, .containsValue,
                 .union, .intersect, .zip, .keysOfMap, .valuesOfMap, .entriesOfMap, .first, .last, .single, .iteratorCreate, .distinct,
-                .sortAscending, .sortDescending, .reverse, .hasPattern, .takePattern:
+                .sortAscending, .sortDescending, .reverse, .hasPattern, .takePattern, .countStore, .keysOfStore, .valuesOfStore, .entriesOfStore,
+                .countParts, .keysOfParts, .valuesOfParts, .entriesOfParts:
                 return true
             default: return false
             }
@@ -370,7 +373,7 @@ extension GesBinaryBuilder {
             }
             // Equality with a nothing operand is nothing, also `nothing = nothing` (specs/Language.md#equality).
             if left == .nothing || right == .nothing, instruction.opcode == .equal || instruction.opcode == .notEqual {
-                return .init(opcode: .loadNothing, unitAndFlags: 0, word0: instruction.word0, word1: 0, word2: 0, payload: 0)
+                return .init(opcode: .loadNothing, modifiers: 0, word0: instruction.word0, word1: 0, word2: 0, payload: 0)
             }
             return nil
         }
@@ -382,7 +385,7 @@ extension GesBinaryBuilder {
             guard writer >= 0, writer < consumer, !((writer + 1)..<consumer).contains(where: { context.label(at: $0) != nil }) else { return nil }
             guard let instruction = context.instruction(at: writer), context.destination(instruction) == register else { return nil }
             switch instruction.opcode {
-            case .loadInteger where instruction.unitAndFlags == 0: return .integer(Int64(bitPattern: instruction.payload))
+            case .loadInteger where instruction.modifiers == 0: return .integer(Int64(bitPattern: instruction.payload))
             case .loadTrue: return .boolean(true)
             case .loadFalse: return .boolean(false)
             case .loadNothing: return .nothing
@@ -391,11 +394,11 @@ extension GesBinaryBuilder {
         }
 
         private func integer(_ source: GesBytecodeInstruction, _ value: Int64) -> GesBytecodeInstruction {
-            .init(opcode: .loadInteger, unitAndFlags: 0, word0: source.word0, word1: 0, word2: 0, payload: UInt64(bitPattern: value))
+            .init(opcode: .loadInteger, modifiers: 0, word0: source.word0, word1: 0, word2: 0, payload: UInt64(bitPattern: value))
         }
 
         private func boolean(_ source: GesBytecodeInstruction, _ value: Bool) -> GesBytecodeInstruction {
-            .init(opcode: value ? .loadTrue : .loadFalse, unitAndFlags: 0, word0: source.word0, word1: 0, word2: 0, payload: 0)
+            .init(opcode: value ? .loadTrue : .loadFalse, modifiers: 0, word0: source.word0, word1: 0, word2: 0, payload: 0)
         }
     }
 
@@ -431,7 +434,7 @@ extension GesBinaryBuilder {
             context.resetRemove()
             var changed = false
             for moveIndex in 0..<context.count {
-                guard let move = context.instruction(at: moveIndex), move.opcode == .move, move.unitAndFlags == 0 else { continue }
+                guard let move = context.instruction(at: moveIndex), move.opcode == .move, move.modifiers == 0 else { continue }
                 let temporary = Int(move.word1)
                 let destination = Int(move.word0)
                 guard context.isTemporary(temporary), context.reads[temporary] == 1, context.writes[temporary] == 1 else { continue }
@@ -451,13 +454,14 @@ extension GesBinaryBuilder {
         private func canMoveWriteEarlier(_ context: RewriteContext, _ writer: Int, _ move: Int, _ destination: Int) -> Bool {
             for index in (writer + 1)..<move {
                 guard let instruction = context.instruction(at: index) else { return false }
-                if Self.controlFlowBoundaries.contains(instruction.opcode) || context.readsRegister(instruction, destination) || context.destination(instruction) == destination { return false }
+                if Self.controlFlowBoundaries.contains(instruction.opcode) || GesBinaryBuilder.isBranch(instruction) || context.readsRegister(instruction, destination) || context.destination(instruction) == destination { return false }
             }
             return true
         }
 
         static let controlFlowBoundaries: Set<GesBytecodeOpCode> = [
             .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .returnVoid, .returnValue, .randomPush, .randomPushConstant, .randomPop, .iteratorCreateOrJump, .iteratorNext,
+            .transactionNext, .transactionDefaults,
         ]
 
         static func canRetargetDestination(_ opcode: GesBytecodeOpCode) -> Bool {
@@ -466,7 +470,7 @@ extension GesBinaryBuilder {
                 .emitMessage, .emitMessageWithTags, .emitMessageValue, .emitMessageValueWithTags, .publishMessage, .publishMessageWithTags,
                 .publishMessageValue, .publishMessageValueWithTags, .stageRegister, .stageNothing, .stageTrue, .stageFalse, .stageInteger, .stageFloat,
                 .stageText, .stageTag, .stagePercentage, .createRecord, .randomPush, .randomPushConstant, .randomPop, .iteratorCreateOrJump, .iteratorNext,
-                .iteratorClose, .listBuilderAdd, .mapBuilderAdd, .distinctBuilderAdd, .groupBuilderAdd, .orderBuilderAdd:
+                .iteratorClose, .listBuilderAdd, .mapBuilderAdd, .distinctBuilderAdd, .groupBuilderAdd, .orderBuilderAdd, .transactionNext:
                 return false
             default: return true
             }
@@ -483,7 +487,7 @@ extension GesBinaryBuilder {
             while index + 1 < context.count {
                 defer { index += 1 }
                 guard !context.isRemoved(index), !context.isRemoved(index + 1), let instruction = context.instruction(at: index), let move = context.instruction(at: index + 1), instruction.opcode != .iteratorNext,
-                    instruction.opcode != .iteratorCreateOrJump, move.opcode == .move, move.unitAndFlags == 0,
+                    instruction.opcode != .iteratorCreateOrJump, instruction.opcode != .transactionNext, move.opcode == .move, move.modifiers == 0,
                     let temporary = context.destination(instruction), temporary == Int(move.word1), context.isTemporary(temporary),
                     !context.readsRegister(instruction, Int(move.word0)), context.reads[temporary] == 1, context.writes[temporary] == 1
                 else { continue }
@@ -513,7 +517,7 @@ extension GesBinaryBuilder {
                 guard let inverse, let jump = context.instruction(at: index + 1), jump.opcode == .jump,
                     context.labelInstructions[Int(branch.word2)] == context.nextInstruction(after: index + 1)
                 else { continue }
-                context.replaceInstruction(index, .init(opcode: inverse, unitAndFlags: branch.unitAndFlags, word0: branch.word0, word1: branch.word1, word2: jump.word2, payload: branch.payload))
+                context.replaceInstruction(index, .init(opcode: inverse, modifiers: branch.modifiers, word0: branch.word0, word1: branch.word1, word2: jump.word2, payload: branch.payload))
                 context.markRemoved(index + 1)
                 changed = true
             }

@@ -106,6 +106,15 @@ internal partial class GesVirtualMachine
             case Nothing:
                 dst.SetNothing();
                 return dst;
+            // Date and time values take part only within one ordered type (specs/Semantics/Time.md#comparison).
+            case >= Instant and <= Duration:
+            {
+                if (GesTemporalOperations.Compare(in min, in max) is not { } bounds) return dst;
+                ref readonly var lower = ref bounds <= 0 ? ref min : ref max;
+                ref readonly var upper = ref bounds <= 0 ? ref max : ref min;
+                if (GesTemporalOperations.Compare(in value, in lower) is not { } below || GesTemporalOperations.Compare(in value, in upper) is not { } above) return dst;
+                return below < 0 ? lower : above > 0 ? upper : value;
+            }
             case Vector or Point:
                 if (min.Kind is Nothing || max.Kind is Nothing) dst.SetNothing();
                 else dst.SetFloat(double.NaN);

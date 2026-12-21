@@ -7,9 +7,9 @@ import GameEventScriptRuntime
 struct RuntimeFixtures: GesExtensionRegistry, GesExternalTypeRegistry {
     // This fixed catalog contains only deeply immutable descriptor values, no callbacks or host state.
     // Reuse it like the C# fixture catalog instead of rebuilding test infrastructure for each compilation.
-    // The fixtures follow the standard geometry library, which resolves :Box and :Poly in front of them.
+    // The fixtures follow the standard host and geometry libraries, which resolve :HostStorage, :Box, :Poly and :Disc in front of them.
     nonisolated(unsafe) static let fixtures = try! GesDeclaredExternalTypeCatalog([aim(), probe(), spatialProbe(), optionalProbe(), declaredProbe(), readProbe(), numberProbe()])
-    nonisolated(unsafe) static let catalog = GesGeometryLibrary.catalog(next: fixtures)
+    nonisolated(unsafe) static let catalog = GesHostLibrary.catalog(next: GesGeometryLibrary.catalog(next: fixtures))
     var mismatch = false
 
     func resolve(_ reference: GesExtensionReference) -> (any GesExtensionFunction)? {

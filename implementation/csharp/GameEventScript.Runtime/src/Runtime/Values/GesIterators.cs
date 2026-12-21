@@ -152,6 +152,31 @@ internal class GesBytesIterator(byte[] values) : IGesIterator, IDisposable
     }
 }
 
+// Yields each signature of a handler set as a Handler, in the set's order.
+internal sealed class GesHandlerSetIterator(GesHandlerSetValue set) : IGesIterator, IDisposable
+{
+    private int _current;
+    private GesHandlerSetValue? _set = set;
+
+    public GesIteratorResult Next()
+    {
+        if (_set == null || _current >= _set.Count)
+        {
+            _set = null;
+            return default;
+        }
+
+        var value = default(GesValue);
+        value.SetHandler(_set[_current++]);
+        return new GesIteratorResult(in value);
+    }
+
+    public void Dispose()
+    {
+        _set = null;
+    }
+}
+
 internal class GesStringIterator(string stringValue) : IGesIterator, IDisposable
 {
     private int _utf16Offset;

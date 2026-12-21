@@ -1,0 +1,91 @@
+:Schema(:GesBuild)
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Doctrine's draft build file (Scripts/generate-contract.sh, the content and script checks, the server distribution and
+// the launches), adapted to the GesBuild schema. Paths are relative to the repository's root.
+
+variables: [
+  variable #godot, environment: 'GODOT', macos: '/Applications/Godot_mono.app/Contents/MacOS/Godot',
+    windows: 'Godot_mono.exe'
+]
+
+sets: [
+  set #contract, files: ['Contract/Schemas/*.gess', 'Contract/Schemas/Core/*.gess', 'Contract/Schemas/Modules/*.gess'],
+    parameters: [worldWidth: 2000m, worldHeight: 2000m]
+]
+
+defaults: [generate: [split: #file, messageSuffix: 'Message']]
+
+steps: [
+  // Swift: the network's wire code, then the model groups, each in a folder it owns, one file per schema source.
+  generate #wire, set: contract, roots: ['Game'], schemaSet: 'Schemas', language: #swift, namespace: 'Wire',
+    values: true, models: 'Model', folder: 'Server/Simulation/Generated/Wire'
+  generate #model, set: contract, model: 'view', useSchemas: wire, language: #swift, namespace: 'Model', values: true,
+    folder: 'Server/Simulation/Generated/Model'
+  generate #documents, set: contract, model: 'data', useSchemas: wire, useModels: [model], language: #swift,
+    namespace: 'Documents', access: #public, stores: true, folder: 'Server/Simulation/Generated/Documents'
+  generate #commands, set: contract, model: 'commands', useSchemas: wire, useModels: [model], language: #swift,
+    namespace: 'Commands', values: true, folder: 'Server/Simulation/Generated/Commands'
+  generate #events, set: contract, model: 'events', useSchemas: wire, useModels: [model, documents],
+    language: #swift, namespace: 'Events', values: true, folder: 'Server/Simulation/Generated/Events'
+  generate #user, set: contract, model: 'user', useSchemas: wire, language: #swift, namespace: 'User', documents: true,
+    folder: 'Server/Simulation/Generated/User'
+
+  // C#: the same network, views and user settings for the Godot client.
+  generate #clientWire, set: contract, roots: ['Game'], schemaSet: 'Schemas', language: #csharp,
+    namespace: 'Contract.Wire', values: true, models: 'Contract.Model', folder: 'Clients/Godot/Generated/Wire'
+  generate #clientModel, set: contract, model: 'view', useSchemas: clientWire, language: #csharp,
+    namespace: 'Contract.Model', values: true, folder: 'Clients/Godot/Generated/Model'
+  generate #clientUser, set: contract, model: 'user', useSchemas: clientWire, language: #csharp,
+    namespace: 'Contract.User', documents: true, folder: 'Clients/Godot/Generated/User'
+
+  // The content, games and bots, each document against the schema it names, and the scripts, each its own Program.
+  documents #content, set: contract, files: ['Content/**/*.gesd', 'Games/**/*.gesd', 'Bots/**/*.gesd']
+  scripts #bots, set: contract, files: ['Bots/**/*.ges']
+  scripts #rules, set: contract, files: ['Games/**/*.ges']
+
+  // The server and its distribution: the release build, then the binary and the content beside it.
+  run #server, program: 'swift', arguments: ['build', '--product', 'DoctrineServer', '--configuration', 'release'],
+    after: [wire, model, documents, commands, events, user], inputs: ['Package.swift', 'Server/**/*.swift'],
+    outputs: ['.build/release/DoctrineServer']
+  copy #serverBinary, files: ['.build/release/DoctrineServer'], folder: 'Distribution/DoctrineServer-{system}-{architecture}',
+    clean: true, after: [server]
+  copy #serverContent, files: ['Content/**', 'Games/**', 'Bots/**'], exclude: ['**/*.swift', '**/.DS_Store'], base: '.',
+    folder: 'Distribution/DoctrineServer-{system}-{architecture}', after: [serverBinary]
+
+  // The Godot client: its C# build on every system, the export where Godot runs (one step per system).
+  run #client, program: 'dotnet', arguments: ['build', 'Clients/Godot/DoctrineClient.csproj', '-nologo'],
+    after: [clientWire, clientModel, clientUser], inputs: ['Clients/Godot/**/*.cs', 'Clients/Godot/*.csproj']
+  run #clientExportMac, systems: [#macos], program: '{godot}',
+    arguments: ['--headless', '--path', 'Clients/Godot', '--export-release', 'macOS',
+      'Distribution/DoctrineClient-macos/DoctrineClient.zip'], after: [client]
+  run #clientExportWindows, systems: [#windows], program: '{godot}',
+    arguments: ['--headless', '--path', 'Clients/Godot', '--export-release', 'Windows Desktop',
+      'Distribution/DoctrineClient-windows/DoctrineClient.exe'], after: [client]
+]
+
+targets: [
+  target #contract { wire, model, documents, commands, events, user, clientWire, clientModel, clientUser }
+  target #check { content, bots, rules }
+  target #dist, includes: [check] { serverContent, clientExportMac, clientExportWindows }
+  target #play, includes: [contract] { client }
+]
+
+// `ges launch server` (Scripts/run-server.sh) and `ges launch local` (run-godot.sh --local): a debug server, and the
+// client connected to it; `ges launch dist` runs the distribution, `--address` connects it to a server elsewhere and the
+// arguments after `--` go to the client.
+launches: [
+  launch #server, build: contract {
+    process #server, program: 'swift', arguments: ['run', 'DoctrineServer']
+  }
+  launch #dist, build: dist, parameters: [[name: #address, default: '127.0.0.1:47000']] {
+    process #client, program: 'Distribution/DoctrineClient-macos-arm64/DoctrineClient.app/Contents/MacOS/DoctrineClient',
+      systems: [#macos], rest: true,
+      arguments: ['--', '--connect', '{address}', '--bots', 'Distribution/DoctrineClient-macos-arm64/Bots']
+  }
+  launch #local, build: play {
+    process #server, program: 'swift', arguments: ['run', 'DoctrineServer']
+    process #client, program: '{godot}', systems: [#macos],
+      arguments: ['--path', 'Clients/Godot', '--', '--connect', '127.0.0.1:47000']
+  }
+]

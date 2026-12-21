@@ -49,6 +49,36 @@ internal sealed class GesMessageJsonCodec
                 throw Error();
     }
 
+    private static GesValue SignatureLabels(GesMessageSignature signature)
+    {
+        var labels = new GesValue[signature.Parameters.Count];
+        for (var i = 0; i < labels.Length; i++)
+            labels[i] = Text(signature.Parameters[i]);
+        return Array(labels);
+    }
+
+    // The `name` and `labels` of a Handler or of one handler of a handler set.
+    private static GesMessageSignature DecodeSignature(GesValue value)
+    {
+        var labels = List(Get(value, "labels"));
+        var names = new string[labels.Length];
+        for (var i = 0; i < labels.Length; i++)
+        {
+            names[i] = String(labels[i]);
+            if (names[i] != "_" && !GesText.IsFieldName(names[i]))
+                throw Error();
+        }
+
+        try
+        {
+            return GesMessageSignature.Create(MessageName(Get(value, "name")), names);
+        }
+        catch (ArgumentException)
+        {
+            throw Error();
+        }
+    }
+
     private static GesValue[] List(GesValue value) => value.Kind == GesBytecodeTypeKind.List && value.ObjectValue is GesValue[] items ? items : throw Error();
     // Units use their canonical symbols, for example "m/s"; the empty string is unitless.
     private static GesQuantityUnit Unit(GesValue value) => GesQuantityUnits.ParseSymbol(String(value)) ?? throw Error();
@@ -149,7 +179,11 @@ internal sealed class GesMessageJsonCodec
                 var map = value.MaterializedMap() ?? throw Error();
                 var entries = new GesValue[map.Length];
                 for (var i = 0; i < entries.Length; i++)
-                    entries[i] = Object(("key", Text(map.KeyAt(i))), ("value", Encode(map.ValueAt(i), depth + 1)));
+                {
+                    var key = map.HandleKey(i) is { } handleKey ? EncodeHandle(handleKey, depth + 1) : Text(map.KeyAt(i));
+                    entries[i] = Object(("key", key), ("value", Encode(map.ValueAt(i), depth + 1)));
+                }
+
                 if (value.Kind == Map)
                     return Typed("Map", ("entries", Array(entries)));
                 if (value.CustomTypeName is not { } name || !GesText.IsTypeName(name))
@@ -194,18 +228,87 @@ internal sealed class GesMessageJsonCodec
                     throw Error("message.unsupportedSeries");
                 return Typed("Series", ("kind", Text(series.SignatureId)), ("offset", Text(series.Offset.ToString(CultureInfo.InvariantCulture))));
             case Handler:
+            {
                 var handler = value.Handler ?? throw Error();
-                MessageName(Text(handler.Name));
-                var labels = new GesValue[handler.Parameters.Count];
-                for (var i = 0; i < labels.Length; i++)
-                    labels[i] = Text(handler.Parameters[i]);
-                return Typed("Handler", ("name", Text(handler.Name)), ("labels", Array(labels)));
+                return Typed("Handler", ("name", Text(MessageName(Text(handler.Name)))), ("labels", SignatureLabels(handler)));
+            }
+            case GesBytecodeTypeKind.HandlerSet:
+            {
+                var set = value.HandlerSet ?? throw Error();
+                var handlers = new GesValue[set.Count];
+                for (var i = 0; i < handlers.Length; i++)
+                    handlers[i] = Object([("name", Text(MessageName(Text(set[i].Name)))), ("labels", SignatureLabels(set[i]))]);
+                return Typed("HandlerSet", ("handlers", Array(handlers)));
+            }
+            case GesBytecodeTypeKind.Type:
+                return Typed("Type", ("value", Text((value.TypeReference ?? throw Error()).Text)));
             case Message:
                 return Typed("Message", ("value", EncodeMessage(value.Message ?? throw Error(), depth + 1)));
+            case GesBytecodeTypeKind.Handle:
+                return EncodeHandle(value.Handle ?? throw Error(), depth);
+            // Date and time values write their canonical ISO 8601 text (specs/MessageFormat.md).
+            case >= Instant and <= Duration:
+                return Typed(GesValue.TemporalTypeName(value.Kind), ("value", Text(value.TemporalIso)));
             default:
                 throw Error();
         }
     }
+
+    // A handle object; a ref is never written. A handle of a type with a root carries its root's id and its part, if any; a keyed
+    // handle with a part is marked, since it writes its own version after the part.
+    private GesValue EncodeHandle(GameEventScript.Api.GesHandle handle, int depth)
+    {
+        if (!handle.Ref.IsNothing)
+            throw Error();
+        var fields = new List<(string, GesValue)> { ("name", Text(handle.TypeName)), ("id", Encode(handle.Id, depth + 1)) };
+        if (handle.HasPart)
+            fields.Add(("part", Encode(handle.Part, depth + 1)));
+        if (handle.IsKeyed)
+            fields.Add(("keyed", GesValue.GesBoolean(true)));
+        if (handle.HasVersion)
+            fields.Add(("version", Encode(handle.Version, depth + 1)));
+        return Typed("Handle", fields.ToArray());
+    }
+
+    private GameEventScript.Api.GesHandle DecodeHandle(GesValue value, int depth)
+    {
+        var hasPart = value.AsMap()?.ContainsKey("part") == true;
+        var hasVersion = value.AsMap()?.ContainsKey("version") == true;
+        var keyed = hasPart && value.AsMap()?.ContainsKey("keyed") == true;
+        var names = new List<string> { "type", "name", "id" };
+        if (hasPart)
+            names.Add("part");
+        if (keyed)
+            names.Add("keyed");
+        if (hasVersion)
+            names.Add("version");
+        Fields(value, names.ToArray());
+        var name = String(Get(value, "name"));
+        if (!GesText.IsTypeName(name))
+            throw Error();
+        var id = HandleKey(Decode(Get(value, "id"), depth + 1));
+        var version = hasVersion ? Decode(Get(value, "version"), depth + 1) : default;
+        try
+        {
+            var handle = GameEventScript.Api.GesHandle.Create(name, id, version);
+            if (!hasPart)
+                return handle;
+            var part = HandleKey(Decode(Get(value, "part"), depth + 1));
+            if (!keyed)
+                return GameEventScript.Api.GesHandle.CreateAttached(name, handle, part);
+            if (Get(value, "keyed") is not { Kind: GesBytecodeTypeKind.Boolean } flag || !flag.AsBoolean())
+                throw Error();
+            return GameEventScript.Api.GesHandle.CreateKeyed(name, handle, part, version);
+        }
+        catch (ArgumentException)
+        {
+            throw Error();
+        }
+    }
+
+    // An id or part: a unitless Number with integer storage or a Text.
+    private static GesValue HandleKey(GesValue key)
+        => key.Kind == GesBytecodeTypeKind.Text || (key.Kind == Integer && key.Unit == GesQuantityUnit.UnitNone) ? key : throw Error();
 
     internal GesValue Decode(GesValue value, int depth)
     {
@@ -259,13 +362,36 @@ internal sealed class GesMessageJsonCodec
                 var keys = new string[entries.Length];
                 var fields = new GesValue[entries.Length];
                 var seen = new HashSet<string>(StringComparer.Ordinal);
+                GesValue[]? handleKeys = null;
+                HashSet<GameEventScript.Api.GesHandle>? seenHandles = null;
                 for (var i = 0; i < entries.Length; i++)
                 {
                     Fields(entries[i], "key", "value");
-                    keys[i] = String(Get(entries[i], "key"));
-                    if (!seen.Add(keys[i]))
-                        throw Error();
+                    var entryKey = Get(entries[i], "key");
+                    if (type == "Map" && entryKey.Kind == Map)
+                    {
+                        // A handle key has no version (specs/MessageFormat.md#value-objects).
+                        var handle = DecodeHandle(entryKey, depth + 1);
+                        if (handle.HasVersion || !(seenHandles ??= []).Add(handle))
+                            throw Error();
+                        (handleKeys ??= new GesValue[entries.Length])[i] = GesValue.GesHandle(handle);
+                    }
+                    else
+                    {
+                        keys[i] = String(entryKey);
+                        if (!seen.Add(keys[i]))
+                            throw Error();
+                    }
+
                     fields[i] = Decode(Get(entries[i], "value"), depth + 1);
+                }
+
+                if (handleKeys is not null)
+                {
+                    for (var i = 0; i < keys.Length; i++)
+                        if (handleKeys[i].IsNothing)
+                            handleKeys[i] = Text(keys[i]);
+                    return GesValue.GesMapOfKeys(handleKeys, fields);
                 }
 
                 var map = new GesValueMap(keys, fields, keys.Length);
@@ -346,27 +472,46 @@ internal sealed class GesMessageJsonCodec
                 return GesValue.GesSeries(series.Drop(offset.IntegerValue));
             case "Handler":
                 Fields(value, "type", "name", "labels");
-                var labels = List(Get(value, "labels"));
-                var names = new string[labels.Length];
-                for (var i = 0; i < labels.Length; i++)
+                return GesValue.GesHandler(DecodeSignature(value));
+            case "HandlerSet":
+            {
+                Fields(value, "type", "handlers");
+                var handlers = List(Get(value, "handlers"));
+                var signatures = new GesMessageSignature[handlers.Length];
+                for (var i = 0; i < signatures.Length; i++)
                 {
-                    names[i] = String(labels[i]);
-                    if (names[i] != "_" && !GesText.IsFieldName(names[i]))
-                        throw Error();
+                    Fields(handlers[i], "name", "labels");
+                    signatures[i] = DecodeSignature(handlers[i]);
                 }
 
-                try
-                {
-                    return GesValue.GesHandler(GesMessageSignature.Create(MessageName(Get(value, "name")), names));
-                }
-                catch (ArgumentException)
-                {
+                // A repeated signature is no handler set.
+                return GesHandlerSetValue.FromOwned(signatures) is { } set ? GesValue.GesHandlerSet(set) : throw Error();
+            }
+
+            case "Type":
+            {
+                Fields(value, "type", "value");
+                var text = String(Get(value, "value"));
+                // Only the canonical text reads, as for every other value object.
+                if (GesTypeReferenceText.Parse(text) is not { } parts || !string.Equals(parts.Text, text, StringComparison.Ordinal))
                     throw Error();
-                }
-
+                return GesValue.GesType(GesTypeReference.FromParts(parts));
+            }
             case "Message":
                 Fields(value, "type", "value");
                 return GesValue.GesMessage(DecodeMessage(Get(value, "value"), depth + 1));
+            case "Handle":
+                return GesValue.GesHandle(DecodeHandle(value, depth));
+            case "Instant" or "DateTime" or "Date" or "Time" or "YearWeek" or "YearMonth" or "Duration":
+            {
+                Fields(value, "type", "value");
+                var text = String(Get(value, "value"));
+                // Only the canonical text reads, as for every other value object.
+                var temporal = GesTemporalOperations.FromText(GesExternalTypeNames.GetKindAndUnit(type).Kind!.Value, text);
+                if (temporal.IsNothing || !string.Equals(temporal.TemporalIso, text, StringComparison.Ordinal))
+                    throw Error();
+                return temporal;
+            }
             default:
                 throw Error();
         }

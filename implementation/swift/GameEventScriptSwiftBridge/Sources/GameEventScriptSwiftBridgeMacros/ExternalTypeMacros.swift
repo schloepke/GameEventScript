@@ -59,6 +59,7 @@ private func inferredType(_ type: TypeSyntax) -> String? {
     case "Double", "Float", "Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64": return "Number"
     case "Array": return generics?.arguments.first.map { ["UInt8", "Swift.UInt8"].contains($0.argument.trimmedDescription) } == true ? "Bytes" : "List"
     case "Dictionary": return "Map"
+    case "GesInstant", "GesDateTime", "GesDate", "GesTime", "GesYearWeek", "GesYearMonth", "GesDuration": return String(name.dropFirst(3))
     case "Optional": return generics?.arguments.first.flatMap { inferredType($0.argument) }
     default: return nil
     }
@@ -90,6 +91,10 @@ struct GesTypeMacro: MemberMacro {
         "pascal": "Pa", "kilogramPerCubicMeter": "kg/m³", "joulePerKilogram": "J/kg", "joulePerKilogramKelvin": "J/(kg·K)",
         "newtonMeter": "N·m", "kilogramSquareMeter": "kg·m²", "degreePerSecondSquared": "°/s²", "kilogramPerSecond": "kg/s",
         "ohm": "Ω", "coulomb": "C",
+        "byte": "B", "bytePerSecond": "B/s", "displayPoint": "dp", "em": "em", "newtonSecond": "N·s", "newtonPerMeter": "N/m",
+        "newtonSecondPerMeter": "N·s/m", "cubicMeterPerSecond": "m³/s", "kilogramPerSquareMeter": "kg/m²", "decibelPerMeter": "dB/m", "farad": "F",
+        "lux": "lx", "lumen": "lm", "tesla": "T", "wattPerMeterKelvin": "W/(m·K)", "joulePerSquareMeter": "J/m²", "henry": "H", "sievert": "Sv",
+        "character": "ch", "meterPerWatt": "m/W",
     ]
 
     static func expansion(of node: AttributeSyntax, providingMembersOf declaration: some DeclGroupSyntax, in context: some MacroExpansionContext) throws -> [DeclSyntax] {
@@ -329,7 +334,7 @@ struct GesExtensionMacro: MemberMacro {
                 values.append((external == "_" ? "" : "\(external): ") + "a\(index)")
             }
             conditions.insert("call.arguments.count == \(labels.count)", at: 0)
-            if let unknown = Set(parameterUnits.keys).subtracting(used).sorted().first { throw BindingError("units names \(unknown), which is no parameter.") }
+            if let unknown = Set(parameterUnits.keys).subtracting(used).sorted(by: { $0.utf8.lexicographicallyPrecedes($1.utf8) }).first { throw BindingError("units names \(unknown), which is no parameter.") }
             let signature = name + "(" + labels.joined(separator: ",") + ")"
             guard signatures.insert(signature).inserted else { throw BindingError("@GesExtension declares :\(namespace).\(signature) twice.") }
             let throwing = function.signature.effectSpecifiers?.throwsClause != nil

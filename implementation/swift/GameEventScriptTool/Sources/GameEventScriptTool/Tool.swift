@@ -7,6 +7,8 @@ import GameEventScriptRuntime
 
 final class Tool {
     let io: ToolIO
+    // The events of `build --watch` and `launch --watch`, which tests give to stop the watch; nil makes a queue of its own.
+    var watchEvents: LaunchEvents?
 
     init(io: ToolIO) { self.io = io }
 
@@ -27,7 +29,7 @@ final class Tool {
                 return 0
             }
         }
-        guard ["compile", "check", "dump", "bench", "document", "schema", "run"].contains(command) else {
+        guard ["compile", "check", "dump", "bench", "document", "store", "schema", "build", "launch", "run"].contains(command) else {
             io.line("Unknown command or arguments. Run 'ges --help' for usage.", toError: true)
             return 2
         }
@@ -38,7 +40,10 @@ final class Tool {
             case "dump": result = try dump(args)
             case "bench": result = try bench(args)
             case "document": result = try document(args)
+            case "store": result = try store(args)
             case "schema": result = try schema(args)
+            case "build": result = try build(args)
+            case "launch": result = try launch(args)
             default: result = try runPrograms(args)
             }
             return io.outputError == nil ? result : 1
@@ -57,6 +62,7 @@ final class Tool {
             return 0
         }
         var inputs: [String] = []
+        var schemaArguments: [String] = []
         var output: String?
         var debug = true
         var verbose = false
@@ -71,6 +77,12 @@ final class Tool {
                 guard output == nil, index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-") else { throw ToolError.usage("Specify one output path after -o or --output. Prefix paths starting with '-' with './'.") }
                 index += 1
                 output = arguments[index]
+            } else if options && argument == "--schema" {
+                guard index + 1 < arguments.count, !arguments[index + 1].hasPrefix("-"), !arguments[index + 1].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                    throw ToolError.usage("Specify a schema path after --schema; prefix a path starting with '-' with './'.")
+                }
+                index += 1
+                schemaArguments.append(arguments[index])
             } else if !check && options && argument == "--no-debug" {
                 debug = false
             } else if options && ["-v", "--verbose"].contains(argument) {
@@ -95,7 +107,8 @@ final class Tool {
             output = try ToolFiles.fullPath(output ?? (paths[0] as NSString).deletingPathExtension + ".gesb")
             try ToolFiles.ensureDistinct(output!, from: paths)
         }
-        let program = try ToolFiles.compile(paths, debug: debug)
+        let handles = try ToolFiles.handleTypes(schemaArguments)
+        let program = try ToolFiles.compile(paths, handles: handles, debug: debug)
         var fileSize = 0
         if let output {
             let bytes = try program.encode()
@@ -129,13 +142,15 @@ final class Tool {
         io.line("Bytecode: \(program.code.count) instructions, \(16 * program.code.count) bytes (instruction data)")
         io.line("Required registers: \(program.requiredRegisterCount)")
         io.line("Required call stack depth: \(program.requiredCallStackDepth)")
-        let groups: [(String, [GesBinaryBindKind])] = [("Message bindings", [.messageHandler, .messageNameHandler, .outboundMessage]), ("Required extensions", [.extensionCall]), ("Required external types", [.externalType])]
+        let groups: [(String, [GesBinaryBindKind])] = [("Message bindings", [.messageHandler, .messageNameHandler, .changeRequestHandler, .outboundMessage]), ("Required extensions", [.extensionCall]), ("Required external types", [.externalType])]
         for (title, kinds) in groups {
             let entries = program.bindings.filter { kinds.contains($0.kind) }
             io.line("\(title) (\(entries.count)):")
             for entry in entries {
                 let name = program.stringConstants[Int(entry.name)]
-                let signature = entry.kind == .messageNameHandler ? name + " as message" : name + "(" + entry.argumentNames.map { program.stringConstants[Int($0)] }.joined(separator: ", ") + ")"
+                let signature =
+                    entry.kind == .changeRequestHandler
+                    ? "changeRequest(request) for @" + name : entry.kind == .messageNameHandler ? name + " as message" : name + "(" + entry.argumentNames.map { program.stringConstants[Int($0)] }.joined(separator: ", ") + ")"
                 let prefix = isHandler(entry) ? "handler " : entry.kind == .outboundMessage ? "outbound " : ""
                 io.line("  " + prefix + signature)
             }
@@ -196,4 +211,4 @@ final class Tool {
     }
 }
 
-func isHandler(_ binding: GesBindingSegment.Entry) -> Bool { binding.kind == .messageHandler || binding.kind == .messageNameHandler }
+func isHandler(_ binding: GesBindingSegment.Entry) -> Bool { binding.kind == .messageHandler || binding.kind == .messageNameHandler || binding.kind == .changeRequestHandler }

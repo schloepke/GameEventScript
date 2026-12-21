@@ -11,7 +11,10 @@ only together with that toolchain. Xcode's compiler supports none of the Wasm, A
 from dataclasses import dataclass
 import os
 from pathlib import Path
+import json
 import re
+import shutil
+import subprocess
 import sys
 
 _BUNDLE = re.compile(r"^swift-(\d+\.\d+(?:\.\d+)?)-RELEASE_(wasm|android|static-linux-[0-9.]+)\.artifactbundle$")
@@ -75,6 +78,41 @@ def toolchain_swift(version):
     for root in ([Path(swiftly)] if swiftly else []) + [home / ".local/share/swiftly/toolchains" for home in homes]:
         candidates.append(root / version / "usr/bin/swift")
     return next((path for path in candidates if path.is_file() and os.access(path, os.X_OK)), None)
+
+
+def toolchain_tool(swift, name, probe=None):
+    """The executable `name` of the toolchain that `swift` runs, or None.
+
+    swiftly and Swift.org toolchains are not Xcode's selected toolchain, so `xcrun --find` would return Xcode's tool,
+    whose compiler version may differ from the modules `swift build` wrote. The resource directory that
+    `swift -print-target-info` reports is `<toolchain>/usr/lib/swift`; the toolchain's tools are in `usr/bin` beside it.
+    PATH and, on macOS, `xcrun` remain fallbacks. With `probe` (arguments such as `["--help"]`), only a candidate that
+    runs with them counts: a Swift.org toolchain may ship a tool, such as docc, built only for another architecture.
+    """
+    candidates = []
+    try:
+        info = json.loads(subprocess.check_output([str(swift), "-print-target-info"], text=True))
+        candidates.append(Path(info["paths"]["runtimeResourcePath"]).parent.parent / "bin" / name)
+    except (OSError, subprocess.CalledProcessError, ValueError, KeyError):
+        pass
+    if shutil.which(name):
+        candidates.append(Path(shutil.which(name)))
+    if sys.platform == "darwin" and shutil.which("xcrun"):
+        completed = subprocess.run(["xcrun", "--find", name], capture_output=True, text=True, check=False)
+        if completed.returncode == 0 and completed.stdout.strip():
+            candidates.append(Path(completed.stdout.strip()))
+    for candidate in candidates:
+        if not (candidate.is_file() and os.access(candidate, os.X_OK)):
+            continue
+        if probe is not None:
+            try:
+                runs = subprocess.run([str(candidate), *probe], capture_output=True, check=False).returncode == 0
+            except OSError:
+                runs = False
+            if not runs:
+                continue
+        return str(candidate)
+    return None
 
 
 def installed_sdk(kind):

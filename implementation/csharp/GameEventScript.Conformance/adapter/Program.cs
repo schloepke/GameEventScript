@@ -6,7 +6,7 @@ using System.Text.Json;
 using GameEventScript.Api;
 
 const int maxBytes = 32 * 1024 * 1024;
-var capabilities = new[] { "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api" };
+var capabilities = new[] { "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing", "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records", "message-derivation", "temporal" };
 var implementation = new { id = "csharp", version = typeof(GesProgramBuilder).Assembly.GetName().Version!.ToString() };
 try
 {
@@ -92,10 +92,11 @@ try
                     var programId = source.GetProperty("program").GetString()!;
                     if (!programs.ContainsKey(programId)) programs.Add(programId, AdapterCompiler.Compile(test, programId: programId));
                 }
-                observations[id] = new { status = "ok", runtime = RuntimeObservations.Run(programs, test.GetProperty("runtime")) };
+                observations[id] = new { status = "ok", runtime = RuntimeObservations.Run(programs, test.GetProperty("runtime"), AdapterHandles.From(test)) };
                 continue;
             }
-            observations[id] = CompilerObservations.Success(Text(test, "kind"), AdapterCompiler.Compile(test));
+            var compiled = AdapterCompiler.Compile(test, out var warnings);
+            observations[id] = CompilerObservations.Success(Text(test, "kind"), compiled, warnings);
         }
         catch (GesCompileException exception)
         {
@@ -146,19 +147,31 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
 {
     if (allocation && Text(test, "kind") != "scriptApi") throw new ArgumentException("Allocation mode requires script input.");
     var binary = Text(test, "kind") == "programBinary";
-    if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") Fields(test, "id", "kind", "sources", "compile", "requires", "api");
-    else if (binary) Fields(test, "id", "kind", "sources", "compile", "requires", "binary");
+    // A handle setup is optional for compiler, loading and script cases.
+    var handles = test.TryGetProperty("handles", out var store);
+    if (handles)
+    {
+        if (Text(test, "kind") is not ("scriptApi" or "loadError" or "compileError" or "compileMetadata" or "bytecode" or "bytecodeSnapshot"))
+            throw new ArgumentException("Unexpected handle setup.");
+        AdapterHandles.Validate(store);
+    }
+    void CaseFields(params string[] names) => Fields(test, handles ? [.. names, "handles"] : names);
+    if (Text(test, "kind") is "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") CaseFields("id", "kind", "sources", "compile", "requires", "api");
+    else if (binary) CaseFields("id", "kind", "sources", "compile", "requires", "binary");
     else if (Text(test, "kind") == "scriptApi")
     {
-        if (allocation) Fields(test, "id", "kind", "sources", "compile", "requires", "runtime", "measurement");
-        else Fields(test, "id", "kind", "sources", "compile", "requires", "runtime");
+        if (allocation) CaseFields("id", "kind", "sources", "compile", "requires", "runtime", "measurement");
+        else CaseFields("id", "kind", "sources", "compile", "requires", "runtime");
     }
-    else Fields(test, "id", "kind", "sources", "compile", "requires");
+    else CaseFields("id", "kind", "sources", "compile", "requires");
     _ = Text(test, "id");
-    if (Text(test, "kind") is not ("bytecodeSnapshot" or "compileError" or "bytecode" or "compileMetadata" or "programBinary" or "scriptApi" or "loadError" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi"))
+    if (Text(test, "kind") is not ("bytecodeSnapshot" or "compileError" or "bytecode" or "compileMetadata" or "programBinary" or "scriptApi" or "loadError"
+        or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi"))
         throw new ArgumentException("Unsupported test kind.");
     var sources = test.GetProperty("sources");
-    if (sources.ValueKind != JsonValueKind.Array || (!binary && Text(test, "kind") is not ("scriptApi" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") && sources.GetArrayLength() == 0)) throw new ArgumentException("Sources required.");
+    if (sources.ValueKind != JsonValueKind.Array
+        || (!binary && Text(test, "kind") is not ("scriptApi" or "externalTypeApi" or "valueApi" or "messageApi" or "documentApi" or "schemaApi" or "networkApi") && sources.GetArrayLength() == 0))
+        throw new ArgumentException("Sources required.");
     string? program = null;
     foreach (var source in sources.EnumerateArray())
     {
@@ -201,7 +214,7 @@ static void ValidateCase(JsonElement test, IReadOnlyCollection<string> capabilit
     }
     if (Text(test, "kind") == "externalTypeApi")
     {
-        if (sources.GetArrayLength() != 0) throw new ArgumentException("Catalog test cannot contain source.");
+        if (sources.GetArrayLength() != 0) throw new ArgumentException("Store test cannot contain source.");
         var api = test.GetProperty("api");
         Fields(api, "typeNames");
         foreach (var name in api.GetProperty("typeNames").EnumerateArray())
@@ -280,7 +293,15 @@ static void ValidateRuntime(JsonElement runtime)
     var stepIds = new HashSet<string>(StringComparer.Ordinal);
     foreach (var step in runtime.GetProperty("steps").EnumerateArray())
     {
-        Fields(step, "id", "input", "pump", "budget");
+        Fields(step, "id", "input", "pump", "budget", "route");
+        var route = step.GetProperty("route");
+        if (route.ValueKind != JsonValueKind.Null)
+        {
+            Fields(route, "source", "route", "latest");
+            _ = route.GetProperty("source").GetInt64();
+            _ = route.GetProperty("route").GetInt32();
+            _ = route.GetProperty("latest").GetBoolean();
+        }
         var pump = Text(step, "pump");
         if (pump is not ("completion" or "enqueue" or "frame" or "frames")) throw new ArgumentException("Invalid pump mode.");
         if (pump is "frame" or "frames")
@@ -299,11 +320,12 @@ static void ValidateLimits(JsonElement limits)
     var allowedLimits = new[]
     {
         "maxProcessedMessagesPerRun", "maxQueuedMessages", "maxExecutionSteps", "maxRegisterValues", "maxLoopIterations", "maxCallDepth",
-        "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount", "maxDiceSides"
+        "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount", "maxDiceSides", "maxNamedTimers", "maxPendingTransactions",
+        "maxTransactionLog", "maxIdempotencyKeys", "maxIdempotencyKeysPerParty", "idempotencyWindowMicroseconds", "maxCompensationImages"
     };
     foreach (var property in limits.EnumerateObject())
     {
-        if (!allowedLimits.Contains(property.Name) || property.Value.GetInt32() <= 0) throw new ArgumentException("Invalid runtime limit.");
+        if (!allowedLimits.Contains(property.Name) || property.Value.GetInt32() < (property.Name == "maxCompensationImages" ? 0 : 1)) throw new ArgumentException("Invalid runtime limit.");
         if (property.Name == "maxRandomScopeDepth" && property.Value.GetInt32() > 65535) throw new ArgumentException("Random scope depth exceeds portable bound.");
     }
 }

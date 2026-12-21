@@ -30,6 +30,9 @@ internal static class RuntimeValues
             throw new ArgumentException("Invalid runtime transport fields.");
     }
 
+    // The ISO text of a date or time transport value.
+    private static string Text(JsonElement value, string type) => value.GetProperty("value").GetString() ?? throw new ArgumentException(type + " text required.");
+
     internal static GesValue Decode(JsonElement value)
     {
         var type = value.GetProperty("type").GetString();
@@ -70,10 +73,12 @@ internal static class RuntimeValues
         }
         if (type != ":Map" && type is not null && Regex.IsMatch(type, @"\A:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\z") && value.TryGetProperty("entries", out var recordEntries))
         {
-            Fields(value, "type", "entries");
+            var formed = value.TryGetProperty("form", out _);
+            if (!formed) Fields(value, "type", "entries");
             foreach (var entry in recordEntries.EnumerateArray()) Fields(entry, "key", "value");
-            return GesValue.GesRecord(type[1..], recordEntries.EnumerateArray().Select(item => item.GetProperty("key").GetString() ?? throw new ArgumentException("Record key required.")).ToArray(),
-                recordEntries.EnumerateArray().Select(item => Decode(item.GetProperty("value"))).ToArray());
+            var recordKeys = recordEntries.EnumerateArray().Select(item => item.GetProperty("key").GetString() ?? throw new ArgumentException("Record key required.")).ToArray();
+            var recordValues = recordEntries.EnumerateArray().Select(item => Decode(item.GetProperty("value"))).ToArray();
+            return formed ? RecordForms.Build(value, type[1..], recordKeys, recordValues) : GesValue.GesRecord(type[1..], recordKeys, recordValues);
         }
         if (type == ":Nothing") Fields(value, "type");
         else if (type is ":Quantity.int64" or ":Quantity.binary64") Fields(value, "type", "value", "unit");
@@ -81,10 +86,24 @@ internal static class RuntimeValues
         if (type == ":Map")
         {
             var keys = new HashSet<string>(StringComparer.Ordinal);
+            var handles = new HashSet<GesHandle>();
             foreach (var entry in value.GetProperty("entries").EnumerateArray())
             {
+                if (entry.TryGetProperty("handle", out var handle))
+                {
+                    Fields(entry, "handle", "value");
+                    if (!handles.Add(GesHandle.Parse(handle.GetString() ?? throw new ArgumentException("Handle key required.")))) throw new ArgumentException("Duplicate map key.");
+                    continue;
+                }
                 Fields(entry, "key", "value");
                 if (!keys.Add(entry.GetProperty("key").GetString() ?? throw new ArgumentException("Map key required."))) throw new ArgumentException("Duplicate map key.");
+            }
+            if (handles.Count > 0)
+            {
+                var entries = value.GetProperty("entries").EnumerateArray().ToArray();
+                return GesValue.GesMapOfKeys(
+                    entries.Select(item => item.TryGetProperty("handle", out var key) ? GesValue.GesHandle(GesHandle.Parse(key.GetString()!)) : GesValue.GesText(item.GetProperty("key").GetString()!)).ToArray(),
+                    entries.Select(item => Decode(item.GetProperty("value"))).ToArray());
             }
         }
         var unit = type is ":Quantity.int64" or ":Quantity.binary64" ? ReadUnit(value) : GesQuantityUnit.UnitNone;
@@ -103,6 +122,17 @@ internal static class RuntimeValues
             ":Percentage" => GesValue.GesPercentage(ParseNumber(value.GetProperty("value").GetString()!)),
             ":List" => GesValue.GesList(value.GetProperty("items").EnumerateArray().Select(Decode).ToArray()),
             ":Tag" => GesValue.GesTag(value.GetProperty("value").GetString() ?? throw new ArgumentException("Tag value required.")),
+            ":Handle" => GesValue.GesHandle(GesHandle.Parse(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handle text required."))),
+            ":HandlerSet" => GesValue.ParseLiteralStrict(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handler set text required.")) is { ValueKind: GesBytecodeTypeKind.HandlerSet } set ? set : throw new ArgumentException("Invalid handler set text."),
+            ":Handler" => GesValue.ParseLiteralStrict(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handler text required.")) is { ValueKind: GesBytecodeTypeKind.Handler } handler ? handler : throw new ArgumentException("Invalid handler text."),
+            ":Instant" => GesValue.GesInstant(GesInstant.Parse(Text(value, "Instant")) ?? throw new ArgumentException("Invalid Instant text.")),
+            ":DateTime" => GesValue.GesDateTime(GesDateTime.Parse(Text(value, "DateTime")) ?? throw new ArgumentException("Invalid DateTime text.")),
+            ":Date" => GesValue.GesDate(GesDate.Parse(Text(value, "Date")) ?? throw new ArgumentException("Invalid Date text.")),
+            ":Time" => GesValue.GesTime(GesTime.Parse(Text(value, "Time")) ?? throw new ArgumentException("Invalid Time text.")),
+            ":YearWeek" => GesValue.GesYearWeek(GesYearWeek.Parse(Text(value, "YearWeek")) ?? throw new ArgumentException("Invalid YearWeek text.")),
+            ":YearMonth" => GesValue.GesYearMonth(GesYearMonth.Parse(Text(value, "YearMonth")) ?? throw new ArgumentException("Invalid YearMonth text.")),
+            ":Duration" => GesValue.GesDuration(GesDuration.Parse(Text(value, "Duration")) ?? throw new ArgumentException("Invalid Duration text.")),
+            ":Type" => GesValue.GesType(GesTypeReference.Parse(value.GetProperty("value").GetString() ?? throw new ArgumentException("Type text required."))),
             ":Bytes" => GesValue.GesBytes(Convert.FromHexString(value.GetProperty("value").GetString() ?? throw new ArgumentException("Bytes value required."))),
             ":Dice" => GesValue.GesDice(value.GetProperty("rolls").EnumerateArray().Select(roll => roll.GetInt32() > 0 ? roll.GetInt32() : throw new ArgumentException("Positive roll required.")).ToArray()),
             ":Map" => GesValue.GesMap(value.GetProperty("entries").EnumerateArray().Select(item => item.GetProperty("key").GetString()!).ToArray(),
@@ -128,6 +158,17 @@ internal static class RuntimeValues
             case GesBytecodeTypeKind.Text: return new { type = ":Text", value = value.AsText() };
             case GesBytecodeTypeKind.Tag: return new { type = ":Tag", value = value.AsText() };
             case GesBytecodeTypeKind.Dice: return new { type = ":Dice", rolls = value.AsDice().ToArray() };
+            case GesBytecodeTypeKind.Handle: return new { type = ":Handle", value = value.Handle!.ToString() };
+            case GesBytecodeTypeKind.Type: return new { type = ":Type", value = value.TypeReference!.Text };
+            case GesBytecodeTypeKind.Instant: return new { type = ":Instant", value = value.AsInstant()!.Value.ToString() };
+            case GesBytecodeTypeKind.DateTime: return new { type = ":DateTime", value = value.AsDateTime()!.Value.ToString() };
+            case GesBytecodeTypeKind.Date: return new { type = ":Date", value = value.AsDate()!.Value.ToString() };
+            case GesBytecodeTypeKind.Time: return new { type = ":Time", value = value.AsTime()!.Value.ToString() };
+            case GesBytecodeTypeKind.YearWeek: return new { type = ":YearWeek", value = value.AsYearWeek()!.Value.ToString() };
+            case GesBytecodeTypeKind.YearMonth: return new { type = ":YearMonth", value = value.AsYearMonth()!.Value.ToString() };
+            case GesBytecodeTypeKind.Duration: return new { type = ":Duration", value = value.AsDuration()!.Value.ToString() };
+            case GesBytecodeTypeKind.HandlerSet: return new { type = ":HandlerSet", value = value.ToString() };
+            case GesBytecodeTypeKind.Handler: return new { type = ":Handler", value = value.ToString() };
             case GesBytecodeTypeKind.Bytes: return new { type = ":Bytes", value = Convert.ToHexString(value.AsBytes()).ToLowerInvariant() };
             case GesBytecodeTypeKind.Integer: return Numeric(value, "int64", value.AsInteger().ToString(CultureInfo.InvariantCulture));
             case GesBytecodeTypeKind.Float: return Numeric(value, "binary64", value.AsNumber().ToString("R", CultureInfo.InvariantCulture));
@@ -170,7 +211,9 @@ internal static class RuntimeValues
                 return new
                 {
                     type = value.ValueKind == GesBytecodeTypeKind.Map ? ":Map" : ":" + value.CustomTypeName,
-                    entries = Enumerable.Range(0, map.Length).Select(index => new { key = map.KeyAt(index), value = Encode(map.ValueAt(index)) }).ToArray()
+                    entries = Enumerable.Range(0, map.Length).Select(index => map.HandleKey(index) is { } handle
+                        ? (object)new { handle = handle.ToString(), value = Encode(map.ValueAt(index)) }
+                        : new { key = map.KeyAt(index), value = Encode(map.ValueAt(index)) }).ToArray()
                 };
             default: throw new ArgumentException("Unsupported observed runtime value kind: " + value.ValueKind);
         }

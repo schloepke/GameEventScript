@@ -22,9 +22,9 @@ enum GesSwiftModelEmitter {
         var prologue = Code()
         prologue.line("// swift-format-ignore-file")
         prologue.blank()
-        prologue.line("import GameEventScriptRuntime")
+        prologue.line(GesSchemaPlanner.runtimeImport(layout.isBuiltin))
         for module in options.imports { prologue.line("import " + module) }
-        if GesComputedEmitter.usesMath(layout.types.map(\.computed)) { GesComputedLibrary.mathImport(&prologue) }
+        if GesComputedEmitter.usesMath(layout.types.map(\.derived)) { GesComputedLibrary.mathImport(&prologue) }
         prologue.blank()
         try GesModelPlanner.checkProtocols(layout, swift: true)
         var document = GesCodeDocument(
@@ -37,42 +37,94 @@ enum GesSwiftModelEmitter {
         )
         document.extended = extended
         let computed = GesModelPlanner.computed(layout, GesComputedEmitter.helper(options.namespace, suffix), swift: true)
-        // The call that reads a document up to its roots: the schema set's, or that of the helper holding the sources of this file.
-        let documents = !options.documents ? nil : schemaSet.map { $0.qualified + ".readDocument(text, roots: [" } ?? "__GesModelDocuments" + suffix + ".read(text, ["
+        // The call that reads a document up to its roots and the throwing expression of the schema set that prints one: the schema
+        // set's, or those of the helper holding the sources of this file.
+        let holder = "__GesModelDocuments" + suffix
+        let documents: (read: String, set: String)?
+        if !options.documents {
+            documents = nil
+        } else if let schemaSet {
+            documents = (schemaSet.qualified + ".readDocument(text, roots: [", schemaSet.qualified + ".set")
+        } else {
+            documents = (holder + ".read(text, [", holder + ".set.get()")
+        }
         let documentType = options.documents ? try GesModelPlanner.documentType(layout, document.space) : ""
-        for type in layout.types {
-            let reads = layout.roots.contains(type.name) ? documents : nil
+        // Model messages and sets convert to and from messages through the values enum, which they need without --values.
+        let messages = layout.types.contains { $0.kind != .schema }
+        // Projections convert from their sources through it too.
+        let valued = options.values || messages || layout.types.contains { !$0.conversions.isEmpty }
+        if options.bindings || valued { try GesModelPlanner.checkDecoders(layout) }
+        let schemas = "__GesModelSchemas" + suffix
+        // Bindings and documents concern the schemas only.
+        let plain = GesCSharpModelEmitter.schemasOnly(layout)
+        // What another generation declares for this one, it references in that generation's namespace instead.
+        for type in layout.types where !type.shared {
+            let reads = plain.roots.contains(type.name) ? documents : nil
             document.units.append(
                 GesCodeUnit(owner: type.name) { code in
-                    try record(&code, layout, type, access, bindings: options.bindings, values: options.values ? values : nil, computed: computed, documents: reads)
+                    if type.kind == .messages {
+                        try messageSet(&code, layout, type, access, values, schemas)
+                    } else if type.kind == .message {
+                        try record(&code, layout, type, access, bindings: false, values: nil, computed: computed, documents: nil, messageValues: values, schemas: schemas)
+                    } else {
+                        try record(&code, layout, type, access, bindings: options.bindings, values: valued ? values : nil, computed: computed, documents: reads)
+                    }
                 }
             )
         }
-        for protocolType in layout.protocols {
+        for protocolType in layout.protocols where !protocolType.shared {
             document.units.append(GesCodeUnit(owner: protocolType.name) { code in protocolDeclaration(&code, layout, protocolType, access) })
         }
-        for set in GesModelPlanner.tagSets(layout) {
+        // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+        let idTypeSet = schemaSet.map { $0.qualified + ".set" } ?? idTypesHolder(suffix) + ".set"
+        for handle in layout.handles where !handle.shared {
+            document.units.append(GesCodeUnit(owner: GesModelPlanner.handleName(handle.name), write: { code in self.handle(&code, layout.handles, handle, access, idTypeSet) }, handle: handle.name))
+        }
+        if schemaSet == nil && holdsIdValues(layout.handles.filter { !$0.shared }) {
+            let shared = options.split != .none
+            document.units.append(GesCodeUnit(owner: "", write: { code in idTypes(&code, idTypesHolder(suffix), layout.sources, layout.isBuiltin, shared) }, outside: true))
+        }
+        for set in GesModelPlanner.tagSets(layout) where !layout.sharedTagSets.contains(set.name) {
             document.units.append(
                 GesCodeUnit(owner: set.name) { code in
                     tagEnum(&code, set.name, set.tags, access, "/// The tag set `:\(set.name)`, in declared order; the raw value is the tag's name.")
                 }
             )
         }
-        if options.bindings { document.units.append(GesCodeUnit(owner: "") { code in bindings(&code, layout, access, support, computed) }) }
-        if options.values { document.units.append(GesCodeUnit(owner: "") { code in valueConversions(&code, layout, values, support, computed) }) }
-        if let documents {
-            document.units.append(GesCodeUnit(owner: "") { code in documentTypeDeclaration(&code, layout, documentType, documents, access) })
+        for union in GesModelPlanner.unions(layout) where !layout.sharedUnions.contains(union.union) {
+            let unionTopLevel = topLevel
+            document.units.append(
+                GesCodeUnit(owner: union.union) { code in
+                    // The nested types of the alternatives lie within the union's type, beside its cases.
+                    var names = union.alternatives.map { (name: GesSchemaPlanner.camel($0.label), origin: "the alternative " + $0.label) }
+                    names.append(contentsOf: GesModelPlanner.unionTypes(union))
+                    try GesSchemaPlanner.unique(union.union, names, unionTopLevel)
+                    try declarations(&code, union, access, union: union.union)
+                }
+            )
+        }
+        let stores = options.stores ? try GesModelPlanner.stores(layout, topLevel) : []
+        let storeSet = schemaSet.map { $0.qualified + ".set" } ?? "__GesModelDocuments" + suffix + ".set.get()"
+        for store in stores { document.units.append(GesCodeUnit(owner: store.name, write: { code in self.store(&code, store, access, storeSet) }, handle: store.handle.name)) }
+        if options.bindings { document.units.append(GesCodeUnit(owner: "") { code in bindings(&code, plain, access, support, computed) }) }
+        if valued { document.units.append(GesCodeUnit(owner: "") { code in valueConversions(&code, layout, values, support, computed) }) }
+        if messages { document.units.append(GesCodeUnit(owner: "") { code in schemasHolder(&code, layout, schemas, schemaSet) }) }
+        if let documents, !plain.roots.isEmpty {
+            document.units.append(GesCodeUnit(owner: "") { code in documentTypeDeclaration(&code, plain, documentType, documents.read, access) })
             if schemaSet == nil { document.units.append(GesCodeUnit(owner: "") { code in documentsHolder(&code, layout, "__GesModelDocuments" + suffix) }) }
         }
         if let setName = schemaSet?.declared {
-            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeSwift(&code, setName, access, layout.sources, [], networks: false) })
+            document.units.append(GesCodeUnit(owner: "") { code in GesSchemaSetReference.writeSwift(&code, setName, access, layout.sources, builtin: layout.isBuiltin, [], networks: false) })
         }
-        if options.bindings || options.values { document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support) }) }
-        if layout.types.contains(where: { !$0.computed.isEmpty }) {
-            let values = options.bindings || options.values || computed.needsValues(layout.types.map { ($0.name, $0.computed) })
-            let math = GesComputedEmitter.usesMath(layout.types.map(\.computed))
-            let spatial = GesComputedEmitter.usesSpatial(layout.types.map(\.computed))
-            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: true, values: values, math: math, spatial: spatial) })
+        let handleMaps = GesModelPlanner.usesHandleMaps(layout)
+        if options.bindings || valued { document.units.append(GesCodeUnit(owner: "") { code in supportType(&code, support, handleMaps, GesModelPlanner.closedTags(layout)) }) }
+        if layout.types.contains(where: { !$0.derived.isEmpty }) {
+            let values = options.bindings || valued || computed.needsValues(layout.types.map { ($0.name, $0.derived) })
+            let math = GesComputedEmitter.usesMath(layout.types.map(\.derived))
+            let spatial = GesComputedEmitter.usesSpatial(layout.types.map(\.derived))
+            let integers = GesComputedEmitter.usesIntegers(layout.types.map(\.derived))
+            let temporal = GesComputedEmitter.usesTemporal(layout.types.map(\.derived))
+            document.units.append(GesCodeUnit(owner: "") { code in GesComputedLibrary.write(&code, computed.helper, swift: true, values: values, math: math, spatial: spatial, integers: integers, temporal: temporal) })
         }
         return document
     }
@@ -98,8 +150,8 @@ enum GesSwiftModelEmitter {
         for (index, root) in layout.roots.enumerated() {
             code.line(
                 index + 1 < layout.roots.count
-                    ? "case \(GesSchemaPlanner.literal(root, swift: true)): self = .\(member(root))(try \(root)(value: document.value))"
-                    : "default: self = .\(member(root))(try \(root)(value: document.value))"
+                    ? "case \(GesSchemaPlanner.literal(root, swift: true)): self = .\(member(root))(try \(root)(gesValue: document.value))"
+                    : "default: self = .\(member(root))(try \(root)(gesValue: document.value))"
             )
         }
         code.line("}")
@@ -112,10 +164,10 @@ enum GesSwiftModelEmitter {
 
     // The schema sources of this file, parsed when a document is first read.
     private static func documentsHolder(_ code: inout Code, _ layout: GesModelLayout, _ holder: String) {
-        code.line("/// The schema sources of this file, which reading documents checks them against.")
+        code.line("/// The schema sources of this file, against which documents are read and printed.")
         code.open("enum \(holder) {")
         code.open("static let set = Result<GesSchemaSet, any Error> {")
-        code.open("try GesSchemaSet(sources: [")
+        code.open(GesSchemaPlanner.parseCall(layout.isBuiltin, swift: true))
         for source in layout.sources {
             code.open("GesSchemaSource(name: \(GesSchemaPlanner.literal(source.name, swift: true)), text: [")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: true) + ",") }
@@ -133,17 +185,19 @@ enum GesSwiftModelEmitter {
         code.close()
     }
 
-    private static func member(_ pascal: String) -> String { GesSwiftEmitter.member(pascal) }
+    static func member(_ pascal: String) -> String { GesSwiftEmitter.member(pascal) }
 
-    // The argument label of a declaration: Swift needs backticks there only for inout, var and let; a call needs none.
-    private static func label(_ pascal: String) -> String {
-        let name = GesSchemaPlanner.camel(pascal)
-        return name == "inout" || name == "var" || name == "let" ? "`" + name + "`" : name
-    }
+    static func label(_ pascal: String) -> String { GesSwiftEmitter.label(pascal) }
+
+    static func argument(_ pascal: String) -> String { GesSwiftEmitter.argument(pascal) }
+
+    static func parameter(_ pascal: String) -> String { GesSwiftEmitter.parameter(pascal) }
+
+    static func given(_ pascal: String) -> String { GesSwiftEmitter.given(pascal) }
 
     /// The read-only properties of the fields a schema lends with `with`.
     private static func protocolDeclaration(_ code: inout Code, _ layout: GesModelLayout, _ protocolType: GesModelProtocol, _ access: String) {
-        let refines = protocolType.takes.map { GesModelPlanner.protocolName(layout, $0, swift: true) }
+        let refines = protocolType.takes.map { GesModelPlanner.protocolReference(layout, $0, swift: true) }
         code.line("/// The fields of the schema `:\(protocolType.name)`, which every model type that takes them unchanged with `with` has.")
         code.open("\(access)protocol \(GesModelPlanner.protocolName(layout, protocolType.name, swift: true))\(refines.isEmpty ? "" : ": " + refines.joined(separator: ", ")) {")
         for (index, field) in GesModelPlanner.fields(GesModelType(name: protocolType.name, fields: protocolType.fields)).enumerated() {
@@ -162,7 +216,9 @@ enum GesSwiftModelEmitter {
         bindings: Bool,
         values: String?,
         computed: GesComputedEmitter,
-        documents: String?
+        documents: (read: String, set: String)?,
+        messageValues: String? = nil,
+        schemas: String? = nil
     ) throws(GesGeneratorError) {
         if type.packed != nil {
             try packedRecord(&code, layout, type, access, bindings: bindings, values: values, documents: documents)
@@ -182,9 +238,11 @@ enum GesSwiftModelEmitter {
         names.append(("hashValue", "the Hashable member hashValue"))
         names.append(("hash", "the Hashable member hash(into:)"))
         for constant in type.constants { names.append((constant.name, "the let " + constant.name)) }
-        GesComputedEmitter.names(type.computed, type.name, swift: true, &names)
-        if bindings { names.append(("gesValue", "the generated member gesValue")) }
-        if values != nil { names.append(("toValue", "the generated member toValue")) }
+        GesComputedEmitter.names(type.derived, type.name, swift: true, &names)
+        if bindings { names.append(("externalValue", "the generated member externalValue")) }
+        if values != nil { names += ["toGesValue", "toStoredValue", "schemaName"].map { ($0, "the generated member " + $0) } }
+        if documents != nil { names.append(("document", "the generated member document")) }
+        if messageValues != nil { names += ["toMessage", "messageName"].map { ($0, "the generated member " + $0) } }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
         }
@@ -194,12 +252,26 @@ enum GesSwiftModelEmitter {
         }
         try GesSchemaPlanner.unique(type.name, names, GesModelPlanner.topLevel(layout, swift: true))
 
-        code.line("/// The model of the schema `:\(type.name)`: a plain value that is never encoded.")
-        let adopted = GesModelPlanner.adopted(layout, type, swift: true).map { ", " + $0 }.joined()
+        code.line(
+            type.kind == .message
+                ? "/// The model of the message `\(type.declared)`: its arguments and a Boolean per tag, a plain value that is never encoded."
+                : "/// The model of the schema `:\(type.name)`: a plain value that is never encoded."
+        )
+        let adopted = GesModelPlanner.adopted(layout, type, swift: true).map { ", " + $0 }.joined() + (type.kind == .message ? ", GesMessageModel" : values != nil ? ", GesModel" : "")
         code.open("\(access)struct \(type.name): Hashable, Sendable, Codable\(key == nil ? "" : ", Identifiable")\(adopted) {")
-        code.line("/// The hash of the schema `:\(type.name)`, which wire records of it carry too; a test that compares it notices stale generated code.")
+        code.line(
+            type.kind == .message
+                ? "/// The hash of the message `\(type.declared)`, which wire code of it carries too; a test that compares it notices stale generated code."
+                : "/// The hash of the schema `:\(type.name)`, which wire records of it carry too; a test that compares it notices stale generated code."
+        )
         code.line("\(access)static let schemaHash: UInt64 = 0x\(GesSchemaLayoutJson.hex(type.hash))")
-        GesSwiftEmitter.lets(&code, type.constants, access, "Int")
+        if type.kind == .message {
+            messageIdentity(&code, type, access)
+        } else if values != nil {
+            code.line("/// The name of the schema `:\(type.name)`, which a resolver that answers this model names.")
+            code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.declared, swift: true))")
+        }
+        GesSwiftEmitter.lets(&code, type.constants, access, nil)
         if !fields.isEmpty { code.blank() }
         for (index, field) in fields.enumerated() {
             if index > 0 { code.blank() }
@@ -209,43 +281,52 @@ enum GesSwiftModelEmitter {
         if let key, identity {
             code.blank()
             code.line("/// The key `\(key.field.name)`, which identifies the record in a keyed list.")
-            code.line("\(access)var id: \(self.type(key.value)) { \(member(key.base)) }")
+            code.line("\(access)var id: \(self.type(key.value)) { self.\(member(key.base)) }")
         }
-        computed.members(&code, type.name, type.computed, String(access.dropLast(access.hasSuffix(" ") ? 1 : 0)))
+        computed.members(&code, type.name, type.derived, String(access.dropLast(access.hasSuffix(" ") ? 1 : 0)))
         code.blank()
         let siblings = fields.contains { GesModelPlanner.sibling(fields, $0) != nil }
         code.line("/// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it\(siblings ? ", where nil takes the field it names" : "").")
         let parameters = fields.map { field in
-            if GesModelPlanner.sibling(fields, field) != nil { return "\(label(field.base)): \(plain(field.value))? = nil" }
-            if let fallback = field.field.defaultValue { return "\(label(field.base)): \(self.type(field.value)) = \(native(layout, field.value, fallback))" }
-            return "\(label(field.base)): \(self.type(field.value))\(defaultValue(field.value))"
+            if GesModelPlanner.sibling(fields, field) != nil { return "\(parameter(field.base)): \(plain(field.value))? = nil" }
+            if let fallback = field.field.defaultValue { return "\(parameter(field.base)): \(self.type(field.value)) = \(native(layout, field.value, fallback))" }
+            return "\(parameter(field.base)): \(self.type(field.value))\(defaultValue(field.value))"
         }
         code.open("\(access)init(\(parameters.joined(separator: ", "))) {")
         for index in GesModelPlanner.readOrder(fields) {
             let field = fields[index]
             let fallback = GesModelPlanner.sibling(fields, field).map { " ?? self." + member(fields[$0].base) } ?? ""
-            code.line("self.\(member(field.base)) = \(member(field.base))\(fallback)")
+            code.line("self.\(member(field.base)) = \(given(field.base))\(fallback)")
         }
         code.close()
         if bindings {
             code.blank()
             code.line("/// The record as the external value `:\(type.name)` of ``GesTypes``; scripts read its fields as this copy holds them.")
-            code.line("\(access)func gesValue() -> GesValue { .external(GesTypes.\(type.name)Value(self)) }")
+            code.line("\(access)func externalValue() -> GesValue { .external(GesTypes.\(type.name)__Value(self)) }")
             code.blank()
             code.line("/// Reads a `:\(type.name)` that a script holds, or fails for another value.")
-            code.open("\(access)init?(gesValue value: GesValue) {")
-            code.line("guard let held = value.externalValue as? GesTypes.\(type.name)Value else { return nil }")
+            code.open("\(access)init?(externalValue value: GesValue) {")
+            code.line("guard let held = value.externalValue as? GesTypes.\(type.name)__Value else { return nil }")
             code.line("self = held.record")
             code.close()
         }
         if let values {
             code.blank()
-            code.line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.")
-            code.line("\(access)func toValue() -> GesValue { \(values).value(self) }")
+            code.line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the")
+            code.line("/// computed fields at every depth: a lazy Record over a copy of the record taken now.")
+            code.line("\(access)func toGesValue() -> GesValue { \(values).lazyValue(self) }")
+            code.blank()
+            storedValue(&code, values, access)
             code.blank()
             code.line("/// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.")
             code.line("/// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.")
-            code.line("\(access)init(value: GesValue) throws(GesWireError) { self = try \(values).read\(type.name)(value, \"\") }")
+            code.line("\(access)init(gesValue value: GesValue) throws(GesWireError) { self = try \(values).read\(type.name)(value, \"\") }")
+            for conversion in type.conversions {
+                code.blank()
+                code.line("/// Narrows a `:\(conversion.source)` to this projection: every taken field along its path, absent where an optional Record")
+                code.line("/// on the path is absent. It never fails, since the source holds valid values.")
+                code.line("\(access)init(_ source: \(layout.type(conversion.source).space ?? "")\(conversion.source)) { self = \(values).\(type.name)__From__\(conversion.source)(source) }")
+            }
         }
         if let documents {
             code.blank()
@@ -254,14 +335,16 @@ enum GesSwiftModelEmitter {
             code.line("/// - Throws: `GesDocumentError` when the text is no document, names another schema (`document.schemaMismatch`), or breaks the")
             code.line("///   schema, with the `document.*` or `wire.*` code, the line, the column and the field path.")
             code.open("\(access)init(document text: String) throws(GesDocumentError) {")
-            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.name, swift: true))])")
+            code.line("let document = try \(documents.read)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
             code.open("do {")
-            code.line("self = try Self(value: document.value)")
+            code.line("self = try Self(gesValue: document.value)")
             code.close("} catch {")
             code.line("    throw document.error(for: error)")
             code.line("}")
             code.close()
+            documentText(&code, type, access, documents.set)
         }
+        if let messageValues, let schemas { messageConversions(&code, type, access, messageValues, schemas) }
         for field in fields { try declarations(&code, field.value, access) }
         code.close()
     }
@@ -288,7 +371,7 @@ enum GesSwiftModelEmitter {
         _ access: String,
         bindings: Bool,
         values: String?,
-        documents: String?,
+        documents: (read: String, set: String)?,
         wireMembers: [String] = []
     ) throws(GesGeneratorError) {
         let fields = GesModelPlanner.fields(type)
@@ -301,11 +384,12 @@ enum GesSwiftModelEmitter {
             names.append(("fits" + field.base, "the generated member fits" + field.base))
             nested(field.value, &names, field.field.name)
         }
-        for reserved in ["schemaHash", "bits", "rawValue", "isValid", "CodingKeys", "hashValue", "hash"] { names.append((reserved, "the generated member " + reserved)) }
+        for reserved in ["schemaHash", "bits", "rawValue", "isValid", "hashValue", "hash"] { names.append((reserved, "the generated member " + reserved)) }
         for reserved in wireMembers { names.append((reserved, "the wire member " + reserved)) }
         for constant in type.constants { names.append((constant.name, "the let " + constant.name)) }
-        if bindings { names.append(("gesValue", "the generated member gesValue")) }
-        if values != nil { names.append(("toValue", "the generated member toValue")) }
+        if bindings { names.append(("externalValue", "the generated member externalValue")) }
+        if values != nil { names += ["toGesValue", "toStoredValue", "schemaName"].map { ($0, "the generated member " + $0) } }
+        if documents != nil { names.append(("document", "the generated member document")) }
         if bindings && fields.contains(where: { $0.field.name == "fields" }) {
             throw GesGeneratorError(GesGeneratorError.nameCollision, "In '\(type.name)', the field fields and the generated field fields of its bindings share a name.")
         }
@@ -326,14 +410,18 @@ enum GesSwiftModelEmitter {
 
         code.line("/// The model of the packed schema `:\(type.name)`: one \(wire.packedWidth)-bit word, whose fields lie at their bits from the least significant")
         code.line("/// bit in declared order, as the record's wire bytes hold them.")
-        let adopted = GesModelPlanner.adopted(layout, type, swift: true).map { ", " + $0 }.joined()
+        let adopted = GesModelPlanner.adopted(layout, type, swift: true).map { ", " + $0 }.joined() + (values != nil && type.kind != .message ? ", GesModel" : "")
         code.open("\(access)struct \(type.name): Hashable, Sendable, Codable\(adopted) {")
         code.line("/// The hash of the schema `:\(type.name)`, which wire records of it carry too; a test that compares it notices stale generated code.")
         code.line("\(access)static let schemaHash: UInt64 = 0x\(GesSchemaLayoutJson.hex(type.hash))")
+        if values != nil, type.kind != .message {
+            code.line("/// The name of the schema `:\(type.name)`, which a resolver that answers this model names.")
+            code.line("\(access)static let schemaName = \(GesSchemaPlanner.literal(type.declared, swift: true))")
+        }
         code.blank()
         code.line("/// The bits that the fields take, those of the record on the wire; the word's other bits are zero.")
         code.line("\(access)static let bits = \(wire.packedBits)")
-        GesSwiftEmitter.lets(&code, type.constants, access, "Int")
+        GesSwiftEmitter.lets(&code, type.constants, access, nil)
         code.blank()
         code.line("/// The word, whose first `bits` bits, written little-endian, are the record's wire bytes.")
         code.line("\(access)private(set) var rawValue: \(raw)")
@@ -357,15 +445,15 @@ enum GesSwiftModelEmitter {
             code.line("/// Creates a record from its fields; a field with a default defaults to it\(siblings ? ", where nil takes the field it names" : ""). A value outside its field traps.")
             let parameters = fields.map { field in
                 GesModelPlanner.sibling(fields, field) == nil
-                    ? "\(label(field.base)): \(self.type(field.value))\(field.field.defaultValue.map { " = " + native(layout, field.value, $0) } ?? "")"
-                    : "\(label(field.base)): \(plain(field.value))? = nil"
+                    ? "\(parameter(field.base)): \(self.type(field.value))\(field.field.defaultValue.map { " = " + native(layout, field.value, $0) } ?? "")"
+                    : "\(parameter(field.base)): \(plain(field.value))? = nil"
             }
             code.open("\(access)init(\(parameters.joined(separator: ", "))) {")
             code.line("rawValue = 0")
             for index in GesModelPlanner.readOrder(fields) {
                 let field = fields[index]
                 let sibling = GesModelPlanner.sibling(fields, field)
-                code.line("self.\(member(field.base)) = \(member(field.base))\(sibling.map { " ?? self." + member(fields[$0].base) } ?? "")")
+                code.line("self.\(member(field.base)) = \(given(field.base))\(sibling.map { " ?? self." + member(fields[$0].base) } ?? "")")
             }
             code.close()
         }
@@ -384,63 +472,73 @@ enum GesSwiftModelEmitter {
         }
         code.blank()
         // An enum without cases cannot have a raw type.
-        code.open(fields.isEmpty ? "private enum CodingKeys: CodingKey {" : "private enum CodingKeys: String, CodingKey {")
+        code.open(fields.isEmpty ? "private enum __CodingKeys: Swift.CodingKey {" : "private enum __CodingKeys: String, Swift.CodingKey {")
         for field in fields { code.line("case \(member(field.base)) = \(GesSchemaPlanner.literal(field.field.name, swift: true))") }
         code.close()
         code.blank()
         code.line("/// Decodes the fields by name and checks each as its setter does.")
-        code.open("\(access)init(from decoder: any Decoder) throws {")
-        code.line(fields.isEmpty ? "_ = try decoder.container(keyedBy: CodingKeys.self)" : "let container = try decoder.container(keyedBy: CodingKeys.self)")
+        code.open("\(access)init(from decoder: any Swift.Decoder) throws {")
+        code.line(fields.isEmpty ? "_ = try decoder.container(keyedBy: __CodingKeys.self)" : "let container = try decoder.container(keyedBy: __CodingKeys.self)")
         code.line("rawValue = 0")
         for (index, field) in fields.enumerated() {
-            code.line("let \(member(field.base)) = try container.decode(\(self.type(field.value)).self, forKey: .\(member(field.base)))")
+            code.line("let field\(index) = try container.decode(\(self.type(field.value)).self, forKey: .\(member(field.base)))")
             if GesSwiftEmitter.packedFits(packed[index]) != nil {
                 code.line(
-                    "guard Self.fits\(field.base)(\(member(field.base))) else { throw DecodingError.dataCorruptedError(forKey: .\(member(field.base)), in: container, debugDescription: \"Outside the range of \(field.field.name).\") }"
+                    "guard Self.fits\(field.base)(field\(index)) else { throw Swift.DecodingError.dataCorruptedError(forKey: .\(member(field.base)), in: container, debugDescription: \"Outside the range of \(field.field.name).\") }"
                 )
             }
-            code.line("self.\(member(field.base)) = \(member(field.base))")
+            code.line("self.\(member(field.base)) = field\(index)")
         }
         code.close()
         code.blank()
         code.line("/// Encodes the fields by name.")
-        code.open("\(access)func encode(to encoder: any Encoder) throws {")
-        code.line(fields.isEmpty ? "_ = encoder.container(keyedBy: CodingKeys.self)" : "var container = encoder.container(keyedBy: CodingKeys.self)")
-        for field in fields { code.line("try container.encode(\(member(field.base)), forKey: .\(member(field.base)))") }
+        code.open("\(access)func encode(to encoder: any Swift.Encoder) throws {")
+        code.line(fields.isEmpty ? "_ = encoder.container(keyedBy: __CodingKeys.self)" : "var container = encoder.container(keyedBy: __CodingKeys.self)")
+        for field in fields { code.line("try container.encode(self.\(member(field.base)), forKey: .\(member(field.base)))") }
         code.close()
         if bindings {
             code.blank()
             code.line("/// The record as the external value `:\(type.name)` of ``GesTypes``; scripts read its fields as this copy holds them.")
-            code.line("\(access)func gesValue() -> GesValue { .external(GesTypes.\(type.name)Value(self)) }")
+            code.line("\(access)func externalValue() -> GesValue { .external(GesTypes.\(type.name)__Value(self)) }")
             code.blank()
             code.line("/// Reads a `:\(type.name)` that a script holds, or fails for another value.")
-            code.open("\(access)init?(gesValue value: GesValue) {")
-            code.line("guard let held = value.externalValue as? GesTypes.\(type.name)Value else { return nil }")
+            code.open("\(access)init?(externalValue value: GesValue) {")
+            code.line("guard let held = value.externalValue as? GesTypes.\(type.name)__Value else { return nil }")
             code.line("self = held.record")
             code.close()
         }
         if let values {
             code.blank()
             code.line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many")
-            code.line("/// packed records is faster through their words.")
-            code.line("\(access)func toValue() -> GesValue { \(values).value(self) }")
+            code.line("/// packed records is faster through their words. It holds the computed fields at every depth: a lazy Record over a")
+            code.line("/// copy of the record taken now.")
+            code.line("\(access)func toGesValue() -> GesValue { \(values).lazyValue(self) }")
+            code.blank()
+            storedValue(&code, values, access)
             code.blank()
             code.line("/// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.")
             code.line("/// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.")
-            code.line("\(access)init(value: GesValue) throws(GesWireError) { self = try \(values).read\(type.name)(value, \"\") }")
+            code.line("\(access)init(gesValue value: GesValue) throws(GesWireError) { self = try \(values).read\(type.name)(value, \"\") }")
+            for conversion in type.conversions {
+                code.blank()
+                code.line("/// Narrows a `:\(conversion.source)` to this projection: every taken field along its path, absent where an optional Record")
+                code.line("/// on the path is absent. It never fails, since the source holds valid values.")
+                code.line("\(access)init(_ source: \(layout.type(conversion.source).space ?? "")\(conversion.source)) { self = \(values).\(type.name)__From__\(conversion.source)(source) }")
+            }
         }
         if let documents {
             code.blank()
             code.line("/// Reads a record from GES document text with the header `:Schema(:\(type.name))`, as the records of this file do.")
             code.line("/// - Throws: `GesDocumentError` when the text is no document, names another schema or breaks the schema.")
             code.open("\(access)init(document text: String) throws(GesDocumentError) {")
-            code.line("let document = try \(documents)\(GesSchemaPlanner.literal(type.name, swift: true))])")
+            code.line("let document = try \(documents.read)\(GesSchemaPlanner.literal(type.declared, swift: true))])")
             code.open("do {")
-            code.line("self = try Self(value: document.value)")
+            code.line("self = try Self(gesValue: document.value)")
             code.close("} catch {")
             code.line("    throw document.error(for: error)")
             code.line("}")
             code.close()
+            documentText(&code, type, access, documents.set)
         }
         for field in fields { try declarations(&code, field.value, access) }
         code.close()
@@ -448,7 +546,7 @@ enum GesSwiftModelEmitter {
 
     // The nested types that a model value declares, which the wire code's conversion checks against the wire namespace too.
     static func nested(_ value: GesModelPlanValue, _ names: inout Names, _ field: String) {
-        if !value.nested.isEmpty && value.tagSet.isEmpty { names.append((value.nested, GesSchemaPlanner.nestedTypeOrigin + "of the field " + field)) }
+        if !value.nested.isEmpty && !value.beside { names.append((value.nested, GesSchemaPlanner.nestedTypeOrigin + "of the field " + field)) }
         if let element = value.element { nested(element, &names, field) }
         for alternative in value.alternatives { nested(alternative, &names, field) }
     }
@@ -461,7 +559,7 @@ enum GesSwiftModelEmitter {
         let bits = GesCSharpEmitter.packedLayout(packedLayout, packedLayout.type(type.name))
         return fields.indices.map { index in
             let field = GesCSharpEmitter.PackedField(field: bits[index].field, shift: bits[index].shift, width: bits[index].width, member: fields[index].base, type: "", nestedRaw: nil)
-            return GesSwiftEmitter.packedFits(field) == nil ? nil : "\(type.name).fits\(fields[index].base)"
+            return GesSwiftEmitter.packedFits(field) == nil ? nil : "\(type.space ?? "")\(type.name).fits\(fields[index].base)"
         }
     }
 
@@ -480,14 +578,22 @@ enum GesSwiftModelEmitter {
     }
 
     /// A literal default as a native value; a record calls the memberwise initializer of its model with the fields the literal
-    /// names.
-    private static func native(_ layout: GesModelLayout, _ value: GesModelPlanValue, _ fallback: GesLayoutDefault) -> String {
-        switch fallback.kind {
+    /// names. Outside its record, `owner` names a closed Tag that fills a List through the record.
+    static func native(_ layout: GesModelLayout, _ value: GesModelPlanValue, _ fallback: GesLayoutDefault, _ owner: String? = nil) -> String {
+        if GesModelPlanner.fill(value, fallback) {
+            let element = value.element!
+            let annotation = if let owner, element.kind == .tag, element.closedTag { nestedReference(element, owner) } else { type(element) }
+            return "(0..<\(value.model.max!)).map { _ -> \(annotation) in \(native(layout, element, fallback)) }"
+        }
+        return switch fallback.kind {
         case .boolean: fallback.boolean ? "true" : "false"
         case .tag where value.closedTag: "." + name(fallback.value)
-        case .tag: literal(fallback.value)
+        // A date and time default is its canonical text, which the type reads.
+        case .text where value.kind == .temporal: "\(plain(value))(\(literal(fallback.value)))!"
+        case .tag, .text: literal(fallback.value)
         case .record:
-            "\(plain(value))(\(GesModelPlanner.entries(layout, value, fallback).map { "\(label($0.field.base)): \(native(layout, $0.field.value, $0.value))" }.joined(separator: ", ")))"
+            "\(plain(value))(\(GesModelPlanner.entries(layout, value, fallback).map { "\(argument($0.field.base)): \(native(layout, $0.field.value, $0.value))" }.joined(separator: ", ")))"
+        case .empty: value.kind == .map || value.kind == .values ? ".empty" : "[]"
         default: GesModelPlanner.number(value, fallback)
         }
     }
@@ -501,9 +607,10 @@ enum GesSwiftModelEmitter {
         guard let fallback = field.field.defaultValue else { return missing }
         switch fallback.kind {
         case .field: return "\(key) ?? \(sibling(GesModelPlanner.sibling(fields, field)!))"
-        case .tag: return "\(key) ?? \(support).tag(\(literal(fallback.value)))"
+        case .tag where !GesModelPlanner.fill(field.value, fallback): return "\(key) ?? \(support).tag(\(literal(fallback.value)))"
         case .record: return "\(key) ?? \(defaults).\(member(field.base))"
-        default: return "\(key) ?? \(encode(field.value, owner, native(layout, field.value, fallback), "", support, nullable: false, plain: true))"
+        case .empty: return "\(key) ?? \(field.value.kind == .map ? "GesDataMap.empty.toValue()" : ".list([])")"
+        default: return "\(key) ?? \(encode(field.value, owner, native(layout, field.value, fallback, owner), "", support, nullable: false, plain: true))"
         }
     }
 
@@ -526,43 +633,94 @@ enum GesSwiftModelEmitter {
         code.blank()
     }
 
-    private static func defaultValue(_ value: GesModelPlanValue) -> String {
-        value.nullable ? " = nil" : value.kind == .list || value.kind == .dice || value.kind == .bytes || value.kind == .flags ? " = []" : ""
+    static func defaultValue(_ value: GesModelPlanValue) -> String {
+        value.nullable
+            ? " = nil"
+            : value.kind == .list || value.kind == .dice || value.kind == .bytes || value.kind == .flags
+                ? " = []" : value.kind == .handleMap ? " = [:]" : value.kind == .values || value.kind == .handlerSet ? " = .empty" : value.kind == .dependent ? " = .nothing" : ""
     }
 
     static func type(_ value: GesModelPlanValue) -> String { plain(value) + (value.nullable ? "?" : "") }
 
-    private static func plain(_ value: GesModelPlanValue) -> String {
+    // The type of an integer: an Int where both bounds are literals within Int32, so that it holds every value on a 32-bit
+    // platform too, and an Int64 otherwise (specs/Schemas.md#integer-types).
+    static func integer(_ value: GesModelPlanValue) -> String { GesModelPlanner.wideInteger(value) ? "Int64" : "Int" }
+
+    static func plain(_ value: GesModelPlanValue) -> String {
         switch value.kind {
         case .boolean: "Bool"
-        case .number: value.model.integer ? "Int" : "Double"
-        case .tag: value.closedTag ? value.nested : "String"
+        case .number: value.model.integer ? integer(value) : "Double"
+        case .tag: value.closedTag ? nested(value) : "String"
         case .text: "String"
         case .bytes: "[UInt8]"
         case .list: "[\(type(value.element!))]"
+        case .values: "GesDataList"
+        case .map: "GesDataMap"
+        case .typeValue: "GesTypeReference"
+        case .handler: "GesMessageSignature"
+        case .handlerSet: "GesHandlerSet"
+        case .dependent: "GesDataValue"
         case .dice: "[Int]"
         case .point: "GesPoint"
         case .vector: "GesVector"
         case .box: "GesBox"
         case .poly: "GesPoly"
         case .disc: "GesDisc"
-        case .schema: value.model.schema
-        case .union, .nothing, .flags: value.nested
+        case .schema: (value.model.space ?? "") + value.model.schema
+        case .union, .nothing, .flags: nested(value)
+        case .handle: (value.model.space ?? "") + GesModelPlanner.handleName(value.model.handle)
+        case .handleMap: "[\(plain(value.key!)): \(type(value.element!))]"
+        case .temporal: GesTemporalPlan.typeName(value.model.temporal)
         }
+    }
+
+    // A nested type, or a named tag set or union, in the namespace of another generation that declares it.
+    private static func nested(_ value: GesModelPlanValue) -> String {
+        (!value.tagSet.isEmpty ? value.model.space ?? "" : value.inUnion ? (value.space ?? "") + value.holder : value.ownerSpace ?? "") + value.nested
+    }
+
+    // A nested type as code outside its record names it: through its record, or beside the records.
+    private static func nestedReference(_ value: GesModelPlanValue, _ owner: String) -> String {
+        if !value.tagSet.isEmpty { return (value.model.space ?? "") + value.tagSet }
+        return value.inUnion ? (value.space ?? "") + value.holder + value.nested : (value.ownerSpace ?? owner + ".") + value.nested
     }
 
     // A closed Tag's enum, nested in its record or, for a named tag set, declared once beside the records.
     private static func tagEnum(_ code: inout Code, _ name: String, _ tags: [String], _ access: String, _ summary: String) {
         code.line(summary)
-        code.open("\(access)enum \(name): String, Hashable, Sendable, Codable, CaseIterable {")
+        code.open("\(access)enum \(name): String, Hashable, Sendable, Codable, CaseIterable\(tagProtocol(tags.count)) {")
         for tag in tags {
             code.line("/// The tag `#\(tag)`.")
             code.line("case \(self.name(tag))")
         }
+        ordinal(&code, tags.map { self.name($0) }, access, "tag")
         code.close()
     }
 
-    private static func declarations(_ code: inout Code, _ value: GesModelPlanValue, _ access: String) throws(GesGeneratorError) {
+    // The protocol of the enums whose sets fit one word, as GesTagSet holds them.
+    static func tagProtocol(_ count: Int) -> String { count <= 64 ? ", GesTag" : "" }
+
+    // The place of a text-backed enum's case in declared order and the hash by it: the synthesized hash would take the text.
+    // A switch over the cases compiles to their discriminator, and the narrowest integer is the cheapest to hash.
+    static func ordinal(_ code: inout Code, _ cases: [String], _ access: String, _ noun: String) {
+        code.blank()
+        code.line("/// The \(noun)'s place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.")
+        code.open("\(access)var ordinal: \(GesSwiftEmitter.underlying(cases.count)) {")
+        code.line("switch self {")
+        for (index, name) in cases.enumerated() { code.line("case .\(name): return \(index)") }
+        code.line("}")
+        code.close()
+        code.blank()
+        code.line("/// Hashes the place in declared order instead of the text.")
+        code.open("\(access)func hash(into hasher: inout Hasher) {")
+        code.line("hasher.combine(ordinal)")
+        code.close()
+    }
+
+    // The nested types of a value, in its record; those of a named union, beside the records in the unit of that union.
+    static func declarations(_ code: inout Code, _ value: GesModelPlanValue, _ access: String, union: String? = nil) throws(GesGeneratorError) {
+        if value.inUnion && (union == nil || (!value.union.isEmpty && value.union != union)) { return }
+        let top = !value.union.isEmpty && value.union == union
         if value.closedTag {
             if !value.tagSet.isEmpty { return }
             code.blank()
@@ -571,42 +729,67 @@ enum GesSwiftModelEmitter {
             try GesSwiftEmitter.flagsDeclaration(&code, value.nested, value.model.tags, access)
         } else if value.kind == .union {
             try GesSchemaPlanner.unique(value.nested, value.alternatives.map { (GesSchemaPlanner.camel($0.label), "the alternative " + $0.label) })
-            code.blank()
-            code.line("/// The alternatives, in declared order.")
+            if !top { code.blank() }
+            code.line(top ? "/// The union `:\(value.union)`: its alternatives in declared order." : "/// The alternatives, in declared order.")
             code.open("\(access)enum \(value.nested): Hashable, Sendable, Codable {")
             for alternative in value.alternatives {
                 code.line("/// The alternative `:\(alternative.label)`.")
                 code.line("case \(member(alternative.label))(\(type(alternative)))")
             }
+            if top {
+                for alternative in value.alternatives { try declarations(&code, alternative, access, union: union) }
+            }
             code.close()
-            for alternative in value.alternatives { try declarations(&code, alternative, access) }
+            if !top {
+                for alternative in value.alternatives { try declarations(&code, alternative, access, union: union) }
+            }
         } else if let element = value.element {
-            try declarations(&code, element, access)
+            try declarations(&code, element, access, union: union)
         }
     }
 
     private static func unit(_ unit: String) -> String { "." + unit }
 
-    private static func literal(_ text: String) -> String { GesSchemaPlanner.literal(text, swift: true) }
+    static func literal(_ text: String) -> String { GesSchemaPlanner.literal(text, swift: true) }
 
     // Converts a native value to a GES value; a plain value holds nested records as Records rather than as external values.
-    // `helper` declares the conversions of the file's unions and Flags, `support` the conversions that both share.
-    private static func encode(_ value: GesModelPlanValue, _ owner: String, _ expression: String, _ helper: String, _ support: String, nullable: Bool = true, plain: Bool = false) -> String {
-        if nullable && value.nullable { return "\(support).present(\(expression), { \(encode(value, owner, "$0", helper, support, nullable: false, plain: plain)) })" }
+    // `helper` declares the conversions of the file's unions and Flags, `support` the conversions that both share. `stored` names
+    // the Boolean that chooses a nested record's stored value, without computed fields, in a plain value; nil gives the full value.
+    static func encode(
+        _ value: GesModelPlanValue,
+        _ owner: String,
+        _ expression: String,
+        _ helper: String,
+        _ support: String,
+        nullable: Bool = true,
+        plain: Bool = false,
+        stored: String? = nil
+    ) -> String {
+        if nullable && value.nullable { return "\(support).present(\(expression), { \(encode(value, owner, "$0", helper, support, nullable: false, plain: plain, stored: stored)) })" }
         switch value.kind {
         case .boolean: return ".boolean(\(expression))"
         case .number where value.model.type == "Percentage": return ".percentage(\(expression))"
+        case .number where value.model.integer && GesModelPlanner.wideInteger(value): return ".integer(\(expression), unit: \(unit(value.model.unit)))"
         case .number where value.model.integer: return ".integer(Int64(\(expression)), unit: \(unit(value.model.unit)))"
         case .number: return ".float(\(expression), unit: \(unit(value.model.unit)))"
         case .text: return ".text(\(expression))"
         case .bytes: return ".bytes(\(expression))"
-        case .tag where value.closedTag: return "\(support).tag(\(expression).rawValue)"
+        case .tag where value.closedTag: return "\(support).tag(\(expression))"
         case .tag: return "\(support).tag(\(expression))"
-        case .list: return ".list(\(expression).map { \(encode(value.element!, owner, "$0", helper, support, plain: plain)) })"
+        case .list: return ".list(\(expression).map { \(encode(value.element!, owner, "$0", helper, support, plain: plain, stored: stored)) })"
         case .dice: return "\(support).dice(\(expression))"
+        case .values, .map, .dependent: return "\(expression).toValue()"
+        case .typeValue: return ".type(\(expression))"
+        case .handler: return ".handler(\(expression))"
+        case .handlerSet: return "\(expression).toValue()"
         case .point, .vector, .box, .poly, .disc: return "\(expression).value(unit: \(unit(value.model.unit)))"
-        case .schema: return plain ? "\(expression).toValue()" : "\(expression).gesValue()"
-        case .union, .nothing, .flags: return "\(helper).value(\(expression))"
+        // The values enum gives a nested record as its eager Record, not as a lazy one.
+        case .schema where plain && stored != nil: return "\(helper).value(\(expression), stored: \(stored!))"
+        case .schema: return plain ? "\(expression).toGesValue()" : "\(expression).externalValue()"
+        case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "\(helper).value(\(expression), stored: \(stored!))" : "\(helper).value(\(expression))"
+        case .handle: return "\(expression).toValue(versioned: \(value.model.versioned ? "true" : "false"))"
+        case .handleMap: return "\(support).handleMap(\(expression), { $0.toValue(versioned: false) }, { \(encode(value.element!, owner, "$0", helper, support, plain: plain, stored: stored)) })"
+        case .temporal: return ".\(GesTemporalPlan.camel(value.model.temporal))(\(expression))"
         }
     }
 
@@ -616,22 +799,32 @@ enum GesSwiftModelEmitter {
         switch value.kind {
         case .boolean: return "\(support).boolean(\(expression))"
         case .number where value.model.type == "Percentage": return "\(support).percentage(\(expression))"
-        case .number where value.model.integer: return "\(support).integer(\(expression), \(unit(value.model.unit)))"
+        case .number where value.model.integer: return "\(support).\(GesModelPlanner.wideInteger(value) ? "integer64" : "integer")(\(expression), \(unit(value.model.unit)))"
         case .number: return "\(support).number(\(expression), \(unit(value.model.unit)))"
         case .text: return "\(support).text(\(expression))"
         case .bytes: return "\(support).bytes(\(expression))"
         case .tag where value.closedTag:
-            return "\(support).tag(\(expression)).flatMap(\(value.tagSet.isEmpty ? owner + "." + value.nested : value.tagSet).init(rawValue:))"
+            return "\(support).tag(\(expression)).flatMap(\(nestedReference(value, owner)).init(rawValue:))"
         case .tag: return "\(support).tag(\(expression))"
         case .list: return "\(support).list(\(expression), { \(decode(value.element!, owner, "$0", helper, support, plain: plain)) })"
         case .dice: return "\(support).dice(\(expression))"
+        case .values: return "GesDataList(value: \(expression))"
+        case .map: return "GesDataMap(value: \(expression))"
+        case .typeValue: return "(\(expression)).typeReference"
+        case .handler: return "(\(expression)).signatureValue"
+        case .handlerSet: return "GesHandlerSet(value: \(expression))"
+        case .dependent: return "GesDataValue(value: \(expression))"
         case .point: return "GesPoint(\(expression), unit: \(unit(value.model.unit)))"
         case .vector: return "GesVector(\(expression), unit: \(unit(value.model.unit)))"
         case .box: return "GesBox(\(expression), unit: \(unit(value.model.unit)))"
         case .poly: return "GesPoly(\(expression), unit: \(unit(value.model.unit)))"
         case .disc: return "GesDisc(\(expression), unit: \(unit(value.model.unit)))"
-        case .schema: return plain ? "\(helper).decode\(value.model.schema)(\(expression))" : "\(value.model.schema)(gesValue: \(expression))"
-        case .union, .nothing, .flags: return "\(helper).decode\(owner)\(value.nested)(\(expression))"
+        case .schema: return plain ? "\(helper).decode\(value.model.schema)(\(expression))" : "\(value.model.space ?? "")\(value.model.schema)(externalValue: \(expression))"
+        case .union, .nothing, .flags: return "\(helper).decode\(GesModelPlanner.conversionName(owner, value))(\(expression))"
+        case .handle: return "\(Self.plain(value)).read(\(expression), versioned: \(value.model.versioned ? "true" : "false"))"
+        case .handleMap:
+            return "\(support).handleMap(\(expression), { \(decode(value.key!, owner, "$0", helper, support, plain: plain)) }, { \(decode(value.element!, owner, "$0", helper, support, plain: plain)) })"
+        case .temporal: return "(\(expression)).\(GesTemporalPlan.camel(value.model.temporal))Value"
         }
     }
 
@@ -691,7 +884,7 @@ enum GesSwiftModelEmitter {
         code.line("\(access)let types: [GesExternalTypeDefinition]")
         code.line("private let nextCatalog: (any GesExternalTypeCatalog)?")
         code.line("private let nextRegistry: (any GesExternalTypeRegistry)?")
-        code.line("nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [\(ordered.map { $0.name + "Value.definition" }.joined(separator: ", "))]")
+        code.line("nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [\(ordered.map { $0.name + "__Value.definition" }.joined(separator: ", "))]")
         code.blank()
         code.line("/// Creates the set in front of another catalog and registry.")
         code.line("/// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.")
@@ -714,18 +907,19 @@ enum GesSwiftModelEmitter {
         code.line("/// Resolves the constructor of a generated type, or asks the next registry.")
         code.open("\(access)func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {")
         code.line("switch reference.signatureID {")
-        for type in ordered { code.line("case \(type.name)Value.definition.constructors[0].signatureID: return \(type.name)Constructor()") }
+        for type in ordered { code.line("case \(type.name)__Value.definition.constructors[0].signatureID: return \(type.name)__Constructor()") }
         code.line("default: return try nextRegistry?.resolve(reference)")
         code.line("}")
         code.close()
+        var emitted: Set<String> = []
         for type in ordered {
             let fields = GesModelPlanner.fields(type)
             let names = fields.map { literal($0.field.name) }.joined(separator: ", ")
             code.blank()
             code.line("/// A `:\(type.name)` held by a script.")
-            code.open("final class \(type.name)Value: GesExternalValue {")
+            code.open("final class \(type.name)__Value: GesExternalValue {")
             code.line("nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(")
-            code.line("    name: \(literal(type.name)),")
+            code.line("    name: \(literal(type.declared)),")
             var definitions = fields.map { definition($0.field.name, $0.value) }
             for field in type.computed {
                 let name = literal(field.name)
@@ -743,7 +937,7 @@ enum GesSwiftModelEmitter {
                 }
             }
             code.line("    fields: [\(definitions.joined(separator: ", "))\(definitions.isEmpty ? "" : ", ")try! .init(name: \"fields\", kind: .map)],")
-            code.line("    constructors: [try! .init(typeName: \(literal(type.name)), parameters: [try! .init(name: \"fields\", kind: .map)])]")
+            code.line("    constructors: [try! .init(typeName: \(literal(type.declared)), parameters: [try! .init(name: \"fields\", kind: .map)])]")
             code.line(")")
             code.line("static let names = [\(names)]")
             code.line("let record: \(type.name)")
@@ -766,17 +960,17 @@ enum GesSwiftModelEmitter {
             code.close()
             code.blank()
             code.line("/// Constructs a `:\(type.name)` from a Map or Record of its fields; an absent optional field may be left out.")
-            code.open("private struct \(type.name)Constructor: GesExternalTypeConstructor {")
+            code.open("private struct \(type.name)__Constructor: GesExternalTypeConstructor {")
             defaults(&code, layout, fields, type.name + "Defaults", type.name, support)
-            code.line("var definition: GesExternalTypeConstructorDefinition { \(type.name)Value.definition.constructors[0] }")
+            code.line("var definition: GesExternalTypeConstructorDefinition { \(type.name)__Value.definition.constructors[0] }")
             code.blank()
             code.open("func invoke(_ call: GesExternalTypeConstructorCall) throws {")
             code.open("guard")
-            code.line("let fields = call.arguments[0].asMap, \(support).known(fields, \(type.name)Value.names)\(fields.isEmpty ? "" : ",")")
+            code.line("let fields = call.arguments[0].asMap, \(support).known(fields, \(type.name)__Value.names)\(fields.isEmpty ? "" : ",")")
             let checks = packedChecks(type, fields)
             for (index, field) in fields.enumerated() {
                 code.line(
-                    "let \(member(field.base)) = \(decode(field.value, type.name, inline(layout, fields, index, type.name, support, type.name + "Defaults"), "GesTypes", support))\(fits(checks, index, member(field.base)))\(index == fields.count - 1 ? "" : ",")"
+                    "let field\(index) = \(decode(field.value, type.name, inline(layout, fields, index, type.name, support, type.name + "Defaults"), "GesTypes", support))\(fits(checks, index, "field\(index)"))\(index == fields.count - 1 ? "" : ",")"
                 )
             }
             code.dedent()
@@ -784,47 +978,80 @@ enum GesSwiftModelEmitter {
             code.line("call.setNothing()")
             code.line("return")
             code.close()
-            let created = "\(type.name)(\(fields.map { "\(GesSchemaPlanner.camel($0.base)): \(member($0.base))" }.joined(separator: ", ")))"
+            let created = "\(type.name)(\(fields.enumerated().map { "\(argument($0.element.base)): field\($0.offset)" }.joined(separator: ", ")))"
             let kept = GesModelPlanner.kept(fields)
             if kept.isEmpty {
-                code.line("try call.setExternalValue(\(type.name)Value(\(created)))")
+                code.line("try call.setExternalValue(\(type.name)__Value(\(created)))")
             } else {
                 code.line("var record = \(created)")
-                for index in kept { code.line("record.\(member(fields[index].base)) = \(member(fields[index].base))") }
-                code.line("try call.setExternalValue(\(type.name)Value(record))")
+                for index in kept { code.line("record.\(member(fields[index].base)) = field\(index)") }
+                code.line("try call.setExternalValue(\(type.name)__Value(record))")
             }
             code.close()
             code.close()
-            conversions(&code, type.name, fields, helper: "GesTypes", support: support, plain: false)
+            conversions(&code, type.name, fields, helper: "GesTypes", support: support, plain: false, emitted: &emitted)
         }
         code.close()
     }
 
-    // The conversions of the unions and Flags of a type, including those in lists and alternatives.
-    private static func conversions(_ code: inout Code, _ owner: String, _ fields: [GesModelPlanField], helper: String, support: String, plain: Bool) {
+    // Prints a model root as the document that its init(document:) reads back (specs/Schemas.md#model-documents).
+    private static func documentText(_ code: inout Code, _ type: GesModelType, _ access: String, _ set: String) {
+        code.blank()
+        code.line("/// Prints the record as GES document text with the header `:Schema(:\(type.declared))`, which `init(document:)` reads back to an")
+        code.line("/// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.")
+        code.line("/// - Parameter format: The layout options.")
+        code.line("/// - Returns: LF-terminated document text with the schema header first.")
+        code.line("/// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.")
+        code.open("\(access)func document(format: GesDocumentFormat = .init()) throws -> String {")
+        code.line("try GesSchemaDocument.text(toStoredValue(), schemas: \(set), format: format)")
+        code.close()
+    }
+
+    // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
+    private static func storedValue(_ code: inout Code, _ values: String, _ access: String) {
+        code.line("/// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value")
+        code.line("/// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.")
+        code.line("\(access)func toStoredValue() -> GesValue { \(values).value(self, stored: true) }")
+    }
+
+    // The conversions of the unions and Flags of a type, including those in lists and alternatives; those of a named union
+    // once for all types.
+    private static func conversions(
+        _ code: inout Code,
+        _ owner: String,
+        _ fields: [GesModelPlanField],
+        helper: String,
+        support: String,
+        plain: Bool,
+        emitted: inout Set<String>
+    ) {
         var found: [GesModelPlanValue] = []
         for field in fields { unions(field.value, &found) }
         for union in found {
-            let name = owner + "." + union.nested
+            let conversion = GesModelPlanner.conversionName(owner, union)
+            if union.inUnion && !emitted.insert(conversion).inserted { continue }
+            let name = nestedReference(union, owner)
             code.blank()
             if union.kind == .flags {
-                let names = "\(owner)\(union.nested)Names"
+                let names = "\(conversion)__Names"
                 code.line("static let \(names) = [\(union.model.tags.map(literal).joined(separator: ", "))]")
                 code.blank()
                 code.line("static func value(_ value: \(name)) -> GesValue { \(support).flags(\(names), value.rawValue) }")
                 code.blank()
-                code.line("static func decode\(owner)\(union.nested)(_ value: GesValue) -> \(name)? { \(support).flags(value, \(names)).map(\(name).init(rawValue:)) }")
+                code.line("static func decode\(conversion)(_ value: GesValue) -> \(name)? { \(support).flags(value, \(names)).map(\(name).init(rawValue:)) }")
                 continue
             }
-            code.line("static func value(_ value: \(name)) -> GesValue {")
+            // A plain union that holds a record gives its stored value when `stored` is true.
+            let stored = plain && union.holdsSchema
+            code.line("static func value(_ value: \(name)\(stored ? ", stored: Bool = false" : "")) -> GesValue {")
             code.line("    switch value {")
             for alternative in union.alternatives {
-                code.line("    case .\(member(alternative.label))(let alternative): \(encode(alternative, owner, "alternative", helper, support, plain: plain))")
+                code.line("    case .\(member(alternative.label))(let alternative): \(encode(alternative, owner, "alternative", helper, support, plain: plain, stored: stored ? "stored" : nil))")
             }
             code.line("    }")
             code.line("}")
             code.blank()
-            code.open("static func decode\(owner)\(union.nested)(_ value: GesValue) -> \(name)? {")
+            code.open("static func decode\(conversion)(_ value: GesValue) -> \(name)? {")
             for alternative in union.alternatives {
                 code.line("if let alternative = \(decode(alternative, owner, "value", helper, support, plain: plain)) { return .\(member(alternative.label))(alternative) }")
             }
@@ -839,75 +1066,204 @@ enum GesSwiftModelEmitter {
         code.blank()
         code.line("/// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.")
         code.open("enum \(name) {")
+        var emitted: Set<String> = []
+        let lazy = GesModelPlanner.lazyRecords(layout)
         for (typeIndex, type) in layout.types.enumerated() {
             let fields = GesModelPlanner.fields(type)
-            let names = type.name + "Fields"
-            let typeLiteral = literal(type.name)
-            let arguments = fields.enumerated().map { "\(GesSchemaPlanner.camel($0.element.base)): field\($0.offset)" }.joined(separator: ", ")
+            let names = type.name + "__Fields"
+            let source: String? = lazy.contains(type.name) ? type.name + "__Source" : nil
+            let typeLiteral = literal(type.declared)
+            // The type in the namespace of another generation that declares it.
+            let reference = (type.space ?? "") + type.name
+            var argumentList = fields.enumerated().map { "\(argument($0.element.base)): field\($0.offset)" }
             if typeIndex > 0 { code.blank() }
-            code.line("static let \(names) = [\(fields.map { literal($0.field.name) }.joined(separator: ", "))]")
-            code.blank()
+            // A set without parameters reads no Record; a message without arguments needs the element type of its empty list.
+            if type.kind != .messages || !fields.isEmpty {
+                code.line("static let \(names)\(fields.isEmpty ? ": [String]" : "") = [\(fields.map { literal($0.field.name) }.joined(separator: ", "))]")
+                code.blank()
+            }
             defaults(&code, layout, fields, type.name + "Defaults", type.name, support)
             // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
             var keys = names
             if !type.computed.isEmpty {
-                keys = type.name + "Keys"
+                keys = type.name + "__Keys"
                 code.line("static let \(keys) = \(names) + [\(type.computed.map { literal($0.name) }.joined(separator: ", "))]")
                 code.blank()
             }
             let checks = packedChecks(type, fields)
-            code.open("static func value(_ record: \(type.name)) -> GesValue {")
-            code.line(".record(typeName: \(typeLiteral), keys: \(keys), values: [")
-            for field in fields { code.line("    " + encode(field.value, type.name, "record." + member(field.base), name, support, plain: true) + ",") }
-            for field in type.computed {
-                code.line("    \(computed.helper).gesValue(\(computed.valueOf("record", type.name, field)), .\(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")),")
-            }
-            code.line("])")
-            code.close()
-            code.blank()
-            code.open("static func read\(type.name)(_ value: GesValue, _ path: String) throws(GesWireError) -> \(type.name) {")
-            if fields.isEmpty {
-                code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { throw failure(value, path) }")
-                code.line("return \(type.name)()")
-            } else {
-                code.line("guard let fields = recordFields(value, \(typeLiteral), \(names)) else { throw failure(value, path) }")
-                for index in GesModelPlanner.readOrder(fields) {
-                    let field = fields[index]
-                    let fieldLiteral = literal(field.field.name)
-                    let held = "value\(index)"
-                    let missing = field.value.nullable ? "fields.get(\(fieldLiteral)) ?? .nothing" : "try required(fields, \(fieldLiteral), path)"
-                    code.line("let \(held) = \(self.held(layout, fields, index, type.name, support, type.name + "Defaults", { "value\($0)" }, missing))")
-                    if descends(field.value) {
-                        code.line("let field\(index) = \(read(field.value, type.name, held, "fieldPath(path, \(fieldLiteral))", name, support))")
-                    } else {
-                        code.line("guard let field\(index) = \(decode(field.value, type.name, held, name, support, plain: true)) else { throw failure(\(held), fieldPath(path, \(fieldLiteral))) }")
-                        // A value of the field's type outside its range is the value path's error, not a value of another type.
-                        if let check = checks[index] {
-                            code.line("guard \(check)(field\(index)) else { throw GesWireError(code: GesWireError.outOfRange, path: fieldPath(path, \(fieldLiteral))) }")
-                        }
+            let schema = type.kind == .schema
+            // A set reads its parameters with the message it carries, which its initializer takes last; a set without
+            // parameters needs no Record of them.
+            let set = type.kind == .messages
+            if set { argumentList.append("message") }
+            let arguments = argumentList.joined(separator: ", ")
+            if schema && type.shared {
+                // A used part writes itself, with the other generation's helpers for its computed fields.
+                code.open("static func value(_ record: \(reference), stored: Bool) -> GesValue {")
+                code.line("stored ? record.toStoredValue() : record.toGesValue()")
+                code.close()
+                code.blank()
+            } else if schema {
+                // A stored value leaves out the computed fields at every depth, as a store keeps the record. The values stand in
+                // canonical order, so that the runtime takes the keys without sorting them.
+                let absentable = GesModelPlanner.absentable(type, fields)
+                let plainNames = fields.map { $0.field.name }
+                let plain = GesModelPlanner.canonicalOrder(plainNames)
+                let plainAt = GesModelPlanner.positions(plain)
+                let fullNames = plainNames + type.computed.map { $0.name }
+                let full = GesModelPlanner.canonicalOrder(fullNames)
+                let fullAt = GesModelPlanner.positions(full)
+                var plainKeys = names
+                if !GesModelPlanner.declared(plain) {
+                    plainKeys = type.name + "__Canonical"
+                    code.line("static let \(plainKeys) = [\(plain.map { literal(plainNames[$0]) }.joined(separator: ", "))]")
+                    code.blank()
+                }
+                var fullKeys = plainKeys
+                if !type.computed.isEmpty && GesModelPlanner.declared(full) {
+                    fullKeys = keys
+                } else if !type.computed.isEmpty {
+                    fullKeys = type.name + "__CanonicalKeys"
+                    code.line("static let \(fullKeys) = [\(full.map { literal(fullNames[$0]) }.joined(separator: ", "))]")
+                    code.blank()
+                }
+                let plainAbsent = GesModelPlanner.positioned(absentable, plainAt)
+                let fullAbsent = GesModelPlanner.positioned(absentable, fullAt)
+                var fullAbsentName = type.name + "__Absentable"
+                if !absentable.isEmpty {
+                    code.line("static let \(type.name)__Absentable = [\(plainAbsent.map(String.init).joined(separator: ", "))]")
+                    code.blank()
+                    if !type.computed.isEmpty && fullAbsent != plainAbsent {
+                        fullAbsentName = type.name + "__KeyAbsentable"
+                        code.line("static let \(fullAbsentName) = [\(fullAbsent.map(String.init).joined(separator: ", "))]")
+                        code.blank()
                     }
                 }
-                construct(&code, type.name, arguments, fields)
-            }
-            code.close()
-            code.blank()
-            code.open("static func decode\(type.name)(_ value: GesValue) -> \(type.name)? {")
-            if fields.isEmpty {
-                code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { return nil }")
-            } else {
-                code.open("guard")
-                code.line("let fields = recordFields(value, \(typeLiteral), \(names)),")
-                for (index, field) in fields.enumerated() {
-                    code.line(
-                        "let field\(index) = \(decode(field.value, type.name, inline(layout, fields, index, type.name, support, type.name + "Defaults"), name, support, plain: true))\(fits(checks, index, "field\(index)"))\(index == fields.count - 1 ? "" : ",")"
-                    )
+
+                func record(_ keyList: String, _ absent: String) -> String {
+                    absentable.isEmpty ? ".record(typeName: \(typeLiteral), keys: \(keyList), values: values)" : "present(\(typeLiteral), \(keyList), values, \(absent))"
                 }
-                code.dedent()
-                code.line("else { return nil }")
+
+                code.open("static func value(_ record: \(reference), stored: Bool) -> GesValue {")
+                if type.computed.isEmpty {
+                    code.line(absentable.isEmpty ? ".record(typeName: \(typeLiteral), keys: \(plainKeys), values: [" : "present(\(typeLiteral), \(plainKeys), [")
+                    for index in plain { code.line("    " + encode(fields[index].value, type.name, "record." + member(fields[index].base), name, support, plain: true, stored: "stored") + ",") }
+                    code.line(absentable.isEmpty ? "])" : "], \(type.name)__Absentable)")
+                } else {
+                    // One array of the exact size, without a second one for the computed fields, each value at its canonical place.
+                    code.line("var values = [GesValue](repeating: .nothing, count: stored ? \(fields.count) : \(fields.count + type.computed.count))")
+                    for (position, index) in plain.enumerated() {
+                        let target = fullAt[index] == position ? "\(position)" : "stored ? \(position) : \(fullAt[index])"
+                        code.line("values[\(target)] = " + encode(fields[index].value, type.name, "record." + member(fields[index].base), name, support, plain: true, stored: "stored"))
+                    }
+                    code.line("if stored { return \(record(plainKeys, type.name + "__Absentable")) }")
+                    for (index, field) in type.computed.enumerated() {
+                        code.line("values[\(fullAt[fields.count + index])] = \(computed.helper).gesValue(\(computed.valueOf("record", type.name, field)), .\(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none"))")
+                    }
+                    code.line("return \(record(fullKeys, fullAbsentName))")
+                }
+                code.close()
+                code.blank()
+                if let source { lazyValue(&code, type, reference, source) }
             }
-            construct(&code, type.name, arguments, fields)
+            if let source { sourceType(&code, layout, type, fields, reference, source, keys, name, support, computed, lazy) }
+            if !set || !fields.isEmpty {
+                code.open("static func read\(type.name)(_ value: GesValue, _ path: String\(set ? ", _ message: \(type.name).Case" : "")) throws(GesWireError) -> \(reference) {")
+                if let source { code.line("if let source = value.recordSource as? \(source) { return source.record }") }
+                if fields.isEmpty {
+                    code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { throw failure(value, path) }")
+                    code.line("return \(reference)()")
+                } else {
+                    code.line("guard let fields = recordFields(value, \(typeLiteral), \(names)) else { throw failure(value, path) }")
+                    for index in GesModelPlanner.readOrder(fields) {
+                        let field = fields[index]
+                        let fieldLiteral = literal(field.field.name)
+                        let held = "value\(index)"
+                        let missing = field.value.nullable ? "fields.get(\(fieldLiteral)) ?? .nothing" : "try required(fields, \(fieldLiteral), path)"
+                        code.line("let \(held) = \(self.held(layout, fields, index, type.name, support, type.name + "Defaults", { "value\($0)" }, missing))")
+                        if descends(field.value) {
+                            code.line("let field\(index) = \(read(field.value, type.name, held, "fieldPath(path, \(fieldLiteral))", name, support))")
+                        } else {
+                            code.line("guard let field\(index) = \(decode(field.value, type.name, held, name, support, plain: true)) else { throw failure(\(held), fieldPath(path, \(fieldLiteral))) }")
+                            // A value of the field's type outside its range is the value path's error, not a value of another type.
+                            if let check = checks[index] {
+                                code.line("guard \(check)(field\(index)) else { throw GesWireError(code: GesWireError.outOfRange, path: fieldPath(path, \(fieldLiteral))) }")
+                            }
+                        }
+                    }
+                    construct(&code, reference, arguments, fields)
+                }
+                code.close()
+            }
+            if type.kind == .message { messageValues(&code, layout, type, fields, name, support, lazy) }
+            if set { setValues(&code, layout, type, fields, name, support, lazy) }
+            if schema {
+                code.blank()
+                code.open("static func decode\(type.name)(_ value: GesValue) -> \(reference)? {")
+                if let source { code.line("if let source = value.recordSource as? \(source) { return source.record }") }
+                if fields.isEmpty {
+                    code.line("guard recordFields(value, \(typeLiteral), \(names)) != nil else { return nil }")
+                } else {
+                    code.open("guard")
+                    code.line("let fields = recordFields(value, \(typeLiteral), \(names)),")
+                    for (index, field) in fields.enumerated() {
+                        code.line(
+                            "let field\(index) = \(decode(field.value, type.name, inline(layout, fields, index, type.name, support, type.name + "Defaults"), name, support, plain: true))\(fits(checks, index, "field\(index)"))\(index == fields.count - 1 ? "" : ",")"
+                        )
+                    }
+                    code.dedent()
+                    code.line("else { return nil }")
+                }
+                construct(&code, reference, arguments, fields)
+                code.close()
+            }
+            for conversion in type.conversions {
+                let paths = conversion.paths.map { path in "[" + path.map { literal($0) }.joined(separator: ", ") + "]" }
+                code.blank()
+                code.line("static let \(type.name)__From__\(conversion.source)__Paths = [\(paths.joined(separator: ", "))]")
+                code.blank()
+                code.open("static func \(type.name)__From__\(conversion.source)(_ source: \(layout.type(conversion.source).space ?? "")\(conversion.source)) -> \(reference) {")
+                code.line("// The source holds valid values, so its fields read back.")
+                code.line("try! read\(type.name)(select(value(source, stored: false), \(typeLiteral), \(names), \(type.name)__From__\(conversion.source)__Paths), \"\")")
+                code.close()
+            }
+            conversions(&code, type.name, fields, helper: name, support: support, plain: true, emitted: &emitted)
+        }
+        if layout.types.contains(where: { !$0.conversions.isEmpty }) {
+            code.blank()
+            code.line("// The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.")
+            code.open("static func select(_ source: GesValue, _ name: String, _ names: [String], _ paths: [[String]]) -> GesValue {")
+            code.open("let values = paths.map { path -> GesValue in")
+            code.line("var current = source")
+            code.line("for segment in path { current = current.asMap?.get(segment) ?? .nothing }")
+            code.line("return current")
             code.close()
-            conversions(&code, type.name, fields, helper: name, support: support, plain: true)
+            code.line("return .record(typeName: name, keys: names, values: values)")
+            code.close()
+        }
+        if layout.types.contains(where: { $0.kind != .schema }) { messageHelpers(&code, layout.types.contains { !$0.tags.isEmpty }) }
+        if layout.types.contains(where: { !GesModelPlanner.absentable($0, GesModelPlanner.fields($0)).isEmpty }) {
+            code.blank()
+            code.line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.")
+            code.open("static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {")
+            code.line("var absent = 0")
+            code.line("for index in absentable where values[index].isNothing { absent += 1 }")
+            code.line("if absent == 0 { return .record(typeName: name, keys: names, values: values) }")
+            code.line("var keys: [String] = []")
+            code.line("var kept: [GesValue] = []")
+            code.line("keys.reserveCapacity(values.count - absent)")
+            code.line("kept.reserveCapacity(values.count - absent)")
+            code.line("var next = 0")
+            code.open("for index in values.indices {")
+            code.open("if next < absentable.count, absentable[next] == index {")
+            code.line("next += 1")
+            code.line("if values[index].isNothing { continue }")
+            code.close()
+            code.line("keys.append(names[index])")
+            code.line("kept.append(values[index])")
+            code.close()
+            code.line("return .record(typeName: name, keys: keys, values: kept)")
+            code.close()
         }
         code.blank()
         code.line("// The fields of a Record of the schema, or of a Map whose keys are all fields of it.")
@@ -952,12 +1308,30 @@ enum GesSwiftModelEmitter {
 
     // The conversions that the script bindings and the plain values share, named after the header so that two generated
     // files can share a module.
-    private static func supportType(_ code: inout Code, _ name: String) {
+    private static func supportType(_ code: inout Code, _ name: String, _ handleMaps: Bool, _ closedTags: [(owner: String, value: GesModelPlanValue)]) {
         code.blank()
         code.line("/// The GES value conversions of the models of this file.")
         code.open("enum \(name) {")
         helpers(&code)
+        if handleMaps { handleHelpers(&code) }
+        tagTables(&code, closedTags)
         code.close()
+    }
+
+    // One checked Tag value per case of each closed Tag, made once, so that converting a case checks no name.
+    private static func tagTables(_ code: inout Code, _ closedTags: [(owner: String, value: GesModelPlanValue)]) {
+        for (owner, value) in closedTags {
+            let table = GesModelPlanner.conversionName(owner, value) + "Tags"
+            let tags = value.model.tags
+            code.blank()
+            code.line("nonisolated(unsafe) static let \(table): [GesValue] = [\(tags.map { "try! GesValue.tag(\(literal($0)))" }.joined(separator: ", "))]")
+            code.blank()
+            code.open("static func tag(_ value: \(nestedReference(value, owner))) -> GesValue {")
+            code.line("switch value {")
+            for (index, tag) in tags.enumerated() { code.line("case .\(name(tag)): \(table)[\(index)]") }
+            code.line("}")
+            code.close()
+        }
     }
 
     private static func helpers(_ code: inout Code) {
@@ -1005,6 +1379,12 @@ enum GesSwiftModelEmitter {
         code.line("guard value.unit == unit else { return nil }")
         code.line("if let integer = value.integerValue { return Int(exactly: integer) }")
         code.line("return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil")
+        code.close()
+        code.blank()
+        code.open("static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {")
+        code.line("guard value.unit == unit else { return nil }")
+        code.line("if let integer = value.integerValue { return integer }")
+        code.line("return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil")
         code.close()
         code.blank()
         code.open("static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {")

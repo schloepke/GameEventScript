@@ -1,20 +1,59 @@
 sealed class GameEventScript.Api.GameEventScriptHost
   method GameEventScript.Api.GesExecutionResult ExecuteFrame(System.Int32 opcodeBudget)
   method GameEventScript.Api.GesExecutionResult RunToCompletion()
+  method GameEventScript.Api.GesHandle ResolveRef(GameEventScript.Api.GesHandle handle)
   method GameEventScript.Api.GesProgramInstance Load(GameEventScript.Api.GameEventScriptProgram program, System.Int32 priority)
   method GameEventScript.Api.GesStartResult Start()
+  method GameEventScript.Api.GesStoreLoadResult LoadStores(System.String document, System.Collections.Generic.IReadOnlyList<System.String> types)
+  method GameEventScript.Api.GesStoredEntry? StoredState(GameEventScript.Api.GesHandle handle)
   method GameEventScript.Api.GesSubscription Subscribe(GameEventScript.Api.GesMessageSignature signature, GameEventScript.Api.IGesNativeMessageHandler handler, System.Collections.Generic.IReadOnlyCollection<System.String> matchingTags, System.Collections.Generic.IReadOnlyCollection<System.String> withoutTags, System.Int32 priority)
   method GameEventScript.Api.GesSubscription Subscribe(GameEventScript.Api.GesMessageSignature signature, GameEventScript.Api.IGesNativeMessageHandler handler, System.Int32 priority)
   method GameEventScript.Api.GesSubscription Subscribe(System.String message, System.Collections.Generic.IReadOnlyCollection<System.String> parameterNames, GameEventScript.Api.IGesNativeMessageHandler handler, System.Int32 priority)
   method GameEventScript.Api.GesSubscription SubscribeMessageName(System.String messageName, GameEventScript.Api.IGesNativeMessageHandler handler, System.Collections.Generic.IReadOnlyCollection<System.String> matchingTags, System.Collections.Generic.IReadOnlyCollection<System.String> withoutTags, System.Int32 priority)
+  method GameEventScript.Api.IGesHandleResolver StorageResolver(GameEventScript.Api.GesHandleType type)
+  method System.Boolean AcceptSubscription(GameEventScript.Api.GesSubscriptionTarget target)
+  method System.Boolean AnswerChangeRequest(System.Int64 transactionId, GameEventScript.Api.GesChangeDecision decision)
+  method System.Boolean IsWatched(System.String typeName)
   method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message)
+  method System.Boolean Receive(GameEventScript.Api.GameEventScriptMessage message, System.Int64 source, System.Int32 route, System.Boolean latestReplaces)
+  method System.Boolean ReceiveChangeAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Int32 conflicts, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> issues)
+  method System.Boolean ReceiveCompensationAnswer(System.Int64 transactionId, GameEventScript.Api.GesTransactionReason reason)
+  method System.Boolean RefuseSubscription(GameEventScript.Api.GesSubscriptionTarget target, GameEventScript.Api.GesSubscriptionRefusal reason)
+  method System.Boolean Wants(System.String name, GameEventScript.Api.GesMessageTags tags)
+  method System.Boolean Wants(System.String name, System.Collections.Generic.IReadOnlyList<System.String> tags)
+  method System.Collections.Generic.IEnumerable<GameEventScript.Api.GesStoredEntry> StoredEntries(GameEventScript.Api.GesHandleType type, GameEventScript.Api.GesHandle root)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> WatchedHandles(System.String typeName)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSnapshot> SnapshotStores()
+  method System.Int32 DiscardHeld(System.Int64 source)
+  method System.Int64 EntryBytesOf(System.String typeName)
+  method System.Int64 StorageBytesOf(System.String typeName)
+  method System.String PrintStores(System.Collections.Generic.IReadOnlyList<System.String> types, GameEventScript.Api.GesDocumentFormat format)
+  method System.Void CompensateChangeRequest(GameEventScript.Api.GesCompensationRequest request, GameEventScript.Api.IGesCompensationSink sink)
+  method System.Void ForgetHandleStates()
+  method System.Void ForgetHandleStates(GameEventScript.Api.GesHandle handle)
+  method System.Void ForgetHandleStates(System.String typeName)
+  method System.Void ReportChanges(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
+  method System.Void Reset(System.Boolean keepStorage)
+  method System.Void SubmitChangeRequest(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.IGesChangeAnswerSink sink)
   method static GameEventScript.Api.GesHostBuilder CreateBuilder()
   property System.Boolean IsIdle { get }
   property System.Boolean IsReady { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesTimerInfo> PendingTimers { get }
+  property System.Int32 HandleCacheCount { get }
+  property System.Int32 HeldMessageCount { get }
   property System.Int32 PendingMessageCount { get }
+  property System.Int64 DroppedWrites { get }
+  property System.Int64 HandleCacheEvictions { get }
+  property System.Int64 HandlerRevision { get }
+  property System.Int64 LastTransactionId { get }
+  property System.Int64 SkippedDispatchCount { get }
+  property System.Int64 StorageBytes { get }
+  property System.Int64 StorageLimit { get set }
   property System.Int64? IdleDurationMicroseconds { get }
   property System.Int64? NextMessageDelay { get }
 sealed class GameEventScript.Api.GameEventScriptMessage
+  method GameEventScript.Api.GameEventScriptMessage WithLeadingArgument(System.String name, GameEventScript.Runtime.Values.GesValue& value, GameEventScript.Api.GesMessageTags tags)
+  method GameEventScript.Api.GameEventScriptMessage WithTags(GameEventScript.Api.GesMessageTags tags)
   method GameEventScript.Api.GameEventScriptMessage WithTags(System.Collections.Generic.IEnumerable<System.String> tags)
   method GameEventScript.Api.GameEventScriptMessage WithTags(System.String[] tags)
   method System.Boolean Equals(GameEventScript.Api.GameEventScriptMessage other)
@@ -35,6 +74,7 @@ sealed class GameEventScript.Api.GameEventScriptProgram
   method System.Byte[] Encode()
   method System.Int32 GetEncodedSize()
   method System.Int32 Write(System.Span<System.Byte> destination)
+  method System.Int64 EntryBytesOf(System.String typeName)
   method System.String Dump()
   method System.String Dump(System.Boolean includeInstructionAddresses)
   method System.Void Validate()
@@ -59,8 +99,11 @@ enum GameEventScript.Api.GesBinaryBindKind
   enum-field MessageNameHandler = 17
   enum-field Function = 18
   enum-field Predicate = 19
+  enum-field ChangeRequestHandler = 20
   enum-field ExtensionCall = 32
   enum-field OutboundMessage = 33
+  enum-field HandleType = 34
+  enum-field StoreType = 35
   enum-field Record = 48
   enum-field ExternalType = 49
 static class GameEventScript.Api.GesBinaryFormat
@@ -75,12 +118,13 @@ struct GameEventScript.Api.GesBindingSegment
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesBindingSegment.Entry> Entries { get }
   property System.UInt16 EntryCount { get }
 struct GameEventScript.Api.GesBindingSegment.Entry
-  ctor Entry(GameEventScript.Api.GesBinaryBindKind kind, System.UInt16 name, System.Collections.Generic.IReadOnlyList<System.UInt16> argumentNames, System.UInt16 entryAddress, System.UInt16 id, System.Collections.Generic.IReadOnlyList<System.UInt16> requiredTags, System.Collections.Generic.IReadOnlyList<System.UInt16> excludedTags, System.UInt16 requiredRegisterCount, System.UInt16 requiredCallStackDepth, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.UInt16>> requiredTagAlternatives)
+  ctor Entry(GameEventScript.Api.GesBinaryBindKind kind, System.UInt16 name, System.Collections.Generic.IReadOnlyList<System.UInt16> argumentNames, System.UInt16 entryAddress, System.UInt16 id, System.Collections.Generic.IReadOnlyList<System.UInt16> requiredTags, System.Collections.Generic.IReadOnlyList<System.UInt16> excludedTags, System.UInt16 requiredRegisterCount, System.UInt16 requiredCallStackDepth, System.Collections.Generic.IReadOnlyList<System.Collections.Generic.IReadOnlyList<System.UInt16>> requiredTagAlternatives, System.Collections.Generic.IReadOnlyList<System.UInt16> resolvedArguments)
   property GameEventScript.Api.GesBinaryBindKind Kind { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesReadOnlyArray<System.UInt16>> RequiredTagAlternatives { get }
   property GameEventScript.Api.GesReadOnlyArray<System.UInt16> ArgumentNames { get }
   property GameEventScript.Api.GesReadOnlyArray<System.UInt16> ExcludedTags { get }
   property GameEventScript.Api.GesReadOnlyArray<System.UInt16> RequiredTags { get }
+  property GameEventScript.Api.GesReadOnlyArray<System.UInt16> ResolvedArguments { get }
   property System.UInt16 EntryAddress { get }
   property System.UInt16 Id { get }
   property System.UInt16 Name { get }
@@ -106,8 +150,11 @@ struct GameEventScript.Api.GesBitWriter
   property System.Int32 RequiredByteCount { get }
   property System.Int64 BitPosition { get }
 sealed class GameEventScript.Api.GesBoundNetwork
+  method GameEventScript.Api.GesNetworkStore FindStore(System.String typeName)
+  method GameEventScript.Api.GesNetworkStore FindStore(System.String typeName, System.String viewName)
   property GameEventScript.Api.GesNetwork Network { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesBoundSchema> Roots { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkStore> Stores { get }
   property System.String CanonicalForm { get }
   property System.UInt64 Hash { get }
 sealed class GameEventScript.Api.GesBoundSchema
@@ -154,7 +201,7 @@ sealed class GameEventScript.Api.GesBuildMetadataSegment
   property System.String CompilerVersion { get }
 struct GameEventScript.Api.GesBytecodeInstruction
   field GameEventScript.Api.GesBytecodeOpCode OpCode
-  field System.Byte UnitAndFlags
+  field System.Byte Modifiers
   field System.UInt64 Payload
   property GameEventScript.Api.GesBytecodeTypeKind TypeKind { get set }
   property System.Double F64 { get set }
@@ -255,6 +302,16 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field HasValue = 67
   enum-field IsEmpty = 68
   enum-field Default = 69
+  enum-field CountStore = 70
+  enum-field KeysOfStore = 71
+  enum-field ValuesOfStore = 72
+  enum-field EntriesOfStore = 73
+  enum-field CountParts = 74
+  enum-field KeysOfParts = 75
+  enum-field ValuesOfParts = 76
+  enum-field EntriesOfParts = 77
+  enum-field LoadType = 78
+  enum-field TypeOf = 79
   enum-field Or = 80
   enum-field And = 81
   enum-field Xor = 82
@@ -392,6 +449,25 @@ enum GameEventScript.Api.GesBytecodeOpCode
   enum-field ConstructData = 222
   enum-field SplitText = 223
   enum-field Cartesian = 224
+  enum-field EmitNamed = 225
+  enum-field PublishNamed = 226
+  enum-field CancelTimers = 227
+  enum-field TransactionBegin = 228
+  enum-field TransactionArithmetic = 229
+  enum-field TransactionStore = 230
+  enum-field TransactionVerb = 231
+  enum-field TransactionNext = 232
+  enum-field TransactionReplace = 233
+  enum-field TransactionCommit = 234
+  enum-field MakeHandle = 235
+  enum-field StoreBytes = 236
+  enum-field TransactionDefaults = 237
+  enum-field EmitOn = 238
+  enum-field PublishOn = 239
+  enum-field Subscribe = 240
+  enum-field Unsubscribe = 241
+  enum-field CheckSignature = 242
+  enum-field TransactionPath = 243
 enum GameEventScript.Api.GesBytecodePatternKind
   enum-field CountAny = 0
   enum-field CountFace = 1
@@ -414,6 +490,9 @@ enum GameEventScript.Api.GesBytecodeTypeKind
   enum-field Bytes = 11
   enum-field Handler = 16
   enum-field Message = 17
+  enum-field Handle = 18
+  enum-field Type = 19
+  enum-field HandlerSet = 20
   enum-field List = 32
   enum-field Dice = 33
   enum-field Map = 34
@@ -424,12 +503,125 @@ enum GameEventScript.Api.GesBytecodeTypeKind
   enum-field OrderBuilder = 39
   enum-field Iterator = 48
   enum-field Series = 49
+  enum-field Instant = 64
+  enum-field DateTime = 65
+  enum-field Date = 66
+  enum-field Time = 67
+  enum-field YearWeek = 68
+  enum-field YearMonth = 69
+  enum-field Duration = 70
   enum-field Custom = 255
+sealed class GameEventScript.Api.GesChangeAnswer
+  property GameEventScript.Api.GesChangeStatus Status { get }
+  property GameEventScript.Api.GesTransactionReason Reason { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> Issues { get }
+  property System.Int32 Conflicts { get }
+  property System.Int64 TransactionId { get }
+  property System.String Detail { get }
+sealed class GameEventScript.Api.GesChangeBase
+  field static System.Int32 MaxBytes
+  method System.Boolean Equals(GameEventScript.Api.GesChangeBase other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method static GameEventScript.Api.GesChangeBase FromBytes(System.ReadOnlySpan<System.Byte> bytes)
+  method static GameEventScript.Api.GesChangeBase FromHash(System.UInt64 hash)
+  method static GameEventScript.Api.GesChangeBase Of(GameEventScript.Api.GesHandleType type, GameEventScript.Runtime.Values.GesValue state, System.String path)
+  property GameEventScript.Api.GesChangeBase Absent { get }
+  property GameEventScript.Api.GesChangeBaseKind Kind { get }
+  property System.ReadOnlySpan<System.Byte> Bytes { get }
+  property System.UInt64 Hash { get }
+enum GameEventScript.Api.GesChangeBaseKind
+  enum-field Absent = 0
+  enum-field Bytes = 1
+  enum-field Hash = 2
+static class GameEventScript.Api.GesChangeCheck
+  method static GameEventScript.Api.GesChangeCheckResult Check(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.IGesChangeReader reader)
+sealed class GameEventScript.Api.GesChangeCheckResult
+  property GameEventScript.Api.GesTransactionReason Reason { get }
+  property System.Boolean Accepted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeEntry> Changes { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> Issues { get }
+sealed class GameEventScript.Api.GesChangeDecision
+  method static GameEventScript.Api.GesChangeDecision Reject(GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> issues)
+  property GameEventScript.Api.GesChangeDecision Accept { get }
+  property GameEventScript.Api.GesTransactionReason Reason { get }
+  property System.Boolean Accepted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> Issues { get }
+  property System.String Detail { get }
+sealed class GameEventScript.Api.GesChangeEntry
+  property GameEventScript.Api.GesHandle Entry { get }
+  property GameEventScript.Runtime.Values.GesValue Current { get }
+  property GameEventScript.Runtime.Values.GesValue Proposed { get }
+  property System.Collections.Generic.IReadOnlyList<System.String> Fields { get }
+struct GameEventScript.Api.GesChangeIssue
+  ctor GesChangeIssue(System.Int32 operation, System.String detail)
+  method System.Boolean Equals(GameEventScript.Api.GesChangeIssue other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method static System.Boolean op_Equality(GameEventScript.Api.GesChangeIssue left, GameEventScript.Api.GesChangeIssue right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesChangeIssue left, GameEventScript.Api.GesChangeIssue right)
+  property System.Int32 Operation { get }
+  property System.String Detail { get }
+sealed class GameEventScript.Api.GesChangeOperation
+  ctor GesChangeOperation(GameEventScript.Api.GesChangeVerb verb, System.String typeName, GameEventScript.Api.GesHandle entry, System.String path, GameEventScript.Runtime.Values.GesValue operand, GameEventScript.Api.GesChangeBase base, System.String projection)
+  property GameEventScript.Api.GesChangeBase Base { get }
+  property GameEventScript.Api.GesChangeVerb Verb { get }
+  property GameEventScript.Api.GesHandle Entry { get }
+  property GameEventScript.Runtime.Values.GesValue Operand { get }
+  property System.String Path { get }
+  property System.String Projection { get }
+  property System.String TypeName { get }
+struct GameEventScript.Api.GesChangePlaceIssue
+  ctor GesChangePlaceIssue(GameEventScript.Api.GesHandle entry, System.String path, System.String detail)
+  method System.Boolean Equals(GameEventScript.Api.GesChangePlaceIssue other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method static System.Boolean op_Equality(GameEventScript.Api.GesChangePlaceIssue left, GameEventScript.Api.GesChangePlaceIssue right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesChangePlaceIssue left, GameEventScript.Api.GesChangePlaceIssue right)
+  property GameEventScript.Api.GesHandle Entry { get }
+  property System.String Detail { get }
+  property System.String Path { get }
+sealed class GameEventScript.Api.GesChangeProposal
+  property GameEventScript.Api.GesChangeRequest Request { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeEntry> Changes { get }
+  property System.Int32 Author { get }
+  property System.Int64 Transaction { get }
+  property System.Int64 TransactionId { get }
+sealed class GameEventScript.Api.GesChangeRequest
+  ctor GesChangeRequest(System.Int32 author, System.Int64 transaction, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite, GameEventScript.Runtime.Values.GesValue key)
+  method GameEventScript.Api.GesChangeRequest WithLeaseSession(GameEventScript.Api.GesHandleType leaseType, System.Int64 session)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> IssuesAt(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangePlaceIssue> places)
+  method System.Int64 LeaseSession(GameEventScript.Api.GesHandleType leaseType)
+  property GameEventScript.Runtime.Values.GesValue Key { get }
+  property System.Boolean Overwrite { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> Operations { get }
+  property System.Int32 Author { get }
+  property System.Int64 Transaction { get }
+enum GameEventScript.Api.GesChangeStatus
+  enum-field Applied = 0
+  enum-field Rejected = 1
+enum GameEventScript.Api.GesChangeVerb
+  enum-field Set = 0
+  enum-field Add = 1
+  enum-field Subtract = 2
+  enum-field Scale = 3
+  enum-field Raise = 4
+  enum-field Lower = 5
+  enum-field Append = 6
+  enum-field RemoveFirst = 7
+  enum-field Remove = 8
+  enum-field RemoveAll = 9
 struct GameEventScript.Api.GesCodeSegment
   property GameEventScript.Api.GesBytecodeInstruction Item { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesBytecodeInstruction> Instructions { get }
   property System.Int32 Count { get }
   property System.Int32 Length { get }
+sealed class GameEventScript.Api.GesCompensationRequest
+  ctor GesCompensationRequest(System.Int32 author, System.Int64 transaction, System.String typeName, System.String projection)
+  property System.Int32 Author { get }
+  property System.Int64 Transaction { get }
+  property System.String Projection { get }
+  property System.String TypeName { get }
 class GameEventScript.Api.GesCompileException
   ctor GesCompileException(GameEventScript.Api.GesDiagnostic diagnostic)
   ctor GesCompileException(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> diagnostics)
@@ -438,6 +630,9 @@ sealed class GameEventScript.Api.GesCompileOptions
   ctor GesCompileOptions()
   property GameEventScript.Api.GesDebugInfoOptions DebugInfo { get set }
   property System.UInt64 ProgramVersion { get set }
+enum GameEventScript.Api.GesConflictPolicy
+  enum-field Reject = 0
+  enum-field Keep = 1
 sealed class GameEventScript.Api.GesContext
   method GameEventScript.Api.GesPublishResult Publish(GameEventScript.Api.GameEventScriptMessage message)
   method GameEventScript.Api.GesPublishResult Publish(System.String message)
@@ -450,6 +645,57 @@ sealed class GameEventScript.Api.GesContext
   property GameEventScript.Api.IGesExtensionRegistry ExtensionRegistry { get }
   property System.Boolean IsIdle { get }
   property System.Int32 PendingMessageCount { get }
+struct GameEventScript.Api.GesDate
+  ctor GesDate(System.Int32 year, System.Int32 month, System.Int32 day)
+  method GameEventScript.Api.GesDate? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDate? Subtract(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDateTime At(GameEventScript.Api.GesTime time)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesDate other)
+  method System.Boolean Equals(GameEventScript.Api.GesDate other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesDate other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesDate FromDayCount(System.Int64 days)
+  method static GameEventScript.Api.GesDate FromDayNumber(System.Int32 dayNumber)
+  method static GameEventScript.Api.GesDate? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  property System.Int32 Day { get }
+  property System.Int32 DayNumber { get }
+  property System.Int32 DayOfYear { get }
+  property System.Int32 Month { get }
+  property System.Int32 Week { get }
+  property System.Int32 WeekYear { get }
+  property System.Int32 Weekday { get }
+  property System.Int32 Year { get }
+  property System.Int64 DayCount { get }
+struct GameEventScript.Api.GesDateTime
+  ctor GesDateTime(GameEventScript.Api.GesDate date, GameEventScript.Api.GesTime time)
+  method GameEventScript.Api.GesDateTime? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDateTime? Subtract(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesDateTime other)
+  method GameEventScript.Api.GesInstant? AtOffset(System.Int32 offsetMinutes)
+  method System.Boolean Equals(GameEventScript.Api.GesDateTime other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesDateTime other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesDateTime FromMillisecondCount(System.Int64 milliseconds)
+  method static GameEventScript.Api.GesDateTime? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  property GameEventScript.Api.GesDate Date { get }
+  property GameEventScript.Api.GesTime Time { get }
+  property System.Int64 MillisecondCount { get }
 enum GameEventScript.Api.GesDebugInfoOptions
   enum-field None = 0
   enum-field DebugSymbols = 1
@@ -508,35 +754,49 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String CompileUnsupportedConstruct
   field static System.String LinkCyclicCallGraph
   field static System.String LinkInitializationQueueFull
+  field static System.String LinkInvalidChangeRequestHandler
   field static System.String LinkInvalidExtensionReference
   field static System.String LinkInvalidProgram
   field static System.String LinkMismatchedExternalTypeConstructor
+  field static System.String LinkMismatchedHandleType
+  field static System.String LinkMismatchedStoreType
   field static System.String LinkMissingExtension
   field static System.String LinkMissingExternalTypeConstructor
+  field static System.String LinkMissingHandleResolver
   field static System.String LinkRequiredCallStackDepthExceeded
   field static System.String LinkRequiredRegisterCountExceeded
+  field static System.String ParseAmbiguousUnit
   field static System.String ParseSourceNestingExceeded
   field static System.String ParseSyntax
   field static System.String RuntimeCallStackOverflow
   field static System.String RuntimeExtensionCallFailed
   field static System.String RuntimeExternalConstructorFailed
   field static System.String RuntimeExternalFieldAccessFailed
+  field static System.String RuntimeHandleNotVisible
+  field static System.String RuntimeHandleResolveFailed
+  field static System.String RuntimeHandleVersionMismatch
   field static System.String RuntimeIllegalOpcode
   field static System.String RuntimeInitializationLimitReached
   field static System.String RuntimeInstructionPointerOutOfRange
+  field static System.String RuntimeInternalHandleOutbound
   field static System.String RuntimeInvalidExtensionBinding
   field static System.String RuntimeInvalidExternalTypeBinding
+  field static System.String RuntimeInvalidHandleState
   field static System.String RuntimeInvalidMessageShape
   field static System.String RuntimeInvalidRecordConstructor
   field static System.String RuntimeInvalidSeriesKind
+  field static System.String RuntimeInvalidTransactionKey
   field static System.String RuntimeNativeHandlerFailure
   field static System.String RuntimePreparationFailed
   field static System.String RuntimePublishSinkFailure
   field static System.String RuntimeRandomScopeImbalance
   field static System.String RuntimeRandomStackUnderflow
   field static System.String RuntimeRegisterOverflow
+  field static System.String RuntimeStoreListenerFailure
   field static System.String RuntimeUnhandledFailure
   field static System.String RuntimeVmStateConflict
+  field static System.String ValidateBoundEntryArgument
+  field static System.String ValidateDuplicateChangeRequestHandler
   field static System.String ValidateDuplicateConstant
   field static System.String ValidateDuplicateDefinitionParameter
   field static System.String ValidateDuplicateFunction
@@ -545,16 +805,34 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateDuplicatePublishArgument
   field static System.String ValidateDuplicateType
   field static System.String ValidateDuplicateVariable
+  field static System.String ValidateForbiddenInChangeRequest
+  field static System.String ValidateForbiddenInTransaction
+  field static System.String ValidateHandleTypeNotEnumerable
+  field static System.String ValidateHandleWidening
+  field static System.String ValidateInternalHandleOutbound
+  field static System.String ValidateInvalidChangeRequestHandler
+  field static System.String ValidateInvalidHandleDeclaration
+  field static System.String ValidateInvalidHandleUse
   field static System.String ValidateInvalidIdentifierCase
   field static System.String ValidateInvalidMessageCase
   field static System.String ValidateInvalidPredicate
+  field static System.String ValidateInvalidProjection
+  field static System.String ValidateInvalidRefusal
+  field static System.String ValidateInvalidSubscription
   field static System.String ValidateInvalidTag
   field static System.String ValidateInvalidTagFilter
+  field static System.String ValidateInvalidTransactionKey
   field static System.String ValidateInvalidTypeConstructor
+  field static System.String ValidateInvalidVerb
+  field static System.String ValidateInvalidWatch
   field static System.String ValidateMissingCallable
   field static System.String ValidatePredicateFunctionConflict
   field static System.String ValidateShadowedVariable
+  field static System.String ValidateUndecidedChangeRequest
+  field static System.String ValidateUnknownHandleType
+  field static System.String ValidateUnreachableStatement
   field static System.String ValidateUnresolvedVariable
+  field static System.String ValidateVerbOutsideTransaction
   field static System.String ValidateWrongFunctionArity
   field static System.String ValidateWrongPredicateArity
   method static System.String Decode(GameEventScript.Api.GesProgramFormatErrorCode code)
@@ -625,6 +903,7 @@ sealed class GameEventScript.Api.GesDocumentFormat
   method System.String ToString()
   method static System.Boolean op_Equality(GameEventScript.Api.GesDocumentFormat left, GameEventScript.Api.GesDocumentFormat right)
   method static System.Boolean op_Inequality(GameEventScript.Api.GesDocumentFormat left, GameEventScript.Api.GesDocumentFormat right)
+  property System.Boolean Blocks { get set }
   property System.Boolean PrefixedUnits { get set }
   property System.Int32 Indentation { get set }
   property System.Int32 LineWidth { get set }
@@ -642,6 +921,27 @@ sealed class GameEventScript.Api.GesDocumentSchema
 enum GameEventScript.Api.GesDocumentSchemaKind
   enum-field Type = 0
   enum-field File = 1
+struct GameEventScript.Api.GesDuration
+  ctor GesDuration(System.Int64 months, System.Int64 days, System.Int64 milliseconds)
+  method GameEventScript.Api.GesDuration Negate()
+  method GameEventScript.Api.GesDuration? Add(GameEventScript.Api.GesDuration other)
+  method GameEventScript.Api.GesDuration? Multiply(System.Int64 factor)
+  method GameEventScript.Api.GesDuration? Subtract(GameEventScript.Api.GesDuration other)
+  method System.Boolean Equals(GameEventScript.Api.GesDuration other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.Int32? Compare(GameEventScript.Api.GesDuration other)
+  method System.String ToString()
+  method System.TimeSpan ToTimeSpan()
+  method static GameEventScript.Api.GesDuration FromTimeSpan(System.TimeSpan span)
+  method static GameEventScript.Api.GesDuration? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesDuration left, GameEventScript.Api.GesDuration right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesDuration left, GameEventScript.Api.GesDuration right)
+  property System.Boolean IsCalendar { get }
+  property System.Boolean IsExact { get }
+  property System.Int64 Days { get }
+  property System.Int64 Milliseconds { get }
+  property System.Int64 Months { get }
 sealed class GameEventScript.Api.GesDynamicLinkException
   ctor GesDynamicLinkException(GameEventScript.Api.GesDiagnostic diagnostic)
   ctor GesDynamicLinkException(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> diagnostics)
@@ -737,12 +1037,151 @@ static class GameEventScript.Api.GesGeometryLibrary
   method static GameEventScript.Api.IGesExternalTypeCatalog Catalog(GameEventScript.Api.IGesExternalTypeCatalog next)
   method static GameEventScript.Api.IGesExternalTypeRegistry ExternalTypes(GameEventScript.Api.IGesExternalTypeRegistry next)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
+sealed class GameEventScript.Api.GesHandle
+  method GameEventScript.Api.GesHandle WithProjection(System.String projection)
+  method GameEventScript.Api.GesHandle WithVersion(GameEventScript.Runtime.Values.GesValue version)
+  method System.Boolean Equals(GameEventScript.Api.GesHandle other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesHandle other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesHandle Create(System.String typeName, GameEventScript.Runtime.Values.GesValue id)
+  method static GameEventScript.Api.GesHandle Create(System.String typeName, GameEventScript.Runtime.Values.GesValue id, GameEventScript.Runtime.Values.GesValue version)
+  method static GameEventScript.Api.GesHandle CreateAttached(System.String typeName, GameEventScript.Api.GesHandle root, GameEventScript.Runtime.Values.GesValue part)
+  method static GameEventScript.Api.GesHandle CreateKeyed(System.String typeName, GameEventScript.Api.GesHandle root, GameEventScript.Runtime.Values.GesValue part, GameEventScript.Runtime.Values.GesValue version)
+  method static GameEventScript.Api.GesHandle Parse(System.String text)
+  property GameEventScript.Runtime.Values.GesValue Id { get }
+  property GameEventScript.Runtime.Values.GesValue Part { get }
+  property GameEventScript.Runtime.Values.GesValue Ref { get }
+  property GameEventScript.Runtime.Values.GesValue Version { get }
+  property System.Boolean HasPart { get }
+  property System.Boolean HasVersion { get }
+  property System.Boolean IsKeyed { get }
+  property System.String Projection { get }
+  property System.String TypeName { get }
+enum GameEventScript.Api.GesHandleAccess
+  enum-field Unknown = 0
+  enum-field Writable = 1
+  enum-field AcceptsChanges = 2
+  enum-field ReadOnly = 3
+  enum-field Cached = 4
+enum GameEventScript.Api.GesHandleAuthority
+  enum-field Authoritative = 0
+  enum-field Cache = 1
+struct GameEventScript.Api.GesHandleChange
+  ctor GesHandleChange(GameEventScript.Api.GesHandleChangeKind kind, GameEventScript.Api.GesHandle handle)
+  ctor GesHandleChange(GameEventScript.Api.GesHandleChangeKind kind, GameEventScript.Api.GesHandle handle, GameEventScript.Runtime.Values.GesValue state)
+  ctor GesHandleChange(GameEventScript.Api.GesHandleChangeKind kind, GameEventScript.Api.GesHandle handle, GameEventScript.Runtime.Values.GesValue state, System.String projection)
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Api.GesHandleChangeKind Kind { get }
+  property GameEventScript.Runtime.Values.GesValue State { get }
+  property System.String Projection { get }
+enum GameEventScript.Api.GesHandleChangeKind
+  enum-field Created = 0
+  enum-field Changed = 1
+  enum-field Removed = 2
+sealed class GameEventScript.Api.GesHandleException
+  ctor GesHandleException(System.String code, System.String symbol, System.String message, System.Exception innerException)
+  property System.String Code { get }
+  property System.String Symbol { get }
+struct GameEventScript.Api.GesHandleKey
+  method System.Boolean Takes(GameEventScript.Runtime.Values.GesValue value)
+  property System.Boolean IsText { get }
+  property System.Int64 MaxLength { get }
+  property System.Int64 Maximum { get }
+  property System.Int64 Minimum { get }
+sealed class GameEventScript.Api.GesHandleResolveBatch
+  property GameEventScript.Api.GesHandleResolveCall Item { get }
+  property System.Int32 Count { get }
+sealed class GameEventScript.Api.GesHandleResolveCall
+  ctor GesHandleResolveCall(GameEventScript.Api.GesHandle handle, GameEventScript.Api.GesHandleType handleType, GameEventScript.Api.GesSchema projection, System.Int32 party, GameEventScript.Runtime.Values.GesValue heldVersion, GameEventScript.Runtime.Values.GesValue partyValues)
+  method System.Void SetDocument(System.String text)
+  method System.Void SetDocument(System.String text, GameEventScript.Runtime.Values.GesValue version)
+  method System.Void SetMissing()
+  method System.Void SetNotVisible()
+  method System.Void SetPending()
+  method System.Void SetState(GameEventScript.Api.IGesModel model)
+  method System.Void SetState(GameEventScript.Api.IGesModel model, GameEventScript.Runtime.Values.GesValue version)
+  method System.Void SetState(GameEventScript.Runtime.Values.GesValue record)
+  method System.Void SetState(GameEventScript.Runtime.Values.GesValue record, GameEventScript.Runtime.Values.GesValue version)
+  method System.Void SetUnchanged()
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Api.GesHandleType HandleType { get }
+  property GameEventScript.Api.GesSchema Projection { get }
+  property GameEventScript.Api.IGesModel Model { get }
+  property GameEventScript.Runtime.Values.GesValue HeldVersion { get }
+  property GameEventScript.Runtime.Values.GesValue PartyValues { get }
+  property System.Boolean Repeated { get }
+  property System.Boolean Unchanged { get }
+  property System.Int32 Party { get }
+sealed class GameEventScript.Api.GesHandleType
+  method GameEventScript.Api.GesHandle CreateHandle(GameEventScript.Runtime.Values.GesValue value)
+  method GameEventScript.Runtime.Values.GesValue IdValue(GameEventScript.Api.GesHandle handle)
+  property GameEventScript.Api.GesConflictPolicy Conflicts { get }
+  property GameEventScript.Api.GesHandleKey? Id { get }
+  property GameEventScript.Api.GesHandleKey? Part { get }
+  property GameEventScript.Api.GesHandleType Root { get }
+  property GameEventScript.Api.GesHandleVersionKind Version { get }
+  property GameEventScript.Api.GesRemovePolicy OnRemove { get }
+  property System.Boolean ForbidsOverwrite { get }
+  property System.Boolean HasState { get }
+  property System.Boolean IsKeyed { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesSchema> Projections { get }
+  property System.Int32 MaxConflicts { get }
+  property System.String CanonicalForm { get }
+  property System.String Name { get }
+  property System.String StateName { get }
+  property System.UInt64 Hash { get }
+  property System.UInt64 LinkHash { get }
+enum GameEventScript.Api.GesHandleVersionKind
+  enum-field None = 0
+  enum-field Revision = 1
+  enum-field Sha1 = 2
+  enum-field Sha256 = 3
+  enum-field GesHash = 4
+struct GameEventScript.Api.GesHash20
+  field static System.Int32 Length
+  method System.Boolean Equals(GameEventScript.Api.GesHash20 other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesHash20 other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method System.Void CopyTo(System.Span<System.Byte> destination)
+  method static GameEventScript.Api.GesHash20 FromBytes(System.ReadOnlySpan<System.Byte> bytes)
+  method static GameEventScript.Api.GesHash20 Parse(System.String hex)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesHash20 left, GameEventScript.Api.GesHash20 right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesHash20 left, GameEventScript.Api.GesHash20 right)
+struct GameEventScript.Api.GesHash32
+  field static System.Int32 Length
+  method System.Boolean Equals(GameEventScript.Api.GesHash32 other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesHash32 other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method System.Void CopyTo(System.Span<System.Byte> destination)
+  method static GameEventScript.Api.GesHash32 FromBytes(System.ReadOnlySpan<System.Byte> bytes)
+  method static GameEventScript.Api.GesHash32 Parse(System.String hex)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesHash32 left, GameEventScript.Api.GesHash32 right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesHash32 left, GameEventScript.Api.GesHash32 right)
 sealed class GameEventScript.Api.GesHostBuilder
   ctor GesHostBuilder()
   method GameEventScript.Api.GameEventScriptHost Build()
+  method GameEventScript.Api.GesHostBuilder WithChangeParticipant(System.String typeName, GameEventScript.Api.IGesChangeParticipant participant)
+  method GameEventScript.Api.GesHostBuilder WithChangeRequestTimeout(System.Int64 microseconds)
+  method GameEventScript.Api.GesHostBuilder WithChangeRoute(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesChangeRoute route)
+  method GameEventScript.Api.GesHostBuilder WithChangeValidator(System.String typeName, GameEventScript.Api.IGesChangeValidator validator)
   method GameEventScript.Api.GesHostBuilder WithClock(GameEventScript.Api.IGesClock clock)
+  method GameEventScript.Api.GesHostBuilder WithCompensationWindow(System.Int64 microseconds)
+  method GameEventScript.Api.GesHostBuilder WithConflictTextLimit(System.Int32 bytes)
   method GameEventScript.Api.GesHostBuilder WithExtensionRegistry(GameEventScript.Api.IGesExtensionRegistry registry)
   method GameEventScript.Api.GesHostBuilder WithExternalTypeRegistry(GameEventScript.Api.IGesExternalTypeRegistry registry)
+  method GameEventScript.Api.GesHostBuilder WithHandleCacheLimit(System.Int32 entries)
+  method GameEventScript.Api.GesHostBuilder WithHandleResolver(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesHandleResolver resolver)
+  method GameEventScript.Api.GesHostBuilder WithHandleSource(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesHandleSource source)
+  method GameEventScript.Api.GesHostBuilder WithHandleStorage(GameEventScript.Api.GesHandleType type)
+  method GameEventScript.Api.GesHostBuilder WithIdempotencyWindow(System.Int64 microseconds)
+  method GameEventScript.Api.GesHostBuilder WithLeases(GameEventScript.Api.GesLeases leases)
+  method GameEventScript.Api.GesHostBuilder WithModelChecks(System.Boolean enabled)
   method GameEventScript.Api.GesHostBuilder WithProfiler(GameEventScript.Api.IGesProfiler profiler)
   method GameEventScript.Api.GesHostBuilder WithPublishSink(GameEventScript.Api.IGesPublishSink publishSink)
   method GameEventScript.Api.GesHostBuilder WithRandomEntropy(System.ReadOnlySpan<System.Byte> entropy)
@@ -751,11 +1190,75 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithRandomSequence(System.Collections.Generic.IReadOnlyList<System.Double> values, System.Int64 fallbackSeed)
   method GameEventScript.Api.GesHostBuilder WithRuntimeLimits(GameEventScript.Api.GesRuntimeLimits limits)
   method GameEventScript.Api.GesHostBuilder WithRuntimeObserver(GameEventScript.Api.IGesRuntimeObserver observer)
+  method GameEventScript.Api.GesHostBuilder WithStorageLimit(System.Int64 bytes)
+  method GameEventScript.Api.GesHostBuilder WithStoreListener(System.String typeName, GameEventScript.Api.IGesStoreListener listener)
+  method GameEventScript.Api.GesHostBuilder WithWallClock(GameEventScript.Api.IGesWallClock clock)
+static class GameEventScript.Api.GesHostLibrary
+  field static System.String Namespace
+  method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
+  method static GameEventScript.Api.IGesExternalTypeCatalog Catalog(GameEventScript.Api.IGesExternalTypeCatalog next)
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
+struct GameEventScript.Api.GesInstant
+  method GameEventScript.Api.GesDateTime? AtOffset(System.Int32 offsetMinutes)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesInstant other)
+  method GameEventScript.Api.GesInstant? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesInstant? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesInstant other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesInstant other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesInstant FromEpochMilliseconds(System.Int64 milliseconds)
+  method static GameEventScript.Api.GesInstant? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  property System.Int64 EpochMilliseconds { get }
 sealed class GameEventScript.Api.GesIntegerRange
   ctor GesIntegerRange(System.Int64 from, System.Int64 to, System.Int64 step)
   property System.Int64 From { get }
   property System.Int64 Step { get }
   property System.Int64 To { get }
+sealed class GameEventScript.Api.GesLeaseDecision
+  method static GameEventScript.Api.GesLeaseDecision Grant(GameEventScript.Runtime.Values.GesValue state, System.Int64 idleMicroseconds, System.Int64 graceMicroseconds)
+  method static GameEventScript.Api.GesLeaseDecision Refuse(System.String detail)
+  property GameEventScript.Api.GesLeaseDecision Leased { get }
+sealed class GameEventScript.Api.GesLeaseHolder
+  property GameEventScript.Api.GesHandle Entry { get }
+  property GameEventScript.Runtime.Values.GesValue State { get }
+  property System.Boolean Suspended { get }
+  property System.Int64 Session { get }
+sealed class GameEventScript.Api.GesLeaseRequest
+  property GameEventScript.Api.GesHandle Entry { get }
+  property GameEventScript.Api.GesLeaseHolder Holder { get }
+  property GameEventScript.Runtime.Values.GesValue PartyValues { get }
+  property System.Boolean TakeOver { get }
+  property System.Int32 Party { get }
+  property System.Int64 IdleMicroseconds { get }
+  property System.Int64 Session { get }
+sealed class GameEventScript.Api.GesLeases
+  ctor GesLeases(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesClock clock, GameEventScript.Api.IGesLeasePolicy policy, System.Int32 maxPerSession)
+  method GameEventScript.Api.GesChangeDecision Request(GameEventScript.Api.GesChangeRequest request, System.Int64 session, GameEventScript.Runtime.Values.GesValue partyValues)
+  method GameEventScript.Api.GesLeaseHolder Holder(GameEventScript.Api.GesHandle entry)
+  method System.Boolean MayChange(GameEventScript.Api.GesHandle entry, System.Int64 session)
+  method System.Boolean Release(GameEventScript.Api.GesHandle entry)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> Check(GameEventScript.Api.GesChangeRequest request, System.Int64 session)
+  method System.Int32 Release(System.Func<GameEventScript.Api.GesLeaseHolder, System.Boolean> where)
+  method System.Int32 ReleaseSession(System.Int64 session)
+  method System.Int64 OpenSession()
+  method System.Void Advance()
+  method System.Void Attach(GameEventScript.Api.IGesStoreListener listener)
+  method System.Void Close(System.Int64 session)
+  method System.Void Detach(GameEventScript.Api.IGesStoreListener listener)
+  method System.Void Removed(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> entries)
+  method System.Void Resume(System.Int64 session)
+  method System.Void Suspend(System.Int64 session)
+  property GameEventScript.Api.GesHandleType Type { get }
+  property GameEventScript.Api.IGesHandleResolver Resolver { get }
+  property System.Int64 NextDeadline { get }
 sealed class GameEventScript.Api.GesLiteralLimitException
   ctor GesLiteralLimitException(System.String limitName, System.Int32 limit)
   property System.Int32 Limit { get }
@@ -795,10 +1298,15 @@ sealed class GameEventScript.Api.GesMessageArguments
 sealed class GameEventScript.Api.GesMessageFormatException
   ctor GesMessageFormatException(System.String code)
   property System.String Code { get }
+abstract class GameEventScript.Api.GesMessageModelReader`1
+  method TModel Read(GameEventScript.Api.GameEventScriptMessage message)
+  property System.String MessageName { get }
+  property System.UInt64 SchemaHash { get }
 sealed class GameEventScript.Api.GesMessageSignature
   field static GameEventScript.Api.GesMessageSignature Empty
   field static System.String UnlabeledParameterName
   method GameEventScript.Api.GameEventScriptMessage CreateMessage(System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments)
+  method GameEventScript.Api.GameEventScriptMessage CreateMessage(System.Collections.Generic.IReadOnlyList<GameEventScript.Runtime.Values.GesValue> arguments, GameEventScript.Api.GesMessageTags tags)
   method GameEventScript.Api.GameEventScriptMessage WithArguments(GameEventScript.Runtime.Values.GesValue[] arguments)
   method System.Boolean Equals(GameEventScript.Api.GesMessageSignature other)
   method System.Boolean Equals(System.Object obj)
@@ -811,14 +1319,39 @@ sealed class GameEventScript.Api.GesMessageSignature
   property System.Collections.Generic.IReadOnlyList<System.String> Parameters { get }
   property System.String Name { get }
   property System.String SignatureId { get }
+sealed class GameEventScript.Api.GesMessageTags
+  method System.Boolean Equals(GameEventScript.Api.GesMessageTags other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Collections.Generic.IEnumerator<System.String> GetEnumerator()
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesMessageTags Create(System.Collections.Generic.IEnumerable<System.String> tags)
+  method static GameEventScript.Api.GesMessageTags Create(System.String[] tags)
+  method static GameEventScript.Api.GesMessageTags Of(GameEventScript.Api.GameEventScriptMessage message)
+  property GameEventScript.Api.GesMessageTags Empty { get }
+  property System.Int32 Count { get }
+  property System.String Item { get }
+abstract class GameEventScript.Api.GesModelReader`1
+  method TModel Read(GameEventScript.Runtime.Values.GesValue value)
+  property System.String SchemaName { get }
+  property System.UInt64 SchemaHash { get }
 sealed class GameEventScript.Api.GesNetwork
   method GameEventScript.Api.GesBoundNetwork Bind(GameEventScript.Api.GesSchemaParameters parameters)
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkOwner> Owners { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkRoute> Routes { get }
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetworkSubscription> Subscriptions { get }
+  property System.Boolean TrimsText { get }
   property System.String Name { get }
 enum GameEventScript.Api.GesNetworkClass
   enum-field Reliable = 0
   enum-field Latest = 1
   enum-field Bulk = 2
+sealed class GameEventScript.Api.GesNetworkOwner
+  property GameEventScript.Api.GesHandleType Handle { get }
+  property GameEventScript.Api.GesNetworkSide Side { get }
+  property GameEventScript.Api.GesSchema Projection { get }
+  property System.Boolean AcceptsChanges { get }
+  property System.Boolean SendsState { get }
 sealed class GameEventScript.Api.GesNetworkRoute
   property GameEventScript.Api.GesNetworkClass DeliveryClass { get }
   property GameEventScript.Api.GesNetworkSide Side { get }
@@ -830,6 +1363,21 @@ sealed class GameEventScript.Api.GesNetworkRoute
 enum GameEventScript.Api.GesNetworkSide
   enum-field Client = 0
   enum-field Server = 1
+sealed class GameEventScript.Api.GesNetworkStore
+  property GameEventScript.Api.GesBoundSchema BoundView { get }
+  property GameEventScript.Api.GesHandleType Type { get }
+  property GameEventScript.Api.GesNetworkSide Side { get }
+  property GameEventScript.Api.GesSchema Projection { get }
+  property GameEventScript.Api.GesSchema View { get }
+  property System.Boolean AcceptsChanges { get }
+  property System.Boolean SendsState { get }
+  property System.Boolean Subscribed { get }
+  property System.Int32 Channel { get }
+  property System.Int32 Index { get }
+sealed class GameEventScript.Api.GesNetworkSubscription
+  property GameEventScript.Api.GesHandleType Handle { get }
+  property GameEventScript.Api.GesNetworkSide Side { get }
+  property GameEventScript.Api.GesSchema Projection { get }
 enum GameEventScript.Api.GesNetworkVerb
   enum-field Sends = 0
   enum-field Publishes = 1
@@ -888,8 +1436,12 @@ sealed class GameEventScript.Api.GesProgramBuilder
   method GameEventScript.Api.GameEventScriptProgram Compile(GameEventScript.Api.GesCompileOptions options)
   method GameEventScript.Api.GesProgramBuilder AddScript(System.String text, System.String sourceName)
   method GameEventScript.Api.GesProgramBuilder WithDebugInfo(GameEventScript.Api.GesDebugInfoOptions options)
+  method GameEventScript.Api.GesProgramBuilder WithEnumerableHandleTypes(System.Collections.Generic.IEnumerable<System.String> names)
   method GameEventScript.Api.GesProgramBuilder WithExternalTypeCatalog(GameEventScript.Api.IGesExternalTypeCatalog catalog)
+  method GameEventScript.Api.GesProgramBuilder WithHandleTypes(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesHandleType> types)
+  method GameEventScript.Api.GesProgramBuilder WithHandleTypes(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesHandleType> types, GameEventScript.Api.GesHandleAccess access)
   method GameEventScript.Api.GesProgramBuilder WithProgramVersion(System.UInt64 version)
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> Warnings { get }
 static class GameEventScript.Api.GesProgramBuilderEntry
   method static GameEventScript.Api.GesProgramBuilder CreateBuilder()
 enum GameEventScript.Api.GesProgramFormatErrorCode
@@ -1006,6 +1558,26 @@ enum GameEventScript.Api.GesQuantityUnit
   enum-field UnitKilogramPerSecond = 28
   enum-field UnitOhm = 29
   enum-field UnitCoulomb = 30
+  enum-field UnitByte = 31
+  enum-field UnitBytePerSecond = 32
+  enum-field UnitDisplayPoint = 33
+  enum-field UnitEm = 34
+  enum-field UnitNewtonSecond = 35
+  enum-field UnitNewtonPerMeter = 36
+  enum-field UnitNewtonSecondPerMeter = 37
+  enum-field UnitCubicMeterPerSecond = 38
+  enum-field UnitKilogramPerSquareMeter = 39
+  enum-field UnitDecibelPerMeter = 40
+  enum-field UnitFarad = 41
+  enum-field UnitLux = 42
+  enum-field UnitLumen = 43
+  enum-field UnitTesla = 44
+  enum-field UnitWattPerMeterKelvin = 45
+  enum-field UnitJoulePerSquareMeter = 46
+  enum-field UnitHenry = 47
+  enum-field UnitSievert = 48
+  enum-field UnitCharacter = 49
+  enum-field UnitMeterPerWatt = 50
   enum-field UnitInvalid = 255
 static class GameEventScript.Api.GesQuantityUnits
   method static GameEventScript.Api.GesQuantityUnit? ParseQuantityTypeName(System.String typeName)
@@ -1032,23 +1604,46 @@ struct GameEventScript.Api.GesReadOnlyArray`1
   property System.Int32 Count { get }
   property System.Int32 Length { get }
   property T Item { get }
+enum GameEventScript.Api.GesRecordFieldKind
+  enum-field Plain = 0
+  enum-field Cached = 1
+  enum-field Handle = 2
+  enum-field Nested = 3
+sealed class GameEventScript.Api.GesRecordShape
+  ctor GesRecordShape(System.String typeName, System.Collections.Generic.IReadOnlyList<System.String> fieldNames, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesRecordFieldKind> fieldKinds)
+  method System.Int32 IndexOf(System.String fieldName)
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesRecordFieldKind> FieldKinds { get }
+  property System.Collections.Generic.IReadOnlyList<System.String> FieldNames { get }
+  property System.Int32 FieldCount { get }
+  property System.String TypeName { get }
+enum GameEventScript.Api.GesRemovePolicy
+  enum-field Keep = 0
+  enum-field Cascade = 1
+  enum-field Restrict = 2
 sealed class GameEventScript.Api.GesRuntimeLimits
   ctor GesRuntimeLimits()
   property GameEventScript.Api.GesRuntimeLimits Default { get }
   property System.Int32 MaxCallDepth { get set }
+  property System.Int32 MaxCompensationImages { get set }
   property System.Int32 MaxDiceCount { get set }
   property System.Int32 MaxDiceSides { get set }
   property System.Int32 MaxExecutionSteps { get set }
   property System.Int32 MaxGeneratedCollectionItems { get set }
+  property System.Int32 MaxIdempotencyKeys { get set }
+  property System.Int32 MaxIdempotencyKeysPerParty { get set }
   property System.Int32 MaxLoopIterations { get set }
+  property System.Int32 MaxNamedTimers { get set }
+  property System.Int32 MaxPendingTransactions { get set }
   property System.Int32 MaxProcessedMessagesPerRun { get set }
   property System.Int32 MaxQueuedMessages { get set }
   property System.Int32 MaxRandomScopeDepth { get set }
   property System.Int32 MaxRangeItems { get set }
   property System.Int32 MaxRegisterValues { get set }
+  property System.Int32 MaxTransactionLog { get set }
   property System.Int32 MaxValueDepth { get set }
 sealed class GameEventScript.Api.GesSchema
   method GameEventScript.Api.GesBoundSchema Bind(GameEventScript.Api.GesSchemaParameters parameters)
+  method GameEventScript.Api.GesBoundSchema BindReached(GameEventScript.Api.GesSchemaParameters parameters)
   method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchema> Members { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaComputedFieldInfo> ComputedFields { get }
@@ -1057,6 +1652,7 @@ sealed class GameEventScript.Api.GesSchema
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaParameterInfo> Parameters { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaTakeInfo> Takes { get }
   property GameEventScript.Api.GesReadOnlyArray<System.String> Tags { get }
+  property GameEventScript.Api.GesSchema Source { get }
   property GameEventScript.Api.GesSchemaKind Kind { get }
   property System.Boolean IsAbstract { get }
   property System.Int32 PackedBits { get }
@@ -1066,6 +1662,15 @@ sealed class GameEventScript.Api.GesSchema
   property System.String Name { get }
   property System.String WireGroup { get }
   property System.UInt64 Hash { get }
+enum GameEventScript.Api.GesSchemaAnchorKind
+  enum-field None = 0
+  enum-field Path = 1
+  enum-field Name = 2
+  enum-field Argument = 3
+  enum-field Handler = 4
+  enum-field TypeAt = 5
+  enum-field ValueOf = 6
+  enum-field Covering = 7
 sealed class GameEventScript.Api.GesSchemaAxisInfo
   property GameEventScript.Api.GesSchemaBound? Delta { get }
   property GameEventScript.Api.GesSchemaBound? Lower { get }
@@ -1074,6 +1679,11 @@ sealed class GameEventScript.Api.GesSchemaAxisInfo
   property System.Boolean IsInteger { get }
   property System.Boolean IsWrapping { get }
   property System.String Name { get }
+enum GameEventScript.Api.GesSchemaBlockPart
+  enum-field None = 0
+  enum-field Word = 1
+  enum-field Value = 2
+  enum-field Body = 3
 struct GameEventScript.Api.GesSchemaBound
   method System.Double? ToDouble()
   property System.Boolean IsParameter { get }
@@ -1083,6 +1693,7 @@ struct GameEventScript.Api.GesSchemaBound
 sealed class GameEventScript.Api.GesSchemaComputedFieldInfo
   property GameEventScript.Api.GesQuantityUnit Unit { get }
   property GameEventScript.Api.GesSchemaTypeKind Kind { get }
+  property System.Boolean IsInteger { get }
   property System.Boolean IsOptional { get }
   property System.String Expression { get }
   property System.String Name { get }
@@ -1110,6 +1721,8 @@ enum GameEventScript.Api.GesSchemaDefaultKind
   enum-field Tag = 2
   enum-field Field = 3
   enum-field Record = 4
+  enum-field Empty = 5
+  enum-field Text = 6
 static class GameEventScript.Api.GesSchemaDelta
   method static GameEventScript.Api.GesSchemaDeltaDecoded Decode(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> delta, System.ReadOnlySpan<System.Byte> baseline, System.Span<System.Byte> buffer, System.Int64 byteLimit)
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> record, System.ReadOnlySpan<System.Byte> baseline, System.Span<System.Byte> buffer)
@@ -1120,6 +1733,7 @@ sealed class GameEventScript.Api.GesSchemaDocument
   field static System.String SchemaMismatch
   method GameEventScript.Api.GesDocumentException Locate(GameEventScript.Api.GesWireException error)
   method static GameEventScript.Api.GesSchemaDocument Read(GameEventScript.Api.GesSchemaSet schemas, System.String text, System.String[] expected)
+  method static System.String Print(GameEventScript.Api.GesSchemaSet schemas, GameEventScript.Runtime.Values.GesValue record, GameEventScript.Api.GesDocumentFormat format)
   property GameEventScript.Runtime.Values.GesValue Value { get }
   property System.String Schema { get }
 static class GameEventScript.Api.GesSchemaDump
@@ -1128,7 +1742,12 @@ static class GameEventScript.Api.GesSchemaDump
 struct GameEventScript.Api.GesSchemaDumpResult
   property System.Boolean IsValid { get }
   property System.String Text { get }
+enum GameEventScript.Api.GesSchemaDurationForm
+  enum-field Full = 0
+  enum-field Exact = 1
+  enum-field Calendar = 2
 sealed class GameEventScript.Api.GesSchemaException
+  property GameEventScript.Api.GesSourceLocation Other { get }
   property System.Int32 Column { get }
   property System.Int32 Line { get }
   property System.String Code { get }
@@ -1137,6 +1756,7 @@ struct GameEventScript.Api.GesSchemaField
   property System.String Path { get }
 sealed class GameEventScript.Api.GesSchemaFieldInfo
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaType> Alternatives { get }
+  property GameEventScript.Api.GesSchemaBlockPart Block { get }
   property GameEventScript.Api.GesSchemaDefaultInfo Default { get }
   property System.Boolean IsKey { get }
   property System.Boolean IsOptional { get }
@@ -1173,11 +1793,13 @@ struct GameEventScript.Api.GesSchemaReader
   method System.UInt64 ReadIndex(GameEventScript.Api.GesSchemaField field)
   method System.Void BeginNested(GameEventScript.Api.GesSchemaField field)
 sealed class GameEventScript.Api.GesSchemaSet
+  method GameEventScript.Api.GesHandleType HandleType(System.String name)
   method GameEventScript.Api.GesNetwork Network(System.String name)
   method GameEventScript.Api.GesSchema Schema(System.String name)
   method System.Void CheckDocument(System.String text, GameEventScript.Api.GesSchemaParameters parameters)
   method static GameEventScript.Api.GesSchemaSet Parse(GameEventScript.Api.GesSchemaSource[] sources)
   method static GameEventScript.Api.GesSchemaSet Parse(System.String text)
+  property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesHandleType> HandleTypes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesNetwork> Networks { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchema> Schemas { get }
 struct GameEventScript.Api.GesSchemaSource
@@ -1190,22 +1812,45 @@ sealed class GameEventScript.Api.GesSchemaTakeInfo
   property System.Boolean IsAllOptional { get }
   property System.Boolean IsUnchanged { get }
 sealed class GameEventScript.Api.GesSchemaType
+  property GameEventScript.Api.GesHandleType HandleType { get }
   property GameEventScript.Api.GesQuantityUnit Unit { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaAxisInfo> Axes { get }
   property GameEventScript.Api.GesReadOnlyArray<GameEventScript.Api.GesSchemaType> Element { get }
+  property GameEventScript.Api.GesReadOnlyArray<System.String> Roots { get }
   property GameEventScript.Api.GesReadOnlyArray<System.String> Tags { get }
+  property GameEventScript.Api.GesSchema Projection { get }
   property GameEventScript.Api.GesSchema Schema { get }
+  property GameEventScript.Api.GesSchema Within { get }
+  property GameEventScript.Api.GesSchemaAnchorKind AnchorKind { get }
   property GameEventScript.Api.GesSchemaBound? Delta { get }
   property GameEventScript.Api.GesSchemaBound? Lower { get }
   property GameEventScript.Api.GesSchemaBound? Step { get }
   property GameEventScript.Api.GesSchemaBound? Upper { get }
+  property GameEventScript.Api.GesSchemaDurationForm DurationForm { get }
+  property GameEventScript.Api.GesSchemaTypeBound Bound { get }
   property GameEventScript.Api.GesSchemaTypeKind Kind { get }
+  property System.Boolean IsExact { get }
   property System.Boolean IsInteger { get }
+  property System.Boolean IsRelative { get }
+  property System.Boolean IsUntrimmed { get }
+  property System.Boolean IsVersioned { get }
   property System.Boolean IsWrapping { get }
   property System.Int32 Depth { get }
   property System.Int64? Max { get }
+  property System.String Anchor { get }
+  property System.String AnchorList { get }
+  property System.String BoundType { get }
   property System.String Label { get }
+  property System.String Named { get }
+  property System.String RelativeTo { get }
+  property System.String RelativeToEnclosing { get }
   property System.String TagSet { get }
+  property System.String Union { get }
+enum GameEventScript.Api.GesSchemaTypeBound
+  enum-field Any = 0
+  enum-field Handle = 1
+  enum-field Schema = 2
+  enum-field Named = 3
 enum GameEventScript.Api.GesSchemaTypeKind
   enum-field Boolean = 0
   enum-field Number = 1
@@ -1229,12 +1874,30 @@ enum GameEventScript.Api.GesSchemaTypeKind
   enum-field Box = 19
   enum-field Poly = 20
   enum-field Disc = 21
+  enum-field Handle = 22
+  enum-field Type = 23
+  enum-field HandlerSet = 24
+  enum-field Dependent = 25
+  enum-field Instant = 26
+  enum-field DateTime = 27
+  enum-field Date = 28
+  enum-field Time = 29
+  enum-field YearWeek = 30
+  enum-field YearMonth = 31
+  enum-field Duration = 32
 static class GameEventScript.Api.GesSchemaValues
+  method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Api.GameEventScriptMessage message)
+  method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesSchema schema, GameEventScript.Api.GameEventScriptMessage message)
+  method static GameEventScript.Api.GesHash32 ContentHash(GameEventScript.Api.GesHandleType handleType, GameEventScript.Runtime.Values.GesValue state)
+  method static GameEventScript.Api.GesHash32? ContentHash(GameEventScript.Api.GesHandleType handleType, GameEventScript.Api.GesSchema projection, GameEventScript.Runtime.Values.GesValue state)
   method static GameEventScript.Api.GesSchemaDecoded Decode(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data, GameEventScript.Runtime.Values.GesValue baseline, System.Int64 byteLimit)
   method static GameEventScript.Api.GesSchemaDecoded Decode(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data, System.Int64 byteLimit)
+  method static GameEventScript.Runtime.Values.GesValue Project(GameEventScript.Api.GesSchema projection, GameEventScript.Runtime.Values.GesValue state)
+  method static System.Boolean IsVisible(GameEventScript.Api.GesNetworkStore store, GameEventScript.Runtime.Values.GesValue state, GameEventScript.Api.GesHandle handle, GameEventScript.Runtime.Values.GesValue partyValues)
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Runtime.Values.GesValue value, GameEventScript.Runtime.Values.GesValue baseline, System.Span<System.Byte> buffer)
   method static System.Int32 Encode(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Runtime.Values.GesValue value, System.Span<System.Byte> buffer)
   method static System.Int64 ReadKey(GameEventScript.Api.GesBoundSchema schema, System.ReadOnlySpan<System.Byte> data)
+  method static System.String TrimText(System.String text)
 struct GameEventScript.Api.GesSchemaWriter
   ctor GesSchemaWriter(GameEventScript.Api.GesBoundSchema schema, System.Span<System.Byte> buffer)
   method System.Int32 Finish()
@@ -1326,6 +1989,101 @@ enum GameEventScript.Api.GesStartState
   enum-field Ready = 0
   enum-field RuntimeError = 1
   enum-field RuntimeLimitReached = 2
+sealed class GameEventScript.Api.GesStore
+  method System.Boolean Contains(GameEventScript.Api.GesHandle handle)
+  method System.Collections.Generic.IEnumerable<System.ValueTuple<GameEventScript.Api.GesHandle, GameEventScript.Runtime.Values.GesValue>> Enumerate(GameEventScript.Api.GesHandle root)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Index(GameEventScript.Api.GesSchema projection)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreEntry> Module(System.String name)
+  method System.String Print(GameEventScript.Api.GesDocumentFormat format)
+  method System.Void Resolve(GameEventScript.Api.GesHandleResolveCall call)
+  method static GameEventScript.Api.GesStore Create(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IEnumerable<System.ValueTuple<GameEventScript.Api.GesHandle, GameEventScript.Runtime.Values.GesValue>> entries)
+  method static GameEventScript.Api.GesStore Read(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreRoot> roots, GameEventScript.Api.IGesStoreFiles files, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
+  method static GameEventScript.Api.GesStore Read(GameEventScript.Api.GesHandleType type, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSourceRoot> roots, GameEventScript.Api.IGesStoreSource source, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
+  method static GameEventScript.Runtime.Values.GesValue ReadState(GameEventScript.Api.GesHandleType type, System.String text, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> stores)
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> Read(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> types, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreRoot> roots, GameEventScript.Api.IGesStoreFiles files, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> Read(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleType> types, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreSourceRoot> roots, GameEventScript.Api.IGesStoreSource source, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> dependencies)
+  method static System.String Print(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStore> stores, GameEventScript.Api.GesDocumentFormat format)
+  property GameEventScript.Api.GesHandleType Type { get }
+  property GameEventScript.Api.GesStoreEntry Item { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Sources { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreEntry> Entries { get }
+sealed class GameEventScript.Api.GesStoreDiagnostic
+  method System.String ToString()
+  property GameEventScript.Api.GesSourceLocation Location { get }
+  property GameEventScript.Api.GesSourceLocation Other { get }
+  property System.String Code { get }
+  property System.String FieldPath { get }
+  property System.String Message { get }
+  property System.String Suggestion { get }
+sealed class GameEventScript.Api.GesStoreEntry
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Api.GesSourceLocation Origin { get }
+  property GameEventScript.Runtime.Values.GesValue Value { get }
+  property System.String Id { get }
+sealed class GameEventScript.Api.GesStoreException
+  field static System.String AmbiguousReference
+  field static System.String DependencyCycle
+  field static System.String DuplicateId
+  field static System.String ImportCycle
+  field static System.String ImportKind
+  field static System.String ImportMissing
+  field static System.String ImportOutsideRoot
+  field static System.String ImportType
+  field static System.String InvalidId
+  field static System.String InvalidPin
+  field static System.String SectionType
+  field static System.String TypeNotInHeader
+  field static System.String UnexpectedModule
+  field static System.String UnknownReference
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreDiagnostic> Diagnostics { get }
+struct GameEventScript.Api.GesStoreFile
+  ctor GesStoreFile(System.String text, GameEventScript.Runtime.Values.GesValue version)
+  property GameEventScript.Api.GesStoreFile Missing { get }
+  property GameEventScript.Runtime.Values.GesValue Version { get }
+  property System.String Text { get }
+sealed class GameEventScript.Api.GesStoreLoadResult
+  property GameEventScript.Api.GesTransactionReason Reason { get }
+  property System.Boolean IsCommitted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesStoreOrphan> Orphans { get }
+  property System.Int64 TransactionId { get }
+sealed class GameEventScript.Api.GesStoreOrphan
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Api.GesSourceLocation Origin { get }
+sealed class GameEventScript.Api.GesStoreRoot
+  ctor GesStoreRoot(System.String Name, System.String Path)
+  method GameEventScript.Api.GesStoreRoot <Clone>$()
+  method System.Boolean Equals(GameEventScript.Api.GesStoreRoot other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method System.Void Deconstruct(System.String& Name, System.String& Path)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesStoreRoot left, GameEventScript.Api.GesStoreRoot right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesStoreRoot left, GameEventScript.Api.GesStoreRoot right)
+  property System.String Name { get set }
+  property System.String Path { get set }
+sealed class GameEventScript.Api.GesStoreSnapshot
+  method GameEventScript.Api.GesHandle HandleAt(System.Int32 index)
+  method GameEventScript.Runtime.Values.GesValue RecordAt(System.Int32 index)
+  property System.Collections.Generic.IReadOnlyList<System.String> FieldNames { get }
+  property System.Int32 Count { get }
+  property System.Int64 Bytes { get }
+  property System.String TypeName { get }
+sealed class GameEventScript.Api.GesStoreSourceRoot
+  ctor GesStoreSourceRoot(GameEventScript.Api.GesHandle Handle, System.String Path)
+  method GameEventScript.Api.GesStoreSourceRoot <Clone>$()
+  method System.Boolean Equals(GameEventScript.Api.GesStoreSourceRoot other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method System.Void Deconstruct(GameEventScript.Api.GesHandle& Handle, System.String& Path)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesStoreSourceRoot left, GameEventScript.Api.GesStoreSourceRoot right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesStoreSourceRoot left, GameEventScript.Api.GesStoreSourceRoot right)
+  property GameEventScript.Api.GesHandle Handle { get set }
+  property System.String Path { get set }
+struct GameEventScript.Api.GesStoredEntry
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Runtime.Values.GesValue State { get }
 struct GameEventScript.Api.GesStringConstantSegment
   method System.Int32 ResolveSize(System.UInt16 index)
   method System.String Resolve(System.UInt16 index)
@@ -1337,9 +2095,105 @@ struct GameEventScript.Api.GesStringConstantSegment.SliceEntry
 sealed class GameEventScript.Api.GesSubscription
   method System.Boolean Unsubscribe()
   property System.Boolean IsSubscribed { get }
+enum GameEventScript.Api.GesSubscriptionKind
+  enum-field Store = 0
+  enum-field Root = 1
+  enum-field Entry = 2
+enum GameEventScript.Api.GesSubscriptionRefusal
+  enum-field Limit = 0
+  enum-field Missing = 1
+  enum-field NotEnumerable = 2
+  enum-field NotShared = 3
+sealed class GameEventScript.Api.GesSubscriptionTarget
+  method System.Boolean Equals(GameEventScript.Api.GesSubscriptionTarget other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesSubscriptionTarget ForHandle(GameEventScript.Api.GesHandle handle, System.Boolean root, System.String projection)
+  method static GameEventScript.Api.GesSubscriptionTarget ForStore(System.String typeName, System.String projection)
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Api.GesSubscriptionKind Kind { get }
+  property System.String Projection { get }
+  property System.String TypeName { get }
 sealed class GameEventScript.Api.GesSystemClock
   ctor GesSystemClock()
   property System.Int64 ElapsedMicroseconds { get }
+sealed class GameEventScript.Api.GesSystemWallClock
+  ctor GesSystemWallClock()
+  property System.Int64 UnixMilliseconds { get }
+struct GameEventScript.Api.GesTime
+  ctor GesTime(System.Int32 hour, System.Int32 minute, System.Int32 second, System.Int32 millisecond)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesTime other)
+  method GameEventScript.Api.GesTime? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesTime? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesTime other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesTime other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method System.TimeSpan ToTimeSpan()
+  method static GameEventScript.Api.GesTime FromMillisecondOfDay(System.Int64 millisecondOfDay)
+  method static GameEventScript.Api.GesTime? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  property System.Int32 Hour { get }
+  property System.Int32 Millisecond { get }
+  property System.Int32 Minute { get }
+  property System.Int32 Second { get }
+  property System.Int64 MillisecondOfDay { get }
+sealed class GameEventScript.Api.GesTimerInfo
+  property GameEventScript.Api.GesProgramInstance Instance { get }
+  property GameEventScript.Runtime.Values.GesValue Name { get }
+  property System.Boolean Publish { get }
+  property System.Int64 Deadline { get }
+  property System.Int64 Period { get }
+  property System.String MessageName { get }
+enum GameEventScript.Api.GesTransactionReason
+  enum-field None = 0
+  enum-field StorageLimit = 1
+  enum-field IndexOutOfBounds = 2
+  enum-field TypeMismatch = 3
+  enum-field FieldRule = 4
+  enum-field NotOwned = 5
+  enum-field ReadOnly = 6
+  enum-field SourceFailed = 7
+  enum-field SeveralSources = 8
+  enum-field NoRight = 9
+  enum-field Refused = 10
+  enum-field Undecided = 11
+  enum-field OwnerLimit = 12
+  enum-field Unreachable = 13
+  enum-field PendingLimit = 14
+  enum-field Conflict = 15
+  enum-field OverwriteForbidden = 16
+  enum-field MissingRoot = 17
+  enum-field Expired = 18
+  enum-field NotFound = 19
+  enum-field NotCompensable = 20
+  enum-field Leased = 21
+sealed class GameEventScript.Api.GesTypeReference
+  method System.Boolean Equals(GameEventScript.Api.GesTypeReference other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesTypeReference Parse(System.String text)
+  property GameEventScript.Api.GesQuantityUnit Unit { get }
+  property GameEventScript.Api.GesTypeReference Element { get }
+  property GameEventScript.Api.GesTypeReferenceKind Kind { get }
+  property System.Boolean IsExact { get }
+  property System.Int64? Max { get }
+  property System.String Name { get }
+  property System.String Projection { get }
+  property System.String Text { get }
+enum GameEventScript.Api.GesTypeReferenceKind
+  enum-field BuiltIn = 0
+  enum-field Custom = 1
+  enum-field Handle = 2
+  enum-field List = 3
 struct GameEventScript.Api.GesUInt16IndexList
   property System.Int32 Length { get }
   property System.Int32 Start { get }
@@ -1381,6 +2235,9 @@ sealed class GameEventScript.Api.GesVirtualClock
   ctor GesVirtualClock(System.Int64 elapsedMicroseconds)
   method System.Void Advance(System.Int64 microseconds)
   property System.Int64 ElapsedMicroseconds { get }
+sealed class GameEventScript.Api.GesVirtualWallClock
+  ctor GesVirtualWallClock(System.Int64 unixMilliseconds)
+  property System.Int64 UnixMilliseconds { get set }
 sealed class GameEventScript.Api.GesWireException
   ctor GesWireException(System.String code, System.String path)
   ctor GesWireException(System.String code, System.String path, System.String detail)
@@ -1389,6 +2246,7 @@ sealed class GameEventScript.Api.GesWireException
   field static System.String InvalidCount
   field static System.String InvalidDelta
   field static System.String InvalidIndex
+  field static System.String InvalidKeyOrder
   field static System.String InvalidNumber
   field static System.String InvalidPadding
   field static System.String InvalidTag
@@ -1396,15 +2254,18 @@ sealed class GameEventScript.Api.GesWireException
   field static System.String KeyMismatch
   field static System.String LimitExceeded
   field static System.String MissingField
+  field static System.String MissingVersion
   field static System.String NotRepresentable
   field static System.String NothingValue
   field static System.String OutOfRange
   field static System.String OverlappingBuffers
   field static System.String TooDeep
   field static System.String TooLong
+  field static System.String TooShort
   field static System.String Truncated
   field static System.String TypeMismatch
   field static System.String UnknownTag
+  field static System.String UnresolvedRef
   property System.String Code { get }
   property System.String Detail { get }
   property System.String Path { get }
@@ -1412,13 +2273,83 @@ static class GameEventScript.Api.GesWireRules
   method static System.Boolean IsTagName(System.ReadOnlySpan<System.Byte> bytes)
   method static System.Boolean IsValidUtf8(System.ReadOnlySpan<System.Byte> bytes)
   method static System.Double QuantizedValue(System.UInt64 index, System.Int64 lower, System.Int64 numerator, System.Double tenPower)
+  method static System.String ReadText(GameEventScript.Api.GesBitReader& reader, System.Int32 width, System.Int32 maxCount, System.String current, System.String path)
   method static System.UInt64 QuantizedIndex(System.Double value, System.Double lowerValue, System.Double upperValue, System.Double tenPower, System.Double numerator, System.Int64 lower, System.String path)
   method static System.UInt64 ReadDeltaRange(GameEventScript.Api.GesBitReader& reader, System.UInt64 held, System.UInt64 maxIndex, System.Boolean wrapping, System.UInt64 deltaRange, System.Int32 deltaWidth, System.Int32 width, System.String path)
   method static System.UInt64 WrappedIndex(System.Int64 value, System.Int64 lower, System.UInt64 period)
   method static System.UInt64 WrappedQuantizedIndex(System.Double value, System.Double tenPower, System.Double numerator, System.Int64 lower, System.UInt64 period, System.String path)
   method static System.Void WriteDeltaRange(GameEventScript.Api.GesBitWriter& writer, System.UInt64 index, System.UInt64 held, System.UInt64 maxIndex, System.Boolean wrapping, System.UInt64 deltaRange, System.Int32 deltaWidth, System.Int32 width)
+  method static System.Void WriteText(GameEventScript.Api.GesBitWriter& writer, System.String text, System.Int32 width, System.Int32 maxCount, System.String path)
+struct GameEventScript.Api.GesYearMonth
+  ctor GesYearMonth(System.Int32 year, System.Int32 month)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesYearMonth other)
+  method GameEventScript.Api.GesYearMonth? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesYearMonth? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesYearMonth other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesYearMonth other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesYearMonth FromMonthCount(System.Int64 months)
+  method static GameEventScript.Api.GesYearMonth Of(GameEventScript.Api.GesDate date)
+  method static GameEventScript.Api.GesYearMonth? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  property GameEventScript.Api.GesDate End { get }
+  property GameEventScript.Api.GesDate Start { get }
+  property System.Int32 Days { get }
+  property System.Int32 Month { get }
+  property System.Int32 Year { get }
+  property System.Int64 MonthCount { get }
+struct GameEventScript.Api.GesYearWeek
+  ctor GesYearWeek(System.Int32 weekYear, System.Int32 week)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesYearWeek other)
+  method GameEventScript.Api.GesYearWeek? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesYearWeek? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesYearWeek other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesYearWeek other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesYearWeek FromWeekCount(System.Int64 weeks)
+  method static GameEventScript.Api.GesYearWeek Of(GameEventScript.Api.GesDate date)
+  method static GameEventScript.Api.GesYearWeek? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  property GameEventScript.Api.GesDate End { get }
+  property GameEventScript.Api.GesDate Start { get }
+  property System.Int32 Week { get }
+  property System.Int32 WeekYear { get }
+  property System.Int64 WeekCount { get }
+interface GameEventScript.Api.IGesChangeAnswerSink
+  method System.Void ChangeAnswered(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesChangeAnswer answer)
+interface GameEventScript.Api.IGesChangeParticipant
+  method GameEventScript.Api.GesChangeDecision Decide(GameEventScript.Api.GesChangeProposal proposal)
+interface GameEventScript.Api.IGesChangeReader
+  method GameEventScript.Api.GesHandleType HandleType(System.String typeName)
+  method GameEventScript.Api.IGesHandleResolver Resolver(GameEventScript.Api.GesHandleType type)
+interface GameEventScript.Api.IGesChangeRoute
+  method System.Boolean HasViews(System.String typeName)
+  method System.Boolean Subscribe(GameEventScript.Api.GesSubscriptionTarget target)
+  method System.Boolean SubscribesStore(System.String typeName, System.String projection)
+  method System.String ReadView(System.String typeName, System.String projection)
+  method System.Void Compensate(System.Int64 transactionId, System.String typeName)
+  method System.Void Send(System.Int64 transactionId, GameEventScript.Runtime.Values.GesValue key, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite)
+  method System.Void Unsubscribe(GameEventScript.Api.GesSubscriptionTarget target)
+interface GameEventScript.Api.IGesChangeValidator
+  method GameEventScript.Api.GesChangeDecision Validate(System.String typeName, GameEventScript.Api.GesChangeRequest request)
 interface GameEventScript.Api.IGesClock
   property System.Int64 ElapsedMicroseconds { get }
+interface GameEventScript.Api.IGesCompensationSink
+  method System.Void CompensationAnswered(GameEventScript.Api.GesCompensationRequest request, GameEventScript.Api.GesTransactionReason reason)
 interface GameEventScript.Api.IGesExtensionFunction
   method System.Void Invoke(GameEventScript.Api.GesExtensionCall call)
 interface GameEventScript.Api.IGesExtensionRegistry
@@ -1434,6 +2365,34 @@ interface GameEventScript.Api.IGesExternalTypeRegistry
 interface GameEventScript.Api.IGesExternalValue
   method GameEventScript.Runtime.Values.GesValue? GetField(System.String fieldName)
   property GameEventScript.Api.GesExternalTypeDefinition Definition { get }
+interface GameEventScript.Api.IGesHandleResolver
+  method GameEventScript.Runtime.Values.GesValue ResolveRef(GameEventScript.Api.GesHandle handle)
+  method System.Boolean? Contains(GameEventScript.Api.GesHandle handle)
+  method System.Collections.Generic.IEnumerable<System.ValueTuple<GameEventScript.Api.GesHandle, GameEventScript.Runtime.Values.GesValue>> Enumerate(GameEventScript.Api.GesHandle root)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Handles(GameEventScript.Api.GesHandle root, System.String projection)
+  method System.Void Resolve(GameEventScript.Api.GesHandleResolveCall call)
+  method System.Void ResolveCurrent(GameEventScript.Api.GesHandleResolveBatch batch, GameEventScript.Api.IGesHandleWaiter waiter)
+  method System.Void ResolveMany(GameEventScript.Api.GesHandleResolveBatch batch)
+  method System.Void WatchesChanged(GameEventScript.Api.GameEventScriptHost host)
+  property GameEventScript.Api.GesHandleAuthority Authority { get }
+  property System.Boolean HasViews { get }
+interface GameEventScript.Api.IGesHandleSource
+  method System.Void Commit(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> changes)
+interface GameEventScript.Api.IGesHandleWaiter
+  method System.Void Arrived()
+interface GameEventScript.Api.IGesLeasePolicy
+  method GameEventScript.Api.GesLeaseDecision Decide(GameEventScript.Api.GesLeaseRequest request)
+  method System.Void Failed(System.Exception exception)
+interface GameEventScript.Api.IGesMessageModel
+  method GameEventScript.Api.GameEventScriptMessage ToMessage()
+  property System.String MessageName { get }
+  property System.UInt64 SchemaHash { get }
+interface GameEventScript.Api.IGesModel
+  method GameEventScript.Runtime.Values.GesValue ToGesValue()
+  method GameEventScript.Runtime.Values.GesValue ToStoredValue()
+  property System.String SchemaName { get }
+  property System.UInt64 SchemaHash { get }
 interface GameEventScript.Api.IGesNativeMessageHandler
   method System.Void Handle(GameEventScript.Api.GameEventScriptMessage message, GameEventScript.Api.GesContext context)
 interface GameEventScript.Api.IGesProfiler
@@ -1444,15 +2403,34 @@ interface GameEventScript.Api.IGesProgramProfiler
   method System.Void PhaseStarting(GameEventScript.Api.GesProfilePhase phase)
 interface GameEventScript.Api.IGesPublishSink
   method System.Boolean Publish(GameEventScript.Api.GameEventScriptMessage message)
+interface GameEventScript.Api.IGesRecordSource
+  method GameEventScript.Runtime.Values.GesValue Field(System.Int32 index)
+  property GameEventScript.Api.GesRecordShape Shape { get }
+  property System.Int32 PresentFieldCount { get }
 interface GameEventScript.Api.IGesRuntimeObserver
+  method System.Void CompensationFailed(System.Int64 id, System.Int32 part, GameEventScript.Api.GesTransactionReason reason)
   method System.Void DispatchCompleted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
+  method System.Void DispatchSkipped(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId, System.Int32 argument)
   method System.Void DispatchStarted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.String dispatchSignatureId)
+  method System.Void HostReset()
   method System.Void MessageDiscarded(System.Int64 id)
   method System.Void MessageEmitted(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.Boolean accepted)
   method System.Void MessagePublished(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, GameEventScript.Api.GesPublishResult result)
-  method System.Void MessageScheduled(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.Int64 deadline, System.Boolean publish)
+  method System.Void MessageScheduled(GameEventScript.Api.GameEventScriptMessage message, System.Int64 id, System.Int64 deadline, System.Boolean publish, GameEventScript.Runtime.Values.GesValue name, System.Int64 period)
+  method System.Void RootRuleInactive(System.String typeName, System.String rootName)
   method System.Void RuntimeError(GameEventScript.Api.GesDiagnostic diagnostic)
   method System.Void RuntimeLimitReached(System.String limitName, System.String detail, System.Int32 limit)
+  method System.Void SubscriptionRefused(GameEventScript.Api.GesSubscriptionTarget target, GameEventScript.Api.GesSubscriptionRefusal reason)
+  method System.Void TransactionCommitted(System.Int64 id, System.Int64 delta)
+  method System.Void TransactionRejected(System.Int64 id, GameEventScript.Api.GesTransactionReason reason)
+interface GameEventScript.Api.IGesStoreFiles
+  method System.String Read(System.String root, System.String path)
+interface GameEventScript.Api.IGesStoreListener
+  method System.Void StoreChanged(System.String typeName, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> created, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> changed, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> removed)
+interface GameEventScript.Api.IGesStoreSource
+  method GameEventScript.Api.GesStoreFile Read(GameEventScript.Api.GesHandle root, System.String path)
+interface GameEventScript.Api.IGesWallClock
+  property System.Int64 UnixMilliseconds { get }
 static class GameEventScript.CSharpBridge.GesBridgeContextExtensions
   method static GameEventScript.Api.GesPublishResult Publish(GameEventScript.Api.GesContext context, GameEventScript.Api.GesMessageSignature signature, System.Collections.Generic.IReadOnlyDictionary<System.String, GameEventScript.Runtime.Values.GesValue> arguments)
   method static GameEventScript.Api.GesPublishResult Publish(GameEventScript.Api.GesContext context, System.String message, System.ValueTuple<System.String, GameEventScript.Runtime.Values.GesValue>[] arguments)
@@ -1511,8 +2489,10 @@ sealed class GameEventScript.CSharpBridge.GesBridgePublishSink
   ctor GesBridgePublishSink(System.Func<GameEventScript.Api.GameEventScriptMessage, System.Boolean> publish)
   method System.Boolean Publish(GameEventScript.Api.GameEventScriptMessage message)
 static class GameEventScript.CSharpBridge.GesBridgeValueConversion
+  method static GameEventScript.Api.GesInstant ToGesInstant(System.DateTimeOffset value)
   method static GameEventScript.Runtime.Values.GesValue GesMap(System.Collections.Generic.IReadOnlyDictionary<System.String, GameEventScript.Runtime.Values.GesValue> entries)
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.Collections.Generic.IReadOnlyDictionary<System.String, GameEventScript.Runtime.Values.GesValue> fields)
+  method static System.DateTimeOffset ToDateTimeOffset(GameEventScript.Api.GesInstant instant)
 sealed class GameEventScript.CSharpBridge.GesConstructAttribute
   ctor GesConstructAttribute()
 sealed class GameEventScript.CSharpBridge.GesExtensionAttribute
@@ -1554,6 +2534,9 @@ sealed class GameEventScript.Generator.GesGeneratedFile
   property System.String Text { get }
 sealed class GameEventScript.Generator.GesGeneratorException
   property System.String Code { get }
+sealed class GameEventScript.Generator.GesGeneratorWarning
+  property System.String Code { get }
+  property System.String Message { get }
 enum GameEventScript.Generator.GesSchemaAccess
   enum-field Public = 0
   enum-field Internal = 1
@@ -1565,9 +2548,12 @@ sealed class GameEventScript.Generator.GesSchemaGenerateOptions
   property System.Boolean Bindings { get set }
   property System.Boolean CheckedExclusivity { get set }
   property System.Boolean Documents { get set }
+  property System.Boolean Stores { get set }
   property System.Boolean Values { get set }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Generator.GesSchemaUsedModels> UseModels { get set }
   property System.Collections.Generic.IReadOnlyList<System.String> Imports { get set }
   property System.String ExtendNamespace { get set }
+  property System.String MessageSuffix { get set }
   property System.String Models { get set }
   property System.String Namespace { get set }
   property System.String SchemaSet { get set }
@@ -1575,6 +2561,7 @@ sealed class GameEventScript.Generator.GesSchemaGenerateOptions
 static class GameEventScript.Generator.GesSchemaGenerator
   method static System.Collections.Generic.IReadOnlyList<GameEventScript.Generator.GesGeneratedFile> GenerateFiles(GameEventScript.Api.GesSchemaSet set, System.Collections.Generic.IReadOnlyList<System.String> roots, GameEventScript.Api.GesSchemaParameters parameters, GameEventScript.Generator.GesSchemaGenerateOptions options)
   method static System.Collections.Generic.IReadOnlyList<GameEventScript.Generator.GesGeneratedFile> GenerateModelFiles(GameEventScript.Api.GesSchemaSet set, System.Collections.Generic.IReadOnlyList<System.String> roots, GameEventScript.Generator.GesSchemaGenerateOptions options)
+  method static System.Collections.Generic.IReadOnlyList<GameEventScript.Generator.GesGeneratorWarning> Warnings(GameEventScript.Api.GesSchemaSet set, System.Collections.Generic.IReadOnlyList<System.String> roots, GameEventScript.Api.GesSchemaParameters parameters, GameEventScript.Generator.GesSchemaGenerateOptions options)
   method static System.Collections.Generic.IReadOnlyList<System.String> ModelRoots(GameEventScript.Api.GesSchemaSet set, System.String group)
   method static System.Collections.Generic.IReadOnlyList<System.String> WireRoots(GameEventScript.Api.GesSchemaSet set, System.String group)
   method static System.String Generate(GameEventScript.Api.GesSchemaSet set, System.Collections.Generic.IReadOnlyList<System.String> roots, GameEventScript.Api.GesSchemaParameters parameters, GameEventScript.Generator.GesSchemaGenerateOptions options)
@@ -1584,12 +2571,56 @@ static class GameEventScript.Generator.GesSchemaGenerator
 enum GameEventScript.Generator.GesSchemaLanguage
   enum-field CSharp = 0
   enum-field Swift = 1
+  enum-field TypeScript = 2
 enum GameEventScript.Generator.GesSchemaSplit
   enum-field None = 0
   enum-field Schema = 1
   enum-field File = 2
+sealed class GameEventScript.Generator.GesSchemaUsedModels
+  ctor GesSchemaUsedModels(System.String namespace, System.Collections.Generic.IReadOnlyList<System.String> roots)
+  property System.Collections.Generic.IReadOnlyList<System.String> Roots { get }
+  property System.String Namespace { get }
+enum GameEventScript.Network.GesLeaseLostReason
+  enum-field TakenOver = 0
+  enum-field Ended = 1
+  enum-field Session = 2
+  enum-field Refused = 3
+sealed class GameEventScript.Network.GesLeaseView
+  ctor GesLeaseView(GameEventScript.Network.GesNetworkConnection connection, GameEventScript.Api.GesHandleType leaseType, GameEventScript.Api.GesHandle entry)
+  event System.Action Changed
+  method System.Boolean Acquire(System.Int64? idleMicroseconds)
+  method System.Boolean Acted()
+  method System.Boolean Release()
+  method System.Boolean TakeOver(System.Int64? idleMicroseconds)
+  method System.Void Detach()
+  property GameEventScript.Api.GesHandle Lease { get }
+  property GameEventScript.Api.GesTransactionReason Refusal { get }
+  property GameEventScript.Network.GesLeaseLostReason? LostReason { get }
+  property GameEventScript.Network.GesLeaseViewState State { get }
+  property GameEventScript.Runtime.Values.GesValue Holder { get }
+  property System.String RefusalDetail { get }
+enum GameEventScript.Network.GesLeaseViewState
+  enum-field Unknown = 0
+  enum-field Mine = 1
+  enum-field Other = 2
+  enum-field Free = 3
+struct GameEventScript.Network.GesNetworkAddress
+  ctor GesNetworkAddress(System.ReadOnlySpan<System.Byte> bytes, System.Int32 port)
+  method GameEventScript.Network.GesNetworkAddress Prefix(System.Int32 length)
+  method System.Boolean Equals(GameEventScript.Network.GesNetworkAddress other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Boolean IsIn(GameEventScript.Network.GesNetworkAddress network, System.Int32 length)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Network.GesNetworkAddress Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Network.GesNetworkAddress left, GameEventScript.Network.GesNetworkAddress right)
+  method static System.Boolean op_Inequality(GameEventScript.Network.GesNetworkAddress left, GameEventScript.Network.GesNetworkAddress right)
+  property GameEventScript.Api.GesReadOnlyArray<System.Byte> Bytes { get }
+  property GameEventScript.Network.GesNetworkAddress WithoutPort { get }
+  property System.Boolean IsIPv4 { get }
+  property System.Int32 Port { get }
 sealed class GameEventScript.Network.GesNetworkClientEnd
-  ctor GesNetworkClientEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkConnector connector, GameEventScript.Network.GesNetworkOptions options, System.ReadOnlySpan<System.Byte> token, GameEventScript.Api.IGesClock clock)
+  ctor GesNetworkClientEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkConnector connector, GameEventScript.Network.GesNetworkOptions options, System.ReadOnlySpan<System.Byte> token, GameEventScript.Api.IGesClock clock, GameEventScript.Network.GesNetworkReconnect reconnect)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
   method GameEventScript.Network.GesNetworkSendStatus Publish(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
   method GameEventScript.Network.GesNetworkSendStatus Send(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
@@ -1598,10 +2629,14 @@ sealed class GameEventScript.Network.GesNetworkClientEnd
   method System.Void Dispose()
   method System.Void Include(System.Int32 route)
   method System.Void Poll<THandler>(THandler& handler)
+  method System.Void SetToken(System.ReadOnlySpan<System.Byte> token)
   property GameEventScript.Api.GesBoundNetwork Network { get }
   property GameEventScript.Api.IGesClock Clock { get }
   property GameEventScript.Network.GesNetworkConnection Connection { get }
+  property GameEventScript.Network.GesNetworkReconnect Reconnect { get }
   property GameEventScript.Network.IGesNetworkConnector Connector { get }
+  property System.Boolean IsReconnecting { get }
+  property System.Int32 ReconnectAttempt { get }
   property System.Int64 NextDeadline { get }
 sealed class GameEventScript.Network.GesNetworkClientSecurity
   method static GameEventScript.Network.GesNetworkClientSecurity Pinned(System.ReadOnlySpan<System.Byte> serverPublicKey)
@@ -1615,12 +2650,15 @@ static class GameEventScript.Network.GesNetworkCodes
   field static System.String Insecure
   field static System.String Malformed
   field static System.String MessageTooLarge
+  field static System.String NotResumed
   field static System.String PacketTooLarge
   field static System.String ProtocolMismatch
   field static System.String QueueFull
   field static System.String RateExceeded
   field static System.String Refused
+  field static System.String Restarting
   field static System.String SchemaMismatch
+  field static System.String StoreFailed
   field static System.String Timeout
   field static System.String TransferCancelled
   field static System.String TransferCorrupt
@@ -1628,28 +2666,44 @@ static class GameEventScript.Network.GesNetworkCodes
   field static System.String TransportClosed
   field static System.String UnexpectedRoute
 sealed class GameEventScript.Network.GesNetworkConnection
+  method GameEventScript.Api.GesStore Store(GameEventScript.Api.GesHandleType type, System.String projection)
+  method GameEventScript.Api.IGesHandleResolver Resolver(GameEventScript.Api.GesHandleType type)
   method GameEventScript.Network.GesNetworkEvent NextEvent()
+  method GameEventScript.Network.GesNetworkSendStatus AnswerChange(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesTransactionReason reason, System.String detail, System.Int32 conflicts, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> issues)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
+  method GameEventScript.Network.GesNetworkSendStatus Fetch(GameEventScript.Api.GesHandleType type, System.String module, System.String projection)
   method GameEventScript.Network.GesNetworkSendStatus Publish(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
+  method GameEventScript.Network.GesNetworkSendStatus Resolve(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> handles, System.String projection)
   method GameEventScript.Network.GesNetworkSendStatus Send(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
   method System.Boolean Cancel(System.Int32 route, System.Int32 transferId, System.String code)
   method System.Int32 Transmit(System.Span<System.Byte> buffer)
+  method System.Int64 LeaseSession(GameEventScript.Api.GesHandleType type)
   method System.Void Accept()
   method System.Void Advance(System.Int64 now)
   method System.Void BeginTick()
   method System.Void Close(System.String detail)
+  method System.Void Close(System.String detail, System.Boolean reconnect)
   method System.Void Include(System.Int32 route)
+  method System.Void Own(GameEventScript.Api.GesHandleType type, GameEventScript.Api.IGesHandleResolver resolver, System.Int32 party, GameEventScript.Api.GameEventScriptHost host)
   method System.Void Receive(System.ReadOnlySpan<System.Byte> data, System.Int64 now)
   method System.Void Refuse(System.String detail)
+  method System.Void SetParty(GameEventScript.Runtime.Values.GesValue values)
   method System.Void Subscribe(System.Int32 route)
   method System.Void TransportClosed()
   method System.Void Unsubscribe(System.Int32 route)
+  method System.Void UseLeases(GameEventScript.Api.GesLeases leases, System.Int64 session)
   method static GameEventScript.Network.GesNetworkConnection CreateClient(GameEventScript.Api.GesBoundNetwork network, System.ReadOnlySpan<System.Byte> token, System.Int64 now, GameEventScript.Network.GesNetworkOptions options)
   method static GameEventScript.Network.GesNetworkConnection CreateServer(GameEventScript.Api.GesBoundNetwork network, System.Int64 now, GameEventScript.Network.GesNetworkOptions options)
+  property GameEventScript.Api.GameEventScriptHost ReceivingHost { get set }
   property GameEventScript.Api.GesBoundNetwork Network { get }
+  property GameEventScript.Api.IGesChangeAnswerSink ChangeAnswers { get }
+  property GameEventScript.Api.IGesChangeRoute ChangeRoute { get }
+  property GameEventScript.Api.IGesCompensationSink CompensationAnswers { get }
+  property GameEventScript.Api.IGesStoreListener StoreListener { get }
   property GameEventScript.Network.GesNetworkSecurity Security { get }
   property GameEventScript.Network.GesNetworkState State { get }
   property GameEventScript.Network.GesNetworkTransport Transport { get }
+  property GameEventScript.Runtime.Values.GesValue Party { get }
   property System.Boolean CanReceive { get }
   property System.Boolean IsClient { get }
   property System.Boolean UsesInsecureTestKeys { get }
@@ -1671,16 +2725,35 @@ sealed class GameEventScript.Network.GesNetworkCookies
   method GameEventScript.Network.GesNetworkCookieResult Check(System.ReadOnlySpan<System.Byte> packet, System.ReadOnlySpan<System.Byte> address, System.Int64 now, System.Span<System.Byte> retry)
   method System.Void Dispose()
 struct GameEventScript.Network.GesNetworkEndEvent
+  property GameEventScript.Api.GesChangeRequest ChangeRequest { get }
+  property GameEventScript.Api.GesCompensationRequest CompensationRequest { get }
+  property GameEventScript.Api.GesSubscriptionRefusal Refusal { get }
+  property GameEventScript.Api.GesSubscriptionTarget Subscription { get }
+  property GameEventScript.Api.GesTransactionReason Reason { get }
+  property GameEventScript.Network.GesNetworkAddress? RemoteAddress { get }
   property GameEventScript.Network.GesNetworkEndEventKind Kind { get }
   property GameEventScript.Network.GesNetworkSecurity Security { get }
   property System.Boolean ByPeer { get }
+  property System.Boolean Resumed { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> Issues { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Added { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Changed { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> Changes { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Evicted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Removed { get }
+  property System.Int32 Attempt { get }
   property System.Int32 Client { get }
+  property System.Int32 Conflicts { get }
+  property System.Int32 Previous { get }
   property System.Int32 Route { get }
   property System.Int32 TickNumber { get }
   property System.Int32 TransferId { get }
   property System.Int64 Bytes { get }
+  property System.Int64 DelayMicroseconds { get }
   property System.Int64 Total { get }
+  property System.Int64 Transaction { get }
   property System.ReadOnlySpan<System.Byte> Payload { get }
+  property System.String Cause { get }
   property System.String Code { get }
   property System.String Detail { get }
 enum GameEventScript.Network.GesNetworkEndEventKind
@@ -1693,16 +2766,40 @@ enum GameEventScript.Network.GesNetworkEndEventKind
   enum-field Tick = 6
   enum-field TransferProgress = 7
   enum-field TransferCancelled = 8
-  enum-field Received = 9
+  enum-field StoreUpdated = 9
+  enum-field ChangeRequested = 10
+  enum-field ChangeAnswered = 11
+  enum-field CompensationRequested = 12
+  enum-field CompensationAnswered = 13
+  enum-field SubscriptionRefused = 14
+  enum-field Received = 15
+  enum-field Reconnecting = 16
+  enum-field Reconnected = 17
+  enum-field ClientSuspended = 18
+  enum-field ClientResumed = 19
 struct GameEventScript.Network.GesNetworkEvent
+  property GameEventScript.Api.GesChangeRequest ChangeRequest { get }
+  property GameEventScript.Api.GesCompensationRequest CompensationRequest { get }
+  property GameEventScript.Api.GesSubscriptionRefusal Refusal { get }
+  property GameEventScript.Api.GesSubscriptionTarget Subscription { get }
+  property GameEventScript.Api.GesTransactionReason Reason { get }
   property GameEventScript.Network.GesNetworkEventKind Kind { get }
   property System.Boolean ByPeer { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> Issues { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Added { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> Changed { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandleChange> Changes { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Evicted { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Network.GesStoreRemoval> Removed { get }
+  property System.Int32 Conflicts { get }
   property System.Int32 Route { get }
   property System.Int32 TickNumber { get }
   property System.Int32 TransferId { get }
   property System.Int64 Bytes { get }
   property System.Int64 Total { get }
+  property System.Int64 Transaction { get }
   property System.ReadOnlySpan<System.Byte> Payload { get }
+  property System.String Cause { get }
   property System.String Code { get }
   property System.String Detail { get }
 enum GameEventScript.Network.GesNetworkEventKind
@@ -1714,6 +2811,12 @@ enum GameEventScript.Network.GesNetworkEventKind
   enum-field TransferProgress = 5
   enum-field TransferCancelled = 6
   enum-field Tick = 7
+  enum-field StoreUpdated = 8
+  enum-field ChangeRequested = 9
+  enum-field ChangeAnswered = 10
+  enum-field CompensationRequested = 11
+  enum-field CompensationAnswered = 12
+  enum-field SubscriptionRefused = 13
 sealed class GameEventScript.Network.GesNetworkKey
   method System.Void CopyPrivateKey(System.Span<System.Byte> destination)
   method static GameEventScript.Network.GesNetworkKey FromPrivateKey(System.ReadOnlySpan<System.Byte> privateKey)
@@ -1734,8 +2837,12 @@ sealed class GameEventScript.Network.GesNetworkOptions
   property System.Boolean DeflateTransfers { get set }
   property System.Int32 MaxFramesPerSecond { get set }
   property System.Int32 MaxPacketBytes { get set }
+  property System.Int32 MaxSubscriptions { get set }
   property System.Int64 AckDelayMicroseconds { get set }
   property System.Int64 KeepaliveMicroseconds { get set }
+  property System.Int64 MaxStoreBytes { get set }
+  property System.Int64 MaxSubscribedBytes { get set }
+  property System.Int64 ResumeWindowMicroseconds { get set }
   property System.Int64 SendBudgetBytesPerSecond { get set }
   property System.Int64 TimeoutMicroseconds { get set }
   property System.Int64? MaxBaselineBytes { get set }
@@ -1746,12 +2853,22 @@ sealed class GameEventScript.Network.GesNetworkOptions
 sealed class GameEventScript.Network.GesNetworkPair
   method System.Void Advance(System.Int64 microseconds)
   method System.Void Dispose()
-  method static GameEventScript.Network.GesNetworkPair Realtime(GameEventScript.Api.GesBoundNetwork network, System.ReadOnlySpan<System.Byte> token, GameEventScript.Network.GesNetworkOptions options)
-  method static GameEventScript.Network.GesNetworkPair Synchronous(GameEventScript.Api.GesBoundNetwork network, System.ReadOnlySpan<System.Byte> token, GameEventScript.Network.GesNetworkOptions options)
+  method System.Void DropTransport()
+  method static GameEventScript.Network.GesNetworkPair Realtime(GameEventScript.Api.GesBoundNetwork network, System.ReadOnlySpan<System.Byte> token, GameEventScript.Network.GesNetworkOptions options, GameEventScript.Network.GesNetworkReconnect reconnect)
+  method static GameEventScript.Network.GesNetworkPair Synchronous(GameEventScript.Api.GesBoundNetwork network, System.ReadOnlySpan<System.Byte> token, GameEventScript.Network.GesNetworkOptions options, GameEventScript.Network.GesNetworkReconnect reconnect)
   property GameEventScript.Network.GesNetworkClientEnd Client { get }
   property GameEventScript.Network.GesNetworkServerEnd Server { get }
   property System.Boolean IsSynchronous { get }
   property System.Int64 Now { get }
+sealed class GameEventScript.Network.GesNetworkReconnect
+  ctor GesNetworkReconnect(System.Int64 firstDelayMicroseconds, System.Int32 factorPercent, System.Int64 maxDelayMicroseconds, System.Int32 maxAttempts, System.Int32 jitterPercent, System.Boolean resume)
+  field static System.Int64 MaximumDelayMicroseconds
+  property System.Boolean Resume { get }
+  property System.Int32 FactorPercent { get }
+  property System.Int32 JitterPercent { get }
+  property System.Int32 MaxAttempts { get }
+  property System.Int64 FirstDelayMicroseconds { get }
+  property System.Int64 MaxDelayMicroseconds { get }
 enum GameEventScript.Network.GesNetworkSecurity
   enum-field None = 0
   enum-field Encrypted = 1
@@ -1764,23 +2881,32 @@ enum GameEventScript.Network.GesNetworkSendStatus
   enum-field InvalidRoute = 4
   enum-field NotSubscribed = 5
 sealed class GameEventScript.Network.GesNetworkServerEnd
-  ctor GesNetworkServerEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkAcceptor acceptor, GameEventScript.Api.IGesClock clock, System.Boolean subscribeAll)
+  ctor GesNetworkServerEnd(GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.IGesNetworkAcceptor acceptor, GameEventScript.Api.IGesClock clock, System.Boolean subscribeAll, System.Int32 maxSuspended)
+  method GameEventScript.Network.GesNetworkAddress? RemoteAddress(System.Int32 client)
   method GameEventScript.Network.GesNetworkConnection Connection(System.Int32 client)
   method GameEventScript.Network.GesNetworkSendStatus EndTick()
   method GameEventScript.Network.GesNetworkSendStatus Publish(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
   method GameEventScript.Network.GesNetworkSendStatus Send(System.Int32 route, System.ReadOnlySpan<System.Byte> payload)
   method GameEventScript.Network.GesNetworkSendStatus Send(System.Int32 route, System.ReadOnlySpan<System.Byte> payload, System.Int32 client)
+  method System.Int64 LeaseSession(System.Int32 client, GameEventScript.Api.GesHandleType type)
+  method System.Void AddLeases(GameEventScript.Api.GesLeases leases)
   method System.Void BeginTick()
   method System.Void Close(System.Int32 client, System.String detail)
   method System.Void Close(System.String detail)
+  method System.Void Close(System.String detail, System.Boolean reconnect)
   method System.Void Dispose()
   method System.Void Include(System.Int32 route)
   method System.Void Poll<THandler>(THandler& handler)
+  method System.Void PollValues<THandler>(THandler& handler)
   method System.Void Refuse(System.Int32 client, System.String detail)
+  method System.Void Resume(System.Int32 client, System.Int32 previous)
+  method System.Void SetParty(System.Int32 client, GameEventScript.Runtime.Values.GesValue values)
   method System.Void Subscribe(System.Int32 client, System.Int32 route)
+  method System.Void Unpublish(System.Int32 route)
   method System.Void Unsubscribe(System.Int32 client, System.Int32 route)
   property GameEventScript.Api.GesBoundNetwork Network { get }
   property GameEventScript.Api.IGesClock Clock { get }
+  property GameEventScript.Api.IGesStoreListener StoreListener { get }
   property GameEventScript.Network.IGesNetworkAcceptor Acceptor { get }
   property System.Int32 ClientCount { get }
   property System.Int64 NextDeadline { get }
@@ -1791,6 +2917,7 @@ sealed class GameEventScript.Network.GesNetworkServerSecurity
 sealed class GameEventScript.Network.GesNetworkSimulator
   ctor GesNetworkSimulator(GameEventScript.Network.GesNetworkConnection client, GameEventScript.Network.GesNetworkConnection server, System.Int64 seed, System.Int64 latencyMicroseconds, System.Int64 jitterMicroseconds, System.Int32 lossPerMille, System.Int32 duplicatePerMille, System.Boolean reorder)
   method System.Void Advance(System.Int64 now)
+  method System.Void DropTransport()
   property GameEventScript.Network.GesNetworkConnection Client { get }
   property GameEventScript.Network.GesNetworkConnection Server { get }
   property System.Int32 PacketsInFlight { get }
@@ -1802,10 +2929,22 @@ enum GameEventScript.Network.GesNetworkState
   enum-field AwaitAccept = 2
   enum-field Connected = 3
   enum-field Closed = 4
+  enum-field Suspended = 5
 enum GameEventScript.Network.GesNetworkTransport
   enum-field Message = 0
   enum-field Stream = 1
   enum-field Datagram = 2
+struct GameEventScript.Network.GesStoreRemoval
+  ctor GesStoreRemoval(GameEventScript.Api.GesHandle handle, GameEventScript.Network.GesStoreRemovalReason reason)
+  property GameEventScript.Api.GesHandle Handle { get }
+  property GameEventScript.Network.GesStoreRemovalReason Reason { get }
+enum GameEventScript.Network.GesStoreRemovalReason
+  enum-field Missing = 0
+  enum-field NotVisible = 1
+  enum-field Removed = 2
+  enum-field Unlisted = 3
+  enum-field Evicted = 4
+  enum-field Reset = 5
 interface GameEventScript.Network.IGesNetworkAcceptor
   method GameEventScript.Network.IGesNetworkLink Accept(System.Int64 now)
 interface GameEventScript.Network.IGesNetworkConnector
@@ -1816,7 +2955,10 @@ interface GameEventScript.Network.IGesNetworkEndHandler
 interface GameEventScript.Network.IGesNetworkLink
   method System.Void Receive(System.Int64 now)
   method System.Void Transmit()
+  property GameEventScript.Network.GesNetworkAddress? RemoteAddress { get }
   property GameEventScript.Network.GesNetworkConnection Connection { get }
+interface GameEventScript.Network.IGesNetworkValueHandler
+  method System.Void Handle(GameEventScript.Network.GesNetworkEndEvent networkEvent, GameEventScript.Runtime.Values.GesValue value)
 sealed class GameEventScript.Network.Sockets.GesNetworkSocketConnector
   method GameEventScript.Network.IGesNetworkLink Connect(GameEventScript.Network.GesNetworkConnection connection)
   method static GameEventScript.Network.Sockets.GesNetworkSocketConnector Tcp(System.String host, System.Int32 port)
@@ -1828,7 +2970,7 @@ sealed class GameEventScript.Network.Sockets.GesNetworkSocketListener
   method System.Void Dispose()
   method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenTcp(System.Net.IPEndPoint endPoint, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options)
   method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenUdp(System.Net.IPEndPoint endPoint, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options)
-  method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenWebSocket(System.Net.IPEndPoint endPoint, System.String path, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options)
+  method static GameEventScript.Network.Sockets.GesNetworkSocketListener ListenWebSocket(System.Net.IPEndPoint endPoint, System.String path, GameEventScript.Api.GesBoundNetwork network, GameEventScript.Network.GesNetworkOptions options, System.Collections.Generic.IEnumerable<System.String> allowedOrigins, System.Collections.Generic.IEnumerable<System.String> trustedProxies)
   property System.Net.IPEndPoint LocalEndPoint { get }
 sealed class GameEventScript.Network.Sockets.GesNetworkSocketSession
   method System.Void Dispose()
@@ -1838,13 +2980,89 @@ sealed class GameEventScript.Network.Sockets.GesNetworkSocketSession
   method static System.Threading.Tasks.Task<GameEventScript.Network.Sockets.GesNetworkSocketSession> ConnectTcpAsync(System.String host, System.Int32 port, GameEventScript.Network.GesNetworkConnection connection, System.Threading.CancellationToken cancellationToken)
   method static System.Threading.Tasks.Task<GameEventScript.Network.Sockets.GesNetworkSocketSession> ConnectUdpAsync(System.String host, System.Int32 port, GameEventScript.Network.GesNetworkConnection connection, System.Threading.CancellationToken cancellationToken)
   method static System.Threading.Tasks.Task<GameEventScript.Network.Sockets.GesNetworkSocketSession> ConnectWebSocketAsync(System.Uri uri, GameEventScript.Network.GesNetworkConnection connection, System.Threading.CancellationToken cancellationToken)
+  property GameEventScript.Network.GesNetworkAddress? RemoteAddress { get }
   property GameEventScript.Network.GesNetworkConnection Connection { get }
 static class GameEventScript.Network.Sockets.GesNetworkSocketWaits
   method static System.Threading.Tasks.ValueTask WaitAsync(GameEventScript.Network.GesNetworkClientEnd end, System.Threading.CancellationToken cancellationToken)
+  method static System.Threading.Tasks.ValueTask WaitAsync(GameEventScript.Network.GesNetworkServerEnd end, GameEventScript.Network.Sockets.GesNetworkSocketListener listener, System.Threading.CancellationToken cancellationToken)
   method static System.Threading.Tasks.ValueTask WaitAsync(GameEventScript.Network.GesNetworkServerEnd end, System.Threading.CancellationToken cancellationToken)
   method static System.Void Wait(GameEventScript.Network.GesNetworkClientEnd end)
   method static System.Void Wait(GameEventScript.Network.GesNetworkServerEnd end)
+  method static System.Void Wait(GameEventScript.Network.GesNetworkServerEnd end, GameEventScript.Network.Sockets.GesNetworkSocketListener listener)
+struct GameEventScript.Runtime.Values.GesDataList
+  ctor GesDataList(GameEventScript.Runtime.Values.GesValue[] items)
+  method GameEventScript.Runtime.Values.GesDataList.Enumerator GetEnumerator()
+  method GameEventScript.Runtime.Values.GesValue ToValue()
+  method GameEventScript.Runtime.Values.GesValue& ValueAt(System.Int32 index)
+  method GameEventScript.Runtime.Values.GesValueSlice AsList()
+  method System.Boolean Equals(GameEventScript.Runtime.Values.GesDataList other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Runtime.Values.GesDataList? FromValue(GameEventScript.Runtime.Values.GesValue& value)
+  method static System.Boolean op_Equality(GameEventScript.Runtime.Values.GesDataList left, GameEventScript.Runtime.Values.GesDataList right)
+  method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesDataList left, GameEventScript.Runtime.Values.GesDataList right)
+  property GameEventScript.Runtime.Values.GesDataList Empty { get }
+  property GameEventScript.Runtime.Values.GesValue& Item { get }
+  property System.Int32 Length { get }
+struct GameEventScript.Runtime.Values.GesDataList.Enumerator
+  method System.Boolean MoveNext()
+  method System.Void Dispose()
+  method System.Void Reset()
+  property GameEventScript.Runtime.Values.GesValue Current { get }
+struct GameEventScript.Runtime.Values.GesDataMap
+  ctor GesDataMap(GameEventScript.Runtime.Values.GesValueMap map)
+  method GameEventScript.Runtime.Values.GesValue ToValue()
+  method GameEventScript.Runtime.Values.GesValue ValueAt(System.Int32 index)
+  method GameEventScript.Runtime.Values.GesValue? Get(System.String key)
+  method GameEventScript.Runtime.Values.GesValueMap AsMap()
+  method GameEventScript.Runtime.Values.GesValueMap.Enumerator GetEnumerator()
+  method System.Boolean ContainsKey(System.String key)
+  method System.Boolean Equals(GameEventScript.Runtime.Values.GesDataMap other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String KeyAt(System.Int32 index)
+  method System.String ToString()
+  method static GameEventScript.Runtime.Values.GesDataMap? FromValue(GameEventScript.Runtime.Values.GesValue& value)
+  method static System.Boolean op_Equality(GameEventScript.Runtime.Values.GesDataMap left, GameEventScript.Runtime.Values.GesDataMap right)
+  method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesDataMap left, GameEventScript.Runtime.Values.GesDataMap right)
+  property GameEventScript.Runtime.Values.GesDataMap Empty { get }
+  property System.Int32 Length { get }
+struct GameEventScript.Runtime.Values.GesDataValue
+  ctor GesDataValue(GameEventScript.Runtime.Values.GesValue& value)
+  method GameEventScript.Runtime.Values.GesValue ToValue()
+  method System.Boolean Equals(GameEventScript.Runtime.Values.GesDataValue other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Runtime.Values.GesDataValue? FromValue(GameEventScript.Runtime.Values.GesValue& value)
+  method static System.Boolean op_Equality(GameEventScript.Runtime.Values.GesDataValue left, GameEventScript.Runtime.Values.GesDataValue right)
+  method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesDataValue left, GameEventScript.Runtime.Values.GesDataValue right)
+  property GameEventScript.Runtime.Values.GesDataValue Nothing { get }
+struct GameEventScript.Runtime.Values.GesHandlerSet
+  ctor GesHandlerSet(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesMessageSignature> signatures)
+  method GameEventScript.Runtime.Values.GesValue ToValue()
+  method System.Boolean Contains(GameEventScript.Api.GesMessageSignature signature)
+  method System.Boolean Equals(GameEventScript.Runtime.Values.GesHandlerSet other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Collections.Generic.IEnumerator<GameEventScript.Api.GesMessageSignature> GetEnumerator()
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Runtime.Values.GesHandlerSet? FromValue(GameEventScript.Runtime.Values.GesValue& value)
+  method static GameEventScript.Runtime.Values.GesHandlerSet? TryCreate(System.Collections.Generic.IEnumerable<GameEventScript.Api.GesMessageSignature> signatures)
+  method static System.Boolean op_Equality(GameEventScript.Runtime.Values.GesHandlerSet left, GameEventScript.Runtime.Values.GesHandlerSet right)
+  method static System.Boolean op_Inequality(GameEventScript.Runtime.Values.GesHandlerSet left, GameEventScript.Runtime.Values.GesHandlerSet right)
+  property GameEventScript.Api.GesMessageSignature Item { get }
+  property GameEventScript.Runtime.Values.GesHandlerSet Empty { get }
+  property System.Int32 Length { get }
 struct GameEventScript.Runtime.Values.GesValue
+  method GameEventScript.Api.GesDate? AsDate()
+  method GameEventScript.Api.GesDateTime? AsDateTime()
+  method GameEventScript.Api.GesDuration? AsDuration()
+  method GameEventScript.Api.GesInstant? AsInstant()
+  method GameEventScript.Api.GesTime? AsTime()
+  method GameEventScript.Api.GesYearMonth? AsYearMonth()
+  method GameEventScript.Api.GesYearWeek? AsYearWeek()
   method GameEventScript.Runtime.Values.GesValue? ReadField(System.String name)
   method GameEventScript.Runtime.Values.GesValueMap AsMap()
   method GameEventScript.Runtime.Values.GesValueMap MaterializedMap()
@@ -1864,39 +3082,55 @@ struct GameEventScript.Runtime.Values.GesValue
   method static GameEventScript.Runtime.Values.GesValue FromJson(System.String json)
   method static GameEventScript.Runtime.Values.GesValue GesBoolean(System.Boolean boolean)
   method static GameEventScript.Runtime.Values.GesValue GesBytes(System.ReadOnlySpan<System.Byte> bytes)
+  method static GameEventScript.Runtime.Values.GesValue GesDate(GameEventScript.Api.GesDate date)
+  method static GameEventScript.Runtime.Values.GesValue GesDateTime(GameEventScript.Api.GesDateTime dateTime)
   method static GameEventScript.Runtime.Values.GesValue GesDice(System.Int32[] rolls)
+  method static GameEventScript.Runtime.Values.GesValue GesDuration(GameEventScript.Api.GesDuration duration)
   method static GameEventScript.Runtime.Values.GesValue GesExternal(GameEventScript.Api.IGesExternalValue value)
   method static GameEventScript.Runtime.Values.GesValue GesFloat(System.Double number, GameEventScript.Api.GesQuantityUnit unit)
+  method static GameEventScript.Runtime.Values.GesValue GesHandle(GameEventScript.Api.GesHandle handle)
   method static GameEventScript.Runtime.Values.GesValue GesHandler(GameEventScript.Api.GesMessageSignature signature)
+  method static GameEventScript.Runtime.Values.GesValue GesHandlerSet(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesMessageSignature> signatures)
+  method static GameEventScript.Runtime.Values.GesValue GesInstant(GameEventScript.Api.GesInstant instant)
   method static GameEventScript.Runtime.Values.GesValue GesInteger(System.Int64 integer, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue GesList(GameEventScript.Runtime.Values.GesValue[] items)
   method static GameEventScript.Runtime.Values.GesValue GesMap(System.String[] keys, GameEventScript.Runtime.Values.GesValue[] values)
   method static GameEventScript.Runtime.Values.GesValue GesMap(System.ValueTuple<System.String, GameEventScript.Runtime.Values.GesValue>[] entries)
+  method static GameEventScript.Runtime.Values.GesValue GesMapOfKeys(GameEventScript.Runtime.Values.GesValue[] keys, GameEventScript.Runtime.Values.GesValue[] values)
   method static GameEventScript.Runtime.Values.GesValue GesMessage(GameEventScript.Api.GameEventScriptMessage message)
   method static GameEventScript.Runtime.Values.GesValue GesNothing()
   method static GameEventScript.Runtime.Values.GesValue GesPercentage(System.Double ratio)
   method static GameEventScript.Runtime.Values.GesValue GesPoint(System.Double x, System.Double y, System.Double z, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue GesRange(System.Double from, System.Double to, System.Double step)
   method static GameEventScript.Runtime.Values.GesValue GesRange(System.Int64 from, System.Int64 to, System.Int64 step)
+  method static GameEventScript.Runtime.Values.GesValue GesRecord(GameEventScript.Api.IGesRecordSource source)
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.String[] keys, GameEventScript.Runtime.Values.GesValue[] values)
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.ValueTuple<System.String, GameEventScript.Runtime.Values.GesValue>[] fields)
   method static GameEventScript.Runtime.Values.GesValue GesTag(System.String tag)
   method static GameEventScript.Runtime.Values.GesValue GesText(System.String text)
+  method static GameEventScript.Runtime.Values.GesValue GesTime(GameEventScript.Api.GesTime time)
+  method static GameEventScript.Runtime.Values.GesValue GesType(GameEventScript.Api.GesTypeReference reference)
   method static GameEventScript.Runtime.Values.GesValue GesVector(System.Double x, System.Double y, System.Double z, GameEventScript.Api.GesQuantityUnit unit)
+  method static GameEventScript.Runtime.Values.GesValue GesYearMonth(GameEventScript.Api.GesYearMonth yearMonth)
+  method static GameEventScript.Runtime.Values.GesValue GesYearWeek(GameEventScript.Api.GesYearWeek yearWeek)
   method static GameEventScript.Runtime.Values.GesValue ParseLiteral(System.String input)
   method static GameEventScript.Runtime.Values.GesValue? ParseLiteralStrict(System.String input)
   property GameEventScript.Api.GameEventScriptMessage Message { get }
   property GameEventScript.Api.GesBytecodeTypeKind ValueKind { get }
   property GameEventScript.Api.GesFloatRange FloatRange { get }
+  property GameEventScript.Api.GesHandle Handle { get }
   property GameEventScript.Api.GesIntegerRange IntegerRange { get }
   property GameEventScript.Api.GesMessageSignature Handler { get }
   property GameEventScript.Api.GesQuantityUnit ValueUnit { get }
+  property GameEventScript.Api.GesTypeReference TypeReference { get }
   property GameEventScript.Api.IGesExternalValue ExternalValue { get }
+  property GameEventScript.Api.IGesRecordSource RecordSource { get }
   property GameEventScript.Runtime.Values.GesValue Item { get }
   property System.Boolean HasUnit { get }
   property System.Boolean HasValue { get }
   property System.Boolean IsNothing { get }
   property System.Boolean IsNumeric { get }
+  property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesMessageSignature> HandlerSet { get }
   property System.Double X { get }
   property System.Double Y { get }
   property System.Double Z { get }
@@ -1921,9 +3155,12 @@ struct GameEventScript.Runtime.Values.GesValueArguments
   property GameEventScript.Runtime.Values.GesValue& Item { get }
   property System.Int32 Length { get }
 sealed class GameEventScript.Runtime.Values.GesValueMap
+  method GameEventScript.Api.GesHandle HandleKey(System.Int32 index)
   method GameEventScript.Runtime.Values.GesValue ValueAt(System.Int32 index)
+  method GameEventScript.Runtime.Values.GesValue? Get(GameEventScript.Api.GesHandle key)
   method GameEventScript.Runtime.Values.GesValue? Get(System.String key)
   method GameEventScript.Runtime.Values.GesValueMap.Enumerator GetEnumerator()
+  method System.Boolean ContainsKey(GameEventScript.Api.GesHandle key)
   method System.Boolean ContainsKey(System.String key)
   method System.String KeyAt(System.Int32 index)
   property System.Int32 Length { get }

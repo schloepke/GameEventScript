@@ -30,6 +30,13 @@ consult the [changelog](../../CHANGELOG.md) when targeting a published release.
   steps, messages and message sets, binding, the hash and document checks.
 - [Connect a client and a server](Network.md) declares a `network`, connects two sides in one
   process and over TCP or WebSocket, and sends records between them.
+- [Refer to host objects with handles](Handles.md) (**Since: 0.7.0**) declares handle types in a schema, uses
+  them in scripts, resolves their state in C# and Swift, and writes them in documents and with refs.
+- [Keep and change state with stores](Stores.md) (**Since: 0.7.0**) declares internal stores, changes them
+  with transactions, reacts to changes and takes change requests from other hosts.
+- [Build a project with a build file](Build.md) (**Since: 0.7.0**) writes the generate, check and compile
+  commands of a project into `build.gesd` and runs them in order with `ges build`;
+  `ges launch` starts a server and its client together.
 
 ## Instruction-level experiments
 
@@ -57,6 +64,9 @@ describes the native `ges` command, installation and terminal console.
 ./scripts/clean.sh --dry-run          # Preview directories and file-data sizes.
 ./scripts/clean.sh                   # Delete all known repository build outputs.
 ./scripts/clean.sh --artifacts-only   # Delete only artifacts (also accepts --dry-run).
+./scripts/clean.sh --stale --dry-run  # Preview stale items below artifacts.
+./scripts/clean.sh --stale            # Delete only stale items below artifacts.
+./scripts/clean.sh --budget           # Size of artifacts and its largest folders.
 ```
 
 The script requires Python 3 and works from any directory. It removes `artifacts`,
@@ -75,3 +85,11 @@ nonempty during deletion, cleanup retries up to three times. Persistent failures
 are reported with a nonzero exit status after the other output directories have
 been processed; they are never counted as successfully removed. Verify cleanup safety with
 `python3 scripts/test-clean.py`; these tests use disposable directories.
+
+`scripts/artifacts_layout.py` lists every folder below `artifacts` that a current script, build, test or workflow
+writes, with its owners and kind (reusable build cache, latest output, disposable workspace, release output, design
+notes). `--stale` removes what that list does not name and the retained verification workspaces older than seven days
+(`--max-age-days`); unlisted items changed within the last 24 hours (`--grace-hours`) are listed, not removed. Release
+outputs and `artifacts/design` are never touched. `scripts/verify.sh full` (and `pr`, `ci`) removes stale items before
+its checks; `fast` only warns. Every tier ends with the size of `artifacts` and warns above
+`GES_ARTIFACTS_BUDGET_GB` (default 10).

@@ -11,12 +11,13 @@ namespace GameEventScript.Api;
 /// </summary>
 public sealed class GesSchemaException : Exception
 {
-    internal GesSchemaException(string code, string sourceName, int line, int column, string message) : base(message)
+    internal GesSchemaException(string code, string sourceName, int line, int column, string message, GesSourceLocation? other = null) : base(message)
     {
         Code = code;
         SourceName = sourceName;
         Line = line;
         Column = column;
+        Other = other;
     }
 
     /// <summary>Gets the stable <c>schema.*</c> code.</summary>
@@ -30,6 +31,12 @@ public sealed class GesSchemaException : Exception
 
     /// <summary>Gets the one-based Unicode-scalar column, or 0 when the error has no position.</summary>
     public int Column { get; }
+
+    /// <summary>
+    /// Gets the other declaration a conflict involves, such as the first of two shared constants of one name, or
+    /// <see langword="null"/>; its <see cref="GesSourceLocation.ModuleName"/> is empty.
+    /// </summary>
+    public GesSourceLocation? Other { get; }
 }
 
 /// <summary>
@@ -59,6 +66,15 @@ public sealed class GesWireException : Exception
     /// <summary>The code <c>wire.invalidPadding</c>: a padding bit is not zero.</summary>
     public const string InvalidPadding = "wire.invalidPadding";
 
+    /// <summary>The code <c>wire.invalidKeyOrder</c>: the keys of a handle Map are not strictly ascending.</summary>
+    public const string InvalidKeyOrder = "wire.invalidKeyOrder";
+
+    /// <summary>The code <c>wire.missingVersion</c>: an <c>@Name~</c> field receives a handle without a version.</summary>
+    public const string MissingVersion = "wire.missingVersion";
+
+    /// <summary>The code <c>wire.unresolvedRef</c>: a handle that still holds a ref reaches the wire.</summary>
+    public const string UnresolvedRef = "wire.unresolvedRef";
+
     /// <summary>The code <c>wire.limitExceeded</c>: the record exceeds the caller's byte limit.</summary>
     public const string LimitExceeded = "wire.limitExceeded";
 
@@ -82,6 +98,9 @@ public sealed class GesWireException : Exception
 
     /// <summary>The code <c>wire.tooLong</c>: a Text, Tag, List or Dice exceeds its <c>max</c>.</summary>
     public const string TooLong = "wire.tooLong";
+
+    /// <summary>The code <c>wire.tooShort</c>: a fixed List, written <c>exactly n</c>, holds fewer than its <c>n</c> elements.</summary>
+    public const string TooShort = "wire.tooShort";
 
     /// <summary>The code <c>wire.tooDeep</c>: a recursive List holds records deeper than its <c>depth</c>.</summary>
     public const string TooDeep = "wire.tooDeep";

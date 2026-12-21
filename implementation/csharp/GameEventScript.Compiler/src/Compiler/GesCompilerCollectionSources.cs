@@ -30,7 +30,7 @@ internal static partial class GesCompiler
 
         private static bool NeedsWholeRow(GesCollectionSelectorNode selector)
             => selector is GesSelectSelectorNode { BindingNames.Count: < 2 } or GesSumSelectorNode { BindingNames.Count: < 2 } or GesAverageSelectorNode { BindingNames.Count: < 2 } or
-                GesFilterSelectorNode or GesMapSelectorNode or GesDistinctSelectorNode or GesGroupBySelectorNode or GesOrderBySelectorNode or GesEdgeSelectorNode or GesMinSelectorNode or GesMaxSelectorNode or
+                GesFilterSelectorNode or GesMapSelectorNode or GesDistinctSelectorNode or GesGroupBySelectorNode or GesOrderBySelectorNode or GesEdgeSelectorNode or GesMinSelectorNode or GesMaxSelectorNode or GesArgExtremaSelectorNode or
                 GesObjectMatchSelectorNode or GesSequenceSliceSelectorNode or GesDrawSelectorNode;
 
         private void MaterializeRow(GesRegisterRef current)

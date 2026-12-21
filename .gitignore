@@ -29,6 +29,9 @@ __pycache__/
 # Library manifests pin external build dependencies; SwiftPM resolver state is generated.
 Package.resolved
 
+# TypeScript port dependencies; its build output goes below artifacts
+implementation/typescript/node_modules/
+
 # Documentation website dependencies and local tool state
 website/node_modules/
 website/.astro/

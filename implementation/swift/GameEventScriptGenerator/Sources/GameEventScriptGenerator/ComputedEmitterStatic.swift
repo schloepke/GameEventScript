@@ -54,6 +54,7 @@ extension GesComputedEmitter {
     private final class Analysis {
         var owner: String
         var element = ""
+        var elements = ElementList()
         var risky = false
 
         init(_ owner: String) { self.owner = owner }
@@ -72,7 +73,10 @@ extension GesComputedEmitter {
         let analysis = Analysis(owner)
         let facts = analyze(field.tree, analysis)
         var result: Facts?
-        if !analysis.risky {
+        // An integer beyond the whole numbers of binary64 needs the exact value.
+        if !analysis.risky && field.isInteger && Self.isSafe(field) {
+            result = Self.proven(field)
+        } else if !analysis.risky && !field.isInteger {
             let known = Facts(facts.lower, facts.upper)
             known.unrepresentable = facts.unrepresentable
             switch field.kind {
@@ -89,6 +93,14 @@ extension GesComputedEmitter {
         analyzed.insert(key)
         fields[key] = result
         return result
+    }
+
+    /// The facts of an integer field, which binding has proven.
+    private static func proven(_ field: GesSchemaComputedFieldInfo) -> Facts {
+        let facts = Facts(Double(field.lower), Double(field.upper))
+        facts.mayBeNothing = field.isOptional
+        facts.unrepresentable = facts.magnitude > limit
+        return facts
     }
 
     private static func unbounded(_ nothing: Bool) -> Facts {
@@ -168,13 +180,18 @@ extension GesComputedEmitter {
         let children = node.children
         switch node.op {
         case .literal:
-            if node.type == .boolean { return Facts() }
+            if node.type == .boolean || node.type == .tag { return Facts() }
             let value = node.literal.kind == .integer ? Double(node.literal.integer) : node.literal.number
             let facts = Facts(value, value)
             facts.unrepresentable = node.literal.kind == .integer && Swift.abs(value) > Self.limit
             return facts
-        case .field, .item:
+        case .field, .item, .`self`, .party:
             return read(node, analysis)
+        case .meta:
+            let handle = analyze(children[0], analysis)
+            let facts = Self.isIdentity(node.type) ? Facts() : Self.declared(metaRange(node, ""))
+            facts.mayBeNothing = handle.mayBeNothing
+            return facts
         case .negate:
             let a = analyze(children[0], analysis)
             let facts = Facts(-a.upper, -a.lower)
@@ -234,7 +251,16 @@ extension GesComputedEmitter {
             let facts = Facts()
             facts.mayBeNothing = a.mayBeNothing || b.mayBeNothing
             return facts
+        case .part where children[0].type.isTemporal:
+            // A numeric part has the fixed range of its type, nothing where the value is absent.
+            let operand = analyze(children[0], analysis)
+            let range = children[0].type.partRange(node.path[0])!
+            let facts = Facts(Double(range.lower), Double(range.upper))
+            facts.mayBeNothing = operand.mayBeNothing
+            return facts
         case .choice:
+            // A choice of date and time values keeps the dynamic form, which holds them as the runtime's types.
+            if node.type.isTemporal { analysis.risky = true }
             var values: [Facts] = []
             for (index, child) in children.enumerated() {
                 let facts = analyze(child, analysis)
@@ -246,6 +272,7 @@ extension GesComputedEmitter {
             Self.exact(analysis, parts)
             return Self.hull(parts)
         case .default:
+            if node.type.isTemporal { analysis.risky = true }
             let a = analyze(children[0], analysis)
             let b = analyze(children[1], analysis)
             let facts = Self.hull([a, b])
@@ -255,8 +282,12 @@ extension GesComputedEmitter {
             _ = analyze(children[0], analysis)
             return Facts()
         case .count:
-            let list = access.reach("", analysis.owner, children[0].path)
+            let (list, source) = source(children[0], "", analysis.owner, analysis.element, analysis.elements)
+            if children.count > 1 { _ = selectorFacts(children[1], source, analysis) }
             return Facts(0, Swift.min(list.maxCount, Self.limit))
+        case .any, .all:
+            _ = selectorFacts(children[1], source(children[0], "", analysis.owner, analysis.element, analysis.elements).list, analysis)
+            return Facts()
         case .sum:
             return sumFacts(node, analysis)
         default:
@@ -380,17 +411,21 @@ extension GesComputedEmitter {
         }
     }
 
+    /// The facts of a selector, whose variable is an element of the list.
+    private func selectorFacts(_ selector: GesComputedNode, _ list: ElementList, _ analysis: Analysis) -> Facts {
+        let previous = (analysis.element, analysis.elements)
+        defer { (analysis.element, analysis.elements) = previous }
+        (analysis.element, analysis.elements) = (access.elementOwner(list.owner, list.path), list)
+        return analyze(selector, analysis)
+    }
+
     private func sumFacts(_ node: GesComputedNode, _ analysis: Analysis) -> Facts {
-        let source = node.children[0]
-        let list = access.reach("", analysis.owner, source.path)
+        let (list, source) = source(node.children[0], "", analysis.owner, analysis.element, analysis.elements)
         let element: Facts
         if node.children.count > 1 {
-            let previous = analysis.element
-            analysis.element = access.elementOwner(analysis.owner, source.path)
-            element = analyze(node.children[1], analysis)
-            analysis.element = previous
+            element = selectorFacts(node.children[1], source, analysis)
         } else {
-            element = Self.declared(access.element(analysis.owner, source.path))
+            element = Self.declared(access.element("item", source.owner, source.path))
         }
         let count = list.maxCount
         let facts = Facts(Swift.min(0, count * element.lower), Swift.max(0, count * element.upper))
@@ -411,10 +446,27 @@ extension GesComputedEmitter {
     private func read(_ node: GesComputedNode, _ analysis: Analysis) -> Facts {
         let owner = node.op == .item ? analysis.element : analysis.owner
         if node.type == .record { return Facts() }
-        let reach = access.reach("", owner, node.path)
+        // A party value is absent until the embedding sets it.
+        let absent = node.mayBeAbsent || node.op == .party
+        if Self.isIdentity(node.type) || node.type.isTemporal {
+            let facts = Facts()
+            facts.mayBeNothing = absent
+            return facts
+        }
+        let reach: GesComputedReach
+        if node.op == .party {
+            reach = reachOf(node, "")
+        } else if node.op == .item && node.path.isEmpty && owner.isEmpty {
+            reach = access.element("", analysis.elements.owner, analysis.elements.path)
+        } else {
+            reach = access.reach("", owner, node.path)
+        }
         let facts: Facts
         if !reach.computedName.isEmpty {
-            if let known = analyze(reach.computedOwner, target(reach)) {
+            let target = target(reach)
+            if target.isInteger {
+                facts = Self.proven(target)
+            } else if let known = analyze(reach.computedOwner, target) {
                 facts = Facts(known.lower, known.upper)
                 facts.mayBeNothing = known.mayBeNothing
                 facts.unrepresentable = known.unrepresentable
@@ -424,7 +476,7 @@ extension GesComputedEmitter {
         } else {
             facts = node.type == .boolean ? Facts() : Self.declared(reach)
         }
-        facts.mayBeNothing = facts.mayBeNothing || node.mayBeAbsent
+        facts.mayBeNothing = facts.mayBeNothing || absent
         return facts
     }
 
@@ -449,26 +501,60 @@ extension GesComputedEmitter {
 
     private static func wrap(_ text: Text, _ precedence: Int) -> String { text.precedence < precedence ? "(" + text.value + ")" : text.value }
 
-    private var nan: String { swift ? "Double.nan" : "double.NaN" }
+    private var nan: String { swift ? "Double.nan" : ts ? "NaN" : "double.NaN" }
 
-    private func isNan(_ value: Text) -> String { swift ? Self.wrap(value, 10) + ".isNaN" : "double.IsNaN(\(value.value))" }
+    private func isNan(_ value: Text) -> String { swift ? Self.wrap(value, 10) + ".isNaN" : ts ? "Number.isNaN(\(value.value))" : "double.IsNaN(\(value.value))" }
 
-    private var null: String { swift ? "nil" : "(bool?)null" }
+    private var null: String { swift ? "nil" : ts ? "undefined" : "(bool?)null" }
+
+    /// A read integer as binary64: TypeScript holds it as a number or a bigint, which Number converts.
+    private func double(_ reach: GesComputedReach, _ member: String) -> Text {
+        if !reach.integer { return Text(member, 10) }
+        if ts { return Text(reach.big ? "Number(\(member))" : member, 10) }
+        return swift ? Text("Double(\(member))", 10) : Text("(double)\(member)", 9)
+    }
+
+    /// An optional read integer as binary64, NaN where it is absent.
+    private func optionalDouble(_ reach: GesComputedReach, _ member: String, _ fallback: String) -> String {
+        if ts && reach.integer && reach.big { return "(\(member) === undefined ? \(fallback) : Number(\(member)))" }
+        let number = reach.integer && swift ? "\(reach.chained ? "(" + member + ")" : member).map { Double($0) }" : member
+        return "(\(number) ?? \(fallback))"
+    }
+
+    /// Whether a C++ compiler may contract a product and an addition, as IL2CPP may for C#; Swift and JavaScript do not.
+    private var contracts: Bool { !swift && !ts }
 
     func staticMembers(_ code: inout Code, _ field: GesSchemaComputedFieldInfo, _ known: Facts, _ access: String) {
         let root = facts[ObjectIdentifier(field.tree)]!
-        let value = emit(field.tree, .plain, "")
+        let count = field.isInteger && field.tree.op == .count
+        let value = count ? staticCount(field.tree, "", whole: true) : emit(field.tree, .plain, "")
         let text: String
         if field.kind == .boolean {
             text = value.value
         } else if field.kind == .percentage {
             text = field.isOptional ? call("OptionalRatio", value.value) : root.infinite || root.negativeZero ? call("Ratio", value.value) : value.value
+        } else if count {
+            text = swift && !narrow(field) ? "Int64(\(value.value))" : value.value
+        } else if field.isInteger && !ts {
+            text = call((field.isOptional ? "ToOptionalInt" : "ToInt") + (narrow(field) ? "" : "eger"), value.value)
         } else {
             text = field.isOptional ? call("Optional", value.value) : root.negativeZero ? call("PositiveZero", value.value) : value.value
         }
         summary(&code, field)
-        let property = Self.property(field.name, owner, swift: swift)
-        let type = Self.propertyType(field, swift: swift)
+        let property = Self.property(field.name, owner, swift: camelCase)
+        if ts {
+            let head = "get \(property)(): \(propertyType(field))"
+            if head.count + text.count + 14 <= 120 {
+                code.line("\(head) { return \(text); }")
+            } else {
+                code.open(head + " {")
+                let lines = Self.lines(text)
+                for (index, line) in lines.enumerated() { code.line((index == 0 ? "return " : "    ") + line + (index == lines.count - 1 ? ";" : "")) }
+                code.close()
+            }
+            return
+        }
+        let type = propertyType(field)
         if swift {
             let head = "\(access.isEmpty ? "" : access + " ")var \(member(property)): \(type)"
             if head.count + text.count + 6 <= 120 {
@@ -532,8 +618,8 @@ extension GesComputedEmitter {
     // an addition takes in the same expression into one fused operation with other rounding; a product computed by a helper
     // call stays a separate operation, as in the VM. Swift does not contract without an explicit option.
     private func operand(_ node: GesComputedNode, _ root: String) -> Text {
-        if !swift && node.op == .multiply { return Text(product(node, root), 10) }
-        if !swift && node.op == .negate && node.children[0].op == .multiply { return Text("-" + product(node.children[0], root), 9) }
+        if contracts && node.op == .multiply { return Text(product(node, root), 10) }
+        if contracts && node.op == .negate && node.children[0].op == .multiply { return Text("-" + product(node.children[0], root), 9) }
         return emit(node, .plain, root)
     }
 
@@ -550,19 +636,20 @@ extension GesComputedEmitter {
             // A negative literal is a negation, which a following member access would otherwise bind first.
             let text = literal(node)
             return Text(text, text.hasPrefix("-") ? 9 : 10)
-        case .field, .item:
+        case .field, .item, .`self`, .party, .meta:
             return fieldText(node, want, root)
         case .negate:
             let operand = emit(children[0], .plain, root)
             return Text("-" + Self.wrap(operand, operand.value.hasPrefix("-") ? 11 : 9), 9)
         case .abs:
+            if ts { return Text(call("Abs", emit(children[0], .plain, root).value), 10) }
             return Text((swift ? "abs(" : "global::System.Math.Abs(") + emit(children[0], .plain, root).value + ")", 10)
         case .add, .subtract:
             let symbol = node.op == .add ? " + " : " - "
             let a = operand(children[0], root)
             let b = operand(children[1], root)
             if children[0].type == .number && children[1].type == .percentage {
-                if swift && a.precedence == 10 && children[0].op != .literal && !a.value.contains("(") {
+                if !contracts && a.precedence == 10 && children[0].op != .literal && !a.value.contains("(") {
                     return Text(a.value + symbol + a.value + " * " + Self.wrap(b, 9), 7)
                 }
                 return Text(call(node.op == .add ? "AddPercentage" : "SubtractPercentage", a.value, b.value), 10)
@@ -575,6 +662,23 @@ extension GesComputedEmitter {
             let b = emit(children[1], .plain, root)
             let divisor = self.facts[ObjectIdentifier(children[1])]!.negativeZero ? call("PositiveZero", b.value) : Self.wrap(b, 9)
             return Text(Self.wrap(a, 8) + " / " + divisor, 8)
+        case .less where children[0].type.isTemporal, .lessOrEqual where children[0].type.isTemporal,
+            .greater where children[0].type.isTemporal, .greaterOrEqual where children[0].type.isTemporal,
+            .equal where children[0].type.isTemporal, .notEqual where children[0].type.isTemporal:
+            // Nothing where an operand is absent: false as asked for in plain form, kept as an optional Bool otherwise.
+            let (present, compared, precedence) = temporalComparison(node, root)
+            let value = Text(compared, precedence)
+            if present.isEmpty { return value }
+            let when = present.joined(separator: " && ")
+            if want == .plain { return Text(when + " && " + Self.wrap(value, 5), 4) }
+            return Text("\(when) ? \(Self.wrap(value, 3)) : \(null)", 2)
+        case .part where children[0].type.isTemporal:
+            // A numeric part as binary64, NaN where the value is absent.
+            let (present, text, function, operand) = staticTemporalPart(node, root)
+            let part =
+                function != nil ? Text("\(function!)(\(operand))", 10) : ts ? Text(text, 10) : swift ? Text("Double(\(text))", 10) : Text("(double)" + text, 9)
+            if present.isEmpty { return part }
+            return Text("\(present.joined(separator: " && ")) ? \(part.value) : \(nan)", 2)
         case .less, .lessOrEqual, .greater, .greaterOrEqual:
             let a = emit(children[0], .plain, root)
             let b = emit(children[1], .plain, root)
@@ -587,15 +691,22 @@ extension GesComputedEmitter {
             return equality(node, want, root)
         case .not:
             let child = self.facts[ObjectIdentifier(children[0])]!
-            if !child.mayBeNothing { return Text("!" + Self.wrap(emit(children[0], .plain, root), 9), 9) }
+            if !child.mayBeNothing { return negated(emit(children[0], .plain, root)) }
             let operand = emit(children[0], .tri, root)
             if want == .plain { return Text(Self.wrap(operand, 6) + " == false", 5) }
+            if ts { return Text(call("Not", operand.value), 10) }
             return swift ? Text(Self.wrap(operand, 10) + ".map { !$0 }", 10) : Text("!" + Self.wrap(operand, 9), 9)
         case .and, .or:
             let and = node.op == .and
             if want == .tri && facts.mayBeNothing {
-                return Text(call(and ? "And" : "Or", emit(children[0], .tri, root).value, emit(children[1], .tri, root).value), 10)
+                let left = emit(children[0], .tri, root)
+                if !held(children[1]) { return Text(call(and ? "And" : "Or", left.value, lazy(emit(children[1], .tri, root).value)), 10) }
+                let (name, operand) = hold { emit(children[1], .tri, root).value }
+                let decides = and ? "false" : "true"
+                // A switch binds tighter than every binary operator, so its operand stays whole.
+                return Text("(\(Self.wrap(left, 10)) switch { \(decides) => \(decides), var \(name) => \(call(and ? "And" : "Or", name, operand)) })", 10)
             }
+
             let precedence = and ? 4 : 3
             return Text(Self.wrap(emit(children[0], .plain, root), precedence) + (and ? " && " : " || ") + Self.wrap(emit(children[1], .plain, root), precedence), precedence)
         case .choice:
@@ -623,9 +734,10 @@ extension GesComputedEmitter {
             return fallback(node, want, root)
         case .hasValue:
             return hasValue(node, root)
+        case .any, .all:
+            return staticSelected(node, root)
         case .count:
-            let list = access.reach(root, owner, children[0].path).text
-            return swift ? Text("Double(\(list).count)", 10) : Text("(double)\(list).Count", 9)
+            return staticCount(node, root)
         case .sum:
             return staticSum(node, root)
         default:
@@ -655,7 +767,7 @@ extension GesComputedEmitter {
             let half = exponent.literal.kind != .integer && exponent.literal.number == 0.5
             if exponent.op == .literal && half { return squareRootText(x, base) }
             if exponent.op == .literal && !base.mayBeNothing {
-                return Text(swift ? call("Power", x.value, operands[1].value) : "\(math)Pow(\(x.value), \(operands[1].value))", 10)
+                return Text(swift || ts ? call("Power", x.value, operands[1].value) : "\(math)Pow(\(x.value), \(operands[1].value))", 10)
             }
             return Text(call("Power", x.value, operands[1].value), 10)
         case .sqrt:
@@ -663,7 +775,7 @@ extension GesComputedEmitter {
         case .sin, .cos, .tan:
             let name = node.op == .sin ? "Sine" : node.op == .cos ? "Cosine" : "Tangent"
             return Text(call(name, node.first ? call("Radians", x.value) : x.value), 10)
-        case .floor, .ceil, .truncate, .roundHalfEven, .roundHalfUp:
+        case .floor where !ts, .ceil where !ts, .truncate where !ts, .roundHalfEven where !ts, .roundHalfUp where !ts:
             if swift {
                 let rule: String
                 switch node.op {
@@ -690,24 +802,36 @@ extension GesComputedEmitter {
     /// A square root: the platform's correctly rounded one, through the helper where the operand may be -infinity, whose
     /// root is +infinity as with pow.
     private func squareRootText(_ x: Text, _ operand: Facts) -> Text {
-        if operand.lower == -.infinity { return Text(call("SquareRoot", x.value), 10) }
+        if ts || operand.lower == -.infinity { return Text(call("SquareRoot", x.value), 10) }
         return swift ? Text("\(Self.wrap(x, 10)).squareRoot()", 10) : Text("global::System.Math.Sqrt(\(x.value))", 10)
     }
 
     /// A read: a member converted to binary64, NaN where an optional field on the way is absent; Booleans stay Booleans.
     private func fieldText(_ node: GesComputedNode, _ want: Want, _ root: String) -> Text {
-        let reach = access.reach(self.root(node, root), owner(node), node.path)
+        let reach = reachOf(node, root)
         let conditions = reach.conditions.filter { $0.step >= node.present }.map(\.condition)
         let when = conditions.joined(separator: " && ")
         if !reach.computedName.isEmpty {
             let target = target(reach)
-            var text = Self.join(reach.text, member(Self.property(target.name, reach.computedOwner, swift: swift)))
+            var text = Self.join(reach.text, member(Self.property(target.name, reach.computedOwner, swift: camelCase)))
             if target.kind == .boolean {
                 if reach.nullable { return want == .tri ? Text(text, 10) : Text(text + " == true", 5) }
                 if conditions.isEmpty { return Text(text, 10) }
                 return want == .tri ? Text("\(when) ? \(text) : \(null)", 2) : Text("\(when) && \(Self.wrap(Text(text, 10), 4))", 4)
             }
-            if target.isOptional || reach.nullable { text = "(\(text) ?? \(nan))" }
+            if target.isInteger {
+                let integer = GesComputedReach(text: "")
+                integer.integer = true
+                integer.big = big(target)
+                integer.chained = reach.nullable && !target.isOptional
+                if !target.isOptional && !reach.nullable {
+                    let value = double(integer, text)
+                    return conditions.isEmpty ? value : Text("\(when) ? \(value.value) : \(nan)", 2)
+                }
+                text = optionalDouble(integer, text, nan)
+            } else if target.isOptional || reach.nullable {
+                text = "(\(text) ?? \(nan))"
+            }
             return conditions.isEmpty ? Text(text, 10) : Text("\(when) ? \(text) : \(nan)", 2)
         }
         let member = reach.text
@@ -716,19 +840,25 @@ extension GesComputedEmitter {
             if conditions.isEmpty { return Text(member, 10) }
             return want == .tri ? Text("\(when) ? \(member) : \(null)", 2) : Text("\(when) && \(member)", 4)
         }
-        if reach.nullable {
-            let number = reach.integer && swift ? "\(member).map { Double($0) }" : member
-            return Text("(\(number) ?? \(nan))", 10)
-        }
-        let value = reach.integer ? (swift ? "Double(\(member))" : "(double)\(member)") : member
-        if conditions.isEmpty { return Text(value, reach.integer && !swift ? 9 : 10) }
-        return Text("\(when) ? \(value) : \(nan)", 2)
+        if reach.nullable { return Text(optionalDouble(reach, member, nan), 10) }
+        let value = double(reach, member)
+        if conditions.isEmpty { return value }
+        return Text("\(when) ? \(value.value) : \(nan)", 2)
     }
 
     private func equality(_ node: GesComputedNode, _ want: Want, _ root: String) -> Text {
         let children = node.children
         let equal = node.op == .equal
         let facts = self.facts[ObjectIdentifier(node)]!
+        if Self.isIdentity(children[0].type) {
+            // Nothing where an operand is absent: false as asked for in plain form, kept as an optional Bool otherwise.
+            let (present, compared, precedence) = identity(node, root, guarded: true)
+            let value = Text(compared, precedence)
+            if present.isEmpty { return value }
+            let when = present.joined(separator: " && ")
+            if want == .plain { return Text(when + " && " + Self.wrap(value, 5), 4) }
+            return Text("\(when) ? \(Self.wrap(value, 3)) : \(null)", 2)
+        }
         if children[0].type == .boolean {
             if !facts.mayBeNothing {
                 return Text(Self.wrap(emit(children[0], .plain, root), 6) + (equal ? " == " : " != ") + Self.wrap(emit(children[1], .plain, root), 6), 5)
@@ -751,6 +881,7 @@ extension GesComputedEmitter {
     private func truth(_ value: Text, _ positive: Bool, _ want: Want) -> Text {
         if want == .plain { return Text(value.value + (positive ? " == true" : " == false"), 5) }
         if positive { return value }
+        if ts { return Text(call("Not", value.value), 10) }
         return swift ? Text(value.value + ".map { !$0 }", 10) : Text("!" + value.value, 9)
     }
 
@@ -764,74 +895,117 @@ extension GesComputedEmitter {
             // `??` binds tighter than comparisons and conditionals in C# and Swift, so each side stays whole.
             return Text("(\(Self.wrap(value, 10)) ?? \(Self.wrap(fallback, 10)))", 10)
         }
-        let right = emit(children[1], .plain, root)
+        // The fallback is emitted only in the form that uses it.
+        let right = { self.emit(children[1], .plain, root) }
         // An optional field that is only ever absent reads its fallback directly.
-        if (children[0].op == .field || children[0].op == .item) && children[0].type != .record {
-            let reach = access.reach(self.root(children[0], root), owner(children[0]), children[0].path)
+        if (children[0].op == .field || children[0].op == .item || children[0].op == .party || children[0].op == .meta) && children[0].type != .record {
+            let reach = reachOf(children[0], root)
             if reach.computedName.isEmpty && reach.conditions.count + (reach.nullable ? 1 : 0) > 0 && (reach.conditions.isEmpty || !reach.nullable) {
                 let conditions = reach.conditions.filter { $0.step >= children[0].present }.map(\.condition)
-                let member = reach.integer ? (swift ? "Double(\(reach.text))" : "(double)\(reach.text)") : reach.text
-                if reach.nullable {
-                    let number = reach.integer && swift ? "\(reach.text).map { Double($0) }" : reach.text
-                    return Text("(\(number) ?? \(Self.wrap(right, 10)))", 10)
-                }
-                if !conditions.isEmpty { return Text("\(conditions.joined(separator: " && ")) ? \(member) : \(Self.wrap(right, 3))", 2) }
+                let member = double(reach, reach.text).value
+                if reach.nullable { return Text(optionalDouble(reach, reach.text, Self.wrap(right(), 10)), 10) }
+                if !conditions.isEmpty { return Text("\(conditions.joined(separator: " && ")) ? \(member) : \(Self.wrap(right(), 3))", 2) }
             }
         }
-        return Text(call("Otherwise", emit(children[0], .plain, root).value, right.value), 10)
+        let known = emit(children[0], .plain, root)
+        if !held(children[1]) { return Text(call("Otherwise", known.value, lazy(right().value)), 10) }
+        let (name, operand) = hold { emit(children[1], .plain, root).value }
+        return Text("(\(Self.wrap(known, 10)) switch { var \(name) when !double.IsNaN(\(name)) => \(name), _ => \(operand) })", 10)
     }
 
     private func hasValue(_ node: GesComputedNode, _ root: String) -> Text {
-        let child = node.children[0]
+        let child = node.children[0].identified
         if child.type == .record { return Text(present(self.root(child, root), owner(child), child.path), 4) }
         let facts = self.facts[ObjectIdentifier(child)]!
         if !facts.mayBeNothing { return Text("true", 10) }
         // A stored field is nothing only where it is absent, which its presence flags or its optional value tell.
-        if child.op == .field || child.op == .item {
-            let reach = access.reach(self.root(child, root), owner(child), child.path)
+        if child.op == .field || child.op == .item || child.op == .party {
+            let reach = reachOf(child, root)
             if reach.computedName.isEmpty {
-                if reach.nullable { return Text(reach.text + (swift ? " != nil" : " != null"), 5) }
+                if reach.nullable { return Text(reach.text + notNull, 5) }
                 let conditions = reach.conditions.filter { $0.step >= child.present }.map(\.condition)
                 if conditions.isEmpty { return Text("true", 10) }
-                return Text(conditions.joined(separator: " && "), conditions.count == 1 ? 10 : 4)
+                return Text(conditions.joined(separator: " && "), conditions.count > 1 ? 4 : ts ? 5 : 10)
             }
         }
-        if child.type == .boolean { return Text(Self.wrap(emit(child, .tri, root), 6) + (swift ? " != nil" : " != null"), 5) }
+        if child.type == .boolean { return Text(Self.wrap(emit(child, .tri, root), 6) + notNull, 5) }
         return Text("!" + isNan(emit(child, .plain, root)), 9)
+    }
+
+    /// A negation; Swift allows no `!` before another one.
+    private func negated(_ value: Text) -> Text { Text("!" + Self.wrap(value, swift && value.value.utf8.first == 33 ? 10 : 9), 9) }
+
+    /// A count as binary64, or as the language's own integer where `whole` asks for it.
+    private func staticCount(_ node: GesComputedNode, _ root: String, whole: Bool = false) -> Text {
+        node.children.count > 1 ? staticSelected(node, root, whole: whole) : count(source(node.children[0], root).reach.text, whole: whole)
+    }
+
+    /// A count, `any` or `all` with a condition.
+    private func staticSelected(_ node: GesComputedNode, _ root: String, whole: Bool = false) -> Text {
+        let record = recordRoot
+        let (reach, source) = source(node.children[0], record)
+        var precedence = 0
+        let (condition, locals) = selector(source) {
+            let condition = emit(node.children[1], .plain, record)
+            precedence = condition.precedence
+            return condition.value
+        }
+        // A condition that binding decides, such as `has value` of a field that is never absent, needs no loop.
+        let value = condition == "!true" ? "false" : condition == "!false" ? "true" : condition
+        if value == "true" || value == "false" {
+            let list = self.source(node.children[0], root).reach.text
+            if node.op == .count { return value == "false" ? Text(ts || whole ? "0" : "0.0", 10) : count(list, whole: whole) }
+            if (node.op == .all) == (value == "true") { return Text(node.op == .all ? "true" : "false", 10) }
+            let some = node.op == .any
+            // Swift allows no `!` before another one, so a negated list is parenthesized below it.
+            if swift { return Text((some ? "!" : "") + list + ".isEmpty", some ? 8 : 10) }
+            return Text(list + (ts ? ".length" : ".Count") + (some ? " > 0" : ts ? " === 0" : " == 0"), some ? 6 : 5)
+        }
+        let call = selected(node, reach.text, value, precedence, locals)
+        if node.op != .count || ts || whole { return Text(call, 10) }
+        return swift ? Text("Double(\(call))", 10) : Text("(double)\(call)", 9)
+    }
+
+    private func count(_ list: String, whole: Bool) -> Text {
+        if whole && !ts { return Text(list + (swift ? ".count" : ".Count"), 10) }
+        return swift ? Text("Double(\(list).count)", 10) : ts ? Text("\(list).length", 10) : Text("(double)\(list).Count", 9)
     }
 
     /// A sum adds the projected elements from left to right; binary64 from 0 gives the bits of the virtual machine, which
     /// starts with the first element and has no negative zero.
     private func staticSum(_ node: GesComputedNode, _ root: String) -> Text {
-        let selfName = swift ? "self" : "this"
-        let list = access.reach(selfName, owner, node.children[0].path).text
-        let name = "__\(field)Sum\(sums.count)"
-        let previous = element
-        element = access.elementOwner(owner, node.children[0].path)
-        let value: String
-        if node.children.count > 1 {
-            value = emit(node.children[1], .plain, selfName).value
+        let selfName = recordRoot
+        let local = node.children[0].op == .item
+        let (reach, source) = source(node.children[0], selfName)
+        var item = local ? "part" : "item"
+        let (value, locals) =
+            node.children.count > 1
+            ? selector(source) { emit(node.children[1], .plain, selfName).value } : (double(access.element(item, source.owner, source.path), item).value, [])
+        item = variable(item, value, locals)
+        let sum = local ? "total" : "sum"
+        let end = swift ? "" : ";"
+        let loop = ts ? "for (const \(item) of \(reach.text))" : swift ? "for \(item) in \(reach.text)" : "foreach (var \(item) in \(reach.text))"
+        let add = "\(sum) += \(value)\(end)"
+        var body = [(ts ? "let " : "var ") + "\(sum) = \(ts ? "0" : "0.0")\(end)"]
+        if locals.isEmpty {
+            body.append(swift ? "\(loop) { \(add) }" : "\(loop) \(add)")
         } else {
-            let element = access.element(owner, node.children[0].path)
-            value = element.integer ? (swift ? "Double(item)" : "(double)item") : "item"
+            body += camelCase ? [loop + " {"] : [loop, "{"]
+            body += self.loop(locals, [add])
+            body += camelCase ? ["}"] : ["}", ""]
         }
-        element = previous
-        var body = ""
-        if swift {
-            body += "private func \(name)() -> Double {\n"
-            body += "    var sum = 0.0\n"
-            body += "    for item in \(list) { sum += \(value) }\n"
-            body += "    return sum\n"
-            body += "}"
-        } else {
-            body += "private double \(name)()\n"
-            body += "{\n"
-            body += "    var sum = 0.0;\n"
-            body += "    foreach (var item in \(list)) sum += \(value);\n"
-            body += "    return sum;\n"
-            body += "}"
-        }
-        sums.append(body)
-        return Text("\(name)()", 10)
+        body.append("return \(sum)\(end)")
+        return Text(helper("Sum", ts ? "number" : swift ? "Double" : "double", local: local, body), 10)
     }
+
+    /// Whether binding cannot prove binary64 to give the bits of the virtual machine for a rule, which then keeps the dynamic
+    /// form; the facts of its nodes serve `staticRule`.
+    func ruleIsRisky(_ node: GesComputedNode, _ owner: String) -> Bool {
+        let analysis = Analysis(owner)
+        _ = analyze(node, analysis)
+        return analysis.risky
+    }
+
+    /// The plain Boolean of a rule in the static form, after `ruleIsRisky`.
+    func staticRule(_ node: GesComputedNode, _ root: String) -> String { emit(node, .plain, root).value }
 }

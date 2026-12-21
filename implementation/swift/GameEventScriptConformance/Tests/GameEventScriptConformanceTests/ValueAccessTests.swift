@@ -14,6 +14,24 @@ final class ValueAccessTests: XCTestCase {
         XCTAssertEqual(GesValue.record(typeName: "Hit", [(key: "a", value: .integer(1))]), .record(typeName: "Hit", keys: ["a"], values: [.integer(1)]))
     }
 
+    func testListTypeReferencesExposeTheirElementAndBound() throws {
+        let list = try GesTypeReference(parsing: ":List( :List(@Drone(:View))\texactly 2 ) max 3")
+        XCTAssertEqual(list.kind, .list)
+        XCTAssertEqual(list.name, "List")
+        XCTAssertEqual(list.text, ":List(:List(@Drone(:View)) exactly 2) max 3")
+        XCTAssertEqual(list.max, 3)
+        XCTAssertFalse(list.isExact)
+        XCTAssertEqual(list.element?.max, 2)
+        XCTAssertEqual(list.element?.isExact, true)
+        XCTAssertEqual(list.element?.element, try GesTypeReference(parsing: "@Drone(:View)"))
+        XCTAssertNil(try GesTypeReference(parsing: ":List(:Actor)").max)
+        XCTAssertEqual(try GesTypeReference(parsing: ":List").kind, .builtIn)
+        XCTAssertNil(try GesTypeReference(parsing: ":List").element)
+        for invalid in [":List(:Actor) max 0", ":List(:Actor) max 012", ":List(:Actor)\nmax 3", ":List(:Actor) max 3 ", ":List(:Text max 3)"] {
+            XCTAssertThrowsError(try GesTypeReference(parsing: invalid), invalid)
+        }
+    }
+
     func testSortedDictionaryEntriesCanBePassedDirectly() {
         let source: [String: GesValue] = ["a": .integer(1)]
         XCTAssertEqual(GesValue.map(source.sorted { $0.key < $1.key }), .map(keys: ["a"], values: [.integer(1)]))

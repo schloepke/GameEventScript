@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // What every emitter generates, independent of the language: per type its members in wire order with their node offsets,
 // the field paths in node order for errors, and the nested types it declares. Names are bases in PascalCase that each
@@ -25,8 +26,12 @@ final class GesPlanType {
     // A message's tags, each a Boolean member at its node.
     var tags: [(tag: String, base: String, node: Int)] = []
 
-    // A message set's members, named after their messages.
+    // A message set's members as generated type names, and their declared names, which name the cases.
     var members: [String] = []
+    var memberNames: [String] = []
+
+    // Each member of a message set: its declared name, which names its case, and its generated type.
+    var memberPairs: Zip2Sequence<[String], [String]> { zip(memberNames, members) }
     var membersAreClasses = false
 }
 
@@ -122,6 +127,14 @@ final class GesPlanValue {
     // How an emitter spells the type of a Tag of a named tag set, which is declared once beside the records.
     var tagType = ""
 
+    // A handle: its type and, for a type with a part, its root's type; an emitter spells the type `<Name>Handle` with handleType.
+    var handle: GesLayoutHandle?
+    var handleRoot: GesLayoutHandle?
+    var handleType = ""
+
+    // Whether the value is a Map with handle keys, planned as a List of entries with a Key and a Value in key order.
+    var handleMap = false
+
     init(base: String = "", label: String = "", node: Int = 0, encoding: GesLayoutEncoding = GesLayoutEncoding(), isClass: Bool = false) {
         self.base = base
         self.label = label
@@ -133,6 +146,9 @@ final class GesPlanValue {
 
 extension GesSchemaLayout {
     func type(_ name: String) -> GesLayoutType { types.first { $0.name == name }! }
+
+    // The name a schema set looks a root up by.
+    func rootName(_ root: String) -> String { rootNames[roots.firstIndex(of: root)!] }
 
     func network(_ name: String) -> GesLayoutNetwork? { networks.first { $0.name == name } }
 
@@ -208,6 +224,9 @@ enum GesSchemaPlanner {
 
     static func keyed(_ value: GesPlanValue) -> Bool { value.encoding.kind == .list && value.encoding.keyed }
 
+    // Whether a record's key is a Text or a Tag without a set, which compares by its UTF-8 bytes instead of an order number.
+    static func textKey(_ type: GesPlanType) -> Bool { !type.fields.isEmpty && type.fields[0].key && type.fields[0].value.encoding.kind == .text }
+
     static func hasKeyed(_ value: GesPlanValue) -> Bool { keyed(value) || value.alternatives.contains(where: hasKeyed) }
 
     static func plan(_ layout: GesSchemaLayout) throws(GesGeneratorError) -> [GesPlanType] {
@@ -232,8 +251,10 @@ enum GesSchemaPlanner {
         plan.isClass = isClass(context, type.name)
         if type.kind == .messages {
             plan.members = type.members
+            plan.memberNames = type.memberNames
             for member in type.members where isClass(context, member) { plan.membersAreClasses = true }
-            return plan
+            if type.fields.contains(where: { holdsStorage(context, $0.encoding) }) { plan.membersAreClasses = true }
+            if type.fields.isEmpty { return plan }
         }
         plan.paths = paths(context.layout, type, &context.paths)
         var node = 0
@@ -243,6 +264,8 @@ enum GesSchemaPlanner {
             node += count(context.layout, field.encoding, &context.counts, owner: type.name)
             plan.fields.append(planned)
         }
+        // A message set's parameters are its own fields; its members keep their own types.
+        if type.kind == .messages { return plan }
         for tag in type.tags {
             plan.tags.append((tag, member(tag, type.name), node))
             node += 1
@@ -288,12 +311,52 @@ enum GesSchemaPlanner {
                 value.corners.append(self.value(context, part.encoding, pascal(part.name), part.name, partNode))
                 partNode += 1 + part.encoding.axes.count
             }
+        case .temporal where encoding.temporalKind == .duration:
+            // The parts of a Duration, which are its members of the same names.
+            var durationNode = node + 1
+            for part in encoding.corners {
+                value.corners.append(self.value(context, part.encoding, pascal(part.name), part.name, durationNode))
+                durationNode += 1
+            }
         case .union:
             var alternativeNode = node + 1
             for alternative in encoding.alternatives {
                 value.alternatives.append(self.value(context, alternative.encoding, name + pascal(alternative.name), pascal(alternative.name), alternativeNode))
                 alternativeNode += count(context.layout, alternative.encoding, &context.counts)
             }
+        case .handle:
+            let handle = context.layout.handle(encoding.handle)
+            value.handle = handle
+            value.handleType = handle.name + "Handle"
+            if handle.hasPart { value.handleRoot = context.layout.handle(handle.root) }
+        case .handleMap:
+            // The List node, each entry's group, the key and its nodes, then the value; an entry's fields count from its group.
+            let list = GesLayoutEncoding()
+            list.kind = .list
+            list.maxCount = encoding.maxCount
+            list.width = encoding.width
+            list.element = encoding.element
+            let key = GesLayoutEncoding()
+            key.kind = .handle
+            key.handle = encoding.handle
+            let keyNodes = count(context.layout, key, &context.counts)
+            let element = encoding.element!
+            let entryPath = String(element.path.dropLast(".value".count))
+            let entry = GesPlanType()
+            entry.name = name + "Entry"
+            entry.kind = .schema
+            entry.isItem = true
+            entry.isClass = holdsStorage(context, element.encoding)
+            entry.fields.append(GesPlanField(layout: GesLayoutField(name: "key", path: entryPath + ".key", encoding: key), base: "Key", value: self.value(context, key, "Key", "", 1)))
+            entry.fields.append(GesPlanField(layout: element, base: "Value", value: self.value(context, element.encoding, "Value", "", 1 + keyNodes)))
+            value.encoding = list
+            value.handleMap = true
+            value.isClass = true
+            value.item = entry
+            let entryEncoding = GesLayoutEncoding()
+            entryEncoding.kind = .schema
+            entryEncoding.schema = name + "Entry"
+            value.element = GesPlanValue(base: name + "Entry", node: node + 1, encoding: entryEncoding, isClass: entry.isClass)
         case .list:
             let element = encoding.element!.encoding
             if element.kind == .union || element.kind == .text || element.kind == .bytes || element.kind == .list {
@@ -317,7 +380,7 @@ enum GesSchemaPlanner {
     // Whether values of an encoding need storage that grows, so that their type is a class.
     private static func holdsStorage(_ context: Context, _ encoding: GesLayoutEncoding) -> Bool {
         switch encoding.kind {
-        case .text, .bytes, .list: true
+        case .text, .bytes, .list, .handleMap: true
         case .schema: isClass(context, encoding.schema)
         case .union: encoding.alternatives.contains { holdsStorage(context, $0.encoding) }
         default: false
@@ -327,7 +390,10 @@ enum GesSchemaPlanner {
     private static func isClass(_ context: Context, _ name: String) -> Bool {
         if let known = context.classes[name] { return known }
         let type = context.layout.type(name)
-        let result = type.kind == .messages ? type.members.contains { isClass(context, $0) } : type.fields.contains { holdsStorage(context, $0.encoding) }
+        let result =
+            type.kind == .messages
+            ? type.members.contains { isClass(context, $0) } || type.fields.contains { holdsStorage(context, $0.encoding) }
+            : type.fields.contains { holdsStorage(context, $0.encoding) }
         context.classes[name] = result
         return result
     }
@@ -381,6 +447,16 @@ enum GesSchemaPlanner {
             return 1 + 2 * (1 + encoding.corners[0].encoding.axes.count)
         case .disc:
             return encoding.corners.count + 1 + encoding.corners[0].encoding.axes.count
+        case .temporal:
+            return 1 + encoding.corners.count
+        case .handle:
+            let handle = layout.handle(encoding.handle)
+            return 2 + (encoding.versioned ? 1 : 0) + (handle.hasPart ? 1 : 0)
+        case .handleMap:
+            let key = GesLayoutEncoding()
+            key.kind = .handle
+            key.handle = encoding.handle
+            return 2 + count(layout, key, &counts) + count(layout, encoding.element!.encoding, &counts)
         case .union:
             var total = 1
             for alternative in encoding.alternatives { total += count(layout, alternative.encoding, &counts) }
@@ -445,12 +521,25 @@ enum GesSchemaPlanner {
             if !recursive(encoding, owner) { self.paths(layout, encoding.element!.path, encoding.element!.encoding, &paths, &cache) }
         case .point, .vector:
             for axis in encoding.axes { paths.append(axis.path) }
-        case .box, .disc:
+        case .box, .disc, .temporal:
             for corner in encoding.corners { self.paths(layout, corner.path, corner.encoding, &paths, &cache) }
         case .union:
             for alternative in encoding.alternatives { self.paths(layout, alternative.path, alternative.encoding, &paths, &cache) }
         case .schema:
             for nested in self.paths(layout, layout.type(encoding.schema), &cache) { paths.append(path + "." + nested) }
+        case .handle:
+            paths.append(path + ".id")
+            if encoding.versioned { paths.append(path + ".version") }
+            if layout.handle(encoding.handle).hasPart { paths.append(path + ".part") }
+        case .handleMap:
+            let element = encoding.element!
+            let entryPath = String(element.path.dropLast(".value".count))
+            paths.append(entryPath)
+            let key = GesLayoutEncoding()
+            key.kind = .handle
+            key.handle = encoding.handle
+            self.paths(layout, entryPath + ".key", key, &paths, &cache)
+            self.paths(layout, element.path, element.encoding, &paths, &cache)
         default:
             break
         }
@@ -493,6 +582,16 @@ enum GesSchemaPlanner {
         return sign + digits + "e" + String(exponent)
     }
 
+    // The call that parses the embedded sources: GES's own schemas parse through the runtime's internal entry, which only
+    // GES's own assemblies and Swift modules that import its Builtin SPI reach.
+    static func parseCall(_ builtin: Bool, swift: Bool) -> String {
+        if swift { return builtin ? "try GesSchemaSet(builtinSources: [" : "try GesSchemaSet(sources: [" }
+        return builtin ? "GesSchemaSet.ParseBuiltin(" : "GesSchemaSet.Parse("
+    }
+
+    // The Swift import of the runtime, with the SPI that parses GES's own schemas where the generated code embeds them.
+    static func runtimeImport(_ builtin: Bool) -> String { builtin ? "@_spi(Builtin) import GameEventScriptRuntime" : "import GameEventScriptRuntime" }
+
     static func literal(_ text: String, swift: Bool) -> String {
         var result = "\""
         for scalar in text.unicodeScalars {
@@ -528,9 +627,25 @@ enum GesSchemaPlanner {
     // A member that would carry its type's name gets a suffix, since C# forbids such a member.
     private static func member(_ name: String, _ type: String) -> String { pascal(name) == type ? pascal(name) + "Value" : pascal(name) }
 
+    // The internal name a declared one gives: the storage, pool or method of a field or computed field. `_` ends the declared
+    // name, which no field name holds, and the internal members that the generators themselves give a record hold none after the leading
+    // two (`__same`, `__Busy`). So a derived name never equals an internal one, whatever the declared name is, and the roles of
+    // two declared names never meet either (`__Name_Length` of name beside `__NameLength_` of nameLength).
+    static func privateName(_ name: String, _ role: String = "") -> String { "__" + name + "_" + role }
+
     static func pascal(_ name: String) -> String { name.isEmpty ? name : name.prefix(1).uppercased() + name.dropFirst() }
 
     static func camel(_ name: String) -> String { name.isEmpty ? name : name.prefix(1).lowercased() + name.dropFirst() }
+
+    // Qualifies the handle types of a value with the namespace that declares them.
+    static func qualifyHandles(_ value: GesPlanValue, _ qualifier: String) {
+        if value.handle != nil && !value.handleType.contains(".") { value.handleType = qualifier + value.handleType }
+        if let element = value.element { qualifyHandles(element, qualifier) }
+        if let item = value.item {
+            for field in item.fields { qualifyHandles(field.value, qualifier) }
+        }
+        for alternative in value.alternatives { qualifyHandles(alternative, qualifier) }
+    }
 
     // Qualifies the packed types that values refer to, everywhere below them.
     static func qualifyPacked(_ value: GesPlanValue, _ qualifier: String) {
@@ -594,16 +709,37 @@ enum GesSchemaPlanner {
     // the namespace would hide them; Type, Any, AnyObject, Protocol and Self cannot name a nested type at all. Generated C#
     // qualifies the platform types it uses with global::, so only the runtime's names are reserved there.
     private static let swiftReserved: Set<String> = [
-        "Any", "AnyObject", "Array", "Bool", "CaseIterable", "Codable", "Double", "Equatable", "Error", "GameEventScriptRuntime", "Hashable",
-        "Identifiable", "Int", "Int32", "Int64", "OptionSet", "Protocol", "Result", "Self", "Sendable", "String", "Swift", "Type", "UInt64",
+        "Any", "AnyObject", "Array", "Bool", "CaseIterable", "Codable", "Double", "Equatable", "Error", "GameEventScriptRuntime", "Hashable", "Hasher",
+        "Identifiable", "Int", "Int32", "Int64", "OptionSet", "Protocol", "Result", "Self", "Sendable", "String", "Swift", "Type", "UInt16", "UInt64",
         "UInt8", "UTF8", "UnsafeMutableRawBufferPointer", "UnsafeRawBufferPointer", "Void",
     ]
 
-    // Names of the form Ges and a capital letter belong to the runtime types that generated code names without qualification.
-    private static func isRuntimeName(_ name: String) -> Bool {
-        let scalars = Array(name.unicodeScalars)
-        return scalars.count > 3 && name.hasPrefix("Ges") && ("A"..."Z").contains(scalars[3])
-    }
+    // The runtime types that generated code names without qualification, in C#, Swift or TypeScript, which no generated type
+    // may take. Schemas other than GES's own cannot declare names that begin with Ges and an uppercase letter at all
+    // (schema.reservedName); GES's own schemas, such as the build schema, may take every other such name. The generator tests
+    // require every such name of the checked-in generated code to be listed.
+    private static let runtimeNames: Set<String> = [
+        "GesApiError", "GesBitReader", "GesBitWriter", "GesBoundNetwork", "GesBoundSchema", "GesBox", "GesBytecodeTypeKind",
+        "GesChangeIssue", "GesChangeRequest", "GesClock", "GesCompensationRequest", "GesComputed", "GesComputedValue",
+        "GesDataList", "GesDataMap", "GesDataValue", "GesDate", "GesDateTime", "GesDisc", "GesDocumentError", "GesDocumentException", "GesDocumentFormat", "GesDuration",
+        "GesExternalTypeCatalog", "GesExternalTypeConstructor", "GesExternalTypeConstructorCall",
+        "GesExternalTypeConstructorDefinition", "GesExternalTypeConstructorReference", "GesExternalTypeDefinition",
+        "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
+        "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
+        "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
+        "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelReader",
+        "GesNetworkAddress", "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent",
+        "GesNetworkEndEventKind", "GesNetworkOptions", "GesNetworkSecurity", "GesNetworkSendStatus", "GesNetworkServerEnd",
+        "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
+        "GesSchemaParameters", "GesSchemaSet", "GesSchemaSource", "GesSchemaValues", "GesSourceLocation", "GesStore",
+        "GesStoreEntry", "GesStoreError", "GesStoreException", "GesStoreFiles", "GesStoreRemoval", "GesStoreRoot",
+        "GesStoreSource", "GesStoreSourceRoot", "GesTag", "GesTagSet", "GesTime", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
+        "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "GesYearMonth", "GesYearWeek", "IGesExternalTypeCatalog",
+        "IGesExternalTypeConstructor", "IGesExternalTypeRegistry", "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
+        "IGesMessageModel", "IGesModel", "IGesNetworkEndHandler", "IGesRecordSource", "IGesStoreFiles", "IGesStoreSource",
+    ]
+
+    private static func isRuntimeName(_ name: String) -> Bool { runtimeNames.contains(name) }
 
     // How many leading Swift namespace components another generation declares, which this one extends: the `extended` ones
     // that extendNamespace names, and those that the wire code shares with the models' namespace.
@@ -657,7 +793,7 @@ enum GesSchemaPlanner {
 
     // The types declared beside the records must not take a name that the generated code uses for another type.
     static func checkTopLevel(_ names: Set<String>, swift: Bool) throws(GesGeneratorError) {
-        for name in names.sorted(by: { $0.unicodeScalars.lexicographicallyPrecedes($1.unicodeScalars) }) {
+        for name in names.sorted(by: GesText.scalarLess) {
             if isRuntimeName(name) {
                 throw GesGeneratorError(GesGeneratorError.nameCollision, "The type '\(name)' takes a name of the runtime types that generated code uses.")
             }
@@ -685,7 +821,7 @@ enum GesSchemaPlanner {
 
     static func header(_ layout: GesSchemaLayout) -> String {
         var text = "// <auto-generated>\n"
-        text += "//     Generated by `ges schema generate` from \(layout.roots.count == 1 ? "the root " : "the roots ")\(layout.roots.joined(separator: ", ")).\n"
+        text += "//     Generated by `ges schema generate` from \(layout.roots.count == 1 ? "the root " : "the roots ")\(layout.rootNames.joined(separator: ", ")).\n"
         text += "//     Do not edit it; generate it again when a schema or a parameter changes.\n"
         for parameter in layout.parameters {
             text += "//     Parameter \(parameter.name) = \(parameter.value)\(parameter.unit == "none" ? "" : " " + parameter.unit).\n"
@@ -693,9 +829,9 @@ enum GesSchemaPlanner {
         for root in layout.roots {
             let (hash, binding) = layout.rootHashes(root)
             if let binding {
-                text += "//     \(root): schema hash \(GesSchemaLayoutJson.hex(hash)), binding hash \(GesSchemaLayoutJson.hex(binding)).\n"
+                text += "//     \(layout.rootName(root)): schema hash \(GesSchemaLayoutJson.hex(hash)), binding hash \(GesSchemaLayoutJson.hex(binding)).\n"
             } else {
-                text += "//     \(root): network hash \(GesSchemaLayoutJson.hex(hash)).\n"
+                text += "//     \(layout.rootName(root)): network hash \(GesSchemaLayoutJson.hex(hash)).\n"
             }
         }
         text += "// </auto-generated>\n"
@@ -740,16 +876,23 @@ extension GesSchemaPlanner {
     /// The translator of wire records' computed fields: an optional field on a path is read only where its presence flag is
     /// set, and a computed field through its property or exact value.
     static func computed(_ types: [GesPlanType], _ helper: String, swift: Bool) -> GesComputedEmitter {
-        GesComputedEmitter(swift: swift, helper: helper, access: GesWireAccess(types: types, swift: swift))
+        GesComputedEmitter(swift: swift, helper: helper, access: GesWireAccess(types: types, swift: swift, big: nil))
+    }
+
+    /// TypeScript wire records hold an absent optional field as undefined: a path tests it and then asserts it, and members
+    /// always start at `this`. An integer is a bigint where `big` says so.
+    static func computedTypeScript(_ types: [GesPlanType], _ helper: String, _ big: @escaping (GesPlanValue) -> Bool) -> GesComputedEmitter {
+        GesComputedEmitter(swift: false, helper: helper, access: GesWireAccess(types: types, swift: true, big: big), typescript: true)
     }
 }
 
 private struct GesWireAccess: GesComputedAccess {
     let types: [GesPlanType]
     let swift: Bool
+    let big: ((GesPlanValue) -> Bool)?
 
     func reach(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach {
-        let reach = GesComputedReach(text: root)
+        let reach = GesComputedReach(text: big != nil && root.isEmpty ? "this" : root)
         var type = self.type(owner)
         var value: GesPlanValue?
         for (step, name) in path.enumerated() {
@@ -758,20 +901,30 @@ private struct GesWireAccess: GesComputedAccess {
                 reach.computedName = name
                 return reach
             }
-            if field.optional { reach.conditions.append((step, GesComputedEmitter.join(reach.text, (swift ? "has" : "Has") + field.base))) }
-            reach.text = GesComputedEmitter.join(reach.text, member(field.base))
+            if big != nil {
+                let read = GesComputedEmitter.join(reach.text, member(field.base))
+                if field.optional { reach.conditions.append((step, read + " !== undefined")) }
+                reach.text = field.optional ? read + "!" : read
+            } else {
+                if field.optional { reach.conditions.append((step, GesComputedEmitter.join(reach.text, (swift ? "has" : "Has") + field.base))) }
+                reach.text = GesComputedEmitter.join(reach.text, member(field.base))
+            }
             value = field.value
             type = field.value.encoding.kind == .schema ? self.type(field.value.encoding.schema) : nil
         }
-        if let value { Self.declare(value.encoding, reach) }
+        if let value { declare(value, reach) }
         return reach
     }
 
-    func element(_ owner: String, _ path: [String]) -> GesComputedReach {
-        let reach = GesComputedReach(text: "item")
-        Self.declare(value(owner, path).element!.encoding, reach)
+    func element(_ root: String, _ owner: String, _ path: [String]) -> GesComputedReach {
+        let list = value(owner, path)
+        // An element that is a list itself is the single field of a generated item.
+        let reach = GesComputedReach(text: list.item.map { GesComputedEmitter.join(root, member($0.fields[0].base)) } ?? root)
+        declare(Self.elementValue(list), reach)
         return reach
     }
+
+    private static func elementValue(_ list: GesPlanValue) -> GesPlanValue { list.item?.fields[0].value ?? list.element! }
 
     func elementOwner(_ owner: String, _ path: [String]) -> String {
         let element = value(owner, path).element!
@@ -780,11 +933,18 @@ private struct GesWireAccess: GesComputedAccess {
 
     func computed(_ owner: String) -> [GesSchemaComputedFieldInfo] { type(owner)!.layout.computed }
 
+    var narrowIntegers: Bool { false }
+
+    /// TypeScript wire records hold a closed Tag as its name; C# and Swift in an enum of its index.
+    var tagNames: Bool { big != nil }
+
     /// The declared range of a number and the largest count of a list.
-    private static func declare(_ encoding: GesLayoutEncoding, _ reach: GesComputedReach) {
+    private func declare(_ value: GesPlanValue, _ reach: GesComputedReach) {
+        let encoding = value.encoding
         switch encoding.kind {
         case .integer:
             reach.integer = true
+            reach.big = big?(value) ?? false
             reach.lower = encoding.range ? Double(encoding.lower) : Double(Int64.min)
             reach.upper = encoding.range ? Double(encoding.lower) + Double(encoding.maxIndex) : Double(Int64.max)
         case .quantized:
@@ -804,7 +964,7 @@ private struct GesWireAccess: GesComputedAccess {
         var type = self.type(owner)
         var value: GesPlanValue?
         for name in path {
-            value = type!.fields.first { $0.layout.name == name }!.value
+            value = name.isEmpty ? Self.elementValue(value!) : type!.fields.first { $0.layout.name == name }!.value
             type = value!.encoding.kind == .schema ? self.type(value!.encoding.schema) : nil
         }
         return value!
@@ -815,6 +975,6 @@ private struct GesWireAccess: GesComputedAccess {
     private func member(_ pascal: String) -> String {
         if !swift { return pascal }
         let camel = GesSchemaPlanner.camel(pascal)
-        return GesSwiftEmitter.keywords.contains(camel) ? "`" + camel + "`" : camel
+        return big == nil && GesSwiftEmitter.keywords.contains(camel) ? "`" + camel + "`" : camel
     }
 }

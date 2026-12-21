@@ -71,6 +71,20 @@ public final class GameEventScriptProgram: Sendable {
         self.buildMetadata = buildMetadata
         self.opaqueSections = opaqueSections
     }
+
+    /// Returns the logical bytes of one entry of an internal handle type this Program declares, with a Text key at its
+    /// maximum length and every List full, so that a tool or an embedding can check before start that the entries it
+    /// expects fit the host's storage limit. A script reads the same value as `@X[:entryBytes]`.
+    ///
+    /// - Parameter typeName: The handle type name without `@`, compared by Unicode scalars.
+    /// - Returns: The bytes of one entry, or 0 when the Program declares no internal type of that name.
+    public func entryBytes(of typeName: String) -> Int64 {
+        for binding in bindings where binding.kind == .storeType && binding.argumentNames.count == GesStoreTypeLayout.wordCount {
+            guard Int(binding.name) < stringConstants.count, stringConstants[Int(binding.name)].unicodeScalars.elementsEqual(typeName.unicodeScalars) else { continue }
+            return GesStoreTypeLayout.read(binding.argumentNames).entryBytes
+        }
+        return 0
+    }
 }
 
 /// Module identity, application version and the Program's resource requirements.
@@ -231,8 +245,9 @@ public struct GesUInt16IndexListSegment: Sendable, RandomAccessCollection {
 public struct GesBytecodeInstruction: Sendable, Equatable {
     /// Operation identifier determining operand interpretation.
     public let opcode: GesBytecodeOpCode
-    /// Low five bits encode the unit; upper bits encode instruction flags.
-    public let unitAndFlags: UInt8
+    /// Opcode-defined modifiers: each opcode defines which flags, mode fields or unit field this byte holds, and every bit
+    /// it does not define is zero.
+    public let modifiers: UInt8
     /// First UInt16 operand word, commonly the destination register.
     public let word0: UInt16
     /// Second UInt16 operand word; interpretation depends on the opcode.
@@ -243,9 +258,9 @@ public struct GesBytecodeInstruction: Sendable, Equatable {
     public let payload: UInt64
 
     /// Creates logical instruction data without validation; the Program validator checks operands and references.
-    public init(opcode: GesBytecodeOpCode, unitAndFlags: UInt8 = 0, word0: UInt16 = 0, word1: UInt16 = 0, word2: UInt16 = 0, payload: UInt64 = 0) {
+    public init(opcode: GesBytecodeOpCode, modifiers: UInt8 = 0, word0: UInt16 = 0, word1: UInt16 = 0, word2: UInt16 = 0, payload: UInt64 = 0) {
         self.opcode = opcode
-        self.unitAndFlags = unitAndFlags
+        self.modifiers = modifiers
         self.word0 = word0
         self.word1 = word1
         self.word2 = word2
@@ -268,12 +283,19 @@ public struct GesBytecodeInstruction: Sendable, Equatable {
     public var c: UInt16 { UInt16(truncatingIfNeeded: payload >> 32) }
     /// Payload bits 48...63 interpreted as UInt16.
     public var d: UInt16 { UInt16(truncatingIfNeeded: payload >> 48) }
-    /// Decoded quantity unit; unassigned codes yield none. Validation rejects invalid encodings.
+    /// The quantity unit of the unit field (bits 0...5) that only the unit opcodes carry; unassigned codes yield none.
+    /// Validation rejects invalid encodings.
     public var unit: GesQuantityUnit { decodedUnit }
     // Inlined into VM dispatch; the public accessor shares this single mapping.
-    var decodedUnit: GesQuantityUnit { GesQuantityUnit(unitID: unitAndFlags & 0x1f) ?? .none }
-    /// Whether the instruction requests Boolean predicate normalization (flag 0x20).
-    public var normalizeResultAsPredicate: Bool { unitAndFlags & 0x20 != 0 }
+    var decodedUnit: GesQuantityUnit { GesQuantityUnit(unitID: modifiers & GesBytecodeInstruction.unitFieldMask) ?? .none }
+    // The unit field of the opcodes that carry a unit, UnitIds 0...63 (specs/Bytecode.md#modifiers).
+    static var unitFieldMask: UInt8 { 0x3f }
+    /// Whether a `call` or `callExternal` instruction requests Boolean predicate normalization (flag 0x20).
+    public var normalizeResultAsPredicate: Bool { modifiers & 0x20 != 0 }
+    // Whether the instruction is a store read of keys, values or entries with the Iterate flag, which writes an iterator.
+    var isLazyStoreRead: Bool {
+        [.keysOfStore, .valuesOfStore, .entriesOfStore, .keysOfParts, .valuesOfParts, .entriesOfParts].contains(opcode) && modifiers & 0x20 != 0
+    }
 }
 
 /// Declarative callable and import entries in binding-id order.
@@ -296,6 +318,9 @@ public struct GesBindingSegment: Sendable, RandomAccessCollection {
         /// every group, each holding the string indexes of two or more distinct tags; empty means none. A single-tag
         /// alternative belongs to `requiredTags`.
         public let requiredTagAlternatives: [[UInt16]]
+        /// The ascending zero-based positions, in `argumentNames`, of a message handler's arguments marked `resolved`, whose
+        /// state the host makes current before the handler runs; empty means none.
+        public let resolvedArguments: [UInt16]
         /// Executable entry instruction, or UInt16.max for a non-executable binding.
         public let entryAddress: UInt16
         /// Maximum active registers required by this callable, including arguments.
@@ -304,8 +329,8 @@ public struct GesBindingSegment: Sendable, RandomAccessCollection {
         public let requiredCallStackDepth: UInt16
 
         /// Creates binding data. Names and tag values are string-table indexes; omitted IDs and entry addresses use
-        /// UInt16.max. `requiredTagAlternatives` holds the `|` groups of a handler. The Program validator enforces
-        /// consistency.
+        /// UInt16.max. `requiredTagAlternatives` holds the `|` groups of a handler and `resolvedArguments` the ascending
+        /// positions of its `resolved` arguments. The Program validator enforces consistency.
         public init(
             kind: GesBinaryBindKind,
             name: UInt16,
@@ -316,7 +341,8 @@ public struct GesBindingSegment: Sendable, RandomAccessCollection {
             excludedTags: [UInt16] = [],
             requiredRegisterCount: UInt16 = 0,
             requiredCallStackDepth: UInt16 = 0,
-            requiredTagAlternatives: [[UInt16]] = []
+            requiredTagAlternatives: [[UInt16]] = [],
+            resolvedArguments: [UInt16] = []
         ) {
             self.kind = kind
             self.id = id
@@ -325,24 +351,33 @@ public struct GesBindingSegment: Sendable, RandomAccessCollection {
             self.requiredTags = requiredTags
             self.excludedTags = excludedTags
             self.requiredTagAlternatives = requiredTagAlternatives
+            self.resolvedArguments = resolvedArguments
             self.entryAddress = entryAddress
             self.requiredRegisterCount = requiredRegisterCount
             self.requiredCallStackDepth = requiredCallStackDepth
         }
 
-        var isExecutable: Bool { [.messageHandler, .messageNameHandler, .function, .predicate, .record].contains(kind) }
-        var isHandler: Bool { kind == .messageHandler || kind == .messageNameHandler }
+        var isExecutable: Bool { [.messageHandler, .messageNameHandler, .changeRequestHandler, .function, .predicate, .record].contains(kind) }
+        var isHandler: Bool { kind == .messageHandler || kind == .messageNameHandler || kind == .changeRequestHandler }
     }
 
     /// All entries in binding-id order.
     public let entries: [Entry]
 
-    /// The binding Flags bit stating that the TagAlternativesList field names the entry's alternative groups.
+    /// The binding Flags bit stating that the HandlerList field holds the entry's alternative groups.
     static let tagAlternativesFlag: UInt8 = 0x01
 
-    /// The encoded TagAlternativesList of `groups`: per group its tag count followed by its tag indexes.
-    static func flattenTagAlternatives(_ groups: [[UInt16]]) -> [UInt16] {
+    /// The binding Flags bit stating that the HandlerList field begins with the entry's resolved argument positions.
+    static let resolvedArgumentsFlag: UInt8 = 0x02
+
+    /// The encoded HandlerList of an entry: the count and positions of `resolved` when there are any, followed by the
+    /// alternative `groups`, each as its tag count and tag indexes.
+    @_spi(Compiler) public static func flattenHandlerList(_ resolved: [UInt16], _ groups: [[UInt16]]) -> [UInt16] {
         var flat: [UInt16] = []
+        if !resolved.isEmpty {
+            flat.append(UInt16(resolved.count))
+            flat.append(contentsOf: resolved)
+        }
         for group in groups {
             flat.append(UInt16(group.count))
             flat.append(contentsOf: group)

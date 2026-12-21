@@ -39,6 +39,12 @@ enum Validation {
             let kind = try test.text("kind")
             try require(kinds.contains(kind) && (!measuring || kind == "scriptApi"))
             var fields = ["id", "kind", "sources", "compile", "requires"]
+            // A handle setup is optional for compiler, loading and script cases.
+            if let store = test["handles"] {
+                try require(["scriptApi", "loadError", "compileError", "compileMetadata", "bytecode", "bytecodeSnapshot"].contains(kind))
+                try AdapterHandles.validate(store)
+                fields.append("handles")
+            }
             if ["loadError", "messageApi", "valueApi", "externalTypeApi", "documentApi", "schemaApi", "networkApi"].contains(kind) { fields.append("api") }
             if kind == "scriptApi" { fields.append("runtime") }
             if kind == "programBinary" { fields.append("binary") }
@@ -81,11 +87,30 @@ enum Validation {
                         api,
                         [
                             "sources", "root", "parameters", "bind", "encode", "encodeExternal", "baselineExternal", "externalFields", "failingField", "baselineFailingField", "failingCode", "encodeBuffer", "baseline", "decode", "decodeLimit", "key",
+                            "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "document", "readDocument", "network",
+                            "deltaDecode", "describe", "document", "readDocument", "network", "handle", "contentHash", "changeBase",
+                            "store", "visible", "leases", "ids",
                         ]
                     )
+                    if api["contentHash"] != nil && api["contentHash"] != .null { try value(api.required("contentHash")) }
+                    if let base = api["changeBase"], base != .null {
+                        try Self.fields(base, ["state", "path"])
+                        try value(base.required("state"))
+                    }
+                    if let ids = api["ids"], ids != .null {
+                        try Self.fields(ids, ["values", "texts"])
+                        for raw in try array(ids.required("values")) { try value(raw) }
+                        _ = try strings(ids.required("texts"))
+                    }
+                    if let leases = api["leases"], leases != .null { try LeaseObservations.validate(leases) }
+                    if let visible = api["visible"], visible != .null {
+                        try Self.fields(visible, ["store", "state", "self", "party"])
+                        try value(visible.required("state"))
+                        try value(visible.required("self"))
+                        if visible["party"] != .null { try value(visible.required("party")) }
+                    }
                 case "networkApi":
                     try require(try array(test.required("sources")).isEmpty)
                     try NetworkApiObservations.validate(api)
@@ -114,12 +139,15 @@ enum Validation {
                     if let probe = access["external"], probe != .null { try require(["counting", "typed", "failing", "faulting", "ordered", "sparse"].contains(probe.stringValue ?? "")) }
                     if access["value"] != .null { try value(access.required("value")) }
                     for path in access.values("members") { try require(path.arrayValue?.allSatisfy { $0.stringValue != nil } == true) }
+                case "valueApi" where api["trimText"] != nil:
+                    try self.fields(api, ["trimText"])
+                    _ = try strings(api.required("trimText"))
                 case "valueApi":
                     try self.fields(api, ["value", "equalTo", "notEqualTo", "mutateSourceAfterCreate"])
                     try require(api["mutateSourceAfterCreate"]?.boolValue != nil)
                     for key in ["value", "equalTo", "notEqualTo"] where api[key] != .null { try value(api.required(key)) }
                 default:
-                    try self.fields(api, ["signature", "message"], optional: ["compareSignature", "compareMessage", "compareHandler", "createArguments", "json", "roundTripJson", "includeNormalized"])
+                    try self.fields(api, ["signature", "message"], optional: ["compareSignature", "compareMessage", "compareHandler", "createArguments", "json", "roundTripJson", "includeNormalized", "derive"])
                     for key in ["signature", "compareSignature", "compareHandler"] {
                         if let sig = api[key] {
                             try self.fields(sig, ["name", "parameters"])
@@ -129,6 +157,18 @@ enum Validation {
                     }
                     for key in ["message", "compareMessage"] { if let msg = api[key] { try message(msg, allowObject: true) } }
                     if let arguments = api["createArguments"] { for v in try array(arguments) { try value(v) } }
+                    if let derive = api["derive"] {
+                        try self.fields(derive, [], optional: ["tags", "leading", "arguments"])
+                        if let tags = derive["tags"] { _ = try strings(tags) }
+                        try require(derive["leading"] == nil || derive["arguments"] == nil)
+                        try require(derive["leading"] != nil || derive["arguments"] != nil || derive["tags"] != nil)
+                        if let leading = derive["leading"] {
+                            try self.fields(leading, ["name", "value"])
+                            try require(leading["name"]?.stringValue != nil)
+                            try value(leading.required("value"))
+                        }
+                        if let arguments = derive["arguments"] { for v in try array(arguments) { try value(v) } }
+                    }
                     for key in ["roundTripJson", "includeNormalized"] { if let flag = api[key] { try require(flag.boolValue != nil) } }
                     if let json = api["json"] { try require(json.stringValue != nil) }
                 }
@@ -168,11 +208,13 @@ enum Validation {
     static func limits(_ input: Input) throws {
         let allowed = [
             "maxProcessedMessagesPerRun", "maxQueuedMessages", "maxExecutionSteps", "maxRegisterValues", "maxLoopIterations", "maxCallDepth", "maxRandomScopeDepth", "maxRangeItems", "maxGeneratedCollectionItems", "maxValueDepth", "maxDiceCount",
-            "maxDiceSides",
+            "maxDiceSides", "maxNamedTimers", "maxPendingTransactions", "maxTransactionLog", "maxIdempotencyKeys", "maxIdempotencyKeysPerParty", "idempotencyWindowMicroseconds",
+            "maxCompensationImages",
         ]
         try fields(input, [], optional: allowed)
         for entry in input.objectValue! {
-            try require((1...Int(Int32.max)).contains(entry.value.integerValue ?? 0))
+            // A maxCompensationImages of 0 disables its bound.
+            try require(((entry.key == "maxCompensationImages" ? 0 : 1)...Int(Int32.max)).contains(entry.value.integerValue ?? -1))
             if entry.key == "maxRandomScopeDepth" { try require(entry.value.integerValue! <= 65535) }
         }
     }
@@ -187,7 +229,7 @@ enum Validation {
         try require(Set(deferred).isSubset(of: programs) && Set(deferred).count == deferred.count)
         var handlers = Set<String>()
         for handler in try array(input.required("nativeHandlers")) {
-            try fields(handler, ["id", "message", "parameters", "messageName", "priority", "initiallySubscribed", "throw", "faultCode", "faultContext", "emit", "actions", "leakRandomScope"])
+            try fields(handler, ["id", "message", "parameters", "messageName", "priority", "initiallySubscribed", "throw", "faultCode", "faultContext", "emit", "actions", "leakRandomScope", "matchingTags", "withoutTags"])
             try require(handlers.insert(handler.text("id")).inserted)
             _ = try strings(handler.required("parameters"))
             try require(handler["message"]?.stringValue != nil && handler["priority"]?.integerValue.map { (Int(Int32.min)...Int(Int32.max)).contains($0) } == true)
@@ -196,6 +238,7 @@ enum Validation {
             try fields(context, ["programName", "handlerName"])
             for key in ["programName", "handlerName"] { try require(context[key] == .null || context[key]?.stringValue != nil) }
             for key in ["messageName", "initiallySubscribed", "throw", "leakRandomScope"] { try require(handler[key]?.boolValue != nil) }
+            for key in ["matchingTags", "withoutTags"] { _ = try strings(handler.required(key)) }
             for emit in try array(handler.required("emit")) {
                 try fields(emit, ["message", "forwardArguments"])
                 try require(emit["forwardArguments"]?.boolValue != nil)
@@ -204,7 +247,12 @@ enum Validation {
         }
         var steps = Set<String>()
         for step in try array(input.required("steps")) {
-            try fields(step, ["id", "input", "pump", "budget"])
+            try fields(step, ["id", "input", "pump", "budget", "route"])
+            let route = try step.required("route")
+            if route != .null {
+                try fields(route, ["source", "route", "latest"])
+                try require(route["source"]?.integerValue != nil && route["route"]?.integerValue != nil && route["latest"]?.boolValue != nil)
+            }
             try require(steps.insert(step.text("id")).inserted)
             let pump = try step.text("pump")
             try require(["completion", "enqueue", "frame", "frames"].contains(pump))
@@ -215,12 +263,73 @@ enum Validation {
         func actions(_ values: [Input]) throws {
             for action in values {
                 try fields(action, ["operation", "target"])
+                if try action.text("operation") == "reportChanges" {
+                    try AdapterHandles.validateReport(action.required("target"))
+                    continue
+                }
+                if try action.text("operation") == "acceptSubscription" {
+                    try AdapterHandles.validateAccept(action.required("target"))
+                    continue
+                }
+                let operation = try action.text("operation")
+                if operation == "submitChangeRequest" || operation == "checkChangeRequest" {
+                    try AdapterChanges.validateSubmit(action.required("target"))
+                    continue
+                }
+                if operation == "lease" {
+                    try fields(action.required("target"), ["action", "target"])
+                    continue
+                }
+                if operation == "answerChangeRequest" {
+                    try AdapterChanges.validateAnswer(action.required("target"))
+                    continue
+                }
+                if operation == "receiveChangeAnswer" {
+                    try AdapterChanges.validateReceive(action.required("target"))
+                    continue
+                }
+                if operation == "compensateChangeRequest" {
+                    try AdapterChanges.validateCompensate(action.required("target"))
+                    continue
+                }
+                if operation == "receiveCompensationAnswer" {
+                    try AdapterChanges.validateReceiveCompensation(action.required("target"))
+                    continue
+                }
+                if operation == "wantsMessage" {
+                    // The message Wants asks about: its name and its tags as given.
+                    let target = try action.required("target")
+                    try fields(target, ["name", "tags"])
+                    try require(!(try target.text("name")).isEmpty)
+                    _ = try strings(target.required("tags"))
+                    continue
+                }
+                if operation == "loadStores" || operation == "printStores" {
+                    // A store load names its document or the printed text; both store actions may name distinct types.
+                    let target = try action.required("target")
+                    if operation == "printStores" {
+                        try fields(target, [], optional: ["types", "blocks"])
+                        try require(target["blocks"] == nil || target["blocks"]?.boolValue == true)
+                    } else if target["printed"] != nil {
+                        try fields(target, ["printed"], optional: ["types"])
+                        try require(target["printed"]?.boolValue == true)
+                    } else {
+                        try fields(target, ["document"], optional: ["types"])
+                        _ = try target.text("document")
+                    }
+                    if let types = target["types"] {
+                        let names = try strings(types)
+                        try require(!names.contains("") && Set(names.map { Array($0.unicodeScalars) }).count == names.count)
+                    }
+                    continue
+                }
                 let target = try action.text("target")
                 switch try action.text("operation") {
-                case "advanceMicroseconds": try require(Int64(target).map { $0 >= 0 } == true)
+                case "advanceMicroseconds", "setStorageLimit": try require(Int64(target).map { $0 >= 0 } == true)
                 case "loadProgram": try require(deferred.contains(target))
                 case "detachProgram": try require(programs.contains(target))
                 case "subscribeHandler", "unsubscribeHandler": try require(handlers.contains(target))
+                case "resetHost", "startHost", "handlerRevisionChanged": try require(target == "host")
                 default: try require(false)
                 }
             }
@@ -270,12 +379,31 @@ enum Validation {
         default:
             if input["entries"] != nil {
                 try require(type.first == ":" && type.dropFirst().first?.isUppercase == true)
-                try fields(input, ["type", "entries"])
+                if type != ":Map", let form = input["form"]?.stringValue {
+                    // A lazy or external Record form (specs/Conformance/MarkdownFormat.md#portable-message-and-value-shape).
+                    try require(form == "lazy" || form == "external")
+                    try fields(input, ["type", "entries", "form"], optional: form == "lazy" ? ["absent"] : [])
+                    for name in try input["absent"].map(array) ?? [] { try require(name.stringValue != nil) }
+                } else {
+                    try fields(input, ["type", "entries"])
+                }
                 for entry in try array(input.required("entries")) {
+                    if type == ":Map" && entry["handle"] != nil {
+                        try fields(entry, ["handle", "value"])
+                        try RuntimeValues.checkHandle(entry.text("handle"))
+                        try value(entry.required("value"))
+                        continue
+                    }
                     try fields(entry, ["key", "value"])
                     try require(entry["key"]?.stringValue != nil)
                     try value(entry.required("value"))
                 }
+            } else if type == ":Handle" {
+                try fields(input, ["type", "value"])
+                try RuntimeValues.checkHandle(input.text("value"))
+            } else if type == ":Type" || type == ":HandlerSet" || type == ":Handler" || [":Instant", ":DateTime", ":Date", ":Time", ":YearWeek", ":YearMonth", ":Duration"].contains(type) {
+                try fields(input, ["type", "value"])
+                _ = try RuntimeValues.decode(input)
             } else if type == ":Message" {
                 try fields(input, ["type", "message"])
                 try message(input.required("message"))

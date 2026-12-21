@@ -26,6 +26,10 @@ Trace lines follow the [session suite](sessions.md). Cases without a link drive 
 trace shows each topic message on the wire: after the frame header comes the mode byte, `00` for a full record or the
 distance to the base for a delta.
 
+Cases with `serverEnd` hand the server connection to a [server end](../../../specs/Network.md#ends), which accepts the
+client after its `connecting` event and serves the server's `publish`, `subscribe`, `unsubscribe` and `unpublish` steps
+for that client; their packets still move by the `transmit` and `receive` steps.
+
 ---
 
 ## Test: A confirmed state becomes the base of a delta
@@ -796,4 +800,263 @@ network:
     - "client connected"
     - "client message 0 0100020003000400"
     - "client closed network.malformed local \"\""
+```
+
+---
+
+## Test: A client that connects later receives the last state of a reliable topic
+
+The server end publishes two states of the reliable `:State` and one of the latest `:Pose` before any client connects. The client it then accepts is subscribed to every topic and receives the last `:State` at once, in full as reliable state 0 of its connection, right after `welcome`. The latest topic sends nothing on its own; a tick that includes it does (next case).
+
+### Case description
+
+```yaml
+gesBlock: case
+id: server-end-late-client
+requires:
+  optional: [network-server-end]
+networkApi:
+  sources: ["wire schema :State as {\n  a: :Number integer between 0 and 65535\n  b: :Number integer between 0 and 65535\n  c: :Number integer between 0 and 65535\n  d: :Number integer between 0 and 65535\n}\nwire schema :Pose as { x: :Number integer between 0 and 65535, y: :Number integer between 0 and 65535 }\nwire schema :Unit as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 65535\n}\nwire schema :Input as { aim: :Number integer between 0 and 255 }\n\nnetwork :Game as {\n  server publishes :State reliable\n  server publishes :Pose latest\n  server publishes :Unit reliable\n  client publishes :Input latest\n}\n"]
+  network: "Game"
+  options: {"ackDelayMicroseconds": 1}
+  token: ""
+  link: "none"
+  serverEnd: {"subscribeAll": true}
+  steps:
+    - {"publish": {"side": "server", "route": 0, "payload": "0100020003000400"}}
+    - {"publish": {"side": "server", "route": 0, "payload": "0900020003000400"}}
+    - {"publish": {"side": "server", "route": 1, "payload": "05000600"}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "03018080018080048080802001"}}
+    - {"receive": {"side": "client", "bytes": "05020000010000000909000900020003000400"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server publish queued"
+    - "server publish queued"
+    - "server publish queued"
+    - "client packet 014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "server packet 05020000010000000909000900020003000400"
+    - "client connected"
+    - "client message 0 0900020003000400"
+```
+
+---
+
+## Test: An unpublished reliable topic gives a later client nothing
+
+After `unpublish` the server end keeps no state of `:State`, so the client that connects afterwards receives none; the next publish reaches it as usual. Unpublishing a latest topic is an invalid argument.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: server-end-unpublished
+requires:
+  optional: [network-server-end]
+networkApi:
+  sources: ["wire schema :State as {\n  a: :Number integer between 0 and 65535\n  b: :Number integer between 0 and 65535\n  c: :Number integer between 0 and 65535\n  d: :Number integer between 0 and 65535\n}\nwire schema :Pose as { x: :Number integer between 0 and 65535, y: :Number integer between 0 and 65535 }\nwire schema :Unit as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 65535\n}\nwire schema :Input as { aim: :Number integer between 0 and 255 }\n\nnetwork :Game as {\n  server publishes :State reliable\n  server publishes :Pose latest\n  server publishes :Unit reliable\n  client publishes :Input latest\n}\n"]
+  network: "Game"
+  options: {"ackDelayMicroseconds": 1}
+  token: ""
+  link: "none"
+  serverEnd: {"subscribeAll": true}
+  steps:
+    - {"publish": {"side": "server", "route": 0, "payload": "0100020003000400"}}
+    - {"unpublish": {"side": "server", "route": 0}}
+    - {"unpublish": {"side": "server", "route": 1}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "03018080018080048080802001"}}
+    - {"publish": {"side": "server", "route": 0, "payload": "0200020003000400"}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "05020000010000000909000200020003000400"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server publish queued"
+    - "server error invalidArgument"
+    - "client packet 014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "server publish queued"
+    - "server packet 05020000010000000909000200020003000400"
+    - "client message 0 0200020003000400"
+```
+
+---
+
+## Test: A subscription that starts later receives the last reliable state in order
+
+Without automatic subscriptions a publish skips the client. Subscribing it to `:State` publishes the last state to it at once, behind the `:Unit` state queued to it before. Subscribing again sends nothing, nor does subscribing to the latest `:Pose`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: server-end-subscribe-replays
+requires:
+  optional: [network-server-end]
+networkApi:
+  sources: ["wire schema :State as {\n  a: :Number integer between 0 and 65535\n  b: :Number integer between 0 and 65535\n  c: :Number integer between 0 and 65535\n  d: :Number integer between 0 and 65535\n}\nwire schema :Pose as { x: :Number integer between 0 and 65535, y: :Number integer between 0 and 65535 }\nwire schema :Unit as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 65535\n}\nwire schema :Input as { aim: :Number integer between 0 and 255 }\n\nnetwork :Game as {\n  server publishes :State reliable\n  server publishes :Pose latest\n  server publishes :Unit reliable\n  client publishes :Input latest\n}\n"]
+  network: "Game"
+  options: {"ackDelayMicroseconds": 1}
+  token: ""
+  link: "none"
+  serverEnd: {"subscribeAll": false}
+  steps:
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "03018080018080048080802001"}}
+    - {"publish": {"side": "server", "route": 0, "payload": "0100020003000400"}}
+    - {"publish": {"side": "server", "route": 1, "payload": "05000600"}}
+    - {"subscribe": {"side": "server", "route": 2}}
+    - {"publish": {"side": "server", "route": 2, "payload": "012c01"}}
+    - {"subscribe": {"side": "server", "route": 0}}
+    - {"subscribe": {"side": "server", "route": 0}}
+    - {"subscribe": {"side": "server", "route": 1}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "0502000003000000040400012c01010100000909000100020003000400"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "server publish queued"
+    - "server publish queued"
+    - "server publish queued"
+    - "server packet 0502000003000000040400012c01010100000909000100020003000400"
+    - "client message 2 012c01"
+    - "client message 0 0100020003000400"
+```
+
+---
+
+## Test: A client that connects later receives a latest state with a tick
+
+A latest topic keeps its behavior: the client that connects after the server end published `:Pose` receives nothing until a tick includes the topic, which publishes the kept state to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: server-end-late-client-latest
+requires:
+  optional: [network-server-end]
+networkApi:
+  sources: ["wire schema :State as {\n  a: :Number integer between 0 and 65535\n  b: :Number integer between 0 and 65535\n  c: :Number integer between 0 and 65535\n  d: :Number integer between 0 and 65535\n}\nwire schema :Pose as { x: :Number integer between 0 and 65535, y: :Number integer between 0 and 65535 }\nwire schema :Unit as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 65535\n}\nwire schema :Input as { aim: :Number integer between 0 and 255 }\n\nnetwork :Game as {\n  server publishes :State reliable\n  server publishes :Pose latest\n  server publishes :Unit reliable\n  client publishes :Input latest\n}\n"]
+  network: "Game"
+  options: {"ackDelayMicroseconds": 1}
+  token: ""
+  link: "none"
+  serverEnd: {"subscribeAll": true}
+  steps:
+    - {"publish": {"side": "server", "route": 1, "payload": "05000600"}}
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "03018080018080048080802001"}}
+    - {"beginTick": "server"}
+    - {"include": {"side": "server", "route": 1}}
+    - {"endTick": "server"}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "0502000002000000050580050006000002000001020000"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "server publish queued"
+    - "client packet 014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "server endTick queued"
+    - "server packet 0502000002000000050580050006000002000001020000"
+    - "client message 1 05000600"
+    - "client tick 0"
+```
+
+---
+
+## Test: A replay that does not fit the send queue closes the client's connection
+
+The client's send queue holds 10 bytes. With the `:Unit` state queued, the last `:State` does not fit beside it when the
+subscription starts, so the server end closes the client's connection with `network.queueFull` rather than let the
+client miss the state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: server-end-replay-queue-full
+requires:
+  optional: [network-server-end]
+networkApi:
+  sources: ["wire schema :State as {\n  a: :Number integer between 0 and 65535\n  b: :Number integer between 0 and 65535\n  c: :Number integer between 0 and 65535\n  d: :Number integer between 0 and 65535\n}\nwire schema :Pose as { x: :Number integer between 0 and 65535, y: :Number integer between 0 and 65535 }\nwire schema :Unit as {\n  id: :Number integer between 0 and 255 key\n  hp: :Number integer between 0 and 65535\n}\nwire schema :Input as { aim: :Number integer between 0 and 255 }\n\nnetwork :Game as {\n  server publishes :State reliable\n  server publishes :Pose latest\n  server publishes :Unit reliable\n  client publishes :Input latest\n}\n"]
+  network: "Game"
+  options: {"ackDelayMicroseconds": 1, "maxSendQueueBytes": 10}
+  token: ""
+  link: "none"
+  serverEnd: {"subscribeAll": false}
+  steps:
+    - {"transmit": "client"}
+    - {"receive": {"side": "server", "bytes": "014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "03018080018080048080802001"}}
+    - {"publish": {"side": "server", "route": 0, "payload": "0100020003000400"}}
+    - {"subscribe": {"side": "server", "route": 2}}
+    - {"publish": {"side": "server", "route": 2, "payload": "012c01"}}
+    - {"subscribe": {"side": "server", "route": 0}}
+    - {"transmit": "server"}
+    - {"receive": {"side": "client", "bytes": "04116e6574776f726b2e717565756546756c6c00"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+network:
+  trace:
+    - "client packet 014745534e01c3a50292f985d5f604f8b212b1b59d58a3229c7718ecbbebba0067584bd2c51ab8721a3a2d1b7a15c18080018080048080802001000000"
+    - "server connecting -"
+    - "server connected"
+    - "server packet 03018080018080048080802001"
+    - "client connected"
+    - "server publish queued"
+    - "server publish queued"
+    - "server closed network.queueFull local \"\""
+    - "server packet 04116e6574776f726b2e717565756546756c6c00"
+    - "client closed network.queueFull peer \"\""
 ```

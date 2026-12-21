@@ -34,6 +34,8 @@ internal enum GesSyntaxNodeKind : byte
     AssemblyBlock,
     TagClause,
     SendExpression,
+    CancelExpression,
+    SubscribeExpression,
     ArgumentList,
     Argument,
     GuardedChoiceExpression,
@@ -53,6 +55,7 @@ internal enum GesSyntaxNodeKind : byte
     ObjectPattern,
     ObjectPatternEntry,
     ParenthesizedExpression,
+    StoreExpression,
     LiteralExpression,
     NameExpression,
     MessageExpression,
@@ -73,6 +76,12 @@ internal enum GesSyntaxNodeKind : byte
     TypeConstructorExpression,
     ClampExpression,
     VariadicExpression,
+    HandleDefinition,
+    TransactionBlock,
+    VerbStatement,
+    ChangeRequestHandler,
+    DecisionStatement,
+    RefusalStatement,
     Error
 }
 
@@ -150,6 +159,8 @@ internal enum GesSyntaxRole : byte
     WeightBinding,
     FoldAccumulator,
     GeneratedBinding,
+    // The entry a deferred send binds with `as`, which only its message's arguments see.
+    WatchBinding,
     AssemblyDeclaration,
     Parameter,
     UnlabeledParameter,
@@ -240,6 +251,7 @@ internal sealed record GesSyntaxDiagnostic(string Code, string Message, int Line
 {
     internal const string Syntax = "parse.syntax";
     internal const string SourceNestingExceeded = "parse.sourceNestingExceeded";
+    internal const string AmbiguousUnit = "parse.ambiguousUnit";
 }
 
 /// <summary>

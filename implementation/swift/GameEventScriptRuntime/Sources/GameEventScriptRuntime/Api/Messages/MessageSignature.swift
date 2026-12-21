@@ -73,6 +73,18 @@ public struct GesMessageSignature: Hashable, CustomStringConvertible, Sendable {
         return GameEventScriptMessage(normalizedName: name, arguments: GesMessageArguments(normalizedNames: parameters, values: arguments), signatureId: signatureId, normalizedTags: [])
     }
 
+    /// Binds ordered values to this signature with already checked delivery tags, or returns nil for an empty name, a
+    /// system endpoint or wrong arity.
+    ///
+    /// Neither the name, the labels nor the tags are checked again, and the values and tags are shared, not copied, so a
+    /// signature and tags held for the life of a program, as generated message types hold them, make each message cost
+    /// one allocation. The result equals, hashes and serializes exactly like the message created with the same name,
+    /// arguments and tags.
+    public func makeMessage(_ arguments: [GesValue], tags: GesMessageTags) -> GameEventScriptMessage? {
+        guard !name.isEmpty, !storage.isSystemEndpoint, arguments.count == parameters.count else { return nil }
+        return GameEventScriptMessage(normalizedName: name, arguments: GesMessageArguments(normalizedNames: parameters, values: arguments), signatureId: signatureId, normalizedTags: tags.tags)
+    }
+
     /// Binds ordered values to this signature, throwing when a concrete message cannot be created.
     public func withArguments(_ arguments: [GesValue]) throws -> GameEventScriptMessage {
         guard !storage.isSystemEndpoint else { throw GesMessageError.invalidName }
@@ -89,7 +101,21 @@ public struct GesMessageSignature: Hashable, CustomStringConvertible, Sendable {
     /// Hashes the signature identity; the numeric hash is process-local.
     public func hash(into hasher: inout Hasher) { GesText.hashScalars(signatureId, into: &hasher) }
 
-    private init(normalizedName: String, parameters: [String]) {
+    init(normalizedName: String, parameters: [String]) {
         storage = GesSignatureStorage(name: normalizedName, parameters: parameters, signatureId: normalizedName + "(" + parameters.joined(separator: ",") + ")")
+    }
+}
+
+/// Codable as the Handler value object of the V1 value JSON, as `GesValue.handler(_:)` writes it.
+extension GesMessageSignature: Codable {
+    /// Writes the signature as the Handler value object of the V1 value JSON.
+    public func encode(to encoder: any Encoder) throws { try GesValue.handler(self).encode(to: encoder) }
+
+    /// Reads a Handler value object; any other value is `DecodingError.typeMismatch`.
+    public init(from decoder: any Decoder) throws {
+        guard let signature = try GesValue(from: decoder).signatureValue else {
+            throw DecodingError.typeMismatch(GesMessageSignature.self, .init(codingPath: decoder.codingPath, debugDescription: "The JSON value is no Handler."))
+        }
+        self = signature
     }
 }

@@ -1,0 +1,37 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Handle types whose id holds several values (specs/Schemas.md#ids-of-several-values): sets of Text, tags, integers,
+// stepped quantities and percentages, and a record with defaults and optional fields. Generated handles hold the canonical
+// text, build from typed elements or the value of the id and give them back; a keyed type and a part-less attached type
+// reuse their root's id, and wire readers refuse a text that spells the id in another way.
+schema :State as { n: :Number integer between 0 and 9 }
+type :TagName as :Text max 24
+schema :WorkflowQuery as {
+  tags: :List(:TagName) max 8
+  text: :Text max 64 optional
+  state: :Tag(#active, #archived) optional
+  within: :Quantity(m) integer between 0m and 500km optional
+  price: :Number between 0 and 100000 step 0.01 optional
+  on: :Boolean default false
+  page: :Number integer between 1 and 10000 default 1
+}
+handle @WorkflowList of :State with id :List(:TagName) max 8 versioned by revision
+handle @WorkflowPage of :State with id :WorkflowQuery versioned by revision
+handle @Steps with id :List(:Quantity(m) between 0m and 5km step 0.5m) max 4
+handle @Kinds with id :List(:Tag(#west, #east)) max 2
+handle @Sizes with id :List(:Number integer between -5 and 99) max 3
+handle @Shares with id :List(:Percentage between 0% and 100% step 1%) max 3
+handle @Note of :State keyed by @WorkflowList with part :Number integer between 0 and 9 versioned by revision
+handle @Slot of :State attached to @WorkflowPage
+
+wire(ids) model(ids) schema :World as {
+  list: @WorkflowList~
+  page: @WorkflowPage
+  steps: @Steps
+  kinds: @Kinds optional
+  sizes: @Sizes
+  shares: @Shares
+  note: @Note~
+  slot: @Slot optional
+  lists: :List(@WorkflowList) max 4
+}

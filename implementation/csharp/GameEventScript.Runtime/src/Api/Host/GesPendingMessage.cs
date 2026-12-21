@@ -17,8 +17,18 @@ internal struct GesPendingMessage
     private int _exactIndex;
     private int _nameIndex;
 
-    internal GesPendingMessage(GameEventScriptMessage message, GesSubscriptionEntry[] exact, GesSubscriptionEntry[] names, long id, GesProgramInstance? initialization = null, GesProgramInstance? initializationOutput = null)
+    internal GesPendingMessage(
+        GameEventScriptMessage message,
+        GesSubscriptionEntry[] exact,
+        GesSubscriptionEntry[] names,
+        long id,
+        GesProgramInstance? initialization = null,
+        GesProgramInstance? initializationOutput = null,
+        GesNamedTimer? timer = null,
+        GesWatcher? watcher = null)
     {
+        Timer = timer;
+        Watcher = watcher;
         Message = message;
         Id = id;
         Initialization = initialization;
@@ -33,7 +43,30 @@ internal struct GesPendingMessage
     /// <summary>Gets the host-local send ID that observer callbacks report for this message.</summary>
     internal long Id { get; }
     internal GesProgramInstance? Initialization { get; }
+    /// <summary>Gets the named timer whose firing this message is, or null.</summary>
+    internal GesNamedTimer? Timer { get; }
+    /// <summary>Gets the deferred send whose firing this message is, or null (specs/HostRuntime.md#deferred-sends).</summary>
+    internal GesWatcher? Watcher { get; }
     private GesProgramInstance? InitializationOutput { get; }
+    /// <summary>Gets the answers for the message's <c>resolved</c> arguments that released it, or null (specs/HostRuntime.md#resolved-arguments).</summary>
+    internal GesHeldSnapshot? Snapshot { get; set; }
+    /// <summary>Adds the captured handlers that mark an argument <c>resolved</c> to the list; false when there are none.</summary>
+    internal bool CollectResolving(List<GesSubscriptionEntry> into)
+    {
+        var start = into.Count;
+        foreach (var entry in _exact) if (entry.ResolvedArguments is not null && CanReceive(entry)) into.Add(entry);
+        foreach (var entry in _names) if (entry.ResolvedArguments is not null && CanReceive(entry)) into.Add(entry);
+        return into.Count > start;
+    }
+
+    /// <summary>Gets whether any captured handler marks an argument <c>resolved</c>.</summary>
+    internal bool HasResolving()
+    {
+        foreach (var entry in _exact) if (entry.ResolvedArguments is not null) return true;
+        foreach (var entry in _names) if (entry.ResolvedArguments is not null) return true;
+        return false;
+    }
+
     internal bool HasRecipients()
     {
         if (InitializationOutput?.StartResult is { State: not GesStartState.Ready }) return false;

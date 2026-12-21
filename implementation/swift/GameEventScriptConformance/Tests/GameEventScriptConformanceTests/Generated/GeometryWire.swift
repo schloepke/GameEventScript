@@ -1519,13 +1519,13 @@ extension GeometryWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -1612,12 +1612,12 @@ extension GeometryWire {
         /// The field `outline`, the points of a polygon in meter, at most 3.
         @exclusivity(unchecked) var outline: [GesPoint] = []
         /// The field `outline` as a polygon; reading it allocates.
-        var outlinePoly: GesPoly { GesPoly(outline) }
+        var outlinePoly: GesPoly { GesPoly(self.outline) }
 
         /// The field `free`, the points of a polygon, at most 4.
         @exclusivity(unchecked) var free: [GesPoint] = []
         /// The field `free` as a polygon; reading it allocates.
-        var freePoly: GesPoly { GesPoly(free) }
+        var freePoly: GesPoly { GesPoly(self.free) }
 
         /// The field `pick`, the selected alternative.
         @exclusivity(unchecked) var pick: PickAlternative = .box
@@ -1626,15 +1626,15 @@ extension GeometryWire {
 
         /// The field `rings`, at most 2 elements.
         @exclusivity(unchecked) var rings: [RingsItem] = []
-        @exclusivity(unchecked) private var __ringsPool: [RingsItem] = []
+        @exclusivity(unchecked) private var __rings_Pool: [RingsItem] = []
 
         /// Sets `rings` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setRingsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.rings.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__ringsPool.count { self.__ringsPool.append(RingsItem()) }
-                self.rings.append(self.__ringsPool[position])
+                if position == self.__rings_Pool.count { self.__rings_Pool.append(RingsItem()) }
+                self.rings.append(self.__rings_Pool[position])
             }
         }
 
@@ -1965,8 +1965,8 @@ extension GeometryWire {
                 if count > 2 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 36]) }
                 self.rings.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__ringsPool.count { self.__ringsPool.append(RingsItem()) }
-                    let item = self.__ringsPool[position]
+                    if position == self.__rings_Pool.count { self.__rings_Pool.append(RingsItem()) }
+                    let item = self.__rings_Pool[position]
                     try item.__readFields(&reader, paths, at + 37)
                     self.rings.append(item)
                 }
@@ -1978,7 +1978,7 @@ extension GeometryWire {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__ringsPool { item.__mark(busy) }
+            for item in self.__rings_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -2359,8 +2359,8 @@ extension GeometryWire {
             }
             self.rings.removeAll(keepingCapacity: true)
             for index36 in 0..<other.rings.count {
-                if index36 == self.__ringsPool.count { self.__ringsPool.append(RingsItem()) }
-                let item36 = self.__ringsPool[index36]
+                if index36 == self.__rings_Pool.count { self.__rings_Pool.append(RingsItem()) }
+                let item36 = self.__rings_Pool[index36]
                 item36.copy(from: other.rings[index36])
                 self.rings.append(item36)
             }
@@ -3627,8 +3627,8 @@ extension GeometryWire {
                         if count > 2 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 36]) }
                         self.rings.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__ringsPool.count { self.__ringsPool.append(RingsItem()) }
-                            let item = self.__ringsPool[position]
+                            if position == self.__rings_Pool.count { self.__rings_Pool.append(RingsItem()) }
+                            let item = self.__rings_Pool[position]
                             try item.__readFields(&reader, paths, at + 37)
                             self.rings.append(item)
                         }
@@ -3638,8 +3638,8 @@ extension GeometryWire {
                 } else {
                     self.rings.removeAll(keepingCapacity: true)
                     for index36 in 0..<baseline.rings.count {
-                        if index36 == self.__ringsPool.count { self.__ringsPool.append(RingsItem()) }
-                        let item36 = self.__ringsPool[index36]
+                        if index36 == self.__rings_Pool.count { self.__rings_Pool.append(RingsItem()) }
+                        let item36 = self.__rings_Pool[index36]
                         item36.copy(from: baseline.rings[index36])
                         self.rings.append(item36)
                     }
@@ -3653,13 +3653,13 @@ extension GeometryWire {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -3676,7 +3676,7 @@ extension GeometryWire {
             /// The field `[]`, the points of a polygon in meter, at most 2.
             @exclusivity(unchecked) var value: [GesPoint] = []
             /// The field `[]` as a polygon; reading it allocates.
-            var valuePoly: GesPoly { GesPoly(value) }
+            var valuePoly: GesPoly { GesPoly(self.value) }
 
             /// Creates an element with every field at its zero value.
             init() {}
@@ -3831,7 +3831,7 @@ private enum __GesSchemas637c319426c2d27b {
     static func bind(_ root: String, _ bindingHash: UInt64) -> Result<GesBoundSchema, any Error> {
         Result {
             let parameters = GesSchemaParameters()
-            let bound = try set.get().schema(root).bind(parameters: parameters)
+            let bound = try set.get().schema(root).bindReached(parameters: parameters)
             if bound.bindingHash != bindingHash { throw Mismatch() }
             return bound
         }

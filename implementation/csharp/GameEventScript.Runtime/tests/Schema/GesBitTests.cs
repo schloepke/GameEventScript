@@ -224,9 +224,10 @@ public sealed class GesBitTests
         }
 
         Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
         Assert.AreNotEqual(0, sink);
     }
 

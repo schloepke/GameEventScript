@@ -1,0 +1,31 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the model message benchmark: a sensor contact of 16 fields, half of them optional, mixing numbers,
+// quantities, a Boolean, texts, closed and open tags, a point and a handle, carried by a message beside a text, as a game
+// server builds one per detection and delivers it to script handlers.
+tags :SensorFamily as (#proximity, #radar, #passive, #field)
+
+handle @Target with id :Number integer between 0 and 2_147_483_647
+
+model(sensed) schema :SensorContact as {
+  family: :SensorFamily
+  class: :Tag(#ultrasonic, #lidar, #search, #tracking)
+  part: :Text
+  time: :Quantity(s)
+  bearing: :Quantity(°)
+  kind: :Tag
+  strength: :Number
+  tracked: :Boolean
+  change: :Tag(#entered, #left, #moved) optional
+  range: :Quantity(m) optional
+  position: :Point(m) optional
+  elevation: :Quantity(°) optional
+  level: :Quantity(dB) optional
+  revision: :Number integer optional
+  label: :Text optional
+  target: @Target optional
+}
+
+model(sensed) messages SensedEvents as (Sensed)
+
+message Sensed(part: :Text, contact: :SensorContact)

@@ -7,6 +7,13 @@ enum GesProgramDumper {
     /// Renders a validated Program as deterministic GESA text, optionally including instruction addresses. Performs no
     /// execution or file I/O.
     static func dump(_ program: GameEventScriptProgram, includeInstructionAddresses: Bool = false) -> String { GesProgramDump(program).dump(addresses: includeInstructionAddresses) }
+
+    // The 64-bit schema hash of a handle type import, stored as four 16-bit words with the least significant first.
+    static func handleTypeHash(_ binding: GesBindingSegment.Entry) -> UInt64 {
+        var hash: UInt64 = 0
+        for (index, word) in binding.argumentNames.prefix(4).enumerated() { hash |= UInt64(word) << UInt64(16 * index) }
+        return hash
+    }
 }
 
 private final class GesProgramDump {
@@ -37,6 +44,7 @@ private final class GesProgramDump {
                     case .function: codePrefix = "function_"
                     case .predicate: codePrefix = "predicate_"
                     case .record: codePrefix = "record_"
+                    case .changeRequestHandler: codePrefix = "changeRequest_"
                     default: codePrefix = ""
                     }
                     var candidate = codePrefix + name
@@ -46,7 +54,7 @@ private final class GesProgramDump {
                         suffix += 1
                     }
                     codeNames[address] = candidate
-                    let kind = binding.isHandler ? "handler" : String(describing: binding.kind)
+                    let kind = binding.kind == .changeRequestHandler ? "changeRequest" : binding.isHandler ? "handler" : String(describing: binding.kind)
                     codeComments[address] = kind + " " + signature(binding, escaped: false, tags: false)
                 }
             }
@@ -69,6 +77,8 @@ private final class GesProgramDump {
                     case .itemRegisterList: name = "Items"
                     case .valueRegisterList: name = "Values"
                     case .captureRegisterList: name = "Captures"
+                    case .indexRegisterList: name = "Indexes"
+                    case .recordRegisterList: name = "Records"
                     case .sourceRegisterList: name = "Sources"
                     case .targetRegisterList: name = "Targets"
                     default: name = "Tags"
@@ -108,10 +118,19 @@ private final class GesProgramDump {
         endRegion("Lists")
         region("Bindings", segment: "bind")
         for (index, binding) in p.bindings.enumerated() {
-            output += aligned(bindLabels[index]) + ".bind " + enumName(binding.kind) + " id=" + (binding.id == .max ? "none" : String(binding.id)) + " name=" + textLabels[Int(binding.name)] + " args=" + texts(binding.argumentNames)
+            output += aligned(bindLabels[index]) + ".bind " + enumName(binding.kind) + " id=" + (binding.id == .max ? "none" : String(binding.id)) + " name=" + textLabels[Int(binding.name)]
+            // A handle type import keeps its schema hash, not text, in its argument list.
+            if binding.kind == .handleType {
+                output += " hash=0x" + GesProgramDump.hex16(GesProgramDumper.handleTypeHash(binding))
+            } else if binding.kind == .storeType {
+                output += storeType(GesStoreTypeLayout.read(binding.argumentNames))
+            } else {
+                output += " args=" + texts(binding.argumentNames)
+            }
             if binding.entryAddress != .max { output += " entry=" + code(binding.entryAddress) }
             if !binding.requiredTags.isEmpty { output += " requiredTags=" + texts(binding.requiredTags) }
             if !binding.requiredTagAlternatives.isEmpty { output += " tagAlternatives=[" + binding.requiredTagAlternatives.map(texts).joined(separator: ", ") + "]" }
+            if !binding.resolvedArguments.isEmpty { output += " resolvedArguments=[" + binding.resolvedArguments.map { String($0) }.joined(separator: ", ") + "]" }
             if !binding.excludedTags.isEmpty { output += " excludedTags=" + texts(binding.excludedTags) }
             output += " // \"" + signature(binding, escaped: true, tags: true) + "\"\n"
         }
@@ -156,19 +175,30 @@ private final class GesProgramDump {
             let parts = i.operands
             let operands = parts.enumerated().map { operand(i, $0.element, $0.offset, address) }.filter { !$0.isEmpty }
             if !operands.isEmpty { output += " " + operands.joined(separator: ", ") }
-            if [.iteratorCreate, .iteratorCreateOrJump].contains(i.opcode), i.unitAndFlags >> 5 != 0 {
-                output += " mode=" + ["Normal", "Union", "Intersect", "Difference", "Lockstep", "Cartesian", "Entries"][Int(i.unitAndFlags >> 5)]
-            } else if [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp].contains(i.opcode), i.unitAndFlags & 64 != 0 {
+            if [.iteratorCreate, .iteratorCreateOrJump].contains(i.opcode), i.modifiers >> 5 != 0 {
+                output += " mode=" + ["Normal", "Union", "Intersect", "Difference", "Lockstep", "Cartesian", "Entries"][Int(i.modifiers >> 5)]
+            } else if [.move, .add, .subtract, .multiply, .divide, .power, .integerDivide, .modulo, .remainder, .min, .max, .negate, .abs, .clamp].contains(i.opcode), i.modifiers & 64 != 0 {
                 output += " mode=Numeric"
             } else if i.opcode == .parseLiteral {
-                if i.unitAndFlags & 64 != 0 { output += " mode=Strict" }
-            } else if i.opcode == .iteratorNext && i.unitAndFlags & 32 != 0 {
+                if i.modifiers & 64 != 0 { output += " mode=Strict" }
+            } else if i.opcode == .iteratorNext && i.modifiers & 32 != 0 {
                 output += " output=Components"
+            } else if i.isLazyStoreRead {
+                output += " flags=Iterate"
+            } else if i.opcode.isTransaction {
+                var flags: [String] = []
+                if i.modifiers & 0x20 != 0 { flags.append(i.opcode == .transactionBegin ? "Overwrite" : i.opcode == .transactionCommit ? "WithHandle" : "Element") }
+                if i.modifiers & 0x40 != 0 { flags.append(i.opcode == .transactionBegin ? "Keyed" : "CheckedCast") }
+                if !flags.isEmpty { output += " flags=" + flags.joined(separator: ", ") }
             } else {
                 var flags: [String] = []
-                if i.normalizeResultAsPredicate { flags.append("NormalizeResultAsPredicate") }
-                if i.unitAndFlags & 0x40 != 0 { flags.append("WithTags") }
-                if i.unitAndFlags & 0x80 != 0 { flags.append("Indirect") }
+                if i.opcode.isResultSend {
+                    if i.modifiers & 0x20 != 0 { flags.append("Repeat") }
+                } else if i.normalizeResultAsPredicate {
+                    flags.append("NormalizeResultAsPredicate")
+                }
+                if i.modifiers & 0x40 != 0 { flags.append("WithTags") }
+                if i.modifiers & 0x80 != 0 { flags.append("Indirect") }
                 if !flags.isEmpty { output += " flags=" + flags.joined(separator: ", ") }
             }
             let comments = parts.compactMap { comment(i, $0) }
@@ -187,11 +217,12 @@ private final class GesProgramDump {
         }
         if part.isAddress { return code(i.address(part)) }
         if part.isList { return listLabels[Int(i.list(part))] }
-        if part.isString { return textLabels[Int(part == .customTypeName ? i.word2 : i.word1)] }
+        if part.isString { return textLabels[Int(i.string(part))] }
         switch part {
         case .outboundMessage, .recordReference, .externalReference: return binding(i, part).map { bindLabels[$0] } ?? "Bind_none"
         case .localRegisterDelta, .diceCount, .spatialStart, .fromImmediate: return "#" + String(i.signedWord1)
-        case .countImmediate where i.opcode == .splitText: return "#" + String(i.a)
+        case .countImmediate where i.opcode == .splitText || i.opcode == .cancelTimers || i.opcode == .subscribe || i.opcode == .unsubscribe || i.opcode == .transactionPath: return "#" + String(i.a)
+        case .countImmediate where i.opcode == .transactionVerb: return "#" + String(i.b)
         case .diceSideCount, .countImmediate, .toImmediate: return "#" + String(i.signedWord2)
         case .indexImmediate: return "#" + String(i.word1)
         case .stepImmediate: return "#" + String(Int16(bitPattern: i.a))
@@ -201,8 +232,42 @@ private final class GesProgramDump {
         case .typeKind: return GesBytecodeTypeKind(rawValue: i.word2).map(enumName) ?? "Unknown"
         case .patternKind: return GesBytecodePatternKind(rawValue: i.a).map(enumName) ?? "Unknown"
         case .seriesKind: return GesBytecodeSeriesKind(rawValue: i.word2).map(enumName) ?? "Unknown"
+        case .fieldImmediate:
+            if i.c == .max { return "entry" }
+            if i.opcode == .transactionVerb && i.d == GesTransactionVerbKind.reject.rawValue { return GesTransactionReason(rawValue: i.c).map(enumName) ?? String(i.c) }
+            return "#" + String(i.c)
+        case .verbKind: return GesTransactionVerbKind(rawValue: i.d).map(enumName) ?? String(i.d)
+        case .watchCondition: return watchCondition(i.d)
+        case .pathVerb:
+            return i.d == GesPathVerb.defaults ? "Defaults" : i.d == GesPathVerb.setDefaults ? "SetDefaults" : GesChangeVerb(pathVerb: i.d).map(enumName) ?? String(i.d)
+        case .arithmeticOperator: return GesTransactionOperator(rawValue: i.d).map(enumName) ?? String(i.d)
         default: return ""
         }
+    }
+
+    // The condition of a watching send, with `+Store` for a whole store, `+Named` for a named watcher and `+BoundN` for the
+    // argument the firing entry fills.
+    private func watchCondition(_ word: UInt16) -> String {
+        var text = GesWatchCondition(rawValue: word & GesWatchWord.conditionMask).map(enumName) ?? String(word & GesWatchWord.conditionMask)
+        if word & GesWatchWord.store != 0 { text += "+Store" }
+        if word & GesWatchWord.named != 0 { text += "+Named" }
+        let bound = Int(word >> GesWatchWord.boundShift)
+        if bound > 0 { text += "+Bound" + String(bound - 1) }
+        return text
+    }
+
+    // An internal store type: its hash, state record, root, the forms of its id and part and the bytes of one full entry.
+    private func storeType(_ layout: GesStoreTypeLayout) -> String {
+        var result = " hash=0x" + GesProgramDump.hex16(layout.hash) + " state=" + textLabels[Int(layout.stateName)]
+        if layout.rooted { result += " root=" + textLabels[Int(layout.rootName)] }
+        if !layout.rooted { result += " id=" + storeKey(layout.flags & GesStoreTypeLayout.idText != 0, layout.idMinimum, layout.idMaximum, layout.idMaxLength) }
+        if layout.parted { result += " part=" + storeKey(layout.flags & GesStoreTypeLayout.partText != 0, layout.partMinimum, layout.partMaximum, layout.partMaxLength) }
+        result += " entryBytes=" + String(layout.entryBytes)
+        return result
+    }
+
+    private func storeKey(_ text: Bool, _ minimum: Int64, _ maximum: Int64, _ maxLength: UInt32) -> String {
+        text ? "text(" + String(maxLength) + ")" : "integer(" + String(minimum) + ".." + String(maximum) + ")"
     }
 
     private func floatImmediate(_ value: Double) -> String {
@@ -239,7 +304,7 @@ private final class GesProgramDump {
     }
 
     func comment(_ i: GesBytecodeInstruction, _ part: GesOperand) -> String? {
-        if part.isString { return quote(text(part == .customTypeName ? i.word2 : i.word1)) }
+        if part.isString { return quote(text(i.string(part))) }
         if part.isTextList {
             let values = p.uint16IndexLists[Int(i.list(part))]
             return values.isEmpty ? nil : values.map { quote(text($0)) }.joined(separator: ", ")
@@ -259,6 +324,8 @@ private final class GesProgramDump {
         func resolve(_ id: UInt16) -> String { escaped ? escape(text(id)) : text(id) }
 
         var result = resolve(binding.name)
+        if binding.kind == .handleType || binding.kind == .storeType { return "@" + result }
+        if binding.kind == .changeRequestHandler { result = "@" + result }
         if binding.kind == .messageNameHandler { result += " as message" } else { result += "(" + binding.argumentNames.map(resolve).joined(separator: ", ") + ")" }
         if tags {
             let matching = binding.requiredTags.map { "#" + resolve($0) } + binding.requiredTagAlternatives.map { $0.map { "#" + resolve($0) }.joined(separator: " | ") }
@@ -269,6 +336,11 @@ private final class GesProgramDump {
     }
 
     func text(_ index: UInt16) -> String { p.stringConstants[Int(index)] }
+
+    static func hex16(_ value: UInt64) -> String {
+        let digits = String(value, radix: 16)
+        return String(repeating: "0", count: 16 - digits.count) + digits
+    }
 
     func texts(_ values: [UInt16]) -> String { "[" + values.map { textLabels[Int($0)] }.joined(separator: ", ") + "]" }
 
@@ -284,6 +356,7 @@ private final class GesProgramDump {
         case .messageHandler, .messageNameHandler: "Handler"
         case .extensionCall: "Extension"
         case .outboundMessage: "Outbound"
+        case .changeRequestHandler: "ChangeRequest"
         default: enumName(kind)
         }
     }
@@ -291,6 +364,7 @@ private final class GesProgramDump {
     func labelName(_ text: String) -> String {
         if text.unicodeScalars.allSatisfy({ $0.properties.isWhitespace }) { return "" }
         var output = ""
+        // Per UTF-16 code unit, as the C# port iterates chars: a supplementary scalar becomes two `_`, in both ports.
         for (index, scalar) in text.utf16.enumerated() {
             let letter = (65...90).contains(scalar) || (97...122).contains(scalar)
             let digit = (48...57).contains(scalar)
@@ -315,6 +389,7 @@ private final class GesProgramDump {
 
     func quote(_ text: String) -> String { "\"" + escape(text) + "\"" }
 
+    // The label length in UTF-16 code units, as the C# port counts chars (labels are ASCII).
     func aligned(_ label: String) -> String { label + ":" + String(repeating: "\t", count: max(1, (20 - label.utf16.count - 1 + 3) / 4)) }
 
     func blank() { if !output.isEmpty && !output.hasSuffix("\n\n") { output += "\n" } }

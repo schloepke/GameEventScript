@@ -52,7 +52,30 @@ enum GesNumber {
         var significand = String(parts[0])
         if significand.hasSuffix(".0") { significand.removeLast(2) }
         guard parts.count == 2, let exponent = Int(parts[1]) else { return significand }
+        // Product JSON writes plain digits for decimal exponents -4 through 16; Swift switches above 2^53 already.
+        if exponent >= 15 && exponent <= 16 { return plain(significand, exponent) }
         return significand + "e" + String(exponent)
+    }
+
+    /// The bytes a finite value is written in at most: 17 digits, two signs, a point, `e` and three exponent digits take 24.
+    static let longestFloat = 32
+
+    /// Whether bytes are what `format` writes for a finite value, without allocating for a value of up to 15 characters.
+    static func writesAs(_ value: Double, _ bytes: UnsafeRawBufferPointer) -> Bool {
+        if value == 0 { return bytes.count == 1 && bytes[0] == 48 }
+        let text = String(value)
+        if text.utf8.contains(101) { return bytes.elementsEqual(format(value).utf8) }
+        return bytes.elementsEqual(text.hasSuffix(".0") ? text.utf8.dropLast(2) : text.utf8[...])
+    }
+
+    // Moves the decimal point of a one-digit-integer significand `exponent` places to the right.
+    private static func plain(_ significand: String, _ exponent: Int) -> String {
+        let negative = significand.hasPrefix("-")
+        let digits = Array(significand.utf8.filter { $0 != 46 && $0 != 45 })
+        let point = exponent + 1
+        let integer = digits.count >= point ? Array(digits.prefix(point)) : digits + Array(repeating: 48, count: point - digits.count)
+        let fraction = digits.count > point ? "." + String(decoding: digits.dropFirst(point), as: UTF8.self) : ""
+        return (negative ? "-" : "") + String(decoding: integer, as: UTF8.self) + fraction
     }
 
     /// Formats a ratio as Percentage without performing a rounded or overflowing multiplication by 100.

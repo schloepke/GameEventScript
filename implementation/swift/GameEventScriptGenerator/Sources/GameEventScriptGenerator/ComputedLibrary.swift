@@ -8,12 +8,15 @@
 /// resolved when the code is generated. Functions and powers add the math helpers, which only a generation that uses them
 /// holds. Both generators write identical text.
 enum GesComputedLibrary {
-    static func write(_ code: inout GesSchemaPlanner.Code, _ helper: String, swift: Bool, values: Bool, math: Bool, spatial: Bool = false) {
+    static func write(_ code: inout GesSchemaPlanner.Code, _ helper: String, swift: Bool, values: Bool, math: Bool, spatial: Bool, integers: Bool, temporal: Bool = false) {
         var text = (swift ? swiftHead : csharpHead) + (swift ? swiftStatic : csharpStatic)
+        if integers { text += "\n" + (swift ? swiftIntegers : csharpIntegers) }
         if math { text += "\n" + (swift ? swiftMath : csharpMath) }
         if values { text += "\n" + (swift ? swiftValues : csharpValues) }
+        if values && integers { text += "\n" + (swift ? swiftIntegerValues : csharpIntegerValues) }
         if values && math { text += "\n" + (swift ? swiftMathValues : csharpMathValues) }
         if spatial { text += "\n" + (swift ? swiftSpatial : csharpSpatial) }
+        if values && temporal { text += "\n" + (swift ? swiftTemporal : csharpTemporal) }
         text += "}"
         for line in GesComputedEmitter.replace(text, "@HELPER@", helper).split(separator: "\n", omittingEmptySubsequences: false) { code.line(String(line)) }
     }
@@ -156,7 +159,7 @@ enum GesComputedLibrary {
             }
 
             /// A number, or the fallback where it is nothing.
-            static func otherwise(_ value: Double, _ fallback: Double) -> Double { value.isNaN ? fallback : value }
+            static func otherwise(_ value: Double, _ fallback: @autoclosure () -> Double) -> Double { value.isNaN ? fallback() : value }
 
             private static func whole(_ value: Double) -> Bool {
                 value >= -9_223_372_036_854_775_808.0 && value < 9_223_372_036_854_775_808.0 && value == value.rounded(.towardZero)
@@ -198,10 +201,58 @@ enum GesComputedLibrary {
             static func same(_ a: Bool?, _ b: Bool?) -> Bool? { a == nil || b == nil ? nil : a == b }
 
             /// Three-valued and: false wins over nothing.
-            static func and(_ a: Bool?, _ b: Bool?) -> Bool? { a == false || b == false ? false : a == true && b == true ? true : nil }
+            static func and(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+                if a == false { return false }
+                let second = b()
+                return second == false ? false : a == true && second == true ? true : nil
+            }
 
             /// Three-valued or: true wins over nothing.
-            static func or(_ a: Bool?, _ b: Bool?) -> Bool? { a == true || b == true ? true : a == false && b == false ? false : nil }
+            static func or(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+                if a == true { return true }
+                let second = b()
+                return second == true ? true : a == false && second == false ? false : nil
+            }
+
+        """
+
+    private static let csharpIntegers = """
+            /// <summary>The integer of an integer field, held within Int64 where a record holds values outside their ranges.</summary>
+            internal static long ToInteger(double value)
+                => value >= 9223372036854775808d ? long.MaxValue : value < -9223372036854775808d ? long.MinValue : double.IsNaN(value) ? 0 : (long)value;
+
+            /// <summary>The integer of an optional integer field, absent where the expression gives nothing.</summary>
+            internal static long? ToOptionalInteger(double value) => double.IsNaN(value) ? null : ToInteger(value);
+
+        """
+
+    private static let swiftIntegers = """
+            /// The integer of an integer field, held within Int64 where a record holds values outside their ranges.
+            static func toInteger(_ value: Double) -> Int64 {
+                value >= 9_223_372_036_854_775_808.0 ? Int64.max : value < -9_223_372_036_854_775_808.0 ? Int64.min : value.isNaN ? 0 : Int64(value)
+            }
+
+            /// The integer of an optional integer field, absent where the expression gives nothing.
+            static func toOptionalInteger(_ value: Double) -> Int64? { value.isNaN ? nil : toInteger(value) }
+
+            /// The integer of an integer field whose range lies within Int32, held within Int.
+            static func toInt(_ value: Double) -> Int { Int(clamping: toInteger(value)) }
+
+            static func toOptionalInt(_ value: Double) -> Int? { value.isNaN ? nil : toInt(value) }
+
+        """
+
+    private static let csharpIntegerValues = """
+            internal static long WholeNumber(Value value) => value.Kind == 1 ? value.Whole : ToInteger(value.Number);
+
+            internal static long? OptionalWholeNumber(Value value) => value.Kind == 0 ? null : WholeNumber(value);
+
+        """
+
+    private static let swiftIntegerValues = """
+            static func wholeNumber(_ value: Value) -> Int64 { value.kind == 1 ? value.whole : toInteger(value.number) }
+
+            static func optionalWholeNumber(_ value: Value) -> Int64? { value.kind == 0 ? nil : wholeNumber(value) }
 
         """
 
@@ -403,8 +454,6 @@ enum GesComputedLibrary {
                 return Float(x < lower ? lower : x > upper ? upper : x);
             }
 
-            internal static Value When(Value condition, Value value, Value otherwise) => condition.Kind == 5 ? value : otherwise;
-
             internal static Value Fallback(Value value, Value fallback) => value.Kind == 0 ? fallback : value;
 
             internal static Value Has(Value value) => Boolean(value.Kind != 0);
@@ -566,14 +615,18 @@ enum GesComputedLibrary {
 
             static func not(_ a: Value) -> Value { a.kind == 5 ? boolean(false) : a.kind == 4 ? boolean(true) : nothing }
 
-            static func and(_ a: Value, _ b: Value) -> Value {
-                if a.kind == 4 || b.kind == 4 { return boolean(false) }
-                return a.kind == 5 && b.kind == 5 ? boolean(true) : nothing
+            static func and(_ a: Value, _ b: @autoclosure () -> Value) -> Value {
+                if a.kind == 4 { return boolean(false) }
+                let second = b()
+                if second.kind == 4 { return boolean(false) }
+                return a.kind == 5 && second.kind == 5 ? boolean(true) : nothing
             }
 
-            static func or(_ a: Value, _ b: Value) -> Value {
-                if a.kind == 5 || b.kind == 5 { return boolean(true) }
-                return a.kind == 4 && b.kind == 4 ? boolean(false) : nothing
+            static func or(_ a: Value, _ b: @autoclosure () -> Value) -> Value {
+                if a.kind == 5 { return boolean(true) }
+                let second = b()
+                if second.kind == 5 { return boolean(true) }
+                return a.kind == 4 && second.kind == 4 ? boolean(false) : nothing
             }
 
             static func extreme(_ a: Value, _ b: Value, _ sameUnit: Bool, _ maximum: Bool) -> Value {
@@ -599,9 +652,9 @@ enum GesComputedLibrary {
                 return float(x < lower ? lower : x > upper ? upper : x)
             }
 
-            static func when(_ condition: Value, _ value: Value, _ otherwise: Value) -> Value { condition.kind == 5 ? value : otherwise }
+            static func when(_ condition: Value, _ value: @autoclosure () -> Value, _ otherwise: @autoclosure () -> Value) -> Value { condition.kind == 5 ? value() : otherwise() }
 
-            static func fallback(_ value: Value, _ fallback: Value) -> Value { value.kind == 0 ? fallback : value }
+            static func fallback(_ value: Value, _ fallback: @autoclosure () -> Value) -> Value { value.kind == 0 ? fallback() : value }
 
             static func has(_ value: Value) -> Value { boolean(value.kind != 0) }
 
@@ -1118,8 +1171,6 @@ enum GesComputedLibrary {
             /// The polygon of a wire record's points.
             static func readPoly(_ points: [GesPoint]) -> GesPoly { GesPoly(points) }
 
-            static func readPoly(_ poly: GesPoly) -> GesPoly { poly }
-
             static func readPoly(_ poly: GesPoly?) -> GesPoly? { poly }
 
             /// A required Vector, with NaN axes where the expression gives nothing.
@@ -1146,6 +1197,48 @@ enum GesComputedLibrary {
             static func gesValue(_ disc: GesDisc?, _ unit: GesQuantityUnit) -> GesValue { disc?.value(unit: unit) ?? .nothing }
 
             static func gesValue(_ poly: GesPoly?, _ unit: GesQuantityUnit) -> GesValue { poly?.value(unit: unit) ?? .nothing }
+
+        """
+
+    private static let csharpTemporal = """
+            /// <summary>The order of two date and time values of one type: 0 less, 1 less or equal, 2 greater, 3 greater or equal; nothing where either is absent.</summary>
+            internal static Value CompareTemporal<T>(T? a, T? b, int relation) where T : struct, global::System.IComparable<T>
+                => a is { } x && b is { } y ? Order(x.CompareTo(y), relation) : Nothing;
+
+            /// <summary>The order of two Durations, nothing where either is absent or where they do not compare.</summary>
+            internal static Value CompareTemporal(GesDuration? a, GesDuration? b, int relation)
+                => a is { } x && b is { } y && x.Compare(y) is { } order ? Order(order, relation) : Nothing;
+
+            private static Value Order(int order, int relation) => Boolean(relation == 0 ? order < 0 : relation == 1 ? order <= 0 : relation == 2 ? order > 0 : order >= 0);
+
+            /// <summary><c>=</c>, or <c>&lt;&gt;</c> where negated, of two date and time values of one type; nothing where either is absent.</summary>
+            internal static Value EqualTemporal<T>(T? a, T? b, bool negate) where T : struct, global::System.IEquatable<T>
+                => a is { } x && b is { } y ? Boolean(x.Equals(y) != negate) : Nothing;
+
+        """
+
+    private static let swiftTemporal = """
+            /// The order of two date and time values of one type: 0 less, 1 less or equal, 2 greater, 3 greater or equal; nothing where either is absent.
+            static func compareTemporal<T: Comparable>(_ a: T?, _ b: T?, _ relation: Int) -> Value {
+                guard let a, let b else { return nothing }
+                return order(a < b ? -1 : a > b ? 1 : 0, relation)
+            }
+
+            /// The order of two Durations, nothing where either is absent or where they do not compare.
+            static func compareTemporal(_ a: GesDuration?, _ b: GesDuration?, _ relation: Int) -> Value {
+                guard let a, let b, let order = a.compare(b) else { return nothing }
+                return self.order(order, relation)
+            }
+
+            private static func order(_ order: Int, _ relation: Int) -> Value {
+                boolean(relation == 0 ? order < 0 : relation == 1 ? order <= 0 : relation == 2 ? order > 0 : order >= 0)
+            }
+
+            /// `=`, or `<>` where negated, of two date and time values of one type; nothing where either is absent.
+            static func equalTemporal<T: Equatable>(_ a: T?, _ b: T?, _ negate: Bool) -> Value {
+                guard let a, let b else { return nothing }
+                return boolean((a == b) != negate)
+            }
 
         """
 }

@@ -12,17 +12,21 @@ Game Event Script CLI
 
 Usage:
   dotnet ges [--help | --version]
-  dotnet ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--no-debug] [-v | -q]
-  dotnet ges check <source.ges> [more.ges ...] [-v | -q]
-  dotnet ges run <source.ges> [more.ges ...] [--scenario <scenario.ges>] [--seed <integer>]
-  dotnet ges run <program.gesb> [more.gesb ...] [--args <text> ...] [--seed <integer>]
+  dotnet ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...] [--no-debug] [-v | -q]
+  dotnet ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [-v | -q]
+  dotnet ges run <source.ges> [more.ges ...] [--schema <file.gess> ...] [--scenario <scenario.ges>] [--seed <integer>]
+  dotnet ges run <program.gesb> [more.gesb ...] [--schema <file.gess> ...] [--args <text> ...] [--seed <integer>]
   dotnet ges run <program files ...> [--color] -- <text> ...
   dotnet ges run --interactive [--color] [program files ...]
   dotnet ges dump <program.gesb> [-o <output.gesa>] [--addresses]
   dotnet ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
   dotnet ges document check <data.gesd> [more.gesd ...] [-q]
-  dotnet ges document format <data.gesd> [-o <output.gesd>] [--color]
+  dotnet ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
+  dotnet ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
   dotnet ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
+  dotnet ges schema builtin [<Name>]
+  dotnet ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--param <name>=<literal> ...]
+  dotnet ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
 
 Commands:
   compile     Compile UTF-8 source files together to .gesb. Use 'dotnet ges compile --help' for options.
@@ -31,7 +35,10 @@ Commands:
   dump        Dump a .gesb file as GESA text. Use 'dotnet ges dump --help' for options.
   bench       Measure the steady state of a compiled program in this process. Use 'dotnet ges bench --help' for options.
   document    Check or format GES documents (.gesd). Use 'dotnet ges document --help' for options.
+  store       Export the entries of GES store files as JSON. Use 'dotnet ges store --help' for options.
   schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'dotnet ges schema --help' for options.
+  build       Run the steps of a build file (build.gesd) in dependency order. Use 'dotnet ges build --help' for options.
+  launch      Build a launch's target and run its processes together. Use 'dotnet ges launch --help' for options.
 
 Options:
   -h, --help  Show this help.
@@ -50,7 +57,10 @@ Options:
         if (arguments is ["dump", ..]) return DumpCommand.Run(arguments[1..]);
         if (arguments is ["bench", ..]) return BenchCommand.Run(arguments[1..]);
         if (arguments is ["document", ..]) return DocumentCommand.Run(arguments[1..]);
+        if (arguments is ["store", ..]) return StoreCommand.Run(arguments[1..]);
         if (arguments is ["schema", ..]) return SchemaCommand.Run(arguments[1..]);
+        if (arguments is ["build", ..]) return BuildCommand.Run(arguments[1..]);
+        if (arguments is ["launch", ..]) return LaunchCommand.Run(arguments[1..]);
 
         if (arguments.Length == 0 || arguments is ["--help"] or ["-h"])
         {

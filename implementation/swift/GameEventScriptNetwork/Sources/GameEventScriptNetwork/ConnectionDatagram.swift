@@ -33,7 +33,7 @@ extension GesNetworkConnection {
     // The deadlines only a datagram connection has.
     func datagramDeadline() -> Int64 {
         var deadline = Int64.max
-        if isClient && state == .hello && helloSent { deadline = helloNext }
+        if isClient && awaitsWelcome && helloSent { deadline = helloNext }
         if state != .connected { return deadline }
         deadline = min(deadline, lossTime)
         if probeDue { return min(deadline, now) }
@@ -41,7 +41,7 @@ extension GesNetworkConnection {
     }
 
     func advanceDatagram() {
-        if isClient && state == .hello && helloSent && now >= helloNext { helloSent = false }
+        if isClient && awaitsWelcome && helloSent && now >= helloNext { helloSent = false }
         if state != .connected { return }
         if now >= lossTime { detectLosses() }
         if !probeDue && now >= probeDeadline {
@@ -54,7 +54,7 @@ extension GesNetworkConnection {
         // A full send window (the packet 1024 before the next one still outstanding) holds every frame back.
         if sentCount >= Int64(Self.recordedPackets) && recordOutstanding[Int(sentCount % Int64(Self.recordedPackets))] { return false }
         if tickFrameDue || cancels.pendingCount > 0 || sendReliable.lost.count > 0 || sendReliable.hasNew || sendBulk.lost.count > 0 || sendBulk.hasNew { return true }
-        for slot in sendLatest where slot?.hasPending == true { return true }
+        for case let slot? in sendLatest where slot.hasPending && !barred(slot) { return true }
         return false
     }
 
@@ -64,6 +64,44 @@ extension GesNetworkConnection {
         probeDue = false
         outstanding = 0
         lossTime = .max
+    }
+
+    // A reconnecting client's next transport: the packet records, round-trip and loss state, the received sequences and
+    // the hello repetition start anew.
+    func resetDatagramTransport() {
+        if !datagram { return }
+        receivedAny = false
+        newestSequence = 0
+        sequenceBits = 0
+        asksSinceSend = 0
+        for index in owed.indices { owed[index] = false }
+        for index in recordOutstanding.indices { recordOutstanding[index] = false }
+        fragmentTail = 0
+        fragmentRoom = 0
+        outstanding = 0
+        oldestOutstanding = 0
+        largestAcked = -1
+        variation = Self.initialVariation
+        latestSample = Self.initialRoundTrip
+        lossTime = .max
+        probeCount = 0
+        probeDue = false
+        lastAskSend = 0
+        helloWritten = false
+        helloNext = 0
+        helloInterval = Self.helloRepeatInterval
+        cookie = []
+    }
+
+    // A new session: the messages being received are dropped and their numbering restarts.
+    func resetDatagramSession() {
+        if !datagram { return }
+        orderedReliable!.reset(numbering: true)
+        orderedBulk!.reset(numbering: true)
+        for case let partial? in partialLatest {
+            partial.active = false
+            partial.hasReported = false
+        }
     }
 
     // MARK: Handshake
@@ -91,21 +129,21 @@ extension GesNetworkConnection {
             break
         case Wire.hello where !isClient && state == .connected:
             welcomePending = true
-        case Wire.retry where isClient && state == .hello && helloWritten:
+        case Wire.retry where isClient && awaitsWelcome && helloWritten:
             receiveRetry(packet)
         case Wire.retry where isClient:
             break
-        case Wire.welcome where isClient && state == .hello && helloWritten:
+        case Wire.welcome where isClient && awaitsWelcome && helloWritten:
             receiveWelcome(packet)
         case Wire.welcome where isClient && state == .connected:
             break
         case Wire.data where state == .connected && !encrypted:
             receiveDatagramData(packet)
-        case Wire.data where isClient && state == .hello:
+        case Wire.data where isClient && awaitsWelcome:
             break
         case Wire.sealed where state == .connected && encrypted:
             receiveSealed(packet)
-        case Wire.sealed where isClient && state == .hello:
+        case Wire.sealed where isClient && awaitsWelcome:
             break
         default:
             fail(GesNetworkCodes.malformed)
@@ -119,6 +157,7 @@ extension GesNetworkConnection {
         }
 
         if !placeSequence(Wire.readUInt16(packet, 2)) { return }
+        if resumePending { commitResume() }
         var position = 4
         if (packet[1] & 1) != 0 {
             if packet.count - position < 6 || !acknowledgeDatagram(Wire.readUInt16(packet, position), Wire.readUInt32(packet, position + 2)) {
@@ -308,7 +347,7 @@ extension GesNetworkConnection {
         if frameUnits < Self.microsecondsPerSecond { return fail(GesNetworkCodes.rateExceeded) }
         frameUnits -= Self.microsecondsPerSecond
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || Int(channel) > routeCount { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &channel) != 1 || Wire.int(channel) > channelCount { return fail(GesNetworkCodes.malformed) }
         if channel == 0 {
             if position == packet.count { return fail(GesNetworkCodes.malformed) }
             let kind = packet[position]
@@ -331,7 +370,7 @@ extension GesNetworkConnection {
         if Wire.readVarint(packet, &position, &offset) != 1 || Wire.readVarint(packet, &position, &total) != 1 { return fail(GesNetworkCodes.malformed) }
         if Int64(total) > messageLimit(route) { return fail(GesNetworkCodes.messageTooLarge) }
         var length: UInt32 = 0
-        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Int(length) { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Wire.int(length) { return fail(GesNetworkCodes.malformed) }
         let chunk = UnsafeRawBufferPointer(rebasing: packet[position..<position + Int(length)])
         position += chunk.count
         if (length == 0 && total != 0) || UInt64(offset) + UInt64(length) > UInt64(total) { return fail(GesNetworkCodes.malformed) }
@@ -378,7 +417,9 @@ extension GesNetworkConnection {
         while let ready = ordered.ready {
             ordered.nextId &+= 1
             var delivered = true
-            if !ready.cancelled {
+            if ready.cancelled {
+                receivedTransferCount += 1
+            } else {
                 let route = Int(ready.channel) - 1
                 // The message's bytes are pending already; the event counts them again.
                 if classes[route] == .bulk {
@@ -429,7 +470,7 @@ extension GesNetworkConnection {
 
     private func receiveConfirmation(_ packet: UnsafeRawBufferPointer, _ position: inout Int) -> Bool {
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Int(channel) > routeCount || packet.count - position < 2 {
+        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Wire.int(channel) > routeCount || packet.count - position < 2 {
             return fail(GesNetworkCodes.malformed)
         }
         let route = Int(channel) - 1
@@ -629,7 +670,7 @@ extension GesNetworkConnection {
             lost.consume(chunk)
         }
 
-        while slot.hasCurrent && !slot.sent && fragmentRoom > 0 {
+        while slot.hasCurrent && !slot.sent && fragmentRoom > 0 && !barred(slot) {
             let id = slot.started ? slot.id : slot.nextId
             let offset = slot.offset
             var chunk = 0

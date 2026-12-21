@@ -42,10 +42,16 @@ jobs:
           python3 -m unittest discover -s conformance/runner -p 'test_*.py'
           python3 scripts/test-prepare-runtime-fixtures.py
 
-      - name: Verify C# and Swift port names
+      - name: Verify C#, Swift and TypeScript port names
         run: |
           python3 scripts/test-port-names.py
           python3 scripts/verify-port-names.py
+
+      - name: Verify the local verification tiers, their selection by change and the artifacts owner list
+        run: |
+          python3 scripts/test-verify.py
+          python3 scripts/test-verification-scope.py
+          python3 scripts/test-artifacts-layout.py
 
       - name: Verify runtime diagnostic codes against the catalog
         run: |
@@ -114,6 +120,11 @@ jobs:
 
       - name: Verify the in-process benchmark contract
         run: python3 scripts/test-cli-bench.py --csharp artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
+
+      - name: Verify ges build against its shared expectations
+        run: |
+          python3 scripts/test-cli-build.py --self-test
+          python3 scripts/test-cli-build.py --csharp artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
 
       - name: Verify the C# guide examples
         run: python3 scripts/test-guide-examples.py --language csharp

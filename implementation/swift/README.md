@@ -12,9 +12,11 @@
 | `GameEventScriptCompiler` | Binding of the Syntax tree, validation across sources, lowering, optimization, register allocation, immutable Programs and debug sections | Runtime and Syntax |
 | [`GameEventScriptSwiftBridge`](GameEventScriptSwiftBridge/README.md) | Native closure adapters, typed value conversion, KeyPath/external-type bindings and an optional synchronized Host runner | Runtime; Foundation for the runner |
 | [`GameEventScriptSyntax`](GameEventScriptSyntax/README.md) | GES lexer, parser and single-source validator, document and schema readers, highlighting of whole documents with UTF-16 spans and ANSI rendering | Swift standard library |
-| [`GameEventScriptGenerator`](GameEventScriptGenerator/README.md) | Generation layout and typed C# and Swift code for `.gess` schemas, used at build time | Runtime, Syntax and Swift standard library |
+| [`GameEventScriptGenerator`](GameEventScriptGenerator/README.md) | Generation layout and typed C#, Swift and TypeScript code for `.gess` schemas, used at build time | Runtime, Syntax and Swift standard library |
+| `GameEventScriptNetwork` | Portable, synchronous network sessions over the routes of a `.gess` `network` declaration, with a deterministic simulated network | Runtime and Swift standard library |
+| `GameEventScriptNetworkSockets` | TCP, WebSocket and UDP transports for Network sessions; empty on WASI | Runtime, Network, SwiftNIO and SwiftNIO SSL |
 | `GameEventScriptConformance` | Internal observation adapter, codec probes and native implementation tests | Runtime and Compiler |
-| `GameEventScriptTool` / `ges` executable | Compile/check/run/dump, `document` and `schema` commands, interactive console, filesystem and terminal adapters | Runtime, Compiler, Syntax, Generator, Foundation and POSIX |
+| `GameEventScriptTool` / `ges` executable | Compile/check/run/dump/bench, `document`, `store`, `schema`, `build` and `launch` commands, interactive console, filesystem and terminal adapters | Runtime, Compiler, Syntax, Generator, Foundation and POSIX |
 
 Runtime and Compiler APIs are synchronous, fileless, and independent of a test framework.
 The optional SwiftBridge macro target uses the official swift-syntax build dependency.
@@ -28,8 +30,8 @@ is the user-facing tool.
 ## Build and verify
 
 For application dependencies, use the repository-root SwiftPM package. It exposes
-Runtime, Compiler, SwiftBridge, Syntax and Generator as five selectable library products with one
-shared version. The packages below this directory remain local development entry
+Runtime, Compiler, SwiftBridge, Syntax, Generator, Network and NetworkSockets as seven selectable
+library products with one shared version; only NetworkSockets depends on SwiftNIO. The packages below this directory remain local development entry
 points; CLI and Conformance are internal to the repository distribution.
 See the [package release guide](../../docs/guide/distribution/Packages.md) for
 Xcode installation, tagged consumer verification and release preparation.
@@ -88,10 +90,12 @@ xcodebuild -workspace implementation/swift/GameEventScript.xcworkspace \
 
 ### SwiftPM verification
 
-The root distribution and local SwiftBridge package explicitly require macOS 10.15 for SwiftSyntax.
-The separate CLI and Conformance packages
-require macOS 10.15.4 or newer for the executable adapters' throwing Foundation
-file-handle I/O. The standalone Runtime, Compiler and Syntax packages
+The root distribution and the local SwiftBridge and NetworkSockets packages explicitly require macOS 10.15 for
+SwiftSyntax and iOS 13, tvOS 13 and watchOS 6 for the Swift Concurrency of the socket transports.
+The separate Conformance package
+requires macOS 10.15.4 or newer for the executable adapters' throwing Foundation
+file-handle I/O; the CLI package requires macOS 13, the target of the SDK's Swift
+runtime libraries. The standalone Runtime, Compiler and Syntax packages
 do not inherit these package requirements.
 
 All entry points are in the repository's `scripts` directory and can also be
@@ -99,8 +103,8 @@ invoked by absolute path from another working directory:
 
 | Command | Purpose |
 | --- | --- |
-| `./scripts/clean.sh [--dry-run] [--artifacts-only]` | Remove repository build outputs; preview with `--dry-run` ([scope](../../docs/guide/README.md#clean-build-outputs)) |
-| `./scripts/build-swift.sh` | Build every SwiftPM package independently in Release; no .NET dependency |
+| `./scripts/clean.sh [--dry-run] [--artifacts-only \| --stale]` | Remove repository build outputs, or only stale items below `artifacts`; preview with `--dry-run` ([scope](../../docs/guide/README.md#clean-build-outputs)) |
+| `./scripts/build-swift.sh` | Build every SwiftPM package in Release in one shared scratch path; no .NET dependency |
 | `./scripts/build-swift.sh --configuration debug` | Build the same packages in Debug |
 | `./scripts/format-swift.sh` | Check 250-column formatting and one blank line around callable/type declarations |
 | `./scripts/format-swift.sh --fix` | Apply formatting to manifests, Sources, Tests and the spacing helper |
@@ -126,8 +130,18 @@ temporary build trees after success. The latest logs remain in `latest-logs` und
 print and retain their workspace for diagnosis. Existing workspaces and reusable
 build caches are not automatically deleted.
 
-Build outputs use `artifacts/swift/runtime`, `compiler`, `swiftbridge`, `conformance` and `tool`;
-the Conformance directory is shared with the existing test scripts. Build and
+`test-swift.sh` builds the Debug packages (Syntax, SwiftBridge, Generator, Network,
+NetworkSockets and the CLI) in one shared scratch path, `artifacts/swift/packages`, so their
+common dependencies compile once; each package resolves only from its `Package.resolved`
+(`--disable-automatic-resolution`), because automatic resolution would remove the other
+packages' checkouts there and rebuild them. A package that reaches a remote dependency resolves
+once while its ignored `Package.resolved` is missing; after a dependency change, run
+`swift package resolve` in that package. The Release Conformance package uses
+`artifacts/swift/conformance`, shared with the existing test scripts, and its Debug
+stack-depth test `artifacts/swift/conformance-debug`, so neither configuration discards the
+other's build. Without an argument `test-swift.sh` runs its `packages` and `conformance`
+parts in parallel with a log each in `artifacts/swift/latest-logs`, after building both CLIs
+once. Other scripts use `artifacts/swift/runtime`, `compiler`, `swiftbridge` and `tool`. Build and
 format scripts discover local packages from their manifests, so added packages
 participate without duplicating source lists. Formatting excludes generated
 artifacts and Xcode's user state. Public SwiftPM consumption uses the root
@@ -139,7 +153,8 @@ Swift 6.4), without changing the public packages’ minimum tool versions.
 They regenerate the SwiftPM build plan with
 `--disable-build-manifest-caching`. This ensures new, renamed or removed files in
 local dependency packages are discovered, including a new Runtime file while
-building Compiler. Compiled objects and module caches remain incremental; no
+building Compiler. Swift Build (Swift 6.4) discovers them without the option too, but the
+native build system of Swift 6.1 and 6.2 does not, and the option costs no measurable time. Compiled objects and module caches remain incremental; no
 Clean is performed during installation. Use the same option for manual native
 SwiftPM builds after source-structure changes. The incremental CI test exercises
 these changes in disposable packages and verifies object reuse on an unchanged build.
@@ -158,8 +173,10 @@ incremental-build controls always use fresh isolated workspaces. The first run
 after a cache miss remains a full build; subsequent runs can reuse dependencies.
 Newer revisions cancel obsolete CI runs for the same branch or pull request.
 
-Use Swift 6.1 or newer. The complete verification script additionally uses .NET 10
-for independent cross-language binary inputs:
+Use Swift 6.1 or newer. The repository-wide verification entry point is
+`scripts/verify.sh fast|full|pr|ci`; `full`, required before every commit, runs the
+Swift checks below together with the other ports. The complete Swift verification
+script additionally uses .NET 10 for independent cross-language binary inputs:
 
 ```bash
 ./scripts/test-swift.sh
@@ -179,7 +196,7 @@ These comments are available in Xcode Quick Help and Swift symbol graphs. The AP
 gate rejects missing or empty comments and comments merely inherited from another
 module for handwritten implementations. Compiler-synthesized members are excluded.
 
-The API gate compares all four library packages' declared exported symbols with
+The API gate compares all seven library packages' declared exported symbols with
 `api/*.approved.txt`. Update snapshots explicitly after reviewing API changes:
 
 ```bash
@@ -216,7 +233,7 @@ python3 conformance/runner/main.py run --kind supported \
 ```
 
 Python writes the canonical `ConformanceResults.json` report. The full test script
-also checks all 31 performance scenarios' behavior with native compilation,
+also checks all performance scenarios' behavior with native compilation,
 without measuring them, in `PerformanceCorrectness.json`. This preserves the old
 native compiler corpus coverage on every CI host.
 After exporting C# inputs, `python3 scripts/test-swift-runtime.py` verifies their
@@ -288,7 +305,7 @@ func execute(_ bytes: [UInt8]) throws -> (start: GesStartResult, execution: GesE
     defer { instance.detach() }
     let startup = try host.start()
     guard host.isReady else { return (startup, nil) }
-    host.receive(try GameEventScriptMessage(name: "Start", arguments: [
+    try host.receive(GameEventScriptMessage(name: "Start", arguments: [
         GesMessageArgument(name: "value", value: .integer(42))
     ]))
     let result = try host.runToCompletion()
@@ -341,7 +358,7 @@ packages can also be consumed by local path for development.
 The optional [SwiftBridge guide](GameEventScriptSwiftBridge/README.md) provides
 examples for closure subscriptions, ordered message arguments, strict native
 value conversion, extension registries, KeyPath-based external types and the
-synchronized Host runner. Its library uses Runtime plus an internal SwiftSyntax-based build-time macro target; compiler catalogs
+synchronized Host runner. Its library uses Runtime plus an internal SwiftSyntax-based build-time macro target; compiler stores
 use Runtime's declarative interfaces. Existing portable protocols remain usable
 without any Bridge dependency.
 

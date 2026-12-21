@@ -22,9 +22,18 @@ internal partial class GesVirtualMachine
                 SetBoolean(destinationRegister, a.Unit == b.Unit && a.FloatValue > b.FloatValue);
                 return;
             default:
-                if (b.Kind is Nothing)
+                // Handles have no numeric view, so ordering them gives nothing (specs/Language.md#handles).
+                if (b.Kind is Nothing or Handle || a.Kind is Handle)
                 {
                     SetNothing(destinationRegister);
+                    return;
+                }
+
+                // Date and time values order only within one type (specs/Semantics/Time.md#comparison).
+                if (a.IsTemporalValue || b.IsTemporalValue)
+                {
+                    if (GesTemporalOperations.Compare(in a, in b) is { } order) SetBoolean(destinationRegister, order > 0);
+                    else SetNothing(destinationRegister);
                     return;
                 }
 

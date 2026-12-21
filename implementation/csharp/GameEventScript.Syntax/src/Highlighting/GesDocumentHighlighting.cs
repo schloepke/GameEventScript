@@ -1,13 +1,15 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Collections.Generic;
 using Code = GameEventScript.Syntax.GesDocumentDiagnostic;
 
 namespace GameEventScript.Syntax;
 
 // Categorizes GES document text token by token, also after an error: keys and labels before their colon, the schema
-// header, typed forms with their message and parameter names, scalars and comments. The diagnostic is the reader's.
+// header, typed forms with their message and parameter names, scalars and comments, block head words and braces, and in
+// a store file its header, imports, module blocks and references. The diagnostic and the block heads are the reader's.
 internal static class GesDocumentHighlighting
 {
     private enum Context : byte
@@ -16,6 +18,8 @@ internal static class GesDocumentHighlighting
         Form,
         MessageForm,
         HandlerForm,
+        // `:HandlerSet(...)`, whose items are all handler signatures.
+        HandlerSetForm,
         SeriesForm,
         Message,
         Handler
@@ -23,7 +27,16 @@ internal static class GesDocumentHighlighting
 
     internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics)
     {
+        var store = GesDocumentReader.ReadStore(text);
+        var isStore = store.IsStore;
+        // A document that names its schema, like a store file, may hold bare names and blocks, which only the schema
+        // check judges.
+        var document = isStore ? null : GesDocumentReader.Read(text, references: true);
+        if (document is not null && document.Schema != GesDocumentSchemaSyntax.None) document = GesDocumentReader.Read(text, references: true, names: true);
+        var heads = new HashSet<int>(document?.BlockHeads ?? store.BlockHeads);
         var contexts = new List<Context>();
+        // Whether a module name follows, until its `{`.
+        var inModuleName = false;
         // The form a `:Type` names until its `(` opens, and whether the next token is the first inside a context.
         Context? pending = null;
         var first = false;
@@ -47,6 +60,14 @@ internal static class GesDocumentHighlighting
                 continue;
             }
 
+            if (isStore && contexts.Count == 0 && StoreSpan(text, ref position, ref inModuleName) is { } storeKind)
+            {
+                spans.Add(start, position - start, storeKind);
+                pending = null;
+                first = false;
+                afterSeriesKind = false;
+                continue;
+            }
             var opening = pending;
             var firstInContext = first;
             var seriesKindFollows = afterSeriesKind;
@@ -63,14 +84,25 @@ internal static class GesDocumentHighlighting
             {
                 position = NameEnd(text, position + 1);
                 var name = text.Substring(start + 1, position - start - 1);
-                kind = name == "Schema" ? GesSyntaxKind.Keyword : GesSyntaxKind.Type;
+                kind = name == "Schema" || (isStore && name == "Store") ? GesSyntaxKind.Keyword : GesSyntaxKind.Type;
                 pending = name switch
                 {
                     "Message" => Context.MessageForm,
                     "Handler" => Context.HandlerForm,
+                    "HandlerSet" => Context.HandlerSetForm,
                     "Series" => Context.SeriesForm,
                     _ => Context.Form
                 };
+            }
+            else if (c == '@' && position + 1 < text.Length && GesText.IsAsciiUpper(text[position + 1]))
+            {
+                position = HandleSpans(text, position, spans);
+                continue;
+            }
+            else if (c == '@' && position + 1 < text.Length && IsKeyCharacter(text[position + 1]))
+            {
+                position = ReferenceSpans(text, position, spans);
+                continue;
             }
             else if (c is '[' or '(')
             {
@@ -79,11 +111,17 @@ internal static class GesDocumentHighlighting
                 contexts.Add(c == '[' ? Context.Container : opening ?? Context.Container);
                 first = true;
             }
-            else if (c is ']' or ')')
+            else if (c is ']' or ')' or '}')
             {
                 position++;
                 kind = GesSyntaxKind.Symbol;
                 if (contexts.Count > 0) contexts.RemoveAt(contexts.Count - 1);
+            }
+            else if (c == '{')
+            {
+                position++;
+                kind = GesSyntaxKind.Symbol;
+                contexts.Add(Context.Container);
             }
             else if (c is ',' or ':')
             {
@@ -105,10 +143,11 @@ internal static class GesDocumentHighlighting
                 position = NameEnd(text, position);
                 var word = text.Substring(start, position - start);
                 var context = contexts.Count > 0 ? contexts[^1] : Context.Container;
-                if (context is Context.MessageForm or Context.HandlerForm && firstInContext && GesText.IsAsciiUpper(c))
+                if (heads.Contains(start)) kind = GesSyntaxKind.Tag;
+                else if ((context is Context.MessageForm or Context.HandlerForm && firstInContext || context == Context.HandlerSetForm) && GesText.IsAsciiUpper(c))
                 {
                     kind = GesSyntaxKind.Message;
-                    pending = context == Context.HandlerForm ? Context.Handler : Context.Message;
+                    pending = context == Context.MessageForm ? Context.Message : Context.Handler;
                 }
                 else if (FollowedByColon(text, position) || context == Context.Handler)
                 {
@@ -124,9 +163,114 @@ internal static class GesDocumentHighlighting
             spans.Add(start, position - start, kind);
         }
 
-        var syntax = GesDocumentReader.Read(text);
-        if (syntax.Diagnostic is { } diagnostic)
+        var diagnostic = document is null ? store.Diagnostic : document.Diagnostic;
+        if (diagnostic is not null)
             diagnostics.Add(new GesHighlightDiagnostic(diagnostic.Code, Code.Explain(diagnostic.Code, diagnostic.LimitName, diagnostic.LimitValue), diagnostic.Start, diagnostic.End - diagnostic.Start));
+    }
+
+    // A token of a store file outside every bracket that the store grammar owns: braces, `import` and `module`
+    // without a key colon, a module name and a key. Returns null for every other token, which documents categorize.
+    private static GesSyntaxKind? StoreSpan(string text, ref int position, ref bool inModuleName)
+    {
+        var c = text[position];
+        if (c is '{' or '}')
+        {
+            inModuleName = false;
+            position++;
+            return GesSyntaxKind.Symbol;
+        }
+        if (inModuleName && c == '.')
+        {
+            position++;
+            return GesSyntaxKind.Symbol;
+        }
+        if (!IsKeyCharacter(c)) return null;
+        var end = position;
+        while (end < text.Length && IsKeyCharacter(text[end])) end++;
+        var word = text.Substring(position, end - position);
+        if (inModuleName)
+        {
+            position = end;
+            return GesSyntaxKind.Identifier;
+        }
+        if (FollowedByColon(text, end))
+        {
+            position = end;
+            return GesSyntaxKind.Identifier;
+        }
+        if (word is "import" or "module")
+        {
+            inModuleName = word == "module";
+            position = end;
+            return GesSyntaxKind.Keyword;
+        }
+        return null;
+    }
+
+    // A reference: `@`, `.` and `~` are Symbol and each key Identifier. Returns the end.
+    private static int ReferenceSpans(string text, int start, GesSpanBuilder spans)
+    {
+        spans.Add(start, 1, GesSyntaxKind.Symbol);
+        var position = start + 1;
+        while (true)
+        {
+            var keyStart = position;
+            while (position < text.Length && IsKeyCharacter(text[position])) position++;
+            spans.Add(keyStart, position - keyStart, GesSyntaxKind.Identifier);
+            if (position + 1 < text.Length && text[position] == '.' && IsKeyCharacter(text[position + 1]))
+            {
+                spans.Add(position++, 1, GesSyntaxKind.Symbol);
+                continue;
+            }
+            if (position < text.Length && text[position] == '~') spans.Add(position++, 1, GesSyntaxKind.Symbol);
+            return position;
+        }
+    }
+
+    private static bool IsKeyCharacter(char c) => GesText.IsAsciiLetter(c) || GesText.IsAsciiDigit(c) || c is '_' or '-';
+
+    // A handle: `@Type` is Type; `:`, `~` and `/` are Symbol; a quoted id, part or ref is String, a ref `#name` Tag, an
+    // integer id, part or version and a hash Number, and other bare ids and parts Plain. Without a well-formed handle only
+    // `@Type` is a token. Returns the end.
+    private static int HandleSpans(string text, int start, GesSpanBuilder spans)
+    {
+        var typeEnd = NameEnd(text, start + 1);
+        spans.Add(start, typeEnd - start, GesSyntaxKind.Type);
+        var end = GesHandleLiteral.Read(text, start, true, out _, out _, out _, braces: true);
+        if (end < 0) return typeEnd;
+        var position = typeEnd;
+        var isPart = false;
+        while (position < end)
+        {
+            var c = text[position];
+            var tokenStart = position;
+            GesSyntaxKind kind;
+            if (c is ':' or '~' || c == '/' && !isPart)
+            {
+                isPart |= c == '/';
+                position++;
+                kind = GesSyntaxKind.Symbol;
+            }
+            else if (c == '\'')
+            {
+                position = QuotedEnd(text, position);
+                kind = GesSyntaxKind.String;
+            }
+            else if (c == '#')
+            {
+                position = NameEnd(text, position + 1);
+                kind = GesSyntaxKind.Tag;
+            }
+            else
+            {
+                while (position < end && text[position] is not (':' or '~' or '\'') && (isPart || text[position] != '/')) position++;
+                var word = text.AsSpan(tokenStart, position - tokenStart);
+                var afterTilde = tokenStart > 0 && text[tokenStart - 1] == '~';
+                kind = GesHandleLiteral.ReadsAsInteger(word) || afterTilde ? GesSyntaxKind.Number : GesSyntaxKind.Plain;
+            }
+            spans.Add(tokenStart, position - tokenStart, kind);
+        }
+        return end;
     }
 
     private static bool IsComment(string text, int position) => position + 1 < text.Length && text[position] == '/' && text[position + 1] == '/';
@@ -161,11 +305,12 @@ internal static class GesDocumentHighlighting
             || c != '.' && string.CompareOrdinal(text, position + 1, "Infinity", 0, 8) == 0;
     }
 
-    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket or a comment.
+    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket, a closing brace or a
+    // comment.
     private static int ValueEnd(string text, int position)
     {
         var end = GesNumberLiteral.TokenEnd(text, position, brackets: true);
-        while (position < end && !IsComment(text, position)) position++;
+        while (position < end && !IsComment(text, position) && text[position] != '}') position++;
         return position;
     }
 

@@ -13,9 +13,11 @@ enum SpatialModel {}
 
 extension SpatialModel {
     /// The model of the schema `:Arena`: a plain value that is never encoded.
-    struct Arena: Hashable, Sendable, Codable {
+    struct Arena: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Arena`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x91329f632f878cb5
+        /// The name of the schema `:Arena`, which a resolver that answers this model names.
+        static let schemaName = "Arena"
 
         /// `columns: :Number integer between 1 and 1000`.
         var columns: Int
@@ -34,26 +36,33 @@ extension SpatialModel {
         }
 
         /// The record as the external value `:Arena` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func gesValue() -> GesValue { .external(GesTypes.ArenaValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Arena__Value(self)) }
 
         /// Reads a `:Arena` that a script holds, or fails for another value.
-        init?(gesValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.ArenaValue else { return nil }
+        init?(externalValue value: GesValue) {
+            guard let held = value.externalValue as? GesTypes.Arena__Value else { return nil }
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues8e3847bedb6a3e80.readArena(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues8e3847bedb6a3e80.readArena(value, "") }
     }
 
     /// The model of the schema `:Ground`: a plain value that is never encoded.
-    struct Ground: Hashable, Sendable, Codable {
+    struct Ground: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Ground`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xf1ced55641c740cb
+        /// The name of the schema `:Ground`, which a resolver that answers this model names.
+        static let schemaName = "Ground"
 
         /// `arena: :Arena`.
         var arena: Arena
@@ -71,108 +80,108 @@ extension SpatialModel {
         var posts: [Post]
 
         /// `size` computed by `:Vector(x: (arena.columns - 1) * arena.spacing, y: (arena.rows - 1) * arena.spacing, z: 0m)`; with NaN parts where the expression gives nothing.
-        var size: GesVector { GesComputed.requiredVector(__size()) }
+        var size: GesVector { GesComputed.requiredVector(__size_()) }
 
         /// The GES value of `size`, which other computed fields read.
-        func __size() -> GesVector? { GesComputed.vector(GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.rows), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.integer(0)) }
+        func __size_() -> GesVector? { GesComputed.vector(GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.multiply(GesComputed.subtract(GesComputed.read(self.arena.rows), GesComputed.integer(1), true, true), GesComputed.read(self.arena.spacing), true, true, true), GesComputed.integer(0)) }
 
         /// `bounds` computed by `:Box(lower: origin, upper: origin + size)`; with NaN parts where the expression gives nothing.
-        var bounds: GesBox { GesComputed.requiredBox(__bounds()) }
+        var bounds: GesBox { GesComputed.requiredBox(__bounds_()) }
 
         /// The GES value of `bounds`, which other computed fields read.
-        func __bounds() -> GesBox? { GesComputed.box(self.origin, GesComputed.movePoint(self.origin, self.__size())) }
+        func __bounds_() -> GesBox? { GesComputed.box(self.origin, GesComputed.movePoint(self.origin, self.__size_())) }
 
         /// `middle` computed by `bounds.center`; with NaN parts where the expression gives nothing.
-        var middle: GesPoint { GesComputed.requiredPoint(__middle()) }
+        var middle: GesPoint { GesComputed.requiredPoint(__middle_()) }
 
         /// The GES value of `middle`, which other computed fields read.
-        func __middle() -> GesPoint? { GesComputed.boxCenter(self.__bounds()) }
+        func __middle_() -> GesPoint? { GesComputed.boxCenter(self.__bounds_()) }
 
         /// `area` computed by `size.x * size.y`; NaN where the expression gives nothing.
-        var area: Double { GesComputed.number(__area()) }
+        var area: Double { GesComputed.number(__area_()) }
 
         /// The exact GES value of `area`, which other computed fields read.
-        func __area() -> GesComputed.Value { GesComputed.multiply(GesComputed.axis(self.__size(), 0), GesComputed.axis(self.__size(), 1), true, true, true) }
+        func __area_() -> GesComputed.Value { GesComputed.multiply(GesComputed.axis(self.__size_(), 0), GesComputed.axis(self.__size_(), 1), true, true, true) }
 
         /// `diagonal` computed by `abs size`; NaN where the expression gives nothing.
-        var diagonal: Double { GesComputed.number(__diagonal()) }
+        var diagonal: Double { GesComputed.number(__diagonal_()) }
 
         /// The exact GES value of `diagonal`, which other computed fields read.
-        func __diagonal() -> GesComputed.Value { GesComputed.length(self.__size()) }
+        func __diagonal_() -> GesComputed.Value { GesComputed.length(self.__size_()) }
 
         /// `shifted` computed by `origin + drift`; absent where the expression gives nothing.
-        var shifted: GesPoint? { __shifted() }
+        var shifted: GesPoint? { __shifted_() }
 
         /// The GES value of `shifted`, which other computed fields read.
-        func __shifted() -> GesPoint? { GesComputed.movePoint(self.origin, self.drift) }
+        func __shifted_() -> GesPoint? { GesComputed.movePoint(self.origin, self.drift) }
 
         /// `moved` computed by `origin + drift default origin`; with NaN parts where the expression gives nothing.
-        var moved: GesPoint { GesComputed.requiredPoint(__moved()) }
+        var moved: GesPoint { GesComputed.requiredPoint(__moved_()) }
 
         /// The GES value of `moved`, which other computed fields read.
-        func __moved() -> GesPoint? { (GesComputed.movePoint(self.origin, self.drift) ?? self.origin) }
+        func __moved_() -> GesPoint? { (GesComputed.movePoint(self.origin, self.drift) ?? self.origin) }
 
         /// `drifting` computed by `drift has value`; false where the expression gives nothing, as a script record reads it.
-        var drifting: Bool { GesComputed.isTrue(__drifting()) }
+        var drifting: Bool { GesComputed.isTrue(__drifting_()) }
 
         /// The exact GES value of `drifting`, which other computed fields read.
-        func __drifting() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.boolean(self.drift != nil)) }
+        func __drifting_() -> GesComputed.Value { GesComputed.castBoolean(GesComputed.boolean(self.drift != nil)) }
 
         /// `half` computed by `size / 2`; with NaN parts where the expression gives nothing.
-        var half: GesVector { GesComputed.requiredVector(__half()) }
+        var half: GesVector { GesComputed.requiredVector(__half_()) }
 
         /// The GES value of `half`, which other computed fields read.
-        func __half() -> GesVector? { GesComputed.scaleDown(self.__size(), GesComputed.integer(2)) }
+        func __half_() -> GesVector? { GesComputed.scaleDown(self.__size_(), GesComputed.integer(2)) }
 
         /// `back` computed by `-(size * 50%)`; with NaN parts where the expression gives nothing.
-        var back: GesVector { GesComputed.requiredVector(__back()) }
+        var back: GesVector { GesComputed.requiredVector(__back_()) }
 
         /// The GES value of `back`, which other computed fields read.
-        func __back() -> GesVector? { GesComputed.negateVector(GesComputed.scale(self.__size(), GesComputed.percentage(5e-1))) }
+        func __back_() -> GesVector? { GesComputed.negateVector(GesComputed.scale(self.__size_(), GesComputed.percentage(5e-1))) }
 
         /// `span` computed by `bounds.upper - bounds.lower`; with NaN parts where the expression gives nothing.
-        var span: GesVector { GesComputed.requiredVector(__span()) }
+        var span: GesVector { GesComputed.requiredVector(__span_()) }
 
         /// The GES value of `span`, which other computed fields read.
-        func __span() -> GesVector? { GesComputed.pointDifference(GesComputed.boxUpper(self.__bounds()), GesComputed.boxLower(self.__bounds())) }
+        func __span_() -> GesVector? { GesComputed.pointDifference(GesComputed.boxUpper(self.__bounds_()), GesComputed.boxLower(self.__bounds_())) }
 
         /// `around` computed by `:Box(center: middle, size: span)`; with NaN parts where the expression gives nothing.
-        var around: GesBox { GesComputed.requiredBox(__around()) }
+        var around: GesBox { GesComputed.requiredBox(__around_()) }
 
         /// The GES value of `around`, which other computed fields read.
-        func __around() -> GesBox? { GesComputed.boxAround(self.__middle(), self.__span()) }
+        func __around_() -> GesBox? { GesComputed.boxAround(self.__middle_(), self.__span_()) }
 
         /// `zone` computed by `:Disc(center: middle, radius: diagonal / 2)`; with NaN parts where the expression gives nothing.
-        var zone: GesDisc { GesComputed.requiredDisc(__zone()) }
+        var zone: GesDisc { GesComputed.requiredDisc(__zone_()) }
 
         /// The GES value of `zone`, which other computed fields read.
-        func __zone() -> GesDisc? { GesComputed.disc(self.__middle(), GesComputed.divide(self.__diagonal(), GesComputed.integer(2), true, true, true)) }
+        func __zone_() -> GesDisc? { GesComputed.disc(self.__middle_(), GesComputed.divide(self.__diagonal_(), GesComputed.integer(2), true, true, true)) }
 
         /// `ring` computed by `:Disc(radius: 3m)`; with NaN parts where the expression gives nothing.
-        var ring: GesDisc { GesComputed.requiredDisc(__ring()) }
+        var ring: GesDisc { GesComputed.requiredDisc(__ring_()) }
 
         /// The GES value of `ring`, which other computed fields read.
-        func __ring() -> GesDisc? { GesComputed.discAround(GesComputed.integer(3)) }
+        func __ring_() -> GesDisc? { GesComputed.discAround(GesComputed.integer(3)) }
 
         /// `reach` computed by `zone.radius`; NaN where the expression gives nothing.
-        var reach: Double { GesComputed.number(__reach()) }
+        var reach: Double { GesComputed.number(__reach_()) }
 
         /// The exact GES value of `reach`, which other computed fields read.
-        func __reach() -> GesComputed.Value { GesComputed.radius(self.__zone()) }
+        func __reach_() -> GesComputed.Value { GesComputed.radius(self.__zone_()) }
 
         /// `outline` computed by `:Poly(points: [origin, :Point(x: size.x, y: 0m), :Point(size.x, size.y)])`; without points where the expression gives nothing.
-        var outline: GesPoly { GesComputed.requiredPoly(__outline()) }
+        var outline: GesPoly { GesComputed.requiredPoly(__outline_()) }
 
         /// The GES value of `outline`, which other computed fields read.
-        func __outline() -> GesPoly? { GesComputed.poly(self.origin, GesComputed.point(GesComputed.axis(self.__size(), 0), GesComputed.integer(0), GesComputed.integer(0)), GesComputed.point(GesComputed.axis(self.__size(), 0), GesComputed.axis(self.__size(), 1), GesComputed.integer(0))) }
+        func __outline_() -> GesPoly? { GesComputed.poly(self.origin, GesComputed.point(GesComputed.axis(self.__size_(), 0), GesComputed.integer(0), GesComputed.integer(0)), GesComputed.point(GesComputed.axis(self.__size_(), 0), GesComputed.axis(self.__size_(), 1), GesComputed.integer(0))) }
 
         /// `path` computed by `:Poly(points: marks)`; without points where the expression gives nothing.
-        var path: GesPoly { GesComputed.requiredPoly(__path()) }
+        var path: GesPoly { GesComputed.requiredPoly(__path_()) }
 
         /// The GES value of `path`, which other computed fields read.
-        func __path() -> GesPoly? { __pathPoints0() }
+        func __path_() -> GesPoly? { __path_Points0() }
 
-        private func __pathPoints0() -> GesPoly? {
+        private func __path_Points0() -> GesPoly? {
             var points: [GesPoint] = []
             for item in self.marks {
                 guard let point = item as GesPoint? else { return nil }
@@ -182,12 +191,12 @@ extension SpatialModel {
         }
 
         /// `fence` computed by `:Poly(points: posts[:select post => :Point(x: post.x, y: post.y)])`; without points where the expression gives nothing.
-        var fence: GesPoly { GesComputed.requiredPoly(__fence()) }
+        var fence: GesPoly { GesComputed.requiredPoly(__fence_()) }
 
         /// The GES value of `fence`, which other computed fields read.
-        func __fence() -> GesPoly? { __fencePoints0() }
+        func __fence_() -> GesPoly? { __fence_Points0() }
 
-        private func __fencePoints0() -> GesPoly? {
+        private func __fence_Points0() -> GesPoly? {
             var points: [GesPoint] = []
             for item in self.posts {
                 guard let point = GesComputed.point(GesComputed.read(item.x), GesComputed.read(item.y), GesComputed.integer(0)) as GesPoint? else { return nil }
@@ -197,16 +206,16 @@ extension SpatialModel {
         }
 
         /// `corners` computed by `outline.points[:count]`; NaN where the expression gives nothing.
-        var corners: Double { GesComputed.number(__corners()) }
+        var corners: Double { GesComputed.number(__corners_()) }
 
         /// The exact GES value of `corners`, which other computed fields read.
-        func __corners() -> GesComputed.Value { GesComputed.pointCount(self.__outline()) }
+        func __corners_() -> GesComputed.Value { GesComputed.pointCount(self.__outline_()) }
 
         /// `pick` computed by `size when arena.columns > 1, otherwise half`; with NaN parts where the expression gives nothing.
-        var pick: GesVector { GesComputed.requiredVector(__pick()) }
+        var pick: GesVector { GesComputed.requiredVector(__pick_()) }
 
         /// The GES value of `pick`, which other computed fields read.
-        func __pick() -> GesVector? { (GesComputed.isTrue(GesComputed.compare(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, 2)) ? self.__size() : self.__half()) }
+        func __pick_() -> GesVector? { (GesComputed.isTrue(GesComputed.compare(GesComputed.read(self.arena.columns), GesComputed.integer(1), true, 2)) ? self.__size_() : self.__half_()) }
 
         /// Creates a record from its fields; an absent value defaults to nil, a list to empty and a field with a default to it.
         init(arena: Arena, origin: GesPoint, drift: GesVector? = nil, marks: [GesPoint] = [], posts: [Post] = []) {
@@ -218,26 +227,33 @@ extension SpatialModel {
         }
 
         /// The record as the external value `:Ground` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func gesValue() -> GesValue { .external(GesTypes.GroundValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Ground__Value(self)) }
 
         /// Reads a `:Ground` that a script holds, or fails for another value.
-        init?(gesValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.GroundValue else { return nil }
+        init?(externalValue value: GesValue) {
+            guard let held = value.externalValue as? GesTypes.Ground__Value else { return nil }
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues8e3847bedb6a3e80.readGround(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues8e3847bedb6a3e80.readGround(value, "") }
     }
 
     /// The model of the schema `:Post`: a plain value that is never encoded.
-    struct Post: Hashable, Sendable, Codable {
+    struct Post: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Post`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x64f57582dbb96a10
+        /// The name of the schema `:Post`, which a resolver that answers this model names.
+        static let schemaName = "Post"
 
         /// `x: :Quantity(meter) between 0 and 100 step 1`.
         var x: Double
@@ -252,20 +268,25 @@ extension SpatialModel {
         }
 
         /// The record as the external value `:Post` of ``GesTypes``; scripts read its fields as this copy holds them.
-        func gesValue() -> GesValue { .external(GesTypes.PostValue(self)) }
+        func externalValue() -> GesValue { .external(GesTypes.Post__Value(self)) }
 
         /// Reads a `:Post` that a script holds, or fails for another value.
-        init?(gesValue value: GesValue) {
-            guard let held = value.externalValue as? GesTypes.PostValue else { return nil }
+        init?(externalValue value: GesValue) {
+            guard let held = value.externalValue as? GesTypes.Post__Value else { return nil }
             self = held.record
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues8e3847bedb6a3e80.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues8e3847bedb6a3e80.readPost(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues8e3847bedb6a3e80.readPost(value, "") }
     }
 
     /// The model types for scripts as external types: pass one instance to the compiler as its catalog and to the host as
@@ -277,7 +298,7 @@ extension SpatialModel {
         let types: [GesExternalTypeDefinition]
         private let nextCatalog: (any GesExternalTypeCatalog)?
         private let nextRegistry: (any GesExternalTypeRegistry)?
-        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [ArenaValue.definition, PostValue.definition, GroundValue.definition]
+        nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [Arena__Value.definition, Post__Value.definition, Ground__Value.definition]
 
         /// Creates the set in front of another catalog and registry.
         /// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.
@@ -300,15 +321,15 @@ extension SpatialModel {
         /// Resolves the constructor of a generated type, or asks the next registry.
         func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {
             switch reference.signatureID {
-            case ArenaValue.definition.constructors[0].signatureID: return ArenaConstructor()
-            case PostValue.definition.constructors[0].signatureID: return PostConstructor()
-            case GroundValue.definition.constructors[0].signatureID: return GroundConstructor()
+            case Arena__Value.definition.constructors[0].signatureID: return Arena__Constructor()
+            case Post__Value.definition.constructors[0].signatureID: return Post__Constructor()
+            case Ground__Value.definition.constructors[0].signatureID: return Ground__Constructor()
             default: return try nextRegistry?.resolve(reference)
             }
         }
 
         /// A `:Arena` held by a script.
-        final class ArenaValue: GesExternalValue {
+        final class Arena__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Arena",
                 fields: [try! .init(name: "columns", kind: .float), try! .init(name: "rows", kind: .float), try! .init(name: "spacing", kind: .float, unit: .meter), try! .init(name: "fields", kind: .map)],
@@ -333,25 +354,25 @@ extension SpatialModel {
         }
 
         /// Constructs a `:Arena` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct ArenaConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { ArenaValue.definition.constructors[0] }
+        private struct Arena__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Arena__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, ArenaValue.names),
-                    let columns = __GesModels8e3847bedb6a3e80.integer(fields.get("columns") ?? .nothing, .none),
-                    let rows = __GesModels8e3847bedb6a3e80.integer(fields.get("rows") ?? .nothing, .none),
-                    let spacing = __GesModels8e3847bedb6a3e80.number(fields.get("spacing") ?? .nothing, .meter)
+                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, Arena__Value.names),
+                    let field0 = __GesModels8e3847bedb6a3e80.integer(fields.get("columns") ?? .nothing, .none),
+                    let field1 = __GesModels8e3847bedb6a3e80.integer(fields.get("rows") ?? .nothing, .none),
+                    let field2 = __GesModels8e3847bedb6a3e80.number(fields.get("spacing") ?? .nothing, .meter)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(ArenaValue(Arena(columns: columns, rows: rows, spacing: spacing)))
+                try call.setExternalValue(Arena__Value(Arena(columns: field0, rows: field1, spacing: field2)))
             }
         }
 
         /// A `:Post` held by a script.
-        final class PostValue: GesExternalValue {
+        final class Post__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Post",
                 fields: [try! .init(name: "x", kind: .float, unit: .meter), try! .init(name: "y", kind: .float, unit: .meter), try! .init(name: "fields", kind: .map)],
@@ -375,24 +396,24 @@ extension SpatialModel {
         }
 
         /// Constructs a `:Post` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct PostConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { PostValue.definition.constructors[0] }
+        private struct Post__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Post__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, PostValue.names),
-                    let x = __GesModels8e3847bedb6a3e80.number(fields.get("x") ?? .nothing, .meter),
-                    let y = __GesModels8e3847bedb6a3e80.number(fields.get("y") ?? .nothing, .meter)
+                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, Post__Value.names),
+                    let field0 = __GesModels8e3847bedb6a3e80.number(fields.get("x") ?? .nothing, .meter),
+                    let field1 = __GesModels8e3847bedb6a3e80.number(fields.get("y") ?? .nothing, .meter)
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(PostValue(Post(x: x, y: y)))
+                try call.setExternalValue(Post__Value(Post(x: field0, y: field1)))
             }
         }
 
         /// A `:Ground` held by a script.
-        final class GroundValue: GesExternalValue {
+        final class Ground__Value: GesExternalValue {
             nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(
                 name: "Ground",
                 fields: [try! .init(name: "arena", typeName: "Arena"), try! .init(name: "origin", kind: .point, unit: .meter), try! .init(name: "drift", kind: .vector, unit: .meter), try! .init(name: "marks", kind: .list), try! .init(name: "posts", kind: .list), try! .init(name: "size", kind: .vector, unit: .meter), try! .init(name: "bounds", typeName: "Box"), try! .init(name: "middle", kind: .point, unit: .meter), try! .init(name: "area", kind: .float, unit: .squareMeter), try! .init(name: "diagonal", kind: .float, unit: .meter), try! .init(name: "shifted", kind: .point, unit: .meter), try! .init(name: "moved", kind: .point, unit: .meter), try! .init(name: "drifting", kind: .boolean), try! .init(name: "half", kind: .vector, unit: .meter), try! .init(name: "back", kind: .vector, unit: .meter), try! .init(name: "span", kind: .vector, unit: .meter), try! .init(name: "around", typeName: "Box"), try! .init(name: "zone", typeName: "Disc"), try! .init(name: "ring", typeName: "Disc"), try! .init(name: "reach", kind: .float, unit: .meter), try! .init(name: "outline", typeName: "Poly"), try! .init(name: "path", typeName: "Poly"), try! .init(name: "fence", typeName: "Poly"), try! .init(name: "corners", kind: .float), try! .init(name: "pick", kind: .vector, unit: .meter), try! .init(name: "fields", kind: .map)],
@@ -407,31 +428,31 @@ extension SpatialModel {
 
             func field(_ name: String) throws -> GesValue? {
                 switch name {
-                case "arena": record.arena.gesValue()
+                case "arena": record.arena.externalValue()
                 case "origin": record.origin.value(unit: .meter)
                 case "drift": __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) })
                 case "marks": .list(record.marks.map { $0.value(unit: .meter) })
-                case "posts": .list(record.posts.map { $0.gesValue() })
-                case "size": GesComputed.gesValue(record.__size(), .meter)
-                case "bounds": GesComputed.gesValue(record.__bounds(), .meter)
-                case "middle": GesComputed.gesValue(record.__middle(), .meter)
-                case "area": GesComputed.gesValue(record.__area(), .squareMeter)
-                case "diagonal": GesComputed.gesValue(record.__diagonal(), .meter)
-                case "shifted": GesComputed.gesValue(record.__shifted(), .meter)
-                case "moved": GesComputed.gesValue(record.__moved(), .meter)
-                case "drifting": GesComputed.gesValue(record.__drifting(), .none)
-                case "half": GesComputed.gesValue(record.__half(), .meter)
-                case "back": GesComputed.gesValue(record.__back(), .meter)
-                case "span": GesComputed.gesValue(record.__span(), .meter)
-                case "around": GesComputed.gesValue(record.__around(), .meter)
-                case "zone": GesComputed.gesValue(record.__zone(), .meter)
-                case "ring": GesComputed.gesValue(record.__ring(), .meter)
-                case "reach": GesComputed.gesValue(record.__reach(), .meter)
-                case "outline": GesComputed.gesValue(record.__outline(), .meter)
-                case "path": GesComputed.gesValue(record.__path(), .meter)
-                case "fence": GesComputed.gesValue(record.__fence(), .meter)
-                case "corners": GesComputed.gesValue(record.__corners(), .none)
-                case "pick": GesComputed.gesValue(record.__pick(), .meter)
+                case "posts": .list(record.posts.map { $0.externalValue() })
+                case "size": GesComputed.gesValue(record.__size_(), .meter)
+                case "bounds": GesComputed.gesValue(record.__bounds_(), .meter)
+                case "middle": GesComputed.gesValue(record.__middle_(), .meter)
+                case "area": GesComputed.gesValue(record.__area_(), .squareMeter)
+                case "diagonal": GesComputed.gesValue(record.__diagonal_(), .meter)
+                case "shifted": GesComputed.gesValue(record.__shifted_(), .meter)
+                case "moved": GesComputed.gesValue(record.__moved_(), .meter)
+                case "drifting": GesComputed.gesValue(record.__drifting_(), .none)
+                case "half": GesComputed.gesValue(record.__half_(), .meter)
+                case "back": GesComputed.gesValue(record.__back_(), .meter)
+                case "span": GesComputed.gesValue(record.__span_(), .meter)
+                case "around": GesComputed.gesValue(record.__around_(), .meter)
+                case "zone": GesComputed.gesValue(record.__zone_(), .meter)
+                case "ring": GesComputed.gesValue(record.__ring_(), .meter)
+                case "reach": GesComputed.gesValue(record.__reach_(), .meter)
+                case "outline": GesComputed.gesValue(record.__outline_(), .meter)
+                case "path": GesComputed.gesValue(record.__path_(), .meter)
+                case "fence": GesComputed.gesValue(record.__fence_(), .meter)
+                case "corners": GesComputed.gesValue(record.__corners_(), .none)
+                case "pick": GesComputed.gesValue(record.__pick_(), .meter)
                 case "fields": .map(keys: Self.names, values: [try field("arena")!, try field("origin")!, try field("drift")!, try field("marks")!, try field("posts")!])
                 default: nil
                 }
@@ -439,40 +460,70 @@ extension SpatialModel {
         }
 
         /// Constructs a `:Ground` from a Map or Record of its fields; an absent optional field may be left out.
-        private struct GroundConstructor: GesExternalTypeConstructor {
-            var definition: GesExternalTypeConstructorDefinition { GroundValue.definition.constructors[0] }
+        private struct Ground__Constructor: GesExternalTypeConstructor {
+            var definition: GesExternalTypeConstructorDefinition { Ground__Value.definition.constructors[0] }
 
             func invoke(_ call: GesExternalTypeConstructorCall) throws {
                 guard
-                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, GroundValue.names),
-                    let arena = Arena(gesValue: fields.get("arena") ?? .nothing),
-                    let origin = GesPoint(fields.get("origin") ?? .nothing, unit: .meter),
-                    let drift = __GesModels8e3847bedb6a3e80.optional(fields.get("drift") ?? .nothing, { GesVector($0, unit: .meter) }),
-                    let marks = __GesModels8e3847bedb6a3e80.list(fields.get("marks") ?? .nothing, { GesPoint($0, unit: .meter) }),
-                    let posts = __GesModels8e3847bedb6a3e80.list(fields.get("posts") ?? .nothing, { Post(gesValue: $0) })
+                    let fields = call.arguments[0].asMap, __GesModels8e3847bedb6a3e80.known(fields, Ground__Value.names),
+                    let field0 = Arena(externalValue: fields.get("arena") ?? .nothing),
+                    let field1 = GesPoint(fields.get("origin") ?? .nothing, unit: .meter),
+                    let field2 = __GesModels8e3847bedb6a3e80.optional(fields.get("drift") ?? .nothing, { GesVector($0, unit: .meter) }),
+                    let field3 = __GesModels8e3847bedb6a3e80.list(fields.get("marks") ?? .nothing, { GesPoint($0, unit: .meter) }),
+                    let field4 = __GesModels8e3847bedb6a3e80.list(fields.get("posts") ?? .nothing, { Post(externalValue: $0) })
                 else {
                     call.setNothing()
                     return
                 }
-                try call.setExternalValue(GroundValue(Ground(arena: arena, origin: origin, drift: drift, marks: marks, posts: posts)))
+                try call.setExternalValue(Ground__Value(Ground(arena: field0, origin: field1, drift: field2, marks: field3, posts: field4)))
             }
         }
     }
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues8e3847bedb6a3e80 {
-        static let ArenaFields = ["columns", "rows", "spacing"]
+        static let Arena__Fields = ["columns", "rows", "spacing"]
 
-        static func value(_ record: Arena) -> GesValue {
-            .record(typeName: "Arena", keys: ArenaFields, values: [
+        static func value(_ record: Arena, stored: Bool) -> GesValue {
+            .record(typeName: "Arena", keys: Arena__Fields, values: [
                 .integer(Int64(record.columns), unit: .none),
                 .integer(Int64(record.rows), unit: .none),
                 .float(record.spacing, unit: .meter),
             ])
         }
 
+        static func lazyValue(_ record: Arena) -> GesValue {
+            try! .record(Arena__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Arena__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Arena", fieldNames: __GesModelValues8e3847bedb6a3e80.Arena__Fields, fieldKinds: [.plain, .plain, .plain])
+
+            let record: Arena
+            let presentFieldCount: Int
+
+            init(_ record: Arena) {
+                self.record = record
+                presentFieldCount = 3
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .integer(Int64(record.columns), unit: .none)
+                case 1: .integer(Int64(record.rows), unit: .none)
+                case 2: .float(record.spacing, unit: .meter)
+                default: .nothing
+                }
+            }
+        }
+
         static func readArena(_ value: GesValue, _ path: String) throws(GesWireError) -> Arena {
-            guard let fields = recordFields(value, "Arena", ArenaFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Arena__Source { return source.record }
+            guard let fields = recordFields(value, "Arena", Arena__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "columns", path)
             guard let field0 = __GesModels8e3847bedb6a3e80.integer(value0, .none) else { throw failure(value0, fieldPath(path, "columns")) }
             let value1 = try required(fields, "rows", path)
@@ -483,8 +534,9 @@ extension SpatialModel {
         }
 
         static func decodeArena(_ value: GesValue) -> Arena? {
+            if let source = value.recordSource as? Arena__Source { return source.record }
             guard
-                let fields = recordFields(value, "Arena", ArenaFields),
+                let fields = recordFields(value, "Arena", Arena__Fields),
                 let field0 = __GesModels8e3847bedb6a3e80.integer(fields.get("columns") ?? .nothing, .none),
                 let field1 = __GesModels8e3847bedb6a3e80.integer(fields.get("rows") ?? .nothing, .none),
                 let field2 = __GesModels8e3847bedb6a3e80.number(fields.get("spacing") ?? .nothing, .meter)
@@ -492,42 +544,164 @@ extension SpatialModel {
             return Arena(columns: field0, rows: field1, spacing: field2)
         }
 
-        static let GroundFields = ["arena", "origin", "drift", "marks", "posts"]
+        static let Ground__Fields = ["arena", "origin", "drift", "marks", "posts"]
 
-        static let GroundKeys = GroundFields + ["size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick"]
+        static let Ground__Keys = Ground__Fields + ["size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick"]
 
-        static func value(_ record: Ground) -> GesValue {
-            .record(typeName: "Ground", keys: GroundKeys, values: [
-                record.arena.toValue(),
-                record.origin.value(unit: .meter),
-                __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) }),
-                .list(record.marks.map { $0.value(unit: .meter) }),
-                .list(record.posts.map { $0.toValue() }),
-                GesComputed.gesValue(record.__size(), .meter),
-                GesComputed.gesValue(record.__bounds(), .meter),
-                GesComputed.gesValue(record.__middle(), .meter),
-                GesComputed.gesValue(record.__area(), .squareMeter),
-                GesComputed.gesValue(record.__diagonal(), .meter),
-                GesComputed.gesValue(record.__shifted(), .meter),
-                GesComputed.gesValue(record.__moved(), .meter),
-                GesComputed.gesValue(record.__drifting(), .none),
-                GesComputed.gesValue(record.__half(), .meter),
-                GesComputed.gesValue(record.__back(), .meter),
-                GesComputed.gesValue(record.__span(), .meter),
-                GesComputed.gesValue(record.__around(), .meter),
-                GesComputed.gesValue(record.__zone(), .meter),
-                GesComputed.gesValue(record.__ring(), .meter),
-                GesComputed.gesValue(record.__reach(), .meter),
-                GesComputed.gesValue(record.__outline(), .meter),
-                GesComputed.gesValue(record.__path(), .meter),
-                GesComputed.gesValue(record.__fence(), .meter),
-                GesComputed.gesValue(record.__corners(), .none),
-                GesComputed.gesValue(record.__pick(), .meter),
-            ])
+        static let Ground__Canonical = ["arena", "drift", "marks", "origin", "posts"]
+
+        static let Ground__CanonicalKeys = ["area", "arena", "around", "back", "bounds", "corners", "diagonal", "drift", "drifting", "fence", "half", "marks", "middle", "moved", "origin", "outline", "path", "pick", "posts", "reach", "ring", "shifted", "size", "span", "zone"]
+
+        static let Ground__Absentable = [1]
+
+        static let Ground__KeyAbsentable = [7]
+
+        static func value(_ record: Ground, stored: Bool) -> GesValue {
+            var values = [GesValue](repeating: .nothing, count: stored ? 5 : 25)
+            values[stored ? 0 : 1] = __GesModelValues8e3847bedb6a3e80.value(record.arena, stored: stored)
+            values[stored ? 1 : 7] = __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) })
+            values[stored ? 2 : 11] = .list(record.marks.map { $0.value(unit: .meter) })
+            values[stored ? 3 : 14] = record.origin.value(unit: .meter)
+            values[stored ? 4 : 18] = .list(record.posts.map { __GesModelValues8e3847bedb6a3e80.value($0, stored: stored) })
+            if stored { return present("Ground", Ground__Canonical, values, Ground__Absentable) }
+            values[22] = GesComputed.gesValue(record.__size_(), .meter)
+            values[4] = GesComputed.gesValue(record.__bounds_(), .meter)
+            values[12] = GesComputed.gesValue(record.__middle_(), .meter)
+            values[0] = GesComputed.gesValue(record.__area_(), .squareMeter)
+            values[6] = GesComputed.gesValue(record.__diagonal_(), .meter)
+            values[21] = GesComputed.gesValue(record.__shifted_(), .meter)
+            values[13] = GesComputed.gesValue(record.__moved_(), .meter)
+            values[8] = GesComputed.gesValue(record.__drifting_(), .none)
+            values[10] = GesComputed.gesValue(record.__half_(), .meter)
+            values[3] = GesComputed.gesValue(record.__back_(), .meter)
+            values[23] = GesComputed.gesValue(record.__span_(), .meter)
+            values[2] = GesComputed.gesValue(record.__around_(), .meter)
+            values[24] = GesComputed.gesValue(record.__zone_(), .meter)
+            values[20] = GesComputed.gesValue(record.__ring_(), .meter)
+            values[19] = GesComputed.gesValue(record.__reach_(), .meter)
+            values[15] = GesComputed.gesValue(record.__outline_(), .meter)
+            values[16] = GesComputed.gesValue(record.__path_(), .meter)
+            values[9] = GesComputed.gesValue(record.__fence_(), .meter)
+            values[5] = GesComputed.gesValue(record.__corners_(), .none)
+            values[17] = GesComputed.gesValue(record.__pick_(), .meter)
+            return present("Ground", Ground__CanonicalKeys, values, Ground__KeyAbsentable)
+        }
+
+        static func lazyValue(_ record: Ground) -> GesValue {
+            let source = Ground__Source(record)
+            guard source.complete else { return value(record, stored: false) }
+            return try! .record(source)
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields and computed fields convert once with it.
+        final class Ground__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Ground", fieldNames: __GesModelValues8e3847bedb6a3e80.Ground__Keys, fieldKinds: [.nested, .plain, .plain, .nested, .nested, .plain, .nested, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .plain, .nested, .nested, .nested, .plain, .nested, .nested, .nested, .plain, .plain])
+
+            let record: Ground
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+            let value4: GesValue
+            private let computed0: GesValue
+            private let computed1: GesValue
+            private let computed2: GesValue
+            private let computed3: GesValue
+            private let computed4: GesValue
+            private let computed5: GesValue
+            private let computed6: GesValue
+            private let computed7: GesValue
+            private let computed8: GesValue
+            private let computed9: GesValue
+            private let computed10: GesValue
+            private let computed11: GesValue
+            private let computed12: GesValue
+            private let computed13: GesValue
+            private let computed14: GesValue
+            private let computed15: GesValue
+            private let computed16: GesValue
+            private let computed17: GesValue
+            private let computed18: GesValue
+            private let computed19: GesValue
+
+            init(_ record: Ground) {
+                self.record = record
+                value0 = try! .record(__GesModelValues8e3847bedb6a3e80.Arena__Source(record.arena))
+                value1 = record.origin.value(unit: .meter)
+                value2 = __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) })
+                value3 = .list(record.marks.map { $0.value(unit: .meter) })
+                value4 = .list(record.posts.map { try! .record(__GesModelValues8e3847bedb6a3e80.Post__Source($0)) })
+                computed0 = GesComputed.gesValue(record.__size_(), .meter)
+                computed1 = GesComputed.gesValue(record.__bounds_(), .meter)
+                computed2 = GesComputed.gesValue(record.__middle_(), .meter)
+                computed3 = GesComputed.gesValue(record.__area_(), .squareMeter)
+                computed4 = GesComputed.gesValue(record.__diagonal_(), .meter)
+                computed5 = GesComputed.gesValue(record.__shifted_(), .meter)
+                computed6 = GesComputed.gesValue(record.__moved_(), .meter)
+                computed7 = GesComputed.gesValue(record.__drifting_(), .none)
+                computed8 = GesComputed.gesValue(record.__half_(), .meter)
+                computed9 = GesComputed.gesValue(record.__back_(), .meter)
+                computed10 = GesComputed.gesValue(record.__span_(), .meter)
+                computed11 = GesComputed.gesValue(record.__around_(), .meter)
+                computed12 = GesComputed.gesValue(record.__zone_(), .meter)
+                computed13 = GesComputed.gesValue(record.__ring_(), .meter)
+                computed14 = GesComputed.gesValue(record.__reach_(), .meter)
+                computed15 = GesComputed.gesValue(record.__outline_(), .meter)
+                computed16 = GesComputed.gesValue(record.__path_(), .meter)
+                computed17 = GesComputed.gesValue(record.__fence_(), .meter)
+                computed18 = GesComputed.gesValue(record.__corners_(), .none)
+                computed19 = GesComputed.gesValue(record.__pick_(), .meter)
+                var count = 20
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                if !value4.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            // Whether every field that the Record keeps gives a value; the record's value is the eager Record otherwise.
+            var complete: Bool { !computed0.isNothing && !computed1.isNothing && !computed2.isNothing && !computed3.isNothing && !computed4.isNothing && !computed5.isNothing && !computed6.isNothing && !computed7.isNothing && !computed8.isNothing && !computed9.isNothing && !computed10.isNothing && !computed11.isNothing && !computed12.isNothing && !computed13.isNothing && !computed14.isNothing && !computed15.isNothing && !computed16.isNothing && !computed17.isNothing && !computed18.isNothing && !computed19.isNothing }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                case 4: value4
+                case 5: computed0
+                case 6: computed1
+                case 7: computed2
+                case 8: computed3
+                case 9: computed4
+                case 10: computed5
+                case 11: computed6
+                case 12: computed7
+                case 13: computed8
+                case 14: computed9
+                case 15: computed10
+                case 16: computed11
+                case 17: computed12
+                case 18: computed13
+                case 19: computed14
+                case 20: computed15
+                case 21: computed16
+                case 22: computed17
+                case 23: computed18
+                case 24: computed19
+                default: .nothing
+                }
+            }
         }
 
         static func readGround(_ value: GesValue, _ path: String) throws(GesWireError) -> Ground {
-            guard let fields = recordFields(value, "Ground", GroundFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Ground__Source { return source.record }
+            guard let fields = recordFields(value, "Ground", Ground__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "arena", path)
             let field0 = try readArena(value0, fieldPath(path, "arena"))
             let value1 = try required(fields, "origin", path)
@@ -542,8 +716,9 @@ extension SpatialModel {
         }
 
         static func decodeGround(_ value: GesValue) -> Ground? {
+            if let source = value.recordSource as? Ground__Source { return source.record }
             guard
-                let fields = recordFields(value, "Ground", GroundFields),
+                let fields = recordFields(value, "Ground", Ground__Fields),
                 let field0 = __GesModelValues8e3847bedb6a3e80.decodeArena(fields.get("arena") ?? .nothing),
                 let field1 = GesPoint(fields.get("origin") ?? .nothing, unit: .meter),
                 let field2 = __GesModels8e3847bedb6a3e80.optional(fields.get("drift") ?? .nothing, { GesVector($0, unit: .meter) }),
@@ -553,17 +728,46 @@ extension SpatialModel {
             return Ground(arena: field0, origin: field1, drift: field2, marks: field3, posts: field4)
         }
 
-        static let PostFields = ["x", "y"]
+        static let Post__Fields = ["x", "y"]
 
-        static func value(_ record: Post) -> GesValue {
-            .record(typeName: "Post", keys: PostFields, values: [
+        static func value(_ record: Post, stored: Bool) -> GesValue {
+            .record(typeName: "Post", keys: Post__Fields, values: [
                 .float(record.x, unit: .meter),
                 .float(record.y, unit: .meter),
             ])
         }
 
+        static func lazyValue(_ record: Post) -> GesValue {
+            try! .record(Post__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Post__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Post", fieldNames: __GesModelValues8e3847bedb6a3e80.Post__Fields, fieldKinds: [.plain, .plain])
+
+            let record: Post
+            let presentFieldCount: Int
+
+            init(_ record: Post) {
+                self.record = record
+                presentFieldCount = 2
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .float(record.x, unit: .meter)
+                case 1: .float(record.y, unit: .meter)
+                default: .nothing
+                }
+            }
+        }
+
         static func readPost(_ value: GesValue, _ path: String) throws(GesWireError) -> Post {
-            guard let fields = recordFields(value, "Post", PostFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Post__Source { return source.record }
+            guard let fields = recordFields(value, "Post", Post__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "x", path)
             guard let field0 = __GesModels8e3847bedb6a3e80.number(value0, .meter) else { throw failure(value0, fieldPath(path, "x")) }
             let value1 = try required(fields, "y", path)
@@ -572,12 +776,34 @@ extension SpatialModel {
         }
 
         static func decodePost(_ value: GesValue) -> Post? {
+            if let source = value.recordSource as? Post__Source { return source.record }
             guard
-                let fields = recordFields(value, "Post", PostFields),
+                let fields = recordFields(value, "Post", Post__Fields),
                 let field0 = __GesModels8e3847bedb6a3e80.number(fields.get("x") ?? .nothing, .meter),
                 let field1 = __GesModels8e3847bedb6a3e80.number(fields.get("y") ?? .nothing, .meter)
             else { return nil }
             return Post(x: field0, y: field1)
+        }
+
+        // A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.
+        static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {
+            var absent = 0
+            for index in absentable where values[index].isNothing { absent += 1 }
+            if absent == 0 { return .record(typeName: name, keys: names, values: values) }
+            var keys: [String] = []
+            var kept: [GesValue] = []
+            keys.reserveCapacity(values.count - absent)
+            kept.reserveCapacity(values.count - absent)
+            var next = 0
+            for index in values.indices {
+                if next < absentable.count, absentable[next] == index {
+                    next += 1
+                    if values[index].isNothing { continue }
+                }
+                keys.append(names[index])
+                kept.append(values[index])
+            }
+            return .record(typeName: name, keys: keys, values: kept)
         }
 
         // The fields of a Record of the schema, or of a Map whose keys are all fields of it.
@@ -667,6 +893,12 @@ extension SpatialModel {
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
         }
 
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
+        }
+
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {
             guard let items = value.listValue else { return nil }
             var result: [T] = []
@@ -715,7 +947,7 @@ extension SpatialModel {
         }
 
         /// A number, or the fallback where it is nothing.
-        static func otherwise(_ value: Double, _ fallback: Double) -> Double { value.isNaN ? fallback : value }
+        static func otherwise(_ value: Double, _ fallback: @autoclosure () -> Double) -> Double { value.isNaN ? fallback() : value }
 
         private static func whole(_ value: Double) -> Bool {
             value >= -9_223_372_036_854_775_808.0 && value < 9_223_372_036_854_775_808.0 && value == value.rounded(.towardZero)
@@ -757,10 +989,18 @@ extension SpatialModel {
         static func same(_ a: Bool?, _ b: Bool?) -> Bool? { a == nil || b == nil ? nil : a == b }
 
         /// Three-valued and: false wins over nothing.
-        static func and(_ a: Bool?, _ b: Bool?) -> Bool? { a == false || b == false ? false : a == true && b == true ? true : nil }
+        static func and(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+            if a == false { return false }
+            let second = b()
+            return second == false ? false : a == true && second == true ? true : nil
+        }
 
         /// Three-valued or: true wins over nothing.
-        static func or(_ a: Bool?, _ b: Bool?) -> Bool? { a == true || b == true ? true : a == false && b == false ? false : nil }
+        static func or(_ a: Bool?, _ b: @autoclosure () -> Bool?) -> Bool? {
+            if a == true { return true }
+            let second = b()
+            return second == true ? true : a == false && second == false ? false : nil
+        }
 
         /// A GES scalar: kind 0 nothing, 1 an Int64, 2 a binary64, 3 a percentage ratio, 4 false, 5 true.
         struct Value {
@@ -892,14 +1132,18 @@ extension SpatialModel {
 
         static func not(_ a: Value) -> Value { a.kind == 5 ? boolean(false) : a.kind == 4 ? boolean(true) : nothing }
 
-        static func and(_ a: Value, _ b: Value) -> Value {
-            if a.kind == 4 || b.kind == 4 { return boolean(false) }
-            return a.kind == 5 && b.kind == 5 ? boolean(true) : nothing
+        static func and(_ a: Value, _ b: @autoclosure () -> Value) -> Value {
+            if a.kind == 4 { return boolean(false) }
+            let second = b()
+            if second.kind == 4 { return boolean(false) }
+            return a.kind == 5 && second.kind == 5 ? boolean(true) : nothing
         }
 
-        static func or(_ a: Value, _ b: Value) -> Value {
-            if a.kind == 5 || b.kind == 5 { return boolean(true) }
-            return a.kind == 4 && b.kind == 4 ? boolean(false) : nothing
+        static func or(_ a: Value, _ b: @autoclosure () -> Value) -> Value {
+            if a.kind == 5 { return boolean(true) }
+            let second = b()
+            if second.kind == 5 { return boolean(true) }
+            return a.kind == 4 && second.kind == 4 ? boolean(false) : nothing
         }
 
         static func extreme(_ a: Value, _ b: Value, _ sameUnit: Bool, _ maximum: Bool) -> Value {
@@ -925,9 +1169,9 @@ extension SpatialModel {
             return float(x < lower ? lower : x > upper ? upper : x)
         }
 
-        static func when(_ condition: Value, _ value: Value, _ otherwise: Value) -> Value { condition.kind == 5 ? value : otherwise }
+        static func when(_ condition: Value, _ value: @autoclosure () -> Value, _ otherwise: @autoclosure () -> Value) -> Value { condition.kind == 5 ? value() : otherwise() }
 
-        static func fallback(_ value: Value, _ fallback: Value) -> Value { value.kind == 0 ? fallback : value }
+        static func fallback(_ value: Value, _ fallback: @autoclosure () -> Value) -> Value { value.kind == 0 ? fallback() : value }
 
         static func has(_ value: Value) -> Value { boolean(value.kind != 0) }
 
@@ -1106,8 +1350,6 @@ extension SpatialModel {
 
         /// The polygon of a wire record's points.
         static func readPoly(_ points: [GesPoint]) -> GesPoly { GesPoly(points) }
-
-        static func readPoly(_ poly: GesPoly) -> GesPoly { poly }
 
         static func readPoly(_ poly: GesPoly?) -> GesPoly? { poly }
 

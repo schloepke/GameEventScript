@@ -4,7 +4,8 @@
 
 """Verify Swift public API snapshots and documentation of authored declarations.
 
-SwiftPM builds and symbol graphs stay below artifacts/swift-api. Snapshots retain
+The packages build in Debug in test-swift.sh's shared scratch path artifacts/swift/packages; symbol graphs, logs and
+received snapshots stay below artifacts/swift-api. Snapshots retain
 declarations, generic requirements, availability, and public type relationships;
 source locations, documentation, compiler metadata, and synthesized members are
 excluded. This script needs only Python's standard library and the Swift toolchain.
@@ -20,12 +21,17 @@ import shutil
 import subprocess
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import swift_toolchains  # noqa: E402
+from swift_packages import remote_dependencies  # noqa: E402
+
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = ("GameEventScriptRuntime", "GameEventScriptCompiler", "GameEventScriptSwiftBridge", "GameEventScriptSyntax",
             "GameEventScriptGenerator", "GameEventScriptNetwork", "GameEventScriptNetworkSockets")
 SNAPSHOTS = ROOT / "implementation" / "swift" / "api"
 ARTIFACTS = ROOT / "artifacts" / "swift-api"
+SCRATCH = ROOT / "artifacts" / "swift" / "packages"
 RELATIONSHIPS = {
     "conformsTo", "inheritsFrom", "overrides", "requirementOf",
     "optionalRequirementOf", "defaultImplementationOf", "extensionTo",
@@ -77,40 +83,40 @@ def command_failure(message, log, output):
     return RuntimeError(f"{message}; see {log}\n{log.read_text(encoding='utf-8', errors='replace')[-12000:]}")
 
 
-def build_options(package, reuse_local_builds):
-    """Refresh the products test-swift.sh built, in their configuration, or retain the independent default build."""
-    configuration = "debug"
-    if reuse_local_builds:
-        # test-swift.sh tests these packages in Debug; its Debug CLI build holds Runtime and Compiler.
-        owner, directory, configuration = {
-            "GameEventScriptSwiftBridge": ("GameEventScriptSwiftBridge", "swiftbridge", "debug"),
-            "GameEventScriptSyntax": ("GameEventScriptSyntax", "syntax", "debug"),
-            "GameEventScriptGenerator": ("GameEventScriptGenerator", "generator", "debug"),
-            "GameEventScriptNetwork": ("GameEventScriptNetwork", "network", "debug"),
-            "GameEventScriptNetworkSockets": ("GameEventScriptNetworkSockets", "networksockets", "debug"),
-        }.get(package, ("GameEventScriptTool", "tool", "debug"))
-        scratch = ROOT / "artifacts/swift" / directory
-    else:
-        owner, scratch = package, ARTIFACTS / package
+def build_options(package):
+    """The Debug build of a package in the shared scratch path of test-swift.sh, which builds and tests these packages
+    there: SwiftBridge, Syntax, Generator, Network and NetworkSockets each in their own package, Runtime and Compiler in the
+    CLI's. One path for all compiles every module once. It resolves only from Package.resolved, as in test-swift.sh, which
+    keeps the other packages' checkouts there."""
+    owner = package if package in ("GameEventScriptSwiftBridge", "GameEventScriptSyntax", "GameEventScriptGenerator",
+                                   "GameEventScriptNetwork", "GameEventScriptNetworkSockets") else "GameEventScriptTool"
     return ["--package-path", str(ROOT / "implementation/swift" / owner),
-            "--scratch-path", str(scratch), "--disable-build-manifest-caching",
-            "--configuration", configuration]
+            "--scratch-path", str(SCRATCH), "--disable-build-manifest-caching", "--disable-automatic-resolution",
+            "--configuration", "debug"]
 
 
 def dump_graphs(swift, package, reuse_local_builds=False, built_paths=None):
-    scratch = ARTIFACTS / package
-    scratch.mkdir(parents=True, exist_ok=True)
+    export = ARTIFACTS / "symbolgraphs" / package
+    export.mkdir(parents=True, exist_ok=True)
     # Clear this script's previous graph output so removed extension graphs cannot
     # survive a rebuild and accidentally conceal an API removal.
-    for graph in scratch.rglob("*.symbols.json"):
+    for graph in export.rglob("*.symbols.json"):
         graph.unlink()
-    options = build_options(package, reuse_local_builds)
+    options = build_options(package)
     built_paths = {} if built_paths is None else built_paths
     log = ARTIFACTS / (package + ".log")
     print(f"Extracting {package} public symbols…", flush=True)
     with log.open("w", encoding="utf-8") as output:
         key = tuple(options)
         if key not in built_paths:
+            # The shared path resolves only from Package.resolved, which is not checked in: resolve once while missing.
+            package_path = Path(options[options.index("--package-path") + 1])
+            if not (package_path / "Package.resolved").exists() and remote_dependencies(package_path):
+                completed = subprocess.run([swift, "package", "resolve", "--package-path", str(package_path),
+                                            "--scratch-path", str(SCRATCH)], cwd=ROOT, stdout=output, stderr=subprocess.STDOUT,
+                                           check=False)
+                if completed.returncode:
+                    raise command_failure(f"Swift package resolution failed for {package}", log, output)
             # Always refresh through SwiftPM: cached modules are never trusted as
             # proof that current sources have been built. Tests ran in test-swift.sh.
             completed = subprocess.run([swift, "build", *options, *([] if reuse_local_builds else ["--build-tests"])], cwd=ROOT,
@@ -120,15 +126,13 @@ def dump_graphs(swift, package, reuse_local_builds=False, built_paths=None):
             built_paths[key] = subprocess.check_output([swift, "build", *options, "--show-bin-path"], cwd=ROOT, text=True).strip()
         binary_path = built_paths[key]
         target = json.loads(subprocess.check_output([swift, "-print-target-info"], text=True))["target"]["triple"]
-        export = scratch / "symbolgraph"
-        export.mkdir(exist_ok=True)
         # Swift Build's dump-symbol-graph currently emits extension blocks even
         # when explicitly asked to omit them. Invoke the same official extractor
         # directly to preserve our existing member/conformance snapshot model.
-        extractor = (subprocess.check_output(["xcrun", "--find", "swift-symbolgraph-extract"], text=True).strip()
-                     if sys.platform == "darwin" else shutil.which("swift-symbolgraph-extract"))
+        # The extractor must come from the toolchain that built the modules (swiftly or Xcode), not xcrun's.
+        extractor = swift_toolchains.toolchain_tool(swift, "swift-symbolgraph-extract")
         if not extractor:
-            raise RuntimeError("swift-symbolgraph-extract must be available on PATH")
+            raise RuntimeError(f"swift-symbolgraph-extract must be available in the toolchain of {swift}")
         command = [extractor, "-module-name", package, *module_search_arguments(binary_path, options[options.index("--scratch-path") + 1]), "-target", target,
                    "-output-dir", str(export), "-skip-synthesized-members", "-minimum-access-level", "public"]
         if sys.platform == "darwin":
@@ -249,7 +253,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--update", action="store_true", help="approve the current declarations after review")
     parser.add_argument("--reuse-local-builds", action="store_true",
-                        help="refresh and reuse the local builds of test-swift.sh for extraction")
+                        help="refresh the local builds of test-swift.sh without building their tests again")
     arguments = parser.parse_args()
     swift = shutil.which("swift")
     if not swift:

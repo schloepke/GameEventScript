@@ -10,7 +10,7 @@ enum GesProgramInternalValueValidator {
         for origin in p.code.indices {
             if routine + 1 < entries.count && origin == entries[routine + 1] { routine += 1 }
             let producer = p.code[origin]
-            let kind = internalKind(producer.opcode)
+            let kind = producer.isLazyStoreRead ? 1 : internalKind(producer.opcode)
             if kind == 0 || frames[origin] < 0 { continue }
             if visited.isEmpty { visited = [Int](repeating: 0, count: p.code.count) }
             pending.removeAll(keepingCapacity: true)
@@ -24,7 +24,8 @@ enum GesProgramInternalValueValidator {
                 pending.append(address)
             }
 
-            // A failed IteratorCreateOrJump writes Nothing, not an internal handle.
+            // A failed IteratorCreateOrJump writes Nothing, not an internal handle. A lazy store read may write Nothing, which
+            // only JumpIfNothing tests.
             enqueue(origin + 1)
             var cursor = 0
             while cursor < pending.count {
@@ -40,7 +41,7 @@ enum GesProgramInternalValueValidator {
                         overwritten = overwritten || lists.contains(Int(i.word0), register)
                     } else if operand.isRegister && i.register(operand, position) == register {
                         if !allows(i, operand, kind) { throw GesProgramValidator.failure(.invalidOperand, 16, address) }
-                    } else if [.argumentRegisterList, .itemRegisterList, .valueRegisterList, .captureRegisterList, .sourceRegisterList, .tagRegisterList].contains(operand) {
+                    } else if [.argumentRegisterList, .itemRegisterList, .valueRegisterList, .captureRegisterList, .indexRegisterList, .recordRegisterList, .sourceRegisterList, .tagRegisterList].contains(operand) {
                         if lists.contains(Int(i.list(operand)), register) { throw GesProgramValidator.failure(.invalidOperand, 16, address) }
                     }
                 }
@@ -67,6 +68,7 @@ enum GesProgramInternalValueValidator {
         }
         if kind != 1 { return false }
         if [.iteratorNext, .iteratorClose].contains(op) { return operand == .iteratorRegister }
+        if op == .jumpIfNothing { return operand == .conditionRegister }
         if [.containsAny, .containsAll].contains(op) { return [.leftRegister, .rightRegister, .needleRegister, .collectionRegister].contains(operand) }
         return [.sourceRegister, .sourceIteratorRegister, .operandRegister, .collectionRegister].contains(operand)
             && [

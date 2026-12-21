@@ -54,7 +54,7 @@ extension PackedOwn {
                 Int(Int64(bitPattern: 0 &+ ((UInt64(rawValue) >> 0) & 15)))
             }
             set {
-                precondition(Self.fitsLevel(newValue), "Outside the range of level.")
+                Swift.precondition(Self.fitsLevel(newValue), "Outside the range of level.")
                 rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(15 << 0)) | ((UInt64(bitPattern: Int64(newValue)) &- 0) << 0))
             }
         }
@@ -98,7 +98,7 @@ extension PackedOwn {
                 GesWireRules.quantizedValue((UInt64(rawValue) >> 7) & 15, lower: 0, numerator: 1, tenPower: 10.0)
             }
             set {
-                precondition(Self.fitsSlope(newValue), "Outside the range of slope.")
+                Swift.precondition(Self.fitsSlope(newValue), "Outside the range of slope.")
                 rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(15 << 7)) | ((try! GesWireRules.quantizedIndex(newValue, lowerValue: Double(bitPattern: 0x0000000000000000), upperValue: Double(bitPattern: 0x3ff0000000000000), tenPower: 10.0, numerator: 1.0, lower: 0, path: "")) << 7))
             }
         }
@@ -112,7 +112,7 @@ extension PackedOwn {
                 MarksFlags(rawValue: (UInt64(rawValue) >> 11) & 3)
             }
             set {
-                precondition(Self.fitsMarks(newValue), "Outside the range of marks.")
+                Swift.precondition(Self.fitsMarks(newValue), "Outside the range of marks.")
                 rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(3 << 11)) | ((newValue.rawValue) << 11))
             }
         }
@@ -120,7 +120,7 @@ extension PackedOwn {
         /// Whether a value fits `marks`, so that setting it does not trap.
         static func fitsMarks(_ value: MarksFlags) -> Bool { value.rawValue <= 3 }
 
-        private enum CodingKeys: String, CodingKey {
+        private enum __CodingKeys: String, Swift.CodingKey {
             case level = "level"
             case `open` = "open"
             case kind = "kind"
@@ -129,42 +129,56 @@ extension PackedOwn {
         }
 
         /// Decodes the fields by name and checks each as its setter does.
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
+        init(from decoder: any Swift.Decoder) throws {
+            let container = try decoder.container(keyedBy: __CodingKeys.self)
             rawValue = 0
-            let level = try container.decode(Int.self, forKey: .level)
-            guard Self.fitsLevel(level) else { throw DecodingError.dataCorruptedError(forKey: .level, in: container, debugDescription: "Outside the range of level.") }
-            self.level = level
-            let `open` = try container.decode(Bool.self, forKey: .`open`)
-            self.`open` = `open`
-            let kind = try container.decode(KindTag.self, forKey: .kind)
-            self.kind = kind
-            let slope = try container.decode(Double.self, forKey: .slope)
-            guard Self.fitsSlope(slope) else { throw DecodingError.dataCorruptedError(forKey: .slope, in: container, debugDescription: "Outside the range of slope.") }
-            self.slope = slope
-            let marks = try container.decode(MarksFlags.self, forKey: .marks)
-            guard Self.fitsMarks(marks) else { throw DecodingError.dataCorruptedError(forKey: .marks, in: container, debugDescription: "Outside the range of marks.") }
-            self.marks = marks
+            let field0 = try container.decode(Int.self, forKey: .level)
+            guard Self.fitsLevel(field0) else { throw Swift.DecodingError.dataCorruptedError(forKey: .level, in: container, debugDescription: "Outside the range of level.") }
+            self.level = field0
+            let field1 = try container.decode(Bool.self, forKey: .`open`)
+            self.`open` = field1
+            let field2 = try container.decode(KindTag.self, forKey: .kind)
+            self.kind = field2
+            let field3 = try container.decode(Double.self, forKey: .slope)
+            guard Self.fitsSlope(field3) else { throw Swift.DecodingError.dataCorruptedError(forKey: .slope, in: container, debugDescription: "Outside the range of slope.") }
+            self.slope = field3
+            let field4 = try container.decode(MarksFlags.self, forKey: .marks)
+            guard Self.fitsMarks(field4) else { throw Swift.DecodingError.dataCorruptedError(forKey: .marks, in: container, debugDescription: "Outside the range of marks.") }
+            self.marks = field4
         }
 
         /// Encodes the fields by name.
-        func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(level, forKey: .level)
-            try container.encode(`open`, forKey: .`open`)
-            try container.encode(kind, forKey: .kind)
-            try container.encode(slope, forKey: .slope)
-            try container.encode(marks, forKey: .marks)
+        func encode(to encoder: any Swift.Encoder) throws {
+            var container = encoder.container(keyedBy: __CodingKeys.self)
+            try container.encode(self.level, forKey: .level)
+            try container.encode(self.`open`, forKey: .`open`)
+            try container.encode(self.kind, forKey: .kind)
+            try container.encode(self.slope, forKey: .slope)
+            try container.encode(self.marks, forKey: .marks)
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#rock`.
             case rock
             /// The tag `#sand`.
             case sand
             /// The tag `#water`.
             case water
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .rock: return 0
+                case .sand: return 1
+                case .water: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
 
         /// The members of the field, one bit each in declared order.
@@ -295,16 +309,16 @@ extension PackedOwn {
 
         /// The field `offset`.
         @exclusivity(unchecked) var offset: Offset = Offset(uncheckedRawValue: 0)
-        @exclusivity(unchecked) private var __labelsPool: [LabelsItem] = []
-        @exclusivity(unchecked) private var __rowsPool: [Grid_Row] = []
+        @exclusivity(unchecked) private var __labels_Pool: [LabelsItem] = []
+        @exclusivity(unchecked) private var __rows_Pool: [Grid_Row] = []
 
         /// Sets `labels` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setLabelsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.labels.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                self.labels.append(self.__labelsPool[position])
+                if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                self.labels.append(self.__labels_Pool[position])
             }
         }
 
@@ -319,11 +333,11 @@ extension PackedOwn {
 
         /// Sets `rows` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setRowsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.rows.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                self.rows.append(self.__rowsPool[position])
+                if position == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                self.rows.append(self.__rows_Pool[position])
             }
         }
 
@@ -679,8 +693,8 @@ extension PackedOwn {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 33]) }
                 self.labels.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                    let item = self.__labelsPool[position]
+                    if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                    let item = self.__labels_Pool[position]
                     try item.__readFields(&reader, paths, at + 34)
                     self.labels.append(item)
                 }
@@ -695,8 +709,8 @@ extension PackedOwn {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 36]) }
                 self.rows.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                    let item = self.__rowsPool[position]
+                    if position == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                    let item = self.__rows_Pool[position]
                     try item.__readFields(&reader, paths, at + 38)
                     self.rows.append(item)
                 }
@@ -724,8 +738,8 @@ extension PackedOwn {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__labelsPool { item.__mark(busy) }
-            for item in self.__rowsPool { item.__mark(busy) }
+            for item in self.__labels_Pool { item.__mark(busy) }
+            for item in self.__rows_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -876,16 +890,16 @@ extension PackedOwn {
             }
             self.labels.removeAll(keepingCapacity: true)
             for index33 in 0..<other.labels.count {
-                if index33 == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                let item33 = self.__labelsPool[index33]
+                if index33 == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                let item33 = self.__labels_Pool[index33]
                 item33.copy(from: other.labels[index33])
                 self.labels.append(item33)
             }
             self.depth = other.depth
             self.rows.removeAll(keepingCapacity: true)
             for index36 in 0..<other.rows.count {
-                if index36 == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                let item36 = self.__rowsPool[index36]
+                if index36 == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                let item36 = self.__rows_Pool[index36]
                 item36.copy(from: other.rows[index36])
                 self.rows.append(item36)
             }
@@ -1567,8 +1581,8 @@ extension PackedOwn {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 33]) }
                         self.labels.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                            let item = self.__labelsPool[position]
+                            if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                            let item = self.__labels_Pool[position]
                             try item.__readFields(&reader, paths, at + 34)
                             self.labels.append(item)
                         }
@@ -1578,8 +1592,8 @@ extension PackedOwn {
                 } else {
                     self.labels.removeAll(keepingCapacity: true)
                     for index33 in 0..<baseline.labels.count {
-                        if index33 == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                        let item33 = self.__labelsPool[index33]
+                        if index33 == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                        let item33 = self.__labels_Pool[index33]
                         item33.copy(from: baseline.labels[index33])
                         self.labels.append(item33)
                     }
@@ -1615,8 +1629,8 @@ extension PackedOwn {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 36]) }
                         self.rows.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                            let item = self.__rowsPool[position]
+                            if position == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                            let item = self.__rows_Pool[position]
                             try item.__readFields(&reader, paths, at + 38)
                             self.rows.append(item)
                         }
@@ -1626,8 +1640,8 @@ extension PackedOwn {
                 } else {
                     self.rows.removeAll(keepingCapacity: true)
                     for index36 in 0..<baseline.rows.count {
-                        if index36 == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                        let item36 = self.__rowsPool[index36]
+                        if index36 == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                        let item36 = self.__rows_Pool[index36]
                         item36.copy(from: baseline.rows[index36])
                         self.rows.append(item36)
                     }
@@ -2203,7 +2217,7 @@ extension PackedOwn {
                 Int(Int64(bitPattern: 18446744073709551608 &+ ((UInt64(rawValue) >> 0) & 15)))
             }
             set {
-                precondition(Self.fitsDelta(newValue), "Outside the range of delta.")
+                Swift.precondition(Self.fitsDelta(newValue), "Outside the range of delta.")
                 rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(15 << 0)) | ((UInt64(bitPattern: Int64(newValue)) &- 18446744073709551608) << 0))
             }
         }
@@ -2217,7 +2231,7 @@ extension PackedOwn {
                 Int(Int64(bitPattern: 10 &+ ((UInt64(rawValue) >> 4) & 3)))
             }
             set {
-                precondition(Self.fitsGear(newValue), "Outside the range of gear.")
+                Swift.precondition(Self.fitsGear(newValue), "Outside the range of gear.")
                 rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(3 << 4)) | ((UInt64(bitPattern: Int64(newValue)) &- 10) << 4))
             }
         }
@@ -2231,7 +2245,7 @@ extension PackedOwn {
                 GesWireRules.quantizedValue((UInt64(rawValue) >> 6) & 7, lower: -2, numerator: 5, tenPower: 10.0)
             }
             set {
-                precondition(Self.fitsLift(newValue), "Outside the range of lift.")
+                Swift.precondition(Self.fitsLift(newValue), "Outside the range of lift.")
                 rawValue = UInt16(truncatingIfNeeded: (UInt64(rawValue) & ~(7 << 6)) | ((try! GesWireRules.quantizedIndex(newValue, lowerValue: Double(bitPattern: 0xbff0000000000000), upperValue: Double(bitPattern: 0x3ff0000000000000), tenPower: 10.0, numerator: 5.0, lower: -2, path: "")) << 6))
             }
         }
@@ -2259,7 +2273,7 @@ extension PackedOwn {
             }
         }
 
-        private enum CodingKeys: String, CodingKey {
+        private enum __CodingKeys: String, Swift.CodingKey {
             case delta = "delta"
             case gear = "gear"
             case lift = "lift"
@@ -2267,39 +2281,53 @@ extension PackedOwn {
         }
 
         /// Decodes the fields by name and checks each as its setter does.
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
+        init(from decoder: any Swift.Decoder) throws {
+            let container = try decoder.container(keyedBy: __CodingKeys.self)
             rawValue = 0
-            let delta = try container.decode(Int.self, forKey: .delta)
-            guard Self.fitsDelta(delta) else { throw DecodingError.dataCorruptedError(forKey: .delta, in: container, debugDescription: "Outside the range of delta.") }
-            self.delta = delta
-            let gear = try container.decode(Int.self, forKey: .gear)
-            guard Self.fitsGear(gear) else { throw DecodingError.dataCorruptedError(forKey: .gear, in: container, debugDescription: "Outside the range of gear.") }
-            self.gear = gear
-            let lift = try container.decode(Double.self, forKey: .lift)
-            guard Self.fitsLift(lift) else { throw DecodingError.dataCorruptedError(forKey: .lift, in: container, debugDescription: "Outside the range of lift.") }
-            self.lift = lift
-            let kind = try container.decode(KindTag.self, forKey: .kind)
-            self.kind = kind
+            let field0 = try container.decode(Int.self, forKey: .delta)
+            guard Self.fitsDelta(field0) else { throw Swift.DecodingError.dataCorruptedError(forKey: .delta, in: container, debugDescription: "Outside the range of delta.") }
+            self.delta = field0
+            let field1 = try container.decode(Int.self, forKey: .gear)
+            guard Self.fitsGear(field1) else { throw Swift.DecodingError.dataCorruptedError(forKey: .gear, in: container, debugDescription: "Outside the range of gear.") }
+            self.gear = field1
+            let field2 = try container.decode(Double.self, forKey: .lift)
+            guard Self.fitsLift(field2) else { throw Swift.DecodingError.dataCorruptedError(forKey: .lift, in: container, debugDescription: "Outside the range of lift.") }
+            self.lift = field2
+            let field3 = try container.decode(KindTag.self, forKey: .kind)
+            self.kind = field3
         }
 
         /// Encodes the fields by name.
-        func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(delta, forKey: .delta)
-            try container.encode(gear, forKey: .gear)
-            try container.encode(lift, forKey: .lift)
-            try container.encode(kind, forKey: .kind)
+        func encode(to encoder: any Swift.Encoder) throws {
+            var container = encoder.container(keyedBy: __CodingKeys.self)
+            try container.encode(self.delta, forKey: .delta)
+            try container.encode(self.gear, forKey: .gear)
+            try container.encode(self.lift, forKey: .lift)
+            try container.encode(self.kind, forKey: .kind)
         }
 
         /// The tags, in declared order; the raw value is the tag's name.
-        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable {
+        enum KindTag: String, Hashable, Sendable, Codable, CaseIterable, GesTag {
             /// The tag `#low`.
             case low
             /// The tag `#mid`.
             case mid
             /// The tag `#high`.
             case high
+
+            /// The tag's place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.
+            var ordinal: UInt8 {
+                switch self {
+                case .low: return 0
+                case .mid: return 1
+                case .high: return 2
+                }
+            }
+
+            /// Hashes the place in declared order instead of the text.
+            func hash(into hasher: inout Hasher) {
+                hasher.combine(ordinal)
+            }
         }
     }
 
@@ -2354,26 +2382,26 @@ extension PackedOwn {
             }
         }
 
-        private enum CodingKeys: String, CodingKey {
+        private enum __CodingKeys: String, Swift.CodingKey {
             case low = "low"
             case high = "high"
         }
 
         /// Decodes the fields by name and checks each as its setter does.
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
+        init(from decoder: any Swift.Decoder) throws {
+            let container = try decoder.container(keyedBy: __CodingKeys.self)
             rawValue = 0
-            let low = try container.decode(Cell.self, forKey: .low)
-            self.low = low
-            let high = try container.decode(Cell.self, forKey: .high)
-            self.high = high
+            let field0 = try container.decode(Cell.self, forKey: .low)
+            self.low = field0
+            let field1 = try container.decode(Cell.self, forKey: .high)
+            self.high = field1
         }
 
         /// Encodes the fields by name.
-        func encode(to encoder: any Encoder) throws {
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(low, forKey: .low)
-            try container.encode(high, forKey: .high)
+        func encode(to encoder: any Swift.Encoder) throws {
+            var container = encoder.container(keyedBy: __CodingKeys.self)
+            try container.encode(self.low, forKey: .low)
+            try container.encode(self.high, forKey: .high)
         }
     }
 }

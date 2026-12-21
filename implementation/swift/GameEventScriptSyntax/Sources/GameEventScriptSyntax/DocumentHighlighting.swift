@@ -2,15 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Categorizes GES document text token by token, also after an error: keys and labels before their colon, the schema
-// header, typed forms with their message and parameter names, scalars and comments. The diagnostic is the reader's.
+// header, typed forms with their message and parameter names, scalars and comments, block head words and braces, and in
+// a store file its header, imports, module blocks and references. The diagnostic and the block heads are the reader's.
 enum GesDocumentHighlighting {
     private enum Context {
         case container, form, messageForm, handlerForm, seriesForm, message, handler
+        // `:HandlerSet(...)`, whose items are all handler signatures.
+        case handlerSetForm
     }
 
     static func highlight(_ text: String, _ spans: inout GesSpanBuilder) -> [GesSpanBuilder.Diagnostic] {
         let bytes = spans.bytes
+        let store = GesDocumentReader.readStore(text)
+        let isStore = store.isStore
+        let document = isStore ? nil : documentSyntax(text)
+        let heads = Set(document?.blockHeads ?? store.blockHeads)
         var contexts: [Context] = []
+        // Whether a module name follows, until its `{`.
+        var inModuleName = false
         // The form a `:Type` names until its `(` opens, and whether the next token is the first inside a context.
         var pending: Context?
         var first = false
@@ -34,6 +43,13 @@ enum GesDocumentHighlighting {
                 continue
             }
 
+            if isStore && contexts.isEmpty, let storeKind = storeSpan(bytes, &position, &inModuleName) {
+                spans.add(start, position, storeKind)
+                pending = nil
+                first = false
+                afterSeriesKind = false
+                continue
+            }
             let opening = pending
             let firstInContext = first
             let seriesKindFollows = afterSeriesKind
@@ -47,22 +63,33 @@ enum GesDocumentHighlighting {
             } else if c == 58 && position + 1 < bytes.count && isLetter(bytes[position + 1]) {
                 position = nameEnd(bytes, position + 1)
                 let name = String(decoding: bytes[(start + 1)..<position], as: UTF8.self)
-                kind = name == "Schema" ? .keyword : .type
+                kind = name == "Schema" || (isStore && name == "Store") ? .keyword : .type
                 switch name {
                 case "Message": pending = .messageForm
                 case "Handler": pending = .handlerForm
+                case "HandlerSet": pending = .handlerSetForm
                 case "Series": pending = .seriesForm
                 default: pending = .form
                 }
+            } else if c == 64 && position + 1 < bytes.count && GesNames.upper(bytes[position + 1]) {
+                position = handleSpans(bytes, position, &spans)
+                continue
+            } else if c == 64 && position + 1 < bytes.count && isKeyByte(bytes[position + 1]) {
+                position = referenceSpans(bytes, position, &spans)
+                continue
             } else if c == 91 || c == 40 {
                 position += 1
                 kind = .symbol
                 contexts.append(c == 91 ? .container : opening ?? .container)
                 first = true
-            } else if c == 93 || c == 41 {
+            } else if c == 93 || c == 41 || c == 125 {
                 position += 1
                 kind = .symbol
                 if !contexts.isEmpty { contexts.removeLast() }
+            } else if c == 123 {
+                position += 1
+                kind = .symbol
+                contexts.append(.container)
             } else if c == 44 || c == 58 {
                 position += 1
                 kind = .symbol
@@ -76,9 +103,11 @@ enum GesDocumentHighlighting {
                 position = nameEnd(bytes, position)
                 let word = String(decoding: bytes[start..<position], as: UTF8.self)
                 let context = contexts.last ?? .container
-                if (context == .messageForm || context == .handlerForm) && firstInContext && (65...90).contains(c) {
+                if heads.contains(start) {
+                    kind = .tag
+                } else if ((context == .messageForm || context == .handlerForm) && firstInContext || context == .handlerSetForm) && (65...90).contains(c) {
                     kind = .message
-                    pending = context == .handlerForm ? .handler : .message
+                    pending = context == .messageForm ? .message : .handler
                 } else if followedByColon(bytes, position) || context == .handler {
                     kind = .identifier
                     afterSeriesKind = word == "kind" && context == .seriesForm
@@ -98,8 +127,101 @@ enum GesDocumentHighlighting {
             spans.add(start, position, kind)
         }
 
-        guard let diagnostic = GesDocumentReader.read(text).diagnostic else { return [] }
+        guard let diagnostic = document.map({ $0.diagnostic }) ?? store.diagnostic else { return [] }
         return [GesSpanBuilder.Diagnostic(code: diagnostic.code, message: GesDocumentDiagnostic.explain(diagnostic.code, limitName: diagnostic.limitName, limitValue: diagnostic.limitValue), start: diagnostic.start, end: diagnostic.end)]
+    }
+
+    // A document that is no store file, read with bare names and blocks when it names a schema: like a store file, it may
+    // hold bare names and blocks, which only the schema check judges.
+    private static func documentSyntax(_ text: String) -> GesDocumentSyntax {
+        let plain = GesDocumentReader.read(text, references: true)
+        if plain.schema == .none { return plain }
+        return GesDocumentReader.read(text, references: true, names: true)
+    }
+
+    // A token of a store file outside every bracket that the store grammar owns: braces, `import` and `module`
+    // without a key colon, a module name and a key. Returns nil for every other token, which documents categorize.
+    private static func storeSpan(_ bytes: [UInt8], _ position: inout Int, _ inModuleName: inout Bool) -> GesSyntaxKind? {
+        let c = bytes[position]
+        if c == 123 || c == 125 {
+            inModuleName = false
+            position += 1
+            return .symbol
+        }
+        if inModuleName && c == 46 {
+            position += 1
+            return .symbol
+        }
+        if !isKeyByte(c) { return nil }
+        var end = position
+        while end < bytes.count && isKeyByte(bytes[end]) { end += 1 }
+        let word = String(decoding: bytes[position..<end], as: UTF8.self)
+        if inModuleName || followedByColon(bytes, end) {
+            position = end
+            return .identifier
+        }
+        if word == "import" || word == "module" {
+            inModuleName = word == "module"
+            position = end
+            return .keyword
+        }
+        return nil
+    }
+
+    // A reference: `@`, `.` and `~` are Symbol and each key Identifier. Returns the end.
+    private static func referenceSpans(_ bytes: [UInt8], _ start: Int, _ spans: inout GesSpanBuilder) -> Int {
+        spans.add(start, start + 1, .symbol)
+        var position = start + 1
+        while true {
+            let keyStart = position
+            while position < bytes.count && isKeyByte(bytes[position]) { position += 1 }
+            spans.add(keyStart, position, .identifier)
+            if position + 1 < bytes.count && bytes[position] == 46 && isKeyByte(bytes[position + 1]) {
+                spans.add(position, position + 1, .symbol)
+                position += 1
+                continue
+            }
+            if position < bytes.count && bytes[position] == 126 {
+                spans.add(position, position + 1, .symbol)
+                position += 1
+            }
+            return position
+        }
+    }
+
+    private static func isKeyByte(_ c: UInt8) -> Bool { isLetter(c) || isDigit(c) || c == 95 || c == 45 }
+
+    // A handle: `@Type` is Type; `:`, `~` and `/` are Symbol; a quoted id, part or ref is String, a ref `#name` Tag, an
+    // integer id, part or version and a hash Number, and other bare ids and parts Plain. Without a well-formed handle
+    // only `@Type` is a token. Returns the end.
+    private static func handleSpans(_ bytes: [UInt8], _ start: Int, _ spans: inout GesSpanBuilder) -> Int {
+        let typeEnd = nameEnd(bytes, start + 1)
+        spans.add(start, typeEnd, .type)
+        guard let end = GesHandleLiteral.read(bytes, start, allowPin: true, braces: true)?.end else { return typeEnd }
+        var position = typeEnd
+        var isPart = false
+        while position < end {
+            let c = bytes[position]
+            let tokenStart = position
+            let kind: GesSyntaxKind
+            if c == 58 || c == 126 || (c == 47 && !isPart) {
+                isPart = isPart || c == 47
+                position += 1
+                kind = .symbol
+            } else if c == 39 {
+                position = quotedEnd(bytes, position)
+                kind = .string
+            } else if c == 35 {
+                position = nameEnd(bytes, position + 1)
+                kind = .tag
+            } else {
+                while position < end && bytes[position] != 58 && bytes[position] != 126 && bytes[position] != 39 && (isPart || bytes[position] != 47) { position += 1 }
+                let afterTilde = tokenStart > 0 && bytes[tokenStart - 1] == 126
+                kind = GesHandleLiteral.readsAsInteger(bytes[tokenStart..<position]) || afterTilde ? .number : .plain
+            }
+            spans.add(tokenStart, position, kind)
+        }
+        return end
     }
 
     private static func isSpace(_ c: UInt8) -> Bool { c == 32 || c == 9 || c == 10 || c == 13 }
@@ -139,11 +261,12 @@ enum GesDocumentHighlighting {
         return c != 46 && bytes[(position + 1)...].starts(with: "Infinity".utf8)
     }
 
-    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket or a comment.
+    // An unquoted value token, such as `21.4kN` or `90%`, ends at whitespace, a separator, a bracket, a closing brace or a
+    // comment.
     private static func valueEnd(_ bytes: [UInt8], _ start: Int) -> Int {
         let end = GesNumberLiteral.tokenEnd(bytes, from: start, brackets: true)
         var position = start
-        while position < end && !isComment(bytes, position) { position += 1 }
+        while position < end && !isComment(bytes, position) && bytes[position] != 125 { position += 1 }
         return position
     }
 

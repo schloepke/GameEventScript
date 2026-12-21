@@ -14,14 +14,20 @@ internal static partial class GesCompiler
         private string? AssemblySymbolicSignature(GesAssemblyLine line)
         {
             if (line.Name is "emit" or "publish") return new string('e', line.Operands.Count);
+            if (AssemblyWatch(line) is { } watchSend)
+            {
+                var expected = 4 + (watchSend.Named ? 1 : 0) + (watchSend.Tags ? 1 : 0);
+                if (line.Operands.Count != expected) throw AssemblyFailure("Incorrect symbolic send operands.", line.Name);
+                return "w" + new string('e', expected - 1);
+            }
             if (AssemblySend(line) is { } send)
             {
-                var expected = (send.Result ? 2 : 1) + (send.Delayed ? 1 : 0) + (send.Tags ? 1 : 0);
+                var expected = (send.Result ? 2 : 1) + (send.Delayed ? 1 : 0) + (send.Named ? 1 : 0) + (send.Tags ? 1 : 0);
                 if (line.Operands.Count != expected) throw AssemblyFailure("Incorrect symbolic send operands.", line.Name);
                 return (send.Result ? "w" : "") + new string('e', expected - (send.Result ? 1 : 0));
             }
             if (line.Name is not ("Call" or "CallExternal" or "CreateList" or "CreateMap" or "CreateRecord" or "CreateExternalType" or "CreateVector" or "CreatePoint"
-                or "LoadMessage" or "LoadHandler" or "BindHandler" or "ConstructData")) return null;
+                or "LoadMessage" or "LoadHandler" or "LoadType" or "BindHandler" or "ConstructData")) return null;
             if (line.Operands.Count != 2) throw AssemblyFailure("Symbolic instruction requires a destination and a symbolic value.", line.Name);
             var value = line.Operands[1];
             var valid = line.Name switch
@@ -32,6 +38,7 @@ internal static partial class GesCompiler
                 "CreateMap" => value is GesMapLiteralExpressionNode,
                 "LoadMessage" => value is GesMessageLiteralExpressionNode,
                 "LoadHandler" => value is GesHandlerLiteralExpressionNode,
+                "LoadType" => value is GesTypeValueExpressionNode typeValue && GesTypeValueNames.ReferenceText(typeValue.TypeName) is not null,
                 "CreateVector" => value is GesTypeConstructorExpressionNode { TypeName: "vector" } vector && GetSpatialConstructorStageShape(vector.Arguments) is not null,
                 "CreatePoint" => value is GesTypeConstructorExpressionNode { TypeName: "point" } point && GetSpatialConstructorStageShape(point.Arguments) is not null,
                 "CreateRecord" => value is GesTypeConstructorExpressionNode record && module.TypeDefinitions.ContainsKey(record.TypeName),
@@ -45,19 +52,43 @@ internal static partial class GesCompiler
         }
 
         private static bool IsAssemblyDataConstructor(GesTypeConstructorExpressionNode constructor)
-            => constructor.TypeName is "record" or "series" || constructor.TypeName is "number" or "range" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler"
+            => constructor.TypeName is "record" or "series" or "handlerSet" || constructor.TypeName is "number" or "range" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" or "instant" or "dateTime" or "date" or "time" or "yearWeek" or "yearMonth" or "duration"
                 && (constructor.Arguments.Count != 1 || constructor.Arguments[0].Label is not null);
 
-        private static (bool Publish, bool Result, bool Delayed, bool Tags)? AssemblySend(GesAssemblyLine line)
+        // `EmitOn result, #condition, watched, Message(...)`, `EmitOnNamed` and `EmitOnEvery` with a name before the message.
+        private static (bool Publish, bool Named, bool Every, bool Tags)? AssemblyWatch(GesAssemblyLine line)
         {
             var name = line.Name;
+            if (name is not ("EmitOn" or "PublishOn" or "EmitOnNamed" or "PublishOnNamed" or "EmitOnEvery" or "PublishOnEvery")) return null;
+            var named = !name.EndsWith("On", StringComparison.Ordinal);
+            return (name.StartsWith("Publish", StringComparison.Ordinal), named, name.EndsWith("Every", StringComparison.Ordinal), line.Operands.Count == (named ? 6 : 5));
+        }
+
+        private GesWatchCondition AssemblyWatchCondition(GesExpressionNode operand)
+            => operand is GesTagLiteralExpressionNode tag ? tag.Name switch
+            {
+                "change" => GesWatchCondition.Change,
+                "creation" => GesWatchCondition.Creation,
+                "removal" => GesWatchCondition.Removal,
+                "success" => GesWatchCondition.Success,
+                "failure" => GesWatchCondition.Failure,
+                "conflict" => GesWatchCondition.Conflict,
+                "result" => GesWatchCondition.Result,
+                _ => throw AssemblyFailure("Unknown watched condition.", tag.Name),
+            } : throw AssemblyFailure("A watched condition is a tag such as #change.");
+
+        private static (bool Publish, bool Result, bool Delayed, bool Tags, bool Named)? AssemblySend(GesAssemblyLine line)
+        {
+            var name = line.Name;
+            if (name is "EmitNamed" or "PublishNamed" or "EmitNamedEvery" or "PublishNamedEvery")
+                return (name.StartsWith("Publish", StringComparison.Ordinal), true, true, line.Operands.Count == 5, true);
             if (name is "EmitInstant" or "EmitAfter" or "PublishInstant" or "PublishAfter")
             {
                 var delayed = name.EndsWith("After", StringComparison.Ordinal);
-                return (name.StartsWith("Publish", StringComparison.Ordinal), true, delayed, line.Operands.Count == (delayed ? 4 : 3));
+                return (name.StartsWith("Publish", StringComparison.Ordinal), true, delayed, line.Operands.Count == (delayed ? 4 : 3), false);
             }
             if (name is "EmitMessage" or "EmitMessageWithTags" or "EmitMessageValue" or "EmitMessageValueWithTags" or "PublishMessage" or "PublishMessageWithTags" or "PublishMessageValue" or "PublishMessageValueWithTags")
-                return (name.StartsWith("Publish", StringComparison.Ordinal), false, false, name.EndsWith("WithTags", StringComparison.Ordinal));
+                return (name.StartsWith("Publish", StringComparison.Ordinal), false, false, name.EndsWith("WithTags", StringComparison.Ordinal), false);
             return null;
         }
 
@@ -90,17 +121,32 @@ internal static partial class GesCompiler
 
         private void EmitAssemblySymbolic(GesAssemblyLine line, GesRegisterRef[] registers, LoweringContext context)
         {
+            if (AssemblyWatch(line) is { } watchSend)
+            {
+                var watch = AssemblyWatchCondition(line.Operands[1]);
+                if (watchSend.Every && watch >= GesWatchCondition.Success) throw AssemblyFailure("Only change, creation and removal repeat.", line.Name);
+                var watched = line.Operands[2];
+                var key = watchSend.Named ? line.Operands[3] : null;
+                var message = line.Operands[watchSend.Named ? 4 : 3];
+                IReadOnlyList<GesExpressionNode> watchTags = [];
+                if (watchSend.Tags) watchTags = line.Operands[^1] is GesListLiteralExpressionNode list ? list.Items : throw AssemblyFailure("Send tags require a literal list of registers or tags.");
+                var kind = watchSend.Publish ? GesPublishStatementKind.Publish : GesPublishStatementKind.Emit;
+                EmitSend(registers[0], new GesSendExpressionNode(kind, message, watchTags, null, key, watchSend.Every, watch, watched), context, new ExpressionState(context.RegisterCount));
+                return;
+            }
+
             if (AssemblySend(line) is { } send)
             {
                 var offset = send.Result ? 1 : 0;
                 var delay = send.Delayed ? line.Operands[offset++] : null;
+                var name = send.Named ? line.Operands[offset++] : null;
                 var message = line.Operands[offset++];
                 IReadOnlyList<GesExpressionNode> tags = [];
                 if (send.Tags) tags = line.Operands[offset] is GesListLiteralExpressionNode list ? list.Items : throw AssemblyFailure("Send tags require a literal list of registers or tags.");
                 if (!send.Result && (line.Name.Contains("Value", StringComparison.Ordinal) ? message is not GesIdentifierExpressionNode : message is not GesMessageLiteralExpressionNode))
                     throw AssemblyFailure("Message opcode and symbolic operand disagree.", line.Name);
                 var kind = send.Publish ? GesPublishStatementKind.Publish : GesPublishStatementKind.Emit;
-                if (send.Result) EmitSend(registers[0], new GesSendExpressionNode(kind, message, tags, delay), context, new ExpressionState(context.RegisterCount));
+                if (send.Result) EmitSend(registers[0], new GesSendExpressionNode(kind, message, tags, delay, name, line.Name.EndsWith("Every", StringComparison.Ordinal)), context, new ExpressionState(context.RegisterCount));
                 else EmitPublish(new GesPublishStatementNode(kind, message, tags), context);
                 return;
             }

@@ -76,6 +76,14 @@ internal partial class GesVirtualMachine
             case Integer or Float or Percentage when b.Kind is Vector or Point:
                 SetFloat(dst, double.NaN);
                 return;
+            // Date and time values (specs/Semantics/Time.md#arithmetic); a seconds Quantity counts as an exact Duration.
+            case >= Instant and <= Duration:
+            case Integer or Float when b.Kind is >= Instant and <= Duration:
+            {
+                var result = GesTemporalOperations.Subtract(in a, in b);
+                SetValue(dst, in result);
+                return;
+            }
             case List when b.Kind is List or Dice and not Nothing or not Map && a.ObjectValue is GesValue[] aList:
             {
                 var removeList = b.Kind is List && b.ObjectValue is GesValue[] bList ? bList : null;

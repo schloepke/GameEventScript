@@ -7,17 +7,21 @@ enum ToolHelp {
 
         Usage:
           ges [--help | --version]
-          ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--no-debug] [-v | -q]
-          ges check <source.ges> [more.ges ...] [-v | -q]
-          ges run <source.ges> [more.ges ...] [--scenario <scenario.ges>] [--seed <integer>]
-          ges run <program.gesb> [more.gesb ...] [--args <text> ...] [--seed <integer>]
+          ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...] [--no-debug] [-v | -q]
+          ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [-v | -q]
+          ges run <source.ges> [more.ges ...] [--schema <file.gess> ...] [--scenario <scenario.ges>] [--seed <integer>]
+          ges run <program.gesb> [more.gesb ...] [--schema <file.gess> ...] [--args <text> ...] [--seed <integer>]
           ges run <program files ...> [--color] -- <text> ...
           ges run --interactive [--color] [program files ...]
           ges dump <program.gesb> [-o <output.gesa>] [--addresses]
           ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
-          ges document check <data.gesd> [more.gesd ...] [-q]
-          ges document format <data.gesd> [-o <output.gesd>] [--color]
+          ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
+          ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
+          ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
           ges schema <check|format|hash|canonical|dump|layout|generate> <schema.gess> ...
+          ges schema builtin [<Name>]
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--param <name>=<literal> ...]
+          ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--plan] [--<parameter> <value> ...] [-- <argument> ...]
 
         Commands:
           compile     Compile UTF-8 source files together to .gesb. Use 'ges compile --help' for options.
@@ -26,11 +30,83 @@ enum ToolHelp {
           dump        Dump a .gesb file as GESA text. Use 'ges dump --help' for options.
           bench       Measure the steady state of a compiled program in this process. Use 'ges bench --help' for options.
           document    Check or format GES documents (.gesd). Use 'ges document --help' for options.
+          store       Export the entries of GES store files as JSON. Use 'ges store --help' for options.
           schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'ges schema --help' for options.
+          build       Run the steps of a build file (build.gesd) in dependency order. Use 'ges build --help' for options.
+          launch      Build a launch's target and run its processes together. Use 'ges launch --help' for options.
 
         Options:
           -h, --help  Show this help.
           --version   Show the tool version.
+        """#
+    static let build = #"""
+        Usage:
+          ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--force]
+                    [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]
+
+        Options:
+          --check             Write nothing: compare what each step would write with its files and run the
+                              checks; outdated files fail the build. Implies --keep-going.
+          --plan              Print the commands that the steps run, one 'ges' line each, without running them.
+          --keep-going        After a failed step, go on with the steps that do not depend on it.
+          --force             Run every selected step, also those that are up to date.
+          --watch             After the build, watch the steps' input files and the build file, and build
+                              the steps whose inputs change, with the steps that depend on them, again.
+          --param <n>=<v>     Bind the parameter n of every selected set whose sources declare it to the literal v;
+                              <set>.<n>=<v> binds it in that set only. Repeatable.
+          --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
+                              and its defaults. Repeatable.
+          -h, --help          Show this help.
+
+        The build file is the argument ending in .gesd, otherwise build.gesd in the current directory.
+        Its document check runs first, then the build validation; every error of either stops the
+        build before a step runs. Without a target or step, the target default is built, or every
+        step if there is none. A name is looked up as a target first, then as a step; the build
+        selects its steps and everything they depend on, and runs them in dependency order, ties in
+        file order. Paths in the file are relative to it; the CLI prints them relative to the current
+        directory. A run step starts its program without a shell and prefixes each line of its output
+        with the step's name; under --check it is skipped unless it says checks: true. A copy step
+        writes the files whose bytes or permissions differ. Texts name variables as {name}; a variable
+        without a value fails only the steps that run and use it. A step whose arguments, input files
+        and outputs are unchanged since its last successful run prints 'up to date' instead of running;
+        .ges-build/state.json beside the build file keeps its key, and a run step without inputs always
+        runs. Ctrl-C stops the running program and exits with 130. With --watch the CLI checks the
+        inputs every 250 ms and rebuilds 200 ms after the last change; a failed build keeps watching,
+        and a changed build file is read again, an invalid one leaving the previous in use.
+        """#
+    static let launch = #"""
+        Usage:
+          ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--force] [--plan] [--set <name>=<value> ...]
+                     [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]
+
+        Options:
+          --no-build          Start the processes without building the launch's target first.
+          --force             Run every step of the build, also those that are up to date.
+          --watch             Keep running: build the steps whose inputs change again and restart the
+                              processes whose restart steps changed their output.
+          --plan              Print the commands of the build and the processes' command lines without
+                              running them.
+          --set <n>=<v>       Give the variable n the text v, over its environment variable, build.local.gesd
+                              and its defaults. Repeatable.
+          --<parameter> <v>   Give the launch's parameter the text v instead of its default.
+          --<flag>            Give the launch's flag, which inserts its value.
+          -h, --help          Show this help.
+
+        Without a name, the launches of the build file are listed with their parameters. The build
+        file is the argument ending in .gesd, otherwise build.gesd in the current directory; the
+        launch's parameters follow its name. A .gesd argument right after --name is the value of
+        the launch's parameter name when another argument or build.gesd here gives the build file,
+        otherwise, or after a flag, the build file; --name=value always works.
+        A launch builds its target as ges build does, skipping the steps that are up to date, then
+        starts every process that runs on this system, each without a shell and with standard input
+        from the null device, and prefixes each line of their output with the process's name. Texts name variables and the launch's parameters as {name}; an
+        argument that is only a parameter with an empty value is left out. The arguments after -- go
+        to the process marked rest, otherwise to the first. When one process ends, or on Ctrl-C, all
+        processes stop: they get SIGINT, after 5 s SIGTERM, after another 5 s SIGKILL; a second Ctrl-C
+        kills them at once. The launch exits with the code of the process that ended (1 if a signal
+        ended it), with 130 after Ctrl-C and 143 after SIGTERM. With --watch a process that ends is
+        reported and the others keep running; a failed build restarts nothing, a changed build file is
+        read again, and the launch runs until Ctrl-C or SIGTERM.
         """#
     static let bench = #"""
         Usage:
@@ -57,10 +133,11 @@ enum ToolHelp {
         """#
     static let compile = #"""
         Usage:
-          ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--no-debug] [-v | -q]
+          ges compile <source.ges> [more.ges ...] [-o <output.gesb>] [--schema <file.gess> ...] [--no-debug] [-v | -q]
 
         Options:
           -o, --output <path>  Output file. Required for multiple sources; otherwise defaults to source.gesb.
+          --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
           --no-debug          Omit debug symbols, source map, and source archive.
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
           -q, --quiet         Suppress successful compilation output. Errors are still reported.
@@ -68,16 +145,18 @@ enum ToolHelp {
           --                  Treat remaining arguments as file names.
 
         Sources are compiled together in argument order. File-name patterns such as
-        "scripts/*.ges" expand in ordinal order; directory wildcards and recursion are not supported.
+        "scripts/*.ges" expand in scalar order; directory wildcards and recursion are not supported.
         Repeated paths are included once, keeping their first position.
         Output directories are created as needed. Existing output is replaced after
         successful compilation. Source files must be UTF-8, with an optional UTF-8 BOM.
+        The schema files of --schema are read as one set; file-name patterns expand as for sources.
         """#
     static let check = #"""
         Usage:
-          ges check <source.ges> [more.ges ...] [-v | -q]
+          ges check <source.ges> [more.ges ...] [--schema <file.gess> ...] [-v | -q]
 
         Options:
+          --schema <file.gess> Load a schema set and declare its handle types. Repeatable.
           -v, --verbose       Include bindings, dependencies, bytecode size, and resource requirements.
           -q, --quiet         Suppress success output. Errors are still reported.
           -h, --help          Show this help.
@@ -85,7 +164,7 @@ enum ToolHelp {
 
         Sources are compiled and validated together without writing a binary or executing
         handlers. Source order, UTF-8 decoding, and file-name patterns match 'ges compile'.
-        Checking does not resolve host extensions or external types against a runtime registry.
+        Checking does not resolve host extensions, external types or handle resolvers against a runtime registry.
         """#
     static let dump = #"""
         Usage:
@@ -115,6 +194,12 @@ enum ToolHelp {
           (default)              Finish initialization, then send Main(args) once.
           --scenario <file.ges>  Run a separate scenario instead of Main. Repeat for combined sources.
           --interactive         Open the event console instead of Main. Initial files are optional.
+
+        Compilation:
+          --schema <file.gess>  Load a schema set whose handle types every compilation knows, including
+                                scenarios, :load, :reload, :edit and console input. Repeatable; patterns
+                                expand as for sources. Binary programs must import matching handle types.
+                                :reload reads the schema files again.
 
         Main arguments (always Text, in command-line order):
           --arg <text>          Append exactly one value, even if it looks like an option.
@@ -161,8 +246,9 @@ enum ToolHelp {
         All initial Programs load before execution. Sources compile together; binaries
         load independently in input order. Sources and binaries cannot be mixed in one run.
         --scenario and --interactive are mutually exclusive and accept no Main arguments.
-        Use './-file.ges' for a program path starting with '-'. No custom extensions or
-        external types are registered. Runtime errors/limits exit with 1; usage errors with 2.
+        Use './-file.ges' for a program path starting with '-'. No custom extensions,
+        external types or handle resolvers are registered; a program that reads handle
+        state fails to load. Runtime errors/limits exit with 1; usage errors with 2.
         """#
     static let console = #"""
         GES event console
@@ -352,14 +438,24 @@ enum ToolHelp {
         """#
     static let document = #"""
         Usage:
-          ges document check <data.gesd> [more.gesd ...] [-q]
-          ges document format <data.gesd> [-o <output.gesd>] [--color]
+          ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [--param <name>=<literal> ...] [-q]
+          ges document check <store.gesd> ... [--schema <file.gess> ...] [--program <file.ges|.gesb> ...] [--store @<Type> ...] [-q]
+          ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
 
         Commands:
           check   Read GES documents and report the first error of each with its line and column.
           format  Print a GES document in the recommended layout.
 
         Options:
+          --schema <file.gess> Check each document against the schema its header names, or
+                               format it as that check reads it; repeatable.
+          --param <n>=<v>      Check against the schemas of --schema with the parameter n bound to
+                               the literal v, such as worldWidth=2000m; repeatable.
+          --blocks             With a schema, format records of schemas with a block form
+                               as blocks where they read back as the same records.
+          --program <file>     Read the internal stores of this Program: sources are compiled
+                               together, .gesb files are read; repeatable.
+          --store @<Type>      Read only this handle type from the store files; repeatable.
           -o, --output <path>  Write the formatted document to a UTF-8 file instead of stdout.
           --color              Color terminal output (unless NO_COLOR is set).
           -q, --quiet          Hide the success report of check.
@@ -367,8 +463,61 @@ enum ToolHelp {
           --                   Treat remaining arguments as file names.
 
         Reading follows the strict document rules: unquoted Text, duplicate keys and
-        invalid literals are errors. Formatting drops comments and layout; the output
-        reads back to an equal document. An existing output file is replaced only after
-        successful reading. The schema reference is kept, but schema files are not read.
+        invalid literals are errors. Formatting drops comments and layout but keeps the
+        entry order of every Map; the output reads back to an equal document. An existing
+        output file is replaced only after successful reading. The schema reference is
+        kept; without --schema, schema files are not read and bare names are errors. With --schema, format checks a document
+        with a header against its schema first and writes the values its fields read by
+        name bare and nested records as Maps; with --blocks, records of schemas with a
+        block form as blocks wherever reading the block back gives the same record.
+
+        With --schema, check reads the given files as one schema set and checks every
+        document with a header against its schema: :Schema(:Name) names a schema of the
+        set, :Schema('file.gess') a file relative to the document that must be one of the
+        given files. A schema that the set does not hold is schema.unknownName. Documents
+        without a header are only read. A parameter of --param must be declared by a source
+        of --schema with a literal of its kind and unit (build.unknownParameter,
+        build.parameterType, exit code 2); a bound whose parameter has no value is not checked.
+
+        The CLI also knows GES's own schemas, such as :GesBuild of build files (list them
+        with 'ges schema builtin'). A document whose header names one is checked and
+        formatted against it without --schema; a schema of --schema of that name comes first.
+
+        A document with a :Store(@Type, ...) header is a store file and needs --schema
+        or --program. Check reads all given store files together as the roots of one read
+        and reports every error: without --store every handle type their headers name,
+        with --store only the named types, which every store file must hold. Imports are
+        read relative to the directory of their root file and cannot leave it. Entries
+        may pin entries of every type of the read. A document whose header names the state
+        of a type the check reads as a store is read as that state, after the stores: its
+        references and handles name entries of the stores read, its own type's included, as
+        those of a root entry do; when the stores have errors, it is not read. An internal
+        type that a Program of --program declares is read against that Program as its host
+        loads it: its record constructor fills defaults and checks the field rules. Other
+        types come from the schemas of --schema.
+        """#
+
+    static let store = #"""
+        Usage:
+          ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--store @<Type> ...] [--format json] [-o <output.json>]
+
+        Commands:
+          export  Read store files and write their entries as one store export.
+
+        Options:
+          --schema <file.gess> The schemas that declare the handle types of the stores; repeatable, required.
+          --store @<Type>      Export only this handle type; repeatable. Without it, every type the headers name.
+          --format json        The export format; json, the default, is the only one.
+          -o, --output <path>  Write the export to a UTF-8 file instead of stdout.
+          -h, --help           Show this help.
+          --                   Treat remaining arguments as file names.
+
+        The given files are the roots of one read, as document check reads them, and every
+        error is reported. The export holds one store per handle type in code-point order of
+        the type names, each with its entries in id order: the handle with its version, the
+        state as a value object of value JSON V1 and the content hash of the state. It is
+        compact JSON followed by a line break, the same bytes in every port. Internal types
+        of a Program never leave their host and cannot be exported. An existing output file
+        is replaced only after a successful read.
         """#
 }

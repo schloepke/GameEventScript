@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Block positional value</string>
+	<key>uuid</key>
+	<string>EEE7BD6C-326B-5D0D-B5C3-C3F5F5D9AEAB</string>
+	<key>scope</key>
+	<string>source.gameeventscript.schema - comment - string</string>
+	<key>tabTrigger</key>
+	<string>gess-block-value</string>
+	<key>content</key>
+	<string>block value$0</string>
+</dict>
+</plist>

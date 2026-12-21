@@ -11,6 +11,11 @@
           "name": "variable.parameter.label.gameeventscript"
         },
         {
+          "comment": "A name directly before ( calls a function or predicate.",
+          "match": "\\b[a-z][A-Za-z0-9]*(?=\\()",
+          "name": "entity.name.function.call.gameeventscript"
+        },
+        {
           "match": "\\b[a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?\\b",
           "name": "variable.other.gameeventscript"
         },
@@ -24,6 +29,11 @@
       "comment": "A name in backticks is a plain name, whatever word it holds. The keyword-like words of an argument label are names before a label colon and after a member dot.",
       "patterns": [
         {
+          "comment": "Handle meta members such as .@id and .@version.",
+          "match": "(?<=\\.)@(?:id|version|root|part|cached|resolved|missing)\\b",
+          "name": "support.function.meta.gameeventscript"
+        },
+        {
           "match": "(`)([a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?)(`)",
           "name": "variable.other.quoted.gameeventscript",
           "captures": {
@@ -36,11 +46,11 @@
           }
         },
         {
-          "match": "\\b(?:to|nothing|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)(?=[ \\t]*:(?![A-Za-z:]))",
+          "match": "\\b(?:to|transaction|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)(?=[ \\t]*:(?![A-Za-z:]))",
           "name": "variable.parameter.label.gameeventscript"
         },
         {
-          "match": "(?<=[A-Za-z0-9_)\\]`]\\.)(?:to|nothing|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)\\b",
+          "match": "(?<=[A-Za-z0-9_)\\]`]\\.)(?:to|transaction|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)\\b",
           "name": "variable.other.member.gameeventscript"
         }
       ]
@@ -97,28 +107,194 @@
           "name": "keyword.other.definition.gameeventscript"
         },
         {
+          "comment": "resolved after a handle parameter type: the handler waits for the current state.",
+          "match": "\\bresolved\\b(?=[ \\t]*[,)])",
+          "name": "keyword.other.definition.gameeventscript"
+        },
+        {
           "comment": "is name and is not name call parameterless predicates; value is name calls unary predicates. Both use the existing operator and identifier scopes.",
           "match": "\\b(?:or|xor|and|not|is|empty|div|mod|rem|of)\\b",
-          "name": "keyword.operator.word.gameeventscript"
+          "name": "keyword.operator.wordlike.gameeventscript"
         },
         {
           "match": "\\b(parse)([ \\t]+)(strict)\\b",
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
         {
           "match": "\\b(?:parse|random|clamp|min|max|zip|default)\\b",
-          "name": "keyword.operator.word.gameeventscript"
+          "name": "keyword.operator.wordlike.gameeventscript"
         },
         {
-          "match": "\\b(?:emit|publish|after)\\b",
+          "comment": "A deferred send: on, every, the condition word and of are keywords only right after emit or publish.",
+          "match": "\\b(emit|publish)\\s+(on)\\s+(?:(every)\\s+)?(change|creation|removal|success|failure|result)\\s+(of)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "4": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "5": {
+              "name": "keyword.control.emit.gameeventscript"
+            }
+          }
+        },
+        {
+          "comment": "every and named are contextual words: keywords only in a send or cancel position; cancel is reserved.",
+          "match": "\\b(emit|publish)\\s+(every)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.emit.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(cancel)\\s+(named|all)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.emit.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.emit.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\bnamed\\b(?=\\s+(?:['\"#$(]|[A-Za-z_]))",
+          "name": "keyword.control.emit.gameeventscript"
+        },
+        {
+          "comment": "accept and reject decide a change request handler; they are statements only at the start of one.",
+          "match": "(?:^|(?<=\\{))[ \\t]*\\b(accept|reject)\\b(?=[ \\t]*(?:$|//|\\}|#[a-z]))",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
+          "comment": "refuse collects an issue in a change request handler: a statement only at the start of one with an operand on its line, whose at names the place and with the detail.",
+          "begin": "(?:^|(?<=\\{))[ \\t]*\\b(refuse)\\b(?=[ \\t]+[-@A-Za-z0-9_\"#:$`(\\[])",
+          "end": "(?=\\}|$)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\bat\\b(?=[ \\t]+[A-Za-z])",
+              "name": "keyword.control.gameeventscript"
+            },
+            {
+              "include": "#comments"
+            },
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#names"
+            },
+            {
+              "include": "#declarations"
+            },
+            {
+              "include": "#messages"
+            },
+            {
+              "include": "#selectors"
+            },
+            {
+              "include": "#extensions-and-types"
+            },
+            {
+              "include": "#constants"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#key-phrases"
+            },
+            {
+              "include": "#keywords"
+            },
+            {
+              "include": "#operators"
+            }
+          ]
+        },
+        {
+          "comment": "A transaction block, optionally overwrite and keyed by a key expression.",
+          "match": "\\b(transaction)(?:\\s+(overwrite))?(?:\\s+(keyed)\\s+(by))?\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "4": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
+          "comment": "Store verbs are contextual: a verb word starts a statement only when an operand follows on the same line.",
+          "match": "^[ \\t]*(set|add|subtract|scale|raise|lower|append|remove)(?=[ \\t]+[-@A-Za-z0-9_\"#:$`])(?:[ \\t]+(first)[ \\t]+(from)\\b)?",
+          "captures": {
+            "1": {
+              "name": "keyword.control.verb.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
+          "comment": "subscribe and unsubscribe are contextual: a keyword only when an operand follows on the same line.",
+          "match": "\\b(subscribe|unsubscribe)(?=[ \\t]+[-@A-Za-z0-9_\"#:$`(\\[])",
+          "name": "keyword.control.gameeventscript"
+        },
+        {
+          "match": "\\b(to)[ \\t]+(at)[ \\t]+(least|most)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.control.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(?:emit|publish|after|cancel)\\b",
           "name": "keyword.control.emit.gameeventscript"
         }
       ]
@@ -150,6 +326,41 @@
           }
         },
         {
+          "comment": "handle @X of :R declares an internal store; handle is contextual and a keyword only before a handle type.",
+          "match": "\\b(handle)\\s+(@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)(?![A-Za-z0-9_~(])",
+          "name": "meta.handle.gameeventscript",
+          "captures": {
+            "1": {
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            "2": {
+              "name": "entity.name.type.custom.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(keyed)\\s+(by)(?=\\s+@[A-Z])",
+          "captures": {
+            "1": {
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "\\b(with)\\s+(id|part)(?=\\s+:[A-Z])",
+          "captures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            },
+            "2": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          }
+        },
+        {
           "match": "\\b(function)\\s+([a-z][A-Za-z0-9]*)\\b",
           "name": "meta.function.gameeventscript",
           "captures": {
@@ -174,7 +385,7 @@
           }
         },
         {
-          "match": "\\b(on)\\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable)\\b",
+          "match": "\\b(on)\\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable|changeRequest)\\b",
           "name": "meta.handler.gameeventscript",
           "captures": {
             "1": {
@@ -226,7 +437,7 @@
           "name": "constant.numeric.percentage.gameeventscript"
         },
         {
-          "match": "\\b\\d(?:[\\d_]*\\d)?(?:\\.\\d(?:[\\d_]*\\d)?)?(?:kJ/\\(kg·K\\)|kJ/\\(kg\\*K\\)|J/\\(kg·K\\)|J/\\(kg\\*K\\)|deg/s\\^2|kg/m\\^3|kg·m\\^2|kg\\*m\\^2|deg/s²|mW/m\\^2|kW/m\\^2|MJ/kg|kJ/kg|kg/m³|kg·m²|kg\\*m²|°/s\\^2|mW/m²|kW/m²|W/m\\^2|m/s\\^2|deg/s|J/kg|kg/s|kN·m|kN\\*m|°/s²|W/m²|mW/K|kW/K|MW/K|kJ/K|MJ/K|m/s²|cm\\^2|km\\^2|kNm|N·m|N\\*m|W/K|J/K|cm²|km²|°/s|m/s|m\\^2|m\\^3|kWh|kHz|deg|MPa|kPa|hPa|mAh|ohm|Nm|m²|m³|Wh|Hz|/s|Pa|Ah|dB|mΩ|kΩ|MΩ|mΩ|kΩ|MΩ|km|ms|mm|cm|kg|kN|kJ|MJ|mW|kW|MW|kV|°|Ω|Ω|m|s|t|N|J|W|V|A|K|C)(?=$|[^A-Za-z0-9_])",
+          "match": "\\b\\d(?:[\\d_]*\\d)?(?:\\.\\d(?:[\\d_]*\\d)?)?(?:kJ/\\(kg·K\\)|kJ/\\(kg⋅K\\)|kJ/\\(kg\\*K\\)|J/\\(kg·K\\)|J/\\(kg⋅K\\)|J/\\(kg\\*K\\)|W/\\(m·K\\)|W/\\(m⋅K\\)|W/\\(m\\*K\\)|deg/s\\^2|kN·s/m|kN⋅s/m|kN\\*s/m|kg/m\\^3|kg/m\\^2|kg·m\\^2|kg⋅m\\^2|kg\\*m\\^2|deg/s²|mW/m\\^2|kW/m\\^2|kJ/m\\^2|MJ/m\\^2|J/cm\\^2|kbit/s|Mbit/s|Gbit/s|kNs/m|N·s/m|N⋅s/m|N\\*s/m|MJ/kg|kJ/kg|kg/m³|kg/m²|kg·m²|kg⋅m²|kg\\*m²|°/s\\^2|mW/m²|kW/m²|W/m\\^2|kJ/m²|MJ/m²|J/cm²|J/m\\^2|m/s\\^2|m\\^3/s|bit/s|KiB/s|MiB/s|GiB/s|dB/km|deg/s|Ns/m|kN·s|kN⋅s|kN\\*s|kN/m|N/mm|J/kg|kg/s|kN·m|kN⋅m|kN\\*m|°/s²|W/m²|J/m²|mW/K|kW/K|MW/K|kJ/K|MJ/K|m/s²|m³/s|mL/s|m/kW|kB/s|MB/s|GB/s|dB/m|cm\\^2|km\\^2|cm\\^3|kNs|N·s|N⋅s|N\\*s|N/m|kNm|N·m|N⋅m|N\\*m|W/K|J/K|L/s|B/s|cm²|km²|cm³|°/s|m/s|m/W|m\\^2|m\\^3|kWh|kHz|MHz|GHz|deg|rpm|MPa|kPa|hPa|mAh|ohm|mSv|µSv|μSv|uSv|KiB|MiB|GiB|TiB|bit|klx|klm|Ns|Nm|m²|m³|Wh|Hz|/s|Pa|Ah|Sv|kB|MB|GB|TB|dB|mΩ|kΩ|MΩ|mΩ|kΩ|MΩ|km|ms|µs|μs|us|ns|mm|cm|µm|μm|um|kg|kN|kJ|MJ|mW|kW|MW|kV|mV|mA|mF|µF|μF|uF|nF|pF|mT|µT|μT|uT|nT|mH|µH|μH|uH|mL|lx|lm|dp|em|ch|°|Ω|Ω|m|s|t|N|J|W|V|A|K|C|B|F|T|H|L)(?=$|[^A-Za-z0-9_])",
           "name": "constant.numeric.unit.gameeventscript"
         },
         {
@@ -357,7 +568,7 @@
           }
         },
         {
-          "match": ":(has|take)([ \\t]+)(pair)([ \\t]+)(of)\\b",
+          "match": ":(has|take)([ \\t]+)(pair|three|four|five|six|seven)([ \\t]+)(of)\\b",
           "name": "meta.selector-phrase.gameeventscript",
           "captures": {
             "1": {
@@ -384,7 +595,49 @@
           }
         },
         {
-          "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries)\\b",
+          "match": ":(contains)([ \\t]+)(any|all)\\b",
+          "name": "meta.selector-phrase.gameeventscript",
+          "captures": {
+            "1": {
+              "name": "support.function.selector.pipeline.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": ":(split)([ \\t]+)(on)([ \\t]+)(whitespace)\\b",
+          "name": "meta.selector-phrase.gameeventscript",
+          "captures": {
+            "1": {
+              "name": "support.function.selector.pipeline.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.other.definition.gameeventscript"
+            },
+            "5": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": ":(map)([ \\t]+)((?:[a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?|_)(?:[ \\t]*,[ \\t]*(?:[a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?|_))*)([ \\t]+)(by)\\b",
+          "name": "meta.selector-phrase.gameeventscript",
+          "captures": {
+            "1": {
+              "name": "support.function.selector.pipeline.gameeventscript"
+            },
+            "3": {
+              "name": "variable.other.gameeventscript"
+            },
+            "5": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": ":(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\\b",
           "name": "support.function.selector.pipeline.gameeventscript"
         }
       ]
@@ -393,7 +646,7 @@
       "comment": "Parenthesized extension calls accept trailing member and collection suffixes; existing punctuation and selector rules tokenize them without an extra scope.",
       "patterns": [
         {
-          "match": ":(Quantity)(\\()((?:degree/s\\^2|degree/s²|degree/s|J/\\(kg·K\\)|J/\\(kg\\*K\\)|deg/s\\^2|degree|second|kg/m\\^3|kg·m\\^2|kg\\*m\\^2|deg/s²|meter|m/s\\^2|W/m\\^2|deg/s|kg/m³|kg·m²|kg\\*m²|°/s\\^2|none|m/s²|W/m²|J/kg|°/s²|kg/s|deg|m/s|m\\^2|m\\^3|°/s|W/K|J/K|N·m|N\\*m|ohm|kg|Hz|m²|m³|dB|Pa|Nm|°|m|s|N|J|W|V|A|K|Ω|Ω|C))(\\))(?=$|[^A-Za-z0-9_])",
+          "match": ":(Quantity)(\\()((?:degree/s\\^2|degree/s²|degree/s|J/\\(kg·K\\)|J/\\(kg\\*K\\)|deg/s\\^2|W/\\(m·K\\)|W/\\(m\\*K\\)|degree|second|kg/m\\^3|kg·m\\^2|kg\\*m\\^2|deg/s²|kg/m\\^2|meter|m/s\\^2|W/m\\^2|deg/s|kg/m³|kg·m²|kg\\*m²|°/s\\^2|N·s/m|N\\*s/m|m\\^3/s|kg/m²|J/m\\^2|none|m/s²|W/m²|J/kg|°/s²|kg/s|Ns/m|m³/s|dB/m|J/m²|deg|m/s|m/W|m\\^2|m\\^3|°/s|W/K|J/K|N·m|N\\*m|ohm|B/s|N·s|N\\*s|N/m|kg|Hz|m²|m³|dB|Pa|Nm|dp|em|ch|Ns|lx|lm|Sv|°|m|s|N|J|W|V|A|K|Ω|Ω|C|B|F|T|H))(\\))(?=$|[^A-Za-z0-9_])",
           "name": "support.type.primitive.quantity.gameeventscript",
           "captures": {
             "1": {
@@ -411,7 +664,7 @@
           }
         },
         {
-          "match": "(?<!:)\\b(?:numeric|integer|fractional)\\b",
+          "match": "(?<!:)\\bnumeric\\b(?![ \\t]*:(?![A-Za-z:]))",
           "name": "support.type.primitive.gameeventscript"
         },
         {
@@ -474,10 +727,10 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -491,7 +744,7 @@
               "name": "punctuation.bracket.gameeventscript"
             },
             "5": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -502,7 +755,7 @@
               "name": "variable.parameter.label.gameeventscript"
             },
             "2": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -519,11 +772,21 @@
           }
         },
         {
-          "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|Tag|List|Map|Dice|Bytes|Record)(?=$|[^A-Za-z0-9_])",
+          "match": ":(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)(?=$|[^A-Za-z0-9_])",
           "name": "support.type.primitive.gameeventscript"
         },
         {
+          "comment": "Extension names such as :math.distance; the parser classifies them as built-ins.",
+          "match": "(?<![A-Za-z0-9_`)\\]]):[a-z][a-z0-9]*(?:\\.[a-z][A-Za-z0-9]*)+",
+          "name": "support.function.extension.gameeventscript"
+        },
+        {
           "match": ":[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?=$|[^A-Za-z0-9_])",
+          "name": "entity.name.type.custom.gameeventscript"
+        },
+        {
+          "comment": "Handle types such as @Unit and versioned @Unit~; | between them stays a collection operator.",
+          "match": "@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?:\\(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\\))?~?(?![A-Za-z0-9_])",
           "name": "entity.name.type.custom.gameeventscript"
         }
       ]
@@ -583,10 +846,10 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -595,26 +858,53 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
         {
           "match": "\\b(clamp)(?=\\s)",
-          "name": "keyword.operator.word.gameeventscript"
+          "name": "keyword.operator.wordlike.gameeventscript"
+        },
+        {
+          "comment": "between follows clamp, angle, clamped and is.",
+          "match": "\\bbetween\\b(?![ \\t]*:(?![A-Za-z:]))",
+          "name": "keyword.operator.wordlike.gameeventscript"
+        },
+        {
+          "comment": "step follows the upper bound of a range or for loop and precedes its step value.",
+          "match": "(?<=[A-Za-z0-9_)\\]%°'\"][ \\t])step(?=[ \\t]+(?!(?:be|is|and|or|xor|as|div|mod|rem|in|to|then|else|otherwise)\\b)[-−0-9$(\\[:A-Za-z'\"])",
+          "name": "keyword.operator.wordlike.gameeventscript"
+        },
+        {
+          "comment": "A sort direction ends :sort and :order by.",
+          "match": "(?<=[A-Za-z0-9_)\\]%°'\"][ \\t])(?:ascending|descending)\\b(?![ \\t]*:(?![A-Za-z:]))(?=[ \\t]*(?:$|[\\]\\n]|//))",
+          "name": "keyword.other.definition.gameeventscript"
+        },
+        {
+          "match": "\\b(type)([ \\t]+)(of)\\b",
+          "name": "meta.keyword-phrase.gameeventscript",
+          "captures": {
+            "1": {
+              "name": "keyword.operator.wordlike.gameeventscript"
+            },
+            "3": {
+              "name": "keyword.operator.wordlike.gameeventscript"
+            }
+          }
         },
         {
           "match": "\\b(min|max)([ \\t]+)(of)\\b",
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -623,10 +913,10 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -635,13 +925,13 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "5": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -650,10 +940,10 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -662,10 +952,10 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -674,13 +964,13 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "5": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -689,10 +979,10 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -701,16 +991,16 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "5": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "7": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -719,13 +1009,13 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "5": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -734,16 +1024,16 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "5": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "7": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -752,13 +1042,13 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "5": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -767,10 +1057,10 @@
           "name": "meta.keyword-phrase.gameeventscript",
           "captures": {
             "1": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             },
             "3": {
-              "name": "keyword.operator.word.gameeventscript"
+              "name": "keyword.operator.wordlike.gameeventscript"
             }
           }
         },
@@ -782,6 +1072,14 @@
               "name": "keyword.other.definition.gameeventscript"
             },
             "3": {
+              "name": "keyword.other.definition.gameeventscript"
+            }
+          }
+        },
+        {
+          "match": "(?<=\\))[ \\t]*\\b(exactly)(?=[ \\t]+[1-9])",
+          "captures": {
+            "1": {
               "name": "keyword.other.definition.gameeventscript"
             }
           }
@@ -953,7 +1251,7 @@
               "name": "keyword.other.declaration.gameeventscript"
             },
             {
-              "match": "\\b(?:Nop|RegisterLocals|Jump|JumpIfTrue|JumpIfFalse|JumpIfNotTrue|JumpIfNothing|Call|CreateSeries|CallExternal|ReturnVoid|ReturnValue|EmitMessage|EmitMessageWithTags|EmitMessageValue|EmitMessageValueWithTags|PublishMessage|PublishMessageWithTags|PublishMessageValue|PublishMessageValueWithTags|Cast|CastCustom|CastUnit|CastNumeric|CheckType|CheckCustomType|CheckUnit|CheckNumeric|CheckInteger|CheckFractional|Move|MemberAccess|IndexAccess|PropertyAccess|BindHandler|LoadNothing|LoadTrue|LoadFalse|LoadInteger|LoadFloat|LoadPercentage|LoadText|LoadTag|LoadHandler|LoadMessage|StageRegister|StageNothing|StageTrue|StageFalse|StageInteger|StageFloat|StageText|StageTag|StagePercentage|CreateDice|CreateVector|CreatePoint|CreateList|CreateMap|CreateRange|CreateRangeWithStep|CreateRangeIterator|CreateRangeIteratorWithStep|CreateRangeIteratorShort|CreateRecord|CreateRecordValue|CreateExternalType|HasValue|IsEmpty|Default|Or|And|Xor|Implies|Not|Equal|NotEqual|Less|Greater|LessOrEqual|GreaterOrEqual|Add|Subtract|Multiply|Divide|Power|IntegerDivide|Modulo|Remainder|Min|Max|Negate|Abs|LogN|Chance|Clamp|RandomTake|RandomTakeFloat|RandomPush|RandomPushConstant|RandomPop|Term|Exp|Floor|Ceil|Truncate|RoundHalfEven|RoundHalfUp|RoundHalfDown|DegreeToRadians|DegreeFromRadians|WrapDegree|Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Hypot2D|Hypot3D|Distance|Distance2D|Distance3D|DistanceSquared|DistanceSquared2D|DistanceSquared3D|LengthSquared|LengthSquared2D|LengthSquared3D|Normalize|Normalize2D|Normalize3D|Dot|Dot2D|Dot3D|Cross|Cross2D|Cross3D|AngleBetween|AngleBetween2D|AngleBetween3D|TakeFirst|DropFirst|TakeLast|DropLast|TakeHighest|TakeLowest|DropHighest|DropLowest|OneRandom|TakeRandom|OneWeighted|TakeWeighted|Count|StartsWith|EndsWith|Contains|ContainsAny|ContainsAll|HasAny|HasAll|ContainsValue|Union|Intersect|Zip|KeysOfMap|ValuesOfMap|EntriesOfMap|First|Last|Single|IteratorCreate|IteratorCreateOrJump|IteratorNext|IteratorClose|Distinct|SortAscending|SortDescending|Reverse|Shuffle|ListBuilderCreate|ListBuilderAdd|ListBuilderFinish|MapBuilderCreate|MapBuilderAdd|MapBuilderFinish|DistinctBuilderCreate|DistinctBuilderAdd|DistinctBuilderFinish|GroupBuilderCreate|GroupBuilderAdd|GroupBuilderFinish|OrderBuilderCreate|OrderBuilderAdd|OrderBuilderFinishAscending|OrderBuilderFinishDescending|HasPattern|TakePattern|ParseLiteral|EmitInstant|EmitAfter|PublishInstant|PublishAfter|ConstructData|SplitText)\\b",
+              "match": "\\b(?:Nop|RegisterLocals|Jump|JumpIfTrue|JumpIfFalse|JumpIfNotTrue|JumpIfNothing|Call|CreateSeries|CallExternal|ReturnVoid|ReturnValue|EmitMessage|EmitMessageWithTags|EmitMessageValue|EmitMessageValueWithTags|PublishMessage|PublishMessageWithTags|PublishMessageValue|PublishMessageValueWithTags|Cast|CastCustom|CastUnit|CastNumeric|CheckType|CheckCustomType|CheckUnit|CheckNumeric|CheckInteger|CheckFractional|Move|MemberAccess|IndexAccess|PropertyAccess|BindHandler|LoadNothing|LoadTrue|LoadFalse|LoadInteger|LoadFloat|LoadPercentage|LoadText|LoadTag|LoadHandler|LoadMessage|LoadType|TypeOf|CheckSignature|StageRegister|StageNothing|StageTrue|StageFalse|StageInteger|StageFloat|StageText|StageTag|StagePercentage|CreateDice|CreateVector|CreatePoint|CreateList|CreateMap|CreateRange|CreateRangeWithStep|CreateRangeIterator|CreateRangeIteratorWithStep|CreateRangeIteratorShort|CreateRecord|CreateRecordValue|CreateExternalType|HasValue|IsEmpty|Default|Or|And|Xor|Implies|Not|Equal|NotEqual|Less|Greater|LessOrEqual|GreaterOrEqual|Add|Subtract|Multiply|Divide|Power|IntegerDivide|Modulo|Remainder|Min|Max|Negate|Abs|LogN|Chance|Clamp|RandomTake|RandomTakeFloat|RandomPush|RandomPushConstant|RandomPop|Term|Exp|Floor|Ceil|Truncate|RoundHalfEven|RoundHalfUp|RoundHalfDown|DegreeToRadians|DegreeFromRadians|WrapDegree|Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Hypot2D|Hypot3D|Distance|Distance2D|Distance3D|DistanceSquared|DistanceSquared2D|DistanceSquared3D|LengthSquared|LengthSquared2D|LengthSquared3D|Normalize|Normalize2D|Normalize3D|Dot|Dot2D|Dot3D|Cross|Cross2D|Cross3D|AngleBetween|AngleBetween2D|AngleBetween3D|TakeFirst|DropFirst|TakeLast|DropLast|TakeHighest|TakeLowest|DropHighest|DropLowest|OneRandom|TakeRandom|OneWeighted|TakeWeighted|Count|StartsWith|EndsWith|Contains|ContainsAny|ContainsAll|HasAny|HasAll|ContainsValue|Union|Intersect|Zip|KeysOfMap|ValuesOfMap|EntriesOfMap|First|Last|Single|IteratorCreate|IteratorCreateOrJump|IteratorNext|IteratorClose|Distinct|SortAscending|SortDescending|Reverse|Shuffle|ListBuilderCreate|ListBuilderAdd|ListBuilderFinish|MapBuilderCreate|MapBuilderAdd|MapBuilderFinish|DistinctBuilderCreate|DistinctBuilderAdd|DistinctBuilderFinish|GroupBuilderCreate|GroupBuilderAdd|GroupBuilderFinish|OrderBuilderCreate|OrderBuilderAdd|OrderBuilderFinishAscending|OrderBuilderFinishDescending|HasPattern|TakePattern|ParseLiteral|EmitInstant|EmitAfter|PublishInstant|PublishAfter|EmitNamedEvery|PublishNamedEvery|EmitNamed|PublishNamed|CancelTimers|ConstructData|SplitText)\\b",
               "name": "support.function.opcode.gameeventscript"
             },
             {

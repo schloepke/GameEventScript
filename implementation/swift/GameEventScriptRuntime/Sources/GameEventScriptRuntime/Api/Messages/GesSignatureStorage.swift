@@ -4,7 +4,8 @@
 @_spi(Syntax) import GameEventScriptSyntax
 
 // Shared immutable payload; wrapping a message/signature in a register never allocates.
-final class GesSignatureStorage: Sendable {
+// Unchecked only because the payload base is not Sendable; that base has no state, and this class is immutable.
+final class GesSignatureStorage: GesValue.Payload, @unchecked Sendable {
     let name: String
     let parameters: [String]
     let signatureId: String

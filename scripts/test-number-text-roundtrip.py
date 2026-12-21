@@ -13,7 +13,6 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "artifacts/swift/number-text-roundtrip"
-EXPORT = ROOT / "artifacts/swift/csharp-exporter"
 PACKAGE = ROOT / "implementation/swift/GameEventScriptConformance"
 SCRATCH = ROOT / "artifacts/swift/conformance"
 PROJECT = ROOT / "implementation/csharp/GameEventScript.Conformance/fixture-exporter"
@@ -23,7 +22,10 @@ RANDOM_COUNT = 4096
 UNITS = ("none", "m", "s", "degree", "meterPerSecond", "meterPerSecondSquared", "kilogram", "newton", "joule", "watt", "volt",
          "ampere", "hertz", "squareMeter", "cubicMeter", "wattPerSquareMeter", "kelvin", "degreePerSecond", "decibel", "wattPerKelvin",
          "joulePerKelvin", "pascal", "kilogramPerCubicMeter", "joulePerKilogram", "joulePerKilogramKelvin", "newtonMeter",
-         "kilogramSquareMeter", "degreePerSecondSquared", "kilogramPerSecond", "ohm", "coulomb")
+         "kilogramSquareMeter", "degreePerSecondSquared", "kilogramPerSecond", "ohm", "coulomb", "byte", "bytePerSecond",
+         "displayPoint", "em", "newtonSecond", "newtonPerMeter", "newtonSecondPerMeter", "cubicMeterPerSecond", "kilogramPerSquareMeter",
+         "decibelPerMeter", "farad", "lux", "lumen", "tesla", "wattPerMeterKelvin", "joulePerSquareMeter", "henry", "sievert",
+         "character", "meterPerWatt")
 
 
 def bits(value):
@@ -155,11 +157,11 @@ def main():
     summary = OUTPUT / "summary.json"
     summary.unlink(missing_ok=True)
     if not args.skip_build:
-        subprocess.run(["dotnet", "build", str(PROJECT), "--configuration", "Release", "--artifacts-path", str(EXPORT)], cwd=ROOT, check=True)
+        subprocess.run(["dotnet", "build", str(PROJECT), "--configuration", "Release"], cwd=ROOT, check=True)
         subprocess.run(["swift", "build", "--package-path", str(PACKAGE), "--scratch-path", str(SCRATCH),
                         "--disable-build-manifest-caching", "--configuration", "release"], cwd=ROOT, check=True)
     adapters = {
-        "csharp": ["dotnet", str(ROOT / "artifacts/csharp/runtime-fixture-exporter/bin/release/GameEventScript.RuntimeFixtureExporter.dll")],
+        "csharp": ["dotnet", str(ROOT / "artifacts/csharp/runtime-fixture-exporter/bin/Release/net10.0/GameEventScript.RuntimeFixtureExporter.dll")],
         "swift": [str(SCRATCH / "release/ges-conformance-probe")],
     }
     rows = cases()

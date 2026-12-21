@@ -2,35 +2,24 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 
-"""Skip native Swift verification only for known documentation or browser-only inputs."""
+"""Skip native Swift verification only for known documentation or browser-only inputs.
+
+The paths that need no native Swift verification are the rules of scripts/verification_scope.py with `swift_ci=False`;
+an unknown path, specs, the corpus, scripts and workflows run all gates.
+"""
 
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+# The decision comes from the shared path map of scripts/verification_scope.py, which scripts/verify.sh fast also uses.
+import verification_scope  # noqa: E402
+from verification_scope import CARD_WEB_FILES, DOC_FILES, GUIDE_EXAMPLES, requires_swift  # noqa: E402,F401
 
 ROOT = Path(__file__).resolve().parent.parent
-DOC_FILES = {"README.md", "CHANGELOG.md", "BACKLOG.md", "AGENTS.md", "LICENSING.md", "LICENSE", "NOTICE", ".spi.yml"}
-
-# These assets are exercised by the always-selected Website workflow's Card Lab
-# native/WASM build and browser tests. New files require an explicit scope review.
-CARD_WEB_FILES = {"examples/card-game/web/" + name for name in (
-    "app.mjs", "card-actions.mjs", "diagnostics.mjs", "dump.mjs",
-    "editor.mjs", "editor-folding.mjs", "engine.mjs", "games.mjs",
-    "loading.mjs", "search.mjs", "worker.mjs", "worker-client.mjs",
-    "examples.json", "index.html", "style.css",
-)}
-
-
-# Guides whose code blocks scripts/test-guide-examples.py compiles and runs with the Swift tools.
-GUIDE_EXAMPLES = {"docs/guide/Swift.md", "docs/guide/Schemas.md", "docs/guide/Language.md"}
-
-
-def requires_swift(paths):
-    # This is deliberately an allowlist of irrelevant inputs. New directories,
-    # specs, Markdown conformance cases, scripts and workflow edits run all gates.
-    return any(path in GUIDE_EXAMPLES or (path not in DOC_FILES and path not in CARD_WEB_FILES and not path.startswith(("docs/", "website/")))
-               for path in paths)
 
 
 def changed_paths(event_name, event, repository=ROOT):

@@ -30,6 +30,15 @@ class ScopeTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(scope.requires_swift(["README.md", path]))
 
+    def test_typescript_changes_run_the_swift_gates(self):
+        # test-swift.sh compiles generated TypeScript against the client packages and compares both generators' TypeScript
+        # output with the goldens under implementation/typescript/Generated, so the TypeScript port is no skip input.
+        for path in ("implementation/typescript/packages/runtime/src/value.ts", "implementation/typescript/Generated/Fleet.ts",
+                     "implementation/typescript/package.json", "implementation/typescript/README.md",
+                     "scripts/test-typescript.sh", ".github/workflows/typescript-ci.yml"):
+            with self.subTest(path=path):
+                self.assertTrue(scope.requires_swift(["README.md", path]))
+
     def test_known_card_web_assets_skip_but_unknown_and_build_inputs_do_not(self):
         for path in scope.CARD_WEB_FILES:
             self.assertFalse(scope.requires_swift([path, "README.md"]))
@@ -39,6 +48,20 @@ class ScopeTests(unittest.TestCase):
                      "examples/card-game/scripts/test-worker-dispatch.mjs", ".github/workflows/website.yml"):
             with self.subTest(path=path):
                 self.assertTrue(scope.requires_swift(["examples/card-game/web/app.mjs", path]))
+
+    def test_the_decision_comes_from_the_shared_map(self):
+        # The rule as it stood before the map, applied to every tracked file and to the known skip inputs: the shared
+        # map of scripts/verification_scope.py must keep the decision path by path.
+        def previous(path):
+            return path in scope.GUIDE_EXAMPLES or (path not in scope.DOC_FILES and path not in scope.CARD_WEB_FILES
+                                                    and not path.startswith(("docs/", "website/")))
+
+        root = Path(__file__).resolve().parent.parent
+        tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=root).decode().split("\0")
+        for path in [path for path in tracked if path] + sorted(scope.DOC_FILES | scope.CARD_WEB_FILES):
+            with self.subTest(path=path):
+                self.assertEqual(previous(path), scope.requires_swift([path]))
+        self.assertIs(scope.requires_swift, scope.verification_scope.requires_swift)
 
     def test_manual_and_initial_push_are_full(self):
         self.assertIsNone(scope.changed_paths("workflow_dispatch", {}))

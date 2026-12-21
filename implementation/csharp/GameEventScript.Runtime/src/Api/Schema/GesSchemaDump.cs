@@ -41,6 +41,8 @@ public static class GesSchemaDump
             var current = schema;
             if (schema.Kind == GesSchemaKind.Messages)
             {
+                // A set's parameters come before the index of its message.
+                Walk(ref reader, schema, 0, schema.Nodes.Length, builder);
                 var member = reader.ReadMember();
                 current = schema.Members[member];
                 builder.Append("message ").Append(current.Name).Append(" index=").Append(member.ToString(CultureInfo.InvariantCulture)).Append('\n');
@@ -135,6 +137,11 @@ public static class GesSchemaDump
             case GesSchemaNodeKind.Group:
                 reader.BeginNested(field);
                 Walk(ref reader, schema, index + 1, node.Next, builder);
+                break;
+            case GesSchemaNodeKind.Integer when GesSchemaTypeNames.IsTemporal(node.ValueKind):
+                // A date and time count prints as its ISO text.
+                var count = reader.ReadInteger(field);
+                Line(builder, node.Path, offset, reader.BitPosition - offset, GesSchemaTemporal.Write(node.ValueKind, count));
                 break;
             case GesSchemaNodeKind.Integer:
                 var integer = reader.ReadInteger(field);

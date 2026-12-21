@@ -21,10 +21,18 @@ enum GesCallbacks {
         case "Range": kind = .range
         case "Message": kind = .message
         case "Handler": kind = .handler
+        case "Type": kind = .type
         case "List": kind = .list
         case "Map": kind = .map
         case "Dice": kind = .dice
         case "Bytes": kind = .bytes
+        case "Instant": kind = .instant
+        case "DateTime": kind = .dateTime
+        case "Date": kind = .date
+        case "Time": kind = .time
+        case "YearWeek": kind = .yearWeek
+        case "YearMonth": kind = .yearMonth
+        case "Duration": kind = .duration
         default:
             // Unit names are checked only after the built-in type names. `Quantity(...)` takes any quantity type name;
             // a bare name is a portable unit type name such as `meter`.

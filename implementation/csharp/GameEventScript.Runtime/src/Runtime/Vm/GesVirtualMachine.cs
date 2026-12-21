@@ -122,6 +122,7 @@ internal partial class GesVirtualMachine
         StageLength = 0;
         RandomGenerator = context.Random;
         _budget = context.RuntimeBudget;
+        _handleContext = context;
         var maxValueDepth = context.RuntimeBudget.Limits.MaxValueDepth;
         _maxValueDepth = maxValueDepth > 0 ? maxValueDepth : long.MaxValue;
         if (callAsArguments)
@@ -141,10 +142,65 @@ internal partial class GesVirtualMachine
             RegisterFrameLength = 1;
             RegisterValues[0].SetMessage(message);
         }
+
+        TargetLazyArguments(message, context.RuntimeBudget);
         State = Processing;
         ProcessingMessage = message;
         return true;
     }
+
+    // Runs a record constructor of the Program outside a handler, as the host does when it reads an internal store's entries
+    // (specs/HostRuntime.md#loading-stores). The arguments in parameter order form the root frame, as a constructor call
+    // stages them, and the returned Record is the result; an error or an exhausted budget gives the diagnostic instead. The VM
+    // is Ready again afterwards.
+    internal bool Construct(GesLinkedProgram program, ushort entryAddress, ReadOnlySpan<GesValue> arguments, GesContext context, out GesValue result, out GesDiagnostic? diagnostic)
+    {
+        result = default;
+        diagnostic = null;
+        if (State != Ready) Reset();
+        ActiveProgram = program;
+        ActiveHandlerName = null;
+        InstructionPointer = entryAddress;
+        RegisterFrameStart = 0;
+        StageLength = 0;
+        RandomGenerator = context.Random;
+        _budget = context.RuntimeBudget;
+        _handleContext = context;
+        var maxValueDepth = context.RuntimeBudget.Limits.MaxValueDepth;
+        _maxValueDepth = maxValueDepth > 0 ? maxValueDepth : long.MaxValue;
+        if (EnsureRegisterCapacity(arguments.Length))
+        {
+            RegisterFrameLength = (ushort)arguments.Length;
+            for (var i = 0; i < arguments.Length; i++) RegisterValues[i] = arguments[i];
+            State = Processing;
+            _captureRoot = true;
+            while (State == Processing && !context.RuntimeBudget.IsExhausted) RunSlice(context, int.MaxValue);
+            _captureRoot = false;
+        }
+
+        var finished = State == Finished;
+        if (finished) result = _rootResult;
+        else diagnostic = ErrorDiagnostic ?? new GesDiagnostic(GesDiagnosticPhase.Runtime, GesDiagnosticCodes.RuntimeInvalidRecordConstructor, "The record constructor did not finish within the runtime limits.");
+        _rootResult = default;
+        Reset();
+        return finished;
+    }
+
+    // The lazy Records among the arguments, and those their fields hold, charge this host's handler when they build their full
+    // map (specs/HostRuntime.md#lazy-records).
+    private static void TargetLazyArguments(GameEventScriptMessage message, GesRuntimeBudget budget)
+    {
+        var arguments = message.Arguments;
+        for (var i = 0; i < arguments.Count; i++)
+        {
+            ref readonly var argument = ref arguments.VmValueAt(i);
+            if (argument.Kind == GesBytecodeTypeKind.Custom && argument.ObjectValue is GesCustomObject { Lazy: { } lazy }) lazy.Target(budget);
+        }
+    }
+
+    private bool _captureRoot;
+    private GesValue _rootResult;
+
     internal ref readonly GesValue Register(ushort index) => ref RegisterValues[index + RegisterFrameStart];
     internal bool IsRegisterTrue(ushort index) => RegisterValues[index + RegisterFrameStart].IsTrue;
     internal bool IsRegisterFalse(ushort index) => RegisterValues[index + RegisterFrameStart].IsFalse;
@@ -260,6 +316,7 @@ internal partial class GesVirtualMachine
         RandomGenerator = null!;
         ExtensionCall.EndCall();
         _externalTypeConstructorCall?.EndCall();
+        ClearHandleStates();
         ProcessingMessage = null;
         ActiveProgram = null;
         ActiveHandlerName = null;
@@ -331,6 +388,7 @@ internal partial class GesVirtualMachine
         var result = RegisterValues[registerIndex + RegisterFrameStart];
         if (CallStackPointer == 0)
         {
+            if (_captureRoot) _rootResult = result;
             ClearRegisterRange(RegisterFrameStart, RegisterFrameLength + StageLength);
             RegisterFrameLength = 0;
             StageLength = 0;

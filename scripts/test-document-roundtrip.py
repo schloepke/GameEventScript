@@ -5,10 +5,13 @@
 """Verify actual C# ↔ Swift GES document exchange: text printed by one port reads back bit-identically in the other.
 
 Printed layout and numeric spelling may differ between ports; only the read documents are compared, against an
-independent Python oracle of exact Int64 values, Binary64 bits, units, kinds and structure.
+independent Python oracle of exact Int64 values, Binary64 bits, units, kinds and structure. Documents checked against a
+schema and printed with blocks (the `blocks-print-*` cases of api/schema-blocks.md) are exchanged too: each port reads the
+blocks the other printed to the value the corpus expects.
 """
 
 import argparse
+from copy import deepcopy
 from decimal import Decimal
 import hashlib
 import json
@@ -21,7 +24,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "conformance/runner"))
 from core.transport import execute  # noqa: E402
-from core.runner import encode  # noqa: E402
+from core.corpus import read_corpus  # noqa: E402
+from core.runner import encode, requests  # noqa: E402
 from checks.runtime_checks import value as normalize  # noqa: E402
 from checks.value_api_checks import input_value  # noqa: E402
 from checks import numeric_checks  # noqa: E402
@@ -45,7 +49,12 @@ UNITS = [("", None), ("m", "meter"), ("s", "second"), ("N", "newton"), ("J", "jo
          ("°/s", "degreePerSecond"), ("m²", "squareMeter"), ("m³", "cubicMeter"), ("W/m²", "wattPerSquareMeter"), ("dB", "decibel"),
          ("W/K", "wattPerKelvin"), ("J/K", "joulePerKelvin"), ("Pa", "pascal"), ("kg/m³", "kilogramPerCubicMeter"),
          ("J/kg", "joulePerKilogram"), ("J/(kg·K)", "joulePerKilogramKelvin"), ("N·m", "newtonMeter"), ("kg·m²", "kilogramSquareMeter"),
-         ("°/s²", "degreePerSecondSquared"), ("kg/s", "kilogramPerSecond"), ("Ω", "ohm"), ("C", "coulomb")]
+         ("°/s²", "degreePerSecondSquared"), ("kg/s", "kilogramPerSecond"), ("Ω", "ohm"), ("C", "coulomb"), ("B", "byte"),
+         ("B/s", "bytePerSecond"), ("dp", "displayPoint"), ("em", "em"), ("N·s", "newtonSecond"), ("N/m", "newtonPerMeter"),
+         ("N·s/m", "newtonSecondPerMeter"), ("m³/s", "cubicMeterPerSecond"), ("kg/m²", "kilogramPerSquareMeter"), ("dB/m", "decibelPerMeter"),
+         ("F", "farad"), ("lx", "lux"), ("lm", "lumen"), ("T", "tesla"), ("W/(m·K)", "wattPerMeterKelvin"), ("J/m²", "joulePerSquareMeter"),
+         ("H", "henry"), ("Sv", "sievert"), ("ch", "character"),
+         ("m/W", "meterPerWatt")]
 TEXTS = ["", "plain", "say \"hi\"", "it's", "line\nbreak", "carriage\rreturn", "crlf\r\nend", "tab\there", "// not a comment",
          "[1, 2", "#tag", "true", "123", "😀 non-BMP", "Grüße", "trailing ", " leading", "a: b, c"]
 KEYS = ["plain", "two words", "a\"b", "it's", "", "😀", "x:y", "Upper", "with\nbreak", "// key"]
@@ -192,6 +201,38 @@ def edge_documents():
     ordered = sorted(entries.items(), key=lambda item: scalar_order(item[0]))
     yield ("quantities", "\n".join(lines) + "\n", {"type": ":Map", "entries": [{"key": k, "value": e} for k, e in ordered]},
            {"kind": "file", "name": "schemas/edges.gess"})
+    yield handle_document()
+
+
+# Handle values in written and canonical text form: integer, bare and quoted Text ids, revisions, hash versions, refs
+# (`~#tag`, `~'text'`) and composite parts. Writers use the bare form whenever it applies.
+SHA1 = "3f2a" + "0" * 34 + "01"
+SHA256 = "ab" * 32
+HANDLES = [("@Target:3", "@Target:3"), ("@Target:-12", "@Target:-12"), ("@Unit:drone.gnabblo", "@Unit:drone.gnabblo"),
+           ("@Unit:'plain'", "@Unit:plain"), ("@Unit:'One Two'", "@Unit:'One Two'"), ("@Unit:'it''s'", "@Unit:'it''s'"),
+           ("@Unit:'7'", "@Unit:'7'"), ("@Unit:'Grüße'", "@Unit:'Grüße'"), ("@Drone:7~120", "@Drone:7~120"),
+           (f"@Repository:main~{SHA1}", f"@Repository:main~{SHA1}"), (f"@Unit:x~{SHA256}", f"@Unit:x~{SHA256}"),
+           ("@Base:'north'~#live/hangar", "@Base:north~#live/hangar"), ("@Unit:drone.gnabblo~'1.0'", "@Unit:drone.gnabblo~'1.0'"),
+           ("@Unit:x~'it''s'", "@Unit:x~'it''s'"), (f"@UnitFile:content~{SHA1}/Units/radar.gesd", f"@UnitFile:content~{SHA1}/Units/radar.gesd"),
+           ("@UnitSlot:drone.gnabblo/1", "@UnitSlot:drone.gnabblo/1"), ("@UnitSlot:'a b'/'c d'", "@UnitSlot:'a b'/'c d'")]
+# Map keys in key order: Text keys, then handles by type name, integer ids numerically, Text ids in scalar order.
+HANDLE_KEYS = [("@Unit:b", "@Unit:b"), ("@Target:3", "@Target:3"), ("@Unit:'A B'", "@Unit:'A B'"), ("@Target:-1", "@Target:-1"),
+               ("@UnitSlot:x/2", "@UnitSlot:x/2"), ("@UnitSlot:x/10", "@UnitSlot:x/10")]
+HANDLE_KEY_ORDER = ["@Target:-1", "@Target:3", "@Unit:'A B'", "@Unit:b", "@UnitSlot:x/2", "@UnitSlot:x/10"]
+
+
+def handle_document():
+    lines, entries = ["// handle values and handle Map keys"], {}
+    for index, (text, canonical) in enumerate(HANDLES):
+        lines.append(f"h{index}: {text}")
+        entries[f"h{index}"] = {"type": ":Handle", "value": canonical}
+    keyed = ", ".join(f"{text}: {index}" for index, (text, _) in enumerate(HANDLE_KEYS))
+    lines.append(f"keys: [{keyed}, text: true]")
+    values = {canonical: index for index, (_, canonical) in enumerate(HANDLE_KEYS)}
+    entries["keys"] = {"type": ":Map", "entries": [{"key": "text", "value": {"type": ":Boolean", "value": "true"}}]
+                       + [{"handle": key, "value": {"type": ":Number.int64", "value": str(values[key])}} for key in HANDLE_KEY_ORDER]}
+    ordered = sorted(entries.items(), key=lambda item: scalar_order(item[0]))
+    return ("handles", "\n".join(lines) + "\n", {"type": ":Map", "entries": [{"key": k, "value": e} for k, e in ordered]}, None)
 
 
 def request(texts, printing):
@@ -237,6 +278,50 @@ def validate(label, expected, observed):
         path = OUTPUT / f"{label}.failures.json"
         path.write_text(json.dumps({"failures": failures, "observed": observed}, indent=2, ensure_ascii=False), encoding="utf-8")
         raise AssertionError(f"{label}: {len(failures)} mismatching documents; first: {failures[0]}")
+
+
+def block_cases():
+    """The corpus cases that read a document against a schema and print it with blocks."""
+    cases = read_corpus([ROOT / "conformance/suites/api/schema-blocks.md"])
+    selected = [case for case in cases if (case.metadata.get("schemaApi", {}).get("readDocument") or {}).get("print", {}).get("blocks")]
+    if not selected:
+        raise AssertionError("no block printing cases")
+    return selected
+
+
+def observe_blocks(name, cases):
+    payload = requests(cases)
+    observed = execute(ADAPTERS[name], payload, timeout=300)
+    if observed.get("requestDigest") != payload["requestDigest"]:
+        raise AssertionError(f"{name}: request digest mismatch")
+    results = []
+    for case in payload["cases"]:
+        observation = observed["observations"].get(case["id"])
+        if not isinstance(observation, dict) or observation.get("status") != "ok" or "value" not in observation["schema"].get("readDocument", {}):
+            raise AssertionError(f"{name}: {case['id']} failed: {observation}")
+        results.append(observation["schema"]["readDocument"])
+    return results
+
+
+def exchange_blocks():
+    """Each port reads the blocks the other printed to the value the corpus expects; returns the exchanged documents."""
+    cases = block_cases()
+    printed = {name: [read["printed"] for read in observe_blocks(name, cases)] for name in ADAPTERS}
+    for writer, reader in [("csharp", "swift"), ("swift", "csharp")]:
+        exchanged = []
+        for case, text in zip(cases, printed[writer]):
+            copy = deepcopy(case)
+            reading = copy.metadata["schemaApi"]["readDocument"]
+            reading["text"] = text
+            del reading["print"]
+            del copy.expected["schema"]["readDocument"]["printed"]
+            exchanged.append(copy)
+        for case, read in zip(exchanged, observe_blocks(reader, exchanged)):
+            wanted = case.expected["schema"]["readDocument"]
+            if read["schema"] != wanted["schema"] or not numeric_checks.equal(normalize(wanted["value"]), input_value(read["value"]), numeric_checks.options(case)):
+                raise AssertionError(f"{writer}-to-{reader}: {case.id} reads {json.dumps(read)[:300]}")
+        print(f"{writer}-to-{reader}: {len(cases)}/{len(cases)} block documents read back to their values", flush=True)
+    return len(cases)
 
 
 def controls(expected, observed):
@@ -299,7 +384,8 @@ def main():
         observed = observe(reader, printed[writer], printing=False)
         validate(f"{writer}-to-{reader}", expected, [o["read"] for o in observed])
         print(f"{writer}-to-{reader}: {len(expected)}/{len(expected)} documents read back bit-identically", flush=True)
-    summary.write_text(json.dumps({"status": "passed", "seed": f"{SEED:016x}", "documents": len(expected),
+    blocks = exchange_blocks()
+    summary.write_text(json.dumps({"status": "passed", "seed": f"{SEED:016x}", "documents": len(expected), "blockDocuments": blocks,
                                    "directions": 2, "negativeControls": control_count}, indent=2) + "\n", encoding="utf-8")
 
 

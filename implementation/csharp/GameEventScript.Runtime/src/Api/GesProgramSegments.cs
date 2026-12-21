@@ -264,6 +264,8 @@ public readonly struct GesBindingSegment
     /// <param name="requiredCallStackDepth">The declared nested call depth of a message handler.</param>
     /// <param name="requiredTagAlternatives">The groups of string-constant indices of which a delivery must carry at least one
     /// tag each; <see langword="null"/> means none.</param>
+    /// <param name="resolvedArguments">The ascending zero-based positions of a handler's <c>resolved</c> arguments;
+    /// <see langword="null"/> means none.</param>
     public readonly struct Entry(
         GesBinaryBindKind kind,
         ushort name,
@@ -274,12 +276,14 @@ public readonly struct GesBindingSegment
         IReadOnlyList<ushort>? excludedTags = null,
         ushort requiredRegisterCount = 0,
         ushort requiredCallStackDepth = 0,
-        IReadOnlyList<IReadOnlyList<ushort>>? requiredTagAlternatives = null)
+        IReadOnlyList<IReadOnlyList<ushort>>? requiredTagAlternatives = null,
+        IReadOnlyList<ushort>? resolvedArguments = null)
     {
         private readonly GesReadOnlyArray<ushort> _argumentNames = new(argumentNames);
         private readonly GesReadOnlyArray<ushort> _requiredTags = new(requiredTags);
         private readonly GesReadOnlyArray<ushort> _excludedTags = new(excludedTags);
         private readonly GesReadOnlyArray<GesReadOnlyArray<ushort>> _requiredTagAlternatives = CopyGroups(requiredTagAlternatives);
+        private readonly GesReadOnlyArray<ushort> _resolvedArguments = new(resolvedArguments);
 
         /// <summary>
         /// Gets the binding ID, unique per kind except for handlers, whose ID is an overload ordinal scoped to their message
@@ -322,6 +326,13 @@ public readonly struct GesBindingSegment
         /// none. A single-tag alternative belongs to <see cref="RequiredTags"/>.
         /// </summary>
         public GesReadOnlyArray<GesReadOnlyArray<ushort>> RequiredTagAlternatives => _requiredTagAlternatives;
+
+        /// <summary>
+        /// Gets the ascending zero-based positions, in <see cref="ArgumentNames"/>, of a message handler's arguments marked
+        /// <c>resolved</c>, whose state the host makes current before the handler runs
+        /// (specs/HostRuntime.md#resolved-arguments); empty means none.
+        /// </summary>
+        public GesReadOnlyArray<ushort> ResolvedArguments => _resolvedArguments;
 
         /// <summary>
         /// Gets the zero-based code address (instruction index) of an executable binding's <c>RegisterLocals</c> prolog;
@@ -377,8 +388,11 @@ public readonly struct GesBindingSegment
 
     private static ushort ToEntryCount(int count) => count > ushort.MaxValue ? throw new ArgumentOutOfRangeException(nameof(count), "GameEventScriptProgram tables cannot exceed 65535 entries.") : checked((ushort)count);
 
-    /// <summary>The binding Flags bit stating that the TagAlternativesList field names the entry's alternative groups.</summary>
+    /// <summary>The binding Flags bit stating that the HandlerList field holds the entry's alternative groups.</summary>
     internal const byte TagAlternativesFlag = 0x01;
+
+    /// <summary>The binding Flags bit stating that the HandlerList field begins with the entry's resolved argument positions.</summary>
+    internal const byte ResolvedArgumentsFlag = 0x02;
 
     /// <summary>
     /// Already immutable alternative groups that the Program reader passes to several entries; <see cref="Entry"/> adopts
@@ -401,15 +415,21 @@ public readonly struct GesBindingSegment
     }
 
     /// <summary>
-    /// Returns the encoded TagAlternativesList of <paramref name="groups"/>: per group its tag count followed by its tag
-    /// string-constant indices.
+    /// Returns the encoded HandlerList of an entry: the count and positions of <paramref name="resolved"/> when there are
+    /// any, followed by the alternative <paramref name="groups"/>, each as its tag count and tag string-constant indices.
     /// </summary>
-    internal static GesReadOnlyArray<ushort> FlattenTagAlternatives(GesReadOnlyArray<GesReadOnlyArray<ushort>> groups)
+    internal static GesReadOnlyArray<ushort> FlattenHandlerList(GesReadOnlyArray<ushort> resolved, GesReadOnlyArray<GesReadOnlyArray<ushort>> groups)
     {
-        var length = 0;
+        var length = resolved.Count > 0 ? 1 + resolved.Count : 0;
         for (var group = 0; group < groups.Count; group++) length += 1 + groups[group].Count;
         var flat = new ushort[length];
         var used = 0;
+        if (resolved.Count > 0)
+        {
+            flat[used++] = checked((ushort)resolved.Count);
+            for (var position = 0; position < resolved.Count; position++) flat[used++] = resolved[position];
+        }
+
         for (var group = 0; group < groups.Count; group++)
         {
             var tags = groups[group];

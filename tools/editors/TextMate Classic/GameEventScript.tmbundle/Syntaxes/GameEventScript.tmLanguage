@@ -4,83 +4,60 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>$schema</key>
-	<string>https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json</string>
 	<key>fileTypes</key>
 	<array>
 		<string>ges</string>
 	</array>
 	<key>firstLineMatch</key>
 	<string>^\s*module\s+[a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*\b</string>
-	<key>name</key>
-	<string>GameEventScript</string>
-	<key>patterns</key>
-	<array>
-		<dict>
-			<key>include</key>
-			<string>#comments</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#strings</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#names</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#assembly</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#declarations</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#messages</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#selectors</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#extensions-and-types</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#constants</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#numbers</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#key-phrases</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#keywords</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#operators</string>
-		</dict>
-		<dict>
-			<key>include</key>
-			<string>#labels</string>
-		</dict>
-	</array>
 	<key>repository</key>
 	<dict>
+		<key>labels</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>\b[a-z][A-Za-z0-9]*(?=\s*:)</string>
+					<key>name</key>
+					<string>variable.parameter.label.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>A name directly before ( calls a function or predicate.</string>
+					<key>match</key>
+					<string>\b[a-z][A-Za-z0-9]*(?=\()</string>
+					<key>name</key>
+					<string>entity.name.function.call.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b[a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?\b</string>
+					<key>name</key>
+					<string>variable.other.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>_</string>
+					<key>name</key>
+					<string>variable.language.placeholder.gameeventscript</string>
+				</dict>
+			</array>
+		</dict>
 		<key>names</key>
 		<dict>
 			<key>comment</key>
 			<string>A name in backticks is a plain name, whatever word it holds. The keyword-like words of an argument label are names before a label colon and after a member dot.</string>
 			<key>patterns</key>
 			<array>
+				<dict>
+					<key>comment</key>
+					<string>Handle meta members such as .@id and .@version.</string>
+					<key>match</key>
+					<string>(?&lt;=\.)@(?:id|version|root|part|cached|resolved|missing)\b</string>
+					<key>name</key>
+					<string>support.function.meta.gameeventscript</string>
+				</dict>
 				<dict>
 					<key>match</key>
 					<string>(`)([a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?)(`)</string>
@@ -102,39 +79,251 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\b(?:to|nothing|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)(?=[ \t]*:(?![A-Za-z:]))</string>
+					<string>\b(?:to|transaction|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)(?=[ \t]*:(?![A-Za-z:]))</string>
 					<key>name</key>
 					<string>variable.parameter.label.gameeventscript</string>
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>(?&lt;=[A-Za-z0-9_)\]`]\.)(?:to|nothing|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)\b</string>
+					<string>(?&lt;=[A-Za-z0-9_)\]`]\.)(?:to|transaction|nothing|from|then|after|between|step|ascending|descending|whitespace|integer|fractional|numeric|by|any|all|where|at|pi|e|tau|infinity|abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|wrap|round|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|squared|length|normalize|dot|cross|angle)\b</string>
 					<key>name</key>
 					<string>variable.other.member.gameeventscript</string>
 				</dict>
 			</array>
 		</dict>
-		<key>assembly</key>
+		<key>comments</key>
 		<dict>
 			<key>patterns</key>
 			<array>
 				<dict>
-					<key>begin</key>
-					<string>\basm\b</string>
-					<key>beginCaptures</key>
+					<key>match</key>
+					<string>//.*$</string>
+					<key>name</key>
+					<string>comment.line.double-slash.gameeventscript</string>
+				</dict>
+			</array>
+		</dict>
+		<key>messages</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>\b(emit|publish)\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)\b</string>
+					<key>name</key>
+					<string>meta.message.dispatch.gameeventscript</string>
+					<key>captures</key>
 					<dict>
-						<key>0</key>
+						<key>1</key>
 						<dict>
 							<key>name</key>
-							<string>keyword.other.assembly.gameeventscript</string>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.type.class.message.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>end</key>
-					<string>\}</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\b</string>
 					<key>name</key>
-					<string>meta.assembly.gameeventscript</string>
+					<string>entity.name.type.class.message.gameeventscript</string>
+				</dict>
+			</array>
+		</dict>
+		<key>keywords</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>\bmodule\b</string>
+					<key>name</key>
+					<string>keyword.control.module.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\bon\b</string>
+					<key>name</key>
+					<string>keyword.control.handler.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:let|record|function|predicate)\b</string>
+					<key>name</key>
+					<string>keyword.other.definition.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:if|else|for|in|from|to|when|then|otherwise|matching|without|with)\b</string>
+					<key>name</key>
+					<string>keyword.control.gameeventscript</string>
+					<key>comment</key>
+					<string>if headers and then bodies share a local scope; else has a sibling scope. Compact for x in A and y in B uses the existing control and word-operator scopes.</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:as|be|where|nothing|constant)\b</string>
+					<key>name</key>
+					<string>keyword.other.definition.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>resolved after a handle parameter type: the handler waits for the current state.</string>
+					<key>match</key>
+					<string>\bresolved\b(?=[ \t]*[,)])</string>
+					<key>name</key>
+					<string>keyword.other.definition.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>is name and is not name call parameterless predicates; value is name calls unary predicates. Both use the existing operator and identifier scopes.</string>
+					<key>match</key>
+					<string>\b(?:or|xor|and|not|is|empty|div|mod|rem|of)\b</string>
+					<key>name</key>
+					<string>keyword.operator.wordlike.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(parse)([ \t]+)(strict)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:parse|random|clamp|min|max|zip|default)\b</string>
+					<key>name</key>
+					<string>keyword.operator.wordlike.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>A deferred send: on, every, the condition word and of are keywords only right after emit or publish.</string>
+					<key>match</key>
+					<string>\b(emit|publish)\s+(on)\s+(?:(every)\s+)?(change|creation|removal|success|failure|result)\s+(of)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>4</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>every and named are contextual words: keywords only in a send or cancel position; cancel is reserved.</string>
+					<key>match</key>
+					<string>\b(emit|publish)\s+(every)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(cancel)\s+(named|all)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.emit.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\bnamed\b(?=\s+(?:['"#$(]|[A-Za-z_]))</string>
+					<key>name</key>
+					<string>keyword.control.emit.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>accept and reject decide a change request handler; they are statements only at the start of one.</string>
+					<key>match</key>
+					<string>(?:^|(?&lt;=\{))[ \t]*\b(accept|reject)\b(?=[ \t]*(?:$|//|\}|#[a-z]))</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>refuse collects an issue in a change request handler: a statement only at the start of one with an operand on its line, whose at names the place and with the detail.</string>
+					<key>begin</key>
+					<string>(?:^|(?&lt;=\{))[ \t]*\b(refuse)\b(?=[ \t]+[-@A-Za-z0-9_"#:$`(\[])</string>
+					<key>end</key>
+					<string>(?=\}|$)</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
 					<key>patterns</key>
 					<array>
+						<dict>
+							<key>match</key>
+							<string>\bat\b(?=[ \t]+[A-Za-z])</string>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
 						<dict>
 							<key>include</key>
 							<string>#comments</string>
@@ -144,16 +333,8 @@
 							<string>#strings</string>
 						</dict>
 						<dict>
-							<key>match</key>
-							<string>\.register\b</string>
-							<key>name</key>
-							<string>keyword.other.declaration.gameeventscript</string>
-						</dict>
-						<dict>
-							<key>match</key>
-							<string>\b(?:Nop|RegisterLocals|Jump|JumpIfTrue|JumpIfFalse|JumpIfNotTrue|JumpIfNothing|Call|CreateSeries|CallExternal|ReturnVoid|ReturnValue|EmitMessage|EmitMessageWithTags|EmitMessageValue|EmitMessageValueWithTags|PublishMessage|PublishMessageWithTags|PublishMessageValue|PublishMessageValueWithTags|Cast|CastCustom|CastUnit|CastNumeric|CheckType|CheckCustomType|CheckUnit|CheckNumeric|CheckInteger|CheckFractional|Move|MemberAccess|IndexAccess|PropertyAccess|BindHandler|LoadNothing|LoadTrue|LoadFalse|LoadInteger|LoadFloat|LoadPercentage|LoadText|LoadTag|LoadHandler|LoadMessage|StageRegister|StageNothing|StageTrue|StageFalse|StageInteger|StageFloat|StageText|StageTag|StagePercentage|CreateDice|CreateVector|CreatePoint|CreateList|CreateMap|CreateRange|CreateRangeWithStep|CreateRangeIterator|CreateRangeIteratorWithStep|CreateRangeIteratorShort|CreateRecord|CreateRecordValue|CreateExternalType|HasValue|IsEmpty|Default|Or|And|Xor|Implies|Not|Equal|NotEqual|Less|Greater|LessOrEqual|GreaterOrEqual|Add|Subtract|Multiply|Divide|Power|IntegerDivide|Modulo|Remainder|Min|Max|Negate|Abs|LogN|Chance|Clamp|RandomTake|RandomTakeFloat|RandomPush|RandomPushConstant|RandomPop|Term|Exp|Floor|Ceil|Truncate|RoundHalfEven|RoundHalfUp|RoundHalfDown|DegreeToRadians|DegreeFromRadians|WrapDegree|Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Hypot2D|Hypot3D|Distance|Distance2D|Distance3D|DistanceSquared|DistanceSquared2D|DistanceSquared3D|LengthSquared|LengthSquared2D|LengthSquared3D|Normalize|Normalize2D|Normalize3D|Dot|Dot2D|Dot3D|Cross|Cross2D|Cross3D|AngleBetween|AngleBetween2D|AngleBetween3D|TakeFirst|DropFirst|TakeLast|DropLast|TakeHighest|TakeLowest|DropHighest|DropLowest|OneRandom|TakeRandom|OneWeighted|TakeWeighted|Count|StartsWith|EndsWith|Contains|ContainsAny|ContainsAll|HasAny|HasAll|ContainsValue|Union|Intersect|Zip|KeysOfMap|ValuesOfMap|EntriesOfMap|First|Last|Single|IteratorCreate|IteratorCreateOrJump|IteratorNext|IteratorClose|Distinct|SortAscending|SortDescending|Reverse|Shuffle|ListBuilderCreate|ListBuilderAdd|ListBuilderFinish|MapBuilderCreate|MapBuilderAdd|MapBuilderFinish|DistinctBuilderCreate|DistinctBuilderAdd|DistinctBuilderFinish|GroupBuilderCreate|GroupBuilderAdd|GroupBuilderFinish|OrderBuilderCreate|OrderBuilderAdd|OrderBuilderFinishAscending|OrderBuilderFinishDescending|HasPattern|TakePattern|ParseLiteral|EmitInstant|EmitAfter|PublishInstant|PublishAfter|ConstructData|SplitText)\b</string>
-							<key>name</key>
-							<string>support.function.opcode.gameeventscript</string>
+							<key>include</key>
+							<string>#names</string>
 						</dict>
 						<dict>
 							<key>include</key>
@@ -191,53 +372,96 @@
 							<key>include</key>
 							<string>#operators</string>
 						</dict>
-						<dict>
-							<key>include</key>
-							<string>#labels</string>
-						</dict>
 					</array>
 				</dict>
-			</array>
-		</dict>
-		<key>comments</key>
-		<dict>
-			<key>patterns</key>
-			<array>
 				<dict>
+					<key>comment</key>
+					<string>A transaction block, optionally overwrite and keyed by a key expression.</string>
 					<key>match</key>
-					<string>//.*$</string>
-					<key>name</key>
-					<string>comment.line.double-slash.gameeventscript</string>
-				</dict>
-			</array>
-		</dict>
-		<key>constants</key>
-		<dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>match</key>
-					<string>\b(?:true|false)\b</string>
-					<key>name</key>
-					<string>constant.language.boolean.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b(?:infinity|pi|e|tau)\b|[∞∏ℇτ]</string>
-					<key>name</key>
-					<string>constant.language.numeric.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>#[a-z][A-Za-z0-9]*\b</string>
-					<key>name</key>
-					<string>entity.other.attribute-name.tag.gameeventscript</string>
+					<string>\b(transaction)(?:\s+(overwrite))?(?:\s+(keyed)\s+(by))?\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>4</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
 				</dict>
 				<dict>
+					<key>comment</key>
+					<string>Store verbs are contextual: a verb word starts a statement only when an operand follows on the same line.</string>
 					<key>match</key>
-					<string>\$[a-z][A-Za-z0-9]*\b</string>
+					<string>^[ \t]*(set|add|subtract|scale|raise|lower|append|remove)(?=[ \t]+[-@A-Za-z0-9_"#:$`])(?:[ \t]+(first)[ \t]+(from)\b)?</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.verb.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>subscribe and unsubscribe are contextual: a keyword only when an operand follows on the same line.</string>
+					<key>match</key>
+					<string>\b(subscribe|unsubscribe)(?=[ \t]+[-@A-Za-z0-9_"#:$`(\[])</string>
 					<key>name</key>
-					<string>variable.other.constant.gameeventscript</string>
+					<string>keyword.control.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(to)[ \t]+(at)[ \t]+(least|most)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:emit|publish|after|cancel)\b</string>
+					<key>name</key>
+					<string>keyword.control.emit.gameeventscript</string>
 				</dict>
 			</array>
 		</dict>
@@ -246,6 +470,10 @@
 			<key>patterns</key>
 			<array>
 				<dict>
+					<key>match</key>
+					<string>\b(module)\s+([a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*)\b</string>
+					<key>name</key>
+					<string>meta.module.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -259,12 +487,12 @@
 							<string>entity.name.namespace.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>\b(module)\s+([a-z][a-z0-9]*(?:\.[a-z][a-z0-9]*)*)\b</string>
-					<key>name</key>
-					<string>meta.module.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>\b(record)\s+(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)\b</string>
+					<key>name</key>
+					<string>meta.record.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -278,12 +506,67 @@
 							<string>entity.name.type.record.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>\b(record)\s+(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)\b</string>
-					<key>name</key>
-					<string>meta.record.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>comment</key>
+					<string>handle @X of :R declares an internal store; handle is contextual and a keyword only before a handle type.</string>
+					<key>match</key>
+					<string>\b(handle)\s+(@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)(?![A-Za-z0-9_~(])</string>
+					<key>name</key>
+					<string>meta.handle.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.type.custom.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(keyed)\s+(by)(?=\s+@[A-Z])</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(with)\s+(id|part)(?=\s+:[A-Z])</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(function)\s+([a-z][A-Za-z0-9]*)\b</string>
+					<key>name</key>
+					<string>meta.function.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -297,12 +580,12 @@
 							<string>entity.name.function.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>\b(function)\s+([a-z][A-Za-z0-9]*)\b</string>
-					<key>name</key>
-					<string>meta.function.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>\b(predicate)\s+([a-z][A-Za-z0-9]*)\b</string>
+					<key>name</key>
+					<string>meta.predicate.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -316,12 +599,12 @@
 							<string>entity.name.function.predicate.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>\b(predicate)\s+([a-z][A-Za-z0-9]*)\b</string>
-					<key>name</key>
-					<string>meta.predicate.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>\b(on)\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable|changeRequest)\b</string>
+					<key>name</key>
+					<string>meta.handler.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -335,12 +618,12 @@
 							<string>entity.name.function.handler.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>\b(on)\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable)\b</string>
-					<key>name</key>
-					<string>meta.handler.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>\b(let)\s+([a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?)\b</string>
+					<key>name</key>
+					<string>meta.variable.let.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -354,12 +637,12 @@
 							<string>variable.other.local.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>\b(let)\s+([a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?)\b</string>
-					<key>name</key>
-					<string>meta.variable.let.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>\b(constant)\s+(\$[a-z][A-Za-z0-9]*)\b</string>
+					<key>name</key>
+					<string>meta.constant.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -373,859 +656,6 @@
 							<string>variable.other.constant.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>\b(constant)\s+(\$[a-z][A-Za-z0-9]*)\b</string>
-					<key>name</key>
-					<string>meta.constant.gameeventscript</string>
-				</dict>
-			</array>
-		</dict>
-		<key>extensions-and-types</key>
-		<dict>
-			<key>comment</key>
-			<string>Parenthesized extension calls accept trailing member and collection suffixes; existing punctuation and selector rules tokenize them without an extra scope.</string>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>support.type.primitive.gameeventscript</string>
-						</dict>
-						<key>2</key>
-						<dict>
-							<key>name</key>
-							<string>punctuation.bracket.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>entity.other.attribute-name.unit.gameeventscript</string>
-						</dict>
-						<key>4</key>
-						<dict>
-							<key>name</key>
-							<string>punctuation.bracket.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>:(Quantity)(\()((?:degree/s\^2|degree/s²|degree/s|J/\(kg·K\)|J/\(kg\*K\)|deg/s\^2|degree|second|kg/m\^3|kg·m\^2|kg\*m\^2|deg/s²|meter|m/s\^2|W/m\^2|deg/s|kg/m³|kg·m²|kg\*m²|°/s\^2|none|m/s²|W/m²|J/kg|°/s²|kg/s|deg|m/s|m\^2|m\^3|°/s|W/K|J/K|N·m|N\*m|ohm|kg|Hz|m²|m³|dB|Pa|Nm|°|m|s|N|J|W|V|A|K|Ω|Ω|C))(\))(?=$|[^A-Za-z0-9_])</string>
-					<key>name</key>
-					<string>support.type.primitive.quantity.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>(?&lt;!:)\b(?:numeric|integer|fractional)\b</string>
-					<key>name</key>
-					<string>support.type.primitive.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>2</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(?:distance|length)([ \t]+)(squared)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>2</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(?:angle)([ \t]+)(between)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b(?:abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|length|normalize|dot|cross)\b</string>
-					<key>name</key>
-					<string>support.function.prefix.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>2</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(?:wrap)([ \t]+)(degree)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>2</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>4</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(?:round)([ \t]+)(half)([ \t]+)(even|up|down)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(series)([ \t]+)(fibonacci|factorial)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>support.type.primitive.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>punctuation.bracket.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>(:Dice|:Bytes)([ \t\r\n]*)(\[)</string>
-					<key>name</key>
-					<string>meta.literal.dice.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>:(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|Tag|List|Map|Dice|Bytes|Record)(?=$|[^A-Za-z0-9_])</string>
-					<key>name</key>
-					<string>support.type.primitive.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?=$|[^A-Za-z0-9_])</string>
-					<key>name</key>
-					<string>entity.name.type.custom.gameeventscript</string>
-				</dict>
-			</array>
-		</dict>
-		<key>key-phrases</key>
-		<dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(roll)([ \t]+)(dice)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(random)([ \t]+)(with|from)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b(clamp)(?=\s)</string>
-					<key>name</key>
-					<string>keyword.operator.word.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(min|max)([ \t]+)(of)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(has)([ \t]+)(value)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(in)([ \t]+)(values)([ \t]+)(of)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(starts)([ \t]+)(with)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(ends)([ \t]+)(with)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(is)([ \t]+)(not)([ \t]+)(empty|nothing|numeric|integer|fractional|between)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(is)([ \t]+)(empty|nothing|numeric|integer|fractional|between)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>7</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(is)([ \t]+)(not)([ \t]+)(at)([ \t]+)(least|most)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(is)([ \t]+)(at)([ \t]+)(least|most)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>7</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(is)([ \t]+)(not)([ \t]+)(less|more)([ \t]+)(than)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(is)([ \t]+)(less|more)([ \t]+)(than)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.operator.word.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(or)([ \t]+)(less|more)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(clamped)([ \t]+)(between)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(computed)([ \t]+)(by)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(weighted)([ \t]+)(by)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(order)([ \t]+)(by)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(group)([ \t]+)(by)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(distinct)([ \t]+)(by)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(sort)([ \t]+)(ascending|descending)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(take|drop)([ \t]+)(first|last|highest|lowest)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(at)([ \t]+)(random)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(pair)([ \t]+)(of)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>7</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(three|four|five|six|seven)([ \t]+)(of)([ \t]+)(a)([ \t]+)(kind)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(full)([ \t]+)(house)\b</string>
-					<key>name</key>
-					<string>meta.keyword-phrase.gameeventscript</string>
-				</dict>
-			</array>
-		</dict>
-		<key>keywords</key>
-		<dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>match</key>
-					<string>\bmodule\b</string>
-					<key>name</key>
-					<string>keyword.control.module.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\bon\b</string>
-					<key>name</key>
-					<string>keyword.control.handler.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b(?:let|record|function|predicate)\b</string>
-					<key>name</key>
-					<string>keyword.other.definition.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>comment</key>
-					<string>if headers and then bodies share a local scope; else has a sibling scope. Compact for x in A and y in B uses the existing control and word-operator scopes.</string>
-					<key>match</key>
-					<string>\b(?:if|else|for|in|from|to|when|then|otherwise|matching|without|with)\b</string>
-					<key>name</key>
-					<string>keyword.control.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b(?:as|be|where|nothing|constant)\b</string>
-					<key>name</key>
-					<string>keyword.other.definition.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>comment</key>
-					<string>is name and is not name call parameterless predicates; value is name calls unary predicates. Both use the existing operator and identifier scopes.</string>
-					<key>match</key>
-					<string>\b(?:or|xor|and|not|is|empty|div|mod|rem|of)\b</string>
-					<key>name</key>
-					<string>keyword.operator.word.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b(?:parse|random|clamp|min|max|zip|default)\b</string>
-					<key>name</key>
-					<string>keyword.operator.word.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b(?:emit|publish|after)\b</string>
-					<key>name</key>
-					<string>keyword.control.emit.gameeventscript</string>
-				</dict>
-			</array>
-		</dict>
-		<key>labels</key>
-		<dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>match</key>
-					<string>\b[a-z][A-Za-z0-9]*(?=\s*:)</string>
-					<key>name</key>
-					<string>variable.parameter.label.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b[a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?\b</string>
-					<key>name</key>
-					<string>variable.other.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>_</string>
-					<key>name</key>
-					<string>variable.language.placeholder.gameeventscript</string>
-				</dict>
-			</array>
-		</dict>
-		<key>messages</key>
-		<dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.control.emit.gameeventscript</string>
-						</dict>
-						<key>2</key>
-						<dict>
-							<key>name</key>
-							<string>entity.name.type.class.message.gameeventscript</string>
-						</dict>
-					</dict>
-					<key>match</key>
-					<string>\b(emit|publish)\s+([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)\b</string>
-					<key>name</key>
-					<string>meta.message.dispatch.gameeventscript</string>
-				</dict>
-				<dict>
-					<key>match</key>
-					<string>\b[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\b</string>
-					<key>name</key>
-					<string>entity.name.type.class.message.gameeventscript</string>
 				</dict>
 			</array>
 		</dict>
@@ -1253,7 +683,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>\b\d(?:[\d_]*\d)?(?:\.\d(?:[\d_]*\d)?)?(?:kJ/\(kg·K\)|kJ/\(kg\*K\)|J/\(kg·K\)|J/\(kg\*K\)|deg/s\^2|kg/m\^3|kg·m\^2|kg\*m\^2|deg/s²|mW/m\^2|kW/m\^2|MJ/kg|kJ/kg|kg/m³|kg·m²|kg\*m²|°/s\^2|mW/m²|kW/m²|W/m\^2|m/s\^2|deg/s|J/kg|kg/s|kN·m|kN\*m|°/s²|W/m²|mW/K|kW/K|MW/K|kJ/K|MJ/K|m/s²|cm\^2|km\^2|kNm|N·m|N\*m|W/K|J/K|cm²|km²|°/s|m/s|m\^2|m\^3|kWh|kHz|deg|MPa|kPa|hPa|mAh|ohm|Nm|m²|m³|Wh|Hz|/s|Pa|Ah|dB|mΩ|kΩ|MΩ|mΩ|kΩ|MΩ|km|ms|mm|cm|kg|kN|kJ|MJ|mW|kW|MW|kV|°|Ω|Ω|m|s|t|N|J|W|V|A|K|C)(?=$|[^A-Za-z0-9_])</string>
+					<string>\b\d(?:[\d_]*\d)?(?:\.\d(?:[\d_]*\d)?)?(?:kJ/\(kg·K\)|kJ/\(kg⋅K\)|kJ/\(kg\*K\)|J/\(kg·K\)|J/\(kg⋅K\)|J/\(kg\*K\)|W/\(m·K\)|W/\(m⋅K\)|W/\(m\*K\)|deg/s\^2|kN·s/m|kN⋅s/m|kN\*s/m|kg/m\^3|kg/m\^2|kg·m\^2|kg⋅m\^2|kg\*m\^2|deg/s²|mW/m\^2|kW/m\^2|kJ/m\^2|MJ/m\^2|J/cm\^2|kbit/s|Mbit/s|Gbit/s|kNs/m|N·s/m|N⋅s/m|N\*s/m|MJ/kg|kJ/kg|kg/m³|kg/m²|kg·m²|kg⋅m²|kg\*m²|°/s\^2|mW/m²|kW/m²|W/m\^2|kJ/m²|MJ/m²|J/cm²|J/m\^2|m/s\^2|m\^3/s|bit/s|KiB/s|MiB/s|GiB/s|dB/km|deg/s|Ns/m|kN·s|kN⋅s|kN\*s|kN/m|N/mm|J/kg|kg/s|kN·m|kN⋅m|kN\*m|°/s²|W/m²|J/m²|mW/K|kW/K|MW/K|kJ/K|MJ/K|m/s²|m³/s|mL/s|m/kW|kB/s|MB/s|GB/s|dB/m|cm\^2|km\^2|cm\^3|kNs|N·s|N⋅s|N\*s|N/m|kNm|N·m|N⋅m|N\*m|W/K|J/K|L/s|B/s|cm²|km²|cm³|°/s|m/s|m/W|m\^2|m\^3|kWh|kHz|MHz|GHz|deg|rpm|MPa|kPa|hPa|mAh|ohm|mSv|µSv|μSv|uSv|KiB|MiB|GiB|TiB|bit|klx|klm|Ns|Nm|m²|m³|Wh|Hz|/s|Pa|Ah|Sv|kB|MB|GB|TB|dB|mΩ|kΩ|MΩ|mΩ|kΩ|MΩ|km|ms|µs|μs|us|ns|mm|cm|µm|μm|um|kg|kN|kJ|MJ|mW|kW|MW|kV|mV|mA|mF|µF|μF|uF|nF|pF|mT|µT|μT|uT|nT|mH|µH|μH|uH|mL|lx|lm|dp|em|ch|°|Ω|Ω|m|s|t|N|J|W|V|A|K|C|B|F|T|H|L)(?=$|[^A-Za-z0-9_])</string>
 					<key>name</key>
 					<string>constant.numeric.unit.gameeventscript</string>
 				</dict>
@@ -1318,25 +748,10 @@
 			<key>patterns</key>
 			<array>
 				<dict>
-					<key>captures</key>
-					<dict>
-						<key>1</key>
-						<dict>
-							<key>name</key>
-							<string>support.function.selector.pipeline.gameeventscript</string>
-						</dict>
-						<key>3</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
-					</dict>
 					<key>match</key>
 					<string>:(take|drop)([ \t]+)(first|last|highest|lowest)\b</string>
 					<key>name</key>
 					<string>meta.selector-phrase.gameeventscript</string>
-				</dict>
-				<dict>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -1350,12 +765,12 @@
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
 					</dict>
+				</dict>
+				<dict>
 					<key>match</key>
 					<string>:(sort)([ \t]+)(ascending|descending)\b</string>
 					<key>name</key>
 					<string>meta.selector-phrase.gameeventscript</string>
-				</dict>
-				<dict>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -1369,12 +784,12 @@
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
 					</dict>
+				</dict>
+				<dict>
 					<key>match</key>
 					<string>:(order|group|distinct)([ \t]+)(by)\b</string>
 					<key>name</key>
 					<string>meta.selector-phrase.gameeventscript</string>
-				</dict>
-				<dict>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -1387,18 +802,13 @@
 							<key>name</key>
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
-						<key>5</key>
-						<dict>
-							<key>name</key>
-							<string>keyword.other.definition.gameeventscript</string>
-						</dict>
 					</dict>
+				</dict>
+				<dict>
 					<key>match</key>
 					<string>:(choose|draw)([ \t]+)(at)([ \t]+)(random)\b</string>
 					<key>name</key>
 					<string>meta.selector-phrase.gameeventscript</string>
-				</dict>
-				<dict>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -1417,12 +827,36 @@
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
 					</dict>
+				</dict>
+				<dict>
 					<key>match</key>
 					<string>:(has|take)([ \t]+)(full)([ \t]+)(house)\b</string>
 					<key>name</key>
 					<string>meta.selector-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.function.selector.pipeline.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>:(has|take)([ \t]+)(three|four|five|six|seven)([ \t]+)(of)([ \t]+)(a)([ \t]+)(kind)\b</string>
+					<key>name</key>
+					<string>meta.selector-phrase.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -1451,12 +885,12 @@
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>:(has|take)([ \t]+)(three|four|five|six|seven)([ \t]+)(of)([ \t]+)(a)([ \t]+)(kind)\b</string>
-					<key>name</key>
-					<string>meta.selector-phrase.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>:(has|take)([ \t]+)(pair|three|four|five|six|seven)([ \t]+)(of)\b</string>
+					<key>name</key>
+					<string>meta.selector-phrase.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -1475,12 +909,12 @@
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>:(has|take)([ \t]+)(pair)([ \t]+)(of)\b</string>
-					<key>name</key>
-					<string>meta.selector-phrase.gameeventscript</string>
 				</dict>
 				<dict>
+					<key>match</key>
+					<string>:(has|take)([ \t]+)(pair|straight)\b</string>
+					<key>name</key>
+					<string>meta.selector-phrase.gameeventscript</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -1494,16 +928,314 @@
 							<string>keyword.other.definition.gameeventscript</string>
 						</dict>
 					</dict>
-					<key>match</key>
-					<string>:(has|take)([ \t]+)(pair|straight)\b</string>
-					<key>name</key>
-					<string>meta.selector-phrase.gameeventscript</string>
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>:(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries)\b</string>
+					<string>:(contains)([ \t]+)(any|all)\b</string>
+					<key>name</key>
+					<string>meta.selector-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.function.selector.pipeline.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>:(split)([ \t]+)(on)([ \t]+)(whitespace)\b</string>
+					<key>name</key>
+					<string>meta.selector-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.function.selector.pipeline.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>:(map)([ \t]+)((?:[a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?|_)(?:[ \t]*,[ \t]*(?:[a-z][A-Za-z0-9]*(?:_(?:0|[1-9][0-9]*))?|_))*)([ \t]+)(by)\b</string>
+					<key>name</key>
+					<string>meta.selector-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.function.selector.pipeline.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>variable.other.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>:(?:any|all|filter|has|take|drop|count|choose|draw|shuffle|reverse|sum|average|select|foreach|cartesian|lockstep|zip|union|intersect|difference|fold|reduce|split|contains|sort|first|last|single|min|max|highest|lowest|map|distinct|group|order|term|keys|values|entries|argmax|argmin|bytes|entryBytes)\b</string>
 					<key>name</key>
 					<string>support.function.selector.pipeline.gameeventscript</string>
+				</dict>
+			</array>
+		</dict>
+		<key>extensions-and-types</key>
+		<dict>
+			<key>comment</key>
+			<string>Parenthesized extension calls accept trailing member and collection suffixes; existing punctuation and selector rules tokenize them without an extra scope.</string>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>:(Quantity)(\()((?:degree/s\^2|degree/s²|degree/s|J/\(kg·K\)|J/\(kg\*K\)|deg/s\^2|W/\(m·K\)|W/\(m\*K\)|degree|second|kg/m\^3|kg·m\^2|kg\*m\^2|deg/s²|kg/m\^2|meter|m/s\^2|W/m\^2|deg/s|kg/m³|kg·m²|kg\*m²|°/s\^2|N·s/m|N\*s/m|m\^3/s|kg/m²|J/m\^2|none|m/s²|W/m²|J/kg|°/s²|kg/s|Ns/m|m³/s|dB/m|J/m²|deg|m/s|m/W|m\^2|m\^3|°/s|W/K|J/K|N·m|N\*m|ohm|B/s|N·s|N\*s|N/m|kg|Hz|m²|m³|dB|Pa|Nm|dp|em|ch|Ns|lx|lm|Sv|°|m|s|N|J|W|V|A|K|Ω|Ω|C|B|F|T|H))(\))(?=$|[^A-Za-z0-9_])</string>
+					<key>name</key>
+					<string>support.type.primitive.quantity.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.type.primitive.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.bracket.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>entity.other.attribute-name.unit.gameeventscript</string>
+						</dict>
+						<key>4</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.bracket.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>(?&lt;!:)\bnumeric\b(?![ \t]*:(?![A-Za-z:]))</string>
+					<key>name</key>
+					<string>support.type.primitive.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:distance|length)([ \t]+)(squared)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:angle)([ \t]+)(between)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:abs|ln|exp|sqrt|cbrt|chance|floor|ceil|truncate|rad|deg|sin|cos|tan|asin|acos|atan|atan2|hypot|distance|length|normalize|dot|cross)\b</string>
+					<key>name</key>
+					<string>support.function.prefix.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:wrap)([ \t]+)(degree)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:round)([ \t]+)(half)([ \t]+)(even|up|down)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>4</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(series)([ \t]+)(fibonacci|factorial)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>(:Series)([ \t]*)(\()([ \t]*)(fibonacci|factorial)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.type.primitive.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.bracket.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(kind)[ \t]*:[ \t]*(fibonacci|factorial)\b</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>variable.parameter.label.gameeventscript</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>(:Dice|:Bytes)([ \t\r\n]*)(\[)</string>
+					<key>name</key>
+					<string>meta.literal.dice.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.type.primitive.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.bracket.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>:(?:Nothing|Text|Boolean|Number|Percentage|Vector|Point|Series|Range|Message|Handler|HandlerSet|Type|Tag|List|Map|Dice|Bytes|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)(?=$|[^A-Za-z0-9_])</string>
+					<key>name</key>
+					<string>support.type.primitive.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>Extension names such as :math.distance; the parser classifies them as built-ins.</string>
+					<key>match</key>
+					<string>(?&lt;![A-Za-z0-9_`)\]]):[a-z][a-z0-9]*(?:\.[a-z][A-Za-z0-9]*)+</string>
+					<key>name</key>
+					<string>support.function.extension.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?=$|[^A-Za-z0-9_])</string>
+					<key>name</key>
+					<string>entity.name.type.custom.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>Handle types such as @Unit and versioned @Unit~; | between them stays a collection operator.</string>
+					<key>match</key>
+					<string>@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?:\(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\))?~?(?![A-Za-z0-9_])</string>
+					<key>name</key>
+					<string>entity.name.type.custom.gameeventscript</string>
 				</dict>
 			</array>
 		</dict>
@@ -1512,14 +1244,10 @@
 			<key>patterns</key>
 			<array>
 				<dict>
-					<key>applyEndPatternLast</key>
-					<true/>
 					<key>begin</key>
 					<string>'</string>
 					<key>end</key>
 					<string>'</string>
-					<key>name</key>
-					<string>string.quoted.single.gameeventscript</string>
 					<key>patterns</key>
 					<array>
 						<dict>
@@ -1529,16 +1257,16 @@
 							<string>constant.character.escape.quote.gameeventscript</string>
 						</dict>
 					</array>
-				</dict>
-				<dict>
+					<key>name</key>
+					<string>string.quoted.single.gameeventscript</string>
 					<key>applyEndPatternLast</key>
 					<true/>
+				</dict>
+				<dict>
 					<key>begin</key>
 					<string>"</string>
 					<key>end</key>
 					<string>"</string>
-					<key>name</key>
-					<string>string.quoted.double.gameeventscript</string>
 					<key>patterns</key>
 					<array>
 						<dict>
@@ -1548,10 +1276,809 @@
 							<string>constant.character.escape.quote.gameeventscript</string>
 						</dict>
 					</array>
+					<key>name</key>
+					<string>string.quoted.double.gameeventscript</string>
+					<key>applyEndPatternLast</key>
+					<true/>
+				</dict>
+			</array>
+		</dict>
+		<key>constants</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>\b(?:true|false)\b</string>
+					<key>name</key>
+					<string>constant.language.boolean.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(?:infinity|pi|e|tau)\b|[∞∏ℇτ]</string>
+					<key>name</key>
+					<string>constant.language.numeric.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>#[a-z][A-Za-z0-9]*\b</string>
+					<key>name</key>
+					<string>entity.other.attribute-name.tag.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\$[a-z][A-Za-z0-9]*\b</string>
+					<key>name</key>
+					<string>variable.other.constant.gameeventscript</string>
+				</dict>
+			</array>
+		</dict>
+		<key>key-phrases</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>\b(roll)([ \t]+)(dice)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(random)([ \t]+)(with|from)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(clamp)(?=\s)</string>
+					<key>name</key>
+					<string>keyword.operator.wordlike.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>between follows clamp, angle, clamped and is.</string>
+					<key>match</key>
+					<string>\bbetween\b(?![ \t]*:(?![A-Za-z:]))</string>
+					<key>name</key>
+					<string>keyword.operator.wordlike.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>step follows the upper bound of a range or for loop and precedes its step value.</string>
+					<key>match</key>
+					<string>(?&lt;=[A-Za-z0-9_)\]%°'"][ \t])step(?=[ \t]+(?!(?:be|is|and|or|xor|as|div|mod|rem|in|to|then|else|otherwise)\b)[-−0-9$(\[:A-Za-z'"])</string>
+					<key>name</key>
+					<string>keyword.operator.wordlike.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>A sort direction ends :sort and :order by.</string>
+					<key>match</key>
+					<string>(?&lt;=[A-Za-z0-9_)\]%°'"][ \t])(?:ascending|descending)\b(?![ \t]*:(?![A-Za-z:]))(?=[ \t]*(?:$|[\]\n]|//))</string>
+					<key>name</key>
+					<string>keyword.other.definition.gameeventscript</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(type)([ \t]+)(of)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(min|max)([ \t]+)(of)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(has)([ \t]+)(value)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(in)([ \t]+)(values)([ \t]+)(of)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(starts)([ \t]+)(with)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(ends)([ \t]+)(with)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(is)([ \t]+)(not)([ \t]+)(empty|nothing|numeric|integer|fractional|between)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(is)([ \t]+)(empty|nothing|numeric|integer|fractional|between)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(is)([ \t]+)(not)([ \t]+)(at)([ \t]+)(least|most)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>7</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(is)([ \t]+)(at)([ \t]+)(least|most)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(is)([ \t]+)(not)([ \t]+)(less|more)([ \t]+)(than)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>7</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(is)([ \t]+)(less|more)([ \t]+)(than)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(or)([ \t]+)(less|more)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.operator.wordlike.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(clamped)([ \t]+)(between)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>(?&lt;=\))[ \t]*\b(exactly)(?=[ \t]+[1-9])</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(computed)([ \t]+)(by)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(weighted)([ \t]+)(by)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(order)([ \t]+)(by)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(group)([ \t]+)(by)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(distinct)([ \t]+)(by)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(sort)([ \t]+)(ascending|descending)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(take|drop)([ \t]+)(first|last|highest|lowest)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(at)([ \t]+)(random)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(pair)([ \t]+)(of)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(three|four|five|six|seven)([ \t]+)(of)([ \t]+)(a)([ \t]+)(kind)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>7</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(full)([ \t]+)(house)\b</string>
+					<key>name</key>
+					<string>meta.keyword-phrase.gameeventscript</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.definition.gameeventscript</string>
+						</dict>
+					</dict>
+				</dict>
+			</array>
+		</dict>
+		<key>assembly</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>begin</key>
+					<string>\basm\b</string>
+					<key>end</key>
+					<string>\}</string>
+					<key>name</key>
+					<string>meta.assembly.gameeventscript</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.assembly.gameeventscript</string>
+						</dict>
+					</dict>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#comments</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#strings</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>#numeric\b</string>
+							<key>name</key>
+							<string>entity.name.tag.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\.register\b</string>
+							<key>name</key>
+							<string>keyword.other.declaration.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>\b(?:Nop|RegisterLocals|Jump|JumpIfTrue|JumpIfFalse|JumpIfNotTrue|JumpIfNothing|Call|CreateSeries|CallExternal|ReturnVoid|ReturnValue|EmitMessage|EmitMessageWithTags|EmitMessageValue|EmitMessageValueWithTags|PublishMessage|PublishMessageWithTags|PublishMessageValue|PublishMessageValueWithTags|Cast|CastCustom|CastUnit|CastNumeric|CheckType|CheckCustomType|CheckUnit|CheckNumeric|CheckInteger|CheckFractional|Move|MemberAccess|IndexAccess|PropertyAccess|BindHandler|LoadNothing|LoadTrue|LoadFalse|LoadInteger|LoadFloat|LoadPercentage|LoadText|LoadTag|LoadHandler|LoadMessage|LoadType|TypeOf|CheckSignature|StageRegister|StageNothing|StageTrue|StageFalse|StageInteger|StageFloat|StageText|StageTag|StagePercentage|CreateDice|CreateVector|CreatePoint|CreateList|CreateMap|CreateRange|CreateRangeWithStep|CreateRangeIterator|CreateRangeIteratorWithStep|CreateRangeIteratorShort|CreateRecord|CreateRecordValue|CreateExternalType|HasValue|IsEmpty|Default|Or|And|Xor|Implies|Not|Equal|NotEqual|Less|Greater|LessOrEqual|GreaterOrEqual|Add|Subtract|Multiply|Divide|Power|IntegerDivide|Modulo|Remainder|Min|Max|Negate|Abs|LogN|Chance|Clamp|RandomTake|RandomTakeFloat|RandomPush|RandomPushConstant|RandomPop|Term|Exp|Floor|Ceil|Truncate|RoundHalfEven|RoundHalfUp|RoundHalfDown|DegreeToRadians|DegreeFromRadians|WrapDegree|Sin|Cos|Tan|Asin|Acos|Atan|Atan2|Hypot2D|Hypot3D|Distance|Distance2D|Distance3D|DistanceSquared|DistanceSquared2D|DistanceSquared3D|LengthSquared|LengthSquared2D|LengthSquared3D|Normalize|Normalize2D|Normalize3D|Dot|Dot2D|Dot3D|Cross|Cross2D|Cross3D|AngleBetween|AngleBetween2D|AngleBetween3D|TakeFirst|DropFirst|TakeLast|DropLast|TakeHighest|TakeLowest|DropHighest|DropLowest|OneRandom|TakeRandom|OneWeighted|TakeWeighted|Count|StartsWith|EndsWith|Contains|ContainsAny|ContainsAll|HasAny|HasAll|ContainsValue|Union|Intersect|Zip|KeysOfMap|ValuesOfMap|EntriesOfMap|First|Last|Single|IteratorCreate|IteratorCreateOrJump|IteratorNext|IteratorClose|Distinct|SortAscending|SortDescending|Reverse|Shuffle|ListBuilderCreate|ListBuilderAdd|ListBuilderFinish|MapBuilderCreate|MapBuilderAdd|MapBuilderFinish|DistinctBuilderCreate|DistinctBuilderAdd|DistinctBuilderFinish|GroupBuilderCreate|GroupBuilderAdd|GroupBuilderFinish|OrderBuilderCreate|OrderBuilderAdd|OrderBuilderFinishAscending|OrderBuilderFinishDescending|HasPattern|TakePattern|ParseLiteral|EmitInstant|EmitAfter|PublishInstant|PublishAfter|EmitNamedEvery|PublishNamedEvery|EmitNamed|PublishNamed|CancelTimers|ConstructData|SplitText)\b</string>
+							<key>name</key>
+							<string>support.function.opcode.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#declarations</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#messages</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#selectors</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#extensions-and-types</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#constants</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#numbers</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#key-phrases</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#keywords</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#operators</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#labels</string>
+						</dict>
+					</array>
 				</dict>
 			</array>
 		</dict>
 	</dict>
+	<key>$schema</key>
+	<string>https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json</string>
+	<key>patterns</key>
+	<array>
+		<dict>
+			<key>include</key>
+			<string>#comments</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#strings</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#names</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#assembly</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#declarations</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#messages</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#selectors</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#extensions-and-types</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#constants</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#numbers</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#key-phrases</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#keywords</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#operators</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#labels</string>
+		</dict>
+	</array>
+	<key>name</key>
+	<string>GameEventScript</string>
 	<key>scopeName</key>
 	<string>source.gameeventscript</string>
 </dict>

@@ -15,6 +15,8 @@ public sealed partial class GameEventScriptHost
     private bool _starting;
     private bool _pumping;
     private bool _executingScript;
+    // Counts host operations outside pumping that may call the observer or publish sink, so those callbacks cannot reset the host.
+    private int _callbackDepth;
     private GesProgramInstance? _initializationInstance;
     private GesDiagnostic? _initializationDiagnostic;
     private List<GesDeferredPublication>? _initializationPublications;
@@ -25,7 +27,7 @@ public sealed partial class GameEventScriptHost
 
     /// <summary>Initializes the complete initial load group in load order without dispatching ordinary messages.</summary>
     /// <returns>The shared startup outcome. Repeated calls return the original result without running initialization again.</returns>
-    /// <remarks>Register all programs and native handlers before calling this method. A failed start is terminal; create a new host to retry.</remarks>
+    /// <remarks>Register all programs and native handlers before calling this method. A failed start is terminal until <see cref="Reset"/> returns the host to the loading state.</remarks>
     /// <exception cref="InvalidOperationException">The host is already executing a callback or initialization.</exception>
     public GesStartResult Start()
     {
@@ -39,6 +41,8 @@ public sealed partial class GameEventScriptHost
         _pumping = true;
         try
         {
+            if (_observer is { } observer)
+                foreach (var (type, root) in Storage.InactiveRootRules()) observer.RootRuleInactive(type, root);
             while (_startupQueue.Count > 0 || _hasActiveMessage)
             {
                 var execution = ExecuteFrameCore(int.MaxValue);
@@ -71,6 +75,7 @@ public sealed partial class GameEventScriptHost
             for (var instance = _instances; instance is not null; instance = instance.NextRegistration)
                 instance.StartResult ??= new(GesStartState.Ready);
             _startResult = ready;
+            ChangeHandlers();
             FlushPublications(_startupPublications);
             return ready;
         }

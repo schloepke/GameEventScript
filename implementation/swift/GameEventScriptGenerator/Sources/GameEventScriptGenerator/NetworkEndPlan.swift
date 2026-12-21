@@ -5,12 +5,20 @@
 // each with the name of its event. Both emitters of both ports name events alike: by the root, or by verb and root when the
 // other side both sends and publishes that root.
 struct GesNetworkEndPlan {
-    private static let clientEvents = ["Connected", "Disconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"]
-    private static let serverEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"]
+    private static let clientEvents = ["Connected", "Disconnected", "Reconnecting", "Reconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"]
+    private static let serverEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "ClientSuspended", "ClientResumed", "Tick", "TransferProgress", "TransferCancelled", "Received"]
 
     let client: Bool
     let outgoing: [GesLayoutRoute]
     let incoming: [(route: GesLayoutRoute, event: String)]
+    // Whether the other side owns stores that this side reads: the end reports StoreUpdated.
+    let hasStores: Bool
+    // Whether this side owns stores that accept changes from the other side: the end reports ChangeRequested and
+    // CompensationRequested.
+    let requests: Bool
+    // Whether the other side owns stores that accept changes from this side: the end reports ChangeAnswered and
+    // CompensationAnswered.
+    let answers: Bool
 
     // `Client` or `Server`, the name of the typed end.
     var name: String { client ? "Client" : "Server" }
@@ -19,8 +27,17 @@ struct GesNetworkEndPlan {
 
     var hasTopics: Bool { outgoing.contains { $0.verb == "publishes" } }
 
-    // The events that every end of the side reports besides its received routes.
-    var fixed: [String] { client ? Self.clientEvents : Self.serverEvents }
+    // Whether the side publishes a reliable topic, whose kept state the server's typed end can forget.
+    var hasReliableTopics: Bool { outgoing.contains { $0.verb == "publishes" && $0.deliveryClass == "reliable" } }
+
+    // The events that the end reports besides its received routes: those of every end of the side and those of its stores.
+    var fixed: [String] {
+        var events = client ? Self.clientEvents : Self.serverEvents
+        if hasStores { events.append("StoreUpdated") }
+        if requests { events += ["ChangeRequested", "CompensationRequested"] }
+        if answers { events += ["ChangeAnswered", "CompensationAnswered"] }
+        return events
+    }
 
     static func plan(_ network: GesLayoutNetwork, client: Bool) throws(GesGeneratorError) -> GesNetworkEndPlan {
         let side = client ? "client" : "server"
@@ -30,9 +47,16 @@ struct GesNetworkEndPlan {
             let both = received.contains { $0.root == route.root && $0.verb != route.verb }
             return (route: route, event: both ? (route.verb == "sends" ? "Sent" : "Published") + route.root : route.root)
         }
-        let plan = GesNetworkEndPlan(client: client, outgoing: outgoing, incoming: incoming)
+        let plan = GesNetworkEndPlan(
+            client: client,
+            outgoing: outgoing,
+            incoming: incoming,
+            hasStores: network.lines.contains { $0.side != side },
+            requests: network.lines.contains { $0.side == side && $0.acceptingChanges },
+            answers: network.lines.contains { $0.side != side && $0.acceptingChanges }
+        )
         var names: [(name: String, origin: String)] = plan.fixed.map { ($0, "the event " + $0) }
-        for (route, name) in incoming { names.append((name, "the event of the route '\(route.side) \(route.verb) :\(route.root)'")) }
+        for (route, name) in incoming { names.append((name, "the event of the route '\(route.side) \(route.verb) \(route.written)'")) }
         try GesSchemaPlanner.unique("\(network.name).\(plan.name)", names)
         return plan
     }
@@ -57,8 +81,12 @@ struct GesNetworkEndPlan {
         // The members of the network type, in each language's spelling, must not repeat one another.
         names.append((swift ? "hash" : "Hash", "the network hash constant"))
         names.append((swift ? "bound" : "Bound", "the bound network property"))
+        if !network.parties.isEmpty { names.append(("Party", "\(GesSchemaPlanner.nestedTypeOrigin)of the party values")) }
+        for owner in network.lines where owner.visibility != nil {
+            names.append((GesRulePlan.function(owner, camel: swift), "the visibility rule function of @\(owner.handle)\(owner.view.isEmpty ? "" : " as :" + owner.view)"))
+        }
         for route in network.routes {
-            let label = "the route \(route.side) \(route.verb) :\(route.root)"
+            let label = "the route \(route.side) \(route.verb) \(route.written)"
             let constant = swift ? GesSchemaPlanner.camel(route.name) : route.name
             names.append((constant, "the index constant of \(label)"))
             if route.rateMicroseconds != 0 { names.append((constant + "EveryMicroseconds", "the rate constant of \(label)")) }

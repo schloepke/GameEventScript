@@ -15,6 +15,10 @@ internal enum GesTokenKind
     Message,
     Identifier,
     TypeName,
+    // A handle type, `@Name` or `@Name~`.
+    HandleTypeName,
+    // A handle meta member name after `.`, `@` and a lowercase word such as `@id`.
+    HandleMetaName,
     ConstantReference,
     Tag,
     // A `:word` that is not a selector keyword, such as an extension namespace or a pipeline selector name.
@@ -77,6 +81,8 @@ internal enum GesTokenKind
     On,
     Emit,
     Publish,
+    Cancel,
+    Transaction,
     Matching,
     Without,
     Let,
@@ -248,6 +254,8 @@ internal sealed class GesLexer
                 case '\'':
                 case '"': return ReadTextToken(startLine, startColumn);
                 case ':' when GesText.IsAsciiUpper(Peek()): return ReadTypeToken(startLine, startColumn);
+                case '@' when GesText.IsAsciiUpper(Peek()): return ReadHandleTypeToken(startLine, startColumn);
+                case '@' when GesText.IsAsciiLower(Peek()): return ReadHandleMetaNameToken(startLine, startColumn);
                 case ':' when GesText.IsAsciiLower(Peek()): return ReadSelectorToken(startLine, startColumn);
                 case '#' when GesText.IsAsciiLower(Peek()): return ReadTagToken(startLine, startColumn);
                 case '$' when GesText.IsAsciiLower(Peek()): return ReadConstantReferenceToken(startLine, startColumn);
@@ -370,6 +378,8 @@ internal sealed class GesLexer
             "function" => (GesTokenKind.Function, "function"),
             "emit" => (GesTokenKind.Emit, "emit"),
             "publish" => (GesTokenKind.Publish, "publish"),
+            "cancel" => (GesTokenKind.Cancel, "cancel"),
+            "transaction" => (GesTokenKind.Transaction, "transaction"),
             "matching" => (GesTokenKind.Matching, "matching"),
             "without" => (GesTokenKind.Without, "without"),
             "let" => (GesTokenKind.Let, "let"),
@@ -590,6 +600,34 @@ internal sealed class GesLexer
         return CreateToken(GesTokenKind.Illegal, _input[start.._index], line, column);
     }
 
+    // `@Name` with an attached `~` for a handle type with a version.
+    // `@word`: a handle meta member such as `@id`; the word reads like an identifier.
+    private GesToken ReadHandleMetaNameToken(int line, int column)
+    {
+        var start = _index;
+        Advance();
+        ReadWordName();
+        if (IsAtEnd || (!StartsAttachedIllegalOperatorSequence() && IsValidWordBoundary(Current)))
+            return CreateToken(GesTokenKind.HandleMetaName, _input[start.._index], line, column);
+        while (!IsAtEnd && !GesText.IsTokenWhitespace(Current)) Advance();
+        return CreateToken(GesTokenKind.Illegal, _input[start.._index], line, column);
+    }
+
+    private GesToken ReadHandleTypeToken(int line, int column)
+    {
+        var start = _index;
+        Advance();
+        ReadWordName();
+        ReadUpperNameSegments();
+        var projectionEnd = GesText.HandleProjectionEnd(_input, _index);
+        while (_index < projectionEnd) Advance();
+        if (!IsAtEnd && Current == '~') Advance();
+        if (IsAtEnd || (!StartsAttachedIllegalOperatorSequence() && IsValidWordBoundary(Current)))
+            return CreateToken(GesTokenKind.HandleTypeName, _input[start.._index], line, column);
+        while (!IsAtEnd && !GesText.IsTokenWhitespace(Current)) Advance();
+        return CreateToken(GesTokenKind.Illegal, _input[start.._index], line, column);
+    }
+
     private GesToken ReadConstantReferenceToken(int line, int column)
     {
         var start = _index;
@@ -634,6 +672,14 @@ internal sealed class GesLexer
                 for (var i = 0; i < length; i++) Advance();
                 return CreateToken(GesTokenKind.UnitNumber, _input[start.._index], line, column);
             }
+
+        // An ambiguous data spelling such as `5KB` is one illegal word, which the parser reports with its hint.
+        if (!IsAtEnd && Current is 'K' or 'k' && GesQuantityUnits.AmbiguousSpellingAt(_input, _index, _length) is { } ambiguous &&
+            (_index + ambiguous.Length == _length || IsValidUnitBoundary(_input[_index + ambiguous.Length])))
+        {
+            for (var i = 0; i < ambiguous.Length; i++) Advance();
+            return CreateToken(GesTokenKind.Illegal, _input[start.._index], line, column);
+        }
 
         if (!IsAtEnd && Current == '\u00B0')
         {
@@ -801,8 +847,8 @@ internal sealed class GesLexer
     // Only these characters start a unit spelling, so unitless numbers skip the suffix table. A native test keeps the
     // set in step with GesQuantityUnits.Suffixes.
     internal static bool MayStartUnitSuffix(char ch) =>
-        ch is 'm' or 's' or 'd' or 'k' or 'c' or 't' or 'h' or 'o' or 'M' or 'W' or 'H' or 'N' or 'J' or 'V' or 'A' or 'K' or 'P' or 'C' or '/' or '\u00B0' or '\u03A9' or
-            '\u2126';
+        ch is 'm' or 's' or 'd' or 'k' or 'c' or 't' or 'h' or 'o' or 'b' or 'e' or 'l' or 'n' or 'p' or 'r' or 'u' or 'M' or 'W' or 'H' or 'N' or 'J' or 'V' or 'A' or
+            'K' or 'P' or 'C' or 'B' or 'F' or 'G' or 'L' or 'S' or 'T' or '/' or '\u00B0' or '\u00B5' or '\u03A9' or '\u03BC' or '\u2126';
 
     private static bool IsValidUnitBoundary(char ch) => ch == '\0' || GesText.IsTokenWhitespace(ch) || IsStructuralBoundary(ch);
 

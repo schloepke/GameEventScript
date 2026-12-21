@@ -6,8 +6,8 @@
 > **Since: 0.5.0**
 
 `GameEventScriptGenerator` is the SwiftPM module behind `ges schema layout` and
-`ges schema generate`. It turns `.gess` schemas into typed record code, in Swift or
-C#, that writes, reads and compares records and their deltas with the bytes of the
+`ges schema generate`. It turns `.gess` schemas into typed record code, in Swift,
+C# or TypeScript, that writes, reads and compares records and their deltas with the bytes of the
 Runtime's schema writer and reader. Build integrations, such as a SwiftPM plugin, use
 it to generate without the CLI.
 

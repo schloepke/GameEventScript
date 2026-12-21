@@ -155,13 +155,14 @@ platform entropy source. Host configuration may provide an explicit fallback
 seed; Markdown conformance uses seed `0`, so an exhausted test sequence remains
 portable and reproducible.
 
-The portable core has two platform-specific default services: entropy acquisition
-and a monotonic clock. Each language port supplies native implementations. Default
+The portable core has three platform-specific default services: entropy acquisition,
+a monotonic clock and a wall clock. Each language port supplies native implementations. Default
 entropy never participates in the deterministic contract; Conformance cases pin
 an explicit seed, fixed entropy bytes, or a sequence with a deterministic fallback
 seed. Time-dependent execution additionally requires identical observed clock
-readings and pump calls for reproduction. Conformance supplies a controlled clock.
-The clock and delayed-delivery contract is owned by [HostRuntime](../HostRuntime.md).
+readings, of both clocks, and pump calls for reproduction. Conformance supplies controlled clocks.
+The clock and delayed-delivery contract is owned by [HostRuntime](../HostRuntime.md), the wall clock by
+[HostRuntime](../HostRuntime.md#wall-clock).
 
 A host never accepts or retains an externally owned mutable generator. Its
 builder accepts a seed, entropy bytes, or immutable sequence values and
@@ -243,7 +244,10 @@ The script operators `=` and `<>` use script equality:
 - Bytes require the same bytes in the same order.
 - Vector and point require the same kind and unit. Handlers require the same
   signature. Series require the same signature and offset. Ranges require the
-  same representation and bounds/step.
+  same representation and bounds/step. Type values require the same canonical
+  text, handler sets the same signatures in the same order (*Since: 0.7.0*).
+- Date and time values require the same kind and count, Durations the same months, days and
+  milliseconds (*Since: 0.7.0*; [Time](Time.md#comparison)).
 - Lists, maps, records, and message arguments use structural value equality for
   their nested values. Structural equality requires the same value kind and
   unit; it does not apply top-level numeric coercion or the two-ULP tolerance.
@@ -259,7 +263,29 @@ never exposed as ordinary script values.
 
 ## Ordering and stable sorting
 
-Text and map-key order is Unicode-scalar ordinal as defined by
+### Text order
+
+> **Since: 0.7.0 — one text order everywhere**
+
+Every order of text in GES is *scalar order*: ascending lexicographic order of
+the Unicode scalar values, a text that is a prefix of another first. This is
+the rule for text values and map keys, and equally for every order of text
+that a format, generated code or a tool defines: store entries by id, store
+documents and exports, network items and eviction, schema canonical forms and
+hashes, generation layouts, generated file names, compiled Program sections,
+and the paths, variables and state of the build tool. Scalar order is the order
+of the canonical UTF-8 bytes. It differs from the order of UTF-16 code units
+only where a scalar above U+FFFF meets one in U+E000..U+FFFF at the first
+difference: U+FF01 orders before U+1F600. Names of the GES
+identifier grammars are ASCII, so their order is the same under either rule.
+Equality of text stays exact scalar-sequence equality. An implementation may
+compare UTF-16 code units and lift the first differing pair when both are
+surrogates or in U+E000..U+FFFF; a lookup key with an unpaired surrogate, which
+no valid text contains, orders consistently but otherwise unspecified.
+
+### Values
+
+Text and map-key order is [scalar order](#text-order) as defined by
 [Text semantics](Text.md). Maps and map-backed records expose keys, values,
 entries, iteration, `first`, and `last` in ascending key order, independent of
 insertion order or hash-table behavior. Duplicate map construction keys use
@@ -269,8 +295,8 @@ last-entry-wins before the final key sort.
 Items whose comparison keys are equal retain source order. Implementations may
 use any sorting algorithm only if it preserves this observable rule.
 
-Comparable numeric values require compatible units. Text and tags use scalar
-ordinal order. Boolean values order `false` before `true`; vector and point
+Comparable numeric values require compatible units. Text and tags use
+[scalar order](#text-order). Boolean values order `false` before `true`; vector and point
 values use lexicographic `x`, then `y`, then `z` order when their kinds and units
 are compatible. Incompatible units or an invalid comparison make the sort
 result `nothing`. If both operands have numeric views, numeric comparison takes
@@ -292,11 +318,27 @@ portable heterogeneous rank is:
 | 12 | map |
 | 13 | dice when the other value is not numeric-capable |
 | 14 | bytes |
+| 15 | instant, date-time, date, time, year-week, year-month, duration (*Since: 0.7.0*) |
 
 There is intentionally no rank 7 in the V1 contract. When same-rank supported
 values have no finer ordering, their comparison is equal and stable source
 order is retained. Bytes order lexicographically by unsigned byte, and a
-shorter prefix comes first.
+shorter prefix comes first. **Since: 0.7.0:** handles take rank 8 and order
+among themselves by the [handle key order](../Language.md#handles).
+**Since: 0.7.0:** [type values](../Language.md#type-values) and
+[handler sets](../Language.md#handler-sets) take rank 8 and order among themselves by their
+canonical text in Unicode scalar order.
+
+#### Date and time values
+
+> **Since: 0.7.0**
+
+All seven [date and time](Time.md) kinds take rank 15 in `:sort`, `:order by`, `:take highest`, `:take lowest`, `:drop
+highest` and `:drop lowest`. Within the rank they order by kind, in the order Instant, DateTime, Date, Time, YearWeek,
+YearMonth, Duration, and then by count. Durations order by months, then days, then milliseconds. That is a total order,
+and it agrees with the script [comparison](Time.md#comparison) wherever that compares. `[:min]` and `[:max]` use this
+order too, while `[:sum]` and `[:average]` of these values give `nothing`. Structural equality and hashing use the kind and every part.
+These values are no map keys: `group by` keys them by their `as :Text` form.
 
 ### Highest/lowest slicing
 
@@ -304,7 +346,7 @@ shorter prefix comes first.
 same selection order for direct collections and iterator pipelines. This order
 is distinct from the sort order above. If both values have numeric views,
 compare units first in ascending UnitId order (`none`, degrees, meters,
-seconds, then the further units by their [UnitId](../Bytecode.md#numeric-unit-encoding-target)),
+seconds, then the further units by their [UnitId](../Bytecode.md#modifiers)),
 then numeric values;
 Boolean and Dice participate through their numeric views. Otherwise use:
 
@@ -316,7 +358,7 @@ Boolean and Dice participate through their numeric views. Otherwise use:
 | 4 | vector |
 | 5 | point |
 | 7 | series |
-| 8 | range |
+| 8 | range, then type values, then handler sets |
 | 9 | message |
 | 10 | handler |
 | 11 | list |
@@ -327,7 +369,8 @@ Within rank 1, a Tag follows Boolean, Number and Percentage but precedes Dice;
 numeric-to-numeric comparison still takes precedence. Within rank 12, a Map
 precedes a custom value. Text/Tag pairs of the same kind compare by Unicode
 scalars; vectors/points of the same kind compare units first, then coordinates
-lexicographically; Bytes compare as in the sort order. Other same-rank pairs have no finer ordering.
+lexicographically; Bytes compare as in the sort order; type values and handler sets compare by their
+canonical text in Unicode scalar order (*Since: 0.7.0*). Other same-rank pairs have no finer ordering.
 
 Equal candidates retain source order. `take highest/lowest` selects successive
 extrema in that stable order; `drop highest/lowest` removes those candidates and

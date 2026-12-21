@@ -205,7 +205,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     /// </summary>
     /// <param name="extensionTypes">Types annotated with <see cref="GesExtensionAttribute"/>.</param>
     /// <returns>The validated registry.</returns>
-    /// <exception cref="ArgumentException">An extension declaration is invalid or a signature is duplicated.</exception>
+    /// <exception cref="ArgumentException">An extension declaration is invalid, uses the namespace <c>host</c> of <see cref="GesHostLibrary"/>, or a signature is duplicated.</exception>
     public static GesBridgeExtensionRegistry Create(params Type[] extensionTypes) => Create((IEnumerable<Type>)extensionTypes);
 
     /// <summary>
@@ -213,7 +213,7 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     /// </summary>
     /// <param name="extensionTypes">Types annotated with <see cref="GesExtensionAttribute"/>.</param>
     /// <returns>The validated registry.</returns>
-    /// <exception cref="ArgumentException">An extension declaration is invalid or a signature is duplicated.</exception>
+    /// <exception cref="ArgumentException">An extension declaration is invalid, uses the namespace <c>host</c> of <see cref="GesHostLibrary"/>, or a signature is duplicated.</exception>
     public static GesBridgeExtensionRegistry Create(IEnumerable<Type> extensionTypes) => Create(extensionTypes, []);
 
     internal static GesBridgeExtensionRegistry Create(IEnumerable<Type> extensionTypes, IEnumerable<object> instances)
@@ -260,6 +260,8 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
     {
         var extensionAttribute = extensionType.GetCustomAttribute<GesExtensionAttribute>() ??
                                  throw new ArgumentException($"CLR extension type '{extensionType.FullName}' must declare GesExtensionAttribute.", nameof(extensionType));
+        if (extensionAttribute.Name == GesHostLibrary.Namespace)
+            throw new ArgumentException($"CLR extension type '{extensionType.FullName}' cannot use the namespace '{GesHostLibrary.Namespace}', which belongs to the host library.", nameof(extensionType));
 
         var flags = BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | (instance is null ? 0 : BindingFlags.Instance);
         foreach (var method in extensionType.GetMethods(flags))
@@ -404,6 +406,13 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         if (parameterType == typeof(GesBox)) return new SpatialArgumentReader<GesBox>(value => GesBox.FromValue(value, definition.Unit));
         if (parameterType == typeof(GesDisc)) return new SpatialArgumentReader<GesDisc>(value => GesDisc.FromValue(value, definition.Unit));
         if (parameterType == typeof(GesPoly)) return new PolyArgumentReader(definition.Unit);
+        if (parameterType == typeof(GesInstant)) return new SpatialArgumentReader<GesInstant>(value => value.AsInstant());
+        if (parameterType == typeof(GesDateTime)) return new SpatialArgumentReader<GesDateTime>(value => value.AsDateTime());
+        if (parameterType == typeof(GesDate)) return new SpatialArgumentReader<GesDate>(value => value.AsDate());
+        if (parameterType == typeof(GesTime)) return new SpatialArgumentReader<GesTime>(value => value.AsTime());
+        if (parameterType == typeof(GesYearWeek)) return new SpatialArgumentReader<GesYearWeek>(value => value.AsYearWeek());
+        if (parameterType == typeof(GesYearMonth)) return new SpatialArgumentReader<GesYearMonth>(value => value.AsYearMonth());
+        if (parameterType == typeof(GesDuration)) return new SpatialArgumentReader<GesDuration>(value => value.AsDuration());
 
         if (parameterType.IsValueType)
         {
@@ -488,6 +497,13 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         if (returnType == typeof(GesBox)) return new SpatialReturnConverter<GesBox>(value => value.ToValue(unit));
         if (returnType == typeof(GesDisc)) return new SpatialReturnConverter<GesDisc>(value => value.ToValue(unit));
         if (returnType == typeof(GesPoly)) return new SpatialReturnConverter<GesPoly>(value => value is null ? GesValue.GesNothing() : value.ToValue(unit));
+        if (returnType == typeof(GesInstant)) return new SpatialReturnConverter<GesInstant>(GesValue.GesInstant);
+        if (returnType == typeof(GesDateTime)) return new SpatialReturnConverter<GesDateTime>(GesValue.GesDateTime);
+        if (returnType == typeof(GesDate)) return new SpatialReturnConverter<GesDate>(GesValue.GesDate);
+        if (returnType == typeof(GesTime)) return new SpatialReturnConverter<GesTime>(GesValue.GesTime);
+        if (returnType == typeof(GesYearWeek)) return new SpatialReturnConverter<GesYearWeek>(GesValue.GesYearWeek);
+        if (returnType == typeof(GesYearMonth)) return new SpatialReturnConverter<GesYearMonth>(GesValue.GesYearMonth);
+        if (returnType == typeof(GesDuration)) return new SpatialReturnConverter<GesDuration>(GesValue.GesDuration);
 
         if (returnType == typeof(ValueTuple<double, GesQuantityUnit>))
         {

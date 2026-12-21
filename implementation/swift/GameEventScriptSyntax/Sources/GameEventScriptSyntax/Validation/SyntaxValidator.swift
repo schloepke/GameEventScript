@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// Checks the rules of one source that need no other source, catalog or runtime: the spelling of names and labels,
+/// Checks the rules of one source that need no other source, store or runtime: the spelling of names and labels,
 /// repeated parameters, arguments, fields and bindings, shadowing, variables without a visible binding, the forms of
 /// system endpoints and removed type names.
 /// The diagnostics come in source order; at one position, shadowing follows the other rules, which keep their check
@@ -11,12 +11,19 @@
     static let invalidMessageCase = "validate.invalidMessageCase"
     static let invalidTypeConstructor = "validate.invalidTypeConstructor"
     static let duplicateVariable = "validate.duplicateVariable"
+    static let duplicateType = "validate.duplicateType"
     static let shadowedVariable = "validate.shadowedVariable"
     static let duplicateDefinitionParameter = "validate.duplicateDefinitionParameter"
     static let duplicateHandlerParameter = "validate.duplicateHandlerParameter"
     static let duplicatePublishArgument = "validate.duplicatePublishArgument"
     static let unresolvedVariable = "validate.unresolvedVariable"
     static let invalidTagFilter = "validate.invalidTagFilter"
+    static let verbOutsideTransaction = "validate.verbOutsideTransaction"
+    static let forbiddenInTransaction = "validate.forbiddenInTransaction"
+    static let boundEntryArgument = "validate.boundEntryArgument"
+    static let forbiddenInChangeRequest = "validate.forbiddenInChangeRequest"
+    static let undecidedChangeRequest = "validate.undecidedChangeRequest"
+    static let invalidChangeRequestHandler = "validate.invalidChangeRequestHandler"
 
     /// The validation diagnostics of a source without syntax errors, in source order.
     @_spi(Syntax) public static func validate(_ tree: GesSyntaxTree) -> [GesSyntaxDiagnostic] { Walker(tree).run() }
@@ -54,6 +61,10 @@
         let roles: [GesSyntaxRole]
         var found: [(diagnostic: GesSyntaxDiagnostic, line: Int, column: Int, shadowing: Bool, order: Int)] = []
         var module = ""
+        // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
+        var transactionDepth = 0
+        // Whether the current statement is in a change request handler, whose forbidden statements report only that.
+        var changeRequest = false
 
         init(_ tree: GesSyntaxTree) {
             self.tree = tree
@@ -69,6 +80,7 @@
                 case .predicateDefinition: callable(declaration, "Predicate", .predicate)
                 case .functionDefinition: callable(declaration, "Function", .function)
                 case .eventHandler: handler(declaration)
+                case .changeRequestHandler: changeRequestHandler(declaration)
                 default: break
                 }
             }
@@ -196,8 +208,11 @@
         // MARK: Declarations
 
         func record(_ node: GesSyntaxNode) {
-            let typeName = GesSyntaxValidator.canonicalTypeName(String(text(child(node, .typeReference)!.firstToken).dropFirst()))
+            let written = String(text(child(node, .typeReference)!.firstToken).dropFirst())
+            let typeName = GesSyntaxValidator.canonicalTypeName(written)
             removedType(typeName, span(node))
+            // A built-in type, such as `:Tag`, already defines its name.
+            if typeName != written { report(duplicateType, "Type ':\(written)' is a built-in type", written, .type, span(node)) }
             var fields: [(node: GesSyntaxNode, name: String)] = []
             let scope = Scope()
             for field in node.children where field.kind == .recordField {
@@ -275,6 +290,91 @@
             statements(child(node, .block)!, validation, shadow)
         }
 
+        // A change request handler takes one labeled parameter without a type, only decides and decides on every path
+        // (specs/Language.md#change-requests).
+        func changeRequestHandler(_ node: GesSyntaxNode) {
+            let name = "changeRequest"
+            let parameters = self.parameters(child(node, .parameterList))
+            if parameters.count != 1 || !parameters[0].labeled || hasToken(parameters[0].node, .`as`) {
+                report(invalidChangeRequestHandler, "A change request handler takes exactly one parameter, without a type: on changeRequest(request) for @Type", name, .handler, span(node))
+            }
+            checkParameters(parameters, "Handler", name, .handler, duplicateHandlerParameter)
+            let body = child(node, .block)!
+            forbiddenInRequest(body)
+            if !Self.decides(body) { report(undecidedChangeRequest, "Every path through a change request handler must end in 'accept' or 'reject'", name, .handler, span(node)) }
+            let validation = Scope()
+            let shadow = Scope()
+            for parameter in parameters {
+                validation.declare(text(parameter.name))
+                shadow.declare(text(parameter.name))
+            }
+            changeRequest = true
+            statements(body, validation, shadow)
+            changeRequest = false
+        }
+
+        func hasToken(_ node: GesSyntaxNode, _ kind: GesTokenKind) -> Bool {
+            for token in node.firstToken..<node.endToken where tokens[token].kind == kind { return true }
+            return false
+        }
+
+        // Reports the outermost statements and expressions that write stores, send or draw random values.
+        func forbiddenInRequest(_ node: GesSyntaxNode) {
+            for child in node.children {
+                let message: String?
+                switch child.kind {
+                case .transactionBlock, .verbStatement: message = "A change request handler cannot write stores"
+                case .emitStatement, .publishStatement, .sendExpression, .cancelExpression: message = "A change request handler cannot send messages"
+                case .subscribeExpression: message = "A change request handler cannot subscribe"
+                case .randomExpression, .seededRandomExpression, .seededRandomStatement, .diceExpression: message = "A change request handler cannot draw random values"
+                case .collectionSelector where isRandomSelector(child): message = "A change request handler cannot draw random values"
+                default: message = nil
+                }
+                if let message {
+                    report(forbiddenInChangeRequest, message, nil, .variable, isExpression(child) ? range(child) : span(child))
+                } else {
+                    forbiddenInRequest(child)
+                }
+            }
+        }
+
+        // `:shuffle`, `:choose … at random` and `:choose … weighted by` draw from the host's random generator.
+        func isRandomSelector(_ node: GesSyntaxNode) -> Bool {
+            let first = text(node.firstToken)
+            if first == ":shuffle" { return true }
+            if first != ":choose" { return false }
+            var child = 0
+            for token in node.firstToken..<node.endToken {
+                while child < node.children.count && node.children[child].endToken <= token { child += 1 }
+                if child < node.children.count && node.children[child].firstToken <= token { continue }
+                if tokens[token].kind == .keywordRandom || tokens[token].isIdentifier("weighted") { return true }
+            }
+            return false
+        }
+
+        // Whether every path through the statements ends in `accept` or `reject`: one statement that decides suffices,
+        // an `if` decides only with an `else` and when all of its branches decide, and a loop or a `refuse` never decides.
+        static func decides(_ block: GesSyntaxNode) -> Bool { block.children.contains { statementDecides($0) } }
+
+        static func statementDecides(_ statement: GesSyntaxNode) -> Bool {
+            switch statement.kind {
+            case .decisionStatement: return true
+            case .block: return decides(statement)
+            case .ifStatement:
+                var hasElse = false
+                for child in statement.children where child.kind != .ifCondition {
+                    if child.kind == .elseClause {
+                        hasElse = true
+                        if !child.children.allSatisfy({ statementDecides($0) }) { return false }
+                    } else if !statementDecides(child) {
+                        return false
+                    }
+                }
+                return hasElse
+            default: return false
+            }
+        }
+
         // Alternatives with `|` belong to `matching`; a `without` filter lists excluded tags with commas only.
         func checkTagFilters(_ node: GesSyntaxNode, _ message: String) {
             for filter in node.children where filter.kind == .handlerTagFilter && tokens[filter.firstToken].kind == .without {
@@ -301,10 +401,25 @@
 
         func statement(_ node: GesSyntaxNode, _ validation: Scope, _ shadow: Scope) {
             switch node.kind {
-            case .emitStatement, .publishStatement, .expressionStatement: elements(node, shadow, validate: true, shadow: true)
+            case .emitStatement, .publishStatement:
+                if transactionDepth > 0 { forbidden(node, "A transaction block cannot send messages") }
+                elements(node, shadow, validate: true, shadow: true)
+            case .expressionStatement: elements(node, shadow, validate: true, shadow: true)
+            case .decisionStatement: break
+            case .refusalStatement:
+                // The entry and the indexes are expressions; the place's names are fields of the state.
+                elements(node, shadow, validate: true, shadow: true)
+            case .verbStatement:
+                if transactionDepth == 0 && !changeRequest { report(verbOutsideTransaction, "A store verb is written only inside a transaction block", nil, .variable, span(node)) }
+                elements(node, shadow, validate: true, shadow: true)
+            case .transactionBlock: transaction(node, validation, shadow)
             case .assemblyBlock: assembly(node, validation, shadow)
             case .letStatement:
-                elements(node, shadow, validate: true, shadow: true)
+                if let block = child(node, .transactionBlock) {
+                    transaction(block, validation, shadow)
+                } else {
+                    elements(node, shadow, validate: true, shadow: true)
+                }
                 binding(text(ownToken(node, .letBinding)), span(node), validation, shadow)
             case .ifStatement: condition(node, validation, shadow)
             case .forStatement: loop(node, validation, shadow, nested: false)
@@ -321,6 +436,19 @@
                 self.body(body, validation, shadow)
             default: break
             }
+        }
+
+        // A transaction block: its body opens a scope of its own and admits only data work.
+        func transaction(_ node: GesSyntaxNode, _ validation: Scope, _ shadow: Scope) {
+            if transactionDepth > 0 { forbidden(node, "Transaction blocks cannot be nested") }
+            transactionDepth += 1
+            if let block = child(node, .block) { statements(block, Scope(validation), Scope(shadow)) }
+            transactionDepth -= 1
+        }
+
+        // In a change request handler, the block itself is already forbidden.
+        func forbidden(_ node: GesSyntaxNode, _ message: String) {
+            if !changeRequest { report(forbiddenInTransaction, message, nil, .variable, span(node)) }
         }
 
         // A let binding: its name, a repetition within its scope and the shadowing of an enclosing binding.
@@ -468,6 +596,13 @@
         }
 
         func expression(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {
+            if transactionDepth > 0 && (node.kind == .sendExpression || node.kind == .cancelExpression || node.kind == .subscribeExpression) {
+                switch node.kind {
+                case .cancelExpression: forbidden(node, "A transaction block cannot cancel sends")
+                case .subscribeExpression: forbidden(node, "A transaction block cannot subscribe")
+                default: forbidden(node, "A transaction block cannot send messages")
+                }
+            }
             switch node.kind {
             case .assemblyBlock: if validate { elements(node, scope, validate: true, shadow: false) }
             case .callExpression, .messageExpression: call(node, scope, validate: validate, shadow: shadow)
@@ -477,7 +612,9 @@
             case .memberAccessExpression:
                 if validate {
                     let member = text(ownToken(node, .member))
-                    labelCase(member, "Member name '\(member)' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, .variable, range(node))
+                    // A meta member `@name` checks the spelling of its name after the `@`.
+                    let spelled = member.utf8.count > 1 && member.utf8.first == 0x40 ? String(member.dropFirst()) : member
+                    labelCase(spelled, "Member name '\(member)' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, .variable, range(node))
                 }
                 elements(node, scope, validate: validate, shadow: shadow)
             case .collectionAccessExpression: collectionAccess(node, scope, validate: validate, shadow: shadow)
@@ -491,6 +628,7 @@
                 }
             case .collectionFactoryExpression: generated(node, scope, validate: validate, shadow: shadow)
             case .seededRandomExpression: seededRandom(node, scope, validate: validate, shadow: shadow)
+            case .sendExpression where ownToken(node, .watchBinding) >= 0: watchSend(node, ownToken(node, .watchBinding), scope, validate: validate, shadow: shadow)
             default: elements(node, scope, validate: validate, shadow: shadow)
             }
         }
@@ -555,6 +693,11 @@
                 handlerLiteral(text(messageToken), (messageToken, messageToken), ownTokens(node, .parameter).map { (node, $0, true, false) }, ranged: false)
                 return
             }
+            if typeName == "type", let reference = child(node, .typeReference) {
+                // A type value names a type and evaluates nothing.
+                if validate && text(reference.firstToken).unicodeScalars.first == ":" { removedType(GesSyntaxValidator.canonicalTypeName(String(text(reference.firstToken).dropFirst())), range(node)) }
+                return
+            }
             guard validate else { return elements(node, scope, validate: false, shadow: shadow) }
             arguments(node, typeName, .type, { "Type constructor ':\(typeName)' declares invalid argument label '\($0)'" }, scope, shadow: shadow)
         }
@@ -562,10 +705,14 @@
         func typeOperation(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {
             if validate {
                 let target = ownToken(node, .predicateTarget)
-                if target >= 0 {
+                let message = ownToken(node, .messageName)
+                if message >= 0 {
+                    // `is Hit(target, _)` checks the names of a handler literal.
+                    handlerLiteral(text(message), (message, message), ownTokens(node, .parameter).map { (node, $0, true, false) }, ranged: false)
+                } else if target >= 0 {
                     let name = text(target)
                     callableCase(name, "Predicate test target '\(name)' must use identifier casing (start lowercase)", name, .predicate, range(node))
-                } else if let type = child(node, .typeReference) {
+                } else if let type = child(node, .typeReference), text(type.firstToken).unicodeScalars.first == ":" {
                     removedType(GesSyntaxValidator.canonicalTypeName(String(text(type.firstToken).dropFirst())), range(node))
                 }
             }
@@ -604,6 +751,50 @@
                     seeded = true
                 }
             }
+        }
+
+        // A deferred send with `as name`: the name binds the watched entry for the message's arguments only and must be
+        // used exactly once, as the complete value of one argument of the message literal.
+        func watchSend(_ node: GesSyntaxNode, _ binding: Int, _ scope: Scope, validate: Bool, shadow: Bool) {
+            let name = text(binding)
+            let anchor = (binding, binding)
+            if validate { identifierCase(name, "Watch binding '\(name)' must use identifier casing (start lowercase)", name, .variable, anchor) }
+            let bound = shadow ? binderScope(scope, name, anchor) : scope
+            var message: GesSyntaxNode?
+            elements(node) { element, token in
+                if let element {
+                    let after = element.firstToken > binding
+                    if after && element.kind != .tagClause { message = element }
+                    if element.kind == .tagClause {
+                        self.elements(element, after ? bound : scope, validate: validate, shadow: shadow)
+                    } else if self.isExpression(element) {
+                        self.expression(element, after ? bound : scope, validate: validate, shadow: shadow)
+                    }
+                } else if validate {
+                    self.token(token, shadow ? token > binding ? bound : scope : nil)
+                }
+            }
+            guard validate else { return }
+            // The message is the last expression after the binding; a name key before it is the other one.
+            var uses = 0
+            var placed = 0
+            for token in (binding + 1)..<node.endToken where roles[token] == .variable && text(token) == name {
+                uses += 1
+                if let message, message.kind == .messageExpression, isWholeArgument(message, token) { placed += 1 }
+            }
+            if uses != 1 || placed != 1 {
+                report(boundEntryArgument, "Watch binding '\(name)' must be used exactly once, as the whole value of one message argument", name, .variable, anchor)
+            }
+        }
+
+        // Whether the token alone is the value of a direct argument of the message literal.
+        func isWholeArgument(_ message: GesSyntaxNode, _ token: Int) -> Bool {
+            for argument in message.children where argument.kind == .argument && token >= argument.firstToken && token < argument.endToken {
+                if !argument.children.isEmpty { return false }
+                for other in argument.firstToken..<argument.endToken where other != token && roles[other] == .variable { return false }
+                return argument.endToken - 1 == token
+            }
+            return false
         }
 
         func collectionAccess(_ node: GesSyntaxNode, _ scope: Scope, validate: Bool, shadow: Bool) {
@@ -699,7 +890,10 @@
 
     // The canonical name of a source type name without its colon; built-in types are lowercase, such as `number`.
     static func canonicalTypeName(_ typeName: String) -> String {
-        ["Record", "Nothing", "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "Tag", "Text", "List", "Map", "Dice", "Bytes"].contains(typeName)
-            ? typeName.lowercased() : typeName
+        [
+            "Record", "Nothing", "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "Type", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Instant", "DateTime", "Date", "Time", "YearWeek",
+            "YearMonth", "Duration",
+        ].contains(typeName)
+            ? GesLiteralForms.formName(typeName) : typeName
     }
 }

@@ -58,6 +58,8 @@
         "function": .function,
         "emit": .emit,
         "publish": .publish,
+        "cancel": .cancel,
+        "transaction": .transaction,
         "matching": .matching,
         "without": .without,
         "let": .`let`,
@@ -177,6 +179,18 @@
 
     func peek(_ offset: Int = 1) -> Unicode.Scalar { index + offset < scalars.count ? scalars[index + offset] : "\0" }
 
+    /// The scalar index after a handle type's projection `(:Name)` at the current position, or the current index when none follows.
+    func handleProjectionEnd() -> Int {
+        if index + 3 >= scalars.count || current != "(" || peek() != ":" || !Self.upper(peek(2)) { return index }
+        var end = index + 3
+        while end < scalars.count && (Self.letter(scalars[end]) || Self.digit(scalars[end])) { end += 1 }
+        while end + 1 < scalars.count && scalars[end] == "_" && Self.upper(scalars[end + 1]) {
+            end += 2
+            while end < scalars.count && (Self.letter(scalars[end]) || Self.digit(scalars[end])) { end += 1 }
+        }
+        return end < scalars.count && scalars[end] == ")" ? end + 1 : index
+    }
+
     mutating func advance() {
         guard index < scalars.count else { return }
         let c = current
@@ -267,6 +281,35 @@
             return token(.newLine, "\n")
         }
         let first = current
+        // A handle type `@Name`, with an attached `~` for a handle type with a version.
+        if first == "@" && Self.upper(peek()) {
+            advance()
+            while Self.letter(current) || Self.digit(current) { advance() }
+            while current == "_" && Self.upper(peek()) {
+                advance()
+                while Self.letter(current) || Self.digit(current) { advance() }
+            }
+            let projectionEnd = handleProjectionEnd()
+            while index < projectionEnd { advance() }
+            if current == "~" { advance() }
+            let attachedIllegal = current == "&" && peek() == "&" || current == "|" && peek() == "|" || current == "^" && ["&", "|", "^"].contains(peek())
+            if attachedIllegal || (index < scalars.count && !Self.space(current) && !Self.boundaries.contains(current)) {
+                while index < scalars.count && !Self.space(current) { advance() }
+                return token(.illegal, slice(start))
+            }
+            return token(.handleTypeName, slice(start))
+        }
+        // `@word`: a handle meta member such as `@id`; the word reads like an identifier.
+        if first == "@" && Self.lower(peek()) {
+            advance()
+            while Self.letter(current) || Self.digit(current) { advance() }
+            let attachedIllegal = current == "&" && peek() == "&" || current == "|" && peek() == "|" || current == "^" && ["&", "|", "^"].contains(peek())
+            if attachedIllegal || (index < scalars.count && !Self.space(current) && !Self.boundaries.contains(current)) {
+                while index < scalars.count && !Self.space(current) { advance() }
+                return token(.illegal, slice(start))
+            }
+            return token(.handleMetaName, slice(start))
+        }
         if Self.letter(first) || ((first == ":" || first == "#" || first == "$") && Self.letter(peek())) {
             if !Self.letter(first) {
                 if (first == "#" || first == "$") && !Self.lower(peek()) {
@@ -330,6 +373,13 @@
             } else if suffixLength > 0 {
                 for _ in 0..<suffixLength { advance() }
                 quantity = true
+            } else if current == "K" || current == "k", let ambiguous = GesQuantityUnit.ambiguousSpelling(scalars, at: index, end: scalars.count),
+                index + ambiguous.unicodeScalars.count == scalars.count || Self.space(scalars[index + ambiguous.unicodeScalars.count])
+                    || Self.boundaries.contains(scalars[index + ambiguous.unicodeScalars.count])
+            {
+                // An ambiguous data spelling such as `5KB` is one illegal word, which the parser reports with its hint.
+                for _ in 0..<ambiguous.unicodeScalars.count { advance() }
+                return token(.illegal, slice(start))
             } else if current == "°" {
                 // `°` not followed by a boundary is no degree suffix, and the whole word is illegal.
                 while index < scalars.count && !Self.space(current) { advance() }

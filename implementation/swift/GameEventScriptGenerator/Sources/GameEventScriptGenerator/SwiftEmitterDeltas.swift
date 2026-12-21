@@ -10,6 +10,7 @@ extension GesSwiftEmitter {
     static func isScalar(_ value: GesPlanValue) -> Bool {
         switch value.encoding.kind {
         case .boolean, .integer, .quantized, .float, .tag, .flags: true
+        case .temporal: GesTemporalPlan.isScalar(value)
         default: false
         }
     }
@@ -87,7 +88,11 @@ extension GesSwiftEmitter {
         code.open("\(access)\(mutating)func quantize() throws(GesWireError) {")
         code.line("try __quantize(Self.__paths, 0)")
         code.close()
-        if element { keyOrder(&code, type) }
+        if GesSchemaPlanner.textKey(type) {
+            textKeyHelpers(&code, type)
+        } else if element {
+            keyOrder(&code, type)
+        }
         if deltas { self.deltas(&code, type, access, mutating) }
     }
 
@@ -99,6 +104,12 @@ extension GesSwiftEmitter {
         code.blank()
         code.open("private static func __wire\(node)(_ value: \(type), _ paths: [String], _ at: Int) throws(GesWireError) -> UInt64 {")
         switch encoding.kind {
+        case .temporal:
+            // The index of the count, as an integer with a range.
+            let lower = String(UInt64(bitPattern: encoding.lower))
+            code.line("let count = value.\(GesTemporalPlan.countMember(encoding.temporalKind, camel: true))")
+            code.line("if count < \(long(encoding.lower)) || UInt64(bitPattern: count) &- \(lower) > \(encoding.maxIndex) { \(fail("outOfRange", value)) }")
+            code.line("return UInt64(bitPattern: count) &- \(lower)")
         case .boolean:
             code.line("value ? 1 : 0")
         case .integer where !encoding.range:
@@ -156,6 +167,8 @@ extension GesSwiftEmitter {
                 "private static func __value\(node)(_ wire: UInt64) -> Double { GesWireRules.quantizedValue(wire, lower: \(long(encoding.lower)), numerator: \(long(encoding.numerator)), tenPower: \(double(encoding.tenPower))) }"
             )
         case .float: code.line("private static func __value\(node)(_ wire: UInt64) -> Double { Double(bitPattern: wire) }")
+        case .temporal:
+            code.line("private static func __value\(node)(_ wire: UInt64) -> \(type) { \(GesTemporalPlan.swiftValue(encoding.temporalKind, "Int64(bitPattern: \(UInt64(bitPattern: encoding.lower)) &+ wire)")) }")
         case .flags: code.line("private static func __value\(node)(_ wire: UInt64) -> \(type) { \(type)(rawValue: wire) }")
         default: code.line("private static func __value\(node)(_ wire: UInt64) -> \(type) { \(type)(rawValue: \(underlying(encoding.tags.count))(wire))! }")
         }
@@ -164,19 +177,95 @@ extension GesSwiftEmitter {
     // The UTF-8 storage of a Text in `owner`, "self" or another record.
     private static func bytes(_ value: GesPlanValue, _ owner: String) -> String { storage(value, owner) }
 
+    // The wire parts of a handle in node order, with their members in a and b: the id of a type with a part is its root's, and a field
+    // without a version transmits none. A text id compares by its UTF-8 bytes, which String's equality would not.
+    private static func handleMembers(_ value: GesPlanValue, _ a: String, _ b: String) -> [(part: GesPlanValue, a: String, b: String)] {
+        let (id, version, part) = GesCSharpEmitter.handleParts(value)
+        var members: [(part: GesPlanValue, a: String, b: String)] = [(id, a + GesCSharpEmitter.idMember(value, camel: true), b + GesCSharpEmitter.idMember(value, camel: true))]
+        if let version { members.append((version, "\(a).version", "\(b).version")) }
+        if let part { members.append((part, "\(a).part", "\(b).part")) }
+        return members
+    }
+
+    // A handle changes as a group: one change bit per part, then each changed part whole.
+    private static func handleDelta(_ code: inout Code, _ value: GesPlanValue, _ a: String, _ b: String, _ set: String) {
+        let node = value.node
+        let members = handleMembers(value, a, b)
+        code.open("do {")
+        code.line("let first\(node) = writer.bitPosition")
+        code.line("try writer.write(0, width: \(members.count))")
+        for (index, (part, first, second)) in members.enumerated() {
+            let partNode = part.node
+            if part.base == "Version" {
+                code.line("guard let version\(partNode) = \(first) else { \(fail("missingVersion", part)) }")
+                code.open("if version\(partNode) != \(second) {")
+                if part.encoding.kind == .bytes { code.line("try writer.writeBytes(version\(partNode).bytes)") } else { write(&code, part, "version" + String(partNode)) }
+            } else {
+                code.open(part.encoding.kind == .text ? "if !\(first).utf8.elementsEqual(\(second).utf8) {" : "if \(first) != \(second) {")
+                if part.encoding.kind == .text {
+                    code.line("try GesWireRules.writeText(&writer, \(first), width: \(part.encoding.width), maxCount: \(part.encoding.maxCount), path: \(path(part)))")
+                } else {
+                    write(&code, part, first)
+                }
+            }
+            code.line("writer.setBit(first\(node) + \(index))")
+            code.line("\(set) = true")
+            code.close()
+        }
+        code.line("if !\(set) { writer.rewind(to: first\(node)) }")
+        code.close()
+    }
+
+    // Reads the changed parts of a handle, each different from the baseline's, and builds it from them and the baseline's.
+    private static func readHandleDelta(_ code: inout Code, _ value: GesPlanValue, _ a: String, _ b: String) {
+        let members = handleMembers(value, a, b)
+        code.open("do {")
+        // The change bits precede the payloads.
+        for member in members { code.line("let set\(member.part.node) = try reader.read(1, path: \(path(value))) == 1") }
+        code.line("if \(members.map { "!set\($0.part.node)" }.joined(separator: " && ")) { \(fail("invalidDelta", value)) }")
+        for (part, _, second) in members {
+            let partNode = part.node
+            let local = part.base.lowercased()
+            code.line("var \(local) = \(second)")
+            code.open("if set\(partNode) {")
+            if part.base == "Version" && part.encoding.kind == .bytes {
+                let type = GesCSharpEmitter.hashType(part)
+                code.line("var hash\(partNode): [UInt8] = []")
+                code.line("try reader.readBytes(\(type).length, into: &hash\(partNode), path: \(path(part)))")
+                code.line("\(local) = \(type)(bytes: hash\(partNode))!")
+            } else if part.encoding.kind == .text {
+                code.line("\(local) = try GesWireRules.readText(&reader, width: \(part.encoding.width), maxCount: \(part.encoding.maxCount), current: nil, path: \(path(part)))")
+                if part.base == "Id" && GesCSharpEmitter.holdsIdValues(value) { code.line("guard \(GesCSharpEmitter.idType(value)).isIdText(\(local)) else { \(fail("invalidText", part)) }") }
+            } else if part.base == "Version" {
+                code.line("let read\(partNode): Int64")
+                read(&code, part, "read" + String(partNode))
+                code.line("\(local) = read\(partNode)")
+            } else {
+                read(&code, part, local)
+            }
+            code.line(
+                part.encoding.kind == .text
+                    ? "if \(local).utf8.elementsEqual(\(second).utf8) { \(fail("invalidDelta", part)) }" : "if \(local) == \(second) { \(fail("invalidDelta", part)) }"
+            )
+            code.close()
+        }
+        code.line("\(a) = \(GesCSharpEmitter.handleConstruction(value, versioned: members.contains { $0.part.base == "Version" }, swift: true))")
+        code.close()
+    }
+
     // Returns false from the enclosing function when the wire values of a and b differ.
     private static func same(_ code: inout Code, _ value: GesPlanValue, _ a: String, _ b: String, _ ownerA: String, _ ownerB: String) {
         let node = String(value.node)
         switch value.encoding.kind {
         case .boolean:
             code.line("if \(a) != \(b) { return false }")
-        case .integer, .quantized, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer, .quantized, .float, .tag, .flags:
             code.line("if try Self.__wire\(node)(\(a), paths, at) != Self.__wire\(node)(\(b), paths, at) { return false }")
         case .text, .bytes:
             code.line("if \(bytes(value, ownerA)) != \(bytes(value, ownerB)) { return false }")
         case .point, .vector:
             for axis in value.axes { same(&code, axis, a + "." + member(axis.base), b + "." + member(axis.base), ownerA, ownerB) }
-        case .box, .disc:
+        case .box, .disc, .temporal:
             for corner in value.corners { same(&code, corner, a + "." + member(corner.base), b + "." + member(corner.base), ownerA, ownerB) }
         case .schema where value.packed != nil:
             code.line("if \(a).rawValue != \(b).rawValue { return false }")
@@ -207,7 +296,11 @@ extension GesSwiftEmitter {
                 code.close("")
             }
             code.line("}")
-        case .nothing:
+        case .handle:
+            for (part, first, second) in handleMembers(value, a, b) {
+                code.line(part.encoding.kind == .text ? "if !\(first).utf8.elementsEqual(\(second).utf8) { return false }" : "if \(first) != \(second) { return false }")
+            }
+        case .handleMap, .nothing:
             break
         }
     }
@@ -247,7 +340,7 @@ extension GesSwiftEmitter {
         case .schema where value.isClass:
             code.line("\(target(value.base)).__mark(busy)")
         case .list where value.element!.isClass:
-            code.line("for item in self.__\(GesSchemaPlanner.camel(value.base))Pool { item.__mark(busy) }")
+            code.line("for item in self.\(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool")) { item.__mark(busy) }")
         case .union:
             for alternative in value.alternatives { mark(&code, alternative) }
         default:
@@ -278,7 +371,7 @@ extension GesSwiftEmitter {
         case .schema where value.isClass:
             code.line("\(a).copy(from: \(b))")
         case .list where value.element!.isClass:
-            let pool = "self.__\(GesSchemaPlanner.camel(value.base))Pool"
+            let pool = "self.\(GesSchemaPlanner.privateName(GesSchemaPlanner.camel(value.base), "Pool"))"
             code.line("\(a).removeAll(keepingCapacity: true)")
             code.open("for index\(node) in 0..<\(b).count {")
             code.line("if index\(node) == \(pool).count { \(pool).append(\(elementName(value))()) }")
@@ -387,7 +480,14 @@ extension GesSwiftEmitter {
         code.open("\(access)func writeDelta(against baseline: \(type.name), into buffer: UnsafeMutableRawBufferPointer) throws(GesWireError) -> Int {")
         code.line("var writer = GesBitWriter(into: buffer)")
         var body: [String] = []
-        if let key {
+        if let key, GesSchemaPlanner.textKey(type) {
+            // A Text key compares and is written as its UTF-8 bytes.
+            body.append("let paths = Self.__paths")
+            body.append("let key = try self.__key(paths, 0)")
+            body.append("if try key != baseline.__key(paths, 0) { throw GesWireError(code: GesWireError.keyMismatch, path: paths[0]) }")
+            body.append("try writer.write(UInt64(key.count), width: \(key.value.encoding.width))")
+            body.append("try writer.writeBytes(key)")
+        } else if let key {
             body.append("let paths = Self.__paths")
             body.append("let key = try Self.__wire0(\(target(key.base)), paths, 0)")
             body.append("if try key != Self.__wire0(\(other("baseline", key.base)), paths, 0) { throw GesWireError(code: GesWireError.keyMismatch, path: paths[0]) }")
@@ -438,7 +538,12 @@ extension GesSwiftEmitter {
             code.line("#endif")
         }
         code.line("var reader = GesBitReader(data: data, byteLimit: byteLimit)")
-        if let key {
+        if let key, GesSchemaPlanner.textKey(type) {
+            let bytes = storage(key.value, "self")
+            code.line("let paths = Self.__paths")
+            code.line("try Self.__readKey(&reader, &\(bytes), paths, 0)")
+            code.line("if try \(bytes) != baseline.__key(paths, 0) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[0]) }")
+        } else if let key {
             code.line("let paths = Self.__paths")
             code.line("let key = try Self.__read0(&reader, paths, 0)")
             code.line("if try key != Self.__wire0(\(other("baseline", key.base)), paths, 0) { throw GesWireError(code: GesWireError.invalidDelta, path: paths[0]) }")
@@ -523,7 +628,13 @@ extension GesSwiftEmitter {
             }
             // Without a change bit the key equals the baseline's: the caller has compared it, or it identifies a list element.
             code.close("} else {")
-            code.line("    \(target(field.base)) = Self.__value0(try Self.__wire0(\(other("baseline", field.base)), paths, at))")
+            if field.value.encoding.kind == .text {
+                let bytes = storage(field.value, "self")
+                code.line("    \(bytes).removeAll(keepingCapacity: true)")
+                code.line("    try \(bytes).append(contentsOf: baseline.__key(paths, at))")
+            } else {
+                code.line("    \(target(field.base)) = Self.__value0(try Self.__wire0(\(other("baseline", field.base)), paths, at))")
+            }
             code.line("}")
         }
         code.line("return changed")
@@ -558,7 +669,7 @@ extension GesSwiftEmitter {
         switch encoding.kind {
         case .boolean:
             code.line("if \(a) != \(b) { \(set) = true }")
-        case .integer, .quantized, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer, .quantized, .float, .tag, .flags:
             code.open("do {")
             code.line("let value\(node) = try Self.__wire\(node)(\(a), paths, at)")
             code.line("let held\(node) = try Self.__wire\(node)(\(b), paths, at)")
@@ -595,9 +706,10 @@ extension GesSwiftEmitter {
             for axis in GesSchemaPlanner.omitted(value) { code.line("if \(a).\(member(axis)) != 0 { \(fail("typeMismatch", value)) }") }
             code.line("if !\(set) { writer.rewind(to: first\(node)) }")
             code.close()
-        case .box, .disc:
-            // A nested delta of the corners, each one of a Point, or of a disc's centre and radius.
+        case .box, .disc, .temporal:
+            // A nested delta of the corners, each one of a Point, of a disc's centre and radius, or of a Duration's parts.
             code.open("do {")
+            for excluded in GesTemporalPlan.isDuration(value) ? GesTemporalPlan.excluded(value) : [] { code.line("if \(a).\(member(excluded)) != 0 { \(fail("outOfRange", value)) }") }
             code.line("let first\(node) = writer.bitPosition")
             code.line("try writer.write(0, width: \(value.corners.count))")
             for (index, corner) in value.corners.enumerated() {
@@ -654,7 +766,9 @@ extension GesSwiftEmitter {
             code.line("}")
             code.line("if !\(set) { writer.rewind(to: entry\(node)) }")
             code.close("}")
-        case .nothing:
+        case .handle:
+            handleDelta(&code, value, a, b, set)
+        case .handleMap, .nothing:
             break
         }
     }
@@ -689,7 +803,7 @@ extension GesSwiftEmitter {
         switch encoding.kind {
         case .boolean:
             code.line("\(a) = !\(b)")
-        case .integer where encoding.deltaRange == 0, .quantized where encoding.deltaRange == 0, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer where encoding.deltaRange == 0, .quantized where encoding.deltaRange == 0, .float, .tag, .flags:
             code.open("do {")
             code.line("let held\(node) = try Self.__wire\(node)(\(b), paths, at)")
             code.line("let value\(node) = try Self.__read\(node)(&reader, paths, at)")
@@ -734,9 +848,9 @@ extension GesSwiftEmitter {
             for axis in GesSchemaPlanner.omitted(value) { code.line("\(a).\(member(axis)) = 0") }
             code.line("if !changed\(node) { \(fail("invalidDelta", value)) }")
             code.close()
-        case .box, .disc:
+        case .box, .disc, .temporal:
             // The corners start as the baseline's; the box orders what the delta changes. A disc takes its centre and radius
-            // likewise.
+            // likewise, and a Duration its parts, which must have one sign.
             code.open("do {")
             code.line("try reader.require(\(value.corners.count), path: \(path(value)))")
             code.line("let bits\(node) = reader.bitPosition")
@@ -768,7 +882,12 @@ extension GesSwiftEmitter {
             }
             code.line("if !changed\(node) { \(fail("invalidDelta", value)) }")
             if value.encoding.kind == .disc && value.corners.count == 1 { code.line("let radius\(node) = 0.0") }
-            code.line(value.encoding.kind == .disc ? "\(a) = GesDisc(center: center\(node), radius: radius\(node))" : "\(a) = GesBox(lower\(node), upper\(node))")
+            if let mixed = GesTemporalPlan.mixedSigns(value, node) { code.line("if \(mixed) { \(fail("outOfRange", value)) }") }
+            switch value.encoding.kind {
+            case .disc: code.line("\(a) = GesDisc(center: center\(node), radius: radius\(node))")
+            case .temporal: code.line("\(a) = try! GesDuration(\(GesTemporalPlan.parts(value, node, labels: true)))")
+            default: code.line("\(a) = GesBox(lower\(node), upper\(node))")
+            }
             code.close()
         case .schema where value.packed != nil:
             packedRead(&code, value, a)
@@ -799,14 +918,16 @@ extension GesSwiftEmitter {
             }
             code.line("}")
             code.close()
-        case .nothing:
+        case .handle:
+            readHandleDelta(&code, value, a, b)
+        case .handleMap, .nothing:
             break
         }
     }
 
-    static func sameHelpers(_ code: inout Code, _ type: GesPlanType) {
+    static func sameHelpers(_ code: inout Code, _ type: GesPlanType, _ stored: String) {
         for field in type.fields { sameHelper(&code, field.value, type.name) }
-        for field in type.fields { keyedHelpers(&code, field.value, type.name) }
+        for field in type.fields { keyedHelpers(&code, field.value, type.name, stored) }
         if type.fields.contains(where: { GesSchemaPlanner.hasKeyed($0.value) }) { keyedStatics(&code) }
     }
 

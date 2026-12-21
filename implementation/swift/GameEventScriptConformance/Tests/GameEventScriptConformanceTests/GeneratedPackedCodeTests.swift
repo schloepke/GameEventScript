@@ -87,7 +87,7 @@ final class GeneratedPackedCodeTests: XCTestCase {
         let wire = PackedWire.Grid()
         wire.read(model: model)
         let bytes = try wire.encoded()
-        XCTAssertEqual(model.toValue(), try wire.toValue())
+        XCTAssertEqual(model.toGesValue(), try wire.toGesValue())
         let back = PackedWire.Grid()
         try back.read(from: bytes)
         XCTAssertEqual(model, PackedModel.Grid(wire: back))
@@ -125,18 +125,18 @@ final class GeneratedPackedCodeTests: XCTestCase {
 
         let cell = PackedModel.Cell(level: 7, open: true, kind: .water, slope: 0.3, marks: .held)
         for (value, code, path) in [
-            (replacing(cell.toValue(), "level", .integer(10)), GesWireError.outOfRange, "level"),
-            (replacing(cell.toValue(), "level", .boolean(true)), GesWireError.typeMismatch, "level"),
-            (replacing(makeGrid().toValue(), "origin", replacing(cell.toValue(), "level", .integer(-1))), GesWireError.outOfRange, "origin.level"),
+            (replacing(cell.toGesValue(), "level", .integer(10)), GesWireError.outOfRange, "level"),
+            (replacing(cell.toGesValue(), "level", .boolean(true)), GesWireError.typeMismatch, "level"),
+            (replacing(makeGrid().toGesValue(), "origin", replacing(cell.toGesValue(), "level", .integer(-1))), GesWireError.outOfRange, "origin.level"),
         ] {
-            let read: () throws -> Void = value.customTypeName == "Cell" ? { _ = try PackedModel.Cell(value: value) } : { _ = try PackedModel.Grid(value: value) }
+            let read: () throws -> Void = value.customTypeName == "Cell" ? { _ = try PackedModel.Cell(gesValue: value) } : { _ = try PackedModel.Grid(gesValue: value) }
             XCTAssertThrowsError(try read()) { error in
                 XCTAssertEqual(code, (error as? GesWireError)?.code)
                 XCTAssertEqual(path, (error as? GesWireError)?.path)
             }
         }
         // The value path reports the same for the wire record.
-        XCTAssertThrowsError(try PackedWire.Grid().read(value: replacing(makeGrid().toValue(), "origin", replacing(cell.toValue(), "level", .integer(-1))))) { error in
+        XCTAssertThrowsError(try PackedWire.Grid().read(gesValue: replacing(makeGrid().toGesValue(), "origin", replacing(cell.toGesValue(), "level", .integer(-1))))) { error in
             XCTAssertEqual(GesWireError.outOfRange, (error as? GesWireError)?.code)
             XCTAssertEqual("origin.level", (error as? GesWireError)?.path)
         }

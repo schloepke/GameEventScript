@@ -109,10 +109,24 @@ internal struct GesSchemaNode
     internal bool IsTagBit;
     internal bool IsTagText;
 
+    // A handle group of a keyed type, whose version is its own.
+    internal bool KeyedHandle;
+
+    // The projection a handle group reads through; null for the full state.
+    internal string? HandleView;
+
     // A record of a packed schema, whose delta is its whole word.
     internal bool Packed;
     // A :Bytes max n: a Text on the wire whose bytes need not be UTF-8.
     internal bool IsBytes;
+    // A Text whose white space at both ends a network with `trim text from client` removes: neither untrimmed nor the id or
+    // part of a handle (specs/Network.md#trimmed-text).
+    internal bool Trimmed;
+    // The form of a Text that is the id of several values, of which only the canonical text is valid; null for any other.
+    internal GesIdForm? IdForm;
+    // Bytes of exactly MaxCount bytes without a count, such as the hash version of a handle, or a fixed List of exactly
+    // MaxCount elements; Width is 0.
+    internal bool Fixed;
     // The `depth` of a recursive List at its deepest level, which holds no element; 0 otherwise.
     internal int DepthLimit;
     internal int Width;
@@ -170,9 +184,14 @@ public sealed class GesBoundSchema
         MaxByteCount = maxByteCount;
         Hash = hash;
         BindingHash = bindingHash;
-        for (var index = 0; index < nodes.Length; index++) _fields[nodes[index].Path] = index;
+        for (var index = 0; index < nodes.Length; index++)
+        {
+            _fields[nodes[index].Path] = index;
+            if (nodes[index].Trimmed) TrimmedEnd = index + 1;
+        }
+
         var declarations = new List<GesResolvedDeclaration>();
-        GesSchemaCanonical.Reach(schema.Declaration, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal));
+        GesSchemaCanonical.Reach(schema.Declaration, declarations, new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer));
         foreach (var declaration in declarations)
             if (declaration.Computed.Length > 0) Computed[declaration.Name] = declaration.Computed;
     }
@@ -205,6 +224,12 @@ public sealed class GesBoundSchema
     internal GesSchemaNode[] Nodes { get; }
 
     internal GesBoundSchema[] Members { get; }
+
+    // The node after the last Text a network that trims its client's Texts trims; 0 without one (specs/Network.md#trimmed-text).
+    internal int TrimmedEnd { get; }
+
+    // Whether a record, a set's parameters and members included, can hold such a Text.
+    internal bool HoldsTrimmed => TrimmedEnd > 0 || Array.Exists(Members, member => member.TrimmedEnd > 0);
 
     // The labels of a message's arguments, `_` for an unlabeled one.
     internal string[] Labels { get; init; } = [];
@@ -475,7 +500,7 @@ internal static class GesSchemaBinder
     // The values a document check uses must have their declared kind and unit, as at binding; others stay unchecked.
     internal static void CheckParameters(GesResolvedDeclaration root, GesSchemaParameters parameters)
     {
-        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
+        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
         GesSchemaCanonical.Reach(root, [], reached);
         foreach (var parameter in reached)
             if (parameters.TryGet(parameter.Key, out var value)) CheckKind(root, parameter.Key, parameter.Value, value);
@@ -528,11 +553,13 @@ internal static class GesSchemaBinder
         declaration.PackedWidth = width > 0 ? width : bits <= 8 ? 8 : bits <= 16 ? 16 : bits <= 32 ? 32 : 64;
     }
 
-    internal static GesBoundSchema Bind(GesResolvedDeclaration root, GesSchemaParameters parameters)
+    // A reached type (asRoot false) keeps the anchors that the records enclosing it hold, which its root has checked.
+    internal static GesBoundSchema Bind(GesResolvedDeclaration root, GesSchemaParameters parameters, bool asRoot = true)
     {
         if (root.Abstract) throw root.Scope.Error(Code.InvalidAbstract, root.Offset, $"'{root.Name}' is abstract; it is never encoded.");
+        if (asRoot) GesSchemaAnchors.CheckRoot(root);
         var declarations = new List<GesResolvedDeclaration>();
-        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(StringComparer.Ordinal);
+        var reached = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
         GesSchemaCanonical.Reach(root, declarations, reached);
         var hash = GesSchemaCanonical.Hash(GesSchemaCanonical.Form(root));
         var lines = new StringBuilder(GesSchemaCanonical.Hex(hash)).Append('\n');
@@ -555,13 +582,39 @@ internal static class GesSchemaBinder
                 largest = Math.Max(largest, members[index].MaxBitCount);
             }
 
+            // The set's parameters come first, then the member index and the message.
+            var own = BindNodes(root, parameters, hash, bindingHash);
             var width = BitLength((ulong)members.Length - 1);
-            var total = largest + width;
+            var total = own.MaxBitCount + largest + width;
             if (total > MaximumByteCount * 8) throw root.Scope.Error(Code.TooLarge, root.Offset, $"The largest encoding of '{root.Name}' exceeds {MaximumByteCount} bytes.");
-            return new GesBoundSchema(root.Public, root.Name, root.Kind, [], members, width, (total + 7) / 8, hash, bindingHash);
+            return new GesBoundSchema(root.Public, root.Name, root.Kind, own.Nodes, members, width, (total + 7) / 8, hash, bindingHash) { Labels = own.Labels, MaxBitCount = total };
         }
 
         return BindNodes(root, parameters, hash, bindingHash);
+    }
+
+    // The nodes of one handle type on its own, with its version when it has one: the group, the id or the root's id, the
+    // version and the part of a type with a part, as a field of the type would hold them. Generation lays them out.
+    internal static GesSchemaNode[] BindHandle(GesResolvedHandle handle)
+    {
+        var build = new Build(new GesSchemaParameters());
+        var type = new GesResolvedType { Kind = GesSchemaTypeKind.Handle, Handle = handle, Versioned = handle.Versioned, ReferenceName = handle.Name, Offset = handle.Offset };
+        AddType(build, handle.Scope, type, handle.Name, "@" + handle.Name, false, false, 0);
+        var nodes = build.Nodes.ToArray();
+        Seal(nodes);
+        return nodes;
+    }
+
+    // The nodes of the value of an id of several values: the List and its element, or the fields of the record.
+    internal static GesSchemaNode[] BindId(GesFileScope scope, GesResolvedType type)
+    {
+        var build = new Build(new GesSchemaParameters());
+        if (type.Reference is { } record)
+            foreach (var field in record.Fields) AddField(build, field.Scope, field, "", 0, top: false);
+        else AddType(build, scope, type, "", "", false, false, 0);
+        var nodes = build.Nodes.ToArray();
+        Seal(nodes);
+        return nodes;
     }
 
     private static GesBoundSchema BindNodes(GesResolvedDeclaration declaration, GesSchemaParameters parameters, ulong hash, ulong bindingHash)
@@ -579,7 +632,12 @@ internal static class GesSchemaBinder
         if (bits > MaximumByteCount * 8) throw declaration.Scope.Error(Code.TooLarge, declaration.Offset, $"The largest encoding of '{declaration.Name}' exceeds {MaximumByteCount} bytes.");
         var labels = new string[declaration.Fields.Length];
         for (var index = 0; index < labels.Length; index++) labels[index] = declaration.Fields[index].Unlabeled ? "_" : declaration.Fields[index].Name;
-        return new GesBoundSchema(declaration.Public, declaration.Name, declaration.Kind, nodes, [], 0, (bits + 7) / 8, hash, bindingHash) { Labels = labels, DeltaFieldCount = CountFields(nodes, nodes.Length > 0 && nodes[0].Key ? nodes[0].Next : 0, nodes.Length), MaxBitCount = bits };
+        return new GesBoundSchema(declaration.Public, declaration.Name, declaration.Kind, nodes, [], 0, (bits + 7) / 8, hash, bindingHash)
+        {
+            Labels = labels,
+            DeltaFieldCount = CountFields(nodes, nodes.Length > 0 && nodes[0].Key ? nodes[0].Next : 0, nodes.Length),
+            MaxBitCount = bits
+        };
     }
 
     private static int CountFields(GesSchemaNode[] nodes, int start, int end)
@@ -715,18 +773,25 @@ internal static class GesSchemaBinder
         var index = build.Nodes.Count;
         AddUnion(build, scope, field.Alternatives, field.Name, path, field.Marker == GesSchemaFieldMarker.Optional, top && field.Marker == GesSchemaFieldMarker.Key, lists);
         if (field.Default is not { } fallback) return;
-        if (fallback.Kind == GesSchemaDefaultKind.Number) CheckDefault(scope, field.Alternatives[0].Constraints, fallback.Value, fallback.Offset, Bound(build));
+        if (fallback.Kind == GesSchemaDefaultKind.Number) CheckDefault(scope, DefaultConstraints(field), fallback.Value, fallback.Offset, Bound(build));
         else if (fallback.Kind == GesSchemaDefaultKind.Record) CheckRecord(build, scope, fallback);
         var node = build.Nodes[index];
         node.Default = fallback;
         build.Nodes[index] = node;
     }
 
+    // The constraints a number default meets: those of the field's type, or of a fixed List's element it fills.
+    private static GesResolvedConstraints DefaultConstraints(GesResolvedField field)
+    {
+        var type = field.Alternatives[0];
+        return type.Exact ? type.Element![0].Constraints : type.Constraints;
+    }
+
     // The numbers of a record literal against the bounds its parameters decide.
     private static void CheckRecord(Build build, GesFileScope scope, GesResolvedDefault fallback)
     {
         foreach (var entry in fallback.Entries)
-            if (entry.Value.Kind == GesSchemaDefaultKind.Number) CheckDefault(scope, entry.Field.Alternatives[0].Constraints, entry.Value.Value, entry.Value.Offset, Bound(build));
+            if (entry.Value.Kind == GesSchemaDefaultKind.Number) CheckDefault(scope, DefaultConstraints(entry.Field), entry.Value.Value, entry.Value.Offset, Bound(build));
             else if (entry.Value.Kind == GesSchemaDefaultKind.Record) CheckRecord(build, scope, entry.Value);
     }
 
@@ -742,9 +807,12 @@ internal static class GesSchemaBinder
         var index = build.Nodes.Count;
         var maxIndex = (ulong)alternatives.Length - 1;
         build.Nodes.Add(new GesSchemaNode { Kind = GesSchemaNodeKind.Union, Name = name, Path = path, Optional = optional, MaxIndex = maxIndex, Width = BitLength(maxIndex), SchemaName = "" });
+        var quantities = 0;
+        foreach (var alternative in alternatives)
+            if (alternative.Kind == GesSchemaTypeKind.Quantity) quantities++;
         foreach (var alternative in alternatives)
         {
-            var alternativePath = path + ":" + (alternative.Kind == GesSchemaTypeKind.Reference ? alternative.ReferenceName : alternative.Kind.ToString());
+            var alternativePath = path + ":" + GesSchemaType.AlternativeTypeName(alternative.Kind, alternative.ReferenceName, alternative.Unit, quantities > 1);
             if (alternative.Kind == GesSchemaTypeKind.Nothing)
             {
                 CheckNodeCount(build, scope, alternative.Offset);
@@ -774,6 +842,32 @@ internal static class GesSchemaBinder
             case GesSchemaTypeKind.Quantity:
                 Number(build, scope, type.Constraints, type.Offset, ref node);
                 break;
+            case GesSchemaTypeKind.Duration:
+                // Each part the form holds, an integer over its bound; an exact Duration's milliseconds over its range.
+                node.Kind = GesSchemaNodeKind.Group;
+                build.Nodes.Add(node);
+                for (var part = 0; part < 3; part++)
+                {
+                    if (!GesSchemaTemporal.Holds(type.DurationForm, part)) continue;
+                    var bound = GesSchemaTemporal.PartBounds[part];
+                    var exact = part == 2 && type.Constraints.Lower is not null;
+                    var range = new GesResolvedConstraints
+                    {
+                        Integer = true,
+                        Lower = new GesResolvedValue { Value = exact ? type.Constraints.Lower!.Value : new GesSchemaDecimal(-bound, 0), Offset = type.Offset },
+                        Upper = new GesResolvedValue { Value = exact ? type.Constraints.Upper!.Value : new GesSchemaDecimal(bound, 0), Offset = type.Offset }
+                    };
+                    AddAxis(build, scope, GesSchemaTemporal.PartNames[part], range, path, type.Offset);
+                }
+
+                break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                // The count as an integer with a range: `between`, or the full range of the type (specs/Schemas.md#date-and-time).
+                var lower = type.Constraints.Lower?.Value ?? new GesSchemaDecimal(GesSchemaTemporal.Lower(temporal), 0);
+                var upper = type.Constraints.Upper?.Value ?? new GesSchemaDecimal(GesSchemaTemporal.Upper(temporal), 0);
+                var counts = new GesResolvedConstraints { Integer = true, Lower = new GesResolvedValue { Value = lower, Offset = type.Offset }, Upper = new GesResolvedValue { Value = upper, Offset = type.Offset } };
+                Number(build, scope, counts, type.Offset, ref node);
+                break;
             case GesSchemaTypeKind.Tag:
                 if (type.Tags is null)
                 {
@@ -801,6 +895,7 @@ internal static class GesSchemaBinder
                 if (type.Max is not { } textMax) throw scope.Error(Code.NotEncodable, type.Offset, $"A {type.Kind} without max has no hard limit.");
                 node.Kind = GesSchemaNodeKind.Text;
                 node.IsBytes = type.Kind == GesSchemaTypeKind.Bytes;
+                node.Trimmed = !node.IsBytes && !type.Untrimmed;
                 node.MaxCount = textMax;
                 node.Width = BitLength((ulong)textMax);
                 break;
@@ -815,8 +910,10 @@ internal static class GesSchemaBinder
                 if (lists >= MaximumListNesting) throw scope.Error(Code.NotEncodable, type.Offset, $"Lists nest at most {MaximumListNesting} levels for encoding.");
                 node.Kind = GesSchemaNodeKind.List;
                 node.MaxCount = listMax;
-                node.Width = BitLength((ulong)listMax);
+                node.Fixed = type.Exact;
+                node.Width = type.Exact ? 0 : BitLength((ulong)listMax);
                 node.KeyedElements = element.Length == 1 && element[0].Kind == GesSchemaTypeKind.Reference && element[0].Reference!.Fields.Length > 0 && element[0].Reference!.Fields[0].Marker == GesSchemaFieldMarker.Key;
+                if (type.Exact && node.KeyedElements) throw scope.Error(Code.InvalidConstraint, type.Offset, "A List of keyed records has a count; it cannot be fixed.");
                 node.PositionWidth = BitLength((ulong)listMax - 1);
                 build.Nodes.Add(node);
                 AddUnion(build, scope, element, "[]", path + "[]", false, false, lists + 1);
@@ -879,6 +976,39 @@ internal static class GesSchemaBinder
                 if (level == 0) build.Levels.Remove(reference);
                 else build.Levels[reference] = level;
                 break;
+            case GesSchemaTypeKind.Handle:
+                // The identity: the id, or the root id of a type with a root; the version for `~`, an attached type's its
+                // root's; the part, if the type has one.
+                var handle = type.Handle!;
+                CheckRootReach(scope, handle, type.Offset, build.Levels.ContainsKey);
+                node.Kind = GesSchemaNodeKind.Group;
+                node.SchemaName = handle.Name;
+                node.KeyedHandle = handle.IsKeyed;
+                node.HandleView = type.Projection?.Name;
+                build.Nodes.Add(node);
+                var identity = handle.Root ?? handle;
+                AddIdentity(build, identity, "id", path + ".id", lists);
+                if (type.Versioned) AddVersion(build, handle.VersionOwner, path + ".version", lists);
+                if (handle.HasPart) AddIdentity(build, handle, "part", path + ".part", lists);
+                break;
+            case GesSchemaTypeKind.Map when type.Handle is { } mapKey:
+                // Entries in ascending key order, each an entry group of the key and the value.
+                if (type.Max is not { } mapMax) throw scope.Error(Code.NotEncodable, type.Offset, "A Map without max has no hard limit.");
+                if (lists >= MaximumListNesting) throw scope.Error(Code.NotEncodable, type.Offset, $"Lists nest at most {MaximumListNesting} levels for encoding.");
+                node.Kind = GesSchemaNodeKind.List;
+                node.MaxCount = mapMax;
+                node.Width = BitLength((ulong)mapMax);
+                node.PositionWidth = BitLength((ulong)mapMax - 1);
+                build.Nodes.Add(node);
+                CheckNodeCount(build, scope, type.Offset);
+                var entry = build.Nodes.Count;
+                build.Nodes.Add(new GesSchemaNode { Kind = GesSchemaNodeKind.Group, Name = "[]", Path = path + "[]", ValueKind = GesSchemaTypeKind.Map, SchemaName = "" });
+                AddType(build, scope, new GesResolvedType { Kind = GesSchemaTypeKind.Handle, Handle = mapKey, ReferenceName = mapKey.Name, Offset = type.Offset }, "key", path + "[].key", false, false, lists + 1);
+                AddUnion(build, scope, type.Element!, "value", path + "[].value", false, false, lists + 1);
+                var entryNode = build.Nodes[entry];
+                entryNode.Next = build.Nodes.Count;
+                build.Nodes[entry] = entryNode;
+                break;
             default:
                 throw scope.Error(Code.NotEncodable, type.Offset, $"A {type.Kind} has no width and is only for documents.");
         }
@@ -887,6 +1017,38 @@ internal static class GesSchemaBinder
         var added = build.Nodes[index];
         added.Next = build.Nodes.Count;
         build.Nodes[index] = added;
+    }
+
+    // The id or part of a handle, a number or a Text, which names an object exactly and so is never trimmed.
+    private static void AddIdentity(Build build, GesResolvedHandle handle, string name, string path, int lists)
+    {
+        AddType(build, handle.Scope, handle.Id, name, path, false, false, lists);
+        var added = build.Nodes[^1];
+        added.Trimmed = false;
+        added.IdForm = handle.Id.IdForm;
+        build.Nodes[^1] = added;
+    }
+
+    // A handle's version: a revision as its integer, a hash as its bytes without a count.
+    private static void AddVersion(Build build, GesResolvedHandle identity, string path, int lists)
+    {
+        if (identity.Revision is { } revision)
+        {
+            AddType(build, identity.Scope, revision, "version", path, false, false, lists);
+            return;
+        }
+
+        CheckNodeCount(build, identity.Scope, identity.Offset);
+        var length = identity.VersionKind == GesHandleVersionKind.Sha1 ? 20 : 32;
+        build.Nodes.Add(new GesSchemaNode { Kind = GesSchemaNodeKind.Text, IsBytes = true, Fixed = true, MaxCount = length, Name = "version", Path = path, ValueKind = GesSchemaTypeKind.Bytes, SchemaName = "", Next = build.Nodes.Count + 1 });
+    }
+
+    // A handle of a type with a root reached from the state of its own root would repeat the root's identity in each element;
+    // a relative encoding is an open point.
+    private static void CheckRootReach(GesFileScope scope, GesResolvedHandle handle, int offset, Func<GesResolvedDeclaration, bool> enclosing)
+    {
+        if (handle.Root is { State: { } rootState } root && enclosing(rootState))
+            throw scope.Error(Code.NotEncodable, offset, $"'@{handle.Name}' inside the state of its root '@{root.Name}' points into its own root's value; each element would repeat the root's identity, so it has no encoding.");
     }
 
     // The encodability of a wire root as far as it is known without parameter values: the same conditions as binding, in
@@ -898,6 +1060,7 @@ internal static class GesSchemaBinder
         var levels = new Dictionary<GesResolvedDeclaration, int>();
         if (root.Kind == GesSchemaKind.Messages)
         {
+            CheckEncodable(root, 0, known, levels);
             foreach (var member in root.Members) CheckEncodable(member, 0, known, levels);
             return;
         }
@@ -942,6 +1105,8 @@ internal static class GesSchemaBinder
             case GesSchemaTypeKind.Number or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Quantity:
                 CheckWrapping(scope, type.Constraints, type.Offset);
                 break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                break;
             case GesSchemaTypeKind.Tag:
                 if (type.Tags is null && type.Max is null) throw scope.Error(Code.NotEncodable, type.Offset, "A Tag without a set or max has no hard limit.");
                 break;
@@ -967,6 +1132,16 @@ internal static class GesSchemaBinder
                 break;
             case GesSchemaTypeKind.Reference:
                 CheckEncodable(type.Reference!, lists, known, levels);
+                break;
+            case GesSchemaTypeKind.Handle:
+                CheckRootReach(scope, type.Handle!, type.Offset, levels.ContainsKey);
+                break;
+            case GesSchemaTypeKind.Map when type.Handle is { } mapKey:
+                if (type.Max is null) throw scope.Error(Code.NotEncodable, type.Offset, "A Map without max has no hard limit.");
+                if (lists >= MaximumListNesting) throw scope.Error(Code.NotEncodable, type.Offset, $"Lists nest at most {MaximumListNesting} levels for encoding.");
+                CheckRootReach(scope, mapKey, type.Offset, levels.ContainsKey);
+                foreach (var alternative in type.Element!)
+                    if (alternative.Kind != GesSchemaTypeKind.Nothing) CheckEncodable(scope, alternative, lists + 1, known, levels);
                 break;
             default:
                 throw scope.Error(Code.NotEncodable, type.Offset, $"A {type.Kind} has no width and is only for documents.");

@@ -257,6 +257,97 @@ extension GesDisc: GesBridgeValueConvertible {
     }
 }
 
+extension GesInstant: GesBridgeValueConvertible {
+    /// Encodes an instant as a GES Instant value; it carries no unit.
+    public func toGesValue() -> GesValue { .instant(self) }
+
+    /// Decodes a GES Instant value exactly; no other date and time kind converts.
+    ///
+    /// - Throws: A conversion type mismatch for other kinds.
+    public static func fromGesValue(_ value: GesValue) throws -> Self {
+        guard let result = value.instantValue else { throw GesBridgeConversionError.typeMismatch(expected: "Instant", actual: String(describing: value.valueKind) + value.unit.suffix) }
+        return result
+    }
+}
+
+extension GesDateTime: GesBridgeValueConvertible {
+    /// Encodes a local date-time as a GES DateTime value; it carries no unit.
+    public func toGesValue() -> GesValue { .dateTime(self) }
+
+    /// Decodes a GES DateTime value exactly; no other date and time kind converts.
+    ///
+    /// - Throws: A conversion type mismatch for other kinds.
+    public static func fromGesValue(_ value: GesValue) throws -> Self {
+        guard let result = value.dateTimeValue else { throw GesBridgeConversionError.typeMismatch(expected: "DateTime", actual: String(describing: value.valueKind) + value.unit.suffix) }
+        return result
+    }
+}
+
+extension GesDate: GesBridgeValueConvertible {
+    /// Encodes a calendar date as a GES Date value; it carries no unit.
+    public func toGesValue() -> GesValue { .date(self) }
+
+    /// Decodes a GES Date value exactly; no other date and time kind converts.
+    ///
+    /// - Throws: A conversion type mismatch for other kinds.
+    public static func fromGesValue(_ value: GesValue) throws -> Self {
+        guard let result = value.dateValue else { throw GesBridgeConversionError.typeMismatch(expected: "Date", actual: String(describing: value.valueKind) + value.unit.suffix) }
+        return result
+    }
+}
+
+extension GesTime: GesBridgeValueConvertible {
+    /// Encodes a time of day as a GES Time value; it carries no unit.
+    public func toGesValue() -> GesValue { .time(self) }
+
+    /// Decodes a GES Time value exactly; no other date and time kind converts.
+    ///
+    /// - Throws: A conversion type mismatch for other kinds.
+    public static func fromGesValue(_ value: GesValue) throws -> Self {
+        guard let result = value.timeValue else { throw GesBridgeConversionError.typeMismatch(expected: "Time", actual: String(describing: value.valueKind) + value.unit.suffix) }
+        return result
+    }
+}
+
+extension GesYearWeek: GesBridgeValueConvertible {
+    /// Encodes an ISO week as a GES YearWeek value; it carries no unit.
+    public func toGesValue() -> GesValue { .yearWeek(self) }
+
+    /// Decodes a GES YearWeek value exactly; no other date and time kind converts.
+    ///
+    /// - Throws: A conversion type mismatch for other kinds.
+    public static func fromGesValue(_ value: GesValue) throws -> Self {
+        guard let result = value.yearWeekValue else { throw GesBridgeConversionError.typeMismatch(expected: "YearWeek", actual: String(describing: value.valueKind) + value.unit.suffix) }
+        return result
+    }
+}
+
+extension GesYearMonth: GesBridgeValueConvertible {
+    /// Encodes a month as a GES YearMonth value; it carries no unit.
+    public func toGesValue() -> GesValue { .yearMonth(self) }
+
+    /// Decodes a GES YearMonth value exactly; no other date and time kind converts.
+    ///
+    /// - Throws: A conversion type mismatch for other kinds.
+    public static func fromGesValue(_ value: GesValue) throws -> Self {
+        guard let result = value.yearMonthValue else { throw GesBridgeConversionError.typeMismatch(expected: "YearMonth", actual: String(describing: value.valueKind) + value.unit.suffix) }
+        return result
+    }
+}
+
+extension GesDuration: GesBridgeValueConvertible {
+    /// Encodes a Duration as a GES Duration value; it carries no unit.
+    public func toGesValue() -> GesValue { .duration(self) }
+
+    /// Decodes a GES Duration value exactly; no other date and time kind converts.
+    ///
+    /// - Throws: A conversion type mismatch for other kinds.
+    public static func fromGesValue(_ value: GesValue) throws -> Self {
+        guard let result = value.durationValue else { throw GesBridgeConversionError.typeMismatch(expected: "Duration", actual: String(describing: value.valueKind) + value.unit.suffix) }
+        return result
+    }
+}
+
 func encodeInteger<T: FixedWidthInteger>(_ value: T) throws -> GesValue {
     guard let integer = Int64(exactly: value) else { throw GesBridgeConversionError.outOfRange("Int64") }
     return .integer(integer)

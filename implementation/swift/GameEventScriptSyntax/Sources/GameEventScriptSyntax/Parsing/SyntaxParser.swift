@@ -4,7 +4,7 @@
 /// A syntax error of one source, with the module name declared before it. Lines and columns are one-based; a range
 /// built from an expression without a range of its own has no start or end.
 @_spi(Syntax) public struct GesSyntaxDiagnostic: Sendable {
-    /// `parse.syntax` or `parse.sourceNestingExceeded`.
+    /// `parse.syntax`, `parse.ambiguousUnit` or `parse.sourceNestingExceeded`.
     @_spi(Syntax) public let code: String
     /// A message for people; its wording is not stable.
     @_spi(Syntax) public let message: String
@@ -37,6 +37,7 @@
 
     static let syntax = "parse.syntax"
     static let sourceNestingExceeded = "parse.sourceNestingExceeded"
+    static let ambiguousUnit = "parse.ambiguousUnit"
 }
 
 /// The kind of declaration a diagnostic's symbol names; the Compiler maps it to its diagnostic symbol kinds.
@@ -115,6 +116,8 @@
     var choiceConditionDepth: Int?
     var module = ""
     var fragment = false
+    // Whether the parser is inside the body of a change request handler, where `accept` and `reject` are statements.
+    var inChangeRequest = false
     var diagnostics: [GesSyntaxDiagnostic] = []
     var tree = GesSyntaxTreeBuilder()
     var roles: [GesSyntaxRole] = []
@@ -220,14 +223,20 @@
     var previous: GesToken { tokens[max(0, index - 1)] }
     var previousIndex: Int { max(0, index - 1) }
 
-    @discardableResult func advance() -> GesToken {
-        let t = current
-        switch t.kind {
+    // Returns nothing, so that callers do not reserve space for a token they discard; `take` returns it.
+    func advance() {
+        let kind = currentKind
+        switch kind {
         case .leftParen, .leftBracket, .leftBrace: delimiterDepth += 1
         case .rightParen, .rightBracket, .rightBrace: delimiterDepth -= 1
         default: break
         }
-        if t.kind != .endOfFile { index += 1 }
+        if kind != .endOfFile { index += 1 }
+    }
+
+    func take() -> GesToken {
+        let t = current
+        advance()
         return t
     }
 
@@ -298,9 +307,34 @@
         return .init(code: code, message: message, line: first?.line, column: first?.column, endLine: last?.endLine, endColumn: last?.endColumn, moduleName: module)
     }
 
+    // Every syntax failure at an ambiguous data literal such as `5KB` reports it with its hint, whatever was expected there.
     func failure(_ message: String, _ token: GesToken? = nil, code: String = GesSyntaxDiagnostic.syntax) -> Failure {
         let token = token ?? current
+        if code == GesSyntaxDiagnostic.syntax, let ambiguous = Self.ambiguousUnitSpelling(token) {
+            return .init(
+                diagnostic: .init(
+                    code: GesSyntaxDiagnostic.ambiguousUnit,
+                    message: "The unit '\(ambiguous)' is ambiguous; write \(GesQuantityUnit.ambiguousSpellingHint(ambiguous)).",
+                    line: token.line,
+                    column: token.column,
+                    endLine: token.endLine,
+                    endColumn: token.endColumn,
+                    moduleName: module,
+                    symbol: ambiguous
+                )
+            )
+        }
         return .init(diagnostic: .init(code: code, message: message, line: token.line, column: token.column, endLine: token.endLine, endColumn: token.endColumn, moduleName: module))
+    }
+
+    // The ambiguous data spelling that ends an illegal number word such as `5KB`, or nil.
+    static func ambiguousUnitSpelling(_ token: GesToken) -> String? {
+        guard token.kind == .illegal, let first = token.text.unicodeScalars.first, ("0"..."9").contains(first) else { return nil }
+        let scalars = Array(token.text.unicodeScalars)
+        var index = 0
+        while index < scalars.count && (("0"..."9").contains(scalars[index]) || scalars[index] == "_" || scalars[index] == ".") { index += 1 }
+        guard let spelling = GesQuantityUnit.ambiguousSpelling(scalars, at: index, end: scalars.count), index + spelling.unicodeScalars.count == scalars.count else { return nil }
+        return spelling
     }
 
     // An expression that exceeds the depth limit reports at its own range.
@@ -308,31 +342,52 @@
 
     func identifier() throws -> String {
         guard current.isName else { throw failure("Expected an identifier.") }
-        return advance().text
+        return take().text
     }
 
     // A record field name in a declaration or after `.`: a name or one of the keyword-like words of an argument label.
     func fieldName() throws -> String {
         guard current.isName || Self.labelKeywords.contains(currentKind) else { throw failure("Expected an identifier.") }
-        return advance().text
+        return take().text
     }
 
-    static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "Map", "Dice", "Bytes", "Record"]
+    static let builtinTypeNames: Set<String> = [
+        "Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record", "Instant", "DateTime", "Date", "Time", "YearWeek",
+        "YearMonth", "Duration",
+    ]
 
-    static let quantityUnitKinds: Set<GesTokenKind> = [.identifier, .message, .operatorDivide, .operatorMultiply, .operatorPower, .superscriptInteger, .float]
+    // A unit number covers `3/s` in `m^3/s`.
+    static let quantityUnitKinds: Set<GesTokenKind> = [.identifier, .message, .operatorDivide, .operatorMultiply, .operatorPower, .superscriptInteger, .float, .unitNumber]
 
-    @discardableResult func typeName() throws -> String {
-        guard currentKind == .typeName else { throw failure("Expected a type name.") }
+    // A handle type keeps its `@` and `~`, and a union of parameter and field types joins further alternatives with `|`; a
+    // union without any handle alternative is no type.
+    @discardableResult func typeName(allowHandle: Bool = false, allowUnion: Bool = false) throws -> String {
+        guard currentKind == .typeName || allowHandle && currentKind == .handleTypeName else { throw failure("Expected a type name.") }
         startNode(.typeReference)
-        return finishNode(try typeNameCore())
+        let first = current
+        let name = currentKind == .handleTypeName ? take().text : try typeNameCore()
+        guard allowUnion && currentKind == .operatorCollectionUnion else { return finishNode(name) }
+        var handles = name.unicodeScalars.first == "@"
+        while match(.operatorCollectionUnion) {
+            newlines()
+            if currentKind == .handleTypeName {
+                handles = true
+                advance()
+            } else {
+                guard currentKind == .typeName else { throw failure("Expected a type name.") }
+                _ = try typeNameCore()
+            }
+        }
+        if !handles { throw failure("A type union is written only of handle types.", first) }
+        return finishNode(name)
     }
 
     // The canonical type name: built-in types are lowercase, a quantity type names its unit.
     func typeNameCore() throws -> String {
-        let typeToken = advance()
+        let typeToken = take()
         var name = String(typeToken.text.dropFirst())
         if name == "Numeric" { throw failure("The numeric type helper is a keyword; use numeric without ':'.", typeToken) }
-        if Self.builtinTypeNames.contains(name) { name = name.lowercased() }
+        if Self.builtinTypeNames.contains(name) { name = GesLiteralForms.formName(name) }
         // Uppercase unit symbols such as N or Hz read as message-name tokens.
         if name == "Quantity", currentKind == .leftParen, peek().isWord || peekKind() == .identifier || peekKind() == .message, quantityUnitAhead() {
             advance()
@@ -384,7 +439,10 @@
             newlines()
             if allowType && match(.`as`) {
                 newlines()
-                try typeName()
+                try typeName(allowHandle: true, allowUnion: true)
+                // `resolved` marks a handle parameter whose state must be current before the handler runs; the
+                // validator restricts it to handler parameters of handle types.
+                if current.isIdentifier("resolved") { advanceKeyword() }
                 newlines()
             }
             finishNode()
@@ -416,7 +474,7 @@
         leaveRecoveryPoint()
         separators()
         while currentKind != .endOfFile {
-            if fragment && !Self.declarationKinds.contains(currentKind) && currentKind != .illegal {
+            if fragment && !Self.declarationKinds.contains(currentKind) && !isHandleDefinitionStart() && currentKind != .illegal {
                 try fragmentStatement()
                 continue
             }
@@ -448,9 +506,9 @@
         leaveRecoveryPoint()
     }
 
-    // Keeps a syntax error and continues; the nesting limit ends parsing.
+    // Keeps a syntax error, an ambiguous unit included, and continues; the nesting limit ends parsing.
     func record(_ error: Failure) throws {
-        guard error.diagnostic.code == GesSyntaxDiagnostic.syntax else { throw error }
+        guard error.diagnostic.code != GesSyntaxDiagnostic.sourceNestingExceeded else { throw error }
         diagnostics.append(error.diagnostic)
     }
 
@@ -477,6 +535,37 @@
     }
 
     func declaration() throws {
+        if isHandleDefinitionStart() {
+            startNode(.handleDefinition)
+        } else if isChangeRequestHandlerStart() {
+            startNode(.changeRequestHandler)
+        } else {
+            declarationNode()
+        }
+        if currentKind == .illegal {
+            let token = take()
+            throw failure("Illegal token '\(token.text)'.", token)
+        }
+        if match(.module) { throw failure("A module declaration must precede all other declarations and appear once.", previous) }
+        if match(.constant) {
+            try constantDeclaration()
+        } else if match(.record) {
+            try recordDeclaration()
+        } else if isHandleDefinitionStart() {
+            try handleDeclaration()
+        } else if currentKind == .function || currentKind == .predicate {
+            try routineDeclaration()
+        } else if isChangeRequestHandlerStart() {
+            try changeRequestHandlerDeclaration()
+        } else {
+            try handlerDeclaration()
+        }
+        finishNode()
+        if currentKind != .endOfFile && currentKind != .newLine && currentKind != .semicolon { throw failure("Expected a declaration separator.") }
+        separators()
+    }
+
+    func declarationNode() {
         switch currentKind {
         case .constant: startNode(.constantDefinition)
         case .record: startNode(.recordDefinition)
@@ -486,28 +575,75 @@
         case .illegal: startNode(.error)
         default: startNode(.eventHandler)
         }
-        if currentKind == .illegal {
-            let token = advance()
-            throw failure("Illegal token '\(token.text)'.", token)
+    }
+
+    // `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]` declares an internal handle type
+    // (specs/Language.md#internal-stores).
+    func isHandleDefinitionStart() -> Bool { current.isIdentifier("handle") && peekKind(1) == .handleTypeName }
+
+    func handleDeclaration() throws {
+        advanceKeyword()
+        newlines()
+        try expect(.handleTypeName)
+        newlines()
+        try expect(.of)
+        newlines()
+        try typeName()
+        newlines()
+        if matchWord("keyed") {
+            try expectWord("by")
+            newlines()
+            try expect(.handleTypeName)
+            guard peekKind(0) == .with && peek(1).isIdentifier("part") else { return }
+            newlines()
+            try expect(.with)
+            try expectWord("part")
+            try handleKeyType()
+            return
         }
-        if match(.module) { throw failure("A module declaration must precede all other declarations and appear once.", previous) }
-        if match(.constant) {
-            try constantDeclaration()
-        } else if match(.record) {
-            try recordDeclaration()
-        } else if currentKind == .function || currentKind == .predicate {
-            try routineDeclaration()
-        } else {
-            try handlerDeclaration()
+        try expect(.with)
+        try expectWord("id")
+        try handleKeyType()
+    }
+
+    // `:Number integer between <integer> and <integer>` or `:Text max <whole number>`.
+    func handleKeyType() throws {
+        newlines()
+        let typeToken = current
+        let name = try typeName()
+        newlines()
+        if name == "text" {
+            try expect(.max)
+            role(.keyword)
+            try handleKeyBound(negative: false)
+            return
         }
-        finishNode()
-        if currentKind != .endOfFile && currentKind != .newLine && currentKind != .semicolon { throw failure("Expected a declaration separator.") }
-        separators()
+        guard name == "number" else { throw failure("A handle key is ':Number integer between' or ':Text max'.", typeToken) }
+        try expectWord("integer")
+        try expectWord("between")
+        try handleKeyBound(negative: true)
+        try expect(.operatorAnd)
+        try handleKeyBound(negative: true)
+    }
+
+    func handleKeyBound(negative: Bool) throws {
+        newlines()
+        if negative { _ = match(.operatorMinus) }
+        let bound = current
+        if bound.kind != .float || !Self.isHandleKeyBound(bound.text) { throw failure("A handle key bound is a whole number.", bound) }
+        advance()
+    }
+
+    // 1 to 19 ASCII digits without a leading zero.
+    static func isHandleKeyBound(_ text: String) -> Bool {
+        let digits = text.utf8
+        guard (1...19).contains(digits.count), digits.first != UInt8(ascii: "0") || digits.count == 1 else { return false }
+        return digits.allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
     }
 
     func constantDeclaration() throws {
         guard currentKind == .constantReference else { throw failure("Expected constant name.") }
-        let nameToken = advance()
+        let nameToken = take()
         try expect(.be)
         newlines()
         switch try expression(15).shape {
@@ -540,23 +676,64 @@
         role(unlabeled ? .unlabeledField : .field)
         try expect(.colon)
         newlines()
-        try typeName()
+        let list = try typeName(allowHandle: true, allowUnion: true) == "list" && match(.leftParen)
+        let exact = try list && listElement()
         newlines()
-        if matchWord("clamped") {
+        if current.isIdentifier("clamped") {
+            if list { throw failure("A List field with an element type is not clamped.") }
+            advanceKeyword()
             try expectWord("between")
             _ = try expression(9)
             try expect(.operatorAnd)
             _ = try expression(9)
             newlines()
         }
+        let defaultStart = current
+        let hasDefault = match(.`default`)
+        if hasDefault {
+            newlines()
+            if exact && currentKind == .leftBracket && peekKind() == .rightBracket {
+                throw failure("The default of a fixed List is its fill element, not an empty List.", defaultStart)
+            }
+            _ = try expression(9)
+            newlines()
+        }
         var computed = false
         if matchWord("computed") {
+            if hasDefault { throw failure("Computed field cannot have a default.", defaultStart) }
             try expectWord("by")
             _ = try assemblyOrExpression()
             computed = true
         }
         if unlabeled && computed { throw failure("Computed field cannot be a parameter.", fieldStart) }
         finishNode()
+    }
+
+    // The element type and the optional bound of a `:List(T)` field after its `(`; true for `exactly`.
+    func listElement() throws -> Bool {
+        newlines()
+        try typeName()
+        newlines()
+        try expect(.rightParen)
+        var exact = false
+        if match(.max) {
+            role(.keyword)
+        } else if matchWord("exactly") {
+            exact = true
+        } else {
+            return false
+        }
+        let bound = current
+        if bound.kind != .float || !Self.isListBound(bound.text) { throw failure("A List bound is a positive whole number of at most 12 digits.", bound) }
+        advance()
+        return exact
+    }
+
+    // 1 to 12 ASCII digits without a leading zero.
+    static func isListBound(_ text: String) -> Bool {
+        let digits = text.utf8
+        guard (1...12).contains(digits.count), digits.first != UInt8(ascii: "0") else { return false }
+        return digits.allSatisfy { $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }
     }
 
     func routineDeclaration() throws {
@@ -567,6 +744,71 @@
         try expect(.be)
         newlines()
         _ = try assemblyOrExpression()
+    }
+
+    // `on changeRequest(request) for @Type { ... }` declares a change request handler (specs/Language.md#change-requests).
+    func isChangeRequestHandlerStart() -> Bool { currentKind == .on && peek(1).isIdentifier("changeRequest") }
+
+    func changeRequestHandlerDeclaration() throws {
+        try expect(.on)
+        newlines()
+        advanceKeyword()
+        newlines()
+        try parameters()
+        newlines()
+        try expect(.`for`)
+        newlines()
+        try expect(.handleTypeName)
+        newlines()
+        startNode(.block)
+        try expect(.leftBrace)
+        let outer = inChangeRequest
+        inChangeRequest = true
+        defer { inChangeRequest = outer }
+        try statements()
+        try expect(.rightBrace)
+        finishNode()
+    }
+
+    // Inside a change request handler, `accept` and `reject [#detail]` at the start of a statement decide the request;
+    // elsewhere, and when another token follows on the line, they remain names.
+    func isDecisionStatementStart() -> Bool {
+        guard inChangeRequest && currentKind == .identifier && (current.text == "accept" || current.text == "reject") else { return false }
+        let next = tokens[min(index + 1, tokens.count - 1)].kind
+        return next == .newLine || next == .semicolon || next == .rightBrace || next == .endOfFile || next == .tag && current.text == "reject"
+    }
+
+    func decisionStatement() {
+        let reject = current.text == "reject"
+        advanceKeyword()
+        if reject && currentKind == .tag { advance() }
+    }
+
+    // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
+    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
+    func isRefusalStatementStart() -> Bool {
+        inChangeRequest && currentKind == .identifier && current.text == "refuse" && Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    }
+
+    // The place names fields of the state from the handler's type on; each index is an expression.
+    func refusalStatement() throws {
+        advanceKeyword()
+        _ = try expression()
+        if matchWord("at") {
+            newlines()
+            repeat {
+                try expect(.identifier)
+                role(.member)
+                guard match(.leftBracket) else { continue }
+                newlines()
+                _ = try expression()
+                newlines()
+                try expect(.rightBracket)
+            } while match(.dot)
+        }
+        guard match(.with) else { return }
+        newlines()
+        try expect(.tag)
     }
 
     func handlerDeclaration() throws {
@@ -656,10 +898,17 @@
     func statement() throws {
         if current.isIdentifier("asm") {
             startNode(.assemblyBlock)
+        } else if isDecisionStatementStart() {
+            startNode(.decisionStatement)
+        } else if isRefusalStatementStart() {
+            startNode(.refusalStatement)
         } else if currentKind == .keywordRandom && peekKind() == .with {
             startNode(.seededRandomStatement)
+        } else if isVerbStatementStart() {
+            startNode(.verbStatement)
         } else {
             switch currentKind {
+            case .transaction: startNode(.transactionBlock)
             case .emit: startNode(.emitStatement)
             case .publish: startNode(.publishStatement)
             case .`let`: startNode(.letStatement)
@@ -676,8 +925,12 @@
         let start = index
         if matchWord("asm") {
             try assemblyBlock()
+        } else if isDecisionStatementStart() {
+            decisionStatement()
+        } else if isRefusalStatementStart() {
+            try refusalStatement()
         } else if currentKind == .emit || currentKind == .publish {
-            if peek().isIdentifier("after") {
+            if peek().isIdentifier("after") || peek().isIdentifier("every") || peek().kind == .on {
                 advance()
                 // As in C#, the send node starts at `after`, after any line break.
                 newlines()
@@ -689,6 +942,13 @@
             _ = try identifier()
             role(.letBinding)
             try expect(.be)
+            if peekKind(0) == .transaction {
+                newlines()
+                startNode(.transactionBlock)
+                try transactionBlock()
+                finishNode()
+                return
+            }
             _ = try assemblyOrExpression()
         } else if match(.`if`) {
             try conditionStatement()
@@ -700,9 +960,100 @@
             try expect(.with)
             _ = try expression()
             try body()
+        } else if currentKind == .transaction {
+            try transactionBlock()
+        } else if isVerbStatementStart() {
+            try verbStatement()
         } else {
             _ = try expression()
         }
+    }
+
+    // `transaction [overwrite] [keyed by key] { … }`: the statements of one transaction (specs/Language.md#transactions).
+    func transactionBlock() throws {
+        try expect(.transaction)
+        newlines()
+        _ = matchWord("overwrite")
+        newlines()
+        if matchWord("keyed") {
+            try expectWord("by")
+            newlines()
+            _ = try expression()
+            newlines()
+        }
+        guard currentKind == .leftBrace else { throw failure("Expected '{' but found \(currentKind).") }
+        if statementDepth >= 32 { throw failure("Statement nesting limit exceeded.", code: GesSyntaxDiagnostic.sourceNestingExceeded) }
+        statementDepth += 1
+        defer { statementDepth -= 1 }
+        startNode(.block)
+        advance()
+        try statements()
+        try expect(.rightBrace)
+        finishNode()
+    }
+
+    // The verbs of a transaction are contextual: a verb word starts a verb statement only when an operand follows it on the
+    // same line, so a variable named like a verb still reads as an expression.
+    func isVerbStatementStart() -> Bool {
+        guard currentKind == .identifier && Self.isVerbWord(current) else { return false }
+        return Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    }
+
+    static let verbOperandKinds: Set<GesTokenKind> = [
+        .handleTypeName, .identifier, .float, .unitNumber, .percentage, .text, .true, .false, .nothing, .tag, .typeName, .constantReference, .operatorMinus,
+        .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity,
+    ]
+
+    static func isVerbWord(_ token: GesToken) -> Bool {
+        switch token.text {
+        case "set", "add", "subtract", "scale", "raise", "lower", "append", "remove": true
+        default: false
+        }
+    }
+
+    func verbStatement() throws {
+        let verb = current.text
+        advanceKeyword()
+        switch verb {
+        case "set":
+            try verbPath()
+            try expect(.to)
+            try verbValue()
+        case "add", "append":
+            try verbValue()
+            try expect(.to)
+            try verbPath()
+        case "subtract":
+            try verbValue()
+            try expectWord("from")
+            try verbPath()
+        case "scale":
+            try verbPath()
+            try expectWord("by")
+            try verbValue()
+        case "raise", "lower":
+            try verbPath()
+            try expect(.to)
+            try expectWord("at")
+            try expectWord(verb == "raise" ? "least" : "most")
+            try verbValue()
+        default:
+            if current.isIdentifier("first") && peek(1).isIdentifier("from") {
+                advanceKeyword()
+                try expectWord("from")
+            }
+            try verbPath()
+        }
+    }
+
+    func verbPath() throws {
+        newlines()
+        _ = try expression(15)
+    }
+
+    func verbValue() throws {
+        newlines()
+        _ = try expression()
     }
 
     func publishStatement() throws {

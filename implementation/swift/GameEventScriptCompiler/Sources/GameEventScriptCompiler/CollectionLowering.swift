@@ -7,7 +7,7 @@ extension GesCompiler {
     // Selectors that an enclosing pipeline terminal evaluates inline, element by element.
     static let prefixSelectors: Set<String> = ["filter", "select"]
 
-    static let terminals: Set<String> = ["foreach", "filter", "select", "any", "all", "count", "sum", "average", "min", "max", "map", "group", "order", "distinct", "first", "last", "single", "objectMatch", "take", "drop", "draw"]
+    static let terminals: Set<String> = ["foreach", "filter", "select", "any", "all", "count", "sum", "average", "min", "max", "argmax", "argmin", "map", "group", "order", "distinct", "first", "last", "single", "objectMatch", "take", "drop", "draw"]
 
     // How a selector lowers, decided before any operand is evaluated.
     enum SelectorRoute {
@@ -27,8 +27,25 @@ extension GesCompiler {
         // Slices preserve Dice and reject Maps unless a filter/select has produced a List.
         case .setSlice: try slice(s, d, expression(source, r, scope), r)
         case .combinedPipeline(let root, let prefix): try pipeline(0, prefix, s, d, r, scope, sourceExpression: root)
-        case .prefixPipeline(let root, let prefix): try pipeline(expression(root, r, scope), prefix, s, d, r, scope)
-        case .operation: try selectorOperation(expression(source, r, scope), s, d, r, scope)
+        case .prefixPipeline(let root, let prefix): try pipeline(tryEmitLazyStoreSource(root, r, scope) ?? expression(root, r, scope), prefix, s, d, r, scope)
+        case .operation:
+            // Counting the keys, values or entries of a store reads no state.
+            if isAlwaysTrueCount(s), case .storeRead(_, _, let read) = source.kind, [.keys, .values, .entries].contains(read) { return try storeReadExpression(source, d, r, scope, selector: .count) }
+            try selectorOperation((iteratesSource(s) ? tryEmitLazyStoreSource(source, r, scope) : nil) ?? expression(source, r, scope), s, d, r, scope)
+        }
+    }
+
+    func isAlwaysTrueCount(_ s: GesSelector) -> Bool { s.operation == "count" && (s.expressions.isEmpty || s.expressions.first.flatMap(scalarConstant) == .boolean(true)) }
+
+    // Selectors whose lowering only iterates their source, so a store read can feed them lazily: the inline pipeline
+    // terminals and the folds and filtered choices of C#.
+    func iteratesSource(_ s: GesSelector) -> Bool {
+        switch s.operation {
+        case "foreach", "filter", "select", "any", "all", "sum", "average", "min", "max", "argmax", "argmin", "map", "group", "order", "objectMatch", "fold", "reduce": return true
+        case "count": return !isAlwaysTrueCount(s)
+        case "distinct", "first", "last", "single": return !s.expressions.isEmpty
+        case "choose": return !s.name.isEmpty || !s.weightName.isEmpty
+        default: return false
         }
     }
 
@@ -100,7 +117,7 @@ extension GesCompiler {
 
     func fold(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope, sourceExpression: GesExpression? = nil) throws {
         let accumulator = r.temporary()
-        let iterator = r.temporary()
+        var iterator = r.temporary()
         let item = r.temporary()
         var invalid: [Int] = []
         var row: GesComponentRow?
@@ -116,7 +133,13 @@ extension GesCompiler {
         }
         // As in C#, the seed is read first and moved under the selector's range, so the shared passes decide the rest.
         if s.operation == "fold" { r.emit(.move, accumulator, try expression(s.expressions[0], r, scope)) } else { r.emit(.loadNothing, accumulator) }
-        if let validSource { invalid.append(r.emit(.jumpIfNotTrue, 0, validSource)) } else { invalid.append(r.emit(.iteratorCreateOrJump, iterator, input)) }
+        if let validSource {
+            invalid.append(r.emit(.jumpIfNotTrue, 0, validSource))
+        } else {
+            let created = iteratorCreateOrJump(iterator, input, r)
+            iterator = created.iterator
+            invalid.append(created.jump)
+        }
         let first = s.operation == "reduce" ? r.emit(.iteratorNext, accumulator, iterator) : nil
         let loop = r.mark()
         let end = r.emit(.iteratorNext, row.map { builder.list($0.components) } ?? item, iterator, flags: row == nil ? 0 : 32)
@@ -139,7 +162,7 @@ extension GesCompiler {
     }
 
     func weightedChoose(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
-        let iterator = r.temporary()
+        var iterator = r.temporary()
         let item = r.temporary()
         let itemsBuilder = r.temporary()
         let weightsBuilder = r.temporary()
@@ -148,7 +171,8 @@ extension GesCompiler {
         let zero = r.temporary()
         let infinity = r.temporary()
         let comparison = r.temporary()
-        let invalid = r.emit(.iteratorCreateOrJump, iterator, input)
+        let invalid: Int
+        (iterator, invalid) = iteratorCreateOrJump(iterator, input, r)
         r.emit(.listBuilderCreate, itemsBuilder)
         r.emit(.listBuilderCreate, weightsBuilder)
         let begin = r.mark()
@@ -199,7 +223,7 @@ extension GesCompiler {
     static let collectionTerminals: Set<String> = ["filter", "select", "map", "group", "distinct", "order", "take", "drop", "draw"]
 
     // Terminals that consume the whole current element.
-    static let materializedTerminals: Set<String> = ["filter", "map", "group", "distinct", "order", "first", "last", "single", "min", "max", "objectMatch", "take", "drop", "draw"]
+    static let materializedTerminals: Set<String> = ["filter", "map", "group", "distinct", "order", "first", "last", "single", "min", "max", "argmax", "argmin", "objectMatch", "take", "drop", "draw"]
 
     // The registers and jumps of one pipeline loop, which its start, element and finish share.
     struct PipelineLoop {
@@ -227,7 +251,7 @@ extension GesCompiler {
         }
         var loop = try pipelineStart(source, prefix, s, d, r, scope, sourceExpression: sourceExpression)
         try pipelineElement(&loop, prefix, s, d, r, scope)
-        try pipelineFinish(loop, s, d, r)
+        try pipelineFinish(loop, s, d, r, scope)
     }
 
     // A selector without a projection, or one that projects its own binding.
@@ -241,12 +265,15 @@ extension GesCompiler {
         var loop = PipelineLoop()
         loop.iterator = r.temporary()
         loop.item = r.temporary()
-        if sourceExpression == nil && prefix.isEmpty && ["distinct", "order", "group"].contains(s.operation) { collectionGuard(source, group: s.operation == "group", &loop.invalid, r) }
+        // A lazy store read always lists, so it needs no source guard.
+        if sourceExpression == nil && prefix.isEmpty && ["distinct", "order", "group"].contains(s.operation) && !isLazyStoreSource(source, r) { collectionGuard(source, group: s.operation == "group", &loop.invalid, r) }
         let row: GesComponentRow?
         if let sourceExpression {
             row = try componentIterator(loop.iterator, sourceExpression, &loop.invalid, r, scope, guardedTerminal: prefix.isEmpty ? s : nil)
         } else {
-            loop.invalid.append(r.emit(.iteratorCreateOrJump, loop.iterator, source))
+            let created = iteratorCreateOrJump(loop.iterator, source, r)
+            loop.iterator = created.iterator
+            loop.invalid.append(created.jump)
             row = nil
         }
         loop.count = d
@@ -293,13 +320,20 @@ extension GesCompiler {
             loop.seen = r.temporary()
             r.emit(.loadFalse, loop.seen)
             r.emit(.loadNothing, loop.sum)
-        case "min", "max":
+        case "min", "max", "argmax", "argmin":
             loop.seen = r.temporary()
             loop.winner = r.temporary()
             loop.compare = r.temporary()
             r.emit(.loadFalse, loop.seen)
             r.emit(.loadNothing, d)
             r.emit(.loadNothing, loop.winner)
+            if s.operation == "argmax" || s.operation == "argmin" {
+                // The 1-based position of the current element, counted from 0 so that each step first advances it.
+                loop.count = r.temporary()
+                loop.one = r.temporary()
+                r.emit(.loadInteger, loop.count)
+                r.emit(.loadInteger, loop.one, payload: 1)
+            }
         case "single":
             loop.count = r.temporary()
             loop.one = r.temporary()
@@ -318,6 +352,8 @@ extension GesCompiler {
         if Self.materializedTerminals.contains(s.operation) { materializeRow(current, r) }
         // Implicit aggregates consume the whole element, just like an identity projection.
         if s.expressions.isEmpty && Self.aggregateSelectors.contains(s.operation) { materializeRow(current, r) }
+        // `[:argmax]` and `[:argmin]` count the position before the projection, as C# does.
+        if s.operation == "argmax" || s.operation == "argmin" { r.emit(.add, loop.count, loop.count, loop.one) }
         if !s.expressions.isEmpty { bindComponents(s.names, fallback: s.name, current: current, r, child) }
         let projected = projectsCurrent(s) ? current : try s.expressions.first.map { try expression($0, r, child) } ?? current
         let value = s.operation == "map" && s.expressions.count > 1 ? try expression(s.expressions[1], r, child) : current
@@ -369,19 +405,22 @@ extension GesCompiler {
             loop.nextJumps.append(r.emit(.jump))
             r.mark([add])
             r.emit(.add, loop.sum, loop.sum, projected, flags: 64)
-        case "min", "max":
+        case "min", "max", "argmax", "argmin":
+            // `[:argmax]` and `[:argmin]` keep the winner's position instead of the winner.
+            var winner = current
+            if s.operation == "argmax" || s.operation == "argmin" { winner = loop.count }
             let compareJump = r.emit(.jumpIfTrue, 0, loop.seen)
-            r.emit(.move, d, current)
+            if winner != d { r.emit(.move, d, winner) }
             r.emit(.move, loop.winner, projected)
             r.emit(.loadTrue, loop.seen)
             loop.nextJumps.append(r.emit(.jump))
             r.mark([compareJump])
-            r.emit(s.operation == "min" ? .less : .greater, loop.compare, projected, loop.winner)
+            r.emit(s.operation == "min" || s.operation == "argmin" ? .less : .greater, loop.compare, projected, loop.winner)
             let update = r.emit(.jumpIfTrue, 0, loop.compare)
             r.emit(.loadTrue, loop.seen)
             loop.nextJumps.append(r.emit(.jump))
             r.mark([update])
-            r.emit(.move, d, current)
+            if winner != d { r.emit(.move, d, winner) }
             r.emit(.move, loop.winner, projected)
             r.emit(.loadTrue, loop.seen)
         case "first", "last", "single":
@@ -406,7 +445,7 @@ extension GesCompiler {
         }
     }
 
-    func pipelineFinish(_ loop: PipelineLoop, _ s: GesSelector, _ d: Int, _ r: GesRoutine) throws {
+    func pipelineFinish(_ loop: PipelineLoop, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         r.componentRows.removeValue(forKey: loop.item)
         r.mark(loop.nextJumps)
         r.emit(.jump, 0, 0, loop.start)
@@ -431,6 +470,14 @@ extension GesCompiler {
             close.append(r.emit(.jumpIfTrue, 0, loop.seen))
             r.emit(.loadInteger, d)
         }
+        if s.operation == "argmax" || s.operation == "argmin", let keysExpression = s.keys {
+            // Over a store, the winner's position selects its handle from the keys in the same order.
+            close.append(r.emit(.jumpIfNotTrue, 0, loop.seen))
+            let keys = try expression(keysExpression, r, scope)
+            let position = r.temporary()
+            r.emit(.move, position, d)
+            r.emit(.propertyAccess, d, position, keys)
+        }
         if s.operation == "average" {
             let empty = r.emit(.jumpIfNotTrue, 0, loop.count)
             r.emit(.divide, d, loop.sum, loop.count, flags: 64)
@@ -451,12 +498,13 @@ extension GesCompiler {
     }
 
     func aggregate(_ source: Int, average: Bool, _ d: Int, _ r: GesRoutine) {
-        let iterator = r.temporary()
+        var iterator = r.temporary()
         let item = r.temporary()
         let accumulator = average ? r.temporary() : d
         let count = average ? r.temporary() : d
         let one = average ? r.temporary() : d
-        let invalid = r.emit(.iteratorCreateOrJump, iterator, source)
+        let invalid: Int
+        (iterator, invalid) = iteratorCreateOrJump(iterator, source, r)
         let empty = r.emit(.iteratorNext, item, iterator)
         numericCopy(accumulator, item, r)
         if average {

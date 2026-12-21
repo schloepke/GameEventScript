@@ -1,0 +1,48 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the checked-in view code: models of documents that name a type, a handler set and handlers, with paths
+// and values whose type another field decides.
+schema :GeneratorState as {
+  level: :Percentage
+  mode: :Tag(#eco, #boost)
+}
+
+handle @Generator of :GeneratorState with id :Number integer between 0 and 7
+
+message SetLevel(level: :Percentage)
+message Stop()
+messages GeneratorActions as (SetLevel, Stop)
+
+model(views) schema :UI_View as {
+  source: :Type handle
+  actions: :HandlerSet optional
+  state: :List(:UI_Variable) max 16 optional
+  body: :UI_Node
+}
+
+schema :UI_Variable as {
+  name: :Text max 32 key
+  type: :Type
+  initial: value of type optional
+}
+
+schema :UI_Node as {
+  path: :Text max 128 path in source with roots state relative optional
+  initial: type at path optional
+  send: :Handler in actions optional
+  arguments: :List(:UI_Argument) max 8 covering send optional
+  children: :List(:UI_Node) max 8 depth 6 optional
+}
+
+schema :UI_Argument as {
+  name: :Text max 32 argument of send
+  value: type at name
+}
+
+// A record whose fields need a value.
+model(views) schema :UI_Binding as {
+  kind: :Type of @Generator
+  event: :Handler
+  events: :HandlerSet
+  held: value of kind
+}

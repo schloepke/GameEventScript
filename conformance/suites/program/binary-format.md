@@ -1988,26 +1988,26 @@ binary:
 
 ---
 
-## Test: invalid-reserved-opcode-e1
+## Test: invalid-reserved-opcode-f4
 
-This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with e1.
+This case checks the ParseLiteral binary contract. Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f4.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: invalid-reserved-opcode-e1
+id: invalid-reserved-opcode-f4
 compile:
   debugInfo: []
 binaryFixture:
-  id: gesb-v1-invalid-reserved-opcode-e1
-  resourceId: gesb-v1.invalid-reserved-opcode-e1
-  relativePath: GesbV1/invalid-reserved-opcode-e1.gesb
-  sha256: A40E35A9355C8D76AF18DADD389E75CE1925415ED0E5F325222EBA1F08F6DCB1
+  id: gesb-v1-invalid-reserved-opcode-f4
+  resourceId: gesb-v1.invalid-reserved-opcode-f4
+  relativePath: GesbV1/invalid-reserved-opcode-f4.gesb
+  sha256: D8C99C47F687A3D9A9EEB17F179CD540EF37C3D48A4AC97A2FAAFFE03F4E269D
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 0
-  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with e1."
+  derivation: "Replace byte(s) at ParseLiteral instruction 1, operand offset 0, with f4."
 ```
 
 ### Source code under test
@@ -3891,7 +3891,7 @@ steps:
 
 ## Test: Unknown binding flag bit is a read error
 
-Only binding flag bit `0x01` is defined; this fixture also sets bit `0x02` on the handler binding.
+Only binding flag bits `0x01` and `0x02` are defined; this fixture also sets bit `0x04` on the handler binding.
 
 ### Case description
 
@@ -3904,11 +3904,11 @@ binaryFixture:
   id: gesb-v1-tag-alternatives-unknown-flag
   resourceId: gesb-v1.tag-alternatives-unknown-flag
   relativePath: GesbV1/tag-alternatives-unknown-flag.gesb
-  sha256: BCD1B0DFA933BB7DE905297D48D0552857024DBCD8C8A2BAE0F356B40FBB518B
+  sha256: 4409D4454ACAB65F13B320A073AEF11765EDD68DED762D6BB596B3B14C845EF8
   compilerId: steph.ges.compiler.csharp
   compilerVersion: 0.1.0
   programVersion: 0
-  derivation: "set handler binding Flags to 0x03 at file byte offset 219; retain all other bytes"
+  derivation: "set handler binding Flags to 0x05 at file byte offset 219; retain all other bytes"
 ```
 
 ### Source code under test
@@ -3939,7 +3939,7 @@ binary:
 
 ## Test: Tag alternatives field without its flag is a read error
 
-Without Flags bit `0x01` the TagAlternativesList field must be zero; this fixture clears the flag and keeps the list index 3.
+Without Flags bits `0x01` and `0x02` the HandlerList field must be zero; this fixture clears the flag and keeps the list index 3.
 
 ### Case description
 
@@ -4077,4 +4077,1561 @@ gesBlock: expect
 binary:
   outcome: validationError
   errorCode: InvalidProgram
+```
+
+---
+
+## Test: Canonical handle type imports read and rewrite
+
+> **Since: 0.7.0**
+
+Each handle type the Program names is a `HandleType` binding (`0x22`) with the sentinel ID, its four-word hash and, for a type whose state is read, the first read as its entry address; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-types
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-handle-types
+  resourceId: gesb-v1.handle-types
+  relativePath: GesbV1/handle-types.gesb
+  sha256: B4104BC02A6101671E358922CC255654A7DF64866B7263104BF54A2FDAB28B89
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module handles
+on Seen(file as @RepoFile, other) {
+  emit Out(root: file.@root, label: file.label, drone: other is @Drone~)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: B4104BC02A6101671E358922CC255654A7DF64866B7263104BF54A2FDAB28B89
+  moduleName: handles
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: Two handle type imports of one name are a validation error
+
+> **Since: 0.7.0**
+
+Handle type names are unique among `HandleType` bindings, because instructions name the types by text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-type-duplicate-name
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-handle-type-duplicate-name
+  resourceId: gesb-v1.handle-type-duplicate-name
+  relativePath: GesbV1/handle-type-duplicate-name.gesb
+  sha256: E0985AB5F8D76748555DD9DE5D5CCC5AE815672B547C15EE6C0A5F3FDD94A7FC
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the name string index of the fifth binding (`Repository`, 9) with the index of `Drone` (7) at file byte offset 387; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module handles
+on Seen(file as @RepoFile, other) {
+  emit Out(root: file.@root, label: file.label, drone: other is @Drone~)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+  sectionType: 4
+  entryIndex: 4
+```
+
+---
+
+## Test: Canonical resolved arguments read and rewrite
+
+> **Since: 0.7.0**
+
+Binding Flags bit `0x02` marks the parameters a handler marks `resolved`: its HandlerList names one list holding their count and ascending positions, here `[2, 0, 2]`; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments
+  resourceId: gesb-v1.resolved-arguments
+  relativePath: GesbV1/resolved-arguments.gesb
+  sha256: B1B550EDE4D8EF4EAA1E571F2397398566C06FEB2F732942850727BB6A9848A9
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: B1B550EDE4D8EF4EAA1E571F2397398566C06FEB2F732942850727BB6A9848A9
+  moduleName: resolved
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: Resolved argument positions out of order are invalid
+
+> **Since: 0.7.0**
+
+Resolved argument positions ascend strictly; this fixture lists them as 2, 0.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-order
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-order
+  resourceId: gesb-v1.resolved-arguments-order
+  relativePath: GesbV1/resolved-arguments-order.gesb
+  sha256: 2C28CE61E78139FBAD4F7F9342E8035E42EFF9AEF20511B6CD0E6BFDFD2FAA44
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "swap the two positions of UInt16IndexList 2 to 2, 0 at file byte offsets 194 and 196; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+```
+
+---
+
+## Test: A resolved argument position past the arguments is invalid
+
+> **Since: 0.7.0**
+
+Each resolved position is less than the handler's argument count; this fixture names position 3 of three arguments.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-position
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-position
+  resourceId: gesb-v1.resolved-arguments-position
+  relativePath: GesbV1/resolved-arguments-position.gesb
+  sha256: 3CCAC85F3EA8DC18605D7A95E4EE8DB05D235C1EC061656CEE44AFB99D176B4D
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "set the last element of UInt16IndexList 2 from 2 to 3 at file byte offset 196; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+```
+
+---
+
+## Test: A resolved argument count running past its list is invalid
+
+> **Since: 0.7.0**
+
+The count 3 claims more positions than the two the list still holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-count
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-count
+  resourceId: gesb-v1.resolved-arguments-count
+  relativePath: GesbV1/resolved-arguments-count.gesb
+  sha256: 1DC1B9DD2ED76D104BF6922395310CF4B3F37501ACB4F43A4BA9F70AD2E12548
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "set the first element of UInt16IndexList 2 from 2 to 3 at file byte offset 192; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+```
+
+---
+
+## Test: Resolved arguments on a binding other than a message handler are invalid
+
+> **Since: 0.7.0**
+
+Only `MessageHandler` bindings may carry resolved arguments; this fixture gives the outbound `Out` binding the flag and the list.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: resolved-arguments-kind
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-resolved-arguments-kind
+  resourceId: gesb-v1.resolved-arguments-kind
+  relativePath: GesbV1/resolved-arguments-kind.gesb
+  sha256: A2C228630224A0F398F220273D88C6F32BE5D8C76D07D7635422D06750542E0F
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "set the Flags of the second binding to 0x02 at file byte offset 263 and its HandlerList to 2 at file byte offset 280; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module resolved
+on Seen(drone as @Drone resolved, count, other as @Drone resolved) {
+  emit Out(id: drone.@id, altitude: other.altitude)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidProgram
+```
+
+---
+
+## Test: A unit in the Modifiers of `Add` is invalid
+
+> **Since: 0.7.0**
+
+Only the unit opcodes define a unit field; `Add` defines only Numeric (`0x40`). Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-add-unit
+binaryFixture:
+  id: gesb-v1-modifiers-add-unit
+  resourceId: gesb-v1.modifiers-add-unit
+  relativePath: GesbV1/modifiers-add-unit.gesb
+  sha256: BED40AAC24BBE1AD6CAABA395C9903AF9F7E803F281E598A6A802A6857A87900
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 2 (Add) of valid-runtime.gesb with 2 (meter); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A flag in the Modifiers of `LoadInteger` is invalid
+
+> **Since: 0.7.0**
+
+`LoadInteger` defines only its unit field (bits 0..5); bit `0x40` is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-flag
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-flag
+  resourceId: gesb-v1.modifiers-load-integer-flag
+  relativePath: GesbV1/modifiers-load-integer-flag.gesb
+  sha256: E81FD0DF68802E790B6DBF2909CD77165FD6F87DBB80B0CD97871AAEE1E2D62D
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x40; all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A bit above the unit field of `LoadInteger` is invalid
+
+> **Since: 0.7.0**
+
+`LoadInteger` defines only its unit field (bits 0..5); a defined unit with bit `0x80` is still invalid. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-high-bit
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-high-bit
+  resourceId: gesb-v1.modifiers-load-integer-high-bit
+  relativePath: GesbV1/modifiers-load-integer-high-bit.gesb
+  sha256: 52EBFC7278E12F2793F68B7C3676D4D47410B6F2BC5EA574D35F58E237C7356E
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x82; all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The largest reserved UnitId in the unit field of `LoadInteger` is invalid
+
+> **Since: 0.7.0**
+
+The unit field of `LoadInteger` spans bits 0..5 and holds UnitIds 0 to 63, of which only the defined ids 0 to 50 are valid; `0x3F` is the reserved UnitId 63.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-reserved-unit
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-reserved-unit
+  resourceId: gesb-v1.modifiers-load-integer-reserved-unit
+  relativePath: GesbV1/modifiers-load-integer-reserved-unit.gesb
+  sha256: 571B318624B7904F5B6A882B7B05FC3E664FB46DBADCF3C6C78F3D36ABCB944E
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x3F (UnitId 63); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The first reserved UnitId 51 in the unit field of `LoadInteger` is invalid
+
+> **Since: 0.7.0**
+
+UnitId 51 follows the last defined UnitId 50 and fits the unit field of `LoadInteger`, but it is reserved, so it is invalid like every other undefined UnitId.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-load-integer-unit-51
+binaryFixture:
+  id: gesb-v1-modifiers-load-integer-unit-51
+  resourceId: gesb-v1.modifiers-load-integer-unit-51
+  relativePath: GesbV1/modifiers-load-integer-unit-51.gesb
+  sha256: 86FBD0B7813A84907DBD68A378B3BD8C0B6AEE4C99E6A6F6332262D4B8EC920F
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 1 (LoadInteger) of valid-runtime.gesb with 0x33 (UnitId 51); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A flag in the Modifiers of `EmitMessage` is invalid
+
+> **Since: 0.7.0**
+
+`EmitMessage` defines no Modifiers field, so its byte is zero; bit `0x20` is no predicate flag for it. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-emit-flag
+binaryFixture:
+  id: gesb-v1-modifiers-emit-flag
+  resourceId: gesb-v1.modifiers-emit-flag
+  relativePath: GesbV1/modifiers-emit-flag.gesb
+  sha256: EB1C42827784EB6F3F787CD9E76E414A123C09F9E23EACA5F9A9DB4A7D70AB3B
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 3 (EmitMessage) of valid-runtime.gesb with 0x20; all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A unit in the Modifiers of `ReturnVoid` is invalid
+
+> **Since: 0.7.0**
+
+`ReturnVoid` defines no Modifiers field, so its byte is zero. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-return-unit
+binaryFixture:
+  id: gesb-v1-modifiers-return-unit
+  resourceId: gesb-v1.modifiers-return-unit
+  relativePath: GesbV1/modifiers-return-unit.gesb
+  sha256: BEF349DFFD7496DCB70FABEE82D6C91EF6471800F9A2FFD2DB3CB78C573ACA25
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 42
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 4 (ReturnVoid) of valid-runtime.gesb with 1 (degree); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module binaryfixture
+on Start(value) { emit Done(value: value) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A unit in the Modifiers of `Call` is invalid
+
+> **Since: 0.7.0**
+
+`Call` defines only NormalizeResultAsPredicate (`0x20`); a unit is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: modifiers-call-unit
+binaryFixture:
+  id: gesb-v1-modifiers-call-unit
+  resourceId: gesb-v1.modifiers-call-unit
+  relativePath: GesbV1/modifiers-call-unit.gesb
+  sha256: 255522A87F3C1FD4E92B70FCB613B9780A86A8587F315ADFC50E35812EE9FFE6
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  compareCompiledRuntime: false
+  derivation: "Replace the Modifiers of instruction 2 (Call) of gesa-float-staging.gesb with 2 (meter); all remaining bytes are unchanged."
+```
+
+### Source code under test
+
+```ges
+module gesadump.floatstaging
+
+function identity(_ value) be value
+
+on Start {
+  emit Done(small: identity(0.00001), large: identity(100000000000000000000.0), percentage: identity(1000000000000000000%))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Canonical nested verb paths read and rewrite
+
+> **Since: 0.7.0**
+
+`TransactionPath` names its place by a path text with `[]` for each index and lists the registers of the indexes; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path
+  resourceId: gesb-v1.transaction-path
+  relativePath: GesbV1/transaction-path.gesb
+  sha256: 9ABC334C5AE45FD8EE090D8AF889467A6F260AD2AF0139A0C19B2474FB347FD9
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: 9ABC334C5AE45FD8EE090D8AF889467A6F260AD2AF0139A0C19B2474FB347FD9
+  moduleName: paths
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: A path of one name is invalid
+
+> **Since: 0.7.0**
+
+Every place has one opcode: a field and an element of a field keep `TransactionStore` and its siblings.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-one-name
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-one-name
+  resourceId: gesb-v1.transaction-path-one-name
+  relativePath: GesbV1/transaction-path-one-name.gesb
+  sha256: 13A95D417888BED7B58D9152B65DA546D1B26EF6D14A3CF52A2982927F7D7A81
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the path (word C) of the first TransactionPath with the index of `Flow` (3) at file byte offset 376; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path outside the text table is invalid
+
+> **Since: 0.7.0**
+
+The path is an index into the StringTable.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-missing-text
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-missing-text
+  resourceId: gesb-v1.transaction-path-missing-text
+  relativePath: GesbV1/transaction-path-missing-text.gesb
+  sha256: 25581F3A019577434FA9D039DC3D862FEA39D797CA724A4DAAE07F015BAEB230
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the path (word C) of the first TransactionPath with 200 at file byte offset 376; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidStringIndex
+```
+
+---
+
+## Test: A path with another number of index registers is invalid
+
+> **Since: 0.7.0**
+
+`steps[].card.tags[]` has two indexes, so the empty register list does not fit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-index-count
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-index-count
+  resourceId: gesb-v1.transaction-path-index-count
+  relativePath: GesbV1/transaction-path-index-count.gesb
+  sha256: 89E9CA26C0E9EF3B00AE88A764DAEE815D9194DD38697272BCD2145B05B42666
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the index registers (word B) of the first TransactionPath with the index of the empty list (1) at file byte offset 374; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Index registers outside the list table are invalid
+
+> **Since: 0.7.0**
+
+The registers of the indexes are one list of the Program.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-missing-list
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-missing-list
+  resourceId: gesb-v1.transaction-path-missing-list
+  relativePath: GesbV1/transaction-path-missing-list.gesb
+  sha256: FA235C869FDC5E4FCF37EA5F95450ECA601111EB4C905C5D519CE1C0C4742344
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the index registers (word B) of the first TransactionPath with 200 at file byte offset 374; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidListIndex
+```
+
+---
+
+## Test: A path with an unknown verb is invalid
+
+> **Since: 0.7.0**
+
+The verbs are numbered 0 to 9; the removal of entries has no path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-unknown-verb
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-unknown-verb
+  resourceId: gesb-v1.transaction-path-unknown-verb
+  relativePath: GesbV1/transaction-path-unknown-verb.gesb
+  sha256: FB80AE38D17642DE061B802C1B320C7FAF77AA1B0396DB49AFF1BC15309CFDAC
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the verb (word D) of the first TransactionPath with 10 at file byte offset 378; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: An `append` to an element of a List is invalid
+
+> **Since: 0.7.0**
+
+`append` and `remove first` need a List at the end of the path, and no List holds Lists.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-append-element
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-append-element
+  resourceId: gesb-v1.transaction-path-append-element
+  relativePath: GesbV1/transaction-path-append-element.gesb
+  sha256: 6D99F8975A979ABD041A5D0F45F2555FBF7504199AA9818AFA27B56A59BB3460
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the verb (word D) of the first TransactionPath with 6 (Append) at file byte offset 378; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A `remove first` with a value is invalid
+
+> **Since: 0.7.0**
+
+The value register is zero for `remove first`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-remove-first-value
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-remove-first-value
+  resourceId: gesb-v1.transaction-path-remove-first-value
+  relativePath: GesbV1/transaction-path-remove-first-value.gesb
+  sha256: 5069D6E31C29107DFC6450F823199EAC7EC8817B4781AC298ED430C13EB13F46
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the value (word A) of the second TransactionPath with 1 at file byte offset 388; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path value outside the registers is invalid
+
+> **Since: 0.7.0**
+
+The value is a register of the routine.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-value-register
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-value-register
+  resourceId: gesb-v1.transaction-path-value-register
+  relativePath: GesbV1/transaction-path-value-register.gesb
+  sha256: BC92809FC193BF6B4E72135E36B3337AE685B0155D7CF7EB4AD37B91A3416013
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the value (word A) of the first TransactionPath with 200 at file byte offset 372; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path with Modifiers is invalid
+
+> **Since: 0.7.0**
+
+Every bit an opcode does not define in its Modifiers must be zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-modifiers
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-modifiers
+  resourceId: gesb-v1.transaction-path-modifiers
+  relativePath: GesbV1/transaction-path-modifiers.gesb
+  sha256: 18F89D2891478CD97B9F27A876CFC24B554CBD3D941DF8AA52B3A4D5BEF8163A
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the Modifiers of the first TransactionPath with 1 at file byte offset 367; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The path text `steps[1].car.tags[]` is invalid
+
+> **Since: 0.7.0**
+
+A path text holds no index numbers; `[]` stands for each index.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-literal-index
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-literal-index
+  resourceId: gesb-v1.transaction-path-literal-index
+  relativePath: GesbV1/transaction-path-literal-index.gesb
+  sha256: 245F429412C6E90F929AB286C9459746D5D87160BAC2D9FD445EA6F5F342B6D1
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the text `steps[].card.tags[]` with `steps[1].car.tags[]` at file byte offset 106; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The path text `steps[]..ard.tags[]` is invalid
+
+> **Since: 0.7.0**
+
+Every name of a path is a field name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-empty-name
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-empty-name
+  resourceId: gesb-v1.transaction-path-empty-name
+  relativePath: GesbV1/transaction-path-empty-name.gesb
+  sha256: 92CDCB89C4A3BBB3E01C54C3391DDC26E226718A8D43831025D29CE3281BDDDD
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the text `steps[].card.tags[]` with `steps[]..ard.tags[]` at file byte offset 106; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: The path text `steps[].card.tag[].` is invalid
+
+> **Since: 0.7.0**
+
+A path ends with a name or an index.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-trailing-dot
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-trailing-dot
+  resourceId: gesb-v1.transaction-path-trailing-dot
+  relativePath: GesbV1/transaction-path-trailing-dot.gesb
+  sha256: 312F249F54CA3446B9170F1A5F498A1DB723F1219C7688754AA6E4FE7C6457F5
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the text `steps[].card.tags[]` with `steps[].card.tag[].` at file byte offset 106; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+on Go(flow as @Flow, at) {
+  transaction {
+    set flow.steps[at].card.tags[2] to 'x'
+    remove first from flow.card.tags
+    set flow.card.bio to 'y'
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Canonical nested verb paths of an internal store read and rewrite
+
+> **Since: 0.7.0**
+
+`Defaults` and `SetDefaults` teach the store the records of the path, and a checked cast lists the uncast value behind the indexes; the Program rewrites byte for byte.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-internal
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-internal
+  resourceId: gesb-v1.transaction-path-internal
+  relativePath: GesbV1/transaction-path-internal.gesb
+  sha256: 132164679D50F257FC2CAA883F16FE7E796919134AB410248CD2A4649B7364EF
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: valid
+  rewriteByteExact: true
+  rewriteSha256: 132164679D50F257FC2CAA883F16FE7E796919134AB410248CD2A4649B7364EF
+  moduleName: paths
+  opaqueSectionCount: 0
+```
+
+---
+
+## Test: Defaults at a path takes no register list
+
+> **Since: 0.7.0**
+
+`Defaults` reads only the store, the path and its label.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-defaults-list
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-defaults-list
+  resourceId: gesb-v1.transaction-path-defaults-list
+  relativePath: GesbV1/transaction-path-defaults-list.gesb
+  sha256: 0921263BF96D4BABAB4BF56372532DAE80B59836177D293B82B65B0EAFF24100
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the register list (word B) of the Defaults TransactionPath with 5 at file byte offset 395; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: SetDefaults at a path needs a record for each record of the path
+
+> **Since: 0.7.0**
+
+`trail[].x` goes through one record, so its list holds one register.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-set-defaults-count
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-set-defaults-count
+  resourceId: gesb-v1.transaction-path-set-defaults-count
+  relativePath: GesbV1/transaction-path-set-defaults-count.gesb
+  sha256: 0FF8388BA10F0568096F81DD3DA1A5DDBDA9D45A6C9440AC4E7C5E36848EF60D
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the register list (word B) of the SetDefaults TransactionPath with the list of two registers (6) at file byte offset 507; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: SetDefaults at a path names no entry
+
+> **Since: 0.7.0**
+
+`YRegister` is zero.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-set-defaults-handle
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-set-defaults-handle
+  resourceId: gesb-v1.transaction-path-set-defaults-handle
+  relativePath: GesbV1/transaction-path-set-defaults-handle.gesb
+  sha256: 0805150FB81FB7541D075CF5DAFE336ABDAEEDF01AEA745999C039422517D252
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace YRegister of the SetDefaults TransactionPath with 1 at file byte offset 503; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: A path without a checked cast lists its indexes alone
+
+> **Since: 0.7.0**
+
+The register of the uncast value needs the flag CheckedCast.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-checked-cast-missing
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-checked-cast-missing
+  resourceId: gesb-v1.transaction-path-checked-cast-missing
+  relativePath: GesbV1/transaction-path-checked-cast-missing.gesb
+  sha256: 540BB9C1F9E9007A0C57116C7C3A85A8CCB5DB3A8ADD6D3A3E66CDAA9DEEB76E
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the Modifiers of the Set TransactionPath with 0 at file byte offset 578; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
+```
+
+---
+
+## Test: Only Set at a path has a checked cast
+
+> **Since: 0.7.0**
+
+Arithmetic checks the kinds of its numbers itself.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: transaction-path-checked-cast-add
+compile:
+  debugInfo: []
+binaryFixture:
+  id: gesb-v1-transaction-path-checked-cast-add
+  resourceId: gesb-v1.transaction-path-checked-cast-add
+  relativePath: GesbV1/transaction-path-checked-cast-add.gesb
+  sha256: F8CFF819105354D3D5B38F16C2545B381B5F5508BE452FC63D7F074621077693
+  compilerId: steph.ges.compiler.csharp
+  compilerVersion: 0.1.0
+  programVersion: 0
+  derivation: "replace the verb (word D) of the Set TransactionPath with Add (1) at file byte offset 591; retain all other bytes"
+```
+
+### Source code under test
+
+```ges
+module paths
+record :Pos as { x: :Number default 0 }
+record :Unit as { trail: :List(:Pos) max 2 default [] }
+handle @Unit of :Unit with id :Number integer between 1 and 9
+on Go(at) {
+  transaction { set @Unit(1).trail[at].x to 3 }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+binary:
+  outcome: validationError
+  errorCode: InvalidOperand
 ```

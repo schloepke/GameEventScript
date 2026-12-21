@@ -63,10 +63,11 @@ public sealed class GameEventScriptProfilerTests
         var measurement = profiler.CreateProgramProfiler(program);
         for (var index = 0; index < 1000; index++) RecordInstruction();
         measurement.FinishSlice();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var index = 0; index < 1000; index++) RecordInstruction();
-        measurement.FinishSlice();
-        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        var allocated = AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var index = 0; index < 1000; index++) RecordInstruction();
+            measurement.FinishSlice();
+        });
         Assert.AreEqual(0L, allocated);
         Assert.AreEqual(2000L, profiler.Programs[0].Counts[0]);
 

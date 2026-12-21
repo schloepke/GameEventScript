@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Compiler) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 /// Compiler output configuration; no host state or file-system paths are required.
@@ -32,6 +32,16 @@ public final class GesProgramBuilder {
     var sources: [GesSource] = []
     var options = GesCompileOptions()
     var catalog: (any GesExternalTypeCatalog)?
+    var handleTypes: [String: GesHandleType] = [:]
+    // The handle type names in first declaration order, as C#'s Dictionary enumerates them; a replacement keeps its place.
+    var handleTypeOrder: [String] = []
+    var enumerableHandleTypes: Set<String>?
+    // What the sources may do with the stores of external types, by name; a type without a mark is unknown.
+    var handleAccess: [String: GesHandleAccess] = [:]
+
+    /// The warnings of the last `compile(options:)` call, in report order; empty before the first call. Warnings do not
+    /// fail a compilation, and a failed compilation reports them as of its validation.
+    public private(set) var warnings: [GesDiagnostic] = []
 
     /// Creates an empty source builder with default compile options. `GameEventScriptProgram.makeBuilder()` is
     /// equivalent.
@@ -64,6 +74,37 @@ public final class GesProgramBuilder {
         return self
     }
 
+    /// Declares the handle types the sources may name as `@Name`, usually from `GesSchemaSet.handleTypes`. A later
+    /// declaration of the same name replaces an earlier one; the roots of attached and keyed types are known through
+    /// `GesHandleType.root` and need not be declared separately. Returns this builder.
+    @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>) -> Self { withHandleTypes(types, access: .unknown) }
+
+    /// Declares handle types as `withHandleTypes(_:)` does and tells the compiler what the sources may do with their
+    /// stores (specs/Language.md#ownership): a transaction block that writes a type marked `.readOnly` or `.cached` is a
+    /// `validate.invalidVerb` error, while a block on any other type compiles and the host decides when it runs. The mark applies to the given types, not to their roots; a later declaration of a name
+    /// replaces its mark. Returns this builder.
+    @discardableResult public func withHandleTypes(_ types: some Sequence<GesHandleType>, access: GesHandleAccess) -> Self {
+        for type in types {
+            handleAccess[type.name] = access
+            var current: GesHandleType? = type
+            while let handle = current {
+                if handleTypes[handle.name] == nil { handleTypeOrder.append(handle.name) }
+                if handle === type || handleTypes[handle.name] == nil { handleTypes[handle.name] = handle }
+                current = handle.root
+            }
+        }
+        return self
+    }
+
+    /// Tells the compiler which handle types the host enumerates (`GesHandleResolver.handles(root:)`), so that a store
+    /// read of any other declared type, which reads as nothing, reports a `validate.handleTypeNotEnumerable` warning in
+    /// `warnings`. Without this call the compiler does not know and warns about none; each call replaces the previous
+    /// set. Names are written without `@`. Returns this builder.
+    @discardableResult public func withEnumerableHandleTypes(_ names: some Sequence<String>) -> Self {
+        enumerableHandleTypes = Set(names)
+        return self
+    }
+
     /// Compiles all accumulated sources into one immutable, validated Program. Explicit options override builder
     /// options for this call.
     ///
@@ -72,10 +113,21 @@ public final class GesProgramBuilder {
     public func compile(options: GesCompileOptions? = nil) throws -> GameEventScriptProgram {
         let configuration = options ?? self.options
         guard configuration.debugInfo.rawValue & ~GesDebugInfoOptions.all.rawValue == 0 else { throw GesApiError.invalidArgument("Unknown debug information option") }
+        warnings = []
         // Each source's own rules report first, in source order; the program-wide rules follow.
         var sourceDiagnostics: [GesDiagnostic] = []
         let modules = try sources.map { try GesSyntaxBinder.parse($0, validation: &sourceDiagnostics) }
-        let validator = GesAstValidator(modules: modules, catalog: catalog, diagnostics: sourceDiagnostics)
+        let validator = GesAstValidator(
+            modules: modules,
+            catalog: catalog,
+            handleTypes: handleTypes,
+            handleTypeOrder: handleTypeOrder,
+            enumerableHandleTypes: enumerableHandleTypes,
+            handleAccess: handleAccess,
+            hostLibrary: catalog.map(GesHostLibrary.isOffered) ?? false,
+            diagnostics: sourceDiagnostics
+        )
+        defer { warnings = validator.warnings }
         try validator.validate()
         return try GesCompiler(validator, sources: sources, options: configuration).compile()
     }

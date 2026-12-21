@@ -34,6 +34,8 @@ public static class GesDiagnosticCodes
     public const string ParseSyntax = "parse.syntax";
     /// <summary>Source exceeds the portable expression or statement nesting limit.</summary>
     public const string ParseSourceNestingExceeded = "parse.sourceNestingExceeded";
+    /// <summary>A number is followed by an ambiguous data spelling such as <c>KB</c>; the symbol is that spelling.</summary>
+    public const string ParseAmbiguousUnit = "parse.ambiguousUnit";
     /// <summary>A record type is declared more than once, or also declared by an external type.</summary>
     public const string ValidateDuplicateType = "validate.duplicateType";
     /// <summary>Two predicates share the same signature (name plus ordered argument labels).</summary>
@@ -80,6 +82,70 @@ public static class GesDiagnosticCodes
     /// A <c>without</c> tag filter uses <c>|</c> alternatives, which only <c>matching</c> filters allow.
     /// </summary>
     public const string ValidateInvalidTagFilter = "validate.invalidTagFilter";
+    /// <summary>An <c>@Name</c> names no handle type of the compilation's handle types.</summary>
+    public const string ValidateUnknownHandleType = "validate.unknownHandleType";
+    /// <summary>
+    /// A warning, not an error: a script reads the store of a handle type the host does not enumerate, which reads as
+    /// Nothing (<c>GesProgramBuilder.WithEnumerableHandleTypes</c>).
+    /// </summary>
+    public const string ValidateHandleTypeNotEnumerable = "validate.handleTypeNotEnumerable";
+    /// <summary>
+    /// A handle type is used where it is not allowed: <c>as @Name</c> outside a parameter or field, <c>@Name~</c> or
+    /// <c>h.version</c> of a type without versions, or a union mixing handle and other types.
+    /// </summary>
+    public const string ValidateInvalidHandleUse = "validate.invalidHandleUse";
+    /// <summary>
+    /// A projected handle type names no projection of the type's state, projects a type with a part, stands beside the same type
+    /// without projection in a union, or reads a member that is no field of its projection.
+    /// </summary>
+    public const string ValidateInvalidProjection = "validate.invalidProjection";
+    /// <summary>A projected handle passes to a wider view, or <c>as</c> converts it to a schema its projection does not narrow.</summary>
+    public const string ValidateHandleWidening = "validate.handleWidening";
+    /// <summary>A verb (<c>set</c>, <c>add</c>, <c>remove</c>, ...) stands outside a <c>transaction</c> block.</summary>
+    public const string ValidateVerbOutsideTransaction = "validate.verbOutsideTransaction";
+    /// <summary>A <c>transaction</c> block contains <c>emit</c>, <c>publish</c>, <c>cancel</c> or another block.</summary>
+    public const string ValidateForbiddenInTransaction = "validate.forbiddenInTransaction";
+    /// <summary>A change request handler writes a store, sends, cancels a send or draws a random value.</summary>
+    public const string ValidateForbiddenInChangeRequest = "validate.forbiddenInChangeRequest";
+    /// <summary>A path through a change request handler ends without <c>accept</c> or <c>reject</c>.</summary>
+    public const string ValidateUndecidedChangeRequest = "validate.undecidedChangeRequest";
+    /// <summary>A Program declares a second change request handler for one handle type.</summary>
+    public const string ValidateDuplicateChangeRequestHandler = "validate.duplicateChangeRequestHandler";
+    /// <summary>
+    /// A change request handler does not take exactly one untyped parameter, or names a type this host cannot receive
+    /// change requests for: an internal type, or one marked read only or accepting changes.
+    /// </summary>
+    public const string ValidateInvalidChangeRequestHandler = "validate.invalidChangeRequestHandler";
+    /// <summary>
+    /// The place of a <c>refuse</c> in a change request handler is no place of its type's state: a name the record lacks, a
+    /// computed field, a step through anything but a record or one List element, more than 16 parts, or a type without a state.
+    /// </summary>
+    public const string ValidateInvalidRefusal = "validate.invalidRefusal";
+    /// <summary>A warning, not an error: no path reaches a statement, such as one after <c>accept</c> or <c>reject</c> in the same block.</summary>
+    public const string ValidateUnreachableStatement = "validate.unreachableStatement";
+    /// <summary>The <c>as</c> name of a deferred send is not used exactly once, as the whole value of one message argument.</summary>
+    public const string ValidateBoundEntryArgument = "validate.boundEntryArgument";
+    /// <summary>A deferred send watches an operand whose known type does not fit its condition.</summary>
+    public const string ValidateInvalidWatch = "validate.invalidWatch";
+    /// <summary>
+    /// A subscription's operand has a known type that cannot be subscribed: not a handle, a log type, a type without state
+    /// or a projected store.
+    /// </summary>
+    public const string ValidateInvalidSubscription = "validate.invalidSubscription";
+    /// <summary>
+    /// A <c>handle</c> declaration names an unknown record or root, a key out of range, a name already declared, or a record
+    /// with a field a store cannot hold.
+    /// </summary>
+    public const string ValidateInvalidHandleDeclaration = "validate.invalidHandleDeclaration";
+    /// <summary>
+    /// A verb writes a path that does not start at a handle of a known type, a computed field, a store this host does not
+    /// own or a read-only type, or applies to a value of the wrong kind.
+    /// </summary>
+    public const string ValidateInvalidVerb = "validate.invalidVerb";
+    /// <summary>The key of a <c>transaction keyed by</c> block is statically known to be neither a Text nor an integral unitless Number.</summary>
+    public const string ValidateInvalidTransactionKey = "validate.invalidTransactionKey";
+    /// <summary>A handle of an internal type is published or sent outbound, where it would leave the host.</summary>
+    public const string ValidateInternalHandleOutbound = "validate.internalHandleOutbound";
     /// <summary>The compiler cannot lower a construct to bytecode.</summary>
     public const string CompileUnsupportedConstruct = "compile.unsupportedConstruct";
     /// <summary>A lowered intrinsic or handler form has the wrong number of arguments or parameters.</summary>
@@ -110,6 +176,17 @@ public static class GesDiagnosticCodes
     public const string LinkMissingExternalTypeConstructor = "link.missingExternalTypeConstructor";
     /// <summary>A registered external type constructor does not match the referenced signature.</summary>
     public const string LinkMismatchedExternalTypeConstructor = "link.mismatchedExternalTypeConstructor";
+    /// <summary>The Program reads the state of a handle type that has no registered resolver.</summary>
+    public const string LinkMissingHandleResolver = "link.missingHandleResolver";
+    /// <summary>The handle type registered with a resolver has another schema hash than the Program's.</summary>
+    public const string LinkMismatchedHandleType = "link.mismatchedHandleType";
+    /// <summary>
+    /// The Program declares an internal handle type that a loaded Program declared differently, or whose name a resolver
+    /// of the host already owns (specs/HostRuntime.md#storage).
+    /// </summary>
+    public const string LinkMismatchedStoreType = "link.mismatchedStoreType";
+    /// <summary>The Program has a change request handler for a handle type for which the host has no source that takes change requests.</summary>
+    public const string LinkInvalidChangeRequestHandler = "link.invalidChangeRequestHandler";
     /// <summary>The Program's synchronous call graph contains a cycle.</summary>
     public const string LinkCyclicCallGraph = "link.cyclicCallGraph";
     /// <summary>The Program violates a call-graph or binding invariant that linking requires.</summary>
@@ -146,6 +223,8 @@ public static class GesDiagnosticCodes
     public const string RuntimeNativeHandlerFailure = "runtime.nativeHandlerFailure";
     /// <summary>The publish sink threw; the outbound attempt is rejected while local dispatch is unchanged.</summary>
     public const string RuntimePublishSinkFailure = "runtime.publishSinkFailure";
+    /// <summary>A store listener threw; the commit and the sends it fires are unchanged.</summary>
+    public const string RuntimeStoreListenerFailure = "runtime.storeListenerFailure";
     /// <summary>
     /// An extension function threw an exception other than a deliberately reported
     /// <see cref="GesExtensionFaultException"/>.
@@ -161,6 +240,27 @@ public static class GesDiagnosticCodes
     /// other than a deliberately reported <see cref="GesExtensionFaultException"/>.
     /// </summary>
     public const string RuntimeExternalFieldAccessFailed = "runtime.externalFieldAccessFailed";
+    /// <summary>A handle resolver threw or reported a failure, or a state read found no resolver for its type.</summary>
+    public const string RuntimeHandleResolveFailed = "runtime.handleResolveFailed";
+    /// <summary>A handle resolver answered without a result, with two results, or with a state that does not fit the state schema.</summary>
+    public const string RuntimeInvalidHandleState = "runtime.invalidHandleState";
+    /// <summary>A passed or computed handle version differs from the version the handle carries or from the content hash.</summary>
+    public const string RuntimeHandleVersionMismatch = "runtime.handleVersionMismatch";
+    /// <summary>
+    /// A handle resolver answered that the asking party may not see an object; reported to the runtime observer only, the
+    /// read gives <c>nothing</c> and the handler continues.
+    /// </summary>
+    public const string RuntimeHandleNotVisible = "runtime.handleNotVisible";
+    /// <summary>
+    /// A published or outbound scheduled message holds a handle of one of the host's internal types, which never leaves
+    /// the host; the send fails and ends the handler.
+    /// </summary>
+    public const string RuntimeInternalHandleOutbound = "runtime.internalHandleOutbound";
+    /// <summary>
+    /// The key of a keyed transaction block is neither a Text of 1 to 128 UTF-8 bytes nor an integral unitless Number in
+    /// the Int64 range; the handler ends before the block begins.
+    /// </summary>
+    public const string RuntimeInvalidTransactionKey = "runtime.invalidTransactionKey";
 
     /// <summary>
     /// The reserved code prefix for internally raised runtime diagnostics. Codes

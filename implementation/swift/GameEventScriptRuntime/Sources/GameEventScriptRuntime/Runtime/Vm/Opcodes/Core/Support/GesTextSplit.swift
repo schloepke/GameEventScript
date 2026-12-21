@@ -3,8 +3,10 @@
 
 enum GesTextSplit {
     static func whitespace(_ scalar: Unicode.Scalar) -> Bool {
-        let v = scalar.value
-        return (9...13).contains(v) || [0x20, 0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000].contains(v) || (0x2000...0x200A).contains(v)
+        switch scalar.value {
+        case 0x09...0x0D, 0x20, 0x85, 0xA0, 0x1680, 0x2000...0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000: true
+        default: false
+        }
     }
 
     static func split<Output: GesValueOutput>(_ input: GesValue, _ delimiter: GesValue, whitespace: Bool, sink: Output) -> Output.Result {

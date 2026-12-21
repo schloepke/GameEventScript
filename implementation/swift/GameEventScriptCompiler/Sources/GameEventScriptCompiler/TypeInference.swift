@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Compiler) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension GesAstValidator {
@@ -33,18 +33,27 @@ extension GesAstValidator {
         case .constant(let name): return constants[name].map(child) ?? "unknown"
         case .constructor("number", let args) where args.count == 2: return numberWithUnit(args)
         case .cast(_, let type), .constructor(let type, _): return type
-        case .check, .predicate, .between: return "boolean"
-        case .member(let value, let name): return records[child(value)]?.fields.first { $0.name == name }?.type ?? "unknown"
+        case .check, .signatureCheck, .predicate, .between: return "boolean"
+        case .typeValue: return "type"
+        case .member(let value, let name):
+            let target = child(value)
+            // `h.@root` of attached or keyed types with one root type is a handle of that root type.
+            if name == "@root" && GesHandleTypeNames.isHandleType(target) { return GesHandleTypeNames.commonRoot(target, handleTypes).map { "@" + $0.name } ?? "unknown" }
+            return (records[target] ?? schemaTypes[target])?.fields.first { $0.name == name }?.type ?? "unknown"
         case .selector(_, let selection): return ["any", "all", "contains"].contains(selection.operation) ? "boolean" : "unknown"
         case .call(let name, let args):
             let key = callableSignature(name, args.map(\.label))
             guard let d = definitions[key] else { return "unknown" }
             if d.kind == "predicate" { return "boolean" }
             return callResult(key, callables)
-        case .send: return "boolean"
+        case .send, .watch, .cancel, .subscribe: return "boolean"
+        // `@X(key)` of an internal type constructs a handle of that type.
+        case .store(let typeName, let root, let part) where root != nil:
+            guard let type = handleTypes[String(typeName.dropFirst())], type.isInternal, (type.part == nil) == (part == nil) else { return "other" }
+            return typeName
         case .unary(let op, let value):
             if [.predicate, .empty, .hasValue, .chance].contains(op) { return "boolean" }
-            if op == .parse || op == .parseStrict { return "unknown" }
+            if op == .parse || op == .parseStrict || op == .typeOf { return "unknown" }
             if op == .negate { return child(value) }
             // abs and rounding keep a scalar Quantity's unit, so a statically unknown operand leaves the result unknown too.
             // Only abs accepts a vector, whose magnitude keeps a unit the nominal type does not expose; rounding a vector
@@ -117,6 +126,23 @@ extension GesAstValidator {
         guard let unit = name.isEmpty ? GesQuantityUnit.none : GesQuantityUnit(quantityName: name) else { return "nothing" }
         if case .literal(let value) = args[valueIndex].value.kind, value.hasUnit, value.unit != unit { return "nothing" }
         return unit == .none ? "number" : "quantity:" + unit.suffix
+    }
+
+    // A key is a Text or an integral unitless Number; another statically known type can never be one
+    // (specs/Language.md#transaction-keys). The length and integrality of a computed value are checked at run time.
+    func validateTransactionKey(_ key: GesExpression, _ types: [String: String]) {
+        let valid: Bool
+        if case .literal(let value) = key.kind, !value.hasUnit, value.valueKind == .text {
+            valid = (1...128).contains(value.textValue!.utf8.count)
+        } else if case .literal(let value) = key.kind, !value.hasUnit, value.valueKind == .float {
+            let number = value.asNumber
+            valid = number.isFinite && number.rounded(.towardZero) == number && number >= -9_223_372_036_854_775_808 && number < 9_223_372_036_854_775_808
+        } else {
+            valid = ["unknown", "other", "text", "integer", "number", "float"].contains(infer(key, types))
+        }
+        if !valid {
+            report("validate.invalidTransactionKey", key.location, symbol: "Text", kind: .type, message: "A transaction key must be a Text of 1 to 128 UTF-8 bytes or an integral unitless Number.")
+        }
     }
 
     func validateSeed(_ expression: GesExpression, _ types: [String: String]) {

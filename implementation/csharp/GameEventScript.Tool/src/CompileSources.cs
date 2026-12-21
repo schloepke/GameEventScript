@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using GameEventScript.Syntax;
+
 namespace GameEventScript.Tool;
 
 internal static class CompileSources
@@ -24,7 +26,7 @@ internal static class CompileSources
             if (directory.IndexOfAny(['*', '?']) >= 0 || pattern.Contains("**", StringComparison.Ordinal))
                 throw new ArgumentException("Wildcards are supported only in file names; recursive patterns are not supported.");
             var matches = Directory.GetFiles(directory.Length == 0 ? "." : directory, pattern, SearchOption.TopDirectoryOnly);
-            Array.Sort(matches, StringComparer.Ordinal);
+            Array.Sort(matches, GesText.ScalarComparer);
             if (matches.Length == 0) throw new FileNotFoundException($"No source files match '{argument}'.", argument);
             foreach (var match in matches) Add(directory.Length == 0 ? Path.GetFileName(match) : match);
         }

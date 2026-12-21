@@ -13,6 +13,16 @@ internal enum GesSchemaFieldMarker : byte
     Key
 }
 
+// How a handle type names its objects: by its own id, as part of a root it is attached to, keyed by a root with its own source,
+// or as the leases on a root's entries, a keyed type without part, version and policies.
+internal enum GesSchemaHandleForm : byte
+{
+    Plain,
+    Attached,
+    Keyed,
+    Lease
+}
+
 internal enum GesSchemaDeclarationKind : byte
 {
     Constant,
@@ -21,7 +31,10 @@ internal enum GesSchemaDeclarationKind : byte
     Message,
     Messages,
     TagSet,
-    Network
+    Network,
+    Handle,
+    Projection,
+    Union
 }
 
 internal enum GesSchemaRouteClass : byte
@@ -31,7 +44,8 @@ internal enum GesSchemaRouteClass : byte
     Bulk
 }
 
-// One route of a network: `client sends :Root reliable` or `server publishes :Root latest at most every 200ms`.
+// One route of a network: `client sends :Root reliable`, `client sends Move reliable` or
+// `server publishes :Root latest at most every 200ms`.
 internal sealed class GesSchemaRouteSyntax
 {
     internal bool Server { get; init; }
@@ -39,6 +53,9 @@ internal sealed class GesSchemaRouteSyntax
     internal bool Publishes { get; init; }
 
     internal string Root { get; init; } = "";
+
+    // The root is a message, written without a colon; otherwise a schema or message set.
+    internal bool IsMessage { get; init; }
 
     internal int RootOffset { get; init; }
 
@@ -48,6 +65,72 @@ internal sealed class GesSchemaRouteSyntax
 
     // The interval of `at most every`, a literal or a constant; null without one.
     internal GesSchemaValueSyntax? Rate { get; init; }
+
+    // `server owns @Target`: Root names the handle type, and the route has no class or rate.
+    internal bool Owns { get; init; }
+
+    // `client subscribes @Target`: Root names the handle type, and the route has no class, rate or other part.
+    internal bool Subscribes { get; init; }
+
+    // The projection of `client subscribes @Target(:P)`, without `:`; empty without one.
+    internal string Projection { get; init; } = "";
+
+    internal int ProjectionOffset { get; init; }
+
+    // The lines of an `owns` route in declared order: those of its block, or the one view of a route without a block.
+    internal GesSchemaOwnsLineSyntax[] Lines { get; init; } = [];
+
+    // Whether the `owns` route is written with a block.
+    internal bool Block { get; init; }
+
+    internal int Offset { get; init; }
+}
+
+// One line of an `owns` block, `as @Unit|:UnitPublic` or `attached @Part` with its clauses, or the view of a route without a
+// block, whose full state has no name.
+internal sealed class GesSchemaOwnsLineSyntax
+{
+    // `attached @Part`, a type attached to the owned root; otherwise a view of the owned type.
+    internal bool Attached { get; init; }
+
+    // The handle type after `as @` or `attached @`, without `@`; empty for a projection and the route without a block.
+    internal string Handle { get; init; } = "";
+
+    // The projection after `as :`, which the other side reads, without `:`; empty for the full state.
+    internal string Projection { get; init; } = "";
+
+    // Where the handle type or the projection stands.
+    internal int NameOffset { get; init; }
+
+    // `sending state`: the owner sends the state its party reads with each handle.
+    internal bool SendingState { get; init; }
+
+    // The side of `accepting changes from client|server`, whose change requests the owner takes; empty without one.
+    internal string ChangesFrom { get; init; } = "";
+
+    internal int ChangesOffset { get; init; }
+
+    // The rule of `accepting changes from client where rule` and where `where` starts; null without one.
+    internal GesSchemaExpressionSyntax? ChangeRule { get; init; }
+
+    internal int ChangeRuleOffset { get; init; }
+
+    // The rule of `visible where rule`, which decides per entry and party whether the owner shows an entry to the other side,
+    // and where `visible` starts; null without one.
+    internal GesSchemaExpressionSyntax? Visibility { get; init; }
+
+    internal int VisibilityOffset { get; init; }
+
+    internal int Offset { get; init; }
+}
+
+// A party value of a network, `party viewer: @Profile`: a value the embedding sets per connection, which visibility rules read as
+// `party.viewer`.
+internal sealed class GesSchemaPartySyntax
+{
+    internal string Name { get; init; } = "";
+
+    internal GesSchemaTypeSyntax Type { get; init; } = null!;
 
     internal int Offset { get; init; }
 }
@@ -94,6 +177,9 @@ internal sealed class GesSchemaValueSyntax
     // The spelling of a literal, which formatting keeps.
     internal string Text { get; init; } = "";
 
+    // The decoded text of a quoted bound of a date and time type, `'2026-01-01'`; null for every other value.
+    internal string? Quoted { get; init; }
+
     // The name of a constant, or a lowercase name of a let of the schema or a parameter of the file; empty for a literal.
     internal string Constant { get; init; } = "";
 
@@ -133,8 +219,27 @@ internal sealed class GesSchemaTypeSyntax
 
     internal GesQuantityUnit Unit { get; init; }
 
-    // The referenced schema's name, or for a Quantity and a spatial type whether a unit was written.
+    // The referenced schema's name, a handle type's name without `@`, or for a Quantity and a spatial type whether a unit was written.
     internal string Name { get; init; } = "";
+
+    // A handle type written `@Name~`, with its version.
+    internal bool Versioned { get; init; }
+
+    // The projection of a handle type written `@Name(:P)`, without ':', and where it starts; empty otherwise.
+    internal string Projection { get; init; } = "";
+
+    internal int ProjectionOffset { get; init; }
+
+    // The filtered projection of a handle type written `@Name in :P`, without ':', whose rule the entry it names passes, and
+    // where it starts; empty otherwise (specs/Schemas.md#restricted-handles).
+    internal string Within { get; init; } = "";
+
+    internal int WithinOffset { get; init; }
+
+    // The key handle type of a handle Map `:Map(@Name → T)`, empty for any other type, and where it starts.
+    internal string Key { get; init; } = "";
+
+    internal int KeyOffset { get; init; }
 
     internal string[]? Tags { get; init; }
 
@@ -144,6 +249,12 @@ internal sealed class GesSchemaTypeSyntax
     internal string MaxName { get; init; } = "";
 
     internal int MaxOffset { get; init; }
+
+    // Whether a Text was written `untrimmed`: a network that trims its client's Texts keeps it as sent.
+    internal bool Untrimmed { get; init; }
+
+    // Whether a List's maximum was written `exactly n`: the List always holds that many elements.
+    internal bool Exact { get; init; }
 
     // The alternatives of a List's element.
     internal GesSchemaTypeSyntax[]? Element { get; init; }
@@ -155,15 +266,131 @@ internal sealed class GesSchemaTypeSyntax
 
     internal GesSchemaConstraintsSyntax Constraints { get; init; } = new();
 
+    // The parts a `:Duration` holds, `exact` or `calendar` when written.
+    internal GesSchemaDurationForm DurationForm { get; init; }
+
     internal GesSchemaAxisSyntax[]? Axes { get; init; }
 
     internal int Offset { get; init; }
+
+    // The kind of type a `:Type` holds, and for `:Type of @Name` or `:Type of :Name` that name with its prefix and where it starts.
+    internal GesSchemaTypeBound Bound { get; init; }
+
+    internal string BoundName { get; init; } = "";
+
+    internal int BoundOffset { get; init; }
+
+    // The anchor of a dependent field (specs/Schemas.md#dependent-fields): how it relates, the field it names and where.
+    internal GesSchemaAnchorKind Anchor { get; init; }
+
+    internal string AnchorName { get; init; } = "";
+
+    internal int AnchorOffset { get; init; }
+
+    // The root lists of `path in f with roots r, s`, and where each starts.
+    internal string[] Roots { get; init; } = [];
+
+    internal int[] RootOffsets { get; init; } = [];
+
+    // `relative`, the sibling of `relative to g` and the enclosing field of `relative to enclosing g`, with where each starts.
+    internal bool Relative { get; init; }
+
+    internal string RelativeTo { get; init; } = "";
+
+    internal int RelativeToOffset { get; init; }
+
+    internal string Enclosing { get; init; } = "";
+
+    internal int EnclosingOffset { get; init; }
+
+    // The Tag field `t` of `relative to enclosing g or t (#a: :A, ...)` and where it starts, with the type each listed tag
+    // starts a path at (specs/Schemas.md#dependent-fields); empty without the clause.
+    internal string EnclosingTag { get; init; } = "";
+
+    internal int EnclosingTagOffset { get; init; }
+
+    internal GesSchemaTagStartSyntax[] TagStarts { get; init; } = [];
+
+    // Whether `or first` follows the anchor, so that a value left out stands for the first name, and the Tag field `t` of
+    // `when t (#a, ...)`, also after `in :P`, with its listed tags, where each starts (specs/Schemas.md#dependent-fields); empty
+    // without the clause.
+    internal bool OrFirst { get; init; }
+
+    internal string When { get; init; } = "";
+
+    internal int WhenOffset { get; init; }
+
+    internal GesSchemaWhenTagSyntax[] WhenTags { get; init; } = [];
+
+    // The List in the entry the anchor's handle names, of `name in h.l` and `covering h.l by ...`; null for an anchor of the own
+    // entry.
+    internal GesSchemaEntryListSyntax? EntryList { get; init; }
 
     // The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.
     internal string Label { get; set; } = "";
 
     internal int LabelOffset { get; set; }
 }
+
+// One `#tag: :Type` pair of an enclosing tag clause: the tag without '#', where it starts, and the type it starts a path at.
+internal sealed class GesSchemaTagStartSyntax
+{
+    internal string Tag { get; init; } = "";
+
+    internal int Offset { get; init; }
+
+    internal GesSchemaTypeSyntax Type { get; init; } = null!;
+}
+
+// The keyed List `l` of `h.l` in the entry a handle names and, for a covering List, the fields that name its entries: `n` of
+// `by n`, or the Tag `t` of `by t (#a: n, ...)` with a field for each listed tag, and the Boolean field `b` of `unless b`; empty
+// without the clause (specs/Schemas.md#names-in-another-entry).
+internal sealed class GesSchemaEntryListSyntax
+{
+    internal string List { get; init; } = "";
+
+    internal int ListOffset { get; init; }
+
+    internal string By { get; init; } = "";
+
+    internal int ByOffset { get; init; }
+
+    internal GesSchemaByTagSyntax[] ByTags { get; init; } = [];
+
+    internal string Unless { get; init; } = "";
+
+    internal int UnlessOffset { get; init; }
+
+    // The clause where a named type is used, at whose position its errors stand.
+    internal GesSchemaEntryListSyntax At(int offset) => new()
+    {
+        List = List,
+        ListOffset = offset,
+        By = By,
+        ByOffset = offset,
+        ByTags = System.Array.ConvertAll(ByTags, tag => tag with { Offset = offset, FieldOffset = offset }),
+        Unless = Unless,
+        UnlessOffset = offset
+    };
+
+    // ` by n` or ` by t (#a: n, ...)`, and ` or first` and ` unless b`, with the marks between a tag and its field and between two
+    // pairs that the reader or the canonical form writes.
+    internal void WriteBy(System.Text.StringBuilder builder, bool orFirst, string fieldMark, string pairMark)
+    {
+        if (By.Length > 0) builder.Append(" by ").Append(By);
+        for (var index = 0; index < ByTags.Length; index++)
+            builder.Append(index == 0 ? " (#" : pairMark + "#").Append(ByTags[index].Tag).Append(fieldMark).Append(ByTags[index].Field);
+        if (ByTags.Length > 0) builder.Append(')');
+        if (orFirst) builder.Append(" or first");
+        if (Unless.Length > 0) builder.Append(" unless ").Append(Unless);
+    }
+}
+
+// One pair of `by t (#a: n, ...)`: the tag without '#' and the field that names an entry under it, and where each starts.
+internal readonly record struct GesSchemaByTagSyntax(string Tag, int Offset, string Field, int FieldOffset);
+
+// One tag of a `when t (#a, ...)` clause, without '#', and where it starts.
+internal readonly record struct GesSchemaWhenTagSyntax(string Tag, int Offset);
 
 internal sealed class GesSchemaFieldSyntax
 {
@@ -174,6 +401,11 @@ internal sealed class GesSchemaFieldSyntax
     internal GesSchemaTypeSyntax[] Alternatives { get; init; } = [];
 
     internal GesSchemaFieldMarker Marker { get; init; }
+
+    // The part of a block the field fills, `block word`, `block value` or `block body`, and where its `block` starts.
+    internal GesSchemaBlockPart Block { get; init; }
+
+    internal int BlockOffset { get; init; }
 
     internal GesSchemaDefaultSyntax? Default { get; init; }
 
@@ -205,10 +437,24 @@ internal enum GesSchemaExpressionKind : byte
     HasValue,
     Sum,
     Count,
+    Any,
+    All,
     Function,
     Construct,
     List,
-    Select
+    Select,
+
+    // A tag literal `#name` (Name), which `=` and `<>` compare with a closed Tag.
+    Tag,
+
+    // `self`, the handle of the entry a visibility rule tests.
+    Self,
+
+    // `party.name` (Name), a party value of the network a visibility rule reads.
+    Party,
+
+    // A meta member `handle.@name` (Name) of a handle a visibility rule reads.
+    Meta
 }
 
 internal enum GesSchemaBinaryOperator : byte
@@ -230,7 +476,7 @@ internal enum GesSchemaBinaryOperator : byte
 
 // An expression of a computed field, a subset of GES expressions with their spellings. A Member reads Name from its one
 // child; a Choice holds value and condition pairs and then the fallback; Sum holds its list and, with a variable in Name,
-// the projection; Clamp holds the value and both bounds; a Function holds its arguments and the function's ASCII spelling in
+// the projection, and Count the condition after `where`, which Any and All always hold; Clamp holds the value and both bounds; a Function holds its arguments and the function's ASCII spelling in
 // Name, such as `sqrt`, `round half up` or `atan2`. A Construct builds the spatial type in Name (`Vector`, `Point`, `Box`,
 // `Disc` or `Poly`) from its arguments, each with its label in Labels or an empty one for a positional argument; a List holds
 // the items of a list literal; Select holds its list and the projection, with its variable in Name.
@@ -258,7 +504,7 @@ internal sealed class GesSchemaExpressionSyntax
 }
 
 // The value a field takes when a value or document leaves it out: `default` with a number, a constant, a let or a sibling field
-// (both in Value), `true` or `false`, a tag, or a record literal such as `[:]` or `[efficiency: 90%]`.
+// (both in Value), `true` or `false`, a tag, a text literal, or a record literal such as `[:]` or `[efficiency: 90%]`.
 internal sealed class GesSchemaDefaultSyntax
 {
     internal GesSchemaValueSyntax? Value { get; init; }
@@ -267,13 +513,20 @@ internal sealed class GesSchemaDefaultSyntax
 
     internal string? Tag { get; init; }
 
+    // The decoded text of a text literal, `"17:00"` or `'it''s'`.
+    internal string? Text { get; init; }
+
     // The named fields of a record literal in written order, empty for `[:]`; null for every other default.
     internal GesSchemaRecordEntrySyntax[]? Record { get; init; }
+
+    // Whether the default is `[]`, the empty List.
+    internal bool EmptyList { get; init; }
 
     internal int Offset { get; init; }
 }
 
-// One `name: value` of a record literal; the value is again a number, a constant, `true`, `false`, a tag or a record literal.
+// One `name: value` of a record literal; the value is again a number, a constant, `true`, `false`, a tag, a text or a record
+// literal.
 internal sealed class GesSchemaRecordEntrySyntax
 {
     internal string Name { get; init; } = "";
@@ -338,6 +591,9 @@ internal sealed class GesSchemaDeclarationSyntax
     // An abstract schema only lends its fields with `with`.
     internal bool Abstract { get; set; }
 
+    // A shared constant is visible in every source of its schema set.
+    internal bool Shared { get; set; }
+
     // A packed schema is one machine word; its width is 8, 16, 32 or 64 when written as `packed(width)`, else 0.
     internal bool Packed { get; set; }
 
@@ -347,6 +603,9 @@ internal sealed class GesSchemaDeclarationSyntax
 
     internal string[] Tags { get; init; } = [];
 
+    // The alternatives of a named type, `type :Name as :A | :B`, one or more.
+    internal GesSchemaTypeSyntax[] Union { get; init; } = [];
+
     internal string[] Members { get; init; } = [];
 
     internal int[] MemberOffsets { get; init; } = [];
@@ -354,10 +613,83 @@ internal sealed class GesSchemaDeclarationSyntax
     // The routes of a network in declared order.
     internal GesSchemaRouteSyntax[] Routes { get; init; } = [];
 
+    // The party values of a network in declared order.
+    internal GesSchemaPartySyntax[] Parties { get; init; } = [];
+
+    // How many routes stand before a network's line `trim text from client`; null without the line.
+    internal int? TrimIndex { get; init; }
+
+    // The fields a projection takes from its source, which State names, in written order; TakesAll without `as { … }`,
+    // where the projection takes every stored field of its source under its own name.
+    internal GesSchemaTakenSyntax[] Taken { get; init; } = [];
+
+    internal bool TakesAll { get; init; }
+
+    // The rule of a filtered projection written `where`, and where the word starts; null without one.
+    internal GesSchemaExpressionSyntax? Filter { get; init; }
+
+    internal int FilterOffset { get; init; }
+
+    // A handle declaration: its state schema (empty for a type without state), its form, the root without `@` of a type attached to
+    // or keyed by one or leasing one, the id of a plain type or the optional part of the others, the version kind and the revision's type, each
+    // with where it starts.
+    internal string State { get; init; } = "";
+
+    internal int StateOffset { get; init; }
+
+    internal GesSchemaHandleForm Form { get; init; }
+
+    internal string Root { get; init; } = "";
+
+    internal int RootOffset { get; init; }
+
+    internal GesSchemaTypeSyntax? Id { get; init; }
+
+    internal GesHandleVersionKind Version { get; init; }
+
+    internal GesSchemaTypeSyntax? Revision { get; init; }
+
+    internal int VersionOffset { get; init; }
+
+    // The owner's policy of a handle type (specs/Schemas.md#handles): its conflict policy, the most `@Conflict` entries a
+    // `conflicts keep` type holds (0 when not written), whether `without overwrite` forbids blind writes, and where the
+    // `conflicts` clause starts (0 without one).
+    internal GesConflictPolicy Conflicts { get; init; }
+
+    internal int MaxConflicts { get; init; }
+
+    internal bool WithoutOverwrite { get; init; }
+
+    internal int ConflictsOffset { get; init; }
+
+    // What happens to the entries when their root is removed, and where the `on remove` clause starts (0 without one).
+    internal GesRemovePolicy OnRemove { get; init; }
+
+    internal int OnRemoveOffset { get; init; }
+
+    // The times of a lease type, `idle <time> [grace <time>]`: how long a lease outlives its holder's last action, null for any
+    // other type, and how long it outlives the holder's suspended session, null when not written.
+    internal GesSchemaValueSyntax? Idle { get; init; }
+
+    internal GesSchemaValueSyntax? Grace { get; init; }
+
     // The group of a wire or model root, or null when the declaration has no such role.
     internal string? WireGroup { get; set; }
 
     internal string? ModelGroup { get; set; }
+}
+
+// A field a projection takes: its name and the path of field names from the source's root, one segment for a bare name.
+internal sealed class GesSchemaTakenSyntax
+{
+    internal string Name { get; init; } = "";
+
+    internal string[] Path { get; init; } = [];
+
+    internal int Offset { get; init; }
+
+    // Where each path segment starts.
+    internal int[] PathOffsets { get; init; } = [];
 }
 
 internal sealed class GesSchemaDiagnostic
@@ -365,6 +697,7 @@ internal sealed class GesSchemaDiagnostic
     internal const string Syntax = "schema.syntax";
     internal const string DuplicateName = "schema.duplicateName";
     internal const string UnknownName = "schema.unknownName";
+    internal const string AmbiguousName = "schema.ambiguousName";
     internal const string Cycle = "schema.cycle";
     internal const string UnitMismatch = "schema.unitMismatch";
     internal const string InvalidRange = "schema.invalidRange";
@@ -386,6 +719,12 @@ internal sealed class GesSchemaDiagnostic
     internal const string ComputedMayBeAbsent = "schema.computedMayBeAbsent";
     internal const string InvalidRoute = "schema.invalidRoute";
     internal const string DuplicateRoute = "schema.duplicateRoute";
+    internal const string InvalidHandle = "schema.invalidHandle";
+    internal const string InvalidProjection = "schema.invalidProjection";
+    internal const string InvalidAnchor = "schema.invalidAnchor";
+    internal const string InvalidRoot = "schema.invalidRoot";
+    internal const string InvalidBlock = "schema.invalidBlock";
+    internal const string ReservedName = "schema.reservedName";
 
     internal GesSchemaDiagnostic(string code, string text, int offset, string message)
     {

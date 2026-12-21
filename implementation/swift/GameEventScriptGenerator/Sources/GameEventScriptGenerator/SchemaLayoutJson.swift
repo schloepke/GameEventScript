@@ -7,11 +7,51 @@
 // The canonical JSON form of a layout: members in a fixed order, two spaces of indentation, one value per line, integers
 // as exact decimals and binary64 values as their bit patterns. Both ports write identical bytes.
 enum GesSchemaLayoutJson {
-    static func write(_ layout: GesSchemaLayout) -> String {
+    // The smallest generation layout that holds a handle type with the id, written without white space outside strings: the
+    // form a TypeScript handle of an id of several values binds its handle type from.
+    static func idLayout(_ name: String, _ id: GesLayoutEncoding) -> String {
         var json = Writer()
         json.beginObject()
         json.number("layout", Int64(GesSchemaLayout.version))
-        json.strings("roots", layout.roots)
+        json.beginArray("types")
+        json.endArray()
+        json.beginArray("handles")
+        json.beginObject()
+        json.string("name", name)
+        json.key("id")
+        encoding(&json, id)
+        json.endObject()
+        json.endArray()
+        json.endObject()
+        var compact = ""
+        var quoted = false
+        var escaped = false
+        for character in json.text.unicodeScalars {
+            if quoted {
+                compact.unicodeScalars.append(character)
+                if escaped {
+                    escaped = false
+                } else if character == "\\" {
+                    escaped = true
+                } else if character == "\"" {
+                    quoted = false
+                }
+            } else if character == "\"" {
+                compact.unicodeScalars.append(character)
+                quoted = true
+            } else if character != " " && character != "\n" {
+                compact.unicodeScalars.append(character)
+            }
+        }
+        return compact
+    }
+
+    static func write(_ layout: GesSchemaLayout) -> String {
+        var json = Writer()
+        json.handleProjections = layout.networks.contains { !$0.stores.isEmpty }
+        json.beginObject()
+        json.number("layout", Int64(GesSchemaLayout.version))
+        json.strings("roots", layout.rootNames)
         json.beginArray("parameters")
         for parameter in layout.parameters {
             json.beginObject()
@@ -25,6 +65,38 @@ enum GesSchemaLayoutJson {
         json.beginArray("types")
         for type in layout.types { self.type(&json, type) }
         json.endArray()
+        // Layouts without a handle type keep their form.
+        if !layout.handles.isEmpty {
+            json.beginArray("handles")
+            for handle in layout.handles {
+                json.beginObject()
+                json.string("name", handle.name)
+                json.string("hash", hex(handle.hash))
+                if !handle.state.isEmpty { json.string("state", handle.state) }
+                if handle.hasPart || !handle.partlessRoot.isEmpty { json.string("form", handle.keyed ? "keyed" : "attached") }
+                if handle.hasPart {
+                    json.string("root", handle.root)
+                    json.key("part")
+                    encoding(&json, handle.part!)
+                } else {
+                    if !handle.partlessRoot.isEmpty { json.string("root", handle.partlessRoot) }
+                    json.key("id")
+                    encoding(&json, handle.id!)
+                }
+                if !handle.hasPart || handle.keyed {
+                    json.key("version")
+                    json.beginValueObject()
+                    json.string("kind", GesLayoutHandle.versionName(handle.version))
+                    if let revision = handle.revision {
+                        json.key("encoding")
+                        encoding(&json, revision)
+                    }
+                    json.endObject()
+                }
+                json.endObject()
+            }
+            json.endArray()
+        }
         if !layout.networks.isEmpty {
             json.beginArray("networks")
             for network in layout.networks {
@@ -37,12 +109,52 @@ enum GesSchemaLayoutJson {
                     json.number("index", Int64(route.index))
                     json.string("side", route.side)
                     json.string("verb", route.verb)
-                    json.string("root", route.root)
+                    json.string("root", route.rootName)
                     json.string("class", route.deliveryClass)
                     json.number("rateMicroseconds", route.rateMicroseconds)
                     json.endObject()
                 }
                 json.endArray()
+                if !network.parties.isEmpty {
+                    json.beginArray("parties")
+                    for party in network.parties {
+                        json.beginObject()
+                        json.string("name", party.name)
+                        json.string("type", party.type)
+                        json.endObject()
+                    }
+                    json.endArray()
+                }
+                if network.trimsText { json.boolean("trimsText", true) }
+                lines(&json, "owners", network.owners)
+                lines(&json, "attached", network.attached)
+                if !network.subscriptions.isEmpty {
+                    json.beginArray("subscriptions")
+                    for subscription in network.subscriptions {
+                        json.beginObject()
+                        json.string("side", subscription.side)
+                        json.string("handle", subscription.handle)
+                        if !subscription.view.isEmpty { json.string("projection", subscription.view) }
+                        json.endObject()
+                    }
+                    json.endArray()
+                }
+                if !network.stores.isEmpty {
+                    json.beginArray("stores")
+                    for store in network.stores {
+                        json.beginObject()
+                        json.string("handle", store.handle)
+                        json.string("side", store.side)
+                        json.string("view", store.view)
+                        if !store.readBy.isEmpty { json.strings("readBy", store.readBy) }
+                        if store.sendingState { json.boolean("sendingState", true) }
+                        if store.acceptingChanges { json.boolean("acceptingChanges", true) }
+                        if store.subscribed { json.boolean("subscribed", true) }
+                        if store.withoutVersion { json.boolean("withoutVersion", true) }
+                        json.endObject()
+                    }
+                    json.endArray()
+                }
                 json.endObject()
             }
             json.endArray()
@@ -51,9 +163,33 @@ enum GesSchemaLayoutJson {
         return json.text + "\n"
     }
 
+    // The views or the attached lines of a network under a name; nothing without one.
+    private static func lines(_ json: inout Writer, _ name: String, _ lines: [GesLayoutOwner]) {
+        if lines.isEmpty { return }
+        json.beginArray(name)
+        for owner in lines {
+            json.beginObject()
+            json.string("side", owner.side)
+            json.string("handle", owner.handle)
+            if !owner.projection.isEmpty { json.string("projection", owner.projection) }
+            if owner.sendingState { json.boolean("sendingState", true) }
+            if owner.acceptingChanges { json.boolean("acceptingChanges", true) }
+            if let rule = owner.visibility {
+                json.key("visible")
+                json.beginValueObject()
+                json.string("canonical", rule.expression)
+                json.key("rule")
+                expression(&json, rule.tree, element: false)
+                json.endObject()
+            }
+            json.endObject()
+        }
+        json.endArray()
+    }
+
     private static func type(_ json: inout Writer, _ type: GesLayoutType) {
         json.beginObject()
-        json.string("name", type.name)
+        json.string("name", type.declared)
         json.string("kind", type.kind == .schema ? "schema" : type.kind == .message ? "message" : "messages")
         json.string("hash", hex(type.hash))
         json.string("bindingHash", hex(type.bindingHash))
@@ -65,7 +201,13 @@ enum GesSchemaLayoutJson {
             json.number("packedBits", Int64(type.packedBits))
         }
         if type.kind == .messages {
-            json.strings("members", type.members)
+            // A set's parameters, only when it has any, so that the layout of a set without stays that of 0.6.0.
+            if !type.fields.isEmpty {
+                json.beginArray("fields")
+                for field in type.fields { self.field(&json, field, member: true) }
+                json.endArray()
+            }
+            json.strings("members", type.memberNames)
             json.number("memberWidth", Int64(type.memberWidth))
         } else {
             json.beginArray("fields")
@@ -78,7 +220,8 @@ enum GesSchemaLayoutJson {
         json.endObject()
     }
 
-    /// Only a schema with computed fields carries them: each with its type and its checked expression tree.
+    /// Only a schema with computed fields carries them: each with its type, the canonical form of its expression and its checked
+    /// expression tree.
     static func computed(_ json: inout Writer, _ computed: [GesSchemaComputedFieldInfo]) {
         if computed.isEmpty { return }
         json.beginArray("computed")
@@ -87,9 +230,29 @@ enum GesSchemaLayoutJson {
             json.string("name", field.name)
             json.string("type", field.kind.rawValue)
             json.string("unit", field.unit.rawValue)
+            if field.isInteger {
+                json.boolean("integer", true)
+                json.number("lower", field.lower)
+                json.number("upper", field.upper)
+            }
             json.boolean("optional", field.isOptional)
+            json.string("canonical", field.expression)
             json.key("expression")
             expression(&json, field.tree, element: false)
+            json.endObject()
+        }
+        json.endArray()
+    }
+
+    /// The rule tests of filtered projections over a model type: the projection and its checked rule.
+    static func matches(_ json: inout Writer, _ matches: [GesSchemaComputedFieldInfo]) {
+        if matches.isEmpty { return }
+        json.beginArray("matches")
+        for match in matches {
+            json.beginObject()
+            json.string("projection", match.projection)
+            json.key("rule")
+            expression(&json, match.tree, element: false)
             json.endObject()
         }
         json.endArray()
@@ -102,9 +265,9 @@ enum GesSchemaLayoutJson {
         json.string("unit", node.unit.rawValue)
         switch node.op {
         case .literal:
-            json.string("value", node.type == .boolean ? (node.literal.kind == .true ? "true" : "false") : node.decimal.canonical)
+            json.string("value", node.type == .boolean ? (node.literal.kind == .true ? "true" : "false") : node.type == .tag ? node.literal.tagName : node.decimal.canonical)
             json.boolean("integer", node.literal.kind == .integer)
-        case .field, .item, .part:
+        case .field, .item, .part, .party, .meta:
             json.strings("path", node.path)
         case .add, .subtract, .multiply, .divide:
             json.boolean("first", node.first)
@@ -154,7 +317,8 @@ enum GesSchemaLayoutJson {
 
     private static func encoding(_ json: inout Writer, _ encoding: GesLayoutEncoding) {
         json.beginValueObject()
-        json.string("kind", encoding.poly ? "poly" : kind(encoding.kind))
+        json.string("kind", encoding.poly ? "poly" : encoding.kind == .temporal ? temporalName(encoding.temporalKind) : kind(encoding.kind))
+        if !encoding.named.isEmpty { json.string("named", encoding.named) }
         switch encoding.kind {
         case .integer, .quantized, .float:
             json.string("type", encoding.type)
@@ -185,6 +349,16 @@ enum GesSchemaLayoutJson {
             json.boolean("tagName", encoding.tagName)
             json.number("maxCount", encoding.maxCount)
             json.number("width", Int64(encoding.width))
+            if encoding.untrimmed { json.boolean("untrimmed", true) }
+            if let set = encoding.idSet {
+                json.key("set")
+                self.encoding(&json, set)
+            } else if !encoding.idRecord.isEmpty {
+                json.string("record", encoding.idRecord)
+                json.beginArray("fields")
+                for field in encoding.idFields { self.field(&json, field, member: true) }
+                json.endArray()
+            }
         case .bytes:
             json.number("maxCount", encoding.maxCount)
             json.number("width", Int64(encoding.width))
@@ -210,6 +384,7 @@ enum GesSchemaLayoutJson {
         case .list:
             json.boolean("dice", encoding.dice)
             json.number("maxCount", encoding.maxCount)
+            if encoding.fixed { json.boolean("fixed", true) }
             json.number("width", Int64(encoding.width))
             json.boolean("keyed", encoding.keyed)
             json.number("positionWidth", Int64(encoding.positionWidth))
@@ -223,6 +398,25 @@ enum GesSchemaLayoutJson {
             json.endArray()
         case .schema:
             json.string("name", encoding.schema)
+        case .handle:
+            json.string("name", encoding.handle)
+            if json.handleProjections && !encoding.projection.isEmpty { json.string("projection", encoding.projection) }
+            json.boolean("versioned", encoding.versioned)
+        case .handleMap:
+            json.string("key", encoding.handle)
+            json.number("maxCount", encoding.maxCount)
+            json.number("width", Int64(encoding.width))
+            json.key("value")
+            field(&json, encoding.element!, member: false, value: true)
+        case .temporal where encoding.temporalKind == .duration:
+            json.string("form", durationFormName(encoding.durationForm))
+            json.beginArray("parts")
+            for part in encoding.corners { field(&json, part, member: false) }
+            json.endArray()
+        case .temporal:
+            json.number("lower", encoding.lower)
+            json.number("upper", encoding.upper)
+            json.number("width", Int64(encoding.width))
         case .union:
             json.number("width", Int64(encoding.width))
             json.beginArray("alternatives")
@@ -232,6 +426,17 @@ enum GesSchemaLayoutJson {
             break
         }
         json.endObject()
+    }
+
+    // The encoding kind of a date and time type: its name with a lowercase first letter, such as `dateTime`.
+    static func temporalName(_ kind: GesSchemaTypeKind) -> String { kind.rawValue.prefix(1).lowercased() + kind.rawValue.dropFirst() }
+
+    static func durationFormName(_ form: GesSchemaDurationForm) -> String {
+        switch form {
+        case .exact: "exact"
+        case .calendar: "calendar"
+        case .full: "full"
+        }
     }
 
     private static func kind(_ kind: GesLayoutKind) -> String {
@@ -251,7 +456,10 @@ enum GesSchemaLayoutJson {
         case .disc: "disc"
         case .schema: "schema"
         case .union: "union"
+        case .handle: "handle"
+        case .handleMap: "handleMap"
         case .nothing: "nothing"
+        case .temporal: "temporal"
         }
     }
 
@@ -266,6 +474,9 @@ enum GesSchemaLayoutJson {
     struct Writer {
         var text = ""
         private var filled: [Bool] = []
+
+        // Whether handles name the projection they read through, as they do where a network lists its stores.
+        var handleProjections = false
 
         // An object as the whole document or as an array element.
         mutating func beginObject() {

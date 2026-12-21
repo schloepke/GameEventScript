@@ -154,6 +154,24 @@ public sealed class GameEventScriptProgram
     public int Write(Span<byte> destination) => GesProgramWriter.Write(this, destination);
 
     /// <summary>
+    /// Returns the logical bytes of one entry of an internal handle type this program declares, with a Text key at its
+    /// maximum length, every List full and each Text value counted by its length prefix only (specs/HostRuntime.md#logical-bytes),
+    /// the value a script reads as <c>@Name[:entryBytes]</c>.
+    /// </summary>
+    /// <param name="typeName">The handle type name without <c>@</c>.</param>
+    /// <returns>The bytes of one entry, or 0 when the program declares no internal type of that name.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeName"/> is <see langword="null"/>.</exception>
+    public long EntryBytesOf(string typeName)
+    {
+        if (typeName is null) throw new ArgumentNullException(nameof(typeName));
+        foreach (var bind in Bindings.Entries)
+            if (bind.Kind == GesBinaryBindKind.StoreType && bind.ArgumentNames.Count == GesStoreTypeLayout.WordCount
+                && bind.Name < StringConstants.Slices.Count && string.Equals(StringConstants.Resolve(bind.Name), typeName, StringComparison.Ordinal))
+                return GesStoreTypeLayout.Read(bind.ArgumentNames).EntryBytes;
+        return 0;
+    }
+
+    /// <summary>
     /// Enforces the shared structural and semantic invariants required by the reader, writer, and host linker.
     /// </summary>
     /// <exception cref="GesProgramFormatException">Thrown with a stable error code when an invariant is violated.</exception>

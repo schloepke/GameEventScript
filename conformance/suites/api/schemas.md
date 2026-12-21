@@ -258,6 +258,90 @@ schema:
 
 ---
 
+## Test: new units bind with their portable names
+
+> **Since: 0.7.0**
+
+A display point and a byte field use their portable unit names in the canonical form, and binary prefixes are exact base values.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-new-units
+schemaApi:
+  sources:
+    - "schema :Panel as {\n  width: :Quantity(dp) between 0dp and 4096dp step 1dp\n  upload: :Quantity(B) between 0B and 1MiB step 1KiB\n}\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield width Quantity(displayPoint) between 0e0 4096e0 step 1e0\nfield upload Quantity(byte) between 0e0 1048576e0 step 1024e0\n"
+  hash: "14159b1d9d008f22"
+```
+
+---
+
+## Test: the character unit binds with its portable name
+
+> **Since: 0.7.0**
+
+A `ch` field uses the portable unit name `character` in the canonical form, and a unit union tells it apart from the em.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-character-unit
+schemaApi:
+  sources:
+    - "schema :Label as {\n  width: :Quantity(ch) between 0ch and 200ch step 0.5ch\n  indent: :Quantity(em) | :Quantity(ch)\n}\n"
+  root: "Label"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Label\nfield width Quantity(character) between 0e0 2e2 step 5e-1\nfield indent Quantity(em) | Quantity(character)\n"
+  hash: "5ba07956dc856a0d"
+```
+
+---
+
+## Test: the meter per watt binds with its portable name
+
+> **Since: 0.7.0**
+
+A `m/W` field uses the portable unit name `meterPerWatt` in the canonical form, the bound `1m/kW` is `1e-3`, and a unit union tells it apart from the meter.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-meter-per-watt
+schemaApi:
+  sources:
+    - "schema :ScanRange as {\n  focus: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  reach: :Quantity(m) | :Quantity(m/W)\n}\n"
+  root: "ScanRange"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema ScanRange\nfield focus Quantity(meterPerWatt) between 0e0 1e0 step 1e-3\nfield reach Quantity(meter) | Quantity(meterPerWatt)\n"
+  hash: "7c3c4491482cf98a"
+```
+
+---
+
 ## Test: names of platform types
 
 A schema and fields may take names that the platforms give their own types, such as `Math`,
@@ -425,6 +509,274 @@ schema:
 
 ---
 
+## Test: hexadecimal literals and maximums
+
+A hexadecimal literal or maximum, signed and with `_` between digits as in GES source, has the canonical form and hash of the same values written in decimal.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-hexadecimal
+schemaApi:
+  sources:
+    - "schema :Hex as {\n  id: :Number integer between -0x80 and 0x7f\n  color: :Number integer between 0 and 0xff_ff_ff default 0xFF\n  name: :Text max 0x20\n  tags: :List(:Number integer between 0 and 9) max 0x10\n  scaled: :Number computed by color * 0x1e-0x1 + 0x10\n}\n"
+  root: "Hex"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Hex\nfield id Number integer between -128e0 127e0\nfield color Number integer between 0e0 16777215e0 default 255e0\nfield name Text max 32\nfield tags List(Number integer between 0e0 9e0) max 16\ncomputed scaled Number (add (subtract (multiply (field color) (number 3e1)) (number 1e0)) (number 16e0))\n"
+  hash: "8df51fb01f541607"
+```
+
+---
+
+## Test: the decimal twin of the hexadecimal literals
+
+The values of `canonical-hexadecimal` written in decimal: the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-hexadecimal-decimal
+schemaApi:
+  sources:
+    - "schema :Hex as {\n  id: :Number integer between -128 and 127\n  color: :Number integer between 0 and 16777215 default 255\n  name: :Text max 32\n  tags: :List(:Number integer between 0 and 9) max 16\n  scaled: :Number computed by color * 30-1 + 16\n}\n"
+  root: "Hex"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Hex\nfield id Number integer between -128e0 127e0\nfield color Number integer between 0e0 16777215e0 default 255e0\nfield name Text max 32\nfield tags List(Number integer between 0e0 9e0) max 16\ncomputed scaled Number (add (subtract (multiply (field color) (number 3e1)) (number 1e0)) (number 16e0))\n"
+  hash: "8df51fb01f541607"
+```
+
+---
+
+## Test: a hexadecimal depth
+
+A recursive List may write its maximum and depth in hexadecimal; the hash is that of `canonical-recursive`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-hexadecimal-depth
+schemaApi:
+  sources:
+    - "schema :Loadout as { root: :Bind }\nschema :Bind as {\n  name: :Text max 0x8\n  units: :List(:Bind) max 0x4 depth 0x3\n}\n"
+  root: "Loadout"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Loadout\nfield root Bind\nschema Bind\nfield name Text max 8\nfield units List(Bind) max 4 depth 3\n"
+  hash: "283ea52df2ff492f"
+```
+
+---
+
+## Test: the largest hexadecimal maximum
+
+A maximum is judged by its value: `0xe8d4a50fff` is 999999999999, the largest maximum. Such a Text is too large to bind, so the case only reads it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-max-hexadecimal-limit
+schemaApi:
+  sources:
+    - "schema :Log as { lines: :Text max 0xe8d4a50fff }\n"
+  root: "Log"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Log\nfield lines Text max 999999999999\n"
+  hash: "0d3bc18fa3ed2b33"
+```
+
+---
+
+## Test: a hexadecimal maximum of 10^12
+
+`0xe8d4a51000` is 10^12, one more than the largest maximum.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-max-hexadecimal-limit
+schemaApi:
+  sources:
+    - "schema :Log as { lines: :Text max 0xe8d4a51000 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 35
+```
+
+---
+
+## Test: a hexadecimal depth of 1000
+
+A depth is at most 999 also in hexadecimal.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-depth-hexadecimal-limit
+schemaApi:
+  sources:
+    - "schema :T as { c: :List(:T) max 4 depth 0x3e8 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 41
+```
+
+---
+
+## Test: a hexadecimal literal with a unit
+
+A hexadecimal literal has no unit, as in GES source and documents, so `0x10m` is no literal.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-unit
+schemaApi:
+  sources:
+    - "schema :A as { x: :Quantity(m) between 0m and 0x10m }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 47
+```
+
+---
+
+## Test: a hexadecimal literal with a percent sign
+
+A hexadecimal literal is no percentage.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-percentage
+schemaApi:
+  sources:
+    - "schema :A as { x: :Percentage between 0% and 0x10% }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 46
+```
+
+---
+
+## Test: a hexadecimal literal beyond Int64
+
+A hexadecimal magnitude above `0x7fff_ffff_ffff_ffff` is no literal, as in GES source.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-range
+schemaApi:
+  sources:
+    - "schema :A as { x: :Number integer between 0 and 0x8000_0000_0000_0000 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 49
+```
+
+---
+
+## Test: a negative hexadecimal literal beyond Int64
+
+The limit holds with a minus sign too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-hexadecimal-negative-range
+schemaApi:
+  sources:
+    - "schema :A as { x: :Number integer between -0x8000_0000_0000_0000 and 0 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 43
+```
+
+---
+
 ## Test: a named tag set is its members
 
 A field of a named tag set has the canonical form and hash of the same `:Tag` written in place.
@@ -553,6 +905,546 @@ gesBlock: expect
 schema:
   error:
     code: "schema.invalidUnion"
+    line: 2
+    column: 24
+```
+
+---
+
+## Test: a named type is its alternatives
+
+A field of a named type, alone or flattened into a bigger union, has the canonical form and hash of the same union written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-type
+schemaApi:
+  sources:
+    - "tags :Gear as (#low, #high)\ntype :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
+  root: "Bot"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Bot\nfield speed Percentage | Tag(#low #high) optional\nfield legs List(Percentage | Tag(#low #high) | Boolean) max 2\n"
+  hash: "9626b64515b557a9"
+```
+
+---
+
+## Test: the union a named type stands for
+
+The union of `canonical-named-type` written in place: the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-type-in-place
+schemaApi:
+  sources:
+    - "schema :Bot as { speed: :Percentage | gear: :Tag(#low, #high) optional, legs: :List(:Percentage | :Tag(#low, #high) | :Boolean) max 2 }\n"
+  root: "Bot"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Bot\nfield speed Percentage | Tag(#low #high) optional\nfield legs List(Percentage | Tag(#low #high) | Boolean) max 2\n"
+  hash: "9626b64515b557a9"
+```
+
+---
+
+## Test: a named type encodes as written in place
+
+Values of a named type take the bytes of the same union written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-named-type
+schemaApi:
+  sources:
+    - "tags :Gear as (#low, #high)\ntype :Speed as :Percentage | gear: :Gear\nschema :Bot as { speed: :Speed optional, legs: :List(:Speed | :Boolean) max 2 }\n"
+  root: "Bot"
+  encode:
+    type: ":Bot"
+    entries:
+      - key: "legs"
+        value:
+          type: ":List"
+          items:
+            - type: ":Tag"
+              value: "high"
+            - type: ":Boolean"
+              value: true
+      - key: "speed"
+        value:
+          type: ":Percentage"
+          value: "0.25"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "01000000000040ff5803"
+```
+
+---
+
+## Test: the bytes of the union a named type stands for
+
+The union of `encode-named-type` written in place: the same bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-named-type-in-place
+schemaApi:
+  sources:
+    - "schema :Bot as { speed: :Percentage | gear: :Tag(#low, #high) optional, legs: :List(:Percentage | :Tag(#low, #high) | :Boolean) max 2 }\n"
+  root: "Bot"
+  encode:
+    type: ":Bot"
+    entries:
+      - key: "legs"
+        value:
+          type: ":List"
+          items:
+            - type: ":Tag"
+              value: "high"
+            - type: ":Boolean"
+              value: true
+      - key: "speed"
+        value:
+          type: ":Percentage"
+          value: "0.25"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "01000000000040ff5803"
+```
+
+---
+
+## Test: a named type that holds itself
+
+A named type cannot reach itself through the unions it names; the error stands at the name that closes the cycle.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-cycle
+schemaApi:
+  sources:
+    - "type :A as :B | :Boolean\ntype :B as :A | :Text max 4\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.cycle"
+    line: 2
+    column: 12
+```
+
+---
+
+## Test: a named type of one alternative is that type
+
+A named type of one alternative stands wherever that type does, also as a key, and is no union.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-type-single
+schemaApi:
+  sources:
+    - "type :Id as :Number integer between 0 and 3\ntype :Name as :Text max 8\nschema :T as { id: :Id key, name: :Name optional, names: :List(:Name) max 2 }\n"
+  root: "T"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield id Number integer between 0e0 3e0 key\nfield name Text max 8 optional\nfield names List(Text max 8) max 2\n"
+  hash: "23ae88861e132a5b"
+```
+
+---
+
+## Test: a label on a named union
+
+The alternatives of a named union keep their own labels, so its use takes none.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-label
+schemaApi:
+  sources:
+    - "type :S as :Percentage | :Boolean\nschema :T as { s: x: :S }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 19
+```
+
+---
+
+## Test: a label on a named type of one alternative
+
+A named type of one alternative stands where its type does, so as a union alternative it takes a label like the type written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-type-label
+schemaApi:
+  sources:
+    - "type :Path as :Text max 32\nschema :T as { v: number: :Number | path: :Path }\n"
+  root: "T"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield v Number | Text max 32\n"
+  hash: "bea2777a844c15c8"
+```
+
+---
+
+## Test: named types that name each other
+
+A named type of one alternative that names another, as a List element and as an alternative of a named union and of a
+union written in place, is the type written in place: the names belong to no canonical form and no hash, which equal
+those of `alias: :Text max 128, errors: :List(:Text max 128) max 4, outcome: :Number integer between 0 and 9 | text:
+:Text max 8, value: count: :Number integer between 0 and 3 | error: :Text max 128`. The generation and model layouts
+keep each name as written at the use.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-named-type-nested
+schemaApi:
+  sources:
+    - "type :FieldError as :Text max 128\ntype :Notice as :FieldError\ntype :Status as :Number integer between 0 and 9\ntype :Result as :Status | text: :Text max 8\nschema :T as { alias: :Notice, errors: :List(:FieldError) max 4, outcome: :Result, value: count: :Number integer between 0 and 3 | error: :FieldError }\n"
+  root: "T"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield alias Text max 128\nfield errors List(Text max 128) max 4\nfield outcome Number integer between 0e0 9e0 | Text max 8\nfield value Number integer between 0e0 3e0 | Text max 128\n"
+  hash: "855936b2f33dc5c7"
+```
+
+---
+
+## Test: a parameter bound in a named type
+
+A named type is resolved once for every use, so its bounds are literals or constants.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-parameter
+schemaApi:
+  sources:
+    - "parameter w: :Number\ntype :S as :Number between 0 and w | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 34
+```
+
+---
+
+## Test: a let name in a named type
+
+A named type has no lets, so a maximum or step that names one is an error of the union, not an unknown name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-let-name
+schemaApi:
+  sources:
+    - "type :S as :Text max n | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 1
+    column: 22
+```
+
+---
+
+## Test: a let of the using schema in a named type
+
+A named type is resolved without the lets of the schema that uses it, so a step that names one of them is an error of the union.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-step-name
+schemaApi:
+  sources:
+    - "schema :T as {\n  let s be 1\n  a: :S\n}\ntype :S as :Number between 0 and 10 step s | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 5
+    column: 42
+```
+
+---
+
+## Test: a named type flattened beside its own alternative
+
+Flattened into a bigger union, a named type's alternatives follow the rules of a union written there; the error stands at the use.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-flatten-repeat
+schemaApi:
+  sources:
+    - "type :S as :Percentage | :Boolean\nschema :T as { s: :S | :Boolean }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 24
+```
+
+---
+
+## Test: a List with depth in a named type
+
+depth stands only on a field's List of the schema that declares it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-depth
+schemaApi:
+  sources:
+    - "type :S as :List(:T) max 2 depth 2 | :Boolean\nschema :T as { s: :S }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidConstraint"
+    line: 1
+    column: 12
+```
+
+---
+
+## Test: a named type of several alternatives as a key
+
+A key is no union, written in place or by name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-key
+schemaApi:
+  sources:
+    - "type :S as :Number integer between 0 and 3 | :Boolean\nschema :T as { s: :S key }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidKey"
+    line: 2
+    column: 16
+```
+
+---
+
+## Test: a named type named like a tag set
+
+A named type shares its name space with schemas, tag sets and networks.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-name-taken
+schemaApi:
+  sources:
+    - "tags :S as (#a)\ntype :S as :Percentage | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.duplicateName"
+    line: 2
+    column: 1
+```
+
+---
+
+## Test: a literal default of a named type
+
+A union takes its default only from another field, written in place or by name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-default
+schemaApi:
+  sources:
+    - "type :S as :Percentage | :Boolean\nschema :T as { s: :S default 3 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 22
+```
+
+---
+
+## Test: a named type as a root
+
+Only a schema, message or message set takes a role.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-root
+schemaApi:
+  sources:
+    - "wire type :S as :Percentage | :Boolean\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRole"
+    line: 1
+    column: 1
+```
+
+---
+
+## Test: a named type that wire code cannot encode
+
+The wire rules apply where a named type is used, and the error stands at the use.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-named-type-not-encodable
+schemaApi:
+  sources:
+    - "type :S as :Percentage | :Text\nwire schema :T as { s: :S }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.notEncodable"
     line: 2
     column: 24
 ```
@@ -1850,18 +2742,249 @@ schema:
 
 ---
 
-## Test: a default of a message argument
+## Test: text defaults in the canonical form
 
-Defaults belong to schema fields; message arguments have none.
+A text literal is the default of a `:Text` field, in single or double quotes with the quote doubled inside, also in a
+record literal and as a message argument's default; the canonical form writes it in double quotes with each `"` doubled.
+*Since: 0.7.0.*
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-default-message
+id: canonical-text-default
 schemaApi:
   sources:
-    - "message M(a: :Number default 1)\n"
+    - "schema :Task as {\n  name: :Text max 32\n  dueTime: :Text max 5 default \"17:00\"\n  info: :Text max 512 default ''\n  quote: :Text max 16 default 'it''s \"x\"'\n}\nschema :Plan as { task: :Task default [name: 'Report', info: \"Call first.\"] }\n"
+  root: "Plan"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Plan\nfield task Task default [name: \"Report\", info: \"Call first.\"]\nschema Task\nfield name Text max 32\nfield dueTime Text max 5 default \"17:00\"\nfield info Text max 512 default \"\"\nfield quote Text max 16 default \"it's \"\"x\"\"\"\n"
+  hash: "4e72da219dd895d7"
+```
+
+---
+
+## Test: the description of a text default
+
+A text default keeps its kind and its decoded text. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-text-default
+schemaApi:
+  sources:
+    - "schema :Task as {\n  dueTime: :Text max 5 default \"17:00\"\n  info: :Text default ''\n}\n"
+  root: "Task"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  description:
+    name: "Task"
+    kind: "Schema"
+    fields:
+      - name: "dueTime"
+        alternatives:
+          - kind: "Text"
+            max: 5
+        default:
+          kind: "Text"
+          value: "17:00"
+      - name: "info"
+        alternatives:
+          - kind: "Text"
+        default:
+          kind: "Text"
+          value: ""
+```
+
+---
+
+## Test: a value takes the text defaults of the fields it leaves out
+
+A left-out Text field takes its text default, also as the element that fills a fixed List; the wire carries every field.
+*Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-text-default
+schemaApi:
+  sources:
+    - "schema :S as {\n  name: :Text max 8 default \"ab\"\n  info: :Text max 4 default \"\"\n  marks: :List(:Text max 2) exactly 2 default \"-\"\n}\n"
+  root: "S"
+  encode:
+    type: ":S"
+    entries: []
+  decode: "1226865a6a01"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "1226865a6a01"
+  decoded:
+    value:
+      type: ":S"
+      entries:
+        - key: "info"
+          value:
+            type: ":Text"
+            value: ""
+        - key: "marks"
+          value:
+            type: ":List"
+            items:
+              - type: ":Text"
+                value: "-"
+              - type: ":Text"
+                value: "-"
+        - key: "name"
+          value:
+            type: ":Text"
+            value: "ab"
+    byteCount: 6
+```
+
+---
+
+## Test: a text default longer than its maximum
+
+A text default of a `:Text max n` has at most `n` UTF-8 bytes. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-max
+schemaApi:
+  sources:
+    - "schema :S as {\n  dueTime: :Text max 4 default \"17:00\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 24
+```
+
+---
+
+## Test: a text default counts UTF-8 bytes
+
+`max` counts the UTF-8 bytes of a text default, not its characters. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-max-bytes
+schemaApi:
+  sources:
+    - "schema :S as {\n  mark: :Text max 2 default \"ü!\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 21
+```
+
+---
+
+## Test: a text default of another kind
+
+A text literal is the default of a Text field only. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-kind
+schemaApi:
+  sources:
+    - "schema :S as {\n  count: :Number integer between 0 and 9 default \"1\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 42
+```
+
+---
+
+## Test: a text default of a dependent field
+
+A dependent Text takes no default, since its anchor decides its values. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-dependent
+schemaApi:
+  sources:
+    - "schema :S as {\n  type: :Type\n  path: :Text max 32 path in type default \"name\"\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 3
+    column: 35
+```
+
+---
+
+## Test: a text default that does not end on its line
+
+A clause stays on one line, so its text literal closes there. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-text-line
+schemaApi:
+  sources:
+    - "schema :S as {\n  info: :Text default \"one\ntwo\"\n}\n"
 ```
 
 ### Expectation
@@ -1871,8 +2994,35 @@ gesBlock: expect
 schema:
   error:
     code: "schema.syntax"
-    line: 1
-    column: 22
+    line: 2
+    column: 23
+```
+
+---
+
+## Test: a text default in a record literal of a field that is no Text
+
+A record literal gives a text only to a Text field. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-record-text-kind
+schemaApi:
+  sources:
+    - "schema :C as { on: :Boolean default true }\nschema :S as { c: :C default [on: \"true\"] }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 2
+    column: 31
 ```
 
 ---
@@ -2598,7 +3748,7 @@ schema:
 
 ## Test: an empty record literal without a colon
 
-An empty record literal is written `[:]`.
+An empty record literal is written `[:]`; `[]` is the empty List, which is no default of a record.
 
 ### Case description
 
@@ -2616,9 +3766,221 @@ schemaApi:
 gesBlock: expect
 schema:
   error:
-    code: "schema.syntax"
+    code: "schema.invalidDefault"
     line: 2
+    column: 22
+```
+
+---
+
+## Test: empty defaults in the canonical form
+
+The empty Map prints `[:]` and the empty List `[]`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-default-empty
+schemaApi:
+  sources:
+    - "model(view) schema :S as {\n  data: :Map default [:]\n  free: :List default []\n  items: :List(:Number) default []\n}\n"
+  root: "S"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema S\nfield data Map default [:]\nfield free List default []\nfield items List(Number) default []\n"
+  hash: "82788c02c07cfcdf"
+```
+
+---
+
+## Test: the description of an empty default
+
+An empty Map or List default names no value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-default-empty
+schemaApi:
+  sources:
+    - "model(view) schema :S as {\n  data: :Map default [:]\n  free: :List default []\n  items: :List(:Number) default []\n}\n"
+  root: "S"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  description:
+    name: "S"
+    kind: "Schema"
+    modelGroup: "view"
+    fields:
+      - name: "data"
+        alternatives:
+          - kind: "Map"
+        default:
+          kind: "Empty"
+      - name: "free"
+        alternatives:
+          - kind: "List"
+        default:
+          kind: "Empty"
+      - name: "items"
+        alternatives:
+          - kind: "List"
+            element:
+              - kind: "Number"
+        default:
+          kind: "Empty"
+```
+
+---
+
+## Test: a left-out List takes the empty default
+
+A wire List with the default `[]` is the empty List when it is left out.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-default-empty-list
+schemaApi:
+  sources:
+    - "schema :S as {\n  a: :Number integer between 0 and 7 default 1\n  items: :List(:Number integer between 0 and 7) max 4 default []\n}\n"
+  root: "S"
+  encode:
+    type: ":S"
+    entries: []
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "01"
+```
+
+---
+
+## Test: the empty Map is no default of a List
+
+A List takes `[]`, not `[:]`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-empty-map-for-list
+schemaApi:
+  sources:
+    - "schema :S as { items: :List(:Number integer between 0 and 7) max 4 default [:] }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 1
+    column: 68
+```
+
+---
+
+## Test: the empty List is no default of a Map
+
+A Map takes `[:]`, not `[]`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-empty-list-for-map
+schemaApi:
+  sources:
+    - "model(view) schema :S as { data: :Map default [] }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 1
+    column: 39
+```
+
+---
+
+## Test: the empty List is no default of a scalar
+
+Only a List takes `[]`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-empty-list-for-text
+schemaApi:
+  sources:
+    - "schema :S as { t: :Text max 4 default [] }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 1
     column: 31
+```
+
+---
+
+## Test: a Map takes only the empty default
+
+A Map default names no entries.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-map-entries
+schemaApi:
+  sources:
+    - "model(view) schema :S as { data: :Map default [a: 1] }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 1
+    column: 39
 ```
 
 ---
@@ -3346,6 +4708,180 @@ schema:
             value: "1200"
             unit: ":watt"
     byteCount: 3
+```
+
+---
+
+## Test: a range derived from the range per power
+
+> **Since: 0.7.0**
+
+Power times a meter per watt gives meters in either order, meters over watts give a meter per watt and meters over a meter per watt give watts, for numbers and vectors, with the values a script record gives. The quantized `50m/kW` and `100m/kW` are 0.05 m/W and 0.1 m/W.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-range-per-power
+schemaApi:
+  sources:
+    - "schema :ScanRange as {\n  focus: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  full: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n}\nschema :Radar as {\n  power: :Quantity(W) between 0W and 10kW step 1W\n  share: :Percentage between 0% and 100% step 1%\n  perPower: :ScanRange\n  range: :Quantity(m) computed by power * (perPower.full + (perPower.focus - perPower.full) * share)\n  swapped: :Quantity(m) computed by perPower.full * power\n  measured: :Quantity(m/W) computed by swapped / 4kW\n  needed: :Quantity(W) computed by 0W when perPower.full = 0m/W, otherwise 100m / perPower.full\n  beam: :Vector(m) computed by :Vector(x: perPower.full, y: perPower.focus) * power\n  spread: :Vector(m/W) computed by beam / 4kW\n}\n"
+  root: "Radar"
+  encode:
+    type: ":Radar"
+    entries:
+      - key: "perPower"
+        value:
+          type: ":ScanRange"
+          entries:
+            - key: "focus"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.1"
+                unit: ":meterPerWatt"
+            - key: "full"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.05"
+                unit: ":meterPerWatt"
+      - key: "power"
+        value:
+          type: ":Quantity.int64"
+          value: "2000"
+          unit: ":watt"
+      - key: "share"
+        value:
+          type: ":Percentage"
+          value: "0.25"
+  decode: "d047860c1900"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "d047860c1900"
+  decoded:
+    value:
+      type: ":Radar"
+      entries:
+        - key: "beam"
+          value:
+            type: ":Vector"
+            x: "100"
+            y: "200"
+            z: "0"
+            unit: ":meter"
+        - key: "measured"
+          value:
+            type: ":Quantity.binary64"
+            value: "0.025"
+            unit: ":meterPerWatt"
+        - key: "needed"
+          value:
+            type: ":Quantity.int64"
+            value: "2000"
+            unit: ":watt"
+        - key: "perPower"
+          value:
+            type: ":ScanRange"
+            entries:
+              - key: "focus"
+                value:
+                  type: ":Quantity.binary64"
+                  value: "0.1"
+                  unit: ":meterPerWatt"
+              - key: "full"
+                value:
+                  type: ":Quantity.binary64"
+                  value: "0.05"
+                  unit: ":meterPerWatt"
+        - key: "power"
+          value:
+            type: ":Quantity.int64"
+            value: "2000"
+            unit: ":watt"
+        - key: "range"
+          value:
+            type: ":Quantity.int64"
+            value: "125"
+            unit: ":meter"
+        - key: "share"
+          value:
+            type: ":Percentage"
+            value: "0.25"
+        - key: "spread"
+          value:
+            type: ":Vector"
+            x: "0.025"
+            y: "0.05"
+            z: "0"
+            unit: ":meterPerWatt"
+        - key: "swapped"
+          value:
+            type: ":Quantity.int64"
+            value: "100"
+            unit: ":meter"
+    byteCount: 6
+```
+
+---
+
+## Test: a document with ranges per power
+
+> **Since: 0.7.0**
+
+A document states the range per power with `m/kW` and fits the `:Quantity(m/W)` fields of its schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-range-per-power
+schemaApi:
+  sources:
+    - "schema :ScanRange as {\n  focus: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  full: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n}\nschema :Radar as {\n  power: :Quantity(W) between 0W and 10kW step 1W\n  share: :Percentage between 0% and 100% step 1%\n  perPower: :ScanRange\n  range: :Quantity(m) computed by power * (perPower.full + (perPower.focus - perPower.full) * share)\n  swapped: :Quantity(m) computed by perPower.full * power\n  measured: :Quantity(m/W) computed by swapped / 4kW\n  needed: :Quantity(W) computed by 0W when perPower.full = 0m/W, otherwise 100m / perPower.full\n  beam: :Vector(m) computed by :Vector(x: perPower.full, y: perPower.focus) * power\n  spread: :Vector(m/W) computed by beam / 4kW\n}\n"
+  document: ":Schema(:Radar)\npower: 2kW\nshare: 25%\nperPower: [focus: 100m/kW, full: 50m/kW]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a meter per watt derives no other unit
+
+> **Since: 0.7.0**
+
+A meter per watt times joules has no derivation, so the expression is `schema.unitMismatch`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-meter-per-watt-energy
+schemaApi:
+  sources:
+    - "schema :S as {\n  reach: :Quantity(m/W) between 0m/W and 1m/W step 1m/kW\n  range: :Quantity(m) computed by reach * 2J\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unitMismatch"
+    line: 3
+    column: 35
 ```
 
 ---
@@ -4191,6 +5727,554 @@ schema:
             type: ":Number.binary64"
             value: "0.2"
     byteCount: 17
+```
+
+---
+
+## Test: comparisons of tags in the canonical form
+
+A tag literal is written `(tag name)`; the declared tag sets of the fields belong to the hash as before.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-computed-tags
+schemaApi:
+  sources:
+    - "tags :Rank as (#low, #high)\nschema :S as {\n  kind: :Tag(#a, #high)\n  rank: :Rank\n  x: :Boolean computed by kind = #high or rank <> #low\n  y: :Boolean computed by kind = rank\n}\n"
+  root: "S"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema S\nfield kind Tag(#a #high)\nfield rank Tag(#low #high)\ncomputed x Boolean (or (equal (field kind) (tag high)) (notEqual (field rank) (tag low)))\ncomputed y Boolean (equal (field kind) (field rank))\n"
+  hash: "c6ea9487cfdcda18"
+```
+
+---
+
+## Test: a public card
+
+A public card is visible without a viewer: `or` takes its true left side although the comparison with the absent viewer gives nothing. `kind = rank` compares the members of two tag sets, and an absent rank gives nothing there, which the fallback makes false.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-public
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": true}}, {"key": "kind", "value": {"type": ":Tag", "value": "boss"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}]}
+  decode: "2140"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "2140"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Nothing"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "viewer"
+          value:
+            type: ":Nothing"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: true
+    byteCount: 2
+```
+
+---
+
+## Test: the owner sees a private card
+
+A handle compares its identity and ignores the version, so the viewer `@Profile:4~9` is the owner `@Profile:4`; `#elite` of the card's set is not `#boss` of the rank's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-owner
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "kind", "value": {"type": ":Tag", "value": "elite"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}, {"key": "rank", "value": {"type": ":Tag", "value": "boss"}}, {"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:4~9"}}]}
+  decode: "9680042400"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "9680042400"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "elite"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "viewer"
+          value:
+            type: ":Handle"
+            value: "@Profile:4~9"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: true
+    byteCount: 5
+```
+
+---
+
+## Test: another viewer of a private card
+
+Another viewer does not see a private card; `#boss` of the card's set equals `#boss` of the rank's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-stranger
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "kind", "value": {"type": ":Tag", "value": "boss"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}, {"key": "rank", "value": {"type": ":Tag", "value": "boss"}}, {"key": "viewer", "value": {"type": ":Handle", "value": "@Profile:5~1"}}]}
+  decode: "9580050400"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "9580050400"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Tag"
+            value: "boss"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "viewer"
+          value:
+            type: ":Handle"
+            value: "@Profile:5~1"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: false
+    byteCount: 5
+```
+
+---
+
+## Test: a private card without a viewer
+
+Without a viewer a private card is not visible: `false or nothing` is nothing, which a computed Boolean reads as false. `has value` guards the comparison with the optional rank.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: decode-computed-tags-unseen
+schemaApi:
+  sources:
+    - "schema :ProfileState as { name: :Text max 16 }\nhandle @Profile of :ProfileState with id :Number integer between 0 and 999 versioned by revision max 100\ntags :Rank as (#private, #public, #boss)\nwire schema :Card as {\n  kind: :Tag(#minion, #boss, #elite)\n  rank: :Rank optional\n  owner: @Profile\n  viewer: @Profile~ optional\n  isPublic: :Boolean\n  boss: :Boolean computed by kind = #boss\n  notBoss: :Boolean computed by kind <> #boss\n  shared: :Boolean computed by (kind = rank) default false\n  own: :Boolean computed by owner = viewer default false\n  visible: :Boolean computed by (isPublic or owner = viewer) default false\n  ranked: :Boolean computed by rank has value and rank = #public\n}\n"
+  root: "Card"
+  encode: {"type": ":Card", "entries": [{"key": "isPublic", "value": {"type": ":Boolean", "value": false}}, {"key": "kind", "value": {"type": ":Tag", "value": "minion"}}, {"key": "owner", "value": {"type": ":Handle", "value": "@Profile:4"}}, {"key": "rank", "value": {"type": ":Tag", "value": "public"}}]}
+  decode: "8c0000"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "8c0000"
+  decoded:
+    value:
+      type: ":Card"
+      entries:
+        - key: "boss"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "isPublic"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "kind"
+          value:
+            type: ":Tag"
+            value: "minion"
+        - key: "notBoss"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "own"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "owner"
+          value:
+            type: ":Handle"
+            value: "@Profile:4"
+        - key: "rank"
+          value:
+            type: ":Tag"
+            value: "public"
+        - key: "ranked"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "shared"
+          value:
+            type: ":Boolean"
+            value: false
+        - key: "viewer"
+          value:
+            type: ":Nothing"
+        - key: "visible"
+          value:
+            type: ":Boolean"
+            value: false
+    byteCount: 3
+```
+
+---
+
+## Test: a tag has no order
+
+Tags and handles take only `=` and `<>`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-order
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b), x: :Boolean computed by kind < #b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 60
+```
+
+---
+
+## Test: a tag meets a number
+
+A tag compares only with a tag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-number
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b), x: :Boolean computed by kind = 1 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 67
+```
+
+---
+
+## Test: handles of two types
+
+A handle compares only with a handle of its type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-handle-types
+schemaApi:
+  sources:
+    - "schema :P as { n: :Number }\nhandle @A of :P with id :Number integer between 0 and 9\nhandle @B of :P with id :Number integer between 0 and 9\nschema :S as { a: @A, b: @B, x: :Boolean computed by a = b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 4
+    column: 58
+```
+
+---
+
+## Test: tag sets without a shared tag
+
+A comparison of two tag sets that share no tag is never true.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-disjoint
+schemaApi:
+  sources:
+    - "schema :S as { a: :Tag(#a, #b), b: :Tag(#c, #d), x: :Boolean computed by a = b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 74
+```
+
+---
+
+## Test: a tag literal outside the set
+
+A literal that is no tag of the other side's set is never equal to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-outside
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b), x: :Boolean computed by kind <> #c }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 60
+```
+
+---
+
+## Test: a tag as a fallback
+
+A tag is read only by `=`, `<>` and `has value`, not by a choice or a fallback.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-tag-fallback
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag(#a, #b) optional, x: :Boolean computed by (kind default #a) = #a }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 70
+```
+
+---
+
+## Test: an open tag
+
+Only a tag of a closed set is read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-open-tag
+schemaApi:
+  sources:
+    - "schema :S as { kind: :Tag max 8, x: :Boolean computed by kind = #a }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidExpression"
+    line: 1
+    column: 58
+```
+
+---
+
+## Test: an optional handle without a guard
+
+A comparison with an optional handle gives nothing where it is absent, which a required Boolean must guard.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-computed-handle-absent
+schemaApi:
+  sources:
+    - "schema :P as { n: :Number }\nhandle @A of :P with id :Number integer between 0 and 9\nschema :S as { a: @A, b: @A optional, x: :Boolean computed by a = b }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.computedMayBeAbsent"
+    line: 3
+    column: 63
 ```
 
 ---
@@ -6182,8 +8266,8 @@ schema:
 
 ## Test: a document unit id deeper than the depth
 
-The deepest bind holds a unit id, so no alternative of the elements around it holds them, and the outermost element
-that none holds is `document.fieldType`, as in any union.
+The deepest bind holds a unit id, but the List at the depth holds nothing: `document.tooDeep` at that List, not
+`document.fieldType` at the union elements around it.
 
 ### Case description
 
@@ -6203,9 +8287,38 @@ gesBlock: expect
 schema:
   document:
     error:
-      code: "document.fieldType"
+      code: "document.tooDeep"
       line: 2
-      column: 27
+      column: 66
+```
+
+---
+
+## Test: a document bind deeper than the depth in a union
+
+A bind in the List at the depth is reported there, at the List where the depth runs out, with the error of its own.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-too-deep-union-record
+schemaApi:
+  sources:
+    - "schema :Loadout as { root: :Bind }\nschema :Bind as {\n  name: :Text max 8\n  units: :List(id: :Text max 8 | bind: :Bind) max 4 depth 3\n}\n"
+  document: ":Schema(:Loadout)\nroot: [name: 'a', units: ['x', [name: 'b', units: [[name: 'c', units: [[name: 'd', units: []]]]]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.tooDeep"
+      line: 2
+      column: 71
 ```
 
 ---
@@ -11305,7 +13418,7 @@ gesBlock: case
 id: message-hit
 schemaApi:
   sources:
-    - "message Hit(target: :Number integer between 0 and 15, _ damage: :Number integer between 0 and 7) tags (#critical, #splash)\nmessage Died(target: :Number integer between 0 and 15)\nmessages :Combat as (Hit, Died)\n"
+    - "message Hit(target: :Number integer between 0 and 15, _ damage: :Number integer between 0 and 7) tags (#critical, #splash)\nmessage Died(target: :Number integer between 0 and 15)\nmessages Combat as (Hit, Died)\n"
   root: "Hit"
   encode:
     type: ":Message"
@@ -11364,7 +13477,7 @@ gesBlock: case
 id: message-set
 schemaApi:
   sources:
-    - "message Hit(target: :Number integer between 0 and 15, _ damage: :Number integer between 0 and 7) tags (#critical, #splash)\nmessage Died(target: :Number integer between 0 and 15)\nmessages :Combat as (Hit, Died)\n"
+    - "message Hit(target: :Number integer between 0 and 15, _ damage: :Number integer between 0 and 7) tags (#critical, #splash)\nmessage Died(target: :Number integer between 0 and 15)\nmessages Combat as (Hit, Died)\n"
   root: "Combat"
   encode:
     type: ":Message"
@@ -11413,7 +13526,7 @@ gesBlock: case
 id: message-unknown-tag
 schemaApi:
   sources:
-    - "message Hit(target: :Number integer between 0 and 15, _ damage: :Number integer between 0 and 7) tags (#critical, #splash)\nmessage Died(target: :Number integer between 0 and 15)\nmessages :Combat as (Hit, Died)\n"
+    - "message Hit(target: :Number integer between 0 and 15, _ damage: :Number integer between 0 and 7) tags (#critical, #splash)\nmessage Died(target: :Number integer between 0 and 15)\nmessages Combat as (Hit, Died)\n"
   root: "Hit"
   encode:
     type: ":Message"
@@ -11617,7 +13730,7 @@ gesBlock: case
 id: error-set-builtin-name
 schemaApi:
   sources:
-    - "message A()\nmessages :Dice as (A)\n"
+    - "message A()\nmessages Dice as (A)\n"
 ```
 
 ### Expectation
@@ -11958,7 +14071,7 @@ schema:
 
 ---
 
-## Test: a key that is neither integer nor Tag
+## Test: a key that is neither integer, Tag nor Text
 
 The error has its stable code and position.
 
@@ -11969,7 +14082,7 @@ gesBlock: case
 id: error-key-type
 schemaApi:
   sources:
-    - "schema :A as {\n  a: :Text max 4 key\n}\n"
+    - "schema :A as {\n  a: :Bytes max 4 key\n}\n"
 ```
 
 ### Expectation
@@ -12066,9 +14179,87 @@ schema:
 
 ---
 
-## Test: a union that a unit would have to distinguish
+## Test: a union whose alternatives differ by unit
 
-The error has its stable code and position.
+A unit distinguishes Quantity alternatives: `:Quantity(dp) | :Quantity(em)` is valid, and its name belongs to no hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield size Quantity(displayPoint) | Quantity(em)\n"
+  hash: "90aa60c3c9b4bbcc"
+```
+
+---
+
+## Test: a union of units written in place
+
+The union of `canonical-union-units` written in place: the same canonical form and hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-union-units-in-place
+schemaApi:
+  sources:
+    - "schema :Panel as { size: :Quantity(dp) | :Quantity(em) }\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield size Quantity(displayPoint) | Quantity(em)\n"
+  hash: "90aa60c3c9b4bbcc"
+```
+
+---
+
+## Test: a union of a Number and a Quantity
+
+A Number without unit counts as the unit none, so it stands beside a Quantity.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-union-number-quantity
+schemaApi:
+  sources:
+    - "schema :Panel as { gap: :Number | :Quantity(dp) }\n"
+  root: "Panel"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Panel\nfield gap Number | Quantity(displayPoint)\n"
+  hash: "427c8368a763a950"
+```
+
+---
+
+## Test: a union that repeats a unit
+
+Two Quantity alternatives of the same unit stay indistinguishable, also with different constraints.
 
 ### Case description
 
@@ -12077,7 +14268,7 @@ gesBlock: case
 id: error-union-units
 schemaApi:
   sources:
-    - "schema :A as {\n  a: :Quantity(m) | :Quantity(s)\n}\n"
+    - "schema :A as {\n  a: :Quantity(m) | :Quantity(m) between 0m and 9m\n}\n"
 ```
 
 ### Expectation
@@ -12089,6 +14280,408 @@ schema:
     code: "schema.invalidUnion"
     line: 2
     column: 21
+```
+
+---
+
+## Test: a union of Points that a unit would have to distinguish
+
+Only a Quantity's unit distinguishes alternatives; Points of two units repeat the type name `:Point`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-point-units
+schemaApi:
+  sources:
+    - "schema :A as {\n  a: :Point(m) | :Point(s)\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 2
+    column: 18
+```
+
+---
+
+## Test: a union of units names each alternative after its unit
+
+Generated code names an unlabeled Quantity beside another after its unit, `displayPoint`, which a label may not repeat.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-unit-name
+schemaApi:
+  sources:
+    - "schema :A as {\n  a: displayPoint: :Text | :Quantity(dp) | :Quantity(em)\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.duplicateName"
+    line: 2
+    column: 28
+```
+
+---
+
+## Test: a value with the first unit selects the first alternative
+
+The unit of a value selects the alternative: a dp value writes index 0.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-first
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "1.5"
+          unit: "displayPoint"
+  decode: "000000000000f07f00"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "000000000000f07f00"
+  decoded:
+    value:
+      type: ":Panel"
+      entries:
+        - key: "size"
+          value:
+            type: ":Quantity.binary64"
+            value: "1.5"
+            unit: "displayPoint"
+    byteCount: 9
+```
+
+---
+
+## Test: a value with the second unit selects the second alternative
+
+An em value writes index 1, and decoding gives the em value back.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-second
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "2"
+          unit: "em"
+  decode: "010000000000008000"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "010000000000008000"
+  decoded:
+    value:
+      type: ":Panel"
+      entries:
+        - key: "size"
+          value:
+            type: ":Quantity.int64"
+            value: "2"
+            unit: "em"
+    byteCount: 9
+```
+
+---
+
+## Test: a value of another unit selects no alternative
+
+No unit converts: a value in meters fits neither alternative.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-mismatch
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "2"
+          unit: "meter"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    error:
+      code: "wire.typeMismatch"
+      path: "size"
+```
+
+---
+
+## Test: a Number without unit selects the Number alternative
+
+A Number without unit selects `:Number`, a dp value `:Quantity(dp)`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-number-unit-none
+schemaApi:
+  sources:
+    - "schema :Panel as { gap: :Number | :Quantity(dp) }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "gap"
+        value:
+          type: ":Number.binary64"
+          value: "3"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "000000000000108000"
+```
+
+---
+
+## Test: a dp value beside a Number selects the Quantity
+
+The dp value of `union-number-unit-none` writes index 1.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-number-unit-dp
+schemaApi:
+  sources:
+    - "schema :Panel as { gap: :Number | :Quantity(dp) }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "gap"
+        value:
+          type: ":Quantity.binary64"
+          value: "3"
+          unit: "displayPoint"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "010000000000108000"
+```
+
+---
+
+## Test: a value outside the alternative its unit selects
+
+The error names the alternative with its unit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: union-unit-out-of-range
+schemaApi:
+  sources:
+    - "schema :Panel as { size: :Quantity(dp) between 0dp and 8dp | :Quantity(em) between 0em and 4em }\n"
+  root: "Panel"
+  encode:
+    type: ":Panel"
+    entries:
+      - key: "size"
+        value:
+          type: ":Quantity.binary64"
+          value: "5"
+          unit: "em"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    error:
+      code: "wire.outOfRange"
+      path: "size:Quantity(em)"
+```
+
+---
+
+## Test: a dump names the unit of the alternative
+
+Each Quantity alternative beside another carries its unit in its path and in the dump.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: dump-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  root: "Panel"
+  dump: "010000000000008000"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  dump:
+    text: "size bit=0 width=1 value=Quantity(em) index=1\nsize:Quantity(em) bit=1 width=64 value=2\nbytes 9\n"
+    valid: true
+```
+
+---
+
+## Test: a document selects the alternative by unit
+
+A document value takes the alternative of its unit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  document: ":Schema(:Panel)\nsize: 1.5em\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a document value of another unit fits no alternative
+
+Units are not cast implicitly, so a value in meters is the type error of the union.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-units-mismatch
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  document: ":Schema(:Panel)\nsize: 2m\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: reading a document keeps the unit's alternative
+
+Reading takes the em alternative of the value that the check accepted.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: read-document-union-units
+schemaApi:
+  sources:
+    - "type :UI_Size as :Quantity(dp) | :Quantity(em)\nschema :Panel as { size: :UI_Size }\n"
+  readDocument:
+    text: ":Schema(:Panel)\nsize: 12em\n"
+    expected: ["Panel"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "Panel"
+    value:
+      type: ":Panel"
+      entries:
+        - key: "size"
+          value:
+            type: ":Quantity.int64"
+            value: "12"
+            unit: "em"
 ```
 
 ---
@@ -14480,18 +17073,18 @@ schema:
 
 ---
 
-## Test: a Tag with a maximum as a key
+## Test: a Number without integer as a key
 
-A key has a fixed width.
+A key compares exactly, so a Number key is an `integer`.
 
 ### Case description
 
 ```yaml
 gesBlock: case
-id: error-tag-max-key
+id: error-number-key
 schemaApi:
   sources:
-    - "schema :S as { t: :Tag max 3 key }\n"
+    - "schema :S as { t: :Number key }\n"
 ```
 
 ### Expectation
@@ -16446,7 +19039,7 @@ schema:
 
 ## Test: nested unions stay fast
 
-Without remembering what each alternative answered, this document would take minutes.
+Without remembering what each alternative answered, this document would take minutes. The innermost number breaks every alternative, which reports it where it stands.
 
 ### Case description
 
@@ -16467,9 +19060,40 @@ gesBlock: expect
 schema:
   document:
     error:
-      code: "document.fieldType"
+      code: "document.outOfRange"
       line: 2
-      column: 4
+      column: 104
+```
+
+---
+
+## Test: the error of the alternative that got furthest
+
+A List element that no alternative holds reports the error inside the node alternative, which took the Map, not
+`document.fieldType` at the element.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-furthest
+schemaApi:
+  sources:
+    - "schema :ViewState as { title: :Text max 8 }\nhandle @View of :ViewState with id :Number integer between 0 and 7\nschema :Node as {\n  label: :Text max 4\n  children: :List(view: @View | node: :Node) max 4 depth 3 optional\n}\n"
+  root: "Node"
+  document: ":Schema(:Node)\nlabel: 'a'\nchildren: [@View:1, [label: 'b', children: [[label: 'toolong']]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 3
+      column: 53
 ```
 
 ---
@@ -17076,7 +19700,7 @@ gesBlock: case
 id: message-set-wide-index
 schemaApi:
   sources:
-    - "message M0(x: :Number)\nmessage M1(x: :Number)\nmessage M2(x: :Number)\nmessage M3(x: :Number)\nmessage M4(x: :Number)\nmessage M5(x: :Number)\nmessage M6(x: :Number)\nmessage M7(x: :Number)\nmessage M8(x: :Number)\nmessage M9(x: :Number)\nmessage M10(x: :Number)\nmessage M11(x: :Number)\nmessage M12(x: :Number)\nmessage M13(x: :Number)\nmessage M14(x: :Number)\nmessage M15(x: :Number)\nmessage M16(x: :Number)\nmessage M17(x: :Number)\nmessage M18(x: :Number)\nmessage M19(x: :Number)\nmessage M20(x: :Number)\nmessage M21(x: :Number)\nmessage M22(x: :Number)\nmessage M23(x: :Number)\nmessage M24(x: :Number)\nmessage M25(x: :Number)\nmessage M26(x: :Number)\nmessage M27(x: :Number)\nmessage M28(x: :Number)\nmessage M29(x: :Number)\nmessage M30(x: :Number)\nmessage M31(x: :Number)\nmessage M32(x: :Number)\nmessage M33(x: :Number)\nmessage M34(x: :Number)\nmessage M35(x: :Number)\nmessage M36(x: :Number)\nmessage M37(x: :Number)\nmessage M38(x: :Number)\nmessage M39(x: :Number)\nmessage M40(x: :Number)\nmessage M41(x: :Number)\nmessage M42(x: :Number)\nmessage M43(x: :Number)\nmessage M44(x: :Number)\nmessage M45(x: :Number)\nmessage M46(x: :Number)\nmessage M47(x: :Number)\nmessage M48(x: :Number)\nmessage M49(x: :Number)\nmessage M50(x: :Number)\nmessage M51(x: :Number)\nmessage M52(x: :Number)\nmessage M53(x: :Number)\nmessage M54(x: :Number)\nmessage M55(x: :Number)\nmessage M56(x: :Number)\nmessage M57(x: :Number)\nmessage M58(x: :Number)\nmessage M59(x: :Number)\nmessage M60(x: :Number)\nmessage M61(x: :Number)\nmessage M62(x: :Number)\nmessage M63(x: :Number)\nmessage M64(x: :Number)\nmessage M65(x: :Number)\nmessage M66(x: :Number)\nmessage M67(x: :Number)\nmessage M68(x: :Number)\nmessage M69(x: :Number)\nmessage M70(x: :Number)\nmessage M71(x: :Number)\nmessage M72(x: :Number)\nmessage M73(x: :Number)\nmessage M74(x: :Number)\nmessage M75(x: :Number)\nmessage M76(x: :Number)\nmessage M77(x: :Number)\nmessage M78(x: :Number)\nmessage M79(x: :Number)\nmessage M80(x: :Number)\nmessage M81(x: :Number)\nmessage M82(x: :Number)\nmessage M83(x: :Number)\nmessage M84(x: :Number)\nmessage M85(x: :Number)\nmessage M86(x: :Number)\nmessage M87(x: :Number)\nmessage M88(x: :Number)\nmessage M89(x: :Number)\nmessage M90(x: :Number)\nmessage M91(x: :Number)\nmessage M92(x: :Number)\nmessage M93(x: :Number)\nmessage M94(x: :Number)\nmessage M95(x: :Number)\nmessage M96(x: :Number)\nmessage M97(x: :Number)\nmessage M98(x: :Number)\nmessage M99(x: :Number)\nmessage M100(x: :Number)\nmessage M101(x: :Number)\nmessage M102(x: :Number)\nmessage M103(x: :Number)\nmessage M104(x: :Number)\nmessage M105(x: :Number)\nmessage M106(x: :Number)\nmessage M107(x: :Number)\nmessage M108(x: :Number)\nmessage M109(x: :Number)\nmessage M110(x: :Number)\nmessage M111(x: :Number)\nmessage M112(x: :Number)\nmessage M113(x: :Number)\nmessage M114(x: :Number)\nmessage M115(x: :Number)\nmessage M116(x: :Number)\nmessage M117(x: :Number)\nmessage M118(x: :Number)\nmessage M119(x: :Number)\nmessage M120(x: :Number)\nmessage M121(x: :Number)\nmessage M122(x: :Number)\nmessage M123(x: :Number)\nmessage M124(x: :Number)\nmessage M125(x: :Number)\nmessage M126(x: :Number)\nmessage M127(x: :Number)\nmessage M128(x: :Number)\nmessage M129(x: :Number)\nmessage M130(x: :Number)\nmessage M131(x: :Number)\nmessage M132(x: :Number)\nmessage M133(x: :Number)\nmessage M134(x: :Number)\nmessage M135(x: :Number)\nmessage M136(x: :Number)\nmessage M137(x: :Number)\nmessage M138(x: :Number)\nmessage M139(x: :Number)\nmessage M140(x: :Number)\nmessage M141(x: :Number)\nmessage M142(x: :Number)\nmessage M143(x: :Number)\nmessage M144(x: :Number)\nmessage M145(x: :Number)\nmessage M146(x: :Number)\nmessage M147(x: :Number)\nmessage M148(x: :Number)\nmessage M149(x: :Number)\nmessage M150(x: :Number)\nmessage M151(x: :Number)\nmessage M152(x: :Number)\nmessage M153(x: :Number)\nmessage M154(x: :Number)\nmessage M155(x: :Number)\nmessage M156(x: :Number)\nmessage M157(x: :Number)\nmessage M158(x: :Number)\nmessage M159(x: :Number)\nmessage M160(x: :Number)\nmessage M161(x: :Number)\nmessage M162(x: :Number)\nmessage M163(x: :Number)\nmessage M164(x: :Number)\nmessage M165(x: :Number)\nmessage M166(x: :Number)\nmessage M167(x: :Number)\nmessage M168(x: :Number)\nmessage M169(x: :Number)\nmessage M170(x: :Number)\nmessage M171(x: :Number)\nmessage M172(x: :Number)\nmessage M173(x: :Number)\nmessage M174(x: :Number)\nmessage M175(x: :Number)\nmessage M176(x: :Number)\nmessage M177(x: :Number)\nmessage M178(x: :Number)\nmessage M179(x: :Number)\nmessage M180(x: :Number)\nmessage M181(x: :Number)\nmessage M182(x: :Number)\nmessage M183(x: :Number)\nmessage M184(x: :Number)\nmessage M185(x: :Number)\nmessage M186(x: :Number)\nmessage M187(x: :Number)\nmessage M188(x: :Number)\nmessage M189(x: :Number)\nmessage M190(x: :Number)\nmessage M191(x: :Number)\nmessage M192(x: :Number)\nmessage M193(x: :Number)\nmessage M194(x: :Number)\nmessage M195(x: :Number)\nmessage M196(x: :Number)\nmessage M197(x: :Number)\nmessage M198(x: :Number)\nmessage M199(x: :Number)\nmessage M200(x: :Number)\nmessage M201(x: :Number)\nmessage M202(x: :Number)\nmessage M203(x: :Number)\nmessage M204(x: :Number)\nmessage M205(x: :Number)\nmessage M206(x: :Number)\nmessage M207(x: :Number)\nmessage M208(x: :Number)\nmessage M209(x: :Number)\nmessage M210(x: :Number)\nmessage M211(x: :Number)\nmessage M212(x: :Number)\nmessage M213(x: :Number)\nmessage M214(x: :Number)\nmessage M215(x: :Number)\nmessage M216(x: :Number)\nmessage M217(x: :Number)\nmessage M218(x: :Number)\nmessage M219(x: :Number)\nmessage M220(x: :Number)\nmessage M221(x: :Number)\nmessage M222(x: :Number)\nmessage M223(x: :Number)\nmessage M224(x: :Number)\nmessage M225(x: :Number)\nmessage M226(x: :Number)\nmessage M227(x: :Number)\nmessage M228(x: :Number)\nmessage M229(x: :Number)\nmessage M230(x: :Number)\nmessage M231(x: :Number)\nmessage M232(x: :Number)\nmessage M233(x: :Number)\nmessage M234(x: :Number)\nmessage M235(x: :Number)\nmessage M236(x: :Number)\nmessage M237(x: :Number)\nmessage M238(x: :Number)\nmessage M239(x: :Number)\nmessage M240(x: :Number)\nmessage M241(x: :Number)\nmessage M242(x: :Number)\nmessage M243(x: :Number)\nmessage M244(x: :Number)\nmessage M245(x: :Number)\nmessage M246(x: :Number)\nmessage M247(x: :Number)\nmessage M248(x: :Number)\nmessage M249(x: :Number)\nmessage M250(x: :Number)\nmessage M251(x: :Number)\nmessage M252(x: :Number)\nmessage M253(x: :Number)\nmessage M254(x: :Number)\nmessage M255(x: :Number)\nmessage M256(x: :Number)\nmessages :Many as (M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M25, M26, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36, M37, M38, M39, M40, M41, M42, M43, M44, M45, M46, M47, M48, M49, M50, M51, M52, M53, M54, M55, M56, M57, M58, M59, M60, M61, M62, M63, M64, M65, M66, M67, M68, M69, M70, M71, M72, M73, M74, M75, M76, M77, M78, M79, M80, M81, M82, M83, M84, M85, M86, M87, M88, M89, M90, M91, M92, M93, M94, M95, M96, M97, M98, M99, M100, M101, M102, M103, M104, M105, M106, M107, M108, M109, M110, M111, M112, M113, M114, M115, M116, M117, M118, M119, M120, M121, M122, M123, M124, M125, M126, M127, M128, M129, M130, M131, M132, M133, M134, M135, M136, M137, M138, M139, M140, M141, M142, M143, M144, M145, M146, M147, M148, M149, M150, M151, M152, M153, M154, M155, M156, M157, M158, M159, M160, M161, M162, M163, M164, M165, M166, M167, M168, M169, M170, M171, M172, M173, M174, M175, M176, M177, M178, M179, M180, M181, M182, M183, M184, M185, M186, M187, M188, M189, M190, M191, M192, M193, M194, M195, M196, M197, M198, M199, M200, M201, M202, M203, M204, M205, M206, M207, M208, M209, M210, M211, M212, M213, M214, M215, M216, M217, M218, M219, M220, M221, M222, M223, M224, M225, M226, M227, M228, M229, M230, M231, M232, M233, M234, M235, M236, M237, M238, M239, M240, M241, M242, M243, M244, M245, M246, M247, M248, M249, M250, M251, M252, M253, M254, M255, M256)\n"
+    - "message M0(x: :Number)\nmessage M1(x: :Number)\nmessage M2(x: :Number)\nmessage M3(x: :Number)\nmessage M4(x: :Number)\nmessage M5(x: :Number)\nmessage M6(x: :Number)\nmessage M7(x: :Number)\nmessage M8(x: :Number)\nmessage M9(x: :Number)\nmessage M10(x: :Number)\nmessage M11(x: :Number)\nmessage M12(x: :Number)\nmessage M13(x: :Number)\nmessage M14(x: :Number)\nmessage M15(x: :Number)\nmessage M16(x: :Number)\nmessage M17(x: :Number)\nmessage M18(x: :Number)\nmessage M19(x: :Number)\nmessage M20(x: :Number)\nmessage M21(x: :Number)\nmessage M22(x: :Number)\nmessage M23(x: :Number)\nmessage M24(x: :Number)\nmessage M25(x: :Number)\nmessage M26(x: :Number)\nmessage M27(x: :Number)\nmessage M28(x: :Number)\nmessage M29(x: :Number)\nmessage M30(x: :Number)\nmessage M31(x: :Number)\nmessage M32(x: :Number)\nmessage M33(x: :Number)\nmessage M34(x: :Number)\nmessage M35(x: :Number)\nmessage M36(x: :Number)\nmessage M37(x: :Number)\nmessage M38(x: :Number)\nmessage M39(x: :Number)\nmessage M40(x: :Number)\nmessage M41(x: :Number)\nmessage M42(x: :Number)\nmessage M43(x: :Number)\nmessage M44(x: :Number)\nmessage M45(x: :Number)\nmessage M46(x: :Number)\nmessage M47(x: :Number)\nmessage M48(x: :Number)\nmessage M49(x: :Number)\nmessage M50(x: :Number)\nmessage M51(x: :Number)\nmessage M52(x: :Number)\nmessage M53(x: :Number)\nmessage M54(x: :Number)\nmessage M55(x: :Number)\nmessage M56(x: :Number)\nmessage M57(x: :Number)\nmessage M58(x: :Number)\nmessage M59(x: :Number)\nmessage M60(x: :Number)\nmessage M61(x: :Number)\nmessage M62(x: :Number)\nmessage M63(x: :Number)\nmessage M64(x: :Number)\nmessage M65(x: :Number)\nmessage M66(x: :Number)\nmessage M67(x: :Number)\nmessage M68(x: :Number)\nmessage M69(x: :Number)\nmessage M70(x: :Number)\nmessage M71(x: :Number)\nmessage M72(x: :Number)\nmessage M73(x: :Number)\nmessage M74(x: :Number)\nmessage M75(x: :Number)\nmessage M76(x: :Number)\nmessage M77(x: :Number)\nmessage M78(x: :Number)\nmessage M79(x: :Number)\nmessage M80(x: :Number)\nmessage M81(x: :Number)\nmessage M82(x: :Number)\nmessage M83(x: :Number)\nmessage M84(x: :Number)\nmessage M85(x: :Number)\nmessage M86(x: :Number)\nmessage M87(x: :Number)\nmessage M88(x: :Number)\nmessage M89(x: :Number)\nmessage M90(x: :Number)\nmessage M91(x: :Number)\nmessage M92(x: :Number)\nmessage M93(x: :Number)\nmessage M94(x: :Number)\nmessage M95(x: :Number)\nmessage M96(x: :Number)\nmessage M97(x: :Number)\nmessage M98(x: :Number)\nmessage M99(x: :Number)\nmessage M100(x: :Number)\nmessage M101(x: :Number)\nmessage M102(x: :Number)\nmessage M103(x: :Number)\nmessage M104(x: :Number)\nmessage M105(x: :Number)\nmessage M106(x: :Number)\nmessage M107(x: :Number)\nmessage M108(x: :Number)\nmessage M109(x: :Number)\nmessage M110(x: :Number)\nmessage M111(x: :Number)\nmessage M112(x: :Number)\nmessage M113(x: :Number)\nmessage M114(x: :Number)\nmessage M115(x: :Number)\nmessage M116(x: :Number)\nmessage M117(x: :Number)\nmessage M118(x: :Number)\nmessage M119(x: :Number)\nmessage M120(x: :Number)\nmessage M121(x: :Number)\nmessage M122(x: :Number)\nmessage M123(x: :Number)\nmessage M124(x: :Number)\nmessage M125(x: :Number)\nmessage M126(x: :Number)\nmessage M127(x: :Number)\nmessage M128(x: :Number)\nmessage M129(x: :Number)\nmessage M130(x: :Number)\nmessage M131(x: :Number)\nmessage M132(x: :Number)\nmessage M133(x: :Number)\nmessage M134(x: :Number)\nmessage M135(x: :Number)\nmessage M136(x: :Number)\nmessage M137(x: :Number)\nmessage M138(x: :Number)\nmessage M139(x: :Number)\nmessage M140(x: :Number)\nmessage M141(x: :Number)\nmessage M142(x: :Number)\nmessage M143(x: :Number)\nmessage M144(x: :Number)\nmessage M145(x: :Number)\nmessage M146(x: :Number)\nmessage M147(x: :Number)\nmessage M148(x: :Number)\nmessage M149(x: :Number)\nmessage M150(x: :Number)\nmessage M151(x: :Number)\nmessage M152(x: :Number)\nmessage M153(x: :Number)\nmessage M154(x: :Number)\nmessage M155(x: :Number)\nmessage M156(x: :Number)\nmessage M157(x: :Number)\nmessage M158(x: :Number)\nmessage M159(x: :Number)\nmessage M160(x: :Number)\nmessage M161(x: :Number)\nmessage M162(x: :Number)\nmessage M163(x: :Number)\nmessage M164(x: :Number)\nmessage M165(x: :Number)\nmessage M166(x: :Number)\nmessage M167(x: :Number)\nmessage M168(x: :Number)\nmessage M169(x: :Number)\nmessage M170(x: :Number)\nmessage M171(x: :Number)\nmessage M172(x: :Number)\nmessage M173(x: :Number)\nmessage M174(x: :Number)\nmessage M175(x: :Number)\nmessage M176(x: :Number)\nmessage M177(x: :Number)\nmessage M178(x: :Number)\nmessage M179(x: :Number)\nmessage M180(x: :Number)\nmessage M181(x: :Number)\nmessage M182(x: :Number)\nmessage M183(x: :Number)\nmessage M184(x: :Number)\nmessage M185(x: :Number)\nmessage M186(x: :Number)\nmessage M187(x: :Number)\nmessage M188(x: :Number)\nmessage M189(x: :Number)\nmessage M190(x: :Number)\nmessage M191(x: :Number)\nmessage M192(x: :Number)\nmessage M193(x: :Number)\nmessage M194(x: :Number)\nmessage M195(x: :Number)\nmessage M196(x: :Number)\nmessage M197(x: :Number)\nmessage M198(x: :Number)\nmessage M199(x: :Number)\nmessage M200(x: :Number)\nmessage M201(x: :Number)\nmessage M202(x: :Number)\nmessage M203(x: :Number)\nmessage M204(x: :Number)\nmessage M205(x: :Number)\nmessage M206(x: :Number)\nmessage M207(x: :Number)\nmessage M208(x: :Number)\nmessage M209(x: :Number)\nmessage M210(x: :Number)\nmessage M211(x: :Number)\nmessage M212(x: :Number)\nmessage M213(x: :Number)\nmessage M214(x: :Number)\nmessage M215(x: :Number)\nmessage M216(x: :Number)\nmessage M217(x: :Number)\nmessage M218(x: :Number)\nmessage M219(x: :Number)\nmessage M220(x: :Number)\nmessage M221(x: :Number)\nmessage M222(x: :Number)\nmessage M223(x: :Number)\nmessage M224(x: :Number)\nmessage M225(x: :Number)\nmessage M226(x: :Number)\nmessage M227(x: :Number)\nmessage M228(x: :Number)\nmessage M229(x: :Number)\nmessage M230(x: :Number)\nmessage M231(x: :Number)\nmessage M232(x: :Number)\nmessage M233(x: :Number)\nmessage M234(x: :Number)\nmessage M235(x: :Number)\nmessage M236(x: :Number)\nmessage M237(x: :Number)\nmessage M238(x: :Number)\nmessage M239(x: :Number)\nmessage M240(x: :Number)\nmessage M241(x: :Number)\nmessage M242(x: :Number)\nmessage M243(x: :Number)\nmessage M244(x: :Number)\nmessage M245(x: :Number)\nmessage M246(x: :Number)\nmessage M247(x: :Number)\nmessage M248(x: :Number)\nmessage M249(x: :Number)\nmessage M250(x: :Number)\nmessage M251(x: :Number)\nmessage M252(x: :Number)\nmessage M253(x: :Number)\nmessage M254(x: :Number)\nmessage M255(x: :Number)\nmessage M256(x: :Number)\nmessages Many as (M0, M1, M2, M3, M4, M5, M6, M7, M8, M9, M10, M11, M12, M13, M14, M15, M16, M17, M18, M19, M20, M21, M22, M23, M24, M25, M26, M27, M28, M29, M30, M31, M32, M33, M34, M35, M36, M37, M38, M39, M40, M41, M42, M43, M44, M45, M46, M47, M48, M49, M50, M51, M52, M53, M54, M55, M56, M57, M58, M59, M60, M61, M62, M63, M64, M65, M66, M67, M68, M69, M70, M71, M72, M73, M74, M75, M76, M77, M78, M79, M80, M81, M82, M83, M84, M85, M86, M87, M88, M89, M90, M91, M92, M93, M94, M95, M96, M97, M98, M99, M100, M101, M102, M103, M104, M105, M106, M107, M108, M109, M110, M111, M112, M113, M114, M115, M116, M117, M118, M119, M120, M121, M122, M123, M124, M125, M126, M127, M128, M129, M130, M131, M132, M133, M134, M135, M136, M137, M138, M139, M140, M141, M142, M143, M144, M145, M146, M147, M148, M149, M150, M151, M152, M153, M154, M155, M156, M157, M158, M159, M160, M161, M162, M163, M164, M165, M166, M167, M168, M169, M170, M171, M172, M173, M174, M175, M176, M177, M178, M179, M180, M181, M182, M183, M184, M185, M186, M187, M188, M189, M190, M191, M192, M193, M194, M195, M196, M197, M198, M199, M200, M201, M202, M203, M204, M205, M206, M207, M208, M209, M210, M211, M212, M213, M214, M215, M216, M217, M218, M219, M220, M221, M222, M223, M224, M225, M226, M227, M228, M229, M230, M231, M232, M233, M234, M235, M236, M237, M238, M239, M240, M241, M242, M243, M244, M245, M246, M247, M248, M249, M250, M251, M252, M253, M254, M255, M256)\n"
   root: "Many"
   encode:
     type: ":Message"
@@ -17113,7 +19737,7 @@ gesBlock: case
 id: message-at-limit
 schemaApi:
   sources:
-    - "message A(t: :Text max 67108860, a: :Boolean, b: :Boolean, c: :Boolean, d: :Boolean, e: :Boolean, f: :Boolean)\nmessage B()\nmessages :S as (A, B)\n"
+    - "message A(t: :Text max 67108860, a: :Boolean, b: :Boolean, c: :Boolean, d: :Boolean, e: :Boolean, f: :Boolean)\nmessage B()\nmessages S as (A, B)\n"
   root: "A"
 ```
 
@@ -17138,7 +19762,7 @@ gesBlock: case
 id: error-set-too-large
 schemaApi:
   sources:
-    - "message A(t: :Text max 67108860, a: :Boolean, b: :Boolean, c: :Boolean, d: :Boolean, e: :Boolean, f: :Boolean)\nmessage B()\nmessages :S as (A, B)\n"
+    - "message A(t: :Text max 67108860, a: :Boolean, b: :Boolean, c: :Boolean, d: :Boolean, e: :Boolean, f: :Boolean)\nmessage B()\nmessages S as (A, B)\n"
   root: "S"
 ```
 
@@ -18375,7 +20999,7 @@ gesBlock: case
 id: describe-messages
 schemaApi:
   sources:
-    - "parameter b: :Number\nparameter a: :Percentage\nmessage M(x: :Number between 0 and b)\nmessage N(y: :Percentage between 0% and a)\nmessages :S as (N, M)\n"
+    - "parameter b: :Number\nparameter a: :Percentage\nmessage M(x: :Number between 0 and b)\nmessage N(y: :Percentage between 0% and a)\nmessages S as (N, M)\n"
   root: "S"
   bind: false
   describe: true
@@ -18692,7 +21316,7 @@ gesBlock: case
 id: error-underscore-name-7
 schemaApi:
   sources:
-    - "messages :All as (Unit__Fire)\n"
+    - "messages All as (Unit__Fire)\n"
 ```
 
 ### Expectation
@@ -18717,7 +21341,7 @@ gesBlock: case
 id: underscore-message-names
 schemaApi:
   sources:
-    - "message Unit_Fire(target: :Number integer between 0 and 15)\nmessage Unit_Stop()\nmessages :Unit_Events as (Unit_Fire, Unit_Stop)\n"
+    - "message Unit_Fire(target: :Number integer between 0 and 15)\nmessage Unit_Stop()\nmessages Unit_Events as (Unit_Fire, Unit_Stop)\n"
   root: "Unit_Events"
   encode:
     type: ":Message"
@@ -25549,6 +28173,215 @@ schema:
 
 ---
 
+## Test: both lists equal, so only the change bit
+
+Text-keyed list delta: both lists equal, so only the change bit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-unchanged
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "4a58444c00", "baseline": "4a58444c00"}
+  deltaDecode: {"delta": "00", "baseline": "4a58444c00"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "00"}
+  deltaDecoded: {"record": "4a58444c00", "deltaByteCount": 1}
+```
+
+---
+
+## Test: `ab` sorts between `a` and `b`, a prefix first
+
+Text-keyed list delta: `ab` sorts between `a` and `b`, a prefix first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-added-middle
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "4b58284c6c2226", "baseline": "4a58444c00"}
+  deltaDecode: {"delta": "210a131b00", "baseline": "4a58444c00"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "210a131b00"}
+  deltaDecoded: {"record": "4b58284c6c2226", "deltaByteCount": 5}
+```
+
+---
+
+## Test: keys compare by Unicode scalar, so `z` precedes `ä` and `ä` precedes `😀`
+
+Text-keyed list delta: keys compare by Unicode scalar, so `z` precedes `ä` and `ä` precedes `😀`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-scalar-order
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "8b5e68985408ff890938", "baseline": "8a5e10fe13137000"}
+  deltaDecode: {"delta": "211a261500", "baseline": "8a5e10fe13137000"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "211a261500"}
+  deltaDecoded: {"record": "8b5e68985408ff890938", "deltaByteCount": 5}
+```
+
+---
+
+## Test: one element removed, one changed
+
+Text-keyed list delta: one element removed, one changed.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-removed-changed
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "4a58656c00", "baseline": "4b58444c3236"}
+  deltaDecode: {"delta": "258405", "baseline": "4b58444c3236"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "258405"}
+  deltaDecoded: {"record": "4a58656c00", "deltaByteCount": 3}
+```
+
+---
+
+## Test: `b` before `a` is not ascending, so the whole list goes
+
+Text-keyed list delta: `b` before `a` is not ascending, so the whole list goes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-not-ascending
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 7 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 4\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "8a58244c00", "baseline": "499800"}
+  deltaDecode: {"delta": "2b62913001", "baseline": "499800"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "2b62913001"}
+  deltaDecoded: {"record": "8a58244c00", "deltaByteCount": 5}
+```
+
+---
+
+## Test: an open Tag key leads its delta
+
+A top-level key that is a Tag without a set comes first in a delta, in its full encoding, like an integer key.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-key-top-level
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Unit as {\n  name: :Tag max 7 key\n  hp: :Number integer between 0 and 15\n}\n"]
+  root: "Unit"
+  deltaEncode: {"record": "9d1b7baba34b", "baseline": "9d1b7baba323"}
+  deltaDecode: {"delta": "9d1b7baba39b", "baseline": "9d1b7baba323"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "9d1b7baba39b"}
+  deltaDecoded: {"record": "9d1b7baba34b", "deltaByteCount": 6}
+```
+
+---
+
+## Test: an open Tag key that differs from the baseline
+
+A delta needs the same key in record and baseline; `scouts` is not `scout`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-key-mismatch
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Unit as {\n  name: :Tag max 7 key\n  hp: :Number integer between 0 and 15\n}\n"]
+  root: "Unit"
+  deltaEncode: {"record": "9d1b7baba34b", "baseline": "9e1b7baba39b23"}
+  deltaDecode: {"delta": "9d1b7baba39b", "baseline": "9e1b7baba39b23"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded:
+    error:
+      code: "wire.keyMismatch"
+      path: "name"
+  deltaDecoded:
+    error:
+      code: "wire.invalidDelta"
+      path: "name"
+```
+
+---
+
 ## Test: a keyed list that did not change costs its change bit
 
 Keyed list delta: both change bits are zero.
@@ -27723,4 +30556,6398 @@ schema:
       type: ":Empty"
       entries: []
     byteCount: 0
+```
+
+---
+
+## Test: a schema and a message of the same name
+
+Messages have their own namespace.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-schema-same-name
+schemaApi:
+  sources: ["wire schema :Shield as { strength: :Number integer between 0 and 100 }\nwire message Shield(level: :Number integer between 0 and 10)\n"]
+  root: ":Shield"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema Shield\nfield strength Number integer between 0e0 1e2\n", "hash": "78027c31b0e8a773"}
+```
+
+---
+
+## Test: a root name declared in both namespaces
+
+A plain name must name one declaration.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-root-ambiguous
+schemaApi:
+  sources: ["wire schema :Shield as { strength: :Number integer between 0 and 100 }\nwire message Shield(level: :Number integer between 0 and 10)\n"]
+  root: "Shield"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.ambiguousName", "line": 0, "column": 0}}
+```
+
+---
+
+## Test: a root name shared by a network and a message
+
+A network shares the namespace of schemas and message sets, so a message of the same name makes the plain name ambiguous.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-root-network-ambiguous
+schemaApi:
+  sources: ["wire message Lobby(level: :Number integer between 0 and 10)\nnetwork :Lobby as {\n  client sends Lobby reliable\n}\n"]
+  root: "Lobby"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.ambiguousName", "line": 0, "column": 0}}
+```
+
+---
+
+## Test: a message root in call form
+
+`Shield()` selects the message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-root-call-form
+schemaApi:
+  sources: ["wire schema :Shield as { strength: :Number integer between 0 and 100 }\nwire message Shield(level: :Number integer between 0 and 10)\n"]
+  root: "Shield()"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nmessage Shield\nargument level Number integer between 0e0 1e1\n", "hash": "03181e32445ba5ac"}
+```
+
+---
+
+## Test: a unique message root
+
+A plain name selects a message while it is unique.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-root-plain
+schemaApi:
+  sources: ["wire message Move(x: :Number integer between 0 and 255)\n"]
+  root: "Move"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nmessage Move\nargument x Number integer between 0e0 255e0\n", "hash": "e15a10c23551870e"}
+```
+
+---
+
+## Test: a message root with a colon
+
+`:Name` names a schema or set, never a message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-root-colon
+schemaApi:
+  sources: ["wire message Move(x: :Number integer between 0 and 255)\n"]
+  root: ":Move"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 0, "column": 0}}
+```
+
+---
+
+## Test: a message declared twice
+
+Messages are unique among messages.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-message-duplicate
+schemaApi:
+  sources: ["message Move()\nmessage Move()\n"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateName", "line": 2, "column": 1}}
+```
+
+---
+
+## Test: a message set named like a message
+
+Message sets share the namespace of messages.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-message-set-name-taken
+schemaApi:
+  sources: ["message Actions()\nmessages Actions as (Move)\nmessage Move()\n"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.duplicateName", "line": 2, "column": 1}}
+```
+
+---
+
+## Test: a message in two sets
+
+A message may belong to several sets.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: message-in-two-sets
+schemaApi:
+  sources: ["wire messages Actions as (Shield, Move)\nwire messages Defense as (Shield)\nwire message Shield(level: :Number integer between 0 and 10)\nwire message Move(x: :Number integer between 0 and 255)\n"]
+  root: "Defense"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nmessages Defense\nmember Shield\nmessage Shield\nargument level Number integer between 0e0 1e1\n", "hash": "3848fd4f58e0214b"}
+```
+
+---
+
+## Test: message argument defaults in the canonical form
+
+A number, quantity, tag or Boolean default of an argument enters the canonical form and the hash like a field default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-argument-default
+schemaApi: {"sources": ["tags :When as (#aimed, #now)\nwire message Fire(count: :Number integer between 1 and 1024 default 1, charge: :Number integer between 0 and 9 optional, when: :When default #aimed, delay: :Quantity(s) between 0s and 60s step 1ms default 2s, loud: :Boolean default false)\n"], "root": "Fire"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nmessage Fire\nargument count Number integer between 1e0 1024e0 default 1e0\nargument charge Number integer between 0e0 9e0 optional\nargument when Tag(#aimed #now) default #aimed\nargument delay Quantity(second) between 0e0 6e1 step 1e-3 default 2e0\nargument loud Boolean default false\n", "hash": "26b914be7c0f6664"}
+```
+
+---
+
+## Test: an invalid argument default: text
+
+A Text argument takes a text literal as its default, not a bare word.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-text
+schemaApi: {"sources": ["message M(name: :Text max 4 default hello)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 29}}
+```
+
+---
+
+## Test: a text argument default completes a message
+
+A Text argument takes a text literal as its default, checked against its `max`, and a lenient read fills a left-out
+argument with it. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-text-argument-default
+schemaApi: {"sources": ["wire message Note(text: :Text max 8 default \"hi\", loud: :Boolean default false)\n"], "root": "Note", "complete": {"type": ":Message", "message": {"name": "Note", "args": []}}, "decode": "829606"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nmessage Note\nargument text Text max 8 default \"hi\"\nargument loud Boolean default false\n", "hash": "957e208953d1518d", "decoded": {"value": {"type": ":Message", "message": {"name": "Note", "tags": [], "args": [{"name": "text", "value": {"type": ":Text", "value": "hi"}}, {"name": "loud", "value": {"type": ":Boolean", "value": false}}]}}, "byteCount": 3}, "completed": {"value": {"type": ":Message", "message": {"name": "Note", "tags": [], "args": [{"name": "text", "value": {"type": ":Text", "value": "hi"}}, {"name": "loud", "value": {"type": ":Boolean", "value": false}}]}}, "bytes": "829606"}}
+```
+
+---
+
+## Test: an invalid argument default: text above its maximum
+
+A text default of an argument has at most `max` UTF-8 bytes. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-text-max
+schemaApi: {"sources": ["message M(name: :Text max 4 default 'hello')\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 29}}
+```
+
+---
+
+## Test: an invalid argument default: optional
+
+An optional argument takes no default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-optional
+schemaApi: {"sources": ["message M(count: :Number integer between 0 and 9 optional default 1)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 59}}
+```
+
+---
+
+## Test: an invalid argument default: union
+
+A union argument takes no default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-union
+schemaApi: {"sources": ["message M(value: :Number integer between 0 and 9 | :Boolean default 1)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 61}}
+```
+
+---
+
+## Test: an invalid argument default: sibling
+
+An argument default never names a sibling.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-sibling
+schemaApi: {"sources": ["message M(a: :Number integer between 0 and 9, b: :Number integer between 0 and 9 default a)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 82}}
+```
+
+---
+
+## Test: an invalid argument default: range
+
+A default outside the range.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-range
+schemaApi: {"sources": ["message M(count: :Number integer between 1 and 9 default 10)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 50}}
+```
+
+---
+
+## Test: an invalid argument default: tag
+
+A tag outside the set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-tag
+schemaApi: {"sources": ["message M(mode: :Tag(#a, #b) default #c)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 30}}
+```
+
+---
+
+## Test: an argument default of another unit
+
+A default of another unit is a unit mismatch, as on a field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-default-unit
+schemaApi: {"sources": ["message M(delay: :Quantity(s) between 0s and 9s default 2m)\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unitMismatch", "line": 1, "column": 57}}
+```
+
+---
+
+## Test: a defaulted argument has no presence bit
+
+A defaulted two-tag argument encodes in one bit, and strict decoding gives it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-argument-default-bits
+schemaApi: {"sources": ["wire message Turn(side: :Tag(#left, #right) default #left)\n"], "root": "Turn", "encode": {"type": ":Message", "message": {"name": "Turn", "args": [{"name": "side", "value": {"type": ":Tag", "value": "right"}}]}}, "decode": "01"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "01"}, "decoded": {"value": {"type": ":Message", "message": {"name": "Turn", "args": [{"name": "side", "value": {"type": ":Tag", "value": "right"}}]}}, "byteCount": 1}}
+```
+
+---
+
+## Test: strict encoding fills no default
+
+An encoder requires a defaulted argument; only the lenient read fills it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: encode-argument-default-missing
+schemaApi: {"sources": ["wire message Turn(side: :Tag(#left, #right) default #left)\n"], "root": "Turn", "encode": {"type": ":Message", "message": {"name": "Turn", "args": []}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.missingField", "path": "side"}}}
+```
+
+---
+
+## Test: a lenient read keeps every given argument
+
+Given arguments stay in declared order; each left-out one takes its default, an optional one stays absent, and the strict encoding of the result decodes back to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-all
+schemaApi: {"sources": ["tags :When as (#aimed, #now)\nwire message Fire(count: :Number integer between 1 and 1024 default 1, charge: :Number integer between 0 and 9 optional, when: :When default #aimed, delay: :Quantity(s) between 0s and 60s step 1ms default 2s, loud: :Boolean default false)\n"], "root": "Fire", "complete": {"type": ":Message", "message": {"name": "Fire", "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"name": "charge", "value": {"type": ":Number.int64", "value": "7"}}, {"name": "when", "value": {"type": ":Tag", "value": "now"}}, {"name": "delay", "value": {"type": ":Quantity.binary64", "value": "1.5", "unit": ":second"}}, {"name": "loud", "value": {"type": ":Boolean", "value": true}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"value": {"type": ":Message", "message": {"name": "Fire", "tags": [], "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"name": "charge", "value": {"type": ":Number.int64", "value": "7"}}, {"name": "when", "value": {"type": ":Tag", "value": "now"}}, {"name": "delay", "value": {"type": ":Quantity.binary64", "value": "1.5", "unit": ":second"}}, {"name": "loud", "value": {"type": ":Boolean", "value": "true"}}]}}, "bytes": "02bcdc0501"}}
+```
+
+---
+
+## Test: a lenient read fills the arguments a message leaves out
+
+Given arguments stay in declared order; each left-out one takes its default, an optional one stays absent, and the strict encoding of the result decodes back to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-subsequence
+schemaApi: {"sources": ["tags :When as (#aimed, #now)\nwire message Fire(count: :Number integer between 1 and 1024 default 1, charge: :Number integer between 0 and 9 optional, when: :When default #aimed, delay: :Quantity(s) between 0s and 60s step 1ms default 2s, loud: :Boolean default false)\n"], "root": "Fire", "complete": {"type": ":Message", "message": {"name": "Fire", "args": [{"name": "when", "value": {"type": ":Tag", "value": "now"}}, {"name": "loud", "value": {"type": ":Boolean", "value": true}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"value": {"type": ":Message", "message": {"name": "Fire", "tags": [], "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "charge", "value": {"type": ":Nothing"}}, {"name": "when", "value": {"type": ":Tag", "value": "now"}}, {"name": "delay", "value": {"type": ":Quantity.int64", "value": "2", "unit": ":second"}}, {"name": "loud", "value": {"type": ":Boolean", "value": "true"}}]}}, "bytes": "00087d10"}}
+```
+
+---
+
+## Test: a lenient read fills a gap in the middle
+
+Given arguments stay in declared order; each left-out one takes its default, an optional one stays absent, and the strict encoding of the result decodes back to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-gap
+schemaApi: {"sources": ["tags :When as (#aimed, #now)\nwire message Fire(count: :Number integer between 1 and 1024 default 1, charge: :Number integer between 0 and 9 optional, when: :When default #aimed, delay: :Quantity(s) between 0s and 60s step 1ms default 2s, loud: :Boolean default false)\n"], "root": "Fire", "complete": {"type": ":Message", "message": {"name": "Fire", "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"name": "loud", "value": {"type": ":Boolean", "value": true}}]}}, "decode": "02007d10"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"value": {"type": ":Message", "message": {"name": "Fire", "tags": [], "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"name": "charge", "value": {"type": ":Nothing"}}, {"name": "when", "value": {"type": ":Tag", "value": "aimed"}}, {"name": "delay", "value": {"type": ":Quantity.int64", "value": "2", "unit": ":second"}}, {"name": "loud", "value": {"type": ":Boolean", "value": "true"}}]}}, "bytes": "02007d10"}, "decoded": {"value": {"type": ":Message", "message": {"name": "Fire", "tags": [], "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "3"}}, {"name": "charge", "value": {"type": ":Nothing"}}, {"name": "when", "value": {"type": ":Tag", "value": "aimed"}}, {"name": "delay", "value": {"type": ":Quantity.int64", "value": "2", "unit": ":second"}}, {"name": "loud", "value": {"type": ":Boolean", "value": "true"}}]}}, "byteCount": 4}}
+```
+
+---
+
+## Test: a lenient read of a message without arguments
+
+Given arguments stay in declared order; each left-out one takes its default, an optional one stays absent, and the strict encoding of the result decodes back to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-required-only
+schemaApi: {"sources": ["tags :When as (#aimed, #now)\nwire message Fire(count: :Number integer between 1 and 1024 default 1, charge: :Number integer between 0 and 9 optional, when: :When default #aimed, delay: :Quantity(s) between 0s and 60s step 1ms default 2s, loud: :Boolean default false)\n"], "root": "Fire", "complete": {"type": ":Message", "message": {"name": "Fire", "args": []}}, "decode": "00007d00"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"value": {"type": ":Message", "message": {"name": "Fire", "tags": [], "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "charge", "value": {"type": ":Nothing"}}, {"name": "when", "value": {"type": ":Tag", "value": "aimed"}}, {"name": "delay", "value": {"type": ":Quantity.int64", "value": "2", "unit": ":second"}}, {"name": "loud", "value": {"type": ":Boolean", "value": "false"}}]}}, "bytes": "00007d00"}, "decoded": {"value": {"type": ":Message", "message": {"name": "Fire", "tags": [], "args": [{"name": "count", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "charge", "value": {"type": ":Nothing"}}, {"name": "when", "value": {"type": ":Tag", "value": "aimed"}}, {"name": "delay", "value": {"type": ":Quantity.int64", "value": "2", "unit": ":second"}}, {"name": "loud", "value": {"type": ":Boolean", "value": "false"}}]}}, "byteCount": 4}}
+```
+
+---
+
+## Test: a lenient read fills only the defaulted argument
+
+A required argument without default stays required.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-required
+schemaApi: {"sources": ["wire message Hit(target: :Number integer between 0 and 99, damage: :Number integer between 0 and 99 default 5)\n"], "root": "Hit", "complete": {"type": ":Message", "message": {"name": "Hit", "args": [{"name": "target", "value": {"type": ":Number.int64", "value": "4"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"value": {"type": ":Message", "message": {"name": "Hit", "tags": [], "args": [{"name": "target", "value": {"type": ":Number.int64", "value": "4"}}, {"name": "damage", "value": {"type": ":Number.int64", "value": "5"}}]}}, "bytes": "8402"}}
+```
+
+---
+
+## Test: a lenient read misses an argument without default
+
+The lenient read reports the error of the strict read for the completed message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-complete-missing
+schemaApi: {"sources": ["wire message Hit(target: :Number integer between 0 and 99, damage: :Number integer between 0 and 99 default 5)\n"], "root": "Hit", "complete": {"type": ":Message", "message": {"name": "Hit", "args": [{"name": "damage", "value": {"type": ":Number.int64", "value": "4"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"error": {"code": "wire.missingField", "path": "target"}}}
+```
+
+---
+
+## Test: a lenient read rejects an unknown label
+
+The lenient read reports the error of the strict read for the completed message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-complete-unknown
+schemaApi: {"sources": ["wire message Hit(target: :Number integer between 0 and 99, damage: :Number integer between 0 and 99 default 5)\n"], "root": "Hit", "complete": {"type": ":Message", "message": {"name": "Hit", "args": [{"name": "target", "value": {"type": ":Number.int64", "value": "4"}}, {"name": "speed", "value": {"type": ":Number.int64", "value": "1"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"error": {"code": "wire.typeMismatch", "path": ""}}}
+```
+
+---
+
+## Test: a label before an earlier argument without default
+
+The lenient read reports the error of the strict read for the completed message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-complete-order-missing
+schemaApi: {"sources": ["wire message Hit(target: :Number integer between 0 and 99, damage: :Number integer between 0 and 99 default 5)\n"], "root": "Hit", "complete": {"type": ":Message", "message": {"name": "Hit", "args": [{"name": "damage", "value": {"type": ":Number.int64", "value": "4"}}, {"name": "target", "value": {"type": ":Number.int64", "value": "5"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"error": {"code": "wire.missingField", "path": "target"}}}
+```
+
+---
+
+## Test: a lenient read keeps the range checks
+
+The lenient read reports the error of the strict read for the completed message.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-complete-range
+schemaApi: {"sources": ["wire message Hit(target: :Number integer between 0 and 99, damage: :Number integer between 0 and 99 default 5)\n"], "root": "Hit", "complete": {"type": ":Message", "message": {"name": "Hit", "args": [{"name": "target", "value": {"type": ":Number.int64", "value": "400"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"error": {"code": "wire.outOfRange", "path": "target"}}}
+```
+
+---
+
+## Test: a lenient read reports an unknown label before a required argument
+
+The path names the unknown label's argument, the message itself, not the next declared argument.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-complete-unknown-required
+schemaApi: {"sources": ["wire message Move(x: :Number integer between 0 and 9, y: :Number integer between 0 and 9)\n"], "root": "Move", "complete": {"type": ":Message", "message": {"name": "Move", "args": [{"name": "x", "value": {"type": ":Number.int64", "value": "1"}}, {"name": "z", "value": {"type": ":Number.int64", "value": "2"}}, {"name": "y", "value": {"type": ":Number.int64", "value": "3"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"error": {"code": "wire.typeMismatch", "path": ""}}}
+```
+
+---
+
+## Test: a lenient read rejects labels out of order
+
+A label given after a later declared one is out of order.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-complete-order
+schemaApi: {"sources": ["tags :When as (#aimed, #now)\nwire message Fire(count: :Number integer between 1 and 1024 default 1, charge: :Number integer between 0 and 9 optional, when: :When default #aimed, delay: :Quantity(s) between 0s and 60s step 1ms default 2s, loud: :Boolean default false)\n"], "root": "Fire", "complete": {"type": ":Message", "message": {"name": "Fire", "args": [{"name": "loud", "value": {"type": ":Boolean", "value": true}}, {"name": "count", "value": {"type": ":Number.int64", "value": "3"}}]}}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"error": {"code": "wire.typeMismatch", "path": "count"}}}
+```
+
+---
+
+## Test: a lenient read of a message set
+
+A message set completes the member the message names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: complete-set
+schemaApi: {"sources": ["wire messages Combat as (Hit, Died)\nwire message Hit(target: :Number integer between 0 and 99, damage: :Number integer between 0 and 99 default 5)\nwire message Died(target: :Number integer between 0 and 99)\n"], "root": "Combat", "complete": {"type": ":Message", "message": {"name": "Hit", "args": [{"name": "target", "value": {"type": ":Number.int64", "value": "4"}}]}}, "decode": "0805"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"completed": {"value": {"type": ":Message", "message": {"name": "Hit", "tags": [], "args": [{"name": "target", "value": {"type": ":Number.int64", "value": "4"}}, {"name": "damage", "value": {"type": ":Number.int64", "value": "5"}}]}}, "bytes": "0805"}, "decoded": {"value": {"type": ":Message", "message": {"name": "Hit", "tags": [], "args": [{"name": "target", "value": {"type": ":Number.int64", "value": "4"}}, {"name": "damage", "value": {"type": ":Number.int64", "value": "5"}}]}}, "byteCount": 2}}
+```
+
+---
+
+## Test: a List of exactly n elements
+
+A List with `exactly n` holds n elements, and the wire leaves out their count.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fixed-list
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "root": "S", "encode": {"type": ":S", "entries": [{"key": "cells", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}, {"type": ":Number.int64", "value": "3"}]}}, {"key": "tags", "value": {"type": ":List", "items": [{"type": ":Boolean", "value": true}]}}]}, "decode": "d10a"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema S\nfield cells List(Number integer between 0e0 7e0) exactly 3 default 1e0\nfield tags List(Boolean) max 2 default []\n", "encoded": {"bytes": "d10a"}, "decoded": {"value": {"type": ":S", "entries": [{"key": "cells", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}, {"type": ":Number.int64", "value": "3"}]}}, {"key": "tags", "value": {"type": ":List", "items": [{"type": ":Boolean", "value": true}]}}]}, "byteCount": 2}}
+```
+
+---
+
+## Test: a left-out fixed List is filled with its default
+
+On a List of exactly n elements, the default is the element that fills it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fixed-list-fill-omitted
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "root": "S", "encode": {"type": ":S", "entries": []}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "4900"}}
+```
+
+---
+
+## Test: a short fixed List is filled with its default
+
+The default fills the elements a shorter List lacks.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fixed-list-fill-short
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "root": "S", "encode": {"type": ":S", "entries": [{"key": "cells", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "5"}]}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "4d00"}}
+```
+
+---
+
+## Test: a left-out fixed List of tags, Booleans or numbers is filled with its default
+
+Each element of a left-out fixed List takes the default: a closed Tag, a member of a tag set, an open Tag, a Boolean, an
+integer and a quantized number, so the decoded value holds `n` of each.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fixed-list-fill-kinds
+schemaApi: {"sources": ["tags :Rank as (#guest, #member)\nschema :Gear as {\n  weapons: :List(:Tag(#none, #sword)) exactly 2 default #none\n  ranks: :List(:Rank) exactly 2 default #guest\n  marks: :List(:Tag max 4) exactly 2 default #mark\n  flags: :List(:Boolean) exactly 3 default true\n  levels: :List(:Number integer between 0 and 10) exactly 2 default 3\n  scales: :List(:Number between 0 and 1 step 0.25) exactly 2 default 0.5\n}\n"], "root": "Gear", "encode": {"type": ":Gear", "entries": []}, "decode": "c0b630b935b685c9ad7d4602"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "c0b630b935b685c9ad7d4602"}, "decoded": {"value": {"type": ":Gear", "entries": [{"key": "weapons", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "none"}, {"type": ":Tag", "value": "none"}]}}, {"key": "ranks", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "guest"}, {"type": ":Tag", "value": "guest"}]}}, {"key": "marks", "value": {"type": ":List", "items": [{"type": ":Tag", "value": "mark"}, {"type": ":Tag", "value": "mark"}]}}, {"key": "flags", "value": {"type": ":List", "items": [{"type": ":Boolean", "value": true}, {"type": ":Boolean", "value": true}, {"type": ":Boolean", "value": true}]}}, {"key": "levels", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "3"}, {"type": ":Number.int64", "value": "3"}]}}, {"key": "scales", "value": {"type": ":List", "items": [{"type": ":Number.binary64", "value": "0.5"}, {"type": ":Number.binary64", "value": "0.5"}]}}]}, "byteCount": 12}}
+```
+
+---
+
+## Test: a fixed List that is too long
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fixed-list-too-long
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "root": "S", "encode": {"type": ":S", "entries": [{"key": "cells", "value": {"type": ":List", "items": [{"type": ":Number.int64", "value": "1"}, {"type": ":Number.int64", "value": "2"}, {"type": ":Number.int64", "value": "3"}, {"type": ":Number.int64", "value": "4"}]}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.tooLong", "path": "cells"}}}
+```
+
+---
+
+## Test: a max List that is too long
+
+### Case description
+
+```yaml
+gesBlock: case
+id: max-list-too-long
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "root": "S", "encode": {"type": ":S", "entries": [{"key": "tags", "value": {"type": ":List", "items": [{"type": ":Boolean", "value": true}, {"type": ":Boolean", "value": true}, {"type": ":Boolean", "value": true}]}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.tooLong", "path": "tags"}}}
+```
+
+---
+
+## Test: a short fixed List without a default
+
+Without a default nothing fills it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: fixed-list-too-short
+schemaApi: {"sources": ["schema :P as {\n  pair: :List(:Boolean) exactly 2\n}\n"], "root": "P", "encode": {"type": ":P", "entries": [{"key": "pair", "value": {"type": ":List", "items": [{"type": ":Boolean", "value": true}]}}]}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"error": {"code": "wire.tooShort", "path": "pair"}}}
+```
+
+---
+
+## Test: a fixed List in a dump
+
+A fixed List shows its count with width 0, since the wire leaves it out.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: dump-fixed-list
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "root": "S", "dump": "d10a"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"dump": {"text": "cells bit=0 width=0 value=count=3\ncells[] bit=0 width=3 value=1\ncells[] bit=3 width=3 value=2\ncells[] bit=6 width=3 value=3\ntags bit=9 width=2 value=count=1\ntags[] bit=11 width=1 value=true\nbytes 2\n", "valid": true}}
+```
+
+---
+
+## Test: the empty default of a fixed List
+
+A fixed List takes an element as its default, not `[]`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-default-empty-fixed-list
+schemaApi: {"sources": ["schema :S as {\n  a: :List(:Boolean) exactly 2 default []\n}\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidDefault", "line": 2, "column": 32}}
+```
+
+---
+
+## Test: a fixed List with a depth
+
+A recursive List keeps a maximum.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-fixed-list-depth
+schemaApi: {"sources": ["schema :T as {\n  kids: :List(:Self) exactly 2 depth 2\n}\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidConstraint", "line": 2, "column": 32}}
+```
+
+---
+
+## Test: a fixed List of keyed records
+
+Elements with a key may be absent from a delta, so their List keeps a maximum.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-fixed-list-keyed
+schemaApi: {"sources": ["schema :I as { id: :Number integer between 0 and 9 key }\nschema :W as {\n  items: :List(:I) exactly 2\n}\n"], "root": "W"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidConstraint", "line": 3, "column": 10}}
+```
+
+---
+
+## Test: a document fills a short fixed List
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-fixed-list-filled
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "document": ":Schema(:S)\ncells: [2]\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"ok": true}}
+```
+
+---
+
+## Test: a document with a short fixed List without a default
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-fixed-list-too-short
+schemaApi: {"sources": ["schema :P as {\n  pair: :List(:Boolean) exactly 2\n}\n"], "document": ":Schema(:P)\npair: [true]\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.outOfRange", "line": 2, "column": 7}}}
+```
+
+---
+
+## Test: a document with a fixed List that is too long
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-fixed-list-too-long
+schemaApi: {"sources": ["schema :P as {\n  pair: :List(:Boolean) exactly 2\n}\n"], "document": ":Schema(:P)\npair: [true, false, true]\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.outOfRange", "line": 2, "column": 7}}}
+```
+
+---
+
+## Test: a document with a max List that is too long
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-max-list-too-long
+schemaApi: {"sources": ["schema :S as {\n  cells: :List(:Number integer between 0 and 7) exactly 3 default 1\n  tags: :List(:Boolean) max 2 default []\n}\n"], "document": ":Schema(:S)\ntags: [true, true, true]\n"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"document": {"error": {"code": "document.outOfRange", "line": 2, "column": 7}}}
+```
+
+---
+
+## Test: a filtered projection
+
+The rule follows the taken fields in the canonical form, with each source field it reads, so the rule changes the hash.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-filtered-projection
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :Overheating of :Heat as { temperature, limit } where temperature > limit\nprojection :Hot of :Heat where hot\nprojection :VeryHot of :Overheating where temperature > 500\n"], "root": "Overheating"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema Overheating\nfield temperature Number between 0e0 1e3 step 1e0\nfield limit Number between 0e0 1e3 step 1e0\nwhere (greater (field temperature) (field limit))\nreads field temperature Number between 0e0 1e3 step 1e0\nreads field limit Number between 0e0 1e3 step 1e0\n", "hash": "14039df4eb52c830"}
+```
+
+---
+
+## Test: a rule without taken fields
+
+Without `as` the projection takes all stored fields of its source; a rule that reads a computed field lists the computed field and the fields it reads.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-filter-only
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :Overheating of :Heat as { temperature, limit } where temperature > limit\nprojection :Hot of :Heat where hot\nprojection :VeryHot of :Overheating where temperature > 500\n"], "root": "Hot"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema Hot\nfield temperature Number between 0e0 1e3 step 1e0\nfield limit Number between 0e0 1e3 step 1e0\nfield label Text max 20 optional\nwhere (field hot)\nreads field temperature Number between 0e0 1e3 step 1e0\nreads field limit Number between 0e0 1e3 step 1e0\nreads computed hot Boolean (greater (field temperature) (field limit))\n", "hash": "98d46ab18849dd87"}
+```
+
+---
+
+## Test: rules of a projection chain
+
+A projection of a filtered projection reads the inner projection's fields; the canonical form lists the rules innermost first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-filter-chain
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :Overheating of :Heat as { temperature, limit } where temperature > limit\nprojection :Hot of :Heat where hot\nprojection :VeryHot of :Overheating where temperature > 500\n"], "root": "VeryHot"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"canonical": "gess1\nschema VeryHot\nfield temperature Number between 0e0 1e3 step 1e0\nfield limit Number between 0e0 1e3 step 1e0\nwhere (greater (field temperature) (field limit))\nreads field temperature Number between 0e0 1e3 step 1e0\nreads field limit Number between 0e0 1e3 step 1e0\nwhere (greater (field temperature) (number 5e2))\nreads field temperature Number between 0e0 1e3 step 1e0\n", "hash": "9407c7b8b6aca01e"}
+```
+
+---
+
+## Test: a rule that is not a Boolean
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-filter-not-boolean
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :P of :Heat where temperature + 1\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.invalidExpression", "line": 7, "column": 30}}
+```
+
+---
+
+## Test: a rule that may be absent
+
+A rule that reads an optional field without a guard may give nothing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-filter-may-be-absent
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  boost: :Number between 0 and 9 step 1 optional\n}\nprojection :P of :Heat where boost > 1\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.computedMayBeAbsent", "line": 5, "column": 30}}
+```
+
+---
+
+## Test: a rule naming an unknown field
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-filter-unknown-name
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :P of :Heat where speed > 1\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.unknownName", "line": 7, "column": 30}}
+```
+
+---
+
+## Test: a projection without fields or rule
+
+A projection names its fields with `as`, its rule with `where`, or both.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-projection-without-as-or-where
+schemaApi: {"sources": ["schema :Heat as {\n  temperature: :Number between 0 and 1000 step 1\n  limit: :Number between 0 and 1000 step 1\n  label: :Text max 20 optional\n  hot: :Boolean computed by temperature > limit\n}\nprojection :P of :Heat\n"]}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"error": {"code": "schema.syntax", "line": 7, "column": 23}}
+```
+
+---
+
+## Test: the canonical form of dependent fields
+
+Every constraint of a dependent field is written as written, so it belongs to the hash; an anchor deep in a recursive List finds the view's `source`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: canonical-dependent-fields
+schemaApi:
+  sources:
+    - "schema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\n\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\n\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  children: :List(:UI_Node) max 32 depth 24 optional\n}\n\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\n"
+  root: "UI_View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema UI_View\nfield source Type handle\nfield actions HandlerSet optional\nfield state List(UI_Variable) max 16 optional\nfield body UI_Node\nschema UI_Variable\nfield name Text max 32 key\nfield type Type\nfield initial value of type optional\nschema UI_Node\nfield path Text max 128 path in source with roots state relative optional\nfield initial type at path optional\nfield send Handler in actions optional\nfield arguments List(UI_Argument) max 8 covering send optional\nfield children List(UI_Node) max 32 depth 24 optional\nschema UI_Argument\nfield name Text max 32 argument of send\nfield value type at name\n"
+  hash: "77c5f6e48e6f57b2"
+```
+
+---
+
+## Test: the description of dependent fields
+
+The description names each field's anchor and how it relates to it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-dependent-fields
+schemaApi:
+  sources:
+    - "schema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\n\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\n\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  children: :List(:UI_Node) max 32 depth 24 optional\n}\n\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\n"
+  root: "UI_Node"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema UI_Node\nfield path Text max 128 path in source with roots state relative optional\nfield initial type at path optional\nfield send Handler in actions optional\nfield arguments List(UI_Argument) max 8 covering send optional\nfield children List(UI_Node) max 32 depth 24 optional\nschema UI_Argument\nfield name Text max 32 argument of send\nfield value type at name\n"
+  hash: "332bc5c6112b66d6"
+  description:
+    name: "UI_Node"
+    kind: "Schema"
+    fields:
+      - name: "path"
+        alternatives:
+          - kind: "Text"
+            max: 128
+            anchorKind: "Path"
+            anchor: "source"
+            roots:
+              - "state"
+            relative: true
+        optional: true
+      - name: "initial"
+        alternatives:
+          - kind: "Dependent"
+            anchorKind: "TypeAt"
+            anchor: "path"
+        optional: true
+      - name: "send"
+        alternatives:
+          - kind: "Handler"
+            anchorKind: "Handler"
+            anchor: "actions"
+        optional: true
+      - name: "arguments"
+        alternatives:
+          - kind: "List"
+            max: 8
+            element:
+              - kind: "Reference"
+                schema: "UI_Argument"
+            anchorKind: "Covering"
+            anchor: "send"
+        optional: true
+      - name: "children"
+        alternatives:
+          - kind: "List"
+            max: 32
+            element:
+              - kind: "Reference"
+                schema: "UI_Node"
+            depth: 24
+        optional: true
+```
+
+---
+
+## Test: type fields of each kind
+
+`:Type` holds any type value, `handle` and `schema` a kind of type, and `of` one handle type or one schema with its projections.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-type-bounds
+schemaApi:
+  sources:
+    - "handle @Drone with id :Number integer between 0 and 7\nschema :S as { x: :Boolean }\nschema :T as {\n  any: :Type\n  handle: :Type handle\n  schema: :Type schema\n  drone: :Type of @Drone\n  s: :Type of :S\n  actions: :HandlerSet\n}\n"
+  root: "T"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield any Type\nfield handle Type handle\nfield schema Type schema\nfield drone Type of @Drone\nfield s Type of S\nfield actions HandlerSet\n"
+  hash: "4f1a0d1ac3a63fee"
+  description:
+    name: "T"
+    kind: "Schema"
+    fields:
+      - name: "any"
+        alternatives:
+          - kind: "Type"
+      - name: "handle"
+        alternatives:
+          - kind: "Type"
+            bound: "Handle"
+      - name: "schema"
+        alternatives:
+          - kind: "Type"
+            bound: "Schema"
+      - name: "drone"
+        alternatives:
+          - kind: "Type"
+            handleType: "Drone"
+            bound: "Handle"
+      - name: "s"
+        alternatives:
+          - kind: "Type"
+            schema: "S"
+            bound: "Schema"
+      - name: "actions"
+        alternatives:
+          - kind: "HandlerSet"
+```
+
+---
+
+## Test: named type fields
+
+`:Type named` holds a named type, and `:Type of :Name` one named type, as it holds one schema. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: describe-type-named
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\nschema :T as {\n  named: :Type named\n  user: :Type of :Username\n}\n"
+  root: "T"
+  bind: false
+  describe: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema T\nfield named Type named\nfield user Type of Username\n"
+  hash: "4987b9ca0e091051"
+  description:
+    name: "T"
+    kind: "Schema"
+    fields:
+      - name: "named"
+        alternatives:
+          - kind: "Type"
+            bound: "Named"
+      - name: "user"
+        alternatives:
+          - kind: "Type"
+            bound: "Named"
+            boundType: "Username"
+```
+
+---
+
+## Test: a relative path and a sibling path
+
+A relative path reads in the type the enclosing `path` selects; `relative to` reads in a sibling's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: relative-path
+schemaApi:
+  sources:
+    - "schema :Row as {\n  path: :Text max 32 path in source relative\n  key: :Text max 32 path in source relative to path\n  rows: :List(:Row) max 4 depth 3 optional\n}\nschema :View as {\n  source: :Type schema\n  path: :Text max 32 path in source\n  rows: :List(:Row) max 8\n}\n"
+  root: "View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema View\nfield source Type schema\nfield path Text max 32 path in source\nfield rows List(Row) max 8\nschema Row\nfield path Text max 32 path in source relative\nfield key Text max 32 path in source relative to path\nfield rows List(Row) max 4 depth 3 optional\n"
+  hash: "738144c8a5658561"
+```
+
+---
+
+## Test: a handler as the source of paths
+
+A `:Handler in` field can be the anchor of a path, which reads its named parameters.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: event-source
+schemaApi:
+  sources:
+    - "schema :Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n}\n"
+  root: "Toast"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Toast\nfield events HandlerSet\nfield source Handler in events\nfield text Text max 64 path in source\n"
+  hash: "f3c33ea30d995cdb"
+```
+
+---
+
+## Test: a name declared by a root list
+
+`name in` takes a name that an entry of the root list declares, and `type at` the type of that entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: name-in-roots
+schemaApi:
+  sources:
+    - "schema :Variable as {\n  name: :Text max 16 key\n  type: :Type\n}\nschema :Form as {\n  state: :List(:Variable) max 8\n  selection: :Text max 16 name in state\n  value: type at selection optional\n}\n"
+  root: "Form"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Form\nfield state List(Variable) max 8\nfield selection Text max 16 name in state\nfield value type at selection optional\nschema Variable\nfield name Text max 16 key\nfield type Type\n"
+  hash: "5d80d3eac1f1df3b"
+```
+
+---
+
+## Test: binding a schema whose anchor lies outside it
+
+A schema that other records reach is checked as a root when it is bound: its anchor is missing.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-bind-open-anchor
+schemaApi:
+  sources:
+    - "schema :Node as { label: :Text max 8 path in source }\nschema :View as { source: :Type schema, node: :Node }\n"
+  root: "Node"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 46
+    source: "schema0.gess"
+```
+
+---
+
+## Test: binding the root that holds a reached schema's anchor
+
+The anchor of a reached schema's dependent field lies in the root that reaches it, so the root binds, and its Text encodes
+as a Text. The generation layout binds the reached schema on its own without checking its anchors again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: bind-enclosing-anchor
+schemaApi:
+  sources:
+    - "schema :Doc as { vars: :List(:Var) max 4, item: :Item }\nschema :Var as { name: :Text max 8 key }\nschema :Item as { ref: :Text max 8 name in vars }\n"
+  root: "Doc"
+  encode:
+    type: ":Doc"
+    entries:
+      - key: "item"
+        value:
+          type: ":Item"
+          entries:
+            - key: "ref"
+              value:
+                type: ":Text"
+                value: "a"
+      - key: "vars"
+        value:
+          type: ":List"
+          items:
+            - type: ":Var"
+              entries:
+                - key: "name"
+                  value:
+                    type: ":Text"
+                    value: "a"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  hash: "d7db569d969ab28c"
+  encoded:
+    bytes: "89b00803"
+```
+
+---
+
+## Test: a type field for encoding
+
+A `:Type` is only for documents.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-not-encodable
+schemaApi:
+  sources:
+    - "schema :T as { t: :Type }\n"
+  root: "T"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.notEncodable"
+    line: 1
+    column: 19
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a missing anchor
+
+A schema no other declaration reaches is checked as a root when the set is read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-unknown
+schemaApi:
+  sources:
+    - "schema :V as { path: :Text path in source }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an anchor missing up to the root
+
+The record that reaches `:N` does not hold `source` either.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-outer-missing
+schemaApi:
+  sources:
+    - "schema :N as { path: :Text path in source }\nschema :V as { node: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path in a Text
+
+A path reads in a type, so its anchor holds one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-type
+schemaApi:
+  sources:
+    - "schema :V as { source: :Text, path: :Text path in source }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 51
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an enclosing anchor of the wrong type
+
+The nearest `source`, in the enclosing record, holds a Boolean.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-anchor-outer-type
+schemaApi:
+  sources:
+    - "schema :N as { path: :Text path in source }\nschema :V as { source: :Boolean, node: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a handler in a Text
+
+`:Handler in` names a `:HandlerSet` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-handler-in-text
+schemaApi:
+  sources:
+    - "schema :V as { actions: :Text, send: :Handler in actions }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 50
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an argument of a handler set
+
+`argument of` names a `:Handler in` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-argument-of-set
+schemaApi:
+  sources:
+    - "schema :V as { send: :HandlerSet, name: :Text argument of send }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 59
+    source: "schema0.gess"
+```
+
+---
+
+## Test: the type at a plain Text
+
+`type at` names a path, name or argument field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-at-text
+schemaApi:
+  sources:
+    - "schema :V as { p: :Text, v: type at p }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 37
+    source: "schema0.gess"
+```
+
+---
+
+## Test: value of an enclosing field
+
+`value of` reads only a sibling.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-value-of-outer
+schemaApi:
+  sources:
+    - "schema :N as { v: value of t }\nschema :V as { t: :Type, n: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 28
+    source: "schema0.gess"
+```
+
+---
+
+## Test: value of a Text
+
+`value of` reads a `:Type` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-value-of-text
+schemaApi:
+  sources:
+    - "schema :V as { t: :Text, v: value of t }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 38
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a root that is no list of entries
+
+A root list holds schemas with a `:Text` key and a `:Type` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-roots-not-list
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, state: :List(:Text) max 4, p: :Text path in s with roots state }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 1
+    column: 90
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a name in a list without key
+
+Each entry declares its name in a `:Text` key.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-without-key
+schemaApi:
+  sources:
+    - "schema :E as { name: :Text max 8, type: :Type }\nschema :V as { state: :List(:E) max 4, n: :Text name in state }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 2
+    column: 57
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a covering List without argument field
+
+Each element of a covering List names one label of the handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-covering-without-argument
+schemaApi:
+  sources:
+    - "schema :A as { value: :Boolean }\nschema :V as { set: :HandlerSet, send: :Handler in set, arguments: :List(:A) max 4 covering send }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 2
+    column: 93
+    source: "schema0.gess"
+```
+
+---
+
+## Test: relative paths that form a cycle
+
+Two siblings read relative to each other.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-relative-to-cycle
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, a: :Text path in s relative to b, b: :Text path in s relative to a }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.cycle"
+    line: 1
+    column: 64
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a relative path in another source
+
+The enclosing `path` reads in another anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-relative-other-anchor
+schemaApi:
+  sources:
+    - "schema :N as { path: :Text path in s relative }\nschema :V as { s: :Type schema, t: :Type schema, path: :Text path in t, n: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 36
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path relative to an enclosing field of another name
+
+`relative to enclosing g` continues the nearest enclosing record's `g`, so every field of a node can continue the enclosing node's `path`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: relative-to-enclosing
+schemaApi:
+  sources:
+    - "schema :Row as { label: :Text max 16, cells: :List(:Cell) max 4 }\nschema :Cell as { text: :Text max 16 }\nschema :State as { rows: :List(:Row) max 4, title: :Text max 16 }\ntype :P as :Text max 32 path in source relative to enclosing path\nschema :View as { source: :Type schema, body: :Node }\nschema :Node as {\n  path: :P optional\n  at: :P optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  root: "View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema View\nfield source Type schema\nfield body Node\nschema Node\nfield path Text max 32 path in source relative to enclosing path optional\nfield at Text max 32 path in source relative to enclosing path optional\nfield children List(Node) max 4 depth 3 optional\n"
+  hash: "a0aa2915bb073193"
+```
+
+---
+
+## Test: an enclosing field of another anchor
+
+The enclosing field that `relative to enclosing` names is a path in the same anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-relative-to-enclosing-other-anchor
+schemaApi:
+  sources:
+    - "schema :N as { at: :Text path in s relative to enclosing path }\nschema :V as { s: :Type schema, t: :Type schema, path: :Text path in t, n: :N }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 1
+    column: 58
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path that an enclosing tag starts
+
+`relative to enclosing g or t (#a: :A, ...)` lists the tags of an enclosing record that start a path, each with its type; the canonical form writes the pair of each tag and type in written order, a named type as the List it stands for.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: enclosing-tag-canonical
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  root: "UI_View"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema UI_View\nfield source Type schema\nfield body UI_Node\nschema UI_Node\nfield kind Tag(#grid #empty #text #stack #detail)\nfield path Text max 64 path in source relative to enclosing path or kind (#empty GridCell #stack List(GridCell) max 4 #detail List(Detail) max 2) optional\nfield at type at path optional\nfield children List(UI_Node) max 8 depth 4 optional\n"
+  hash: "07c4ec178e4c25a7"
+```
+
+---
+
+## Test: paths that an enclosing tag starts
+
+An enclosing node whose path gives no start starts the paths below it at the type its tag lists: `#empty` at `:GridCell`, `#stack` at the element of the named List type `:Cells`, `#detail` at the element of a List written in place; the nearest enclosing node decides, a path that selects a scalar gives no start, and `type at` such a path takes the type it selects.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: grid items {\n  text title\n  empty {\n    text column, at: 3\n    detail {\n      text note\n    }\n  }\n  stack {\n    text row\n  }\n  empty title {\n    text column\n  }\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a field of a tag start in a node of another tag
+
+Only a listed tag starts a path at its type, so `column` names no field below a `grid` node.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-other-node
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: grid items {\n  text column\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: the nearest enclosing tag decides
+
+A `detail` node inside an `empty` node starts the paths below it at `:Detail`, so `column` names no field there.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-nearest
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  detail {\n    text column\n  }\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 5
+      column: 10
+```
+
+---
+
+## Test: an enclosing path before its tag
+
+In one record the path is tried first: an `empty` node whose path selects a record starts the paths below it there, not at `:GridCell`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-path-first
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty items {\n  text column\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: the own tag starts no path
+
+The own record never counts, so the path of an `empty` node at the root starts at its anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-own-record
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty column\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 13
+```
+
+---
+
+## Test: type at a path that a tag starts
+
+`type at` a path that an enclosing tag starts takes the type the path selects there.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-type-at
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  text row, at: true\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 4
+      column: 17
+```
+
+---
+
+## Test: an open Tag that starts paths
+
+The Tag of the clause may be open; a record that holds a listed tag starts the path at its type, and a record of another tag is skipped.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-open
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :Tag max 16 optional\n  path: :UI_Path optional\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: [kind: #empty, children: [[kind: #text, path: column], [kind: #other, children: [[path: row]]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an open Tag of no listed tag
+
+A tag that the clause does not list starts no path, so the path starts at the enclosing path or the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-open-unlisted
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :Tag max 16 optional\n  path: :UI_Path optional\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: [kind: #other, children: [[path: column]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 40
+```
+
+---
+
+## Test: an unknown type of a tag start
+
+A listed type is declared.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-unknown-type
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :Grid, #stack: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 7
+    column: 90
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a tag start that is no record
+
+A listed type is a schema or a List of one schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-no-record
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #detail: :List(:Detail | :Item) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 7
+    column: 126
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a tag listed twice
+
+Each tag of the clause starts one type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-repeated
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #empty: :Cells, #detail: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 7
+    column: 101
+    source: "schema0.gess"
+```
+
+---
+
+## Test: one path type under records of other tags
+
+A record whose `t` is a closed Tag without the listed tag, or no Tag, never starts the path and is skipped; one record that can enclose a use of the path type and hold the tag is enough, also where the type stands in a root.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-other-kinds
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\ntags :UI_ReactionKind as (#on)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell)\nschema :UI_View as { source: :Type schema, title: :UI_Path optional, body: :UI_Node, reactions: :List(:UI_Reaction) max 4 optional }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\nschema :UI_Reaction as { kind: :UI_ReactionKind, effects: :List(:UI_Effect) max 4 }\nschema :UI_Effect as { kind: :Text max 16, path: :UI_Path }\n"
+  document: ":Schema(:UI_View)\nsource: :State\ntitle: title\nbody: grid items {\n  empty {\n    text column\n  }\n}\nreactions: [[kind: #on, effects: [[kind: \"insert\", path: items]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a tag no enclosing record can hold
+
+A listed tag that the `t` of no record able to enclose a use of the clause holds is an error at the first use of a named type; a record that encloses no use does not count.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-not-member
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\nschema :Detail as { note: :Text max 16 }\ntype :Cells as :List(:GridCell) max 4\ntags :UI_Kind as (#grid, #empty, #text, #stack, #detail)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#empty: :GridCell, #stack: :Cells, #note: :List(:Detail) max 2)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  at: type at path optional\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\ntags :Other_Kind as (#note)\nschema :Other as { kind: :Other_Kind, title: :Text max 16 }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 11
+    column: 9
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an enclosing tag clause without a Tag field
+
+When no record that can enclose the field has a field `t`, every listed tag is an error, at the pair of a clause written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-enclosing-tag-no-field
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :Text max 64 path in source relative to enclosing path or mode (#empty: :GridCell) optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidAnchor"
+    line: 8
+    column: 73
+    source: "schema0.gess"
+```
+
+---
+
+## Test: an open Tag holds every listed tag
+
+An open Tag of an enclosing record can hold any listed tag, so the clause checks while a closed Tag of another record lacks it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-open-holds
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_ReactionKind as (#on)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (#cell: :GridCell)\nschema :UI_View as { source: :Type schema, body: :UI_Node, reactions: :List(:UI_Reaction) max 4 optional }\nschema :UI_Node as { kind: :Tag max 16 optional, path: :UI_Path optional, children: :List(:UI_Node) max 8 depth 4 optional }\nschema :UI_Reaction as { kind: :UI_ReactionKind, effects: :List(:UI_Effect) max 4 }\nschema :UI_Effect as { path: :UI_Path }\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: [kind: #cell, children: [[path: column]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: tag starts across lines
+
+Line breaks and comments may stand between the parentheses and the pairs of the clause.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-lines
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path or kind (\n  // a grid's empty cell\n  #empty: :GridCell,\n  #text: :GridCell\n)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  text row\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an enclosing tag clause on its own line
+
+Like `with roots` and `relative`, `or t` may start a line; the pairs then read as on the line of the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-tag-line-start
+schemaApi:
+  sources:
+    - "schema :Item as { title: :Text max 16 }\nschema :State as { items: :List(:Item) max 4, title: :Text max 16 }\nschema :GridCell as { column: :Number integer between 0 and 9, row: :Number integer between 0 and 9 }\ntags :UI_Kind as (#grid, #empty, #text)\ntype :UI_Path as :Text max 64 path in source relative to enclosing path\n  or kind (#empty: :GridCell)\nschema :UI_View as { source: :Type schema, body: :UI_Node }\nschema :UI_Node as {\n  kind: :UI_Kind block word\n  path: :UI_Path optional block value\n  children: :List(:UI_Node) max 8 depth 4 optional block body\n}\n"
+  document: ":Schema(:UI_View)\nsource: :State\nbody: empty {\n  empty row\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a plain type as the source of paths
+
+A `:Type` anchor of any bound reads a handle's state or a schema's fields, whichever the value names, and a union of a `:Type` and a `:Handler in` alternative reads whichever the document holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: type-union-anchor
+schemaApi:
+  sources:
+    - "message Raised(message: :Text)\nmessages Events as (Raised)\nschema :V as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  path: :Text max 32 path in source\n}\n"
+  root: "V"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema V\nfield source Type | Handler in events\nfield events HandlerSet optional\nfield path Text max 32 path in source\n"
+  hash: "3cbf99c3ddabf8cd"
+```
+
+---
+
+## Test: roots keyed by a Tag
+
+A root list may key its entries by an open Tag, and `:Tag … name in f` names such an entry.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-roots
+schemaApi:
+  sources:
+    - "schema :Variable as { name: :Tag max 32 key, type: :Type }\nschema :V as {\n  source: :Type schema\n  state: :List(:Variable) max 8\n  path: :Text max 32 path in source with roots state optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n}\n"
+  root: "V"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema V\nfield source Type schema\nfield state List(Variable) max 8\nfield path Text max 32 path in source with roots state optional\nfield set Tag max 32 name in state optional\nfield value type at set optional\nschema Variable\nfield name Tag max 32 key\nfield type Type\n"
+  hash: "57de59c64bbfb9ef"
+```
+
+---
+
+## Test: names of a keyed List without types
+
+`name in f` needs only a List of one schema with one key; its entries need no `:Type` field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: name-in-keyed-list
+schemaApi:
+  sources:
+    - "schema :Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :Style as { name: :Text max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :Theme as { colors: :List(:Color) max 64, styles: :List(:Style) max 16 }\n"
+  root: "Theme"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Theme\nfield colors List(Color) max 64\nfield styles List(Style) max 16\nschema Color\nfield name Tag max 32 key\nfield light Text max 16\nschema Style\nfield name Text max 32 key\nfield foreground Tag max 32 name in colors optional\n"
+  hash: "92a5deff0da42f14"
+```
+
+---
+
+## Test: names of a keyed List of a union of schemas
+
+A keyed List may hold a union of schemas, also through a named union, when every alternative has one `key` field of the same name and kind; the canonical form is that of any union List. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: name-in-union-keyed-list
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  root: "Build"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Build\nfield steps List(Gen | Run) max 16\nfield targets List(Target) max 4 optional\nschema Gen\nfield name Tag max 32 key\nfield word Tag(#generate)\nfield after List(Tag max 32 name in steps) max 4 optional\nschema Run\nfield name Tag max 32 key\nfield word Tag(#run)\nfield after List(Tag max 32 name in steps) max 4 optional\nfield command Text max 32 optional\nschema Target\nfield name Tag max 32 key\nfield members List(Tag max 32 name in steps) max 8\n"
+  hash: "9237cf5ded62e24c"
+```
+
+---
+
+## Test: a keyed union List whose keys differ in name
+
+Every alternative keys its entries by a field of the same name, so an entry declares its name before its alternative is known. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-key-name
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :B as { id: :Tag max 8 key }\nschema :V as { items: :List(:A | :B) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 70
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a keyed union List whose keys differ in kind
+
+The keys of all alternatives are of one kind: all `:Text` or all open `:Tag`. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-key-kind
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :B as { name: :Text max 8 key }\nschema :V as { items: :List(:A | :B) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 70
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a keyed union List with an alternative without key
+
+Each alternative of a keyed union List has a `key` field. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-without-key
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :B as { name: :Tag max 8 }\nschema :V as { items: :List(:A | :B) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 70
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a keyed union List with an alternative that is no schema
+
+Every alternative of a keyed union List is a schema. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-name-in-union-not-schema
+schemaApi:
+  sources:
+    - "schema :A as { name: :Tag max 8 key }\nschema :V as { items: :List(:A | :Text max 8) max 4, pick: :Tag max 8 name in items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 2
+    column: 79
+    source: "schema0.gess"
+```
+
+---
+
+## Test: roots in a union List
+
+A root list stays a List of one schema, also when every alternative of a union would have a key and a `:Type` field. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-roots-union-list
+schemaApi:
+  sources:
+    - "schema :A as { name: :Text max 8 key, type: :Type }\nschema :B as { name: :Text max 8 key, type: :Type }\nschema :V as { source: :Type schema, items: :List(:A | :B) max 4, path: :Text max 32 path in source with roots items }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 3
+    column: 112
+    source: "schema0.gess"
+```
+
+---
+
+## Test: roots without types
+
+A path's roots need a `:Type` field, since a path continues in that type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-roots-without-type
+schemaApi:
+  sources:
+    - "schema :E as { name: :Tag max 8 key }\nschema :V as { s: :Type schema, state: :List(:E) max 4, p: :Text path in s with roots state }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidRoot"
+    line: 2
+    column: 87
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path as a key
+
+A dependent field is no key.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-dependent-key
+schemaApi:
+  sources:
+    - "schema :V as { p: :Text max 8 path in s key, s: :Type schema }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidKey"
+    line: 1
+    column: 16
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a path with a default
+
+A dependent field takes no default.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-dependent-default
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, p: :Text path in s optional default q, q: :Text optional }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidDefault"
+    line: 1
+    column: 61
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a Text beside a path
+
+A union of a Text and a path repeats `:Text`; the message suggests records of one field each.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-text-path
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, v: :Text | :Text path in s }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 1
+    column: 44
+    source: "schema0.gess"
+```
+
+---
+
+## Test: two dependent values in a union
+
+Both repeat the type name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-union-two-dependent
+schemaApi:
+  sources:
+    - "schema :V as { s: :Type schema, p: :Text path in s, t: :Type, v: type at p | value of t }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.invalidUnion"
+    line: 1
+    column: 78
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a type of an unknown schema
+
+`:Type of :Name` names a declared schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-of-unknown-schema
+schemaApi:
+  sources:
+    - "schema :V as { t: :Type of :Missing }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 28
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a type of an unknown handle type
+
+`:Type of @Name` names a declared handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-type-of-unknown-handle
+schemaApi:
+  sources:
+    - "schema :V as { t: :Type of @Missing }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.unknownName"
+    line: 1
+    column: 28
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a type of a tag set
+
+`:Type of :Mode` names a tag set as it names a named type. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: type-of-tags
+schemaApi:
+  sources:
+    - "tags :Mode as (#a, #b)\nschema :V as { t: :Type of :Mode }\n"
+  root: "V"
+  bind: false
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema V\nfield t Type of Mode\n"
+```
+
+---
+
+## Test: a handler in without a field
+
+`in` names a field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-handler-in-syntax
+schemaApi:
+  sources:
+    - "schema :V as { send: :Handler in }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.syntax"
+    line: 1
+    column: 34
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a document with type and handler-set fields
+
+Document checking accepts a type value and a handler set; a dependent field takes what its anchor decides, which document reading checks.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-fields
+schemaApi:
+  sources:
+    - "schema :S as {\n  type: :Type\n  actions: :HandlerSet\n  value: value of type\n}\n"
+  document: ":Schema(:S)\ntype: :Type(:Quantity(m))\nactions: :HandlerSet(Stop(), Go(speed))\nvalue: 3m\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: bare names in a document
+
+A type, a message set, a signature and a path may stand without their explicit form where the field type names them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-names
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nany: :Quantity(m/s)\nsource: @Generator(:GeneratorDisplay)\nview: :Other\nstate: :GeneratorDisplay\ngenerator: @Generator\nactions: GeneratorActions\nhandler: SetLevel(level)\npath: fault.text\nlist: [:Number, @Beacon, :GeneratorState]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an explicit type value is checked like a bare one
+
+The bound of a `:Type` field holds for `:Type(...)` too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-explicit-type-bound
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: :Type(:Other)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a named type as a type value
+
+A `:Type` field takes a named type, which `value of` checks with its constraints. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-value
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #user, type: :Username, initial: \"ab\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a value beyond a named type's constraints
+
+`value of` a named type `:Text max 24` reports a longer text as it reports one for the field written in place.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-constraint
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #user, type: :Username, initial: \"abcdefghijklmnopqrstuvwxyz\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 49
+```
+
+---
+
+## Test: a named union as a type value
+
+A named type of several alternatives is a type value too; a value takes any of them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-union
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #wide, type: :Size, initial: 3em], [name: #gap, type: :Size, initial: 4dp]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a value outside a named union
+
+A value of no alternative of the named union does not fit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-union-mismatch
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #wide, type: :Size, initial: 3m]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 45
+```
+
+---
+
+## Test: an unknown type value
+
+A type value that names neither a schema nor a named type of the set is unknown.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-unknown
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #user, type: :Nope]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 29
+```
+
+---
+
+## Test: a named type kind
+
+`:Type named` takes named types, also named unions.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-kind
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :Size\nuser: :Username\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a schema where a named type stands
+
+`:Type named` takes no schema.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-kind-schema
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :Login\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a built-in type where a named type stands
+
+`:Type named` takes no built-in type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-named-kind-builtin
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :Text\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: another named type
+
+`:Type of :Username` takes only that named type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-of-named
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nuser: :Size\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: a named type where a schema stands
+
+`:Type schema` takes no named type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-schema-named
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Username\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: type at a field of a named type
+
+`type at` a field declared `:Username` selects `:Username` with its constraints.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-named-field
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: user\nvalue: \"ab\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: type at a field of a named type, too long
+
+The selected named type keeps its constraints.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-named-field-constraint
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: user\nvalue: \"abcdefghijklmnopqrstuvwxyz\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: type at a root of a named type
+
+A root whose type is a named type selects it like a field of that type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-named-root
+schemaApi:
+  sources:
+    - "type :Username as :Text max 24\ntype :Size as :Quantity(dp) | :Quantity(em)\nschema :Login as { user: :Username, size: :Size optional, plain: :Text max 24 optional }\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  user: :Type of :Username optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #handle, type: :Username]]\nsource: :Login\npath: handle\nvalue: \"ab\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a tag set as a type value
+
+A `:Type` field takes a tag set, which stands for a Tag of its members: `value of` takes one of them, `:Type named` and `:Type of :Actor` take the tag set. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #who, type: :Actor, initial: #partner], [name: #explicit, type: :Type(:Actor)]]\nnamed: :Actor\nactor: :Actor\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a value outside the tag set of a type value
+
+`value of` a tag set takes only its members.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set-value
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #who, type: :Actor, initial: #boss]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 45
+```
+
+---
+
+## Test: another type where a tag set stands
+
+`:Type of :Actor` takes only that tag set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set-of
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nactor: :Username\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a tag set where a schema stands
+
+`:Type schema` takes no tag set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-tag-set-schema
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Actor\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: List types as type values
+
+A plain `:Type` field takes a List type of any type value the set declares, bare or explicit, with an optional `max n` or `exactly n`; `value of` checks a List of that element within the bound. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [\n  [name: #to, type: :List(:Actor) max 3, initial: [#client, #partner]]\n  [name: #pair, type: :Type(:List( :Username )\texactly 2), initial: [\"a\", \"b\"]]\n  [name: #grid, type: :List(:List(@Account)), initial: [[@Account:1], []]]\n  [name: #logins, type: :List(:Login) max 2, initial: [[user: \"ab\"]]]\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a List type value beyond its maximum
+
+`value of` a List type `max 3` takes at most three elements.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-max
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 3, initial: [#client, #partner, #office, #client]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 57
+```
+
+---
+
+## Test: a fixed List type value
+
+`value of` a List type `exactly 2` takes exactly two elements.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-exactly
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #pair, type: :List(:Username) exactly 2, initial: [\"a\"]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 66
+```
+
+---
+
+## Test: an element outside a List type value
+
+Each element of `value of` a List type is checked against the element type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-element
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 3, initial: [#client, #boss]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 67
+```
+
+---
+
+## Test: an unknown element of a List type value
+
+The element of a List type names what the set declares.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-unknown
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Nope) max 3]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 27
+```
+
+---
+
+## Test: a List type where a named type stands
+
+A List type is no named type, also of a tag set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-named
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nnamed: :List(:Actor) max 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a List type where a tag set stands
+
+`:Type of :Actor` takes no List of it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-of
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nactor: :List(:Actor)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a List type with an invalid bound
+
+A bound is a positive decimal integer below 10^12; any other text is no type value and keeps the error plain reading reports.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-list-bound
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 0]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownType"
+      line: 2
+      column: 33
+```
+
+---
+
+## Test: type at a root of a List type
+
+A root whose type value is a List type selects it with its bound.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-at-list-root
+schemaApi:
+  sources:
+    - "tags :Actor as (#office, #partner, #client)\ntype :Username as :Text max 24\nschema :Login as { user: :Username }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Draft as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :V as {\n  state: :List(:Draft) max 8 optional\n  named: :Type named optional\n  actor: :Type of :Actor optional\n  source: :Type schema optional\n  path: :Text max 32 path in source with roots state optional\n  value: type at path optional\n}\n"
+  document: ":Schema(:V)\nstate: [[name: #to, type: :List(:Actor) max 2]]\nsource: :Login\npath: to\nvalue: [#client, #office, #partner]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 5
+      column: 8
+```
+
+---
+
+## Test: a sibling path relative to a path that starts at a root
+
+`relative to g` reads in the type `g` selects, also when `g` starts at a root: a state variable of a named List type of a schema, like a field of that List, selects its element, so `key` and `movable` name fields of `:Step` as they do for `path: steps`. A node below continues the root's element through `relative to enclosing`, and a sibling relative to that path continues further. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-named-list
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #order, type: :Steps, from: steps]]\nbody: [path: order, key: number, movable: movable, children: [[path: detail, key: note]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a sibling path relative to a parameter of a List type
+
+A root through another root list, whose type value is a List type of a schema, selects its element as well.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-list-type
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nparameters: [[name: #rows, type: :List(:Step) max 4]]\nbody: [path: rows, key: number, children: [[path: movable]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path relative to an enclosing path that starts at a root
+
+`relative to enclosing g` continues an enclosing `g` that starts at a root of a named List type of a schema in its element, as it continues an enclosing path to a field of that List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-enclosing-root
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #order, type: :Steps]]\nbody: [path: order, children: [[path: detail.note]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a sibling path relative to a root that names no field of its element
+
+A path relative to a root's element names a field of that element; any other name is `document.unknownName` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-unknown
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #order, type: :Steps]]\nbody: [path: order, key: nope]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 26
+```
+
+---
+
+## Test: a sibling path relative to a root of a List of Numbers
+
+A root whose List holds no schema selects no record, as a field `scores` of a List of Numbers does: `document.unknownName` at the relative path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-root-scalar-list
+schemaApi:
+  sources:
+    - "schema :Detail as { note: :Text max 16 }\nschema :Step as {\n  number: :Number integer between 1 and 99 key\n  movable: :Boolean\n  detail: :Detail\n  scores: :List(:Number) max 4\n}\ntype :Steps as :List(:Step) max 8\nschema :Flow as { steps: :Steps, scores: :List(:Number) max 4 }\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 64 path in source optional\n}\nschema :Param as { name: :Tag max 32 key, type: :Type }\ntype :P as :Text max 64 path in source with roots state, parameters relative to enclosing path\ntype :E as :Text max 64 path in source relative to path\nschema :View as {\n  source: :Type schema\n  parameters: :List(:Param) max 4 optional\n  state: :List(:Var) max 4 optional\n  body: :Node\n}\nschema :Node as {\n  path: :P optional\n  key: :E optional\n  movable: :E optional\n  children: :List(:Node) max 4 depth 3 optional\n}\n"
+  document: ":Schema(:View)\nsource: :Flow\nstate: [[name: #nums, type: :List(:Number) max 4]]\nbody: [path: nums, key: number]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 25
+```
+
+---
+
+## Test: a sibling path relative to an absent optional path
+
+When the document leaves the optional sibling `path` of `relative to path` out or holds `nothing` in it, the path starts at the anchor, as a plain `path in source` does: `sections` names fields of `:Actor`, also several segments deep, and `type at sections` takes the type that path selects. A present `path` still decides, also in other elements of a List. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nlist: [sections: party.title, kind: 'Ops']\nlists: [[sections: party], [path: nothing, sections: name], [path: parties, sections: size]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path relative to an absent sibling that names no field of the anchor
+
+A path that starts at the anchor because its sibling is absent names a field of the anchor's type; a field of what the sibling would select is `document.unknownName` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-unknown
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nlist: [sections: title]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 18
+```
+
+---
+
+## Test: type at a path relative to an absent sibling
+
+`type at` a path that starts at the anchor takes the type of the anchor's field: `name` selects a Text, which a Number does not fit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-type-at
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nlist: [sections: name, kind: 3]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 30
+```
+
+---
+
+## Test: a path with roots relative to an absent sibling
+
+A path `with roots` whose sibling is absent starts at a root's entry or at the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-root
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nstate: [[name: #rows, type: :List(:Party) max 4]]\nlists: [[sections: rows], [sections: name], [path: rows, sections: title]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a sibling path relative to an absent required path
+
+A required sibling that the document leaves out is a missing anchor of the relative path, as a missing anchor of a plain path is: `document.missingAnchor` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-required-sibling
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nrequired: [sections: name]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.missingAnchor"
+      line: 3
+      column: 22
+```
+
+---
+
+## Test: a chain of relative paths with absent siblings
+
+Only the sibling a path is relative to decides where it starts: `g` relative to an absent `h` starts at the anchor and `sections` continues in it; `sections` relative to an absent `g` starts at the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-chain
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nchains: [[sections: party], [g: party, sections: title], [h: party, g: title], [h: parties, g: size]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path relative to an absent sibling beside a present one further along
+
+A path whose sibling `g` is absent starts at the anchor even when `g` would have continued a present `h`: `title` of the `:Party` that `h` selects is `document.unknownName`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-absent-sibling-chain-unknown
+schemaApi:
+  sources:
+    - "handle @Actor of :Actor with id :Text max 16\nschema :Party as {\n  title: :Text max 16\n  size: :Number\n}\nschema :Actor as {\n  name: :Text max 32\n  party: :Party\n  parties: :List(:Party) max 4\n}\nschema :Var as { name: :Tag max 32 key, type: :Type }\nschema :View as {\n  source: :Type handle\n  state: :List(:Var) max 4 optional\n  list: :Collection optional\n  lists: :List(:Collection) max 4 optional\n  required: :Required optional\n  chains: :List(:Chain) max 4 optional\n}\nschema :Collection as {\n  path: :Text max 64 path in source with roots state optional\n  sections: :Text max 64 path in source with roots state relative to path optional\n  kind: type at sections optional\n}\nschema :Required as {\n  path: :Text max 64 path in source\n  sections: :Text max 64 path in source relative to path optional\n}\nschema :Chain as {\n  h: :Text max 64 path in source optional\n  g: :Text max 64 path in source relative to h optional\n  sections: :Text max 64 path in source relative to g optional\n}\n"
+  document: ":Schema(:View)\nsource: @Actor\nchains: [[h: party, sections: title]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 31
+```
+
+---
+
+## Test: a path relative to a sibling that holds another alternative of its union
+
+A sibling that holds a value of an alternative of its union other than the path selects no record: `document.unknownName` at the relative path. Left out, it lets the path start at the anchor.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-relative-to-other-alternative
+schemaApi:
+  sources:
+    - "schema :Party as { title: :Text max 16 }\nschema :Actor as { name: :Text max 32, party: :Party }\nschema :View as {\n  source: :Type schema\n  at: number: :Number | path: :Text max 64 path in source optional\n  sections: :Text max 64 path in source relative to at optional\n}\n"
+  document: ":Schema(:View)\nsource: :Actor\nat: 3\nsections: title\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 11
+```
+
+---
+
+## Test: a name in a keyed List from inside an element of that List
+
+A `name in vars` value inside an element of `vars`, also in a record nested in it, checks against the names of `vars` as a sibling's does: a name of an earlier or a later entry, or of its own entry. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list
+schemaApi:
+  sources:
+    - "type :VarName as :Tag max 32 name in vars\nschema :Form as {\n  vars: :List(:Var) max 8\n  uses: :List(:VarName) max 8 optional\n}\nschema :Var as {\n  name: :Tag max 32 key\n  follows: :VarName optional\n  subs: :List(:Sub) max 4 optional\n}\nschema :Sub as { ref: :VarName }\n"
+  document: ":Schema(:Form)\nvars: [[name: #a, follows: b, subs: [[ref: a]]], [name: #b, follows: b], [name: #c, subs: [[ref: c], [ref: b]]]]\nuses: [a, c]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a name in a keyed List of blocks from inside a block of that List
+
+Entries written as blocks declare their names before they are checked, so a block may name a later block, as a variable names its conflict flag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-blocks
+schemaApi:
+  sources:
+    - "tags :VarKind as (#var)\ntype :VarName as :Tag max 32 name in vars\nschema :Form as {\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key block value\n  kind: :VarKind block word\n  conflict: :VarName optional\n}\n"
+  document: ":Schema(:Form)\nvars: [\n  var #draft, conflict: changed\n  var #changed\n  var #self, conflict: self\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an unknown name from inside an element of its keyed List
+
+A name no entry of the List declares stays `document.unknownName` at the value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-unknown
+schemaApi:
+  sources:
+    - "type :VarName as :Tag max 32 name in vars\nschema :Form as {\n  vars: :List(:Var) max 8\n  uses: :List(:VarName) max 8 optional\n}\nschema :Var as {\n  name: :Tag max 32 key\n  follows: :VarName optional\n  subs: :List(:Sub) max 4 optional\n}\nschema :Sub as { ref: :VarName }\n"
+  document: ":Schema(:Form)\nvars: [[name: #a], [name: #b, subs: [[ref: a], [ref: x]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 54
+```
+
+---
+
+## Test: a type at a name of a later entry of the own List
+
+`type at link` takes the type of the entry `link` names, also of a later entry whose type is written bare.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-type-at
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  link: :Text max 16 name in vars optional\n  initial: type at link optional\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, link: b, initial: 3], [name: #b, type: :Number], [name: #c, type: :P]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a type at a name of a later entry that does not fit
+
+The value checks against the later entry's type as against an earlier one's.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-own-list-type-at-mismatch
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  link: :Text max 16 name in vars optional\n  initial: type at link optional\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, link: b, initial: 3], [name: #b, type: :Text]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 52
+```
+
+---
+
+## Test: names across the alternatives of a keyed union List
+
+Entries of every alternative declare names, written as blocks or as Maps; a value names an entry of any alternative, also a later block of another alternative, from inside the List or outside it. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model, after: [tests]\n  run #tests, command: 'make'\n  [name: #docs, word: #run, after: [model, docs]]\n]\ntargets: [[name: #all, members: [model, tests, docs]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an unknown name in a keyed union List
+
+A name that no entry of any alternative declares is `document.unknownName` at the value. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-unknown
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model\n  run #tests\n]\ntargets: [[name: #all, members: [model, test]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 6
+      column: 41
+```
+
+---
+
+## Test: an unknown name inside an entry of a keyed union List
+
+A value inside an entry checks against the names of the whole List as well. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-unknown-inside
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model, after: [tset]\n  run #tests\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 28
+```
+
+---
+
+## Test: a name declared by entries of two alternatives
+
+Names are unique across all alternatives: the second declaration is `document.duplicateName`. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-duplicate
+schemaApi:
+  sources:
+    - "tags :GenWord as (#generate)\ntags :RunWord as (#run)\ntype :StepRef as :Tag max 32 name in steps\ntype :Step as :Gen | :Run\nschema :Build as {\n  steps: :List(:Step) max 16\n  targets: :List(:Target) max 4 optional\n}\nschema :Gen as { name: :Tag max 32 key block value, word: :GenWord block word, after: :List(:StepRef) max 4 optional }\nschema :Run as { name: :Tag max 32 key block value, word: :RunWord block word, after: :List(:StepRef) max 4 optional, command: :Text max 32 optional }\nschema :Target as { name: :Tag max 32 key, members: :List(:StepRef) max 8 }\n"
+  document: ":Schema(:Build)\nsteps: [\n  generate #model\n  run #model\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateName"
+      line: 4
+      column: 7
+```
+
+---
+
+## Test: a name declared twice in Map entries of two alternatives
+
+A Map entry declares its name in the key field all alternatives share. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-duplicate-map
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"x\", type: :Number], [name: \"x\", note: \"n\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateName"
+      line: 2
+      column: 43
+```
+
+---
+
+## Test: a type at a name of a keyed union List
+
+`type at` a name takes the `:Type` field of the alternative its entry is, also of a later entry. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-type-at
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"a\", type: :Number, link: \"b\", initial: \"t\"], [name: \"b\", type: :Text], [name: \"n\", note: \"plain\"]]\npick: \"a\"\nvalue: 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a type at a name of an alternative without a type
+
+An entry whose alternative has no `:Type` field selects no type, which no value fits. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-type-at-untyped
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"x\", type: :Number], [name: \"y\", note: \"n\"]]\npick: \"y\"\nvalue: 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 4
+      column: 8
+```
+
+---
+
+## Test: a type at a name of a later entry of a keyed union List that does not fit
+
+A later entry's type is read from the alternative whose fields it gives. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-name-in-union-list-type-at-mismatch
+schemaApi:
+  sources:
+    - "type :Ref as :Text max 8 name in vars\nschema :Form as { vars: :List(:Typed | :Plain) max 8, pick: :Ref optional, value: type at pick optional }\nschema :Typed as { name: :Text max 8 key, type: :Type, link: :Ref optional, initial: type at link optional }\nschema :Plain as { name: :Text max 8 key, note: :Text max 8 optional }\n"
+  document: ":Schema(:Form)\nvars: [[name: \"a\", type: :Number, link: \"b\", initial: 3], [name: \"b\", type: :Text]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 55
+```
+
+---
+
+## Test: a rooted path inside an entry of its own roots List
+
+Only `name in` sees a keyed List from inside its entries; a path `with roots vars` inside an entry of `vars` does not see that List, so a first segment that an entry declares and the anchor holds as a field is the anchor's field. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-roots-inside-own-list
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #x, type: :P, from: x]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a rooted path inside its own roots List names no entry
+
+A path inside an entry of its roots List starts at the anchor, so an entry's name that is no field of the anchor is `document.unknownName` at the path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-roots-inside-own-list-entry
+schemaApi:
+  sources:
+    - "schema :P as { x: :Number }\nschema :Form as {\n  source: :Type schema\n  vars: :List(:Var) max 8\n}\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  from: :Text max 32 path in source with roots vars optional\n}\n"
+  document: ":Schema(:Form)\nsource: :P\nvars: [[name: #a, type: :Number, from: c.x], [name: #c, type: :P]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 40
+```
+
+---
+
+## Test: a value of type that repeats a fixed alternative
+
+A union of a `path in` Text and `value of type` cannot tell a Text value from a path where the document's `type` is `:Text`: `document.ambiguousUnion` at the value, whatever it writes. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-value-of
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\nstate: [[name: #a, type: :Text, initial: \"x\"]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousUnion"
+      line: 3
+      column: 42
+```
+
+---
+
+## Test: a value of type that differs from the fixed alternatives
+
+With `type` `:Number` the alternatives stay apart, and the value is checked as usual.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-distinct
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\nstate: [[name: #a, type: :Number, initial: 3], [name: #b, type: :Number, initial: age]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an ambiguous union reports also a value that fits
+
+The error does not depend on the value: a path written where `type` is `:Text` is ambiguous too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-path
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\nstate: [[name: #a, type: :Text, initial: user]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousUnion"
+      line: 3
+      column: 42
+```
+
+---
+
+## Test: type at that repeats a fixed alternative
+
+`type at path` that selects a Text field beside a fixed `:Text` alternative is ambiguous.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-type-at
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: user\nat: \"x\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousUnion"
+      line: 4
+      column: 5
+```
+
+---
+
+## Test: type at that selects another type
+
+`type at path` that selects a Number stands apart from the Text alternative.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-type-at-distinct
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: age\nat: 3\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: type at that selects a handle beside a Text
+
+A handle selected beside a fixed Text is no repeat.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-ambiguous-union-type-at-handle
+schemaApi:
+  sources:
+    - "schema :Login as { user: :Text max 24, age: :Number, owner: @Account optional }\nhandle @Account of :Login with id :Number integer between 0 and 9\nschema :Var as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: from: :Text max 128 path in source | value: value of type optional\n}\nschema :V as {\n  source: :Type schema\n  state: :List(:Var) max 8 optional\n  path: :Text max 32 path in source optional\n  at: :Text max 8 | type at path optional\n}\n"
+  document: ":Schema(:V)\nsource: :Login\npath: owner\nat: \"x\"\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a bare word in a plain Text field
+
+A Text without anchor takes no bare name: the error is the one plain reading reports.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-word-in-text
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nlabel: fault.text\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unquotedText"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: a bare word in free data
+
+A Map is free data and never takes bare names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-word-in-map
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\ndata: [a: fault]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unquotedText"
+      line: 2
+      column: 11
+```
+
+---
+
+## Test: a bare word inside an explicit form
+
+Arguments of explicit forms never take bare names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-in-form
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nany: :Range(1, x)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unquotedText"
+      line: 2
+      column: 16
+```
+
+---
+
+## Test: an unknown type name
+
+A type the set does not declare is unknown.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-schema-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nview: :Missing\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: an unknown handle type
+
+A handle type the set does not declare is unknown.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-handle-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Missing\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: an unknown projection
+
+The projection of a handle type must be declared.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-projection
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Generator(:Missing)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a schema where a handle type is expected
+
+`:Type handle` takes only handle types.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-bound-handle
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: :Other\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a handle type without state
+
+`:Type handle` takes only handle types with a state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-stateless-handle
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Beacon\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: a schema that does not narrow
+
+`:Type of :GeneratorState` takes the schema or a projection of it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-of-schema
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nstate: :Other\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 8
+```
+
+---
+
+## Test: another handle type
+
+`:Type of @Generator` takes only that handle type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-of-handle
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\ngenerator: @Beacon\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 12
+```
+
+---
+
+## Test: a projection of another schema
+
+A projection names a projection of the handle type's state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-type-projection-of-other
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nsource: @Generator(:Other)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 9
+```
+
+---
+
+## Test: an unknown message set
+
+A bare handler set names a message set of the set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-unknown-message-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nactions: Missing\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 2
+      column: 10
+```
+
+---
+
+## Test: a message where a message set is expected
+
+A message is no message set.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-message-not-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nactions: Stop\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 2
+      column: 10
+```
+
+---
+
+## Test: a type name where a handler set is expected
+
+A type reference is no bare handler set; the error is that of plain reading.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-type-in-handler-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\nactions: :Other\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownType"
+      line: 2
+      column: 10
+```
+
+---
+
+## Test: a bare path over the maximum
+
+A bare path is Text and keeps its maximum.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-bare-path-too-long
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  document: ":Schema(:V)\npath: aaaaaaaaaa.bbbbbbbbbb.cccccccccc.dddd\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 2
+      column: 7
+```
+
+---
+
+## Test: a document with bare names read as a model reads it
+
+Each bare name has the value of its explicit form: a type value, a handler set of the set's messages with their labels, a Handler and a Text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: read-document-bare-names
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  fault: :Fault optional\n}\nschema :Fault as { text: :Text max 64 }\nprojection :GeneratorDisplay of :GeneratorState as { level, fault }\nschema :Other as { on: :Boolean }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nhandle @Beacon with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nschema :V as {\n  any: :Type optional\n  source: :Type handle optional\n  view: :Type schema optional\n  state: :Type of :GeneratorState optional\n  generator: :Type of @Generator optional\n  actions: :HandlerSet optional\n  handler: :Handler optional\n  path: :Text max 32 path in source optional\n  list: :List(:Type) max 4 optional\n  data: :Map optional\n  label: :Text optional\n}\n"
+  readDocument:
+    text: ":Schema(:V)\nsource: @Generator(:GeneratorDisplay)\nactions: GeneratorActions\nhandler: SetLevel(level)\npath: fault.text\n"
+    expected: ["V"]
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  readDocument:
+    schema: "V"
+    value:
+      type: ":V"
+      entries:
+        - key: "actions"
+          value:
+            type: ":HandlerSet"
+            value: ":HandlerSet(SetLevel(level), Stop(), Ping(_))"
+        - key: "handler"
+          value:
+            type: ":Handler"
+            value: ":Handler(SetLevel(level))"
+        - key: "path"
+          value:
+            type: ":Text"
+            value: "fault.text"
+        - key: "source"
+          value:
+            type: ":Type"
+            value: "@Generator(:GeneratorDisplay)"
+```
+
+---
+
+## Test: a view whose fields depend on its anchors
+
+Paths read in the handle type's state, a relative path in the List the enclosing path selects and `relative to` in a sibling's selection; `type at` takes the selected field's type, a handler names a signature of the set and its arguments cover its labels.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-view
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nstate: [[name: 'speed', type: :Quantity(m/s), initial: 3m/s]]\nbody: [\n  send: SetLevel(level)\n  arguments: [[name: level, value: 50%]]\n  children: [[path: fault.text, initial: 'none'], [path: speed, initial: 2m/s], [path: rows, children: [[path: label, initial: 'x']]], [path: fault, key: code]]\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an enclosing anchor that the document writes after the record that depends on it
+
+A field comes after the fields of its record that a nested record's paths, handlers and roots name, whatever the
+document order: `body` and `state` stand before `source` and `actions`, and `state` before the `body` that names it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-anchor-after-record
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nbody: [path: fault, send: SetLevel(level), arguments: [[name: level, value: 50%]], selection: speed, value: 2m/s, children: [[path: text]]]\nstate: [[name: 'speed', type: :Quantity(m/s)]]\nactions: GeneratorActions\nsource: @Generator\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a view of a handle type with Tag roots
+
+Paths continue the enclosing node's `path` whatever their field is called, a root list keyed by Tags declares `#showAll` that fields name bare, and a labelled named type holds a path.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-view
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #showAll, type: :Boolean, initial: false]]\nbody: [\n  path: rows\n  set: showAll\n  value: true\n  children: [[path: label, at: value, size: label], [at: label, set: #showAll]]\n]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an enclosing path that selects a scalar
+
+A Boolean root or a Text field keeps the start of the records around it, so the paths below continue the nearest enclosing path that selects a record.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-scalar
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #showAll, type: :Boolean]]\nbody: [path: rows, children: [[path: label, children: [[at: value]]], [path: showAll, children: [[at: label]]]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a bare path in a union
+
+A bare name that no alternative before the path takes reports the path's error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-bare-path
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [size: screen]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
+## Test: a path that does not continue the enclosing path
+
+A child's field reads below its parent's `path`, not at the source.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-enclosing-unknown
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: rows, children: [[at: fault.text]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 36
+```
+
+---
+
+## Test: a Tag that the root list does not declare
+
+A bare Tag names an entry of its keyed List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-tag-name-unknown
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: #showAll, type: :Boolean]]\nbody: [set: showMore]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 13
+```
+
+---
+
+## Test: an event and a schema as the source
+
+A union anchor reads the parameters of the handler or the fields of the schema the document holds; `message` selects a Text, so the child's path starts at the handler again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-union-source
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: FaultRaised(message, code)\nevents: GeneratorEvents\nbody: [path: message, children: [[at: code]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a schema as the source
+
+A plain `:Type` anchor holding a schema reads its fields.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-schema-source
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_View)\nsource: :Fault\nbody: [path: text, size: code]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a theme naming its own entries
+
+`name in` a keyed List without types names one of its keys, bare or as a Tag.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-theme-names
+schemaApi:
+  sources:
+    - "schema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nschema :GeneratorState as { level: :Percentage, fault: :Fault optional, rows: :List(:Row) max 4 }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage FaultRaised(message: :Text, code: :Number)\nmessages GeneratorEvents as (FaultRaised)\ntype :UI_Path as :Text max 128 path in source with roots state relative to enclosing path\ntype :UI_Value as number: :Number | path: :UI_Path\nschema :UI_View as {\n  source: type: :Type | event: :Handler in events\n  events: :HandlerSet optional\n  state: :List(:UI_Variable) max 8 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Tag max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :UI_Path optional\n  at: :UI_Path optional\n  size: :UI_Value optional\n  set: :Tag max 32 name in state optional\n  value: type at set optional\n  children: :List(:UI_Node) max 8 depth 4 optional\n}\nschema :UI_Color as { name: :Tag max 32 key, light: :Text max 16 }\nschema :UI_Style as { name: :Tag max 32 key, foreground: :Tag max 32 name in colors optional }\nschema :UI_Theme as { colors: :List(:UI_Color) max 8, styles: :List(:UI_Style) max 8 }\n"
+  document: ":Schema(:UI_Theme)\ncolors: [[name: #accent, light: 'blue']]\nstyles: [[name: #title, foreground: accent], [name: #body, foreground: #accent], [name: #note, foreground: other]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 108
+```
+
+---
+
+## Test: a relative path below a path to a Text
+
+A relative path reads in the type the enclosing path selects, and a Text has no fields.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-relative-in-text
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.text, children: [[path: text]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 44
+```
+
+---
+
+## Test: a path under a projection
+
+Under `@Name(:P)` a path reads in `:P`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-projection
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator(:GeneratorDisplay)\nbody: [path: mode, initial: #eco]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a path to a field the projection leaves out
+
+A projection has only the fields it takes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-projection-hides
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator(:GeneratorDisplay)\nbody: [path: fault]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
+## Test: a path that names no field
+
+A path names fields of the type its anchor holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unknown-path
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.color]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
+## Test: a path that continues past a List
+
+Only the last segment may select a List.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-path-through-list
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: rows.label]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 3
+      column: 14
+```
+
+---
+
+## Test: a value of the wrong type for its path
+
+`type at` takes the type of the field the path selects.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-type-at
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.code, initial: 'x']\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 35
+```
+
+---
+
+## Test: a value outside the selected field's range
+
+`type at` takes the selected field's constraints too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-type-at-range
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [path: fault.code, initial: 120]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.outOfRange"
+      line: 3
+      column: 35
+```
+
+---
+
+## Test: a dependent value without its anchor
+
+The anchor a value depends on is missing in the document.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-missing-anchor
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nbody: [initial: 3]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.missingAnchor"
+      line: 3
+      column: 17
+```
+
+---
+
+## Test: a handler outside its set
+
+A handler names a signature of the set its anchor holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-handler-not-in-set
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: Alarm(fault, at)]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 14
+```
+
+---
+
+## Test: a handler with an unnamed parameter
+
+A dependent handler names every parameter.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unnamed-parameter
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: Ping(_)]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unnamedParameter"
+      line: 4
+      column: 14
+```
+
+---
+
+## Test: an argument missing
+
+Each label of the handler has an argument in a present covering List, even an empty one.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-missing-argument
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: []]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.missingArgument"
+      line: 4
+      column: 42
+```
+
+---
+## Test: an absent optional covering List
+
+An optional covering List that the document leaves out is not checked against the handler, whose labels then need no argument; a present List, even an empty one, must cover them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-covering-absent
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level)]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: an optional covering List that is nothing
+
+An optional covering List written as `nothing` is absent and is not checked against the handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-covering-nothing
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: nothing]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+
+## Test: an argument twice
+
+Each label of the handler has exactly one argument.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-duplicate-argument
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: [[name: level, value: 1%], [name: level, value: 2%]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateArgument"
+      line: 4
+      column: 76
+```
+
+---
+
+## Test: an argument of no parameter
+
+An argument names a label of the handler.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unknown-argument
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: [[name: speed, value: 1%]]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 50
+```
+
+---
+
+## Test: an argument value of the wrong type
+
+The value takes the type of the parameter its name selects.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-argument-type
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nactions: GeneratorActions\nbody: [send: SetLevel(level), arguments: [[name: level, value: 'high']]]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 4
+      column: 64
+```
+
+---
+
+## Test: an initial value of the wrong type
+
+`value of` takes the type a sibling `:Type` field holds.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-value-of
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'on', type: :Boolean, initial: 3]]\nbody: []\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.fieldType"
+      line: 3
+      column: 47
+```
+
+---
+
+## Test: a name declared twice
+
+Each entry of a root list declares its own name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-duplicate-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'a', type: :Boolean], [name: 'a', type: :Number]]\nbody: []\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.duplicateName"
+      line: 3
+      column: 45
+```
+
+---
+
+## Test: a name that is also a field
+
+A root name that is also a field of the source is ambiguous.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-ambiguous-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'level', type: :Boolean]]\nbody: [path: level]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.ambiguousName"
+      line: 4
+      column: 14
+```
+
+---
+
+## Test: a selection of a declared name
+
+`name in` takes a declared name and `type at` that entry's type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-name-in
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'on', type: :Boolean]]\nbody: [selection: on, value: true]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a selection of an undeclared name
+
+`name in` takes only declared names.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-unknown-name
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_View)\nsource: @Generator\nstate: [[name: 'on', type: :Boolean]]\nbody: [selection: off]\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unknownName"
+      line: 4
+      column: 19
+```
+
+---
+
+## Test: a message as the source of paths
+
+A `:Handler in` anchor reads the named parameters of its message; a Record parameter continues into its fields.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-event-source
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_Toast)\nevents: GeneratorEvents\nsource: Alarm(fault, at)\ntext: fault.text\nshown: 'overheat'\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    ok: true
+```
+
+---
+
+## Test: a source with an unnamed parameter
+
+A handler with `_` is no source.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: document-dependent-event-source-unnamed
+schemaApi:
+  sources:
+    - "schema :GeneratorState as {\n  level: :Percentage\n  mode: :Tag(#eco, #boost)\n  fault: :Fault optional\n  rows: :List(:Row) max 4\n}\nschema :Fault as { text: :Text max 64, code: :Number integer between 0 and 99 }\nschema :Row as { label: :Text max 16, value: :Number }\nprojection :GeneratorDisplay of :GeneratorState as { level, mode }\nhandle @Generator of :GeneratorState with id :Number integer between 0 and 7\nmessage SetLevel(level: :Percentage)\nmessage Stop()\nmessage Ping(_ value: :Number integer between 0 and 9)\nmessage Alarm(fault: :Fault, at: :Number)\nmessages GeneratorActions as (SetLevel, Stop, Ping)\nmessages GeneratorEvents as (Alarm, Ping)\nschema :UI_View as {\n  source: :Type handle\n  actions: :HandlerSet optional\n  state: :List(:UI_Variable) max 16 optional\n  body: :UI_Node\n}\nschema :UI_Variable as {\n  name: :Text max 32 key\n  type: :Type\n  initial: value of type optional\n}\nschema :UI_Node as {\n  path: :Text max 128 path in source with roots state relative optional\n  initial: type at path optional\n  key: :Text max 32 path in source relative to path optional\n  send: :Handler in actions optional\n  arguments: :List(:UI_Argument) max 8 covering send optional\n  selection: :Text max 32 name in state optional\n  value: type at selection optional\n  children: :List(:UI_Node) max 8 depth 6 optional\n}\nschema :UI_Argument as {\n  name: :Text max 32 argument of send\n  value: type at name\n}\nschema :UI_Toast as {\n  events: :HandlerSet\n  source: :Handler in events\n  text: :Text max 64 path in source\n  shown: type at text optional\n}\n"
+  document: ":Schema(:UI_Toast)\nevents: GeneratorEvents\nsource: Ping(_)\ntext: value\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  document:
+    error:
+      code: "document.unnamedParameter"
+      line: 3
+      column: 9
+```
+
+---
+
+## Test: a schema named with the reserved prefix
+
+Only GES's own schemas may begin a name with `Ges` and an uppercase letter.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-schema-name
+schemaApi:
+  sources:
+    - "schema :GesUnit as { on: :Boolean }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 1
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a tag set named with the reserved prefix
+
+The reservation covers every declared type name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-tag-set-name
+schemaApi:
+  sources:
+    - "tags :Kind as (#a)\ntags :GesKind as (#a, #b)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a named type with the reserved prefix
+
+A named type takes a type name too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-named-type
+schemaApi:
+  sources:
+    - "type :GesName as :Text max 8\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 1
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a message with the reserved prefix
+
+Messages are named without `:`, and the reservation covers them.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-message-name
+schemaApi:
+  sources:
+    - "message GesPing(n: :Number integer between 0 and 9)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 1
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a message set with the reserved prefix
+
+A message set shares the namespace of messages.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-message-set-name
+schemaApi:
+  sources:
+    - "message Ping()\nmessages GesActions as (Ping)\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a handle type with the reserved prefix
+
+Handle types have a namespace of their own, which the reservation covers too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-handle-name
+schemaApi:
+  sources:
+    - "schema :S as { id: :Number integer between 0 and 9 }\nhandle @GesUnit of :S with id :Number integer between 0 and 9\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a network with the reserved prefix
+
+Networks share the namespace of schemas and take the reservation too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-network-name
+schemaApi:
+  sources:
+    - "message Ping()\nnetwork :GesNet as {\n  server sends Ping reliable\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema0.gess"
+```
+
+---
+
+## Test: a reserved name in a later source
+
+The error names the source that declares it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: error-reserved-name-second-source
+schemaApi:
+  sources:
+    - "schema :A as { on: :Boolean }\n"
+    - "schema :B as { a: :A }\nschema :GesB as { a: :A }\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  error:
+    code: "schema.reservedName"
+    line: 2
+    column: 1
+    source: "schema1.gess"
+```
+
+---
+
+## Test: names that only resemble the reserved prefix
+
+`Ges` followed by a lowercase letter or `_`, and `Ges` alone, stay free.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: reserved-prefix-lookalikes
+schemaApi:
+  sources:
+    - "schema :Gesture as { on: :Boolean }\nschema :Ges_Port as { on: :Boolean }\nschema :Ges as { g: :Gesture, p: :Ges_Port }\n"
+  root: "Ges"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  canonical: "gess1\nschema Ges\nfield g Gesture\nfield p Ges_Port\nschema Gesture\nfield on Boolean\nschema Ges_Port\nfield on Boolean\n"
 ```

@@ -49,8 +49,8 @@ public sealed class GesSchemaDocument
         if (schemas is null) throw new ArgumentNullException(nameof(schemas));
         if (text is null) throw new ArgumentNullException(nameof(text));
         if (expected is null) throw new ArgumentNullException(nameof(expected));
-        var value = GesDocumentReading.Read(text, out _);
-        var syntax = GesDocumentReader.Read(text);
+        var syntax = GesDocumentReader.Read(text, names: true);
+        var value = GesDocumentReading.Read(text, syntax, out _);
         var named = syntax.Schema == GesDocumentSchemaSyntax.Type ? syntax.SchemaName : null;
         if (named is null || Array.IndexOf(expected, named) < 0)
         {
@@ -63,7 +63,7 @@ public sealed class GesSchemaDocument
         GesResolvedDeclaration declaration;
         try
         {
-            declaration = schemas.Declaration(named);
+            declaration = schemas.TypeDeclaration(named);
         }
         catch (GesSchemaException)
         {
@@ -73,7 +73,55 @@ public sealed class GesSchemaDocument
         if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract)
             throw new GesDocumentException(SchemaMismatch, 1, 1, message: $"The document names :{named}, which is no schema that describes a document.");
         if (GesSchemaDocumentCheck.Failing(text, syntax.Root!, declaration, null, out var chosen) is { } failure) throw failure;
+        // Bare names have their values once the check gave them.
+        if (syntax.HasNames) value = GesDocumentReading.Read(text, syntax, out _);
         return new GesSchemaDocument(named, GesSchemaValues.DocumentShapes(declaration, value, chosen), syntax.Root!, text);
+    }
+
+    /// <summary>
+    /// Prints a Record of a schema of the set as document text with the header <c>:Schema(:Name)</c> of its type name, which
+    /// <see cref="Read"/> reads back to the same Record, as generated models print their documents: its fields in Record order
+    /// in the recommended layout of a checked document, nested records as Maps, the values its fields read by name bare, and a
+    /// Box, Poly or Disc of the geometry library as the Map or List a document writes it as (specs/Documents.md#recommended-layout).
+    /// Computed fields, which a document never writes, are left out of the Record and of every nested record whose schema is
+    /// known, as a decoded value or an internal store's state holds them.
+    /// </summary>
+    /// <param name="schemas">The schema set that declares the Record's schema.</param>
+    /// <param name="record">The Record with its stored fields, as a model's <c>ToStoredValue</c> gives it, and optionally its
+    /// computed fields.</param>
+    /// <param name="format">The layout options; the defaults when <see langword="null"/>.</param>
+    /// <returns>LF-terminated document text with the schema header first.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="schemas"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="record"/> is no Record of a concrete schema of the set, holds a key
+    /// its schema declares neither a stored nor a computed field for, or holds a value without readable literal text, such as another External value.</exception>
+    public static string Print(GesSchemaSet schemas, GesValue record, GesDocumentFormat? format = null)
+    {
+        if (schemas is null) throw new ArgumentNullException(nameof(schemas));
+        if (record.ObjectValue is not GesCustomObject custom || !GesDocumentSchema.IsRecordTypeName(custom.TypeName))
+            throw new ArgumentException("A document of a schema prints a Record of that schema.", nameof(record));
+        GesResolvedDeclaration declaration;
+        try
+        {
+            declaration = schemas.TypeDeclaration(custom.TypeName);
+        }
+        catch (GesSchemaException)
+        {
+            throw new ArgumentException($"The schema set declares no :{custom.TypeName}.", nameof(record));
+        }
+
+        if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract)
+            throw new ArgumentException($":{custom.TypeName} is no schema that describes a document.", nameof(record));
+        for (var index = 0; index < custom.Map.Length; index++)
+        {
+            var key = custom.Map.KeyAt(index);
+            if (!GesText.IsFieldName(key)) throw new ArgumentException("A document Record needs field names as keys.", nameof(record));
+            // Reading rejects a field the schema does not declare, so printing does too; computed fields are left out.
+            if (Array.Find(declaration.Fields, field => field.Name == key) is null && !GesDocumentFormatter.IsComputed(declaration, key))
+                throw new ArgumentException($":{custom.TypeName} declares no field '{key}'.", nameof(record));
+        }
+        if (!GesDocumentFormatter.IsPrintable(in record, handles: true, geometry: true))
+            throw new ArgumentException("A document cannot contain External values other than geometry, Dice rolls below 1, Records without a type name or Handlers of a system endpoint.", nameof(record));
+        return GesDocumentFormatter.PrintChecked(true, custom.TypeName, record, declaration, null, format ?? new GesDocumentFormat());
     }
 
     /// <summary>
@@ -102,9 +150,10 @@ public sealed class GesSchemaDocument
         return new GesDocumentException(error.Code, line, column, path: error.Path, message: $"{error.Message} at line {line}, column {column}.");
     }
 
-    // The entries of a Map or of a Record form.
+    // The entries of a Map, of a Record form, or of the record a checked block or lone word spells.
     internal static GesDocumentNode? Entries(GesDocumentNode node)
     {
+        if (node.Kind is GesDocumentNodeKind.Block or GesDocumentNodeKind.Name && node.Resolved is { Kind: GesDocumentNodeKind.Map } record) return record;
         if (node.Kind == GesDocumentNodeKind.Map) return node;
         if (node.Kind != GesDocumentNodeKind.Form || node.Name != "record" || GesLiteralForms.Positions("record", node.Labels) is not { } positions) return null;
         var fields = node.Children[Array.IndexOf(positions, 1)];

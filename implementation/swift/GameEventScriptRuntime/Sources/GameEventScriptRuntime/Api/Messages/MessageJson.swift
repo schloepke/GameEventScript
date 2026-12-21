@@ -41,9 +41,104 @@ extension GesValue {
     public func json() throws -> String {
         try GesJson.write(GesJson.object([("version", .integer(1)), ("value", try GesMessageJsonCodec().encode(self, 0))]))
     }
+
+    /// Serializes only the value object of the V1 value JSON, the compact form `json()` writes inside its envelope, under the
+    /// same limits; the store export of the CLI embeds it (specs/Documents.md#store-exports).
+    @_spi(Tool)
+    public func jsonValueObject() throws -> String {
+        try GesJson.write(try GesMessageJsonCodec().encode(self, 0))
+    }
 }
 
-private final class GesMessageJsonCodec {
+/// Codable over the value object of the V1 value JSON, the form `json()` writes inside its envelope: data survives exactly,
+/// external values are written as Record snapshots, and decoding never invokes constructors. Encoding throws
+/// `EncodingError.invalidValue` and decoding `DecodingError.dataCorrupted` for what `json()` and `init(json:)` reject, with
+/// the `GesMessageFormatError` as the underlying error.
+extension GesValue: Codable {
+    /// Writes the value object of the V1 value JSON through the encoder's containers.
+    public func encode(to encoder: any Encoder) throws {
+        let tree: GesValue
+        do { tree = try GesMessageJsonCodec().encode(self, 0) } catch let error as GesMessageFormatError {
+            throw EncodingError.invalidValue(self, .init(codingPath: encoder.codingPath, debugDescription: "The value has no V1 JSON form (\(error.code)).", underlyingError: error))
+        }
+        try GesJsonTree(value: tree).encode(to: encoder)
+    }
+
+    /// Reads the value object of the V1 value JSON as data only.
+    public init(from decoder: any Decoder) throws {
+        let tree = try GesJsonTree(from: decoder).value
+        do { self = try GesMessageJsonCodec().decode(tree, 0) } catch let error as GesMessageFormatError {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "No V1 JSON value (\(error.code)).", underlyingError: error))
+        }
+    }
+}
+
+// The JSON tree of the codec (objects as Maps, arrays as Lists, strings, Booleans, integers and null) through Codable
+// containers.
+private struct GesJsonTree: Codable {
+    struct Key: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+
+        init(stringValue: String) { self.stringValue = stringValue }
+
+        init?(intValue: Int) { nil }
+    }
+
+    let value: GesValue
+
+    init(value: GesValue) { self.value = value }
+
+    func encode(to encoder: any Encoder) throws {
+        switch value.kind {
+        case .map:
+            var container = encoder.container(keyedBy: Key.self)
+            for (key, item) in value.asMap! { try container.encode(GesJsonTree(value: item), forKey: Key(stringValue: key)) }
+        case .list:
+            var container = encoder.unkeyedContainer()
+            for item in value.asList { try container.encode(GesJsonTree(value: item)) }
+        case .text:
+            var container = encoder.singleValueContainer()
+            try container.encode(value.textValue!)
+        case .boolean:
+            var container = encoder.singleValueContainer()
+            try container.encode(value.asBoolean)
+        case .integer:
+            var container = encoder.singleValueContainer()
+            try container.encode(value.integerValue!)
+        default:
+            var container = encoder.singleValueContainer()
+            try container.encodeNil()
+        }
+    }
+
+    init(from decoder: any Decoder) throws {
+        if let container = try? decoder.container(keyedBy: Key.self) {
+            value = GesJson.object(try container.allKeys.map { ($0.stringValue, try container.decode(GesJsonTree.self, forKey: $0).value) })
+        } else if var container = try? decoder.unkeyedContainer() {
+            var items: [GesValue] = []
+            while !container.isAtEnd { items.append(try container.decode(GesJsonTree.self).value) }
+            value = .list(items)
+        } else {
+            let container = try decoder.singleValueContainer()
+            if container.decodeNil() {
+                value = .nothing
+            } else if let boolean = try? container.decode(Bool.self) {
+                value = .boolean(boolean)
+            } else if let text = try? container.decode(String.self) {
+                value = .text(text)
+            } else if let integer = try? container.decode(Int64.self) {
+                value = .integer(integer)
+            } else {
+                // A fraction, an exponent or a number beyond Int64 is invalid JSON for the codec, as for init(json:).
+                let error = GesJson.error("message.invalidJson")
+                throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: "No V1 JSON value (\(error.code)).", underlyingError: error))
+            }
+        }
+    }
+}
+
+final class GesMessageJsonCodec {
     var items = 0
 
     func enter(_ depth: Int) throws {
@@ -68,6 +163,21 @@ private final class GesMessageJsonCodec {
     static func list(_ value: GesValue) throws -> [GesValue] {
         guard let list = value.listValue else { throw GesJson.error() }
         return list
+    }
+
+    /// The padded standard Base64 text of Bytes, as product JSON writes it.
+    static func base64(_ bytes: [UInt8]) -> String { Base64.encode(bytes) }
+
+    static func signatureLabels(_ signature: GesMessageSignature) -> GesValue { .list(signature.parameters.map(GesValue.text)) }
+
+    // The `name` and `labels` of a Handler or of one handler of a handler set.
+    static func decodeSignature(_ value: GesValue) throws -> GesMessageSignature {
+        let labels = try list(get(value, "labels")).map { item in
+            let label = try string(item)
+            if label != "_" && !GesNames.plain(label) { throw GesJson.error() }
+            return label
+        }
+        do { return try GesMessageSignature(name: messageName(get(value, "name")), parameters: labels) } catch is GesMessageError { throw GesJson.error() }
     }
 
     static func typed(_ name: String, _ fields: [(String, GesValue)] = []) -> GesValue { GesJson.object([("type", .text(name))] + fields) }
@@ -135,7 +245,10 @@ private final class GesMessageJsonCodec {
         case .list: return Self.typed("List", [("items", .list(try value.asList.map { try encode($0, depth + 1) }))])
         case .map, .record, .external:
             guard let map = try value.materializedMap() else { throw GesJson.error() }
-            let entries = try map.entries.map { entry in GesJson.object([("key", .text(entry.key)), ("value", try encode(entry.value, depth + 1))]) }
+            let entries = try (0..<map.length).map { index in
+                let key = try map.handleKey(at: index).map { try encodeHandle($0, depth + 1) } ?? .text(map.key(at: index))
+                return GesJson.object([("key", key), ("value", try encode(map.value(at: index), depth + 1))])
+            }
             if value.kind == .map { return Self.typed("Map", [("entries", .list(entries))]) }
             guard let name = value.customTypeName, GesNames.type(name) else { throw GesJson.error() }
             return Self.typed("Record", [("name", .text(name)), ("entries", .list(entries))])
@@ -159,10 +272,58 @@ private final class GesMessageJsonCodec {
             return Self.typed("Series", [("kind", .text(series.signatureID)), ("offset", .text(String(series.offset)))])
         case .handler:
             let signature = value.signatureValue!
-            _ = try Self.messageName(.text(signature.name))
-            return Self.typed("Handler", [("name", .text(signature.name)), ("labels", .list(signature.parameters.map(GesValue.text)))])
+            return Self.typed("Handler", [("name", .text(try Self.messageName(.text(signature.name)))), ("labels", Self.signatureLabels(signature))])
+        case .handlerSet:
+            let handlers = try value.handlerSetValue!.map { signature in
+                GesJson.object([("name", .text(try Self.messageName(.text(signature.name)))), ("labels", Self.signatureLabels(signature))])
+            }
+            return Self.typed("HandlerSet", [("handlers", .list(handlers))])
+        case .type: return Self.typed("Type", [("value", .text(value.typeReference!.text))])
         case .message: return Self.typed("Message", [("value", try encodeMessage(value.messageValue!, depth + 1))])
+        case .handle: return try encodeHandle(value.handleValue!, depth)
+        // Date and time values write their canonical ISO 8601 text (specs/MessageFormat.md).
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            return Self.typed(GesValue.temporalTypeName(value.kind), [("value", .text(value.temporalIso))])
         }
+    }
+
+    // A handle object; a ref is never written. A handle of a type with a root carries its root's id and its part, if any; a
+    // keyed handle with a part is marked, since it writes its own version after the part.
+    func encodeHandle(_ handle: GesHandle, _ depth: Int) throws -> GesValue {
+        guard handle.ref.isNothing else { throw GesJson.error() }
+        var fields: [(String, GesValue)] = [("name", .text(handle.typeName)), ("id", try encode(handle.id, depth + 1))]
+        if handle.hasPart { fields.append(("part", try encode(handle.part, depth + 1))) }
+        if handle.isKeyed { fields.append(("keyed", .boolean(true))) }
+        if handle.hasVersion { fields.append(("version", try encode(handle.version, depth + 1))) }
+        return Self.typed("Handle", fields)
+    }
+
+    func decodeHandle(_ value: GesValue, _ depth: Int) throws -> GesHandle {
+        let hasPart = value.asMap?.get("part") != nil
+        let hasVersion = value.asMap?.get("version") != nil
+        let keyed = hasPart && value.asMap?.get("keyed") != nil
+        try Self.fields(value, ["type", "name", "id"] + (hasPart ? ["part"] : []) + (keyed ? ["keyed"] : []) + (hasVersion ? ["version"] : []))
+        let name = try Self.string(Self.get(value, "name"))
+        guard GesNames.type(name) else { throw GesJson.error() }
+        let id = try Self.handleKey(decode(Self.get(value, "id"), depth + 1))
+        let version = hasVersion ? try decode(Self.get(value, "version"), depth + 1) : .nothing
+        do {
+            let handle = try GesHandle(typeName: name, id: id, version: version)
+            if !hasPart { return handle }
+            let part = try Self.handleKey(decode(Self.get(value, "part"), depth + 1))
+            if !keyed { return try GesHandle(typeName: name, attachedTo: handle, part: part) }
+            let flag = try Self.get(value, "keyed")
+            guard flag.kind == .boolean, flag.asBoolean else { throw GesJson.error() }
+            return try GesHandle(typeName: name, keyedBy: handle, part: part, version: version)
+        } catch is GesApiError {
+            throw GesJson.error()
+        }
+    }
+
+    // An id or part: a unitless Number with integer storage or a Text.
+    static func handleKey(_ key: GesValue) throws -> GesValue {
+        guard key.kind == .text || (key.kind == .integer && !key.hasUnit) else { throw GesJson.error() }
+        return key
     }
 
     func decode(_ value: GesValue, _ depth: Int) throws -> GesValue {
@@ -206,12 +367,26 @@ private final class GesMessageJsonCodec {
         case "Map", "Record":
             if type == "Map" { try fields("entries") } else { try fields("entries", "name") }
             var seen = Set<GesValue>()
+            var seenHandles = Set<GesHandle>()
+            var keys: [GesValue] = []
+            var hasHandleKeys = false
             let entries = try Self.list(get("entries")).map { item -> GesMapEntry in
                 try Self.fields(item, ["key", "value"])
-                let key = try Self.string(Self.get(item, "key"))
+                let entryKey = try Self.get(item, "key")
+                if type == "Map" && entryKey.kind == .map {
+                    // A handle key has no version (specs/MessageFormat.md#value-objects).
+                    let handle = try decodeHandle(entryKey, depth + 1)
+                    if handle.hasVersion || !seenHandles.insert(handle).inserted { throw GesJson.error() }
+                    keys.append(.handle(handle))
+                    hasHandleKeys = true
+                    return .init(key: handle.description, value: try decode(Self.get(item, "value"), depth + 1))
+                }
+                let key = try Self.string(entryKey)
                 if !seen.insert(.text(key)).inserted { throw GesJson.error() }
+                keys.append(.text(key))
                 return .init(key: key, value: try decode(Self.get(item, "value"), depth + 1))
             }
+            if hasHandleKeys { return try .map(keyValues: keys, values: entries.map(\.value)) }
             if type == "Map" { return .map(entries) }
             let name = try Self.string(get("name"))
             if !GesNames.type(name) { throw GesJson.error() }
@@ -223,6 +398,13 @@ private final class GesMessageJsonCodec {
             let z = try Self.number(get("z")).asNumber
             let unit = try Self.unit(get("unit"))
             return type == "Vector" ? .vector(x: x, y: y, z: z, unit: unit) : .point(x: x, y: y, z: z, unit: unit)
+        case "Instant", "DateTime", "Date", "Time", "YearWeek", "YearMonth", "Duration":
+            try fields("value")
+            let text = try Self.string(get("value"))
+            // Only the canonical text reads, as for every other value object.
+            let temporal = GesTemporalOperations.fromText(GesValue.temporalKind(GesExternalTypeNames.kind(type)!)!, text)
+            if temporal.isNothing || temporal.temporalIso != text { throw GesJson.error() }
+            return temporal
         case "Bytes":
             try fields("base64")
             guard let bytes = Base64.decode(try Self.string(get("base64"))) else { throw GesJson.error() }
@@ -251,15 +433,26 @@ private final class GesMessageJsonCodec {
             return .series(.init(signatureID: kind, offset: offset))
         case "Handler":
             try fields("name", "labels")
-            let labels = try Self.list(get("labels")).map { item in
-                let label = try Self.string(item)
-                if label != "_" && !GesNames.plain(label) { throw GesJson.error() }
-                return label
+            return .handler(try Self.decodeSignature(value))
+        case "HandlerSet":
+            try fields("handlers")
+            let signatures = try Self.list(get("handlers")).map { item in
+                try Self.fields(item, ["name", "labels"])
+                return try Self.decodeSignature(item)
             }
-            do { return .handler(try .init(name: Self.messageName(get("name")), parameters: labels)) } catch is GesMessageError { throw GesJson.error() }
+            // A repeated signature is no handler set.
+            guard let set = GesHandlerSetValue.make(signatures) else { throw GesJson.error() }
+            return .handlerSet(set)
+        case "Type":
+            try fields("value")
+            let text = try Self.string(get("value"))
+            // Only the canonical text reads, as for every other value object.
+            guard let parts = GesTypeReferenceText.parse(text), parts.text.unicodeScalars.elementsEqual(text.unicodeScalars) else { throw GesJson.error() }
+            return .type(GesTypeReference.fromParts(parts))
         case "Message":
             try fields("value")
             return .message(try decodeMessage(get("value"), depth + 1))
+        case "Handle": return .handle(try decodeHandle(value, depth))
         default: throw GesJson.error()
         }
     }

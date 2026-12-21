@@ -7,24 +7,34 @@ using Code = GameEventScript.Syntax.GesSchemaDiagnostic;
 
 namespace GameEventScript.Syntax;
 
-// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers and
+// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers, texts and
 // comments. The diagnostic is the reader's.
 internal static class GesSchemaHighlighting
 {
     private static readonly HashSet<string> Keywords = new(System.StringComparer.Ordinal)
     {
         "schema", "message", "messages", "constant", "parameter", "as", "be", "between", "and", "wrapping", "step", "delta",
-        "within", "integer", "optional", "key", "max", "depth", "tags", "wire", "model", "let",
-        "default", "true", "false", "abstract", "packed", "with", "all", "without", "computed", "by", "when", "otherwise", "or", "not", "of",
+        "within", "integer", "optional", "key", "max", "exactly", "depth", "tags", "wire", "model", "let",
+        "default", "true", "false", "abstract", "shared", "packed", "with", "all", "without", "computed", "by", "when", "otherwise", "or", "not", "of",
         "min", "clamp", "abs", "has", "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "hypot", "exp", "ln",
         "floor", "ceil", "truncate", "round", "rad", "deg", "network", "client", "server", "sends", "publishes", "reliable",
-        "latest", "bulk", "at", "most", "every"
+        "latest", "bulk", "at", "most", "every", "handle", "attached", "keyed", "versioned", "owns", "subscribes", "projection", "sending", "accepting", "conflicts", "where"
     };
 
     internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics)
     {
         var position = 0;
         var previous = "";
+        // Whether the token before the current one, spaces aside, is the type `:Handler` or a handle type, which `in` may follow.
+        var afterHandler = false;
+        // Whether that token is the type `:Type`, which `named` may follow.
+        var afterType = false;
+        // Whether that token is the type `:Duration`, which `exact` and `calendar` may follow.
+        var afterDuration = false;
+        // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` and `unless` may follow.
+        var names = false;
+        // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
+        var lease = false;
         if (text.Length > 0 && text[0] == '﻿') spans.Add(position++, 1, GesSyntaxKind.Plain);
         while (position < text.Length)
         {
@@ -40,6 +50,32 @@ internal static class GesSchemaHighlighting
             {
                 position = GesText.UpperNameEnd(text, WordEnd(text, position + 1));
                 kind = GesSyntaxKind.Type;
+                spans.Add(start, position - start, kind);
+                previous = "";
+                names = false;
+                afterHandler = string.CompareOrdinal(text, start, ":Handler", 0, position - start) == 0 && position - start == 8;
+                afterType = string.CompareOrdinal(text, start, ":Type", 0, position - start) == 0 && position - start == 5;
+                afterDuration = string.CompareOrdinal(text, start, ":Duration", 0, position - start) == 0 && position - start == 9;
+                continue;
+            }
+            else if (c == '@' && position + 1 < text.Length && GesText.IsAsciiUpper(text[position + 1]))
+            {
+                // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
+                position = GesText.HandleProjectionEnd(text, GesText.UpperNameEnd(text, WordEnd(text, position + 1)));
+                if (position < text.Length && text[position] == '~') position++;
+                kind = GesSyntaxKind.Type;
+                spans.Add(start, position - start, kind);
+                previous = "";
+                afterHandler = true;
+                afterType = false;
+                afterDuration = false;
+                continue;
+            }
+            else if (c == '@' && start > 0 && text[start - 1] == '.' && position + 1 < text.Length && GesText.IsAsciiLower(text[position + 1]))
+            {
+                // A meta member of a handle in a visibility rule, `self.@root`.
+                position = WordEnd(text, position + 1);
+                kind = GesSyntaxKind.Builtin;
             }
             else if (c == '#' && position + 1 < text.Length && GesText.IsAsciiLetter(text[position + 1]))
             {
@@ -57,6 +93,12 @@ internal static class GesSchemaHighlighting
                 while (position < text.Length && !IsNumberEnd(text, position)) position++;
                 kind = GesSyntaxKind.Number;
             }
+            else if (c is '"' or '\'')
+            {
+                // A text literal of a default ends at its closing quote, a doubled quote inside it, or else at the line's end.
+                position = TextEnd(text, position);
+                kind = GesSyntaxKind.String;
+            }
             else if (c == '`' && QuotedEnd(text, position) is var quoted and > 0)
             {
                 // A name in backticks is a name, also where its word is a keyword.
@@ -69,10 +111,46 @@ internal static class GesSchemaHighlighting
                 if (GesText.IsAsciiUpper(c)) position = GesText.UpperNameEnd(text, position);
                 var word = text.Substring(start, position - start);
 
-                // The words of `round half even`, `round half up` and `round half down` are keywords only there.
-                var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down";
-                kind = Keywords.Contains(word) || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
-                previous = word;
+                // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
+                // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
+                // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
+                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`;
+                // `on`, `remove` and a removal policy only in `on remove keep`, `on remove cascade` and `on remove restrict`; `type` only before the type name
+                // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
+                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
+                // `with roots`, `relative to`, `to enclosing`, and `relative`, `covering` and `untrimmed` where no `:` makes them a field or
+                // label; `trim`, `text` and `from` only in `trim text from`;
+                // `named` only after `:Type`, `exact` and `calendar` only after `:Duration`; `block` only before `word`, `value` or `body`, which are keywords only after it;
+                // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
+                // `leases` only before `@` and `idle` and `grace` only after it;
+                // `all` is none as the list selector `[:all item where …]`, whose siblings are no keywords either;
+                // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member.
+                var leases = word == "leases" && HandleFollows(text, position) || lease && word is "idle" or "grace";
+                var mode = previous == "round" && word == "half" || previous == "half" && word is "even" or "up" or "down" || previous == "sending" && word == "state"
+                    || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
+                    || word == "trim" && NextWord(text, position) == "text" || previous == "trim" && word == "text" || previous == "trim text" && word == "from"
+                    || previous == "attached" && word == "to" || previous == "with" && word is "id" or "part" || previous == "by" && word is "revision" or "hash" && !names
+                    || previous == "conflicts" && word is "keep" or "reject" || previous == "without" && word == "overwrite"
+                    || word == "on" && NextWord(text, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && word is "keep" or "cascade" or "restrict"
+                    || word == "type" && DeclaresName(text, position)
+                    || word is "path" or "name" && NextWord(text, position) == "in" || word is "argument" or "value" && NextWord(text, position) == "of"
+                    || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
+                    || previous == "with" && word == "roots" || previous == "relative" && word == "to" || previous == "to" && word == "enclosing"
+                    || word is "relative" or "covering" or "untrimmed" && !FollowedByColon(text, position) || word == "named" && afterType
+                    || word is "exact" or "calendar" && afterDuration
+                    || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
+                    || (previous == "or" && word == "first" || word == "unless") && names && !FollowedByColon(text, position)
+                    || leases
+                    || word == "visible" && NextWord(text, position) == "where"
+                    || word is "self" or "party" && !FollowedByColon(text, position) && !(start > 0 && text[start - 1] == '.');
+                var selector = word == "all" && start > 0 && text[start - 1] == ':';
+                kind = Keywords.Contains(word) && !selector || mode ? GesSyntaxKind.Keyword : char.IsUpper(c) ? GesSyntaxKind.Message : GesSyntaxKind.Identifier;
+                names = previous == "name" && word == "in" || word == "covering" || names && word is not ("computed" or "where") && !FollowedByColon(text, position);
+                lease = leases;
+                previous = previous == "on" && word == "remove" ? "on remove" : previous == "trim" && word == "text" ? "trim text" : word;
+                afterHandler = false;
+                afterType = false;
+                afterDuration = false;
                 spans.Add(start, position - start, kind);
                 continue;
             }
@@ -82,7 +160,13 @@ internal static class GesSchemaHighlighting
                 kind = GesSyntaxKind.Plain;
             }
 
-            if (kind != GesSyntaxKind.Plain || c is not (' ' or '\t' or '\r' or '\n')) previous = "";
+            if (kind != GesSyntaxKind.Plain || c is not (' ' or '\t' or '\r' or '\n'))
+            {
+                previous = "";
+                afterHandler = false;
+                afterType = false;
+                afterDuration = false;
+            }
             spans.Add(start, position - start, kind);
         }
 
@@ -102,10 +186,56 @@ internal static class GesSchemaHighlighting
         return end > position + 1 && end < text.Length && text[end] == '`' ? end + 1 : 0;
     }
 
+    // The end of a text literal: after its closing quote, where a doubled quote stays inside, or at the end of its line.
+    private static int TextEnd(string text, int position)
+    {
+        var quote = text[position++];
+        while (position < text.Length && text[position] is not ('\r' or '\n'))
+        {
+            if (text[position++] != quote) continue;
+            if (position < text.Length && text[position] == quote) position++;
+            else return position;
+        }
+
+        return position;
+    }
+
     private static int WordEnd(string text, int position)
     {
         while (position < text.Length && (GesText.IsAsciiLetter(text[position]) || text[position] is >= '0' and <= '9')) position++;
         return position;
+    }
+
+    // Whether a type name `:Name` follows, after optional spaces, the word that ends at `position`.
+    private static bool DeclaresName(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at + 1 < text.Length && text[at] == ':' && GesText.IsAsciiUpper(text[at + 1]);
+    }
+
+    // Whether a handle type `@Name` follows, after optional spaces, the word that ends at `position`.
+    private static bool HandleFollows(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at + 1 < text.Length && text[at] == '@' && GesText.IsAsciiUpper(text[at + 1]);
+    }
+
+    // The word after spaces that follows the word ending at `position`, or empty.
+    private static string NextWord(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at == position ? "" : text.Substring(at, WordEnd(text, at) - at);
+    }
+
+    // Whether `:` follows the word that ends at `position`, after optional spaces: a field or a label.
+    private static bool FollowedByColon(string text, int position)
+    {
+        var at = position;
+        while (at < text.Length && text[at] is ' ' or '\t') at++;
+        return at < text.Length && text[at] == ':';
     }
 
     private static bool IsNumberEnd(string text, int index)

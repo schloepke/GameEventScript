@@ -43,17 +43,29 @@ enum GesComparison {
         let left = rank(a.kind)
         let right = rank(b.kind)
         if left != right { return left < right ? -1 : 1 }
+        // Date and time values by kind, then count; Durations by months, days, milliseconds (specs/Semantics/Determinism.md#date-and-time-values).
+        if a.isTemporalValue { return GesTemporalOperations.sortCompare(a, b) }
         if let av = a.textValue, let bv = b.textValue { return GesText.scalarEqual(av, bv) ? 0 : GesText.scalarLess(av, bv) ? -1 : 1 }
         if let av = a.spatialValue, let bv = b.spatialValue {
             if a.unit != b.unit { return nil }
             for (x, y) in [(av.x, bv.x), (av.y, bv.y), (av.z, bv.z)] { if x != y { return x < y ? -1 : 1 } }
         }
         if let av = a.bytesValue, let bv = b.bytesValue { return av == bv ? 0 : av.lexicographicallyPrecedes(bv) ? -1 : 1 }
+        if let av = a.handleValue, let bv = b.handleValue { return GesHandle.compare(av, bv).signum() }
+        // Type values order by their canonical text, compared by Unicode scalars.
+        if let av = a.typeReference, let bv = b.typeReference { return GesText.scalarEqual(av.text, bv.text) ? 0 : GesText.scalarLess(av.text, bv.text) ? -1 : 1 }
+        // Handler sets order by their canonical text, compared by Unicode scalars.
+        if let av = a.handlerSetPayload, let bv = b.handlerSetPayload { return GesHandlerSetValue.compare(av, bv) }
         return 0
     }
 
     static func extreme(_ a: GesValue, _ b: GesValue, maximum: Bool) -> GesValue {
         if a.isNothing || b.isNothing { return .nothing }
+        // Date and time values take part only within one ordered type (specs/Semantics/Time.md#comparison).
+        if a.isTemporalValue || b.isTemporalValue {
+            guard let order = GesTemporalOperations.compare(a, b) else { return .nothing }
+            return (maximum ? order < 0 : order > 0) ? b : a
+        }
         let comparison: Int
         if (a.numericOnly || a.kind == .boolean) && (b.numericOnly || b.kind == .boolean) {
             if a.unit != b.unit { return .nothing }
@@ -68,6 +80,8 @@ enum GesComparison {
             func kindRank(_ value: GesValue) -> Int {
                 switch value.kind {
                 case .integerRange, .floatRange: 10
+                case .type: 19
+                case .handlerSet: 20
                 case .series: 49
                 case .record, .external: 255
                 default: 0
@@ -162,6 +176,7 @@ enum GesComparison {
         case .map: 12
         case .dice: 13
         case .bytes: 14
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: 15
         default: 8
         }
     }

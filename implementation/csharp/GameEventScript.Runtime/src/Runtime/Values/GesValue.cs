@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.InteropServices;
@@ -19,7 +20,7 @@ internal readonly record struct GesNumericWithUnit(double Value, GesQuantityUnit
 
 /// <summary>
 /// An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice,
-/// Bytes, List, Map, Record, external value, Range, Series, Message or Handler. Equality is strict and structural.
+/// Bytes, List, Map, Record, external value, Range, Series, Message, Handler, handler set, handle or type value. Equality is strict and structural.
 /// </summary>
 [SuppressMessage("ReSharper", "MemberCanBePrivate.Global")]
 [SuppressMessage("ReSharper", "ConvertToAutoPropertyWithPrivateSetter")]
@@ -221,6 +222,35 @@ public partial struct GesValue : IEquatable<GesValue>
     }
 
     /// <summary>
+    /// Creates a Map from parallel Text and handle keys and values in canonical key order, keeping the last value of a
+    /// duplicate key. Text keys come first in Unicode scalar order, then handle keys in handle order.
+    /// </summary>
+    /// <param name="keys">The keys, each a Text or a handle, paired by position with <paramref name="values"/>.</param>
+    /// <param name="values">The values, paired by position with <paramref name="keys"/>.</param>
+    /// <returns>The Map value.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when an array is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when the arrays differ in length, or a key is neither a Text nor a
+    /// handle or is not valid Unicode.</exception>
+    public static GesValue GesMapOfKeys(GesValue[] keys, GesValue[] values)
+    {
+        if (keys is null) throw new ArgumentNullException(nameof(keys));
+        if (values is null) throw new ArgumentNullException(nameof(values));
+        if (keys.Length != values.Length) throw new ArgumentException("Keys and values differ in length.", nameof(values));
+        var map = GesValueMap.FromKeyValues(keys, values) ?? throw new ArgumentException("A Map key is a Text or a handle.", nameof(keys));
+        var value = new GesValue();
+        value.SetMap(map);
+        return value;
+    }
+
+    // A Map that holds the entries of map without copying them; the stored fields of a Record become plain entries.
+    internal static GesValue GesMap(GesValueMap map)
+    {
+        var value = new GesValue();
+        value.SetMap(map);
+        return value;
+    }
+
+    /// <summary>
     /// Creates a Map from ordered entries in canonical key order, keeping the last value of a duplicate key.
     /// </summary>
     /// <param name="entries">The ordered key-value entries.</param>
@@ -268,6 +298,48 @@ public partial struct GesValue : IEquatable<GesValue>
         return value;
     }
 
+    /// <summary>
+    /// Creates a lazy Record from an immutable source (specs/PublicApi.md#lazy-records): a Record of the source's type
+    /// and present fields that scripts and APIs cannot tell from an eager one. Its fields are read on demand: a field read
+    /// reads one field, and a use of the whole Record, such as equality, hashing, text, JSON, iteration, <see cref="AsMap"/>
+    /// or storing, builds the full map once. Creation reads only the <see cref="GesRecordFieldKind.Handle"/> and
+    /// <see cref="GesRecordFieldKind.Nested"/> fields.
+    /// </summary>
+    /// <param name="source">The immutable snapshot of the fields; see <see cref="IGesRecordSource"/> for its contract.</param>
+    /// <returns>The Record value, whose <see cref="RecordSource"/> is <paramref name="source"/>.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="source"/> or its shape is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The present field count lies outside 0 and the shape's field count.</exception>
+    public static GesValue GesRecord(IGesRecordSource source)
+    {
+        _ = source ?? throw new ArgumentNullException(nameof(source));
+        var shape = source.Shape ?? throw new ArgumentNullException(nameof(source), "A record source needs a shape.");
+        var count = source.PresentFieldCount;
+        if (count < 0 || count > shape.FieldCount) throw new ArgumentException("The present field count lies outside the shape.", nameof(source));
+        return LazyRecord(new GesLazyRecord(source, shape, count));
+    }
+
+    // A lazy Record whose map the root of `parent` pays for, as a projection of `parent` does (specs/HostRuntime.md#lazy-records).
+    internal static GesValue GesRecord(IGesRecordSource source, GesLazyRecord parent)
+    {
+        var lazy = new GesLazyRecord(source, source.Shape, source.PresentFieldCount);
+        lazy.ChargeTo(parent);
+        return LazyRecord(lazy);
+    }
+
+    private static GesValue LazyRecord(GesLazyRecord lazy)
+    {
+        var count = lazy.Count;
+        var value = new GesValue
+        {
+            Kind = Custom,
+            Flags = count > 0 ? StorageObjectFlag | HasValueFlag : StorageObjectFlag,
+            Unit = UnitNone,
+            IntegerValue = lazy.Word(),
+            ObjectValue = new GesCustomObject(lazy),
+        };
+        return value;
+    }
+
     private static void SplitEntries((string, GesValue)[] entries, out string[] keys, out GesValue[] values)
     {
         keys = new string[entries.Length];
@@ -276,19 +348,30 @@ public partial struct GesValue : IEquatable<GesValue>
             (keys[index], values[index]) = entries[index];
     }
 
-    // Sorts once and keeps the highest input position of each run of equal keys, because Array.Sort is not stable.
+    // Takes keys already in strictly ascending order as they are, which one comparison per key detects; otherwise sorts once
+    // and keeps the highest input position of each run of equal keys, because Array.Sort is not stable.
     private static GesValueMap UniqueEntries(string[] keys, GesValue[] values, string parameterName)
     {
         var count = keys.Length < values.Length ? keys.Length : values.Length;
         var sortedKeys = new string[count];
-        var positions = new int[count];
+        var ordered = true;
         for (var index = 0; index < count; index++)
         {
-            GameEventScript.Syntax.GesText.RequireValidUnicode(keys[index] ?? throw new ArgumentNullException(parameterName), parameterName);
-            sortedKeys[index] = keys[index];
-            positions[index] = index;
+            var key = keys[index] ?? throw new ArgumentNullException(parameterName);
+            GameEventScript.Syntax.GesText.RequireValidUnicode(key, parameterName);
+            sortedKeys[index] = key;
+            if (ordered && index > 0 && GameEventScript.Syntax.GesText.ScalarComparer.Compare(sortedKeys[index - 1], key) >= 0) ordered = false;
         }
 
+        if (ordered)
+        {
+            var orderedValues = new GesValue[count];
+            Array.Copy(values, orderedValues, count);
+            return new GesValueMap(sortedKeys, orderedValues);
+        }
+
+        var positions = new int[count];
+        for (var index = 0; index < count; index++) positions[index] = index;
         Array.Sort(sortedKeys, positions, GameEventScript.Syntax.GesText.ScalarComparer);
         var sortedValues = new GesValue[count];
         var uniqueCount = 0;
@@ -391,6 +474,20 @@ public partial struct GesValue : IEquatable<GesValue>
     }
 
     /// <summary>
+    /// Wraps an immutable handle as a value without copying it.
+    /// </summary>
+    /// <param name="handle">The handle to wrap.</param>
+    /// <returns>The handle value.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="handle"/> is <see langword="null"/>.</exception>
+    public static GesValue GesHandle(GameEventScript.Api.GesHandle handle)
+    {
+        if (handle is null) throw new ArgumentNullException(nameof(handle));
+        var value = new GesValue();
+        value.SetHandle(handle);
+        return value;
+    }
+
+    /// <summary>
     /// Wraps a message signature as a Handler value.
     /// </summary>
     /// <param name="signature">The handler's message signature.</param>
@@ -399,6 +496,45 @@ public partial struct GesValue : IEquatable<GesValue>
     {
         var value = new GesValue();
         value.SetHandler(signature);
+        return value;
+    }
+
+    /// <summary>
+    /// Wraps a type reference as a type value.
+    /// </summary>
+    /// <param name="reference">The type reference.</param>
+    /// <returns>The type value.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="reference"/> is <see langword="null"/>.</exception>
+    public static GesValue GesType(GesTypeReference reference)
+    {
+        if (reference is null) throw new ArgumentNullException(nameof(reference));
+        var value = new GesValue();
+        value.SetTypeReference(reference);
+        return value;
+    }
+
+    /// <summary>
+    /// Creates a handler set value of distinct signatures in the given order.
+    /// </summary>
+    /// <param name="signatures">The signatures; their order is part of the value.</param>
+    /// <returns>The handler set value.</returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="signatures"/> or one of its items is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">Thrown when a signature repeats.</exception>
+    public static GesValue GesHandlerSet(IReadOnlyList<GesMessageSignature> signatures)
+    {
+        if (signatures is null) throw new ArgumentNullException(nameof(signatures));
+        var copy = new GesMessageSignature[signatures.Count];
+        for (var i = 0; i < copy.Length; i++) copy[i] = signatures[i] ?? throw new ArgumentNullException(nameof(signatures));
+        var set = GesHandlerSetValue.FromOwned(copy) ?? throw new ArgumentException("A handler set holds each signature once.", nameof(signatures));
+        var value = new GesValue();
+        value.SetHandlerSet(set);
+        return value;
+    }
+
+    internal static GesValue GesHandlerSet(GesHandlerSetValue set)
+    {
+        var value = new GesValue();
+        value.SetHandlerSet(set);
         return value;
     }
 
@@ -534,7 +670,7 @@ public partial struct GesValue : IEquatable<GesValue>
         byte[] bytes => bytes.Length,
         GesValue[] list => list.Length,
         GesValueMap map => map.Length,
-        GesCustomObject record => record.Map.Length,
+        GesCustomObject record => record.Length,
         GesExternalStorage external => external.Definition.Fields.Count,
         GesIntegerRange range => range.Count,
         GesFloatRange range => range.Count,
@@ -547,9 +683,24 @@ public partial struct GesValue : IEquatable<GesValue>
     public readonly GameEventScriptMessage? Message => ObjectValue as GameEventScriptMessage;
 
     /// <summary>
+    /// Gets the wrapped handle of a handle value, otherwise <see langword="null"/>.
+    /// </summary>
+    public readonly GameEventScript.Api.GesHandle? Handle => ObjectValue as GameEventScript.Api.GesHandle;
+
+    /// <summary>
     /// Gets the message signature of a Handler value, otherwise <see langword="null"/>.
     /// </summary>
     public readonly GesMessageSignature? Handler => ObjectValue as GesMessageSignature;
+
+    /// <summary>
+    /// Gets the type reference of a type value, otherwise <see langword="null"/>.
+    /// </summary>
+    public readonly GesTypeReference? TypeReference => ObjectValue as GesTypeReference;
+
+    /// <summary>
+    /// Gets the signatures of a handler set value in their order, otherwise <see langword="null"/>.
+    /// </summary>
+    public readonly IReadOnlyList<GesMessageSignature>? HandlerSet => ObjectValue as GesHandlerSetValue;
 
     /// <summary>
     /// Gets the type name of a Record or the definition name of an external value, otherwise <see langword="null"/>.
@@ -570,8 +721,9 @@ public partial struct GesValue : IEquatable<GesValue>
         => ObjectValue is GesValue[] source ? new GesValueSlice(source) : GesValueSlice.Empty;
 
     /// <summary>
-    /// Returns the stored entries of a Map or the stored fields of a Record, otherwise <see langword="null"/>.
-    /// External field getters are not invoked; <see cref="MaterializedMap"/> reads them.
+    /// Returns the stored entries of a Map or the stored fields of a Record, otherwise <see langword="null"/>; a lazy
+    /// Record builds its full map on the first call and keeps it. External field getters are not invoked;
+    /// <see cref="MaterializedMap"/> reads them.
     /// </summary>
     /// <returns>The stored entries or fields.</returns>
     public readonly GesValueMap? AsMap() => ObjectValue switch
@@ -608,9 +760,16 @@ public partial struct GesValue : IEquatable<GesValue>
     public readonly IGesExternalValue? ExternalValue => (ObjectValue as GesExternalStorage)?.Value;
 
     /// <summary>
+    /// Gets the source of a lazy Record, otherwise <see langword="null"/>, also after the Record built its full map; the
+    /// fastest way back to the data a source holds (specs/PublicApi.md#lazy-records).
+    /// </summary>
+    public readonly IGesRecordSource? RecordSource => (ObjectValue as GesCustomObject)?.Lazy?.Source;
+
+    /// <summary>
     /// Reads a member by name: the field of a Record, the entry of a Map, or the coordinate <c>x</c>, <c>y</c> or
     /// <c>z</c> of a Vector or Point. A missing name and every other value, including an external value, give
-    /// Nothing; external field getters are not invoked, and a stored Nothing reads like a missing name.
+    /// Nothing; external field getters are not invoked, a lazy Record reads only that field, and a stored Nothing reads
+    /// like a missing name.
     /// </summary>
     /// <param name="name">The member name.</param>
     /// <returns>The member value, or Nothing.</returns>
@@ -623,7 +782,7 @@ public partial struct GesValue : IEquatable<GesValue>
             return ObjectValue switch
             {
                 GesValueMap map => map.Get(name) ?? default,
-                GesCustomObject customObject => customObject.Map.Get(name) ?? default,
+                GesCustomObject customObject => customObject.Get(name) ?? default,
                 GesSpatialValue spatial when spatial.GetComponent(name) is { } component => GesFloat(component, Unit),
                 _ => default
             };
@@ -868,18 +1027,44 @@ public partial struct GesValue : IEquatable<GesValue>
 
     // Lists, Maps, Records and Messages keep their nesting depth in the numeric word, which they use for nothing else, so
     // the depth of a new container follows from its items without walking them (specs/HostRuntime.md#value-nesting).
-    internal readonly long NestingDepth => Kind is List or Map or Custom or GesBytecodeTypeKind.Message ? IntegerValue : 0;
+    // HoldsHandleBit of that word marks a container with a handle anywhere inside, so the check for handle refs skips all
+    // others without walking them.
+    internal const long HoldsHandleBit = 1L << 62;
 
-    internal static long ContainerDepth(GesValue[] items)
+    internal readonly long NestingDepth => Kind is List or Map or Custom or GesBytecodeTypeKind.Message ? IntegerValue & ~HoldsHandleBit : 0;
+
+    // Whether the value is a handle or a container with a handle inside.
+    internal readonly bool MayHoldHandle => HandleBits != 0;
+
+    private readonly long HandleBits => Kind switch
     {
+        GesBytecodeTypeKind.Handle => HoldsHandleBit,
+        List or Map or Custom or GesBytecodeTypeKind.Message => IntegerValue & HoldsHandleBit,
+        _ => 0,
+    };
+
+    internal static long ContainerDepth(GesValue[] items, bool handleKeys = false)
+    {
+        // One kind test per item: a container contributes its word's depth and handle bit, a handle only the bit.
         long deepest = 0;
+        var handles = handleKeys ? HoldsHandleBit : 0;
         for (var i = 0; i < items.Length; i++)
         {
-            var depth = items[i].NestingDepth;
-            if (depth > deepest) deepest = depth;
+            switch (items[i].Kind)
+            {
+                case List or Map or Custom or GesBytecodeTypeKind.Message:
+                    var word = items[i].IntegerValue;
+                    handles |= word;
+                    word &= ~HoldsHandleBit;
+                    if (word > deepest) deepest = word;
+                    break;
+                case GesBytecodeTypeKind.Handle:
+                    handles |= HoldsHandleBit;
+                    break;
+            }
         }
 
-        return deepest + 1;
+        return (deepest + 1) | (handles & HoldsHandleBit);
     }
 
     internal void SetList(GesValue[] list)
@@ -896,7 +1081,7 @@ public partial struct GesValue : IEquatable<GesValue>
         Kind = Map;
         Flags = valueMap.Length > 0 ? StorageObjectFlag | HasValueFlag : StorageObjectFlag;
         Unit = UnitNone;
-        IntegerValue = ContainerDepth(valueMap.ValueList);
+        IntegerValue = ContainerDepth(valueMap.ValueList, valueMap.HasHandleKeys);
         ObjectValue = valueMap;
     }
 
@@ -905,7 +1090,7 @@ public partial struct GesValue : IEquatable<GesValue>
         Kind = Custom;
         Flags = record.Length > 0 ? StorageObjectFlag | HasValueFlag : StorageObjectFlag;
         Unit = UnitNone;
-        IntegerValue = ContainerDepth(record.ValueList);
+        IntegerValue = ContainerDepth(record.ValueList, record.HasHandleKeys);
         ObjectValue = new GesCustomObject(typeName, record);
     }
 
@@ -980,12 +1165,39 @@ public partial struct GesValue : IEquatable<GesValue>
         ObjectValue = handler;
     }
 
+    internal void SetTypeReference(GesTypeReference reference)
+    {
+        Kind = GesBytecodeTypeKind.Type;
+        Flags = StorageObjectFlag | HasValueFlag;
+        Unit = UnitNone;
+        IntegerValue = 0;
+        ObjectValue = reference;
+    }
+
+    internal void SetHandlerSet(GesHandlerSetValue set)
+    {
+        Kind = GesBytecodeTypeKind.HandlerSet;
+        Flags = StorageObjectFlag | HasValueFlag;
+        Unit = UnitNone;
+        IntegerValue = 0;
+        ObjectValue = set;
+    }
+
+    internal void SetHandle(GameEventScript.Api.GesHandle handle)
+    {
+        Kind = GesBytecodeTypeKind.Handle;
+        Flags = StorageObjectFlag | HasValueFlag;
+        Unit = UnitNone;
+        IntegerValue = 0;
+        ObjectValue = handle;
+    }
+
     internal void SetMessage(GameEventScriptMessage message)
     {
         Kind = GesBytecodeTypeKind.Message;
         Flags = StorageObjectFlag | HasValueFlag;
         Unit = UnitNone;
-        IntegerValue = message.Arguments.NestingDepth;
+        IntegerValue = message.Arguments.ContainerWord;
         ObjectValue = message;
     }
 
@@ -1115,7 +1327,7 @@ public partial struct GesValue : IEquatable<GesValue>
                 if (left.Length != right.Length) return false;
                 for (var i = 0; i < left.Length; i++)
                 {
-                    if (!string.Equals(left.KeyAt(i), right.KeyAt(i), StringComparison.Ordinal)) return false;
+                    if (!left.KeyEquals(i, right, i)) return false;
                     var leftValue = left.ValueAt(i);
                     var rightValue = right.ValueAt(i);
                     if (!leftValue.EqualsValue(in rightValue)) return false;
@@ -1142,10 +1354,18 @@ public partial struct GesValue : IEquatable<GesValue>
                 return left.From.Equals(right.From) && left.To.Equals(right.To) && left.Step.Equals(right.Step);
             case GesBytecodeTypeKind.Handler when ObjectValue is GesMessageSignature left && other.ObjectValue is GesMessageSignature right:
                 return left.Equals(right);
+            case GesBytecodeTypeKind.Type when ObjectValue is GesTypeReference left && other.ObjectValue is GesTypeReference right:
+                return left.Equals(right);
+            case GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue left && other.ObjectValue is GesHandlerSetValue right:
+                return left.Equals(right);
             case GesBytecodeTypeKind.Message when ObjectValue is GameEventScriptMessage left && other.ObjectValue is GameEventScriptMessage right:
+                return left.Equals(right);
+            case GesBytecodeTypeKind.Handle when ObjectValue is GameEventScript.Api.GesHandle left && other.ObjectValue is GameEventScript.Api.GesHandle right:
                 return left.Equals(right);
             case Series when ObjectValue is GesSeriesValue left && other.ObjectValue is GesSeriesValue right:
                 return string.Equals(left.SignatureId, right.SignatureId, StringComparison.Ordinal) && left.Offset == right.Offset;
+            case >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.Duration:
+                return TemporalEquals(in other);
             default:
                 return ReferenceEquals(ObjectValue, other.ObjectValue);
         }
@@ -1189,7 +1409,7 @@ public partial struct GesValue : IEquatable<GesValue>
             case Map when ObjectValue is GesValueMap map:
                 for (var i = 0; i < map.Length; i++)
                 {
-                    hash.Add(map.KeyAt(i), StringComparer.Ordinal);
+                    map.AddKeyHash(ref hash, i);
                     var value = map.ValueAt(i);
                     hash.Add(value.GetValueHashCode());
                 }
@@ -1219,12 +1439,26 @@ public partial struct GesValue : IEquatable<GesValue>
             case GesBytecodeTypeKind.Handler when ObjectValue is GesMessageSignature signature:
                 hash.Add(signature);
                 break;
+            case GesBytecodeTypeKind.Type when ObjectValue is GesTypeReference reference:
+                hash.Add(reference);
+                break;
+            case GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue set:
+                hash.Add(set);
+                break;
             case GesBytecodeTypeKind.Message when ObjectValue is GameEventScriptMessage message:
                 hash.Add(message);
+                break;
+            case GesBytecodeTypeKind.Handle when ObjectValue is GameEventScript.Api.GesHandle handle:
+                hash.Add(handle);
                 break;
             case Series when ObjectValue is GesSeriesValue series:
                 hash.Add(series.SignatureId, StringComparer.Ordinal);
                 hash.Add(series.Offset);
+                break;
+            case >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.Duration:
+                hash.Add(IntegerValue);
+                hash.Add(DurationMonths);
+                hash.Add(DurationDays);
                 break;
             default:
                 hash.Add(ObjectValue);
@@ -1248,6 +1482,8 @@ public partial struct GesValue : IEquatable<GesValue>
                 return new GesIntIterator(dices);
             case Bytes when ObjectValue is byte[] bytes:
                 return new GesBytesIterator(bytes);
+            case GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue set:
+                return new GesHandlerSetIterator(set);
             case Map when ObjectValue is GesValueMap map:
                 return new GesListIterator(map.ValueList);
             case Custom when ObjectValue is GesCustomObject custom:
@@ -1282,7 +1518,11 @@ public partial struct GesValue : IEquatable<GesValue>
         GesBytecodeTypeKind.Range when ObjectValue is GesFloatRange range => FormatRange(range.From, range.To, range.Step),
         Series when ObjectValue is GesSeriesValue series => $":Series({series.SignatureId}, offset: {series.Offset.ToString(CultureInfo.InvariantCulture)})",
         GesBytecodeTypeKind.Handler when ObjectValue is GesMessageSignature signature => $":Handler({signature.SignatureId.Replace(",", ", ")})",
+        GesBytecodeTypeKind.Type when ObjectValue is GesTypeReference reference => $":Type({reference.Text})",
+        GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue set => set.Text,
         GesBytecodeTypeKind.Message when ObjectValue is GameEventScriptMessage message => FormatMessage(message),
+        GesBytecodeTypeKind.Handle when ObjectValue is GameEventScript.Api.GesHandle handle => handle.ToString(),
+        >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.Duration => TemporalText,
         _ => Kind.ToString()
     };
 
@@ -1330,7 +1570,7 @@ public partial struct GesValue : IEquatable<GesValue>
             if (!first) builder.Append(", ");
             first = false;
             var key = valueMap.KeyAt(i);
-            if (GameEventScript.Syntax.GesText.IsFieldName(key)) builder.Append(key);
+            if (valueMap.HandleKey(i) is not null || GameEventScript.Syntax.GesText.IsFieldName(key)) builder.Append(key);
             else GesTextLiteralReader.AppendQuoted(builder, key);
             builder.Append(": ");
             GesValue tempQualifier = valueMap.ValueAt(i);

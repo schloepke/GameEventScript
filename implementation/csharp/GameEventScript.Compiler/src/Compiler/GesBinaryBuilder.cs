@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 using static GameEventScript.Api.GesBindingSegment;
 
 namespace GameEventScript.Compiler;
@@ -15,6 +16,8 @@ internal sealed partial class GesBinaryBuilder
     private readonly List<LabelSymbol> _labels = [];
     private readonly List<PlanItem> _rootItems = [];
     private readonly List<BindPlan> _binds = [];
+    private readonly Dictionary<string, (ulong Hash, string StateName, string[] Projections)> _handleTypes = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, StoreTypePlan> _storeTypes = new(StringComparer.Ordinal);
     private PlanItem[]? _rewrittenItems;
     private ushort _version = 1;
     private string _moduleName = "Unknown";
@@ -134,15 +137,46 @@ internal sealed partial class GesBinaryBuilder
     }
 
     public GesBindRef AddBind(GesBinaryBindKind kind, string name, IReadOnlyList<string>? argumentNames = null, GesLabelRef? entryLabel = null, ushort? id = null, IReadOnlyList<string>? requiredTags = null,
-        IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
+        IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null, IReadOnlyList<ushort>? resolvedArguments = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Bind name must be non-empty.", nameof(name));
         if (entryLabel.HasValue) RequireLabel(entryLabel.Value);
         var alternatives = new string[requiredTagAlternatives?.Count ?? 0][];
         for (var group = 0; group < alternatives.Length; group++) alternatives[group] = CopyStringList(requiredTagAlternatives![group]);
-        var bind = new BindPlan(_binds.Count, kind, name, CopyStringList(argumentNames), entryLabel, id, CopyStringList(requiredTags), CopyStringList(excludedTags), alternatives);
+        var bind = new BindPlan(_binds.Count, kind, name, CopyStringList(argumentNames), entryLabel, id, CopyStringList(requiredTags), CopyStringList(excludedTags), alternatives, resolvedArguments is null ? [] : [.. resolvedArguments]);
         _binds.Add(bind);
         return new GesBindRef(bind.Index);
+    }
+
+    // A handle type the Program names; its binding locates the first instruction that reads the type's state, also through
+    // one of its projections.
+    public void AddHandleType(string name, ulong hash, string stateName, string[] projections) => _handleTypes[name] = (hash, stateName, projections);
+
+    // An internal handle type the Program declares; its binding names the state record and the root by string index and
+    // carries the hash, the key forms and the bytes of one entry with full lists (specs/BinaryFormat.md#required-payloads).
+    public void AddStoreType(string name, StoreTypePlan plan) => _storeTypes[name] = plan;
+
+    // The data of a StoreType binding before its names become string indexes.
+    internal readonly record struct StoreTypePlan(ulong Hash, string StateName, string? RootName, bool HasPart, bool IdText, long IdMinimum, long IdMaximum, uint IdMaxLength,
+        bool PartText, long PartMinimum, long PartMaximum, uint PartMaxLength, long EntryBytes);
+
+    // `h.member` of a statically typed handle reads the state of one of the named types (specs/Bytecode.md#canonical-opcode-field-map).
+    public GesBinaryBuilder HandleStateRead(GesRegisterRef destination, string memberName, GesRegisterRef target, string[] typeNames)
+    {
+        AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, GesBytecodeOpCode.MemberAccess, GesQuantityUnit.UnitNone, GesInstructionFlag.None, GesOperand.Register(destination),
+            GesOperand.Text(memberName), GesOperand.Register(target), default, default, default, default, default, null, null, null)
+        { HandleStateTypes = typeNames }, CurrentSourceRange));
+        return this;
+    }
+
+    // `h as :State` or `h as :P` of a statically typed handle reads the state of the named types; a cast of any other
+    // value reads none (specs/HostRuntime.md#handles).
+    public GesBinaryBuilder HandleStateCast(GesRegisterRef destination, GesRegisterRef source, string typeName, string[] typeNames)
+    {
+        AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, GesBytecodeOpCode.CastCustom, GesQuantityUnit.UnitNone, GesInstructionFlag.None, GesOperand.Register(destination),
+            GesOperand.Register(source), GesOperand.Text(typeName), default, default, default, default, default, null, null, null)
+        { HandleStateTypes = typeNames }, CurrentSourceRange));
+        return this;
     }
 
     internal GesBinaryBuilder AddOpcode(
@@ -192,6 +226,8 @@ internal sealed partial class GesBinaryBuilder
             .WithDebugSegments(debugSegments.Symbols, debugSegments.SourceMap, debugSegments.SourceArchive);
 
         var bindIds = ResolveBinds(builder, builder.AddText, labelAddresses, resourceAnalysis);
+        AddHandleTypeBinds(builder, items);
+        AddStoreTypeBinds(builder);
         var resolver = new OperandResolver(registerMap, labelAddresses, bindIds, builder);
         foreach (var item in items)
             if (item.Instruction is { } instruction)
@@ -231,13 +267,86 @@ internal sealed partial class GesBinaryBuilder
                     encoded.AddRange(alternatives[group]);
                 }
 
-                builder.AddUInt16Slice([.. encoded]);
+                if (bind.ResolvedArguments.Length == 0) builder.AddUInt16Slice([.. encoded]);
             }
 
-            builder.AddBind(new GesBindingSegment.Entry(bind.Kind, resolveText(bind.Name), argumentNames, entryAddress, id, requiredTags, excludedTags, requirements.RequiredRegisterCount, requirements.RequiredCallStackDepth, alternatives));
+            // Resolved argument positions lead the handler's list, ahead of any alternative groups.
+            if (bind.ResolvedArguments.Length > 0)
+            {
+                var groups = new GesReadOnlyArray<ushort>[alternatives?.Length ?? 0];
+                for (var group = 0; group < groups.Length; group++) groups[group] = GesReadOnlyArray<ushort>.FromOwnedArray(alternatives![group]);
+                var list = GesBindingSegment.FlattenHandlerList(GesReadOnlyArray<ushort>.FromOwnedArray(bind.ResolvedArguments), GesReadOnlyArray<GesReadOnlyArray<ushort>>.FromOwnedArray(groups));
+                var copy = new ushort[list.Count];
+                for (var element = 0; element < copy.Length; element++) copy[element] = list[element];
+                builder.AddUInt16Slice(copy);
+            }
+
+            builder.AddBind(new GesBindingSegment.Entry(
+                bind.Kind,
+                resolveText(bind.Name),
+                argumentNames,
+                entryAddress,
+                id,
+                requiredTags,
+                excludedTags,
+                requirements.RequiredRegisterCount,
+                requirements.RequiredCallStackDepth,
+                alternatives,
+                bind.ResolvedArguments.Length > 0 ? bind.ResolvedArguments : null));
         }
 
         return result;
+    }
+
+    // Handle type imports follow all other bindings in scalar name order, each with its hash as four raw words, least
+    // significant first, and the address of the first state read or the sentinel (specs/BinaryFormat.md#required-payloads).
+    private void AddHandleTypeBinds(BinaryMaterializer builder, IReadOnlyList<PlanItem> items)
+    {
+        if (_handleTypes.Count == 0) return;
+        var firstReads = new Dictionary<string, ushort>(StringComparer.Ordinal);
+        var address = 0;
+        foreach (var item in items)
+        {
+            if (item.Instruction is not { } instruction) continue;
+            if (instruction.HandleStateTypes is { } typeNames)
+            {
+                for (var index = 0; index < typeNames.Length; index++) firstReads.TryAdd(typeNames[index], checked((ushort)address));
+            }
+
+            address++;
+        }
+
+        string[] names = [.. _handleTypes.Keys];
+        Array.Sort(names, GesText.ScalarComparer);
+        foreach (var name in names)
+        {
+            var hash = _handleTypes[name].Hash;
+            ushort[] words = [(ushort)hash, (ushort)(hash >> 16), (ushort)(hash >> 32), (ushort)(hash >> 48)];
+            builder.AddUInt16Slice(words);
+            builder.AddUInt16Slice([]);
+            var entryAddress = firstReads.TryGetValue(name, out var read) ? read : ushort.MaxValue;
+            builder.AddBind(new GesBindingSegment.Entry(GesBinaryBindKind.HandleType, builder.AddText(name), words, entryAddress, ushort.MaxValue, [], [], 0, 0, null));
+        }
+    }
+
+    // Store type declarations follow the handle type imports in scalar name order, without an entry address.
+    private void AddStoreTypeBinds(BinaryMaterializer builder)
+    {
+        if (_storeTypes.Count == 0) return;
+        string[] names = [.. _storeTypes.Keys];
+        Array.Sort(names, GesText.ScalarComparer);
+        foreach (var name in names)
+        {
+            var plan = _storeTypes[name];
+            var flags = (ushort)((plan.RootName is null ? 0 : GesStoreTypeLayout.HasRoot) | (plan.HasPart ? GesStoreTypeLayout.HasPart : 0)
+                | (plan.IdText ? GesStoreTypeLayout.IdText : 0) | (plan.PartText ? GesStoreTypeLayout.PartText : 0));
+            var layout = new GesStoreTypeLayout(plan.Hash, builder.AddText(plan.StateName), flags, plan.RootName is null ? GesStoreTypeLayout.NoRoot : builder.AddText(plan.RootName),
+                plan.IdMinimum, plan.IdMaximum, plan.IdMaxLength, plan.PartMinimum, plan.PartMaximum, plan.PartMaxLength, plan.EntryBytes);
+            var words = layout.Write();
+            builder.AddUInt16Slice(words);
+            builder.AddUInt16Slice([]);
+            builder.AddBind(new GesBindingSegment.Entry(GesBinaryBindKind.StoreType, builder.AddText(name), words, ushort.MaxValue, ushort.MaxValue, [], [], 0, 0, null));
+        }
     }
 
     private sealed class BinaryMaterializer
@@ -367,12 +476,13 @@ internal sealed partial class GesBinaryBuilder
                 hash.MixList(bind.RequiredTags);
                 hash.MixList(bind.ExcludedTags);
                 for (var group = 0; group < bind.RequiredTagAlternatives.Count; group++) hash.MixList(bind.RequiredTagAlternatives[group]);
+                if (bind.ResolvedArguments.Count > 0) hash.MixList(bind.ResolvedArguments);
             }
 
             foreach (var instruction in _instructions)
             {
                 hash.MixByte((byte)instruction.OpCode);
-                hash.MixByte(instruction.UnitAndFlags);
+                hash.MixByte(instruction.Modifiers);
                 hash.MixUShort(instruction.DestinationRegister);
                 hash.MixUShort((ushort)instruction.ImmediateX);
                 hash.MixUShort((ushort)instruction.ImmediateY);
@@ -467,13 +577,16 @@ internal sealed partial class GesBinaryBuilder
         => kind switch
         {
             GesBinaryBindKind.MessageHandler or
-                GesBinaryBindKind.MessageNameHandler => 0,
+                GesBinaryBindKind.MessageNameHandler or
+                GesBinaryBindKind.ChangeRequestHandler => 0,
             GesBinaryBindKind.Record => 1,
             GesBinaryBindKind.Predicate => 2,
             GesBinaryBindKind.Function => 3,
             GesBinaryBindKind.OutboundMessage => 4,
             GesBinaryBindKind.ExtensionCall => 5,
             GesBinaryBindKind.ExternalType => 6,
+            GesBinaryBindKind.HandleType => 7,
+            GesBinaryBindKind.StoreType => 8,
             _ => 7
         };
 
@@ -533,14 +646,14 @@ internal sealed partial class GesBinaryBuilder
     private GesBytecodeInstruction EncodeInstruction(InstructionPlan plan, OperandResolver resolver)
     {
         // Every named operand field aliases one of the three words or a payload part; slots accept only their operand kinds.
-        var instruction = new GesBytecodeInstruction { OpCode = plan.OpCode, UnitAndFlags = GesBytecodeInstruction.EncodeUnitAndFlags(plan.Unit, plan.Flags) };
+        var instruction = new GesBytecodeInstruction { OpCode = plan.OpCode, Modifiers = GesBytecodeInstruction.EncodeModifiers(plan.Unit, plan.Flags) };
         if (plan.Destination.Kind != GesOperandKind.None) instruction.DestinationRegister = resolver.Resolve(plan.Destination, DestinationOperands, "Destination");
         if (plan.X.Kind != GesOperandKind.None) instruction.XRegister = resolver.Resolve(plan.X, XOperands, "X");
         if (plan.Y.Kind != GesOperandKind.None) instruction.YRegister = resolver.Resolve(plan.Y, YOperands, "Y");
         if (plan.SecondaryList.Kind != GesOperandKind.None) instruction.SecondaryListIndex = resolver.Resolve(plan.SecondaryList, ListOperands, "Secondary list");
         if (plan.A.Kind != GesOperandKind.None) instruction.AU = resolver.Resolve(plan.A, AuxOperands, "Aux");
         if (plan.B.Kind != GesOperandKind.None) instruction.BU = resolver.Resolve(plan.B, AuxOperands, "Aux");
-        if (plan.C.Kind != GesOperandKind.None) instruction.CU = resolver.Resolve(plan.C, AuxOperands, "Aux");
+        if (plan.C.Kind != GesOperandKind.None) instruction.CU = resolver.Resolve(plan.C, YOperands, "Aux");
         if (plan.D.Kind != GesOperandKind.None) instruction.DU = resolver.Resolve(plan.D, AuxOperands, "Aux");
         if (plan.Count.HasValue) instruction.Count = plan.Count.Value;
         if (plan.I64.HasValue) instruction.I64 = plan.I64.Value;
@@ -841,7 +954,17 @@ internal sealed partial class GesBinaryBuilder
         public string DisplayName => Name ?? $"L_{Id}";
     }
 
-    private sealed record BindPlan(int Index, GesBinaryBindKind Kind, string Name, IReadOnlyList<string> ArgumentNames, GesLabelRef? EntryLabel, ushort? Id, IReadOnlyList<string> RequiredTags, IReadOnlyList<string> ExcludedTags, string[][] RequiredTagAlternatives);
+    private sealed record BindPlan(
+        int Index,
+        GesBinaryBindKind Kind,
+        string Name,
+        IReadOnlyList<string> ArgumentNames,
+        GesLabelRef? EntryLabel,
+        ushort? Id,
+        IReadOnlyList<string> RequiredTags,
+        IReadOnlyList<string> ExcludedTags,
+        string[][] RequiredTagAlternatives,
+        ushort[] ResolvedArguments);
 
     private struct RegisterInterval(int registerId, int start, int end)
     {
@@ -861,6 +984,9 @@ internal sealed partial class GesBinaryBuilder
     internal sealed record InstructionPlan(int RoutineId, GesBytecodeOpCode OpCode, GesQuantityUnit Unit, GesInstructionFlag Flags, GesOperand Destination, GesOperand X, GesOperand Y, GesOperand A, GesOperand B,
         GesOperand C, GesOperand D, GesOperand SecondaryList, short? Count, long? I64, double? F64)
     {
+        // The handle types a state-reading MemberAccess may read, which their bindings locate.
+        public string[]? HandleStateTypes { get; init; }
+
         public InstructionPlan WithDestination(GesOperand destination) => this with { Destination = destination };
 
         public bool ReadsRegister(GesRegisterRef register)

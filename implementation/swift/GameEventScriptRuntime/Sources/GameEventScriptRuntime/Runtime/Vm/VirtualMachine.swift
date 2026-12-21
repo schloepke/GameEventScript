@@ -12,21 +12,24 @@ final class GesVirtualMachine {
         var literal: GesLiteralEvaluation?
     }
 
-    var linked: GesLinkedProgram?
+    @exclusivity(unchecked) var linked: GesLinkedProgram?
     var program: GameEventScriptProgram { linked!.program }
-    var processing = false
-    var error: GesDiagnostic?
-    var handlerName: String?
-    var ip = 0, frameStart = 0, frameLength = 0, stageLength = 0
+    @exclusivity(unchecked) var processing = false
+    @exclusivity(unchecked) var error: GesDiagnostic?
+    @exclusivity(unchecked) var handlerName: String?
+    @exclusivity(unchecked) var ip = 0
+    @exclusivity(unchecked) var frameStart = 0
+    @exclusivity(unchecked) var frameLength = 0
+    @exclusivity(unchecked) var stageLength = 0
     // Owned register storage; opcode extensions read fields and mutate through typed setters.
     // Only ensureRegisterCapacity() moves it, so every register access re-derives its address from this base.
-    private var registerBase: UnsafeMutablePointer<GesValue>
-    private var registerCapacity: Int
-    private var frames: [Frame]
-    private var depth = 0
+    @exclusivity(unchecked) private var registerBase: UnsafeMutablePointer<GesValue>
+    @exclusivity(unchecked) private var registerCapacity: Int
+    @exclusivity(unchecked) private var frames: [Frame]
+    @exclusivity(unchecked) private var depth = 0
     private let maxRegisters: Int
-    private var pendingCapacity = 0
-    private var registersInUse = 0
+    @exclusivity(unchecked) private var pendingCapacity = 0
+    @exclusivity(unchecked) private var registersInUse = 0
     // Advances when an extension call ends, so argument views retained beyond their call can tell.
     var extensionCallGeneration = 0
     // The running handler's budget and MaxValueDepth, fixed for each slice.
@@ -34,6 +37,59 @@ final class GesVirtualMachine {
     private var maxValueDepth: Int64 = .max
     let extensionCall = GesExtensionCall()
     lazy var constructorCall = GesExternalTypeConstructorCall()
+    // The states the running handler invocation has read; it survives pauses and ends with the invocation.
+    @exclusivity(unchecked) var handleStates: [GesHandleStateComparer: GesHandleState] = [:]
+    // The running message's snapshot: its `resolved` arguments and the handles that came with it, each with whether it was
+    // answered missing (specs/HostRuntime.md#resolved-arguments). A commit drops the entries it wrote.
+    @exclusivity(unchecked) var heldSnapshot: GesHeldSnapshot?
+    // The normalization loop's position among the pending rows and the row transactionNext read last.
+    var transactionCursor = 0
+    var transactionRow = -1
+    // The first transaction id a repeated keyed block reports instead of committing; 0 outside a repeat.
+    var transactionReplay: Int64 = 0
+    // The host's plans for projecting lazy states lazily (specs/HostRuntime.md#lazy-records), made at the first state read.
+    lazy var projectionPlans = GesProjectedRecordPlans()
+    lazy var handleResolveCall: GesHandleResolveCall = {
+        let call = GesHandleResolveCall()
+        call.projections = projectionPlans
+        return call
+    }()
+    lazy var handleResolveBatch: GesHandleResolveBatch = {
+        let batch = GesHandleResolveBatch()
+        batch.projections = projectionPlans
+        return batch
+    }()
+    var handleBatchSeen: Set<GesHandleStateComparer> = []
+    // The Lists of the message that hold handles, collected at the first uncached read of the invocation.
+    @exclusivity(unchecked) var handleLists: [[GesValue]] = []
+    @exclusivity(unchecked) var handleListsCollected = false
+    // The handles each store or root's parts the running invocation listed, in key order; nil for a type that does not
+    // enumerate. It survives pauses and ends with the invocation like the state cache.
+    var storeHandles: [StoreKey: [GesHandle]?] = [:]
+    // The enumerations of sources that run in the invocation, one per type and root.
+    var storeEnumerations: [StoreKey: StoreEnumeration] = [:]
+    // The host's context, set by the first slice; the VM belongs to one host, so it is kept across invocations.
+    @exclusivity(unchecked) var handleContext: GesContext?
+    // Whether the running invocation filled one of the handle and store caches above, which reset then clears.
+    @exclusivity(unchecked) var handleStateUsed = false
+    // The party state reads are for: 0 for the host itself (specs/HostRuntime.md#handles).
+    @exclusivity(unchecked) var handleParty = 0
+    // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
+    @exclusivity(unchecked) var modelChecks = false
+    // The states the host holds across invocations (specs/HostRuntime.md#state-cache).
+    @exclusivity(unchecked) var handleCache: GesHandleCache?
+    // The handle object the invocation read last and its state, so the members a script reads one after another find it
+    // without a lookup; dropped with every state the invocation forgets.
+    @exclusivity(unchecked) var lastHandle: GesHandle?
+    @exclusivity(unchecked) var lastHandleState = GesHandleState(state: .nothing, version: .nothing)
+    // The binding found last and the Program it belongs to.
+    @exclusivity(unchecked) var lastBinding: GesHandleBinding?
+    @exclusivity(unchecked) var lastBindingProgram: GesLinkedProgram?
+    // The message the running invocation processes.
+    @exclusivity(unchecked) var processingMessage: GameEventScriptMessage?
+    // Whether the root frame's return value is kept, for construct, and the value it kept.
+    private var captureRoot = false
+    private var rootResult = GesValue.nothing
 
     init(maxRegisters: Int, maxCallDepth: Int) {
         self.maxRegisters = maxRegisters
@@ -91,7 +147,9 @@ final class GesVirtualMachine {
         registerCapacity = capacity
     }
 
-    func value(_ index: Int) -> GesValue { registers[frameStart + index].registerValue }
+    // A payload-free register is rebuilt from its fields, so the copy needs no retain.
+    @inline(__always)
+    func value(_ index: Int) -> GesValue { registers[frameStart + index].isPayloadFree ? registers[frameStart + index].payloadFreeCopy : registers[frameStart + index].registerValue }
 
     func slot(_ index: Int) -> GesValue { registers[frameStart + index] }
 
@@ -107,7 +165,7 @@ final class GesVirtualMachine {
 
     // Copy existing values (arguments, callbacks, collection members); computed results use typed setters.
     func setValue(_ index: Int, _ value: GesValue) {
-        registers[frameStart + index] = value
+        if !registers[frameStart + index].assignPayloadFree(value) { registers[frameStart + index] = value }
         if value.nestingDepth > maxValueDepth { exceedValueDepth() }
     }
 
@@ -227,10 +285,15 @@ final class GesVirtualMachine {
     func truth(_ index: Int) -> Bool? { registers[frameStart + index].truth }
 
     @inline(__always)
-    func isNothing(_ index: Int) -> Bool { registers[frameStart + index].isNothing }
+    // An iterator register, such as a lazy store read's, has kind Nothing but holds a value (C# gives it its own kind).
+    func isNothing(_ index: Int) -> Bool {
+        let register = registers[frameStart + index]
+        return register.isNothing && register.isRegisterData
+    }
 
     @inline(__always)
     func move(_ destination: Int, _ source: Int) {
+        if registers[frameStart + destination].assignPayloadFree(registers[frameStart + source]) { return }
         registers[frameStart + destination] = registers[frameStart + source].registerValue
     }
 
@@ -261,7 +324,9 @@ final class GesVirtualMachine {
     }
 
     func stageRegister(_ source: Int) {
-        if let index = reserveStage() { registers[frameStart + index] = registers[frameStart + source].registerValue }
+        guard let index = reserveStage() else { return }
+        if registers[frameStart + index].assignPayloadFree(registers[frameStart + source]) { return }
+        registers[frameStart + index] = registers[frameStart + source].registerValue
     }
 
     private func reserveStage() -> Int? {
@@ -318,12 +383,15 @@ final class GesVirtualMachine {
         stageLength = 0
     }
 
-    func returnRegister(_ index: Int) throws { try returnValue(value(index)) }
+    func returnRegister(_ index: Int) throws {
+        if registers[frameStart + index].isPayloadFree { try returnValue(registers[frameStart + index].payloadFreeCopy) } else { try returnValue(value(index)) }
+    }
 
     func returnValue(_ value: GesValue = .nothing) throws {
         clear(frameStart, frameLength + stageLength)
         stageLength = 0
         if depth == 0 {
+            if captureRoot { rootResult = value }
             frameLength = 0
             processing = false
             return
@@ -336,6 +404,32 @@ final class GesVirtualMachine {
         frameLength = frame.length
         setValue(frame.destination, frame.predicate && value.kind != .boolean ? .nothing : value)
         try frame.literal?.resume(value)
+    }
+
+    // Runs a record constructor of the Program outside a handler, as the host does when it reads an internal store's entries
+    // (specs/HostRuntime.md#loading-stores). The arguments in parameter order form the root frame, as a constructor call
+    // stages them, and the returned Record is the result; an error or an exhausted budget gives the diagnostic instead. The VM
+    // is ready again afterwards.
+    func construct(_ linked: GesLinkedProgram, entry: Int, arguments: [GesValue], context: GesContext) -> Result<GesValue, GesRuntimeError> {
+        reset()
+        self.linked = linked
+        ip = entry
+        if ensureRegisterCapacity(arguments.count) {
+            frameLength = arguments.count
+            for index in arguments.indices { registers[index] = arguments[index] }
+            processing = true
+            captureRoot = true
+            while processing && error == nil && !context.budget.isExhausted { _ = runSlice(context: context, budget: .max) }
+            captureRoot = false
+        }
+        let finished = !processing && error == nil
+        let result: Result<GesValue, GesRuntimeError> =
+            finished
+            ? .success(rootResult)
+            : .failure(GesRuntimeError(diagnostic: error ?? GesDiagnostic(phase: .runtime, code: GesDiagnosticCodes.runtimeInvalidRecordConstructor, message: "The record constructor did not finish within the runtime limits.")))
+        rootResult = .nothing
+        reset()
+        return result
     }
 
     func reset() {
@@ -354,6 +448,8 @@ final class GesVirtualMachine {
         depth = 0
         extensionCall.end()
         constructorCall.end()
+        clearHandleStates()
+        processingMessage = nil
         if pendingCapacity > 0 {
             ensureRegisterCapacity(pendingCapacity)
             registersInUse = 0
@@ -366,6 +462,8 @@ final class GesVirtualMachine {
     func raiseError(_ code: String, symbol: String? = nil, error: (any Error)? = nil) { raiseError(.init(phase: .runtime, code: code, symbol: symbol, technicalDetails: error.map { String(describing: $0) })) }
 
     func raiseError(_ diagnostic: GesDiagnostic) {
+        // A fault an iterator raised inside an instruction stays the handler's error when the instruction then fails too.
+        if !processing && error != nil { return }
         var diagnostic = diagnostic
         if diagnostic.programName == nil { diagnostic.programName = linked?.program.moduleName }
         if diagnostic.handlerName == nil { diagnostic.handlerName = handlerName }

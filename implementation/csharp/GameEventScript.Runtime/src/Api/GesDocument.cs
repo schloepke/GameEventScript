@@ -41,7 +41,7 @@ public sealed class GesDocument : IEquatable<GesDocument>
             schema = own;
         }
         else throw new ArgumentException("A document root must be a Map or a Record.", nameof(value));
-        if (!GesDocumentFormatter.IsPrintable(in value))
+        if (!GesDocumentFormatter.IsPrintable(in value, handles: true))
             throw new ArgumentException("A document cannot contain External values, Dice rolls below 1, Records without a type name or Handlers of a system endpoint.", nameof(value));
         Value = value;
         Schema = schema;
@@ -74,6 +74,15 @@ public sealed class GesDocument : IEquatable<GesDocument>
         GesText.RequireValidUnicode(text, nameof(text));
         var root = GesDocumentReading.Read(text, out var schema);
         return new GesDocument(root, schema, false);
+    }
+
+    // Reads a document and prints it in the recommended layout, keeping the entry order of the text in every Map.
+    internal static string Format(string text, GesDocumentFormat format)
+    {
+        GesText.RequireValidUnicode(text, nameof(text));
+        var syntax = GesDocumentReader.Read(text);
+        var root = GesDocumentReading.Read(text, syntax, out var schema);
+        return GesDocumentFormatter.Print(new GesDocument(root, schema, false), format, syntax.Root);
     }
 
     /// <summary>Prints the document as text that <see cref="Parse"/> reads back to an equal document.</summary>

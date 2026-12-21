@@ -67,7 +67,7 @@ artwork has no embedded font or external icon dependency.
   to GitHub; code blocks are left as code, not interpreted as links.
 - The landing page is `src/pages/index.astro`. Documentation navigation and
   site settings are in `astro.config.mjs`.
-- GES and GESA code blocks load the existing canonical TextMate grammars directly.
+- GES, GESA, GESD and GESS code blocks load the existing canonical TextMate grammars directly.
 - Use fenced `mermaid` blocks in canonical Markdown for state machines,
   branching flows or interacting participants. Keep exact conditions and
   exceptional cases in adjacent prose or tables. Plain sentences and short lists
@@ -78,9 +78,10 @@ artwork has no embedded font or external icon dependency.
   a rendering failure it remains expanded. Include `accTitle` and `accDescr` in
   every diagram. See [Mermaid usage](https://mermaid.js.org/config/usage).
   Small screens can scroll wide diagrams horizontally.
-- The Tools section offers JSON and classic XML editor bundles. Preparation
-  packages both `.tmbundle` directories and `LICENSE` from `tools/editors` into
-  reproducible ZIP downloads; no generated archives are checked in. They follow
+- The Tools section offers JSON and classic XML TextMate bundles and the Sublime Text
+  package. Preparation packages the four `.tmbundle` directories of each TextMate
+  variant, the Sublime `GameEventScript` folder and `LICENSE` from `tools/editors` into
+  three reproducible ZIP downloads; no generated archives are checked in. They follow
   the website's source revision rather than a separately released version.
 - The site explicitly labels its documentation as development documentation.
   Keep new guide sections marked **Unreleased** until release preparation.
@@ -202,7 +203,7 @@ under `/api/swift/`. The main site supplies landing pages at `/api/csharp/` and
 `/api/swift/`, so guides and API references have separate navigation.
 Symbol extraction includes extension blocks so the bridge's additions to Runtime
 and standard Swift types appear in its reference. Staging requires representative
-Host, Message and Context extension pages as well as the four module pages.
+Host, Message and Context extension pages as well as the seven module pages.
 Each reference shows **Unreleased** and its source commit. These are development
 references; package version properties are not used to claim release availability.
 

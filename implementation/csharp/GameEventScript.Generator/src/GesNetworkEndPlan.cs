@@ -10,14 +10,18 @@ namespace GameEventScript.Generator;
 // other side both sends and publishes that root.
 internal sealed class GesNetworkEndPlan
 {
-    private static readonly string[] ClientEvents = ["Connected", "Disconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"];
-    private static readonly string[] ServerEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"];
+    private static readonly string[] ClientEvents = ["Connected", "Disconnected", "Reconnecting", "Reconnected", "Tick", "TransferProgress", "TransferCancelled", "Received"];
+    private static readonly string[] ServerEvents = ["Connecting", "ClientConnected", "ClientDisconnected", "ClientSuspended", "ClientResumed", "Tick", "TransferProgress", "TransferCancelled", "Received"];
 
-    private GesNetworkEndPlan(bool client, List<GesLayoutRoute> outgoing, List<(GesLayoutRoute Route, string Event)> incoming)
+    private GesNetworkEndPlan(bool client, List<GesLayoutRoute> outgoing, List<(GesLayoutRoute Route, string Event)> incoming, List<GesLayoutOwner> owners)
     {
         Client = client;
         Outgoing = outgoing;
         Incoming = incoming;
+        var side = client ? "client" : "server";
+        HasStores = owners.Exists(owner => owner.Side != side);
+        Requests = owners.Exists(owner => owner.Side == side && owner.AcceptingChanges);
+        Answers = owners.Exists(owner => owner.Side != side && owner.AcceptingChanges);
     }
 
     internal bool Client { get; }
@@ -28,6 +32,17 @@ internal sealed class GesNetworkEndPlan
     internal List<GesLayoutRoute> Outgoing { get; }
 
     internal List<(GesLayoutRoute Route, string Event)> Incoming { get; }
+
+    // Whether the other side owns stores that this side reads: the end reports StoreUpdated.
+    internal bool HasStores { get; }
+
+    // Whether this side owns stores that accept changes from the other side: the end reports ChangeRequested and
+    // CompensationRequested.
+    internal bool Requests { get; }
+
+    // Whether the other side owns stores that accept changes from this side: the end reports ChangeAnswered and
+    // CompensationAnswered.
+    internal bool Answers { get; }
 
     internal IEnumerable<GesLayoutRoute> Topics
     {
@@ -47,8 +62,29 @@ internal sealed class GesNetworkEndPlan
         }
     }
 
-    // The events that every end of the side reports besides its received routes.
-    internal string[] Fixed => Client ? ClientEvents : ServerEvents;
+    // Whether the side publishes a reliable topic, whose kept state the server's typed end can forget.
+    internal bool HasReliableTopics
+    {
+        get
+        {
+            foreach (var route in Topics)
+                if (route.Class == "reliable") return true;
+            return false;
+        }
+    }
+
+    // The events that the end reports besides its received routes: those of every end of the side and those of its stores.
+    internal List<string> Fixed
+    {
+        get
+        {
+            var events = new List<string>(Client ? ClientEvents : ServerEvents);
+            if (HasStores) events.Add("StoreUpdated");
+            if (Requests) events.AddRange(["ChangeRequested", "CompensationRequested"]);
+            if (Answers) events.AddRange(["ChangeAnswered", "CompensationAnswered"]);
+            return events;
+        }
+    }
 
     internal static GesNetworkEndPlan Plan(GesLayoutNetwork network, bool client)
     {
@@ -60,10 +96,10 @@ internal sealed class GesNetworkEndPlan
             var both = received.Exists(other => other.Root == route.Root && other.Verb != route.Verb);
             return (route, both ? (route.Verb == "sends" ? "Sent" : "Published") + route.Root : route.Root);
         });
-        var plan = new GesNetworkEndPlan(client, outgoing, incoming);
+        var plan = new GesNetworkEndPlan(client, outgoing, incoming, network.Lines);
         var names = new List<(string, string)>();
         foreach (var name in plan.Fixed) names.Add((name, "the event " + name));
-        foreach (var (route, name) in incoming) names.Add((name, $"the event of the route '{route.Side} {route.Verb} :{route.Root}'"));
+        foreach (var (route, name) in incoming) names.Add((name, $"the event of the route '{route.Side} {route.Verb} {route.Written}'"));
         GesSchemaPlanner.Unique($"{network.Name}.{plan.Name}", names);
         return plan;
     }
@@ -87,9 +123,12 @@ internal sealed class GesNetworkEndPlan
         // The members of the network type, in each language's spelling, must not repeat one another.
         names.Add((swift ? "hash" : "Hash", "the network hash constant"));
         names.Add((swift ? "bound" : "Bound", "the bound network property"));
+        if (network.Parties.Length > 0) names.Add(("Party", $"{GesSchemaPlanner.NestedTypeOrigin}of the party values"));
+        foreach (var owner in network.Lines)
+            if (owner.Visibility is not null) names.Add((GesRulePlan.Function(owner, swift), $"the visibility rule function of @{owner.Handle}{(owner.View.Length > 0 ? " as :" + owner.View : "")}"));
         foreach (var route in network.Routes)
         {
-            var label = $"the route {route.Side} {route.Verb} :{route.Root}";
+            var label = $"the route {route.Side} {route.Verb} {route.Written}";
             var constant = swift ? GesSchemaPlanner.Camel(route.Name) : route.Name;
             names.Add((constant, $"the index constant of {label}"));
             if (route.RateMicroseconds != 0) names.Add((constant + "EveryMicroseconds", $"the rate constant of {label}"));

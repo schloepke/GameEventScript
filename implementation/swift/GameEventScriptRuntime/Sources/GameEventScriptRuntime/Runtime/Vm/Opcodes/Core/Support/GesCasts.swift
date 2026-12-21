@@ -68,6 +68,7 @@ enum GesCasts {
             if let map = try value.asMap ?? value.externalMap() { return sink.map(map) }
             if value.spatialValue != nil { return sink.map([.init(key: "x", value: .float(value.x, unit: value.unit)), .init(key: "y", value: .float(value.y, unit: value.unit)), .init(key: "z", value: .float(value.z, unit: value.unit))]) }
             return sink.map([])
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: return sink.copy(GesTemporalOperations.cast(value, GesValue.temporalKind(kind)!))
         default: return check(value, kind) ? sink.copy(value) : sink.nothing
         }
     }
@@ -83,6 +84,8 @@ enum GesCasts {
         case .float: return value.asNumber.isFinite ? sink.float(value.asNumber, unit: unit) : sink.nothing
         case .vector: return sink.vector(x: value.x, y: value.y, z: value.z, unit: unit)
         case .point: return sink.point(x: value.x, y: value.y, z: value.z, unit: unit)
+        // An exact Duration in seconds (specs/Semantics/Time.md#casts-and-checks).
+        case .duration where unit == .second: return sink.copy(GesTemporalOperations.toSeconds(value))
         default: return sink.nothing
         }
     }
@@ -111,12 +114,15 @@ enum GesCasts {
         case .point: value.kind == .point
         case .range: value.kind == .integerRange || value.kind == .floatRange
         case .handler: value.kind == .handler
+        case .type: value.kind == .type
+        case .handlerSet: value.kind == .handlerSet
         case .message: value.kind == .message
         case .list: value.kind == .list
         case .dice: value.kind == .dice
         case .bytes: value.kind == .bytes
         case .map: value.kind == .map || value.kind == .record || value.kind == .external
         case .series: value.kind == .series
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: value.valueKind == kind
         default: false
         }
     }

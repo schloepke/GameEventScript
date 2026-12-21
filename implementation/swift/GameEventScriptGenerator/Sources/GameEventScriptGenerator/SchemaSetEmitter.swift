@@ -81,7 +81,7 @@ struct GesSchemaSetReference {
         return hash
     }
 
-    static func writeCSharp(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], _ parameters: [GesLayoutParameter], networks: Bool) {
+    static func writeCSharp(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], builtin: Bool, _ parameters: [GesLayoutParameter], networks: Bool) {
         code.blank()
         code.line("/// <summary>")
         code.line("/// The schema set of the generated code: the embedded schema sources, parsed once, the parameter values of the generation")
@@ -96,7 +96,7 @@ struct GesSchemaSetReference {
         code.blank()
         code.line("/// <summary>Gets the embedded schema sources, parsed on first access.</summary>")
         code.line("/// <exception cref=\"GesSchemaException\">The runtime no longer parses the sources.</exception>")
-        code.line("public static GesSchemaSet Set => __set ??= GesSchemaSet.Parse(")
+        code.line("public static GesSchemaSet Set => __set ??= " + GesSchemaPlanner.parseCall(builtin, swift: false))
         code.indent()
         for (index, source) in sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")
@@ -113,7 +113,7 @@ struct GesSchemaSetReference {
         }
         code.line("public static GesSchemaParameters Parameters => \(values);")
         code.blank()
-        code.line("/// <summary>Binds a schema with the parameter values and checks that it binds like the generated code.</summary>")
+        code.line("/// <summary>Binds a schema with the parameter values as the generated code does, as a type that a root reaches (<see cref=\"GesSchema.BindReached\"/>), and checks that it binds like the generated code.</summary>")
         code.line("/// <param name=\"root\">The schema, message or message set.</param>")
         code.line("/// <param name=\"bindingHash\">The binding hash of the generated code.</param>")
         code.line("/// <returns>The bound schema.</returns>")
@@ -121,7 +121,7 @@ struct GesSchemaSetReference {
         code.line("/// <exception cref=\"global::System.InvalidOperationException\">The binding hash differs from <paramref name=\"bindingHash\"/>.</exception>")
         code.line("public static GesBoundSchema Bind(string root, ulong bindingHash)")
         code.open("{")
-        code.line("var bound = Set.Schema(root).Bind(Parameters);")
+        code.line("var bound = Set.Schema(root).BindReached(Parameters);")
         code.line("if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException($\"The embedded schema sources no longer bind '{root}' like the generated code.\");")
         code.line("return bound;")
         code.close()
@@ -149,7 +149,7 @@ struct GesSchemaSetReference {
         code.close()
     }
 
-    static func writeSwift(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], _ parameters: [GesLayoutParameter], networks: Bool) {
+    static func writeSwift(_ code: inout Code, _ name: String, _ access: String, _ sources: [GesSchemaSource], builtin: Bool, _ parameters: [GesLayoutParameter], networks: Bool) {
         code.blank()
         code.line("/// The schema set of the generated code: the embedded schema sources, parsed once, the parameter values of the generation")
         code.line("/// and the binding of schemas" + (networks ? ", networks" : "") + " and documents against them, which other generations share.")
@@ -164,7 +164,7 @@ struct GesSchemaSetReference {
         code.line("\(access)static let hash: UInt64 = 0x\(GesSchemaLayoutJson.hex(hash(sources, parameters)))")
         code.blank()
         code.open("private static let __set = Result<GesSchemaSet, any Error> {")
-        code.open("try GesSchemaSet(sources: [")
+        code.open(GesSchemaPlanner.parseCall(builtin, swift: true))
         for source in sources {
             code.open("GesSchemaSource(name: \(GesSchemaPlanner.literal(source.name, swift: true)), text: [")
             for line in GesSchemaPlanner.lines(source.text) { code.line(GesSchemaPlanner.literal(line, swift: true) + ",") }
@@ -189,7 +189,8 @@ struct GesSchemaSetReference {
         if !parameters.isEmpty { code.line("return parameters") }
         code.close()
         code.blank()
-        code.line("/// Binds a schema with the parameter values and checks that it binds like the generated code.")
+        code.line("/// Binds a schema with the parameter values as the generated code does, as a type that a root reaches (`bindReached(parameters:)`),")
+        code.line("/// and checks that it binds like the generated code.")
         code.line("/// - Parameters:")
         code.line("///   - root: The schema, message or message set.")
         code.line("///   - bindingHash: The binding hash of the generated code.")
@@ -197,7 +198,7 @@ struct GesSchemaSetReference {
         code.line("/// - Throws: `GesSchemaError` when the sources no longer parse or the root is not declared or no longer binds, and")
         code.line("///   `Mismatch` when the binding hash differs.")
         code.open("\(access)static func bind(_ root: String, bindingHash: UInt64) throws -> GesBoundSchema {")
-        code.line("let bound = try set.schema(root).bind(parameters: parameters())")
+        code.line("let bound = try set.schema(root).bindReached(parameters: parameters())")
         code.line("if bound.bindingHash != bindingHash { throw Mismatch(name: root) }")
         code.line("return bound")
         code.close()

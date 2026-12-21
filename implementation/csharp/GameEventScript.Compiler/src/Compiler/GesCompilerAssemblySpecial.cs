@@ -20,19 +20,22 @@ internal static partial class GesCompiler
             "LoadFloat" when line.Operands.Count == 3 => "wfq",
             "Cast" or "CheckType" => "wry",
             "CastUnit" or "CheckUnit" => "wrq",
+            "CheckSignature" => "wre",
             "CreateSeries" => "wz",
             "RandomPush" => "r",
             "RandomPushConstant" => "i",
             "RandomPop" => "",
             "HasPattern" or "TakePattern" => line.Operands.Count == 5 ? "wrpsr" : "wrps",
             "SplitText" => line.Operands.Count == 2 ? "wr" : "wrr",
+            "CancelTimers" when line.Operands.Count == 2 => line.Operands[1] is GesIdentifierExpressionNode ? "wr" : "wt",
+            "Subscribe" or "Unsubscribe" => line.Operands.Count switch { 2 => "wr", 3 => "wtr", _ => "wtrr" },
             _ => null
         };
 
         private GesBytecodeTypeKind AssemblyType(GesExpressionNode operand)
         {
             var name = AssemblyText(operand);
-            return name == "Number" ? GesBytecodeTypeKind.Float : GetBytecodeTypeKind(name.ToLowerInvariant()) ?? throw AssemblyFailure("Unknown assembly type.", name, operand);
+            return name == "Number" ? GesBytecodeTypeKind.Float : GetBytecodeTypeKind(GameEventScript.Syntax.GesLiteralForms.FormName(name)) ?? throw AssemblyFailure("Unknown assembly type.", name, operand);
         }
 
         // Unit tags are the portable unit type names, plus the short tags #m and #s.
@@ -89,6 +92,10 @@ internal static partial class GesCompiler
                 case "LoadFloat" when args.Count == 3: _builder.LoadFloat(registers[0], AssemblyNumber(args[1]), AssemblyUnit(args[2])); break;
                 case "Cast": _builder.Cast(registers[0], registers[1], AssemblyType(args[2])); break;
                 case "CheckType": _builder.CheckType(registers[0], registers[1], AssemblyType(args[2])); break;
+                case "CheckSignature":
+                    if (args[2] is not GesHandlerLiteralExpressionNode signature) throw AssemblyFailure("CheckSignature needs a handler signature such as Example(value).", line.Name);
+                    _builder.CheckSignature(registers[0], registers[1], MessageShape(signature.Message, signature.SignatureLabels));
+                    break;
                 case "CastUnit": _builder.CastUnit(registers[0], registers[1], AssemblyUnit(args[2])); break;
                 case "CheckUnit": _builder.CheckUnit(registers[0], registers[1], AssemblyUnit(args[2])); break;
                 case "CreateSeries": _builder.CreateSeries(registers[0], AssemblySeries(args[1])); break;
@@ -106,6 +113,26 @@ internal static partial class GesCompiler
                 case "SplitText":
                     _builder.AddOpcode(GesBytecodeOpCode.SplitText, dst: GesOperand.Register(registers[0]), x: GesOperand.Register(registers[1]),
                         y: args.Count == 3 ? GesOperand.Register(registers[2]) : default, a: GesOperand.U16((ushort)(args.Count == 2 ? 1 : 0)));
+                    break;
+                case "CancelTimers":
+                    var mode = args[1] is GesIdentifierExpressionNode ? (ushort)0 : AssemblyText(args[1]) switch
+                    {
+                        "named" => (ushort)1,
+                        "all" => (ushort)2,
+                        var name => throw AssemblyFailure("Unknown timer cancel mode.", name, args[1])
+                    };
+                    _builder.AddOpcode(GesBytecodeOpCode.CancelTimers, dst: GesOperand.Register(registers[0]),
+                        x: mode == 0 ? GesOperand.Register(registers[1]) : default, a: GesOperand.U16(mode));
+                    break;
+                case "Subscribe" or "Unsubscribe":
+                    var subscription = args.Count == 2 ? (ushort)0 : AssemblyText(args[1]) switch
+                    {
+                        "store" when args.Count == 3 => (ushort)1,
+                        "root" when args.Count == 4 => (ushort)2,
+                        var name => throw AssemblyFailure("Unknown subscription mode.", name, args[1])
+                    };
+                    _builder.AddOpcode(Enum.Parse<GesBytecodeOpCode>(line.Name), dst: GesOperand.Register(registers[0]), x: GesOperand.Register(registers[subscription == 0 ? 1 : 2]),
+                        y: subscription == 2 ? GesOperand.Register(registers[3]) : default, a: GesOperand.U16(subscription));
                     break;
                 default: return false;
             }

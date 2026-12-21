@@ -449,7 +449,8 @@ public sealed class GesExternalTypeFieldDefinition
     /// <param name="name">The field name, a lower-case-initial ASCII identifier.</param>
     /// <param name="kind">The builtin kind of the field.</param>
     /// <param name="unit">The declared unit.</param>
-    /// <exception cref="ArgumentException">The name is invalid, or the unit is a numeric unit and the kind is not <see cref="GesBytecodeTypeKind.Float"/>, <see cref="GesBytecodeTypeKind.Vector"/> or <see cref="GesBytecodeTypeKind.Point"/>.</exception>
+    /// <exception cref="ArgumentException">The name is invalid, or the unit is a numeric unit and the kind is not <see cref="GesBytecodeTypeKind.Float"/>,
+    /// <see cref="GesBytecodeTypeKind.Vector"/> or <see cref="GesBytecodeTypeKind.Point"/>.</exception>
     public GesExternalTypeFieldDefinition(string name, GesBytecodeTypeKind kind, GesQuantityUnit unit)
         : this(name, kind, (GesQuantityUnit?)unit)
     {
@@ -526,7 +527,8 @@ public sealed class GesExternalTypeParameterDefinition
     /// <param name="name">The argument label, a lower-case-initial ASCII identifier.</param>
     /// <param name="kind">The builtin kind of the parameter.</param>
     /// <param name="unit">The declared unit.</param>
-    /// <exception cref="ArgumentException">The name is invalid, or the unit is a numeric unit and the kind is not <see cref="GesBytecodeTypeKind.Float"/>, <see cref="GesBytecodeTypeKind.Vector"/> or <see cref="GesBytecodeTypeKind.Point"/>.</exception>
+    /// <exception cref="ArgumentException">The name is invalid, or the unit is a numeric unit and the kind is not <see cref="GesBytecodeTypeKind.Float"/>,
+    /// <see cref="GesBytecodeTypeKind.Vector"/> or <see cref="GesBytecodeTypeKind.Point"/>.</exception>
     public GesExternalTypeParameterDefinition(string name, GesBytecodeTypeKind kind, GesQuantityUnit unit)
         : this(name, kind, (GesQuantityUnit?)unit)
     {
@@ -663,7 +665,7 @@ public sealed class GesExternalTypeConstructorDefinition
 public sealed class GesExternalTypeConstructorReference
 {
     /// <summary>
-    /// Creates a reference, normalizing the type name and copying the argument labels in ordinal order.
+    /// Creates a reference, normalizing the type name and copying the argument labels in scalar order.
     /// </summary>
     /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
     /// <param name="argumentLabels">The argument labels; <see langword="null"/> means none.</param>
@@ -692,7 +694,7 @@ public sealed class GesExternalTypeConstructorReference
 
     /// <summary>
     /// Formats the canonical constructor signature <c>TypeName(label,...)</c>: the normalized type name followed by
-    /// the normalized labels in ordinal order, separated by commas. The function is pure.
+    /// the normalized labels in scalar order, separated by commas. The function is pure.
     /// </summary>
     /// <param name="typeName">The type name, with or without a leading <c>:</c>.</param>
     /// <param name="argumentLabels">The argument labels in any order; <see langword="null"/> means none.</param>
@@ -759,7 +761,7 @@ public sealed class GesExternalTypeConstructorReference
             }
         }
 
-        Array.Sort(values, StringComparer.Ordinal);
+        Array.Sort(values, GesText.ScalarComparer);
         return values;
     }
 }

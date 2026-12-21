@@ -40,13 +40,17 @@ internal sealed record GesParsedScript(
     IReadOnlyList<GesTypeDefinitionNode> TypeDefinitions,
     IReadOnlyList<GesPredicateDefinitionNode> PredicateDefinitions,
     IReadOnlyList<GesFunctionDefinitionNode> FunctionDefinitions,
-    IReadOnlyList<GesEventHandlerNode> Handlers) : GesScriptNode;
+    IReadOnlyList<GesEventHandlerNode> Handlers) : GesScriptNode
+{
+    // The internal handle types the script declares (`handle @X of :R …`), in source order.
+    public IReadOnlyList<GesHandleDefinitionNode> HandleDefinitions { get; init; } = [];
+}
 
 // Type/Predicate/Function/Handler nodes
 
 internal sealed record GesConstantDefinitionNode(string Name, GesExpressionNode Value) : GesScriptNode;
 
-internal sealed record GesParameterNode(string? ExternalLabel, string LocalName, string? DeclaredType = null) : GesScriptNode
+internal sealed record GesParameterNode(string? ExternalLabel, string LocalName, string? DeclaredType = null, bool Resolved = false) : GesScriptNode
 {
     public string SignatureLabel => ExternalLabel ?? GesMessageSignature.UnlabeledParameterName;
 }
@@ -77,6 +81,17 @@ internal static class GesSyntaxTreeNodeLists
         return names;
     }
 
+    public static IReadOnlyList<ushort>? ToResolvedPositions(IReadOnlyList<GesParameterNode> parameters)
+    {
+        List<ushort>? positions = null;
+        for (var index = 0; index < parameters.Count; index++)
+        {
+            if (parameters[index].Resolved) (positions ??= []).Add((ushort)index);
+        }
+
+        return positions;
+    }
+
     public static IReadOnlyList<string> ToSignatureLabels(IReadOnlyList<GesParameterNode> parameters)
     {
         if (parameters.Count == 0) return [];
@@ -101,7 +116,9 @@ internal static class GesSyntaxTreeNodeLists
 internal enum GesEventHandlerDispatchKind
 {
     ExactSignature,
-    MessageName
+    MessageName,
+    // `on changeRequest(request) for @Type`: Message is the handle type name with `@` (specs/Language.md#change-requests).
+    ChangeRequest
 }
 
 internal sealed record GesEventHandlerNode(
@@ -123,13 +140,26 @@ internal sealed record GesEventHandlerNode(
 
     // The `|` groups of the matching filters, each of at least two tags; empty without any.
     public IReadOnlyList<IReadOnlyList<string>> MatchingAlternatives { get; } = RequiredTagAlternatives ?? [];
+
+    // The ascending positions of the parameters marked `resolved`; null without any.
+    public IReadOnlyList<ushort>? ResolvedArguments { get; } = GesSyntaxTreeNodeLists.ToResolvedPositions(ParameterList);
 }
 
 internal sealed record GesTypeDefinitionNode(string Name, IReadOnlyList<GesTypeFieldDefinitionNode> Fields) : GesScriptNode;
-internal sealed record GesTypeFieldDefinitionNode(string Name, string TypeName, GesExpressionNode? MinimumExpression, GesExpressionNode? MaximumExpression, GesExpressionNode? ComputedExpression, string? ConstructorLabel) : GesScriptNode
+internal sealed record GesTypeFieldDefinitionNode(string Name, string TypeName, GesExpressionNode? MinimumExpression, GesExpressionNode? MaximumExpression, GesExpressionNode? ComputedExpression, string? ConstructorLabel,
+    GesExpressionNode? DefaultExpression = null, string? ElementTypeName = null, long ListBound = 0, bool ListExact = false) : GesScriptNode
 {
     public bool IsConstructorParameter => ConstructorLabel is not null;
+
+    // Whether the field is a `:List(T)`, whose elements are cast to T and which `max n` or `exactly n` bounds.
+    public bool IsTypedList => ElementTypeName is not null;
 }
+// `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]`: an internal handle type owned by the script.
+internal sealed record GesHandleDefinitionNode(string Name, string RecordTypeName, string? RootName, GesHandleKeyNode? Key) : GesScriptNode;
+
+// A handle key: `:Text max n` or `:Number integer between a and b`.
+internal sealed record GesHandleKeyNode(bool IsText, long Minimum, long Maximum, long MaximumLength) : GesScriptNode;
+
 internal sealed record GesPredicateDefinitionNode(string Name, IReadOnlyList<GesParameterNode> ParameterList, GesExpressionNode Expression) : GesScriptNode
 {
     public IReadOnlyList<string> Parameters { get; } = GesSyntaxTreeNodeLists.ToParameterNames(ParameterList);
@@ -148,7 +178,13 @@ internal enum GesPublishStatementKind
     Publish
 }
 
-internal sealed record GesSendExpressionNode(GesPublishStatementKind Kind, GesExpressionNode Message, IReadOnlyList<GesExpressionNode> Tags, GesExpressionNode? Delay) : GesExpressionNode;
+// A deferred send has a Watch condition on Watched; BoundIndex is the message argument the watched entry fills in, or -1.
+internal sealed record GesSendExpressionNode(GesPublishStatementKind Kind, GesExpressionNode Message, IReadOnlyList<GesExpressionNode> Tags, GesExpressionNode? Delay, GesExpressionNode? Name = null, bool Repeat = false,
+    GesWatchCondition? Watch = null, GesExpressionNode? Watched = null, int BoundIndex = -1) : GesExpressionNode;
+// Mode 0 cancels the timer named by Name, 1 every named timer and 2 every delayed send of the sending instance.
+internal sealed record GesCancelExpressionNode(int Mode, GesExpressionNode? Name) : GesExpressionNode;
+// `subscribe` or `unsubscribe` of a store, a root's parts or an entry; it yields whether the host holds the subscription.
+internal sealed record GesSubscribeExpressionNode(bool Unsubscribe, GesExpressionNode Target) : GesExpressionNode;
 internal sealed record GesPublishStatementNode(GesPublishStatementKind Kind, GesExpressionNode MessageExpression, IReadOnlyList<GesExpressionNode> TagExpressions) : GesStatementNode;
 internal sealed record GesLetStatementNode(string Identifier, GesExpressionNode Expression) : GesStatementNode;
 internal sealed record GesStatementBodyNode(bool IsBlock, IReadOnlyList<GesStatementNode> Statements) : GesScriptNode;
@@ -160,6 +196,36 @@ internal sealed record GesForStatementNode(string Identifier, GesIterationSource
 }
 internal sealed record GesSeededRandomStatementNode(GesExpressionNode SeedExpression, GesStatementBodyNode Body) : GesStatementNode;
 internal sealed record GesExpressionStatementNode(GesExpressionNode Expression) : GesStatementNode;
+
+// `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
+internal sealed record GesDecisionStatementNode(bool Accept, string? Detail) : GesStatementNode;
+
+// One step of a refusal's place: a field of the state and, with an index expression, one element of its List.
+internal readonly record struct GesRefusalStep(string Name, GesExpressionNode? Index);
+
+// `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#refusing-at-places), which
+// collects one issue; Place is null for the whole entry.
+internal sealed record GesRefusalStatementNode(GesExpressionNode Entry, IReadOnlyList<GesRefusalStep>? Place, string? Detail) : GesStatementNode;
+
+// `transaction [overwrite] { … }`, or `let Binding be transaction …`: the verbs of one atomic store change (specs/Language.md#transactions).
+internal sealed record GesTransactionStatementNode(bool Overwrite, GesExpressionNode? Key, IReadOnlyList<GesStatementNode> Statements, string? Binding) : GesStatementNode;
+
+internal enum GesVerbKind
+{
+    Set,
+    Add,
+    Subtract,
+    Scale,
+    Raise,
+    Lower,
+    Append,
+    RemoveFirst,
+    Remove,
+}
+
+// One store verb inside a transaction block. Path names a field of a store entry, optionally one list element; `remove` names
+// an entry, the parts of a root entry or a whole store. Value is absent for `remove` and `remove first`.
+internal sealed record GesVerbStatementNode(GesVerbKind Verb, GesExpressionNode Path, GesExpressionNode? Value) : GesStatementNode;
 
 // Expression nodes
 
@@ -192,7 +258,8 @@ internal enum GesUnaryOperator
     Tan,
     Asin,
     Acos,
-    Atan
+    Atan,
+    TypeOf
 }
 
 internal enum GesIntrinsicFunction
@@ -271,6 +338,7 @@ internal static class GesOperatorText
             GesUnaryOperator.Asin => "asin",
             GesUnaryOperator.Acos => "acos",
             GesUnaryOperator.Atan => "atan",
+            GesUnaryOperator.TypeOf => "type of",
             _ => op.ToString()
         };
 
@@ -381,12 +449,34 @@ internal sealed record GesBinaryExpressionNode(GesExpressionNode Left, GesBinary
 internal sealed record GesPredicateCallExpressionNode(GesExpressionNode? Value, string PredicateName) : GesExpressionNode;
 internal sealed record GesExtensionPredicateExpressionNode(GesExpressionNode Value, string ExtensionName, string FunctionName) : GesExpressionNode;
 internal sealed record GesTypeCheckExpressionNode(GesExpressionNode Value, string TypeName) : GesExpressionNode;
+// `:Type(reference)`: TypeName is the bound type name, such as `quantity:m/s`, `number`, `@Unit` or `Unit`.
+internal sealed record GesTypeValueExpressionNode(string TypeName) : GesExpressionNode;
+// `x is Hit(target, _)`: true for a Message or Handler of exactly this signature; Labels holds `_` for an unlabeled position.
+internal sealed record GesSignatureCheckExpressionNode(GesExpressionNode Value, string Message, IReadOnlyList<string> Labels) : GesExpressionNode;
 internal sealed record GesNothingCheckExpressionNode(GesExpressionNode Value) : GesExpressionNode;
 internal sealed record GesTypeCastExpressionNode(GesExpressionNode Value, string TypeName) : GesExpressionNode;
 internal sealed record GesDiceCountPatternNode(int Count, GesExpressionNode? Face) : GesDicePatternNode;
 internal sealed record GesMemberAccessExpressionNode(GesExpressionNode Target, string Member) : GesExpressionNode;
 internal sealed record GesCombinedCollectionExpressionNode(string Operation, IReadOnlyList<GesExpressionNode> Sources) : GesExpressionNode;
 internal sealed record GesForeachSelectorNode(string Identifier, GesExpressionNode Expression) : GesCollectionSelectorNode;
+
+// `@X` and `@X(root)` before their selector; only a store read may hold one (specs/Language.md#stores). The type name
+// keeps its `@`.
+internal sealed record GesStoreExpressionNode(string TypeName, GesExpressionNode? Root, GesExpressionNode? Part = null) : GesExpressionNode;
+
+internal enum GesStoreSelector
+{
+    Count,
+    Keys,
+    Values,
+    Entries,
+    Bytes,
+    EntryBytes,
+}
+
+// `@X[:count]`, `@X[:keys]`, `@X[:values]` and `@X[:entries]`, with a root the same of that root's parts; `@X[:bytes]` and
+// `@X[:entryBytes]` of an internal type.
+internal sealed record GesStoreReadExpressionNode(string TypeName, GesExpressionNode? Root, GesStoreSelector Selector) : GesExpressionNode;
 
 internal sealed record GesCollectionAccessExpressionNode(GesExpressionNode Target, GesCollectionSelectorNode Selector) : GesExpressionNode;
 
@@ -416,6 +506,10 @@ internal sealed record GesSelectSelectorNode(string Identifier, GesExpressionNod
 internal sealed record GesMapSelectorNode(string Identifier, GesExpressionNode KeyProjection, GesExpressionNode? ValueProjection) : GesCollectionSelectorNode;
 internal sealed record GesMinSelectorNode(string Identifier, GesExpressionNode Projection) : GesCollectionSelectorNode;
 internal sealed record GesMaxSelectorNode(string Identifier, GesExpressionNode Projection) : GesCollectionSelectorNode;
+
+// `[:argmax]` and `[:argmin]`: the position of the first greatest or least projection; over a store, Keys reads the
+// handles at the same positions and the result is the winner's handle.
+internal sealed record GesArgExtremaSelectorNode(string Identifier, GesExpressionNode Projection, bool IsMax, GesExpressionNode? Keys = null) : GesCollectionSelectorNode;
 internal sealed record GesContainsSelectorNode(string Mode, GesExpressionNode ValueExpression) : GesCollectionSelectorNode;
 internal sealed record GesSortSelectorNode(string Direction) : GesCollectionSelectorNode;
 internal sealed record GesDistinctSelectorNode(string? Identifier, GesExpressionNode? Projection) : GesCollectionSelectorNode;

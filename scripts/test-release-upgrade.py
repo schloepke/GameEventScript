@@ -2,7 +2,7 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 
-"""Isolated 0.5.0 consumer upgrade smoke tests; never publishes packages or tags. Each version builds the consumer
+"""Isolated 0.6.0 consumer upgrade smoke tests; never publishes packages or tags. Each version builds the consumer
 source committed with it, so breaking pre-1.0 API changes are checked as the documented migration."""
 import argparse
 import base64
@@ -16,12 +16,12 @@ import subprocess
 from verification_workspace import verification_workspace
 
 ROOT = Path(__file__).resolve().parents[1]
-BASELINE = '0.5.0'
-BASELINE_COMMIT = 'ecf9e2c87030d469f228bc52be15d91ccfa6ecd3'
-CANDIDATE = '0.6.0-upgrade-test'
-FIXTURES = ROOT / 'conformance/fixtures/Release050'
-# The Network packages are new since the baseline release.
-MODULES = {BASELINE: ('Runtime', 'Compiler', 'SwiftBridge', 'Syntax', 'Generator')}
+BASELINE = '0.6.0'
+BASELINE_COMMIT = 'd42059965dc7917474d8530482262832c455290c'
+CANDIDATE = '0.7.0-upgrade-test'
+FIXTURES = ROOT / 'conformance/fixtures/Release060'
+# The baseline release has the same modules as the candidate.
+MODULES = {BASELINE: ('Runtime', 'Compiler', 'SwiftBridge', 'Syntax', 'Generator', 'Network', 'NetworkSockets')}
 CANDIDATE_MODULES = ('Runtime', 'Compiler', 'SwiftBridge', 'Syntax', 'Generator', 'Network', 'NetworkSockets')
 # NuGet package names of modules whose SwiftPM product name differs.
 CSHARP_PACKAGES = {'NetworkSockets': 'Network.Sockets'}

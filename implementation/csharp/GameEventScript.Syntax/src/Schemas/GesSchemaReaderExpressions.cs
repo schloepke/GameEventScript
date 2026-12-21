@@ -253,8 +253,8 @@ internal sealed partial class GesSchemaSourceReader
     private GesSchemaExpressionSyntax Function(string name, int offset, params GesSchemaExpressionSyntax[] arguments)
         => Checked(new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Function, Name = name, Children = arguments, Offset = offset });
 
-    // Member access `record.field`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, and the
-    // projection `list[:select item => value]`.
+    // Member access `record.field`, the meta members `handle.@root`, `.@id` and `.@part`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, the
+    // selectors with a condition `list[:count item where condition]`, `[:any …]` and `[:all …]`, and the projection `list[:select item => value]`.
     private GesSchemaExpressionSyntax ReadPostfix()
     {
         var value = ReadPrimary();
@@ -268,20 +268,30 @@ internal sealed partial class GesSchemaSourceReader
                 continue;
             }
 
+            if (At(".@") && _position + 2 < _text.Length && GesText.IsAsciiLower(_text[_position + 2]))
+            {
+                var offset = _position += 2;
+                var meta = ReadName(GesText.IsFieldName, "meta member name");
+                value = Checked(new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Meta, Name = meta, Children = [value], Depth = value.Depth + 1, Offset = offset });
+                continue;
+            }
+
             if (!At("[")) return value;
             var start = _position++;
             SkipTrivia();
             Expect(':');
             var selector = ReadWord();
             SkipTrivia();
-            if (selector == "count")
+            if (selector == "count" && Consume(']'))
             {
-                Expect(']');
                 value = Node(GesSchemaExpressionKind.Count, start, value);
                 continue;
             }
 
-            if (selector is not ("sum" or "select")) throw new SyntaxFailure(start, "A computed expression takes the list selectors :sum, :count and :select.");
+            if (selector == "filter")
+                throw new SyntaxFailure(start, "A computed expression has no :filter. Count the elements with [:count item where condition], or test them with [:any item where condition] or [:all item where condition].");
+            if (selector is not ("sum" or "count" or "any" or "all" or "select"))
+                throw new SyntaxFailure(start, "A computed expression takes the list selectors :sum, :count, :any, :all and :select.");
             if (selector == "sum" && Consume(']'))
             {
                 value = Node(GesSchemaExpressionKind.Sum, start, value);
@@ -290,15 +300,27 @@ internal sealed partial class GesSchemaSourceReader
 
             var variable = ReadName(GesText.IsFieldName, "variable name");
             SkipSpaces();
-            if (!At("=>")) throw Failure("Expected '=>'.");
-            _position += 2;
+            if (selector is "sum" or "select")
+            {
+                if (!At("=>")) throw Failure("Expected '=>'.");
+                _position += 2;
+            }
+            else ExpectWord("where");
+
             SkipContinuation();
             var projection = ReadExpression();
             SkipTrivia();
             Expect(']');
             value = Checked(new GesSchemaExpressionSyntax
             {
-                Kind = selector == "sum" ? GesSchemaExpressionKind.Sum : GesSchemaExpressionKind.Select,
+                Kind = selector switch
+                {
+                    "sum" => GesSchemaExpressionKind.Sum,
+                    "count" => GesSchemaExpressionKind.Count,
+                    "any" => GesSchemaExpressionKind.Any,
+                    "all" => GesSchemaExpressionKind.All,
+                    _ => GesSchemaExpressionKind.Select
+                },
                 Name = variable,
                 Children = [value, projection],
                 Depth = System.Math.Max(value.Depth, projection.Depth) + 1,
@@ -343,6 +365,7 @@ internal sealed partial class GesSchemaSourceReader
         }
 
         if (Consume('$')) return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Constant, Name = ReadName(GesText.IsConstantName, "constant name"), Offset = offset };
+        if (Consume('#')) return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Tag, Name = ReadName(GesText.IsTagName, "tag name"), Offset = offset };
         foreach (var word in new[] { "true", "false" })
             if (AtWord(word))
             {
@@ -404,6 +427,24 @@ internal sealed partial class GesSchemaSourceReader
             if (function == "atan2" ? arguments.Count != 2 : arguments.Count is not (2 or 3))
                 throw new SyntaxFailure(offset, function == "atan2" ? "atan2 takes two arguments: atan2(y, x)." : "hypot takes two or three arguments.", Code.InvalidExpression);
             return Function(function, offset, arguments.ToArray());
+        }
+
+        // `self` and `party.name` read the entry and the party of a visibility rule; a field of either name is written in
+        // backticks.
+        if (AtWord("self"))
+        {
+            ReadWord();
+            return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Self, Offset = offset };
+        }
+
+        if (AtWord("party"))
+        {
+            ReadWord();
+            if (!At(".") || _position + 1 >= _text.Length || !(GesText.IsAsciiLower(_text[_position + 1]) || _text[_position + 1] == '`'))
+                throw new SyntaxFailure(offset, "party reads a party value as party.name; a field named party is written `party`.", Code.InvalidExpression);
+            _position++;
+            var party = At("`") ? ReadQuotedName() : ReadName(GesText.IsFieldName, "party value name");
+            return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Party, Name = party, Offset = offset };
         }
 
         if (At("`")) return new GesSchemaExpressionSyntax { Kind = GesSchemaExpressionKind.Name, Name = ReadQuotedName(), Offset = offset };
@@ -509,10 +550,11 @@ internal sealed partial class GesSchemaSourceReader
         return tokens.Count > 0 && tokens[0].Kind == GesTokenKind.Identifier && tokens[0].Text == name;
     }
 
-    private bool IsExpressionLiteralEnd(int index)
+    // A minus continues only the exponent of a decimal literal; in a hexadecimal literal such as `0x1e - 1`, `e` is a digit.
+    private bool IsExpressionLiteralEnd(int start, int index)
     {
         var c = _text[index];
-        if (c == '-') return !(index > 1 && _text[index - 1] is 'e' or 'E' && _text[index - 2] is >= '0' and <= '9');
+        if (c == '-') return !(index > 1 && _text[index - 1] is 'e' or 'E' && _text[index - 2] is >= '0' and <= '9' && !(_text[start] == '0' && start + 1 < _text.Length && _text[start + 1] == 'x'));
         return IsLiteralEnd(index) || c is '[' or ']' or '+' or '*' or '<' or '>' or '=';
     }
 

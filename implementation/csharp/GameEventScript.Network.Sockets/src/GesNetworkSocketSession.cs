@@ -85,6 +85,12 @@ public sealed class GesNetworkSocketSession : IGesNetworkLink
     /// <summary>Gets the connection this session carries. Use it only on the thread that calls <see cref="Receive"/> and <see cref="Transmit"/>.</summary>
     public GesNetworkConnection Connection { get; }
 
+    /// <summary>
+    /// Gets the address of the client whose socket a listener accepted (specs/Network.md#client-addresses): the peer of the
+    /// socket, or behind a trusted proxy of a WebSocket listener the address it forwards; null for the session of a client.
+    /// </summary>
+    public GesNetworkAddress? RemoteAddress { get; private init; }
+
     /// <summary>Opens a TCP connection for a client connection of the stream transport.</summary>
     /// <param name="host">The server's host name or address.</param>
     /// <param name="port">The server's port.</param>
@@ -183,23 +189,23 @@ public sealed class GesNetworkSocketSession : IGesNetworkLink
         }
     }
 
-    internal static GesNetworkSocketSession FromStream(GesNetworkConnection connection, Stream stream, IDisposable owner, GesNetworkSocketSignal? signal = null)
+    internal static GesNetworkSocketSession FromStream(GesNetworkConnection connection, Stream stream, IDisposable owner, GesNetworkSocketSignal? signal = null, GesNetworkAddress? address = null)
     {
-        var session = new GesNetworkSocketSession(connection, null, signal);
+        var session = new GesNetworkSocketSession(connection, null, signal) { RemoteAddress = address };
         session.Start(stream, null, null, owner);
         return session;
     }
 
-    internal static GesNetworkSocketSession FromWebSocket(GesNetworkConnection connection, WebSocket socket, IDisposable owner, GesNetworkSocketSignal? signal = null)
+    internal static GesNetworkSocketSession FromWebSocket(GesNetworkConnection connection, WebSocket socket, IDisposable owner, GesNetworkSocketSignal? signal = null, GesNetworkAddress? address = null)
     {
-        var session = new GesNetworkSocketSession(connection, null, signal);
+        var session = new GesNetworkSocketSession(connection, null, signal) { RemoteAddress = address };
         session.Start(null, socket, null, owner);
         return session;
     }
 
-    internal static GesNetworkSocketSession FromPeer(GesNetworkConnection connection, GesNetworkDatagramPeer peer, GesNetworkSocketSignal? signal)
+    internal static GesNetworkSocketSession FromPeer(GesNetworkConnection connection, GesNetworkDatagramPeer peer, GesNetworkSocketSignal? signal, GesNetworkAddress? address)
     {
-        var session = new GesNetworkSocketSession(connection, peer, signal);
+        var session = new GesNetworkSocketSession(connection, peer, signal) { RemoteAddress = address };
         session.Start(null, null, peer.Socket, peer);
         return session;
     }

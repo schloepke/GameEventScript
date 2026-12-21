@@ -10,7 +10,8 @@ namespace GameEventScript.Syntax;
 
 /// <summary>
 /// Reads GES document text: a bracket-free root of entries, an optional schema header, comments and line-break
-/// separators around the data literals of <c>parse</c>. Reading stops at the first error.
+/// separators around the data literals of <c>parse</c>. Reading stops at the first error. Store files and the
+/// references of their documents are read only on request (specs/Documents.md#stores).
 /// </summary>
 internal sealed class GesDocumentReader
 {
@@ -19,19 +20,349 @@ internal sealed class GesDocumentReader
     internal const int MaximumItems = 65536;
 
     private readonly string _text;
+    // Whether store references and pinned handles may appear, as in the documents of a store.
+    private readonly bool _references;
+    // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
+    private readonly bool _names;
+    // How many explicit forms enclose the value being read; their arguments take no bare names.
+    private int _forms;
+    // How many block bodies enclose the value being read; there `}` also ends a token.
+    private int _bodies;
+    // How many block parts enclose the value being read; there, at any depth, a word starts no block (specs/Documents.md#blocks).
+    private int _parts;
+    private bool _hasNames;
+    private readonly List<int> _blockHeads = [];
     private int _position;
     private int _items;
     private GesDocumentDiagnostic? _error;
 
-    private GesDocumentReader(string text) => _text = text;
+    private GesDocumentReader(string text, bool references, bool names = false)
+    {
+        _text = text;
+        _references = references;
+        _names = names;
+    }
 
-    internal static GesDocumentSyntax Read(string text)
+    // Reads a document; with `references`, a state document of a store entry, whose values may be references. With
+    // `names`, for a schema check, a value that is no literal but a bare name becomes a name node and a block a block
+    // node (specs/Documents.md#blocks).
+    internal static GesDocumentSyntax Read(string text, bool references = false, bool names = false)
     {
         if (GesText.CountScalars(text) > MaximumInputScalars)
-            return new GesDocumentSyntax(text, null, GesDocumentSchemaSyntax.None, "", new Code(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", MaximumInputScalars));
-        var reader = new GesDocumentReader(text);
+            return new GesDocumentSyntax(text, null, GesDocumentSchemaSyntax.None, "", InputLimit());
+        var reader = new GesDocumentReader(text, references, names);
         var root = reader.ReadDocument(out var schema, out var schemaName);
-        return new GesDocumentSyntax(text, reader._error is null ? root : null, schema, schemaName, reader._error ?? (root is null ? reader.Error(Code.InvalidLiteral, reader._position) : null));
+        var error = reader._error;
+        return new GesDocumentSyntax(text, error is null ? root : null, schema, schemaName, error ?? (root is null ? reader.Error(Code.InvalidLiteral, reader._position) : null))
+        {
+            HasNames = reader._hasNames,
+            BlockHeads = reader._blockHeads.ToArray()
+        };
+    }
+
+    private static GesDocumentDiagnostic InputLimit() => new(Code.LimitExceeded, 0, 0, "MaxLiteralInputScalars", MaximumInputScalars);
+
+    // Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
+    // are checked against their state schemas, so a value that is no literal but a bare name becomes a name node and a
+    // block a block node.
+    internal static GesStoreSyntax ReadStore(string text)
+    {
+        if (GesText.CountScalars(text) > MaximumInputScalars) return new GesStoreSyntax(text, true, [], 0, [], InputLimit());
+        var reader = new GesDocumentReader(text, references: true, names: true);
+        var items = new List<GesStoreItem>();
+        var typeNames = new List<string>();
+        reader.ReadStoreFile(items, typeNames, out var isStore, out var headerOffset);
+        return new GesStoreSyntax(text, isStore, typeNames.ToArray(), headerOffset, items.ToArray(), reader._error)
+        {
+            BlockHeads = reader._blockHeads.ToArray()
+        };
+    }
+
+    private void ReadStoreFile(List<GesStoreItem> items, List<string> typeNames, out bool isStore, out int headerOffset)
+    {
+        if (_text.Length > 0 && _text[0] == '\uFEFF') _position = 1;
+        SkipWhitespace();
+        headerOffset = _position;
+        isStore = IsStoreHeader();
+        if (!isStore || !ReadStoreHeader(typeNames)) return;
+        SkipSpacesAndComments();
+        if (_position < _text.Length && !AtLineBreak)
+        {
+            Fail(Code.UnexpectedToken, _position);
+            return;
+        }
+        SkipWhitespace();
+        // With one type the root is that type's body; with several only sections and imports stand there.
+        var body = typeNames.Count == 1 ? typeNames[0] : null;
+        while (_position < _text.Length)
+        {
+            var itemStart = _position;
+            if (IsSchemaHeader() || IsStoreHeader())
+            {
+                Fail(Code.MisplacedSchemaHeader, itemStart);
+                return;
+            }
+            if (_items >= MaximumItems)
+            {
+                Limit("MaxLiteralItems", MaximumItems, itemStart);
+                return;
+            }
+            _items++;
+            if (_text[_position] == '@')
+            {
+                if (!ReadSection(items)) return;
+            }
+            else if (IsItemWord("import"))
+            {
+                if (!ReadImport(body ?? "", items)) return;
+            }
+            else if (body is null)
+            {
+                if (IsItemWord("module")) Fail(Code.UnexpectedModule, itemStart, itemStart + 6);
+                else Fail(Code.UnexpectedToken, itemStart);
+                return;
+            }
+            else if (IsItemWord("module"))
+            {
+                if (!ReadModule(body, items)) return;
+            }
+            else if (!ReadStoreEntry(body, "", -1, items))
+            {
+                return;
+            }
+            SkipSpacesAndComments();
+            if (_position == _text.Length) break;
+            if (!Consume(',') && !AtLineBreak)
+            {
+                Fail(Code.UnexpectedToken, _position);
+                return;
+            }
+            SkipWhitespace();
+            if (_position < _text.Length && _text[_position] == ',')
+            {
+                Fail(Code.UnexpectedToken, _position);
+                return;
+            }
+        }
+    }
+
+    private bool IsStoreHeader() => StartsWord(":Store");
+
+    // `:Store(@TypeName, ...)` with distinct type names.
+    private bool ReadStoreHeader(List<string> typeNames)
+    {
+        _position += 6;
+        SkipWhitespace();
+        var open = _position;
+        if (!Consume('(')) return Fail(Code.InvalidSchemaHeader, _position) is not null;
+        while (true)
+        {
+            SkipWhitespace();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
+            var argument = _position;
+            if (!Consume('@') || ReadName() is not { } name || !GesText.IsTypeName(name) || typeNames.Contains(name)) return Fail(Code.InvalidSchemaHeader, argument) is not null;
+            typeNames.Add(name);
+            SkipWhitespace();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
+            if (Consume(')')) return true;
+            if (!Consume(',')) return Fail(Code.InvalidSchemaHeader, _position) is not null;
+        }
+    }
+
+    // `import 'path'` in the body of `section`, or with an empty section at the root of a file of several types.
+    private bool ReadImport(string section, List<GesStoreItem> items)
+    {
+        var itemStart = _position;
+        _position += 6;
+        SkipSpacesAndComments();
+        if (ReadImportPath(out var pathOffset) is not { } path) return false;
+        items.Add(new GesStoreItem(GesStoreItemKind.Import, section, "", "", itemStart, null, path, pathOffset));
+        return true;
+    }
+
+    // `@TypeName { body }`; sections do not nest. Whether the type belongs to the header is the store reader's check.
+    private bool ReadSection(List<GesStoreItem> items)
+    {
+        var sectionStart = _position;
+        _position++;
+        if (ReadName() is not { } name || !GesText.IsTypeName(name)) return Fail(Code.InvalidKey, sectionStart) is not null;
+        SkipSpacesAndComments();
+        var open = _position;
+        if (!Consume('{')) return Fail(Code.UnexpectedToken, _position) is not null;
+        items.Add(new GesStoreItem(GesStoreItemKind.Section, name, "", name, sectionStart, null, "", -1));
+        SkipWhitespace();
+        if (Consume('}')) return true;
+        if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
+        while (true)
+        {
+            var itemStart = _position;
+            if (IsSchemaHeader() || IsStoreHeader()) return Fail(Code.MisplacedSchemaHeader, itemStart) is not null;
+            if (_text[_position] == '@') return Fail(Code.UnexpectedToken, itemStart) is not null;
+            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, itemStart) is not null;
+            _items++;
+            if (IsItemWord("import"))
+            {
+                if (!ReadImport(name, items)) return false;
+            }
+            else if (IsItemWord("module"))
+            {
+                if (!ReadModule(name, items)) return false;
+            }
+            else if (!ReadStoreEntry(name, "", -1, items))
+            {
+                return false;
+            }
+            var separator = Separator('}', open);
+            if (separator != 0) return separator > 0;
+        }
+    }
+
+    // Whether the text continues with the item word `import` or `module` and no `:` follows it, which would make the
+    // word a key.
+    private bool IsItemWord(string word)
+    {
+        if (!_text.AsSpan(_position).StartsWith(word.AsSpan(), StringComparison.Ordinal)) return false;
+        var position = _position + word.Length;
+        if (position < _text.Length && (IsStoreKeyCharacter(_text[position]) || _text[position] is '.' or '/' or '\'')) return false;
+        var saved = _position;
+        _position = position;
+        SkipSpacesAndComments();
+        var isWord = _position == _text.Length || _text[_position] != ':';
+        _position = saved;
+        return isWord;
+    }
+
+    // `module name { entries }`; module blocks do not nest and hold no imports.
+    private bool ReadModule(string section, List<GesStoreItem> items)
+    {
+        _position += 6;
+        SkipSpacesAndComments();
+        var nameStart = _position;
+        var nameEnd = StoreNameEnd(_position);
+        if (nameEnd < 0) return Fail(Code.InvalidKey, nameStart) is not null;
+        var name = _text.Substring(nameStart, nameEnd - nameStart);
+        _position = nameEnd;
+        SkipSpacesAndComments();
+        var open = _position;
+        if (!Consume('{')) return Fail(Code.UnexpectedToken, _position) is not null;
+        SkipWhitespace();
+        if (Consume('}')) return true;
+        if (_position == _text.Length) return Fail(Code.UnclosedBracket, open) is not null;
+        while (true)
+        {
+            var entryStart = _position;
+            if (IsItemWord("module")) return Fail(Code.UnexpectedModule, entryStart, entryStart + 6) is not null;
+            if (IsItemWord("import")) return Fail(Code.UnexpectedToken, entryStart, entryStart + 6) is not null;
+            if (IsSchemaHeader() || IsStoreHeader()) return Fail(Code.MisplacedSchemaHeader, entryStart) is not null;
+            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, entryStart) is not null;
+            _items++;
+            if (!ReadStoreEntry(section, name, nameStart, items)) return false;
+            var separator = Separator('}', open);
+            if (separator != 0) return separator > 0;
+        }
+    }
+
+    // `key: value` or `key: import 'path'`, whose key is an id and an optional `/part`, each quoted or bare
+    // (specs/Documents.md#store-files).
+    private bool ReadStoreEntry(string section, string module, int moduleOffset, List<GesStoreItem> items)
+    {
+        var keyStart = _position;
+        var keyEnd = GesHandleLiteral.ScanSegment(_text, keyStart, false, out var key, out var keyQuoted);
+        if (keyEnd < 0) return Fail(_position < _text.Length && _text[_position] == '\'' ? Code.UnclosedText : Code.InvalidKey, keyStart) is not null;
+        string? part = null;
+        var partQuoted = false;
+        if (keyEnd < _text.Length && _text[keyEnd] == '/' && !GesHandleLiteral.IsComment(_text, keyEnd))
+        {
+            var partStart = keyEnd + 1;
+            keyEnd = GesHandleLiteral.ScanSegment(_text, partStart, true, out var partText, out partQuoted);
+            if (keyEnd < 0) return Fail(partStart < _text.Length && _text[partStart] == '\'' ? Code.UnclosedText : Code.InvalidKey, partStart) is not null;
+            part = partText;
+        }
+        _position = keyEnd;
+        SkipSpacesAndComments();
+        if (!Consume(':')) return Fail(Code.MissingColon, _position) is not null;
+        SkipSpacesAndComments();
+        var name = new GesStoreKey(key, keyQuoted, part, partQuoted, moduleOffset);
+        if (_text.AsSpan(_position).StartsWith("import".AsSpan(), StringComparison.Ordinal)
+            && (_position + 6 == _text.Length || !IsStoreKeyCharacter(_text[_position + 6])))
+        {
+            _position += 6;
+            SkipSpacesAndComments();
+            if (ReadImportPath(out var pathOffset) is not { } path) return false;
+            items.Add(new GesStoreItem(GesStoreItemKind.EntryImport, section, module, key, keyStart, null, path, pathOffset, name));
+            return true;
+        }
+        var valueStart = _position;
+        // An entry's value is a Map literal, never a block.
+        if (ReadEntryValue(0, block: false) is not { } value) return false;
+        if (value.Kind != GesDocumentNodeKind.Map) return Fail(Code.UnexpectedToken, valueStart) is not null;
+        items.Add(new GesStoreItem(GesStoreItemKind.Entry, section, module, key, keyStart, value, "", -1, name));
+        return true;
+    }
+
+    // A non-empty quoted import path on the import's line.
+    private string? ReadImportPath(out int pathOffset)
+    {
+        pathOffset = _position;
+        if (_position == _text.Length || _text[_position] is not ('\'' or '"'))
+        {
+            Fail(Code.UnexpectedToken, _position);
+            return null;
+        }
+        var path = GesTextLiteralReader.Read(_text, ref _position);
+        if (path is null)
+        {
+            Fail(Code.UnclosedText, pathOffset);
+            return null;
+        }
+        if (path.Length == 0)
+        {
+            Fail(Code.InvalidLiteral, pathOffset, _position);
+            return null;
+        }
+        return path;
+    }
+
+    private static bool IsStoreKeyCharacter(char value) => value is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or >= '0' and <= '9' or '_' or '-';
+
+    // The end of a store name, keys joined by `.`, from `start`; -1 when no key starts there or a `.` ends it.
+    private int StoreNameEnd(int start)
+    {
+        var position = start;
+        while (true)
+        {
+            var keyStart = position;
+            while (position < _text.Length && IsStoreKeyCharacter(_text[position])) position++;
+            if (position == keyStart) return -1;
+            if (position == _text.Length || _text[position] != '.') return position;
+            position++;
+        }
+    }
+
+    // Reads a handle, or with references a reference or pinned handle, at the `@` at `start`. A reference's identity is
+    // its name. Returns the end, or -1 when no well-formed handle or reference that a delimiter follows is there.
+    private int ScanHandle(int start, out bool reference, out string identity, out bool versioned, out int pin)
+    {
+        reference = false;
+        if (!_references)
+        {
+            pin = -1;
+            return GesHandleLiteral.Read(_text, start, false, out identity, out versioned, out _, _bodies > 0);
+        }
+        var nameEnd = StoreNameEnd(start + 1);
+        if (nameEnd > 0 && nameEnd + 1 < _text.Length && _text[nameEnd] == ':' && GesHandleLiteral.IsIdStart(_text[nameEnd + 1])
+            && GesText.IsTypeName(_text.Substring(start + 1, nameEnd - start - 1)))
+            return GesHandleLiteral.Read(_text, start, true, out identity, out versioned, out pin, _bodies > 0);
+        identity = "";
+        versioned = false;
+        pin = -1;
+        if (nameEnd < 0) return -1;
+        var end = nameEnd;
+        if (end < _text.Length && _text[end] == '~') pin = end++;
+        if (end < _text.Length && !GesHandleLiteral.IsDelimiter(_text, end, _bodies > 0)) return -1;
+        reference = true;
+        identity = _text.Substring(start + 1, nameEnd - start - 1);
+        return end;
     }
 
     private GesDocumentNode? ReadDocument(out GesDocumentSchemaSyntax schema, out string schemaName)
@@ -50,23 +381,30 @@ internal sealed class GesDocumentReader
         var record = schema == GesDocumentSchemaSyntax.Type;
         var keys = new List<string>();
         var keyOffsets = new List<int>();
+        var handleKeys = new List<bool>();
         var values = new List<GesDocumentNode>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         while (_position < _text.Length)
         {
             var entryStart = _position;
             if (IsSchemaHeader()) return Fail(Code.MisplacedSchemaHeader, entryStart);
+            // Store headers and module blocks belong only to store files.
+            if (IsStoreHeader()) return Fail(Code.InvalidSchemaHeader, entryStart);
+            if (IsItemWord("module")) return Fail(Code.UnexpectedModule, entryStart, entryStart + 6);
             if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, entryStart);
             _items++;
-            var key = ReadKey();
+            if (record && _text[entryStart] == '@') return Fail(Code.InvalidKey, entryStart);
+            var key = ReadEntryKey(out var isHandle, out var identity);
+            if (_error is not null) return null;
             if (key is null) return Fail(_text[entryStart] is '\'' or '"' ? Code.UnclosedText : Code.InvalidKey, entryStart);
             if (record && !GesText.IsFieldName(key)) return Fail(Code.InvalidKey, entryStart);
-            if (!seen.Add(key)) return Fail(Code.DuplicateKey, entryStart);
+            if (!seen.Add(identity)) return Fail(Code.DuplicateKey, entryStart);
             SkipSpacesAndComments();
             if (!Consume(':')) return Fail(Code.MissingColon, _position);
-            if (ReadEntryValue(0) is not { } value) return null;
+            if (ReadEntryValue(0, block: true) is not { } value) return null;
             keys.Add(key);
             keyOffsets.Add(entryStart);
+            handleKeys.Add(isHandle);
             values.Add(value);
             SkipSpacesAndComments();
             if (_position == _text.Length) break;
@@ -74,7 +412,43 @@ internal sealed class GesDocumentReader
             SkipWhitespace();
             if (_position < _text.Length && _text[_position] == ',') return Fail(Code.UnexpectedToken, _position);
         }
-        return GesDocumentNode.Map(keys.ToArray(), values.ToArray(), keyOffsets.ToArray());
+        return GesDocumentNode.Map(keys.ToArray(), values.ToArray(), keyOffsets.ToArray(), HandleKeyFlags(handleKeys));
+    }
+
+    private static bool[]? HandleKeyFlags(List<bool> flags) => flags.Contains(true) ? flags.ToArray() : null;
+
+    // A Map key: a Text key, or a handle without a version or ref, or a reference without a pin. `identity` compares
+    // keys; a handle's never equals a Text's or a reference's. A malformed handle records its error.
+    private string? ReadEntryKey(out bool isHandle, out string identity)
+    {
+        SkipWhitespace();
+        isHandle = _position < _text.Length && _text[_position] == '@';
+        if (!isHandle)
+        {
+            var key = ReadKey();
+            identity = "t" + key;
+            return key;
+        }
+        var start = _position;
+        var end = ScanHandle(start, out var reference, out identity, out var versioned, out var pin);
+        if (end < 0 || versioned || pin >= 0)
+        {
+            Fail(Code.InvalidHandle, start, end < 0 ? start + 1 : end);
+            return null;
+        }
+        identity = (reference ? "r" : "h") + identity;
+        _position = end;
+        return _text.Substring(start, end - start);
+    }
+
+    private GesDocumentNode? ReadHandle()
+    {
+        var start = _position;
+        var end = ScanHandle(start, out var reference, out var identity, out _, out var pin);
+        if (end < 0) return Fail(Code.InvalidHandle, start, start + 1);
+        _position = end;
+        if (reference) return GesDocumentNode.Reference(identity, pin >= 0);
+        return GesDocumentNode.Handle(_text.Substring(start, (pin >= 0 ? pin : end) - start), pin >= 0);
     }
 
     private bool IsSchemaHeader() => StartsWord(":Schema");
@@ -118,8 +492,9 @@ internal sealed class GesDocumentReader
         }
     }
 
-    // The value after a Map or root key: key-only entries are true; otherwise the value starts on the key's line.
-    private GesDocumentNode? ReadEntryValue(int depth)
+    // The value after a Map or root key: key-only entries are true; otherwise the value starts on the key's line. With
+    // `block`, the value may be a block.
+    private GesDocumentNode? ReadEntryValue(int depth, bool block)
     {
         SkipSpacesAndComments();
         if (_position == _text.Length || AtLineBreak || _text[_position] is ',' or ']')
@@ -129,16 +504,267 @@ internal sealed class GesDocumentReader
             return implied;
         }
 
-        return ReadValue(depth);
+        return ReadValue(depth, block);
     }
 
-    private GesDocumentNode? ReadValue(int depth)
+    // Reads a value; with `block`, at a place that takes a block (specs/Documents.md#blocks).
+    private GesDocumentNode? ReadValue(int depth, bool block = false)
     {
         SkipWhitespace();
         var start = _position;
+        var items = _items;
+        var form = start < _text.Length && _text[start] == ':';
+        if (form) _forms++;
         var value = ReadValueAtPosition(depth);
+        if (form) _forms--;
+        // A value that is no literal may be a block or a bare name, which keep the error plain reading reports for them.
+        if (value is null && _names && _forms == 0 && _error is { LimitName: null } pending)
+        {
+            var headEnd = block && _parts == 0 ? BlockHeadEnd(start) : -1;
+            if (headEnd >= 0)
+            {
+                _error = null;
+                _items = items;
+                _hasNames = true;
+                value = ReadBlock(start, headEnd, pending, depth);
+            }
+            else if (BareName(start, pending) is { } name)
+            {
+                _error = null;
+                _items = items;
+                _hasNames = true;
+                value = name;
+            }
+        }
+
         if (value is not null) value.Start = start;
         return value;
+    }
+
+    // The end of a block's head word at `start`: a tag name other than true, false and nothing that `{` follows directly,
+    // or spaces or tabs and then `{` or the start of a value; -1 when no block starts there.
+    private int BlockHeadEnd(int start)
+    {
+        if (start >= _text.Length || !GesText.IsAsciiLower(_text[start])) return -1;
+        var end = start;
+        while (end < _text.Length && IsNameCharacter(_text[end])) end++;
+        var word = _text.Substring(start, end - start);
+        if (!GesText.IsTagName(word) || word is "true" or "false" or "nothing" || end == _text.Length) return -1;
+        if (_text[end] == '{') return end;
+        if (_text[end] is not (' ' or '\t')) return -1;
+        var next = end;
+        while (next < _text.Length && _text[next] is ' ' or '\t') next++;
+        return next < _text.Length && (_text[next] == '{' || StartsValue(next)) ? end : -1;
+    }
+
+    // Whether a value may start at `position`: a quote, `@`, `:`, `[`, `#`, a digit, a sign or `.`, a letter or `_`.
+    private bool StartsValue(int position)
+    {
+        var c = _text[position];
+        if (c == '/' && position + 1 < _text.Length && _text[position + 1] == '/') return false;
+        return c is '\'' or '"' or '@' or ':' or '[' or '#' or '+' or '-' or '.' or '_' || GesText.IsAsciiLetter(c) || GesText.IsAsciiDigit(c);
+    }
+
+    // A block `head positional, label: value { body }` whose head ends at `headEnd` (specs/Documents.md#blocks). Its
+    // pending error is the one reading reported before blocks were read: the plain error of a head that `{` follows
+    // directly, otherwise document.unexpectedToken at the token after the head.
+    private GesDocumentNode? ReadBlock(int start, int headEnd, GesDocumentDiagnostic plain, int depth)
+    {
+        _position = headEnd;
+        while (_text[_position] is ' ' or '\t') _position++;
+        var pending = _position == headEnd ? plain : Error(Code.UnexpectedToken, _position);
+        _blockHeads.Add(start);
+        if (depth >= MaximumDepth) return Limit("MaxLiteralDepth", MaximumDepth, start);
+        if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, start);
+        _items++;
+        GesDocumentNode? positional = null;
+        var labels = new List<string>();
+        var labelOffsets = new List<int>();
+        var values = new List<GesDocumentNode>();
+        if (_text[_position] != '{')
+        {
+            while (true)
+            {
+                if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+                _items++;
+                if (LabelEnd() is var labelEnd && labelEnd >= 0)
+                {
+                    var labelStart = _position;
+                    var label = _text.Substring(labelStart, labelEnd - labelStart);
+                    if (labels.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
+                    _position = labelEnd;
+                    SkipSpacesAndComments();
+                    _position++;
+                    _parts++;
+                    var value = ReadPartValue(depth + 1);
+                    _parts--;
+                    if (value is null) return null;
+                    labels.Add(label);
+                    labelOffsets.Add(labelStart);
+                    values.Add(value);
+                }
+                else
+                {
+                    _parts++;
+                    positional = ReadValue(depth + 1);
+                    _parts--;
+                    if (positional is null) return null;
+                }
+
+                // After a comma the parts continue only with a label; otherwise the comma belongs to the container.
+                SkipSpacesAndComments();
+                if (_position == _text.Length || _text[_position] != ',') break;
+                var comma = _position++;
+                SkipWhitespace();
+                if (LabelEnd() >= 0) continue;
+                _position = comma;
+                break;
+            }
+        }
+
+        GesDocumentNode? body = null;
+        var open = -1;
+        if (_position < _text.Length && _text[_position] == '{')
+        {
+            open = _position;
+            if (depth + 1 >= MaximumDepth) return Limit("MaxLiteralDepth", MaximumDepth, open);
+            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, open);
+            _items++;
+            _position++;
+            _bodies++;
+            body = ReadBody(depth + 2, open);
+            _bodies--;
+            if (body is null) return null;
+            body.Start = open;
+        }
+
+        return GesDocumentNode.Block(_text.Substring(start, headEnd - start), positional, labels.ToArray(), values.ToArray(), labelOffsets.ToArray(), body, open, pending);
+    }
+
+    // The end of a block label at the position, a field name that a colon follows on its line, or -1.
+    private int LabelEnd()
+    {
+        var position = _position;
+        if (position == _text.Length || !GesText.IsAsciiLower(_text[position])) return -1;
+        while (position < _text.Length && (GesText.IsAsciiLetter(_text[position]) || GesText.IsAsciiDigit(_text[position]))) position++;
+        var end = position;
+        while (position < _text.Length && _text[position] is ' ' or '\t') position++;
+        return position < _text.Length && _text[position] == ':' ? end : -1;
+    }
+
+    // The value of a block label: a key-only label is true; otherwise a value or a bare name, never a block.
+    private GesDocumentNode? ReadPartValue(int depth)
+    {
+        SkipSpacesAndComments();
+        if (_position == _text.Length || AtLineBreak || _text[_position] is ',' or ']' or '{' or '}')
+        {
+            var implied = GesDocumentNode.BooleanValue(true);
+            implied.Start = _position;
+            return implied;
+        }
+
+        return ReadValue(depth);
+    }
+
+    // The elements of a block body after its `{`, separated like List items.
+    private GesDocumentNode? ReadBody(int depth, int open)
+    {
+        SkipWhitespace();
+        if (Consume('}')) return GesDocumentNode.List([]);
+        if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
+        var values = new List<GesDocumentNode>();
+        while (_position < _text.Length)
+        {
+            if (_items >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            _items++;
+            if (ReadValue(depth, block: true) is not { } item) return null;
+            values.Add(item);
+            var separator = Separator('}', open);
+            if (separator < 0) return null;
+            if (separator > 0) return GesDocumentNode.List(values.ToArray());
+        }
+        return null;
+    }
+
+    // Whether a store file reads the text as one bare name of the form, a type also as a reference `@Name`, which a place
+    // that only a `:Type` value fits reads as that type (specs/Documents.md#references).
+    internal static bool ReadsAsStoreName(string text, GesDocumentNameForm form)
+    {
+        var reader = new GesDocumentReader(text, references: true, names: true);
+        if (reader.ReadValue(0) is not { } value || reader._error is not null || reader._position != text.Length) return false;
+        if (value.Kind == GesDocumentNodeKind.Name) return value.NameForm == form;
+        return form == GesDocumentNameForm.Type && value.Kind == GesDocumentNodeKind.Reference && !value.Pinned && text == "@" + value.Name;
+    }
+
+    // A bare name ending where a value ends: a type reference `@Name`, `@Name(:P)` or `:Name`, names joined by `.`, or a
+    // message name with its labels, `SetLevel(level, _)`.
+    private GesDocumentNode? BareName(int start, GesDocumentDiagnostic pending)
+    {
+        if (start >= _text.Length) return null;
+        var position = start;
+        GesDocumentNode? name = null;
+        if (_text[position] is ':' or '@')
+        {
+            if (GesTypeReferenceText.Read(_text, ref position) is { } reference)
+                name = GesDocumentNode.BareName(GesDocumentNameForm.Type, reference.Text, [], pending);
+        }
+        else if (GesText.IsAsciiLetter(_text[position]) || _text[position] == '_')
+        {
+            while (true)
+            {
+                while (position < _text.Length && IsNameCharacter(_text[position])) position++;
+                if (position + 1 >= _text.Length || _text[position] != '.' || !(GesText.IsAsciiLetter(_text[position + 1]) || _text[position + 1] == '_')) break;
+                position++;
+            }
+
+            var word = _text.Substring(start, position - start);
+            if (position < _text.Length && _text[position] == '(')
+            {
+                if (!GesText.IsMessageName(word) || Labels(ref position) is not { } labels) return null;
+                name = GesDocumentNode.BareName(GesDocumentNameForm.Signature, word, labels, pending);
+            }
+            else name = GesDocumentNode.BareName(GesDocumentNameForm.Word, word, [], pending);
+        }
+
+        if (name is null || position < _text.Length && !IsWhitespace(_text[position]) && _text[position] is not (',' or ']' or ')') && !(_bodies > 0 && _text[position] == '}')
+            && !(position + 1 < _text.Length && _text[position] == '/' && _text[position + 1] == '/')) return null;
+        _position = position;
+        return name;
+    }
+
+    // The labels of a bare signature after its name, each a field name or `_` and none twice; null when they are no labels.
+    private string[]? Labels(ref int position)
+    {
+        var labels = new List<string>();
+        position++;
+        while (position < _text.Length && IsWhitespace(_text[position])) position++;
+        if (position < _text.Length && _text[position] == ')')
+        {
+            position++;
+            return [];
+        }
+
+        while (position < _text.Length)
+        {
+            var start = position;
+            while (position < _text.Length && IsNameCharacter(_text[position])) position++;
+            var label = _text.Substring(start, position - start);
+            if (label != "_" && !GesText.IsFieldName(label) || labels.Contains(label) && label != "_") return null;
+            labels.Add(label);
+            while (position < _text.Length && IsWhitespace(_text[position])) position++;
+            if (position == _text.Length) return null;
+            if (_text[position] == ')')
+            {
+                position++;
+                return labels.ToArray();
+            }
+
+            if (_text[position] != ',') return null;
+            position++;
+            while (position < _text.Length && IsWhitespace(_text[position])) position++;
+        }
+
+        return null;
     }
 
     private GesDocumentNode? ReadValueAtPosition(int depth)
@@ -150,6 +776,7 @@ internal sealed class GesDocumentReader
             var text = GesTextLiteralReader.Read(_text, ref _position);
             return text is null ? Fail(Code.UnclosedText, valueStart) : GesDocumentNode.Text(text);
         }
+        if (_text[_position] == '@') return ReadHandle();
         if (_text[_position] == ':')
         {
             if (StartsWord(":Vector")) return ReadSpatial(depth, point: false);
@@ -180,6 +807,7 @@ internal sealed class GesDocumentReader
         var start = _position;
         _position = GesNumberLiteral.TokenEnd(_text, _position, brackets: true);
         EndTokenAtComment(start);
+        if (_bodies > 0 && _text.IndexOf('}', start, _position - start) is var brace && brace >= 0) _position = brace;
         if (_position == start) return Fail(Code.UnexpectedToken, _position);
         var token = _text.AsSpan(start, _position - start);
         if (token.SequenceEqual("true".AsSpan())) return GesDocumentNode.BooleanValue(true);
@@ -205,7 +833,7 @@ internal sealed class GesDocumentReader
         if (name is null || !GesText.IsTypeName(name)) return Fail(Code.InvalidLiteral, formStart);
         // Built-in names are case-sensitive; documents know no Program Record constructors.
         if (!GesLiteralForms.IsBuiltinName(name)) return Fail(Code.UnknownType, formStart);
-        var builtin = name.ToLowerInvariant();
+        var builtin = GesLiteralForms.FormName(name);
         SkipWhitespace();
         var open = _position;
         // `:Dice [...]` with whitespace is the Dice result literal, read after this form fails.
@@ -213,6 +841,15 @@ internal sealed class GesDocumentReader
         SkipWhitespace();
         if (builtin is "handler" or "message" && _position < _text.Length && GesText.IsAsciiUpper(_text[_position]))
             return ReadMessageForm(depth + 1, builtin == "handler", formStart, open);
+        if (builtin == "handlerSet") return ReadHandlerSet(formStart, open);
+        if (builtin == "type")
+        {
+            // `:Type(...)` holds one type reference, never a value.
+            if (GesTypeReferenceText.Read(_text, ref _position) is not { } reference) return Fail(Code.InvalidLiteral, formStart);
+            SkipWhitespace();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
+            return Consume(')') ? GesDocumentNode.TypeValue(reference.Text) : Fail(Code.InvalidLiteral, formStart);
+        }
         var labels = new List<string>();
         var values = new List<GesDocumentNode>();
         if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
@@ -313,6 +950,52 @@ internal sealed class GesDocumentReader
         }
         if (Consume(')')) return result;
         return _position == _text.Length ? Fail(Code.UnclosedBracket, outerOpen) : Fail(Code.UnexpectedToken, _position);
+    }
+
+    // `:HandlerSet(Name(labels), ...)` after its opening parenthesis: distinct signatures, a repeated one is a duplicate key.
+    private GesDocumentNode? ReadHandlerSet(int formStart, int open)
+    {
+        var handlers = new List<GesDocumentNode>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
+        if (Consume(')')) return GesDocumentNode.HandlerSet([]);
+        while (_position < _text.Length)
+        {
+            if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+            var handlerStart = _position;
+            var name = ReadName();
+            if (name is null || !GesText.IsMessageName(name)) return Fail(Code.InvalidLiteral, formStart);
+            SkipWhitespace();
+            var handlerOpen = _position;
+            if (!Consume('(')) return Fail(Code.InvalidLiteral, formStart);
+            SkipWhitespace();
+            var labels = new List<string>();
+            if (_position == _text.Length) return Fail(Code.UnclosedBracket, handlerOpen);
+            if (!Consume(')'))
+            {
+                while (_position < _text.Length)
+                {
+                    if (_items++ >= MaximumItems) return Limit("MaxLiteralItems", MaximumItems, _position);
+                    var labelStart = _position;
+                    var label = ReadName();
+                    if (label is null) return Fail(Code.InvalidLiteral, formStart);
+                    if (label != "_" && !GesText.IsFieldName(label)) return Fail(Code.InvalidKey, labelStart);
+                    if (label != "_" && labels.Contains(label)) return Fail(Code.DuplicateKey, labelStart);
+                    labels.Add(label);
+                    var labelSeparator = Separator(')', handlerOpen);
+                    if (labelSeparator < 0) return null;
+                    if (labelSeparator > 0) break;
+                }
+            }
+
+            if (!seen.Add(name + "(" + string.Join(",", labels) + ")")) return Fail(Code.DuplicateKey, handlerStart);
+            handlers.Add(GesDocumentNode.Handler(name, labels.ToArray()));
+            var separator = Separator(')', open);
+            if (separator < 0) return null;
+            if (separator > 0) break;
+        }
+
+        return _position > 0 && _text[_position - 1] == ')' ? GesDocumentNode.HandlerSet(handlers.ToArray()) : null;
     }
 
     // Callers skip any permitted whitespace first; a type name follows its `:` directly, like the source type token.
@@ -460,12 +1143,24 @@ internal sealed class GesDocumentReader
         if (_position == _text.Length) return Fail(Code.UnclosedBracket, open);
 
         var saved = _position;
-        var key = ReadKey();
-        SkipSpacesAndComments();
-        var isMap = key is not null && Consume(':');
+        bool isMap;
+        if (_text[_position] == '@')
+        {
+            var end = ScanHandle(_position, out _, out _, out _, out _);
+            if (end >= 0) _position = end;
+            SkipSpacesAndComments();
+            isMap = end >= 0 && Consume(':');
+        }
+        else
+        {
+            var key = ReadKey();
+            SkipSpacesAndComments();
+            isMap = key is not null && Consume(':');
+        }
         _position = saved;
         var keys = isMap ? new List<string>() : null;
         var keyOffsets = isMap ? new List<int>() : null;
+        var handleKeys = isMap ? new List<bool>() : null;
         var seen = isMap ? new HashSet<string>(StringComparer.Ordinal) : null;
         var values = new List<GesDocumentNode>();
         while (_position < _text.Length)
@@ -476,24 +1171,26 @@ internal sealed class GesDocumentReader
             {
                 SkipWhitespace();
                 var keyStart = _position;
-                key = ReadKey();
+                var key = ReadEntryKey(out var isHandle, out var identity);
+                if (_error is not null) return null;
                 if (key is null) return Fail(keyStart < _text.Length && _text[keyStart] is '\'' or '"' ? Code.UnclosedText : Code.InvalidKey, keyStart);
-                if (!seen!.Add(key)) return Fail(Code.DuplicateKey, keyStart);
+                if (!seen!.Add(identity)) return Fail(Code.DuplicateKey, keyStart);
                 SkipSpacesAndComments();
                 if (!Consume(':')) return Fail(Code.MissingColon, _position);
-                if (ReadEntryValue(depth) is not { } entry) return null;
+                if (ReadEntryValue(depth, block: true) is not { } entry) return null;
                 keys!.Add(key);
                 keyOffsets!.Add(keyStart);
+                handleKeys!.Add(isHandle);
                 values.Add(entry);
             }
             else
             {
-                if (ReadValue(depth) is not { } item) return null;
+                if (ReadValue(depth, block: true) is not { } item) return null;
                 values.Add(item);
             }
             var separator = Separator(']', open);
             if (separator < 0) return null;
-            if (separator > 0) return isMap ? GesDocumentNode.Map(keys!.ToArray(), values.ToArray(), keyOffsets!.ToArray()) : GesDocumentNode.List(values.ToArray());
+            if (separator > 0) return isMap ? GesDocumentNode.Map(keys!.ToArray(), values.ToArray(), keyOffsets!.ToArray(), HandleKeyFlags(handleKeys!)) : GesDocumentNode.List(values.ToArray());
         }
         return null;
     }
@@ -529,30 +1226,33 @@ internal sealed class GesDocumentReader
     {
         var first = _text[start];
         if (first is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '_') return Fail(Code.UnquotedText, start, end);
-        return Fail(HasUnknownUnit(start, end) ? Code.UnknownUnit : Code.InvalidLiteral, start, end);
+        var suffix = UnitSuffixStart(start, end);
+        if (suffix < 0) return Fail(Code.InvalidLiteral, start, end);
+        var ambiguous = GesQuantityUnits.AmbiguousSpellingAt(_text, suffix, end);
+        return Fail(ambiguous is not null && suffix + ambiguous.Length == end ? Code.AmbiguousUnit : Code.UnknownUnit, start, end);
     }
 
-    // A numeric prefix followed by an ASCII letter, `°` or `/` is a number with an unknown unit suffix.
-    private bool HasUnknownUnit(int start, int end)
+    // The start of the unit suffix when a numeric prefix is followed by an ASCII letter, `°` or `/`, else -1.
+    private int UnitSuffixStart(int start, int end)
     {
         var index = start;
         if (index < end && _text[index] is '+' or '-') index++;
         // An invalid hexadecimal number has no unit suffix.
-        if (end - index >= 2 && _text[index] == '0' && _text[index + 1] == 'x') return false;
+        if (end - index >= 2 && _text[index] == '0' && _text[index + 1] == 'x') return -1;
         var digits = SkipDigits(ref index, end);
         if (index < end && _text[index] == '.')
         {
             index++;
             digits |= SkipDigits(ref index, end);
         }
-        if (!digits) return false;
+        if (!digits) return -1;
         if (index < end && _text[index] is 'e' or 'E')
         {
             var exponent = index + 1;
             if (exponent < end && _text[exponent] is '+' or '-') exponent++;
             if (SkipDigits(ref exponent, end)) index = exponent;
         }
-        return index < end && _text[index] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '°' or '/';
+        return index < end && _text[index] is >= 'a' and <= 'z' or >= 'A' and <= 'Z' or '°' or '/' ? index : -1;
     }
 
     private bool SkipDigits(ref int index, int end)

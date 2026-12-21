@@ -1,0 +1,52 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of a network that lists several views of one type: the full state and two projections, one of them filtered,
+// with a rule each, whose functions of a projection name it; a type with an only projected view; an attached type with a line
+// of its own, whose rules read the root of the handle; and one that its block leaves without a store. Two views accept changes,
+// one with a rule of its own for them.
+// A handle through :WorkflowLabel, which is not listed, reads :WorkflowPublic. The layout therefore lists the stores.
+wire schema :Workflow as {
+  title: :Text max 40
+  owner: @Account
+  isOpen: :Boolean
+  isArchived: :Boolean
+}
+projection :WorkflowPublic of :Workflow as { title, isOpen }
+projection :WorkflowLabel of :WorkflowPublic as { title }
+projection :ArchivedWorkflow of :Workflow where isArchived
+
+wire schema :Account as { name: :Text max 40, isPublic: :Boolean }
+projection :AccountPublic of :Account as { name }
+wire schema :Personal as { mail: :Text max 80, isShared: :Boolean }
+wire schema :Seat as { label: :Text max 20 }
+
+handle @Workflow of :Workflow with id :Number integer between 0 and 999 versioned by revision
+handle @Account of :Account with id :Text max 32 versioned by hash(#ges)
+handle @AccountPersonal of :Personal attached to @Account
+handle @AccountSeat of :Seat attached to @Account with part :Number integer between 0 and 9
+
+wire schema :Board as {
+  first: @Workflow~ optional
+  rest: :List(@Workflow(:WorkflowPublic)) max 8
+  label: @Workflow(:WorkflowLabel) optional
+  personal: @AccountPersonal optional
+  seat: @AccountSeat optional
+}
+
+network :Office as {
+  party account: @Account
+  party isAdmin: :Boolean
+  server publishes :Board latest
+  server owns @Workflow {
+    as :WorkflowPublic accepting changes from client where owner = party.account and not isArchived visible where owner = party.account or isOpen
+    as @Workflow sending state accepting changes from client visible where party.isAdmin or owner = party.account
+    as :ArchivedWorkflow visible where party.isAdmin
+  }
+  server owns @Account {
+    as :AccountPublic visible where isPublic
+    attached @AccountPersonal sending state accepting changes from client where self.@root = party.account visible where self.@root = party.account or isShared
+  }
+  client subscribes @Workflow(:WorkflowPublic)
+  client subscribes @Account
+  client subscribes @AccountPersonal
+}

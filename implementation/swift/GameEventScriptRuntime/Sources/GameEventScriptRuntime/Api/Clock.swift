@@ -83,3 +83,39 @@ public final class GesVirtualClock: GesClock {
         elapsedMicroseconds += microseconds
     }
 }
+
+/// Supplies the wall-clock time that `:host.now()` of the standard host library (``GesHostLibrary``) reads
+/// (specs/HostRuntime.md#wall-clock). Unlike ``GesClock`` it may jump and go back; delays, leases and deadlines never read it.
+public protocol GesWallClock {
+    /// Whole milliseconds since 1970-01-01T00:00Z, negative before it.
+    var unixMilliseconds: Int64 { get }
+}
+
+/// The system's wall clock, the default of every host. Reading allocates nothing; a value may be shared.
+public struct GesSystemWallClock: GesWallClock, Sendable {
+    /// Creates the system's wall clock.
+    public init() {}
+
+    /// The system's current time in whole milliseconds since 1970-01-01T00:00Z.
+    public var unixMilliseconds: Int64 {
+        #if os(WASI)
+            // WASILibc's CLOCK_REALTIME is the address of a C object, which Swift does not import; `time` reads whole seconds.
+            return Int64(time(nil)) * 1_000
+        #else
+            var value = timespec()
+            clock_gettime(CLOCK_REALTIME, &value)
+            return Int64(value.tv_sec) * 1_000 + Int64(value.tv_nsec) / 1_000_000
+        #endif
+    }
+}
+
+/// A wall clock for deterministic simulation and tests, set by hand: its time changes only when ``unixMilliseconds`` is set, and
+/// it may go back. Not `Sendable`; one caller at a time, like the host that reads it.
+public final class GesVirtualWallClock: GesWallClock {
+    /// The current time in whole milliseconds since 1970-01-01T00:00Z. Setting reads no clock and pumps nothing.
+    public var unixMilliseconds: Int64
+
+    /// Creates a virtual wall clock.
+    /// - Parameter unixMilliseconds: The starting time in whole milliseconds since 1970-01-01T00:00Z.
+    public init(unixMilliseconds: Int64 = 0) { self.unixMilliseconds = unixMilliseconds }
+}

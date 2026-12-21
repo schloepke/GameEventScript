@@ -9,7 +9,8 @@
 
     /// Opens the TCP, WebSocket or UDP transport of a client end. Opening runs in the background on SwiftNIO's event
     /// loops: the end's first poll starts it, packets wait for it, and a failure to open ends the transport, so the
-    /// connection closes with `network.transportClosed`. One connector serves one client end.
+    /// connection closes with `network.transportClosed`. Each `connect(_:)` opens a new transport, so a reconnecting client
+    /// end connects anew on each attempt. One connector serves one client end.
     public final class GesNetworkSocketConnector: GesNetworkConnector {
         // Opens the transport into the inbox for a connection with the packet limit.
         private typealias Open = @Sendable (GesNetworkSocketInbox, Int) async throws -> (Channel, GesNetworkDatagramPeer?)

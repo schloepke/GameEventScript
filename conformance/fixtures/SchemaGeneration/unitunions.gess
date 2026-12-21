@@ -1,0 +1,13 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of unions whose alternatives differ by unit: a value's unit selects its alternative, a Number without one
+// counts as the unit none, and each Quantity beside another takes its unit into its path and, unlabeled, its unit's name
+// in generated code (`displayPoint`, `em`), while a label still names it, as `wide` does.
+type :UI_Size as :Quantity(dp) | :Quantity(em)
+
+wire(ui) model(ui) schema :UI_Panel as {
+  width: :UI_Size,
+  gap: :Number | :Quantity(dp),
+  inset: :Quantity(dp) between 0dp and 512dp step 0.5dp | :Quantity(em) between 0em and 32em step 0.125em | :Nothing,
+  sizes: :List(:Quantity(dp) | wide: :Quantity(em) | :Percentage) max 4
+}

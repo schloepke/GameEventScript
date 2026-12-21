@@ -10,6 +10,1635 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 
 ## Unreleased
 
+## [0.7.0] — 2026-12-21
+
+This release lets scripts work with objects that live outside a Program and share them over the network. Handles such
+as `@Unit:scout` name objects of the embedding, and resolvers answer their state, typed by a schema and narrowed by
+projections. Programs declare internal stores that the host keeps and that only `transaction` blocks change, all or
+nothing; store documents (`.gesd`) load, check and print them. Network sessions carry stores: the owner answers
+indexes, resolves and subscriptions, pushes only what changed, applies party values and visibility rules and takes
+change requests; sessions reconnect and resume. Further themes:
+
+- Leases record who works on an entry, and a host keeps its own storage of handle types that native code reads directly.
+- Seven date and time types (`:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:Duration`) in
+  scripts, schemas and documents.
+- Ids of several values, named types, type values, handler sets, block documents and many computed-field additions in
+  schemas.
+- A TypeScript client (runtime and network client end, prepared but not yet published to npm) and TypeScript output of
+  `ges schema generate`.
+- `ges build` and `ges launch` run the steps of a `build.gesd` file, incrementally and with `--watch`.
+- Named timers, heartbeats and deferred sends (`emit on change of …`), `Host.Reset()`, twenty new physical units
+  (UnitIds 31 to 50) and faster VMs, lazy Records and lazy model values.
+
+The [feature stability](docs/guide/distribution/Packages.md#feature-stability) table states what is settled: network
+ends, reconnecting and resuming, transports and pairs, handles and resolvers, stores over the network, store documents
+and transactions on internal stores are stable; change requests, leases, the host's own storage of handle types and
+reading it from native code, ids of several values and the date and time types are previews that may still change;
+the bytecode format is not promised between releases.
+
+### Added
+- Date and time values (specs/Semantics/Time.md): seven built-in types `:Instant`, `:DateTime`,
+  `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration`, without time zones, over the years 0001 to 9999 in
+  milliseconds. They read the ISO 8601 extended and basic forms, week and ordinal dates and offsets (`:Date("2026-12-16")`,
+  `"20261216" as :Date`, `:Instant("2026-12-16T10:30+01:00")`, `:Duration("P1Y2M3DT4H")`) and write only the extended form;
+  `as :Text` gives the constructor form, the part `iso` the bare text. Constructors take numeric parts (`:Date(2026, 12,
+  16)`, `:Duration(weeks: 2, hours: 36)`), combine a date and a time, and convert between a moment and a local date-time
+  with an offset of ISO text, an exact Duration or a seconds Quantity. Parts include `weekday`, `week` and `weekYear` of the
+  ISO week-numbering year. A Duration keeps months, days and milliseconds apart with one sign, so `P1D` and `PT24H` differ;
+  dates add months clamped to the month's end, every other mix gives `nothing`, values of one type compare, sort after
+  Bytes and hash by their parts, and `emit after`, named timers and `every` take an exact Duration. Product JSON writes
+  `{"type":"Date","value":"2026-12-16"}` and reads only that canonical text. Constant arguments that make no value are
+  `validate.invalidTypeConstructor`. C# has the value types `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`,
+  `GesYearMonth` and `GesDuration` with parsing, text, parts, arithmetic and `DateOnly`-compatible day numbers, and
+  `GesValue` factories and accessors; Swift has the same value types as `Codable` structs with throwing initializers,
+  `adding`/`subtracting` and `GesValue.date(_:)` and its siblings. Bytecode gains the type kinds `0x40..0x46` and
+  `ConstructData` up to eight parameters; existing Programs stay byte-identical. In `.gess` (specs/Schemas.md#date-and-time),
+  the seven types are field types with ISO text bounds and defaults (`due: :Date between '2026-01-01' and '2030-12-31'`,
+  `remindAt: :Time default '17:00'`) and `:Duration exact` or `:Duration calendar`; each value encodes as its count with a
+  range (a Date in 22 bits, a Time in 27), a Duration as its parts. Documents checked against a schema read such a field
+  from quoted ISO text (`due: '2026-12-16'`) and print it so. The generation and model layouts describe the fields
+  (`date`, `duration`, ...), and every CLI generates them in C#, Swift and TypeScript wire and model code as the runtime's
+  value types, writing a value outside the field's range or a Duration part its form excludes as `wire.outOfRange`. Both
+  bridges convert the value types in external fields and extension arguments and results, and Swift's `@GesField` infers
+  their types. C# adds `GesDateTime.FromMillisecondCount`, `GesTime.FromMillisecondOfDay`, `GesYearWeek.FromWeekCount` and
+  `GesYearMonth.FromMonthCount`, Swift the matching throwing initializers and `init()` at the zero count. The TypeScript
+  client has the seven classes with canonical `parse` and parts, `GesValue` factories and accessors, product JSON and
+  schema values; its entry point `@gameeventscript/runtime/time` reads every text form, makes values from their parts
+  (`dateFrom`, ...), gives the ISO week and adds the arithmetic and comparison. Its runtime budget grows by 2 KiB to 32 KiB, the client budgets to 59 and 64 KiB.
+  Transactions change date and time fields (specs/Language.md#date-and-time-verbs): `set` and `append` cast to the field's type,
+  also on external types, whose owner casts routed operands; `add` and `subtract` take a Duration (`add :Duration('P1M') to
+  task.due`), `raise` and `lower` keep the later or earlier value; a result that is `nothing` and an operand these verbs do not
+  take are `#typeMismatch`, and `scale` is `validate.invalidVerb`. Change checks and change bases handle such fields, and printed
+  stores load back. The standard host library gains `:host.now()`, the `:Instant` of the host's wall clock, read once per logical
+  message (specs/HostRuntime.md#wall-clock); C# `IGesWallClock`, `GesSystemWallClock`, `GesVirtualWallClock` and
+  `GesHostBuilder.WithWallClock`, Swift `GesWallClock`, `GesSystemWallClock`, `GesVirtualWallClock` and `withWallClock(_:)`.
+  Computed schema fields compare date and time fields of one type and read their numeric parts as whole numbers with fixed
+  ranges (specs/Schemas.md#computed-date-and-time): `late: :Boolean computed by done has value and done > due`, `weekday:
+  :Number integer computed by due.weekday`; ordering Durations needs both `exact`. Both runtimes and the TypeScript schema value
+  codec evaluate them, the TypeScript codec once `@gameeventscript/runtime/time` is imported, which `time` gains `days` for, and
+  every generator emits them in all three languages; computed fields still never read `:host.now()`.
+- Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
+  type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
+  tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and
+  quantities with a range and a `step`, and Lists of them, which count as sets. `GesHandleType.CreateHandle(value)` (Swift
+  `handle(_:)`) makes the handle and `IdValue` (Swift `idValue(_:)`) gives the value back. The id stays a Text, the JSON of
+  the value in its one canonical spelling, and the wire, documents, store files, hosts and network stores refuse every
+  other spelling, so one question never has two entries. Types with a root take such an id too. The generation layout
+  carries the id's form, and handles generated by `ges schema generate` in C#, Swift and TypeScript hold the canonical text
+  as `IdText` (`idText`), build from the id's value (`FromIdValue`) or a List's typed elements, give them back (`IdValue()`,
+  `Id`), and their readers refuse another spelling with `wire.invalidText`. `GesHandleKey.Takes` (Swift `takes(_:)`) is public,
+  and the TypeScript entry point `@gameeventscript/runtime/handle-id` offers `createHandle` and `idValue` over a layout's
+  handle type; the TypeScript client runs the network cases of such ids. Scripts read `h.@id` as the List or the Record, with
+  units, also a root's in `root`, and a statically typed read needs the type registered like a state read
+  (`link.missingHandleResolver`); `h as :Text` gives the text form. Types with a Number
+  or Text id keep their canonical form, hash, bytes and generated code.
+- Computed fields of schemas that are whole numbers (specs/Schemas.md#computed-integers): `passed: :Number integer computed by
+  checks[:count check where check.done]`, also for a `:Quantity(u)` and with `optional`. Loading proves from the declared
+  ranges that the expression is whole and stays within Int64, and refuses any other with `schema.invalidExpression` at the
+  part that is not. Generated code then gives the property an integer type: C# `long`, Swift models `Int` or `Int64` by its
+  proven range and wire records `Int64`, TypeScript `number` or `bigint`. A `type at` value at such a field is whole. The
+  descriptions have `IsInteger` (Swift `isInteger`) and the generation and model layouts `integer`, `lower` and `upper`.
+  Schemas without the word keep their canonical form, hash, layout and generated code.
+- Counts and tests with a condition in computed fields of schemas (specs/Schemas.md#computed-selectors): in `.gess`,
+  `steps[:count step where step.active]` counts the elements that pass, and `steps[:any step where step.active]` and
+  `steps[:all step where step.active]` test them, also in the rules of filtered projections and of visibility. They mean what
+  they mean in scripts: a condition that gives nothing does not pass, and an empty List gives 0, false and true. All
+  runtimes and the generated C#, Swift and TypeScript code evaluate them. `:filter` stays out of schemas, and its error names
+  the count with a condition. Schemas without them keep their canonical form, hash and generated code.
+- Leases (specs/HostRuntime.md#leases, guide "Let one client at a time edit an entry"): who works on an entry is now data of its owner.
+  - In `.gess`, `handle @WorkflowLease of :WorkflowLease leases @Workflow idle 900s grace 60s` declares the *lease type* of `@Workflow`,
+    with a record of the application for the holder. `idle` lies between 10 seconds and 24 hours, `grace` between 0 and 1 hour.
+    Elsewhere the type is a keyed type with the same canonical form and hash, which the times are no part of.
+  - `GesLeases` in the C# and the Swift Runtime keeps the leases of one type in memory, without a script host or a network. Sessions
+    acquire, prolong, take over and release them with change requests, the application's `IGesLeasePolicy` (Swift `GesLeasePolicy`)
+    decides who gets one with which record, and a lease ends after `idle` and `grace`, with its session and with its entry. A change
+    request against another session's lease is rejected with the new reason `#leased` (`GesTransactionReason.Leased`) and issues.
+  - A network server end takes the leases with `AddLeases` (Swift `addLeases(_:)`), a lone connection with `UseLeases` (Swift
+    `useLeases(_:session:)`). Each client then has a session that follows its connection, resuming included, requests are checked
+    for rights and leases, and every lease that begins or ends is pushed, but only to clients that see the leased entry. The side
+    that owns a lease type must own its root, else `schema.invalidRoute`.
+  - A script host takes them with `WithLeases` (Swift `withLeases(_:)`): scripts read and watch the lease type as a read-only source,
+    the host checks each change request once more before its validators, with the session the request names (`LeaseSession`,
+    `WithLeaseSession`), answers the compensation of a leased entry with `#conflict`, and ends the lease of an entry it removes.
+  - `GesLeaseView` in the C# and the Swift Network package and in the TypeScript entry point `@gameeventscript/network/lease` shows
+    a client whether it, somebody else or nobody holds the lease on an entry, why its own was lost and why a request was refused,
+    and sends the requests with `acquire`, `takeOver`, `acted` and `release`.
+- Checked slots for UI components (specs/Schemas.md#conditions-of-a-name): in `.gess`, `name in f` takes the
+  conditions `when t (#a, …)` and `or first`, such as `slot: :Tag max 32 name in slots or first when kind (#slot)
+  optional`. With `when` only a record whose closed Tag `t` holds a listed tag names an entry of the List, while every
+  other record holds a plain Text or Tag; with `or first` a name left out stands for the first entry, which must
+  exist. Documents, stores and host loads check both, neither decides which alternative a union takes, and bytes and
+  generated types do not change. `h.l` names a List in the entry that the handle field `h` names
+  (specs/Schemas.md#names-in-another-entry): `number: :Tag max 32 name in view.parameters` is a parameter of the used
+  view, and `children: :List(…) covering view.slots by kind (#fill: slot) or first unless optional when kind (#view)`
+  has the children fill its slots, each once and every one that is not `optional`. `@X in :P`
+  (specs/Schemas.md#restricted-handles) names only an entry that passes the rule of a filtered projection, such as a
+  view that needs no slot filled, also in a union alternative, a List or with `when t (#a, …)`; another entry is the
+  new `document.invalidEntry`, and the handle still reads the full state. Reading a store checks what names another
+  entry after all entries, across files and in circles, and reports every misfit at its position with the place of the
+  used entry, in `GesStore.Read`, `ReadState`, `ges document check`, `store export` and `build`; hosts, commits and
+  the wire check none of these. `GesSchemaType.AnchorList` holds the List and `Within` the projection. Schemas without
+  the clauses keep their canonical form and hash.
+- Long fields in schemas (specs/Schemas.md#clauses-across-lines): in `.gess` a line break, comments and blank lines may
+  precede each clause of a field and its type, such as `max`, `covering`, `path in`, `between`, `optional`, `block`, `default`
+  and `computed by`, also in message arguments, named types and handle ids, and the `where` of a projection. A word before `:` at the start of a line stays
+  the next field, so every schema keeps its meaning, canonical form and hash. `ges schema format` writes a schema field or
+  named type that is wider than 100 characters with its clauses on lines of their own.
+- Ordinals of generated Swift tag enums (specs/Schemas.md#model-types): every closed Tag's enum and the `Member` enum of a
+  model message set has `ordinal`, its place in declared order (`UInt8`, above 256 cases `UInt16`), and hashes by it instead
+  of by its text, so sets and dictionaries keyed by tags are faster; raw value, `Codable`, GES values and documents keep
+  the text. C# promises the same place as `(int)tag`; C# and TypeScript output does not change. Regenerate checked-in Swift
+  models; a hand-written `ordinal` or `hash(into:)` in an extension of a generated enum no longer compiles and is to be
+  deleted. Generated Swift types may no longer be called `Hasher` or `UInt16`.
+- Swift `GesTagSet<Tag>` (specs/PublicApi.md#tag-sets): a set of tags as one 64-bit word, a trivial value with array
+  literals, the operations of `SetAlgebra` and conversion from and to `Set<Tag>`, which never allocates and tests a member
+  with a shift and a mask. Its tags adopt the protocol `GesTag`, as generated tag enums of at most 64 cases do. In C# a
+  mask of `1UL << (int)tag` serves the same purpose.
+- Generic code over generated models (specs/Schemas.md#generic-code-over-models): every generated message model and every
+  model of a message set with parameters adopts `IGesMessageModel` (Swift `GesMessageModel`) and names its message with
+  `MessageName` (Swift `static let messageName`), the declared name without message suffix or namespace, so a library can
+  register handlers by model type. Swift `GesModel` requires `init(gesValue:)`. In C# every message model and every schema
+  model with values has a static `ModelReader`, a `GesMessageModelReader<T>` or `GesModelReader<T>`, which generic code
+  takes as an argument, because a C# 9 interface cannot require a static method. A message argument or set parameter named
+  `messageName`, and in C# also a field, argument or parameter `modelReader`, is `generate.nameCollision`. Regenerate
+  checked-in models; hashes, layouts and bytes stay, and TypeScript output does not change.
+- `GesNetworkServerEnd.PollValues` with `IGesNetworkValueHandler` (Swift `pollValues(_:)`,
+  specs/Network.md#decoded-messages): a second poll of the untyped server end that reports the events of `Poll` with each
+  message decoded as a `GesValue`, so a library can serve any network without generated wire code. A message that does not
+  decode closes its client, as on a typed end, and never reaches the handler. The guide shows a
+  [generic server](docs/guide/Network.md#11-generic-servers).
+- `GameEventScriptHost.Wants(name, tags)` and `HandlerRevision` (Swift `wants(_:tags:)` and `handlerRevision`,
+  specs/HostRuntime.md#message-semantics):
+  asks whether a current registration of the name, or an `undeliverable` one, accepts the tags by dispatch's tag filters,
+  without building or receiving a message; a false answer means `Receive` refuses every such message until
+  `HandlerRevision` changes, which happens only on a successful Load, detach, native subscribe and unsubscribe, a successful Start and
+  Reset. Tags are a `GesMessageTags` or tags as given; neither form allocates. C# dispatch now compares a message's
+  normalized tags directly instead of normalizing each filter tag again, which makes tag-filtered dispatch faster (about
+  190 to 115 ns per received and dispatched message with four filtered handlers).
+- Lazy handle states and model values (specs/HostRuntime.md#model-answers, specs/Schemas.md#lazy-model-values): the
+  generated `ToGesValue()` (Swift `toGesValue()`) of every model type of a schema gives a lazy Record over its generated
+  source, a snapshot of the model taken when it is called (C# copies the fields, Swift the struct); computed fields are
+  evaluated with the snapshot, and a record whose computed field or `:Nothing` union alternative gives `nothing` gives the
+  eager Record, which keeps that entry. Every record of such a schema that a field holds directly, optionally or as a List
+  element at any depth is a lazy Record of its own over a snapshot taken with the outer one, also in message arguments, so a
+  List of records is a List of lazy Records whose `[:count]` converts no element; records in Maps, unions and handle Maps,
+  `ToStoredValue()` and the TypeScript output stay eager. A
+  resolver's model answer whose value is such a lazy Record stays lazy in the host: scripts read a handle member by the
+  field index each linked Program caches per name and shape, without building the state (Swift no longer builds the full
+  map on the first member read); an unfiltered projection of a lazy state is a lazy Record over it; a state versioned by
+  value is never built by the host. A script's whole-record use of a lazy state costs one execution step per declared
+  field, once per lazy Record and charged to the host that last received it or a lazy Record holding it, also when several
+  Records share it, while maps the host builds for itself (checks,
+  projections, filter rules) cost nothing and the `hash(#ges)` content hash builds none. Collecting the Lists of handles
+  a message holds reads only the handle and nested fields of lazy Records. Scripted conformance resolvers answer `model`
+  literals (capability `lazy-records`). Reading one field of a 19-field handle state with a new revision per tick now
+  costs 312 instead of 1,672 bytes in C# (0.58 instead of 1.39 µs) and 4 instead of 12 allocations in Swift (2.0 instead of
+  6.8 µs). A whole use of a nested lazy Record (`as :Text`, equality, storing it) costs one step per declared field of that
+  record, once; field reads cost nothing. Reading one field of a nested 16-field record of a state with a new revision per
+  tick now costs 1,656 instead of 3,624 bytes in C# (0.53 instead of 1.84 µs) and 14 instead of 30 allocations in Swift
+  (1.8 instead of 8.1 µs); counting a List of eight such records reached through a Map of part handles costs 12,072 instead
+  of 27,816 bytes in C# (2.4 instead of 12.2 µs) and 87 instead of 202 allocations in Swift (7.7 instead of 56.3 µs). A
+  read the resolver answers unchanged allocates nothing in either port (0.21 µs in C#, 0.50 µs in Swift). Swift locates
+  the parts of each handle type text once per linked Program, so a handler's handle parameters cost 0.12 instead of
+  0.23 µs for three of them and a tick of 64 handlers with five handle parameters each 34 instead of 45 µs.
+  Regenerate checked-in models.
+- Lazy message arguments (specs/Schemas.md#lazy-model-values): a generated model message or set passes each model record
+  an argument holds, directly, optionally or as a List element, as a lazy Record over a generated source
+  (`<Schema>__Source`), a snapshot taken when the
+  message is built (with computed fields as for model values above), and binds its values to a signature and tags held
+  once (`GesMessageSignature.CreateMessage`, Swift `makeMessage`); closed tags convert through one checked Tag value per
+  case. `init(message:)` and `FromMessage` take such a Record back without reading a map (Swift returns the held copy,
+  C# a new model of the snapshot). Messages equal, hash and serialize as before. Building and queueing the 16-field
+  `Sensed` message now costs about 0.45 µs and 760 bytes in C# (eager before: 0.9 µs, 2,636 bytes) and 0.7 µs and 8.5
+  allocations in Swift (3.75 µs, 23.5); reading all fields still allocates nothing. Generated code now needs the runtime
+  of this release; regenerate checked-in models.
+- Message derivation (specs/PublicApi.md#message-derivation): `GesMessageTags` holds delivery tags checked once
+  (`GesMessageTags.Create(tags)`, `GesMessageTags.Of(message)`; Swift `GesMessageTags(_:)`, `GesMessageTags(of:)`);
+  `message.WithTags(GesMessageTags)` merges them without checking again, `message.WithLeadingArgument(name, value, tags)`
+  (Swift `withLeadingArgument(name:value:tags:)`) puts one argument in front and checks only its label, and
+  `GesMessageSignature.CreateMessage(values, tags)` (Swift `makeMessage(_:tags:)`) binds values to a held signature with
+  checked tags. Derived messages equal, hash and serialize like messages created the ordinary way, and lazy Record
+  arguments stay lazy. Deriving a delivery from a two-argument message allocates 352 bytes in C# (712 through
+  `Create`) and 4 allocations in Swift (9); building the 16-field `Sensed` message from a held signature costs 0.31 µs
+  and 784 bytes in C# (lazy through `Create` 0.39 µs, 1,256 bytes) and 0.8 µs and 9.5 allocations in Swift (1.45 µs,
+  16.5).
+- Lazy Records (specs/PublicApi.md#lazy-records): `GesValue.GesRecord(IGesRecordSource)` (Swift
+  `GesValue.record(_: any GesRecordSource)`) creates a Record whose fields an immutable source reads on demand, described
+  by a shared `GesRecordShape` with a `GesRecordFieldKind` per field; `RecordSource` (Swift `recordSource`) returns the
+  source. Scripts and APIs see the eager Record of the same fields. A script's field read finds the field by an index each
+  linked Program resolves once per name and shape and allocates nothing; a whole-record use builds the full map once and
+  costs a script handler of the host it is charged to one execution step per declared field
+  (specs/HostRuntime.md#lazy-records). Ref and internal-handle checks read only handle and nested fields.
+- `--watch` (specs/Build.md#watching): `ges build --watch` and `ges launch --watch` keep running after the first build.
+  Both CLIs poll the selected steps' input files, the build file and `build.local.gesd` every 250 ms (size,
+  modification time and permissions, then SHA-256; an input named as a symbolic link as the file it points to; file
+  patterns are expanded again only when a directory of a watched file changed and at least every 2 s) and, 200 ms after the last change, build the steps that read a changed file and their
+  dependents again, skipping what is up to date (`watch: src/a.txt changed, rebuilding.`, `watch: waiting for changes.`).
+  Files the build writes are not watched. A failed build keeps watching and builds its steps again with the next change;
+  a changed build file is read again (`watch: build.gesd changed, reloading.`), and one with errors prints them and
+  `watch: build.gesd has errors; the previous version stays in use.`. A launch restarts a process
+  (`process server: restarting.`, then SIGINT, SIGTERM after 5 s, SIGKILL after another 5 s, and its start line again)
+  when a step of its `restart` changed its output; a failed build restarts nothing, a process that ends is reported while
+  the others keep running, and a reload restarts processes whose command changed, stops removed ones and starts new
+  ones. SIGINT ends a watch with 130 (a launch also with 143 on SIGTERM) after stopping a running program or every
+  process. `--watch` with `--check` or `--plan` (build) or with `--plan` or `--no-build` (launch) is a usage error.
+- Incremental builds (specs/Build.md#incremental-builds): `ges build`, and `ges launch` when it builds, skip a step whose
+  key is unchanged since its last successful run and print `<kind> <name>: up to date.`; the summary counts them
+  (`Built target dist: 2 steps done, 8 up to date (0.3 s).`). A key is a SHA-256 over the CLI, its version and its
+  program files (so a rebuilt development CLI runs the steps again), the step's resolved arguments with parameters and variables, and its input and output files with their
+  contents and permissions (set sources, `files`, a `run` step's `inputs` and `outputs`, generated folders by their
+  manifest, copy sources and destinations), so a changed source, a hand-edited or deleted output or another `--param`/`--set` runs the step again.
+  An input named as a symbolic link counts as the file it finally points to, with that file's content hash and
+  permissions, and one that points to nothing matches nothing (`build.noMatch`).
+  A `run` step without `inputs` always runs. The keys live in canonical JSON in `.ges-build/state.json` beside the
+  build file (with its own `.gitignore`), written atomically after each step; a failed step forgets its key, and a
+  damaged or unknown state, also one with a single damaged entry, builds everything. A step's key holds its inputs as
+  they were before it ran, so an input edited while the step runs (also by the step itself) runs it again in the next
+  build or `--watch` round. Each record takes an exclusive lock on `.ges-build/state.lock`, reads `.ges-build/state.json`
+  again and changes only its step's entry, so builds of one build file running at the same time, also from both CLIs,
+  keep each other's steps. `--force` (build and launch) runs every step; `--check` and `--plan` ignore
+  the state. `force` joins the names a launch parameter may not take.
+- `GesStore.ReadState` (Swift `GesStore.readState`, specs/Documents.md#state-documents) reads a state document of a
+  handle type alone, against stores already read: every reference names the complete id in the store of its type, the
+  document's own type included (`[use: @chassis.rover.basic]`), pins carry the entry's content hash, and errors are
+  reported together as for a store read (`store.unknownReference` with a suggestion; `store.importKind` and
+  `store.importType` for a document that names no or another state). Both CLIs' `document check` reads a state
+  document beside the store of its type, such as a loadout `:Schema(:Composition)` with `[use: @chassis.rover.basic]`
+  checked together with `:Store(@Composition)`, after the stores this way, its references naming the entries of the
+  stores read.
+- `ges document check --param name=literal` (repeatable) binds the parameters of the schemas of `--schema`, checked
+  like `ges build --param` (`build.unknownParameter`, `build.parameterType`, exit code 2); a `documents` step of
+  `ges build` now passes every parameter value of its set.
+- `ges launch` (specs/Build.md#launches): both CLIs build a launch's target (unless `--no-build`) and start its
+  processes together, filtered by `systems`, each without a shell in a process group of its own, and print each output
+  line as `<process> | <line>` on the stream it was written to. Parameters follow the launch's name (`--port 47100`,
+  `--port=47100`, a flag as `--trace`) and replace `{name}` in the processes' texts beside the variables; an argument
+  that is exactly an empty parameter is left out; arguments after `--` go to the process marked `rest`, otherwise to
+  the first. When one process ends, or on Ctrl-C or SIGTERM, every process group receives SIGINT, after 5 s SIGTERM and
+  after another 5 s SIGKILL (a second Ctrl-C kills at once); the launch waits until everything the processes started
+  has ended. Exit codes: the ended process's code (`1` for a signal, reported as `build.processEnded`), `1` for file,
+  build and start errors, `2` for usage errors and `build.unknownLaunch`, `130` and `143` for SIGINT and SIGTERM.
+  A launched process that ended and whose process group was seen empty is never signalled again, so a reused process
+  id of another group receives no signal. An argument ending in `.gesd` right after a parameter `--name` is the
+  parameter's value when another `.gesd` argument or `build.gesd` in the current directory gives the build file (`ges
+  launch play --map arena.gesd`); after a flag, an unknown name, or without another build file it is the build file, and
+  the usage error then says so (`x.gesd was taken as the build file, so --name has no value; write --name=x.gesd if it
+  is the value.`). Without a name it lists the launches; `--plan` prints the build's plan and the processes' command lines; `--watch` keeps the
+  launch running (see `--watch` above). The build validation now also rejects a launch parameter named like a variable
+  or `set`/`plan`, a flag without `value` or with `default`, a parameter with `value`, and more than one `rest` process.
+- `ges build` (specs/Build.md#running-a-build): both CLIs run a build file's own steps (`generate`, `layout`, `hash`,
+  `schemas`, `documents`, `scripts`, `compile`, `export`) in process, in dependency order (`after`, `useSchemas`,
+  `useModels` and outputs that another step reads), for the named targets and steps, the target `default` or every
+  step. `--check` writes nothing and fails on outdated files, `--plan` prints the equivalent `ges` commands,
+  `--keep-going` continues past failed steps and `--param [set.]name=literal` overrides set parameters. File lists take
+  `*`, `?` and `**` patterns; `compile` keeps each script's path below the pattern's fixed directory. The build
+  validation reports `build.duplicateName`, `build.invalidStep`, `build.invalidReference`, `build.cycle` and
+  `build.outputConflict` with line and column before any step runs; running reports `build.unknownTarget`,
+  `build.unknownParameter`, `build.parameterType`, `build.noMatch` and `build.stepFailed`. Exit codes 0, 1, 2 and 130.
+  Both CLIs print the same text; `scripts/test-cli-build.py` checks them against shared expectations. Steps, plans,
+  errors, paths and `.ges-build/state.json` order text by Unicode scalar value (specs/Semantics/Determinism.md#text-order).
+- `ges build` runs `run` and `copy` steps and replaces variables (specs/Build.md#run-steps, #variables): a `run` step
+  starts its program without a shell (a bare name from `PATH`, on Windows with `PATHEXT`), in `directory` with its
+  `environment` entries and standard input from the null device, prints `run <name>: <command>`, each output line as
+  `<name> | <line>` on the stream the program wrote it to, and `run <name>: done.` or `failed with exit code N.`; under
+  `--check` it is skipped unless it says `checks: true`. A `copy` step copies `files` less `exclude` into `folder`
+  below `base` or the pattern's fixed directory, writes only files whose bytes or permissions changed, keeps the
+  executable permission, and with `clean` removes what no copy step into that folder copies; copy steps may share a
+  folder. `{name}` in texts and paths takes `--set name=value`, the declared environment variable, the gitignored
+  `build.local.gesd` (`:Schema(:GesBuild_Local)`), the value for this system or the default; `{system}`,
+  `{architecture}`, `{exe}` and `{root}` are built in, `{{` and `}}` escape braces. New codes `build.unknownVariable`,
+  `build.missingVariable` (only for steps that run), `build.variableType`, `build.programNotFound`,
+  `build.unsafeArgument` (Windows `.cmd`/`.bat` arguments with `"&|<>^%`) and `build.unsafeClean`; `build.unsupported`
+  is gone. Ctrl-C kills the running program with everything it started, removes the build's temporary folder and exits
+  with 130. `--plan` prints run steps as shell lines and copy steps as `copy <name>: … into <folder>`.
+- Build files and built-in schemas (specs/Build.md): the schema `:GesBuild` with its `:GesBuild_…` types describes build
+  files, documents with the header `:Schema(:GesBuild)` that list schema sets, steps (`generate`, `layout`, `hash`,
+  `schemas`, `documents`, `scripts`, `compile`, `export`, `run`, `copy`), targets, launches and per-machine variables;
+  a file-list entry that may match nothing is marked `[optional: 'path']`. Both CLIs embed the schema as generated
+  models and resolve a header that names it without `--schema`: `document check`, `document format` (also `--blocks`)
+  and the console's `:show` check build files, and a schema of `--schema` with the same name comes first. `ges schema
+  builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source.
+- Keyed Lists of a union of schemas (specs/Schemas.md#dependent-fields): `name in f` may name a List whose element is a
+  union of schemas, written in place or through a named union, such as `steps: :List(:Generate | :Run)`, when every
+  alternative has one `key` field of the same name and kind (all `:Text` or all open `:Tag`); a key of another name or
+  kind, an alternative without a key or one that is no schema stays `schema.invalidRoot`, now with a detail that names
+  the reason. In documents an entry of any alternative declares its name, written as a block, a lone word or a Map,
+  also before it is checked, names are unique across alternatives (`document.duplicateName`), an unknown name is
+  `document.unknownName` at the value, and `type at` a name takes the `:Type` field of the entry's alternative. Root
+  lists (`with roots`) stay Lists of one schema. Canonical forms, hashes, wire format and generated code are unchanged.
+- Reconnecting and resuming network sessions (C#, Swift and TypeScript clients; C# and Swift servers;
+  specs/Network.md#reconnecting, #resuming; guide: docs/guide/Network.md#10-reconnect-and-resume). **Reconnecting.** A
+  client end created with a reconnect policy (C#, Swift and TypeScript `GesNetworkReconnect`) connects again when its
+  established session loses the transport (`network.transportClosed`), times out (`network.timeout`) or the server
+  closes it with the new code `network.restarting` (C# `GesNetworkServerEnd.Close(detail, reconnect: true)`, Swift
+  `close(_:reconnect:)`); a kick, a refusal, every other error and a session that never reached `connected` stay final,
+  and without a policy every drop is final. The policy holds whole microseconds: first delay (500 ms), growth factor in
+  percent (200 %), largest delay (30 s), attempt limit (0 for none) and jitter (0 to 20 %, 20 % by default, drawn from
+  the system random generator or deterministically from the options' insecure test key seed), and whether to resume
+  (true). The connection is `suspended` meanwhile (new state) and every class of send, publish, tick, transfer, store
+  and change request and subscription queues within the usual limits; the end reports the new events `reconnecting`
+  (attempt, delay, the drop) and `reconnected` (security, `resumed`), or the ordinary final `disconnected` after its
+  last attempt; `close` stops it. The token of the next attempt is set with `SetToken`/`setToken`, typically from the
+  `reconnecting` event, not through a callback. The socket connectors open a new transport per attempt; the in-process
+  pair and the simulated network gain `DropTransport`/`dropTransport()` for tests. **New sessions.** An attempt the
+  server does not resume starts a new session: what the previous one queued, sent or partly received is dropped, every
+  open change request is answered `#unreachable`, each cache is emptied with one `storeUpdated` whose `removed` list
+  names every entry with the new removal reason `reset`, and the store subscriptions are sent again, so views show their
+  loading state until the data returns. **Resuming.** A server with the new option
+  `ResumeWindowMicroseconds`/`resumeWindowMicroseconds` (0 to one hour, 0 by default for none) gives its client a
+  16-byte resume key in `welcome` and keeps the session of a client whose transport ended or timed out: the server end
+  reports the new event `ClientSuspended`/`clientSuspended`, sends, pushes and answers queue for it, and it ends with
+  the new code `network.notResumed` when the window passes or when more than `maxSuspended` (new server end argument,
+  256 by default) clients wait. A reconnecting client end presents the key and its received counts in `hello`; the
+  server end names the previous client in the `connecting` event (`Previous`/`previous`, -1 for none), and the host
+  decides by its own token check: it resumes with the explicit call `Resume(client, previous)` /
+  `resume(client:previous:)` rather than an accept option, accepts a new session by doing nothing, or refuses. Both sides then send again exactly
+  what the other lacks, so every reliable message and transfer arrives once (a transfer restarts at offset 0); the
+  client keeps its caches, subscriptions and open change requests and reports `reconnected` with resumed set, and the
+  server end reports `ClientResumed`/`clientResumed` once the client's first packet commits the resumption. Keys are
+  compared in constant time, rotated per resumption, sealed on encrypted sessions and never resume over a weaker
+  session; the TypeScript client presents its key in the plain block. A send queue that overflows while suspended ends
+  the client with `network.queueFull`, and it returns as a new session. A reloaded browser page or a restarted process
+  never resumes: it connects as a new session with the token the embedding kept. **Wire.** Hello security bytes `3` and
+  `4` carry the resume block; `welcome` gains a resume field only on servers with a window, so existing golden bytes are
+  unchanged. Conformance: `network.reconnect` and `network.resume` (capability `network-resume`; the TypeScript client
+  replays C# recordings, and its adapter also advertises `network-server-end`). **Typed ends.** The generated typed ends
+  (specs/Schemas.md#typed-ends) report these events too: the C# client handler gains `OnReconnecting(attempt,
+  delayMicroseconds, code, detail, byPeer)` and `OnReconnected(security, resumed)` and the typed client `SetToken(token)`;
+  the server handler gains `OnClientSuspended(client, code, detail, byPeer)` and `OnClientResumed(client, security)` and
+  the typed server `Resume(client, previous)`; Swift adds the cases `reconnecting`, `reconnected`, `clientSuspended` and
+  `clientResumed` with `setToken(_:)` and `resume(client:previous:)`; the TypeScript client end adds the events
+  `reconnecting` and `reconnected` and `setToken(token)`.
+- Quantity unit `m/W` (UnitId 50, portable name `meterPerWatt`, C# `GesQuantityUnit.UnitMeterPerWatt`, Swift
+  `.meterPerWatt`, TypeScript `GesQuantityUnit.meterPerWatt`): the meter per watt, for how far something reaches per power,
+  such as a radar. `50m/kW` is the one prefixed spelling, 0.05 m/W, and `:Quantity(m/W)` the type. `m / W` gives `m/W`,
+  `m/W × W` gives `m` and `m / (m/W)` gives `W`, for numbers and vectors; there are no other derivations, so `50m / 2kW`
+  is now `0.025m/W` where it was `nothing`. An attached `5m/kW` is now this literal even where a binding `kW` is visible;
+  before, it divided `5m` by that binding, which `5m / kW` still does. `50m/2kW` and `5m/kWh` parse as before. UnitId 51 is
+  now the first reserved id. specs/Language.md#quantities, specs/Bytecode.md.
+- Quantity unit `ch` (UnitId 49, portable name `character`, C# `GesQuantityUnit.UnitCharacter`, Swift `.character`,
+  TypeScript `GesQuantityUnit.character`): the CSS character unit, a multiple of the advance width of the digit zero in
+  the current font, for user-interface lengths beside `dp` and `em`. Like them it is a base unit of its own with no
+  prefixes, no conversion into `em`, `dp` or meters and no derivations; `40ch` is a literal, `:Quantity(ch)` its type,
+  and source, `parse`, documents, schemas and value JSON read and write `ch`.
+  specs/Language.md#quantities, specs/Bytecode.md.
+- A rejected change request names the operations it concerns: beside its one reason and detail, an answer carries
+  issues, each the 0-based position of an operation and an optional detail tag (C# `GesChangeIssue`, Swift
+  `GesChangeIssue`, `GesChangeAnswer.Issues`/`issues`), so that a writer can mark every field of a form at once. Owner
+  hosts and `GesChangeCheck` fill them for their own checks with the reason's tag: every operation without a base on a
+  `without overwrite` type, every conflicting operation (parked ones too), the operation whose replay failed and the
+  first operation on an entry that breaks its record rules. Validators and participants reject with their own issues
+  through `GesChangeDecision.Reject(reason, detail, issues)` (Swift `reject(_:detail:issues:)`); an issue for an
+  operation the request does not have makes the decision `#undecided`, and `AnswerChangeRequest` rejects it as an
+  argument error (Swift `answerChangeRequest(_:decision:)` now throws). Network frame 6 writes the issue count and per
+  issue the operation and detail after the conflict count (a receiver closes malformed issues with `network.malformed`);
+  `AnswerChange` (Swift `answerChange(_:reason:detail:conflicts:issues:)`), the `changeAnswered` event, the generated
+  `OnChangeAnswered`/`.changeAnswered` handlers and `ReceiveChangeAnswer` (Swift
+  `receiveChangeAnswer(_:reason:detail:conflicts:issues:)`) carry them, and the TypeScript `changeAnswered` store event
+  has `issues: { operation, detail }[]` (type `GesChangeIssue`). A script reads them from its `@Transaction` entry as
+  `issues`, a List of `ChangeIssue` Records with `entry`, `path` and `detail`, on the owner and on the writer, which
+  keeps the operations of the blocks it sent. Conformance: host-made, native-decider and script issues in
+  `runtime.change-requests`, `runtime.change-sends` and `runtime.change-checks`, frame 6 issues and their malformed
+  forms in `network.stores` for C#, Swift and the TypeScript client.
+- An owner without a script host checks change requests as a host does: C# `GesChangeCheck.Check(request, reader)` and
+  Swift `GesChangeCheck.check(_:reader:)` run the owner's checks (route, `without overwrite`, the replay of every
+  operation with its base and the merge-away of mismatched bases, the field, type and record rules) against the
+  committed entries an `IGesChangeReader` (Swift `GesChangeReader`) gives, and return a `GesChangeCheckResult` with the
+  reason or the proposed state and changed fields of each entry. Owner hosts run the same function, so there is one
+  implementation; keys, validators, the read-only rule, parked conflicts, handlers, participants, the log and the commit
+  stay in the host. The network guide shows both ways, a host without a Program pumped beside a server end and the
+  direct call, in C# and Swift. Conformance: `runtime.change-checks` (the action `checkChangeRequest` beside the same
+  submissions) and `network.stores` `change-request-owner-host` (an `own` step with `decide: host`).
+- A writer without a script host computes change bases as a host does: C# `GesChangeBase.Of(type, state, path)`,
+  Swift `GesChangeBase(of:state:path:)` and TypeScript `GesChangeBase.of(layout, typeName, state, path)` in the entry
+  point `@gameeventscript/runtime/encode` give the base of an entry or a place in it, such as `card.bio`, from the state
+  the writer read; below a List element (`steps[3].name`) it is that of the whole element. It is `Absent` for Nothing and
+  below an optional record the state does not hold, up to 8 encoded bytes or their FNV-1a 64 hash, the hash of the
+  normalized value JSON for a state that reaches parameters, and none for a computed or unknown field, an element beyond
+  the List or a value that does not encode. A whole-entry base needs the state as the owner holds it: a Map or Record
+  that lacks a stored field other than an optional one, such as a draft of the edited fields, is an argument error, as is
+  a projection's Record, since the left-out fields would take their defaults and give a base that never matches; the base
+  of a path in a projection's Record works for the fields the projection takes by name, also in the JSON form. The TypeScript type
+  `GesChangeBase` moves from `@gameeventscript/network` to `@gameeventscript/runtime` (type only, so neither bundle
+  grows); `test-typescript.sh` adds a third size budget, runtime, network client and encoder at most 64 KiB. The element
+  base of a fixed List that the state holds shorter is its fill default, in hosts too, where it had none. Conformance:
+  `api.change-bases` (75 vectors) for C#, Swift and the TypeScript client (optional capability `change-bases`).
+- A tag set is a type value of its own name, as a named type is: a `:Type` field takes `type: :WorkflowActor` for
+  `tags :WorkflowActor as (...)`, `value of` takes one of its members, and `:Type named` and `:Type of :WorkflowActor`
+  take it too (`:Type of` a tag set was `schema.unknownName`). Documents, stores and `parse` also read a List type as a
+  type value, bare where a `:Type` fits or explicit: `type: :List(:WorkflowActor) max 3`, `:Type(:List(:Username)
+  exactly 2)`, with an element that is again a type value (also a List type, at most 32 deep) and an optional `max n` or
+  `exactly n` (a positive decimal integer below 10^12). Only a plain `:Type` field takes one; `value of` and `type at`
+  check a List of the element within the bound. Its canonical text, which equality, printing, value JSON and the
+  schema-directed printer use, is `:List(:WorkflowActor) max 3`. In a store, a List type of handle types is written
+  explicitly, `:Type(:List(@Generator))`. Source has no List type reference, and Programs hold none. `GesTypeReference`
+  gains the kind `List` (Swift `.list`, TypeScript `"list"`) with `Element`, `Max` and `IsExact` (Swift and TypeScript
+  `element`, `max`, `isExact`). An alias such as `type :ActorChoice as :WorkflowActor` or `type :WorkflowActors as
+  :List(:WorkflowActor) max 3` is no longer needed only so that a document can name the type.
+- A `:Text` field takes a text literal as its default, as in `dueTime: :Text max 5 default "17:00"` or `info: :Text
+  max 512 default ""`, also in a record literal (`[note: ""]`), as the fill element of a fixed List and as a message
+  argument's default. The literal follows the GES text rules (single or double quotes, the quote doubled inside) and ends
+  on its line; it has at most `max` UTF-8 bytes, and a longer one, a text default of another type or of a dependent Text
+  is `schema.invalidDefault`. The default enters the canonical form and the hash (`default "17:00"`, `"` doubled), both
+  layouts write it as `{"kind": "text", "value": "17:00"}`, and values, documents, stores, store exports and printing,
+  lenient message reads, generated C#, Swift and TypeScript models and message initializers and the TypeScript encoder
+  apply it like the other literal defaults. `GesSchemaDefaultKind` gains `Text` (Swift `.text`), whose text
+  `GesSchemaDefaultInfo.Name` holds. The schema highlighters and the TextMate grammars mark text literals as strings.
+- A handle's `id` or `part` written as a named type (`with id :WorkflowQuery`) keeps its name in both layouts, as a
+  field's type does: `{"kind": "text", "named": "WorkflowQuery", "max": 32}`. The model layout (`ges schema layout
+  --model`) also lists `namedTypes` after `handles`: every named type of one alternative that a field, element,
+  alternative, handle id or part or another listed named type names, each with the type it stands for, so a client finds
+  the type and constraints of a declared name, such as a UI state holding the id it subscribes to, even when no field uses
+  it. The TypeScript `GesLayoutHandleKey` reports the name as `named`. Generated code, hashes and encodings are unchanged.
+- The TypeScript `GesSchemaLayout.parse` (and its constructor) also reads a model layout (`ges schema layout --model
+  <group>`, `"model": 1`), reported by `isModel`. It carries each computed field's checked expression as the generation
+  layout does, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same computed fields from it,
+  and a client that reads the model layout for its views needs no second generation layout for a store export. Binding,
+  handle types and networks still need a generation layout and fail on a model layout with `GesApiError`.
+- Several views of one handle type in a network (specs/Network.md#owns-blocks): `server owns @Workflow { as
+  @Workflow visible where party.isAdmin, as :WorkflowPublic }` lists the full state and projections of a type, each line with
+  its own `sending state` and `visible where`; a route without a block equals a block with its one line, network hash
+  and generated code included. `client subscribes @Workflow(:WorkflowPublic)` subscribes one view. Each view is a store of
+  its own: `GesNetwork.Subscriptions` lists `GesNetworkSubscription`s, `GesNetworkStore.Projection` names the view, and
+  `GesBoundNetwork.FindStore(typeName, viewName)` (Swift `findStore(_:_:)`) finds it. The entries of a projection among
+  several views carry no revision. Generated visibility functions of such a view name it
+  (`IsWorkflowAsWorkflowPublicVisible`), and the generation layout lists the `stores`. Sessions serve every view: the owner
+  registers one resolver per type and asks it once per changed entry for all views, which filter, project and encode the
+  answer themselves; subscriptions, requests, sent state, limits and eviction work per view, and a commit arrives as one
+  frame per subscribed view. `GesSubscriptionTarget` names a view with `Projection` (`ForStore(typeName, projection)`,
+  `ForHandle(handle, root, projection)`), as do `Fetch`, `Resolve` and `Store` of a connection, and a view the network does
+  not list is refused without a frame with the new `GesSubscriptionRefusal.NotShared`. The TypeScript client keeps a
+  cache per view (`store(type, projection)`, `readStore(handle)`, `subscribeStore(target)`), reads the views from the
+  generation layout, whose stores then list `readBy` and whose handle fields name their `projection`, and gets generated
+  getters such as `workflowAsWorkflowPublicStore`. Scripts name a view too (specs/HostRuntime.md#several-views): `subscribe
+  @Workflow(:ArchivedWorkflow)` and a projected handle subscribe exactly that view, watches and store reads belong to the view
+  they name, and a change goes to the view of its handle. `IGesChangeRoute.SubscribesStore` takes the projection, the new
+  `IGesChangeRoute.HasViews` and `ReadView`, `IGesHandleResolver.HasViews` and `Handles(root, projection)` describe a route and
+  resolver with several views, and `GesHandleChange.Projection` names the view of a reported change. A line `attached
+  @AccountPersonal accepting changes from client visible where self.@root = party.account` gives a type attached to the
+  block's root a store with rights of its own (specs/Network.md#attached-types); one without a line is refused with `notShared`,
+  and the generation layout lists the lines as `attached`. Attached entries live with their root: when an owner reports a root as
+  removed, every client drops the attached entries it holds in the same push, also in networks without a block. A host whose own
+  storage keeps both types (`WithHandleStorage`) removes them in the same commit and rejects an attached entry without its
+  root, in blocks, change requests and loads, with the new `GesTransactionReason.MissingRoot` (17, `#missingRoot`; `Expired`, `NotFound`
+  and `NotCompensable` move to 18 to 20) (specs/HostRuntime.md#entries-and-their-root). A script's change through
+  the only view of a type, a projection, carries the base read through it on `conflicts keep` and `without overwrite` types, so
+  the owner finds conflicts.
+- `on remove cascade`, `on remove restrict` and `on remove keep` (the default) as the last clause of a `keyed by` handle type say what
+  happens to its entries when their root is removed (specs/Schemas.md#handles, specs/HostRuntime.md#entries-and-their-root): they go with it in the same
+  commit, they refuse it with `#missingRoot`, or they stay. Under the first two an entry also needs its root to be created.
+  The rules hold where the host's own storage keeps both types, also for change requests, whose issue names the operation that removed the root, and for
+  compensations; elsewhere the new observer callback `RootRuleInactive` (Swift `rootRuleInactive(_:rootName:)`) reports them at the host's start. The clause is
+  owner policy without influence on any hash. `GesHandleType.OnRemove` gives the `GesRemovePolicy`, the `@Transaction` field `orphanType` names
+  the type after `#missingRoot`, and `GesStoreLoadResult.Orphans` lists every entry a refused load would have left without its root, with its position
+  in the document. The Swift `GesSourceLocation` is `Hashable`.
+- Rights to change state over a network (specs/Network.md#rights-to-change): each line of an `owns` block has its own `accepting
+  changes from client`, and `accepting changes from client where rule` names the entries the other side may change, as in
+  `as :WorkflowPublic accepting changes from client where owner = party.account visible where isOpen`. The owner checks every
+  operation against its one view: the entry must be visible through it and pass the rule, and a projection lets only its
+  own root fields be written, never whole entries, `removeAll` or new entries. Otherwise the whole request is
+  answered `#noRight` with an issue per such operation, which does not tell why. A key the host passed to `Own` already
+  knows passes, so a repeat receives its first answer. `GesChangeOperation` and `GesCompensationRequest` name the view with
+  `Projection`, the TypeScript operation with `projection`.
+- Visibility rules read who an entry belongs to: `.@root`, `.@id` and `.@part` of `self`, of party values and of handle
+  fields, as in `server owns @Loadout visible where self.@root = party.account`, without reading a state. `@root` gives a
+  handle of the root type that compares by `=` and `<>`; `@id` and `@part` are read when they are Numbers, while a Text
+  one, a missing root, id or part, another handle type and a use outside a visibility rule are `schema.invalidExpression`.
+  The canonical form writes `(meta root (self))`, so rules without meta members keep their network hash and generated
+  code. `GesSchemaValues.IsVisible` and the generated `Is<Type>Visible` functions of C#, Swift and TypeScript support
+  them, and the highlighters and TextMate grammars color them like the meta members of scripts.
+  specs/Network.md#visibility-meta-members, specs/Schemas.md#generated-visibility-rules.
+- Networks declare party values and visibility rules: `party viewer: @Profile` declares a value the embedding will set
+  per connection (a handle type, Boolean, closed Tag or number), and `server owns @Profile visible where card.isPublic
+  or self = party.viewer` gives the owned store a rule that reads the full state, `self` (the entry's handle) and
+  `party.name`. An entry is visible only when the rule is true, so an unset viewer still sees public cards. Both enter
+  the network hash (`party` lines, `visible <rule>` on the `owns` line) and the generation layout (`parties`, an owner's
+  `visible`); schema and wire hashes are unchanged. Both readers, formatters, highlighters and the TextMate grammars know
+  the syntax; `self` and `party` are reserved in computed expressions, so fields of these names are read in backticks.
+  Owners apply the rule on every read they answer, after the resolver: indexes leave hidden entries out, resolves,
+  subscriptions and pushes answer them `notVisible` (which tells that the object exists), sent state leaves them out;
+  a resolver's own `missing` and `notVisible` stand, and one that answers a projected store with the view instead of
+  the full state fails with `network.storeFailed`. `SetParty(values)` on a connection (Swift `setParty(_:)`) and
+  `SetParty(client, values)` on the server end set all values at once, checked against their declared types; a change
+  re-tests, in every owned store (with a rule or not, since resolvers read the values too), what the other side holds or
+  has subscribed and pushes what became visible or hidden in one frame per store with a change, before any message sent
+  after the call; a resolver that lists entries or answers them cannot change the values. Clearing the values at logout is the embedding's duty. Resolvers read
+  the values as `PartyValues` (Swift `partyValues`), and `GesSchemaValues.IsVisible` (Swift `isVisible`) tests a rule
+  for one entry. The rule test of a warmed owner allocates nothing. Generated code holds the values in the network's
+  `Party` type (C# `readonly struct`, Swift `struct`, TypeScript interface `<Network>_Party`), typed C# and Swift ends of
+  either side set them with `SetParty(in Party)` or `SetParty(client, in Party)` (Swift `setParty(_:)`,
+  `setParty(_:client:)`), and each rule whose state the generation holds becomes a static `Is<Type>Visible(state,
+  handle, party)` (Swift and TypeScript `is<Type>Visible`) that answers as `IsVisible` does, in plain code where the
+  analysis of computed fields proves it exact; networks without party values or rules generate unchanged code. The
+  TypeScript layout reader reads `parties` and each owner's `visible`; the client sets no values and applies no rule.
+  The guide explains party values beside stores (docs/guide/Network.md). specs/Network.md#party-values,
+  specs/Network.md#visibility-rules, specs/Schemas.md#generated-party-values,
+  specs/Schemas.md#generated-visibility-rules.
+- Computed fields compare closed tags and handles with `=` and `<>`, which visibility rules build on: `kind = #boss`, `kind = rank` across two tag sets
+  and `owner = viewer`, which compares the handles' identity and ignores the version, so a party view can write
+  `(isPublic or owner = viewer) default false`. An absent operand gives nothing, which the three-valued `or` lets a true
+  side decide, as in scripts. The runtimes of C#, Swift and TypeScript evaluate them, and both generators emit plain
+  enum, name or handle comparisons, in the dynamic form too; tag literals are written `(tag name)` in the canonical
+  form and the layouts. Another operator, a mix of kinds or handle types, tag sets without a shared tag, a literal
+  outside the set, and a tag or handle as a choice value or `default` side are `schema.invalidExpression`.
+  specs/Schemas.md#computed-comparisons-of-tags-and-handles.
+- Paths of dependent fields (`path in`, `relative to`, roots) name computed fields, read-only and with their declared
+  type, so a view checks `when canAddFavorite` against a schema whose `canAddFavorite` is `computed by`, and a `type
+  at` field takes that type. A field of a single Vector, Point, Box or Disc type, stored or computed, continues in its
+  parts as computed fields read them (`reach.x` of a `:Vector(m)` is a `:Quantity(m)`, `zone.center.x`, `bounds.size`);
+  a path never continues through a computed field, and a computed field starts no relative path
+  (`document.unknownName`). specs/Schemas.md#dependent-fields.
+- The TypeScript client derives computed fields: `GesSchemaValues.decode` adds them to every decoded Record, nested ones
+  first, from the checked expressions the generation layout carries, with the virtual machine's exact Int64 and
+  binary64 rules and without generated code; `GesNetworkCache` entries hold them, `GesStaticStore.read(json, layout)`
+  derives them for an export, and `GesSchemaLayout.withComputedFields(value)` adds them to any stored value. Content
+  hashes and `decodeState` keep covering only stored fields. The evaluator adds about 3 KB min+gzip to every bundle
+  that decodes. The
+  runner's new optional capability `schema-computed` selects the codec cases that decode computed fields, which the
+  TypeScript adapter now passes like C# and Swift.
+- `ges schema layout` writes each computed field's expression in the canonical form beside its tree (`canonical`), in
+  both CLIs; the generation layout documents the spatial computed types.
+- Schema fields take block markers, `block word`, `block value` and `block body`, which give a schema a *block form*:
+  the tags of its `block word` field (a closed Tag) are its head words, `block value` names the field of a positional
+  value and `block body` the List of a body. The markers are read, checked, formatted and highlighted and described by
+  C# `GesSchemaFieldInfo.Block` of the new `GesSchemaBlockPart` (Swift `block`). Markers break their rules with the new `schema.invalidBlock`, and two block forms of one union that share a head
+  word are `schema.invalidUnion`. Like roles, markers are no part of the canonical form, so no hash, encoding or
+  generated code changes. specs/Schemas.md#block-forms.
+- Documents checked against a schema and store files read *blocks*, `head positional, label: value { body }`, the
+  spelling of a record of a schema with a block form (specs/Documents.md#blocks). Reading and highlighting:
+  in a document with a schema header and in a store file, a block is no highlighting error, its head word is a Tag and
+  braces are Symbols; the `.gesd` TextMate grammars (also Sublime Text and TextMate Classic) mark head words at a value
+  start and gain folding markers, and VS Code pairs `{ }` in documents.
+- The schema check gives blocks their records (specs/Schemas.md#block-documents): where a schema with a block form is
+  expected, or a union with one such alternative or several that the head word chooses among, a block, or a lone head
+  word, is the record whose word field holds the head, whose value field holds the positional value, whose labels are
+  its fields and whose body field holds the body's elements; a missing body leaves the field absent, `{}` is the empty
+  List. `CheckDocument`, `GesSchemaDocument.Read`, generated `FromDocument` (Swift `init(document:)`), stores, the host's
+  `LoadStores` and `ges document check --schema` read such documents to the same values as their record spelling. A
+  positional value or body that the schema has no field for is the new `document.invalidBlock`; an unknown head word is
+  `document.unknownName`, a label that repeats the head's, positional value's or body's field `document.duplicateKey`,
+  and a label that names no field `document.unknownField`, whose hint says that the label was read as a part of a
+  block when the record holding the block declares that label (a field written after a block on its line). Block parts
+  take only lone words, at any depth: a block inside a List or Map that is a positional or labelled value, and a block
+  anywhere else, is the error plain reading reports (`document.unexpectedToken` at the token after the head).
+- Printing writes blocks on request (specs/Documents.md#recommended-layout): the new layout option C#
+  `GesDocumentFormat.Blocks`, Swift `blocks:` (default off), and `ges document format --schema … --blocks` write a record
+  of a schema with a block form as a block, or a record holding only its head word as a lone word, wherever reading it
+  back gives the same record; elsewhere, and as a store entry's value, a record stays a Map, and the records of a List
+  or Map that is a positional or labelled value print as Maps or lone words. Lists and Maps that hold a block print one
+  entry per line. Schema-directed printing (`ges document format --schema`, `GesSchemaDocument.Print`, generated
+  `ToDocument`, printed stores) keeps the quotes of an anchored Text or Tag, and the explicit form of a message set,
+  whose word an earlier union alternative with a block form takes as a lone word, such as `'spacer'` in `:UI_Node |
+  :Text path in source`, or an earlier dependent alternative may read first, such as `'label'` in `value of shape |
+  :Text path in source` with `shape: :N`; it writes a Box, Poly or Disc field as the Map of its corners, the List of its
+  points or the Map of its centre and radius, which reads back to the same value. The option applies to formatting against a schema, `GesStore.Print` (Swift `text`),
+  `GesSchemaDocument.Print` (Swift `text`), generated `ToDocument` (Swift `document(format:)`) and the host's
+  `PrintStores`, which takes a format now (C# `PrintStores(types, format)`, Swift `printStores(_:format:)`). Formatting
+  a block document without the option writes its records as Maps in the order of the block's parts instead of
+  alphabetically, so converting views to blocks and back is one command each. `GesSchemaDocument.Locate` (Swift `error(for:)`)
+  locates paths inside blocks.
+- Generated typed code writes what it reads. A model generated with `--documents` prints itself as a document of its
+  schema: C# `unit.ToDocument(format)`, Swift `unit.document(format:)`, with the header `:Schema(:Unit)` that
+  `FromDocument` (Swift `init(document:)`) requires and reads back to an equal model. A typed store generated with
+  `--stores` is created from typed entries, C# `UnitStore.Create([(handle, unit)])`, Swift `UnitStore(entries:)`, checked
+  and stored as the untyped `GesStore.Create` does with each model's stored value, and prints itself with C#
+  `Print(format)`, Swift `text(format:)`; several typed stores print as one document with `GesStore.Print` of their
+  `Store`. The Runtime adds `GesSchemaDocument.Print(schemas, record, format)` (Swift
+  `GesSchemaDocument.text(_:schemas:format:)`), which prints a Record of a schema as such a document: it leaves out
+  computed fields at the root and in every nested record whose schema it knows, as schema-directed printing of stores
+  does, so a decoded value, a model's `ToGesValue` or an internal store's state prints, and it rejects a Record with a
+  key its schema declares no field for (C# `ArgumentException`, Swift `GesApiError.invalidArgument`).
+  specs/Schemas.md#model-documents, specs/Schemas.md#model-stores, specs/PublicApi.md#schemas.
+- A document reports `document.ambiguousUnion` at a union value whose dependent alternative (`value of t`, `type at f`)
+  selects a type that repeats a type name of another alternative under the union rules, such as `from: :Text max 128
+  path in source | value: value of type` where `type` is `:Text`, whatever value is written; before, the value was
+  accepted and `ges store export` lost which alternative it was. specs/Schemas.md#dependent-fields.
+- Named types are type values: a `:Type` field of a document or store takes `:Username` for `type :Username as :Text
+  max 24`, also a named union, and `value of` checks the value with the named type's constraints. The new kind `:Type
+  named` takes only named types, and `:Type of :Name` also bounds a field to one named type (C# `GesSchemaTypeBound.Named`
+  and `GesSchemaType.BoundType`, Swift `.named` and `boundType`). A handle's id or part may be a named type whose single
+  alternative is an id, with the hash and encoding of the id written in place. A type value the set does not declare
+  names schemas and types in its message. specs/Schemas.md#dependent-fields, specs/Schemas.md#handles.
+- The generated typed server end forgets a reliable topic's kept state by topic: `Unpublish(Topic)` (Swift
+  `unpublish(_:)`), for example `server.Unpublish(Game.Server.Topic.Lobby)`, instead of
+  `server.End.Unpublish((int)Game.Server.Topic.Lobby)`. Both generators emit it when the server publishes a reliable
+  topic; a latest topic is an argument error, as for the untyped end. specs/Schemas.md#typed-ends.
+- The TypeScript client turns wire records into GES values and back: `GesSchemaValues.decode` now also decodes a
+  message into a `GameEventScriptMessage` value (arguments in signature order under their labels, set tags) and a
+  message set into the Message of its member (with parameters, a Message of the set's name with the argument
+  `message`), and keeps an absent optional record field as Nothing, as C# and Swift do. The new entry point
+  `@gameeventscript/runtime/encode` exports `GesSchemaEncoder.encode(schema, value)` and `encodeInto`, which write the
+  full record of a schema, message or message set byte-identical to C# `GesSchemaValues.Encode` (defaults, optional
+  fields, unions also by unit, Lists, Maps, handles, tags, flags, quantities) with the same `wire.*` codes and paths;
+  a client that only receives does not bundle it. The TypeScript adapter answers the `schemaApi` codec cases of the
+  corpus under the new optional capability `schema-values`, against generation layouts that the C# fixture exporter
+  writes (`--schema`, `scripts/prepare-schema-fixtures.py`).
+- A subscription to an entry the owner does not show learns when it becomes visible: it is accepted with a `notVisible`
+  marker as its initial state instead of being refused, counts toward the subscription limits like any other, and holds
+  the entry as an accepted subscription holds one that leaves the view, so the full state follows when the entry becomes
+  visible. The receiver reports the entry in the `Removed` list of its first `StoreUpdated` event with the removal reason
+  `NotVisible` (Swift `.notVisible`, TypeScript `"notVisible"`), also when its cache never held it, so a view tells a
+  private entry from one still waiting for data. A subscription to an entry the owner has no object for is
+  refused with `GesSubscriptionRefusal.Missing` (Swift `.missing`, TypeScript `"missing"`, subscription answer byte
+  `2`), after a `missing` marker when the receiver holds the entry. An owner that does not want to reveal existence answers
+  `notVisible` for missing objects too. specs/Network.md#store-subscriptions, specs/Network.md#cache-updates.
+- `scripts/stage-typescript-packages.py --build --pack` compiles the TypeScript workspace, stages
+  `@gameeventscript/runtime` and `@gameeventscript/network` and writes their npm tarballs to `artifacts/typescript/npm`,
+  so a project can install both from a checkout before they are published (docs/guide/distribution/Packages.md).
+- Store documents print without a host: `GesStore.Create(type, entries)` (Swift `GesStore(_:entries:)`) builds a store
+  of an external handle type from handles and states, checked like a resolver's answer, and `store.Print(format)` (Swift
+  `store.text(format:)`) or `GesStore.Print(stores, format)` (Swift `GesStore.text(_:format:)`) for several types prints
+  exactly the document a host owning the same entries prints with `PrintStores`: defaults left out, nested records as
+  Maps, one section per type, handles whose object is absent as written and Number ids by value. A server no longer needs a script-less host with a writable native source to write store
+  documents, and a read store prints back. The host's `PrintStores` now shares this printer, unchanged.
+  specs/Documents.md#creating-and-printing-stores.
+- A store update tells why the cache dropped an entry: the `Removed` and `Evicted` lists of a `StoreUpdated` event (C#
+  `GesNetworkEvent`, `GesNetworkEndEvent`; Swift `removed`, `evicted`; TypeScript `removed`, `evicted` of an `updated`
+  store event) hold `GesStoreRemoval` values with the handle and a `GesStoreRemovalReason`: `missing`, `notVisible` or
+  `removed` as the owner answered or pushed it, `unlisted` for an entry an index no longer lists, and `evicted`. A view
+  can thus show a private object (`notVisible`) differently from a deleted one (`missing`). Generated
+  `OnStoreUpdated` (Swift `storeUpdated`) passes the removals. No wire change; the
+  conformance trace appends the reason to a `cacheRemoved` line. specs/Network.md#removal-reasons.
+- The generation layout (`ges schema layout`) and the model layout (`--model`) keep the name of a named type of one
+  alternative: a field, List element, Map value or union alternative written as `:FieldError`, with
+  `type :FieldError as :Text max 128`, adds `"named": "FieldError"` after `kind`, so a data-driven renderer can tell such a
+  Text from any other. Where one named type names another, the name written at the use stands (`type :Notice as
+  :FieldError` gives `Notice`); types written in place have no `named`, and a named union keeps its model layout `union`.
+  The C# `GesSchemaType.Named` and Swift `GesSchemaType.named` expose the name. Hashes, encodings and generated code are
+  unchanged. specs/Schemas.md#generation-layout.
+- Schema unions of Quantities that differ by unit, such as `type :UI_Size as :Quantity(dp) | :Quantity(em)`, are valid
+  instead of `schema.invalidUnion`; a Number, whose unit is none, already stood beside a Quantity. A value selects the
+  alternative of exactly its unit when it is encoded, checked in a document or converted to a model, and no unit
+  converts. Two Quantities of one unit stay `schema.invalidUnion`, and only a Quantity's unit distinguishes alternatives
+  (`:Point(m) | :Point(s)` stays invalid). Each Quantity beside another names its unit in its path
+  (`size:Quantity(displayPoint)`) and, without a label, its alternative in generated C#, Swift and TypeScript code after
+  the unit's portable name (`displayPoint`, `em`); other unions keep their paths and generated code. specs/Schemas.md#rules.
+- Quantity UnitIds 31..48: byte `B`, byte per second `B/s`, display point `dp`, `em`, newton second `N·s`, newton per
+  meter `N/m`, newton second per meter `N·s/m`, cubic meter per second `m³/s`, kilogram per square meter `kg/m²`,
+  decibel per meter `dB/m`, farad `F`, lux `lx`, lumen `lm`, tesla `T`, watt per meter kelvin `W/(m·K)`, joule per
+  square meter `J/m²`, henry `H` and sievert `Sv`, with ASCII spellings, portable names, `:Quantity(...)` types,
+  derivations (for example `N * s`, `kg * m/s`, `N/m * m`, `C / V`, `lm / m²`, `B / s`) and prefixed spellings such as
+  `kB`, `MiB`, `bit`, `Mbit/s`, `µF`, `mSv` and `J/cm²`. Every prefixed spelling is an exact integer times a power of
+  ten. Existing units gain `µs`/`us`/`ns`, `µm`/`um`, `rpm` (6 °/s), `MHz`, `GHz`, `L`, `mL`, `cm³`, `mV` and `mA`;
+  µ may be written as U+00B5, U+03BC or `u`, and U+22C5 reads as `·`. Spellings are case-sensitive (`2T` tesla, `2t`
+  tonnes), the longest spelling wins, and `e` starts an exponent only before digits (`2em`, `1e2em`, `2e3`). The
+  ambiguous `KB`, `Kb`, `kb` and their `/s` forms are rejected as `parse.ambiguousUnit` (source, symbol = spelling)
+  and `document.ambiguousUnit`, pointing to `kB` or `KiB`. Swift, the `@GesField` macro, TypeScript units, both
+  generators, GESA, highlighting and the editor grammars follow; specs/Language.md#quantities, specs/Bytecode.md.
+- TypeScript client runtime (not published to npm): `@gameeventscript/runtime` under
+  `implementation/typescript` holds the value model, messages, signatures, handles, type references and message/value
+  JSON V1 for browsers and Node.js without dependencies, verified by the shared `valueApi` and `messageApi` corpus. The
+  Conformance runner gains the optional capabilities `literal-parsing` and `external-values`, which the C# and Swift
+  adapters advertise and the client runtime omits.
+- TypeScript network client (not published to npm): `@gameeventscript/network` binds a network
+  from the generation layout of `ges schema layout` and runs a client connection and client end over the message and
+  stream transports: handshake, acknowledgements, keepalive, timeout and close, reliable, latest and bulk delivery,
+  ticks, topics with deltas and transfers with Deflate, without GES encryption or datagrams. A WebSocket
+  connector (binary messages, no subprotocol; a text message closes with `network.malformed`) and an in-memory
+  transport come with it; the runtime gains the bit reader and writer, wire rules and schema deltas. A client without
+  GES encryption closes a `retry` with a key with `network.insecure`. The networkApi corpus runs the TypeScript client
+  against a server recorded from C#; the Conformance runner gains the optional capabilities `network-datagram` and
+  `network-encryption`, which every network case that needs them declares.
+- TypeScript client stores (not published to npm): the client receives the stores the server
+  owns. `GesNetworkConnection.store(type)` returns a `GesNetworkCache` that a view reads as a `GesStoreSource`
+  (entries with handle, view Record, full record, entry hash and native version; modules, handles of a root,
+  listeners) and that fetches indexes, resolves handles, subscribes to a store, a root or an entry, sends change
+  requests and compensations and evicts least recently used entries over `maxStoreBytes` with a forget frame; answers
+  arrive as the store events `storeUpdated`, `changeAnswered`, `compensationAnswered` and `subscriptionRefused`. A
+  store the client owns answers as an owner without objects: empty indexes, missing entries, waiting subscriptions
+  and `noRight`/`notOwned`/`notFound` answers. The runtime gains `GesSchemaValues` (full records to Records and the
+  content hash input). The fixture exporter records the server's store steps and events, so every networkApi store
+  case runs against the TypeScript client; the optional capability `network-client-stores` replaces `network-stores`
+  and marks only the cases whose client owns stores with objects (C# and Swift adapters advertise it).
+- TypeScript schema code: `ges schema generate --language typescript` (both CLIs,
+  C# `GesSchemaLanguage.TypeScript` and Swift `GesSchemaLanguage.typescript`, with identical output) writes strict ES modules that import only
+  `@gameeventscript/runtime` and `@gameeventscript/network`: wire codecs with deltas, packed and keyed lists, recursion
+  and geometry; models with defaults, computed fields (bit-exact binary64 through a generated `GesComputed`), GES value
+  and V1 value JSON conversion; tag sets as string literal unions with a constant object; named unions and message sets as
+  discriminated unions with typed creators and `dispatch`; handle types with projections; and the typed client end of a
+  network (`Game.Client`) with its stores. Integers are `number` when their range lies within ±(2^53−1), otherwise
+  `bigint`. Split output and the manifest work as for C# and Swift (specs/Schemas.md#typescript). Binary64 fields
+  travel as `number` through `GesBitWriter.writeBinary64` and `GesBitReader.readBinary64`, without a `bigint`.
+- Static stores of the TypeScript client: `ges store export <store files> --schema
+  <schemas> [--store @Type] [--format json] [-o file]` in both CLIs reads store files as `document check` does and
+  writes one store export, identical bytes in every port: per handle type its entries in id order with the handle and
+  its version, the state as a value JSON V1 value object and the content hash (specs/Documents.md#store-exports). The
+  TypeScript `GesStaticStore` reads it as a `GesStoreSource` with the requests of the network cache: requests answer at
+  once, subscriptions are held without effect, listeners never fire and change requests and compensations fail with
+  `store.readOnly`; the runtime gains `GesValueJson` for documents that embed value objects.
+- TypeScript client packages (prepared, not published to npm): `@gameeventscript/runtime` and `@gameeventscript/network`
+  carry npm metadata at the shared release version (ES module `exports` with type declarations, `sideEffects: false`,
+  Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
+  `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
+  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 32 KiB, runtime and network client exceed
+  61 KiB, or runtime, network client and encoder exceed 64 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
+  exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
+- Generator warnings: `GesSchemaGenerator.Warnings(set, roots, parameters, options)` (Swift
+  `warnings(_:roots:parameters:options:)`) returns `GesGeneratorWarning` values with a stable `generate.*` code and a
+  message. TypeScript wire code for a network whose client owns stores (`client owns @X`) warns with
+  `generate.clientOwnedStore`, since the TypeScript client holds no objects and answers those stores as an owner without
+  objects (empty index, missing entries on resolve, refused change requests); generation still succeeds. Both CLIs print
+  it as `schema: warning generate.clientOwnedStore: <message>` to stderr with exit code 0, `--check` included.
+- `ges schema generate --language typescript --access ...` prints `warning cli.ignoredAccess: --access has no effect for
+  TypeScript, whose generated modules export every type.` to stderr in both CLIs instead of ignoring the option silently.
+- Optional Lists of TypeScript models are pinned: an `optional` List stays `undefined` unless given and never becomes
+  `[]` (`toGesValue` omits it, `fromGesValue` and `equals` keep absent and empty apart), as in C# and Swift models; a
+  required List starts empty. The specification now states that an absent or `nothing` optional covering List is not
+  checked for `document.missingArgument`, while a present empty one is (specs/Schemas.md#dependent-fields), with
+  corpus cases for both.
+- WebSocket origin allowlist: `GesNetworkSocketListener.ListenWebSocket` (C#, optional `allowedOrigins`) and
+  `listenWebSocket(...allowedOrigins:)` (Swift) answer an upgrade without exactly one `Origin` header naming an allowed
+  origin with 403 and close it; without an allowlist, the default, every origin upgrades (specs/Network.md#api).
+- Client addresses (specs/Network.md#client-addresses): `RemoteAddress(client)` (Swift `remoteAddress(client:)`) of
+  `GesNetworkServerEnd` and of the generated typed server ends gives the IP address and port of a client's transport, and
+  the events `Connecting`, `ClientConnected` and `ClientResumed` carry it. The new `GesNetworkAddress` reads, prints and
+  compares IPv4 and IPv6 addresses and gives their network (`Prefix`, `IsIn`). An own `IGesNetworkLink` (Swift
+  `GesNetworkLink`) may supply an address; without one there is none, as in process. An acceptor that wraps the socket
+  listener can refuse an address before the handshake, and its server end waits with `Wait(listener)` and
+  `WaitAsync(listener)` (Swift `wait(on:)`, specs/Network.md#waiting).
+- Trusted proxies (specs/Network.md#trusted-proxies): `GesNetworkSocketListener.ListenWebSocket` takes `trustedProxies`,
+  addresses and networks of proxies whose `X-Forwarded-For` header names the client. The bound of 8 waiting clients per
+  address then counts the address of the client instead of that of the proxy. Name only the proxies themselves: each
+  address in the list can claim any client address.
+- Type-directed names in documents: checked against a schema, a document writes a `:Type` field's value as `@Generator`,
+  `@Generator(:Display)` or `:Navigation`, a `:HandlerSet` field's as a message set name, a `:Handler` field's as
+  `SetLevel(level)` and an anchored Text as `fault.text`; models read them as their explicit forms. Every other place,
+  and plain reading, keeps today's error at the same position. A type value names a declared schema, projection or
+  handle type of the field's bound; a name the set does not declare is the new `document.unknownName`
+  (specs/Documents.md#type-directed-names).
+- Stores read bare names too: entries and imported state documents of a type with a state schema write types, handler
+  sets, handlers and anchored Text by name, where `@Generator` is the type wherever only a `:Type` fits and no handle;
+  an internal type keeps its plain reading errors. `PrintStores` writes these values bare again, and nested records as
+  Maps, so printed stores keep reading back (specs/Documents.md#stores).
+- States that blocks, change requests and loads write check `:Type` values against the field's bound and accept
+  handler sets and dependent values, whose anchors only documents follow; before, every such state was `#fieldRule`.
+- Dependent fields for UI views: a path written `relative to enclosing g` continues the nearest enclosing record's
+  `g`, so every field of a node can read below its parent's `path`; `relative to enclosing g or t (#a: :A, …)` also
+  lets the nearest enclosing record whose `g` gives no start start the path at the schema, or the element of a List of
+  one schema, that its Tag `t` lists for the tag it holds, such as `or kind (#empty: :GridCell)` for the cells of a
+  grid; a path's anchor may be a plain `:Type` or a union of
+  a `:Type` and a `:Handler in` alternative; keyed Lists may key their entries by an open Tag, `:Tag max n name in f`
+  names one (bare `showAll` or `#showAll`); an enclosing path that selects a scalar keeps the start, so a `#when` on a
+  Boolean or a button showing a Text does not change where paths below it start; and `name in` needs only a keyed List, while `with roots` still needs a
+  `:Type` field. A named type of one alternative takes a label as a union alternative
+  (specs/Schemas.md#dependent-fields).
+- `ges document check --schema` reads the bare names of documents with a schema header; before, plain reading rejected
+  them first. `ges document format --schema` formats such a document as its check reads it and writes its bare names
+  bare again; a sibling path that selects no record reports that as its own document.unknownName.
+- A field comes before the records nested in its siblings whose paths, handlers or roots name it, so a document may
+  write `body: [path: level]` before `source: @Generator`.
+- Generated models hold `:Type` fields as `GesTypeReference`, `:Handler` as `GesMessageSignature`, `:HandlerSet` as the
+  new `GesHandlerSet` (distinct signatures; a repeat fails where program code creates it) and `type at`/`value of` values as
+  the new `GesDataValue` (data of any kind, `nothing` by default); their
+  documents may write bare names. Swift `GesTypeReference` and `GesMessageSignature` are `Codable`
+  (specs/Schemas.md#model-types).
+- Document checking of dependent fields: paths read in the type their anchor holds (a schema, a handle's state or
+  projection, a handler's parameters), from a root entry or relative to the enclosing path; `type at` and `value of`
+  check their value against the selected type; `:Handler in` checks membership; covering Lists name each label once.
+  New codes `document.missingAnchor`, `document.unnamedParameter`, `document.missingArgument`,
+  `document.duplicateArgument`, `document.duplicateName` and `document.ambiguousName`
+  (specs/Schemas.md#dependent-fields). These rules hold alike for documents, schema-checked documents and stores, in
+  Lists of such records too. A path `relative to g` whose optional sibling `g` the document leaves out or sets to
+  `nothing` starts at its anchor, as a plain `path in` does, also for `type at` such a path and for paths `with roots`;
+  only `g` decides, so a `g` that is itself `relative to` an absent `h` starts at the anchor and the path continues in
+  it. A required `g` that is absent is `document.missingAnchor`, and a `g` that is present but selects no record, also
+  one holding a value of another alternative of its union, is `document.unknownName`. A `g` that is one name a root
+  declares (`with roots state, parameters`) whose type value is a List of one schema, written as a List type or a named
+  one such as `type :WorkflowSteps as :List(:WorkflowStep) max 32`, selects its element, as a path to a field of that
+  List does, also for `relative to enclosing g`; a root of a List of scalars selects no record. A `name in vars` value
+  inside an element of the keyed List `vars`, at any depth, checks against the names of `vars` as a sibling's value
+  does: it may name an earlier entry, a later one, one written as a block and its own entry (`[name: #a, follows:
+  a]`), a name no entry declares is `document.unknownName`, and `type at` such a value takes the named entry's type. A
+  path `with roots vars` inside an entry of `vars` does not see that List, so its first segment is a field of the
+  anchor's type.
+- Schema dependent fields: `:Type` (`handle`, `schema`, `of @X`, `of :X`), `:HandlerSet` and `:Handler in f` describe
+  types and messages in documents, and a field may depend on another: `:Text path in f [with roots r] [relative [to g]]`,
+  `:Text name in r`, `:Text argument of f`, `type at f`, `value of f` and `:List(...) covering f`. An anchor is looked up
+  in the own record and then in the enclosing records, nearest first; binding a schema or checking a document checks
+  its root. New codes `schema.invalidAnchor` and `schema.invalidRoot`; a missing anchor is `schema.unknownName`, a
+  cycle of relative paths `schema.cycle`. Dependent fields make no key, take no default and are not encodable. API
+  `GesSchemaTypeBound`, `GesSchemaAnchorKind` and the matching `GesSchemaType` properties (specs/Schemas.md#dependent-fields).
+  `ges schema layout` and `ges schema generate` (both CLIs, C# and Swift Generator) bind each type a root reaches on its
+  own, without the anchor check of a root, which the root that reaches it has made, so a reached schema may hold a
+  dependent field whose anchor lies in the root, such as `ref: :Text max 8 name in vars` in a schema that a record with
+  the keyed List `vars` reaches. `--all-roots` leaves out schemas whose anchors only an enclosing record holds; the
+  declarations that hold their anchors reach them. Generated value code (`--values`: C# `ToGesValue`/`ReadGesValue`,
+  Swift `toGesValue()`/`read(gesValue:)`, and the `Bind` of a generated schema set) binds every type the same way
+  through the new `GesSchema.BindReached(parameters)` (Swift `bindReached(parameters:)`), which binds like `Bind`
+  without checking the anchors only an enclosing record holds; standalone bytes are those the type has inside the
+  record, since a dependent field encodes as its base type. Every generated `--values` helper changes by this one call.
+- Handler sets: `:HandlerSet(SetLevel(level), Stop())` holds distinct message signatures in their order. `handler in
+  set` tests a Handler (`type of message in set` a Message's signature), `set[:count]` counts and `for handler in set`
+  yields the Handlers in order; equality takes the order into account. A repeated or message literal is
+  `validate.invalidTypeConstructor`, a repeated signature at run time gives `nothing`. Text, `parse`, documents (a
+  repeated signature is `document.duplicateKey`) and product JSON (`{"type":"HandlerSet","handlers":[...]}`); type kind
+  0x14, built through `ConstructData`; API `GesValue.GesHandlerSet` and `HandlerSet` (Swift `.handlerSet(_:) throws`,
+  `handlerSetValue`) (specs/Language.md#handler-sets).
+- Type values: `:Type(ref)` holds a type reference (`:Number`, `:Quantity(m/s)`, `:Unit`, `@Drone`, `@Drone(:View)`)
+  as an immutable value without resolving it; `type of x` gives the type of a value (a Message gives its Handler
+  signature, `nothing` gives `nothing`). Type values compare by their canonical text, sort after Handles and Ranges,
+  print, `parse`, read in documents and travel in product JSON as `{"type":"Type","value":":Quantity(m/s)"}`. `x is Hit`
+  and `x is Hit(target, _)` check that a Message or Handler has that name and those ordered labels; `x is Hit(target: 1)`
+  still compares with a Message. New opcodes `LoadType` (0x4E), `TypeOf` (0x4F) and `CheckSignature` (0xF2), type kind
+  0x13; API `GesTypeReference`, `GesValue.GesType` and `TypeReference` (Swift `GesTypeReference`, `.type(_:)`,
+  `typeReference`) (specs/Language.md#type-values).
+- Text and open Tag keys: a schema `key` may also be a `:Text` or a `:Tag` without a set, such as
+  `name: :Text max 32 key` (a Tag key spells every key as a name). Keyed lists compare such keys by their UTF-8 bytes,
+  which is Unicode scalar order with a prefix first, so deltas keep their by-element form; a top-level key leads a
+  delta in its full encoding. The reference delta codec and generated wire code in both ports; `ReadKey` stays for
+  integer and Tag-set keys (specs/Schemas.md#keyed-lists).
+- Named types in schemas: `type :Name as :A | label: :B` names a type of one or more alternatives in the data namespace.
+  Wherever it stands (field, argument, List element, Map value), `:Name` is its alternatives written in place, with the
+  same constraints, encoding, values, canonical form and hash; as an alternative of a bigger union it is flattened. A
+  named type of one alternative, such as `type :Path as :Text max 128`, is that type and no union, so it also stands as a
+  key, a handle's id or with a default. Generated models declare one type per named union of several alternatives that
+  every field of it takes (shared through `--use-models` like a tag set), and `GesSchemaType.Union` (Swift `union`) names
+  it. Its values are literals or constants; a name in a bound, step or maximum is `schema.invalidUnion`. Formatting and
+  highlighting know the declaration, where `type` is a keyword only before the declared type name, so a field or label
+  `type` stays a name (specs/Schemas.md#declarations).
+- Shared models: `schema generate --model <group> --use-models <other>=<A.B>` (repeatable; Generator option `UseModels`,
+  Swift `useModels`, a list of `GesSchemaUsedModels` with `Namespace` and `Roots`) uses the types that the model generation of `other` declared in the namespace
+  `A.B` for every schema, protocol, handle type and tag set that both generations lay out alike, instead of declaring them
+  again, so a value of one generation stands in a field of the other; the header names the used parts. `<other>=` uses
+  models at the top level of the module, named unqualified in Swift and `global::` in C# (specs/Schemas.md#shared-models).
+  Several used generations give each part from the first of them, in the order given, that declares it; a group given
+  twice is `cli.usage`, two used generations in one namespace `generate.usage`, and the header names one line per used
+  generation. The split manifest's `useModels` is a list of objects with `namespace` and `roots`, and a `generate` step
+  of a build file may name several `useModels`.
+- Shared schema constants: `shared constant $name be literal` declares a constant once for every `.gess` source of a
+  set. A file constant with a shared constant's name, and two shared constants of one name, are `schema.duplicateName`;
+  the error of a repeated constant also names the other declaration (`GesSchemaException.Other`, Swift
+  `GesSchemaError.other`). The canonical form, the hash and generated code are those of the literal.
+- Model answers: a resolver may answer a generated model itself (`GesHandleResolveCall.SetState(IGesModel)`, Swift
+  `setState(_:version:)` with a `GesModel`); after checking the schema name and hash the host trusts its value and skips
+  the field check, so an answer costs about half of a Record answer. `GesHostBuilder.WithModelChecks()` (Swift
+  `withModelChecks(_:)`) checks models like Records while debugging. Generated models with `--values` implement
+  `IGesModel` (Swift `GesModel`) with `SchemaName`, and `GesHandleResolveCall` has a public constructor for native
+  tests; `Model` (Swift `model(as:)`) reads the model of the call (specs/HostRuntime.md#model-answers). Without model
+  checks the host also trusts a content hash a resolver passes with a model answer and does not hash the state; with
+  `WithModelChecks(true)` it hashes, and a differing passed hash fails with `runtime.handleVersionMismatch`. A
+  projected view is always hashed. The host, the network owner and `GesSchemaValues.ContentHash` (Swift
+  `contentHash`) stream the product JSON bytes of the `hash(#ges)` content hash straight into SHA-256, reading a lazy
+  Record field by field, without building the normalized Record, the JSON value tree or the text (about 1.4 µs and
+  120 bytes in C#, 7.0 µs and 8 allocations in Swift); since the hash builds no map, a script's later whole use of a
+  lazy model state is charged its fields. Swift Runtime and Network share one allocation-free SHA-256 (`GesSha256`).
+- Unchanged answers: a read of a versioned type passes the version of the answer the asker holds as
+  `GesHandleResolveCall.HeldVersion` (Swift `heldVersion`), and the resolver may answer `SetUnchanged()` (Swift
+  `setUnchanged()`) while that version is still current for the read; the host keeps what it holds. Native callers pass
+  the held version to the call's constructor and read `Unchanged` (Swift `isUnchanged`). Unchanged without a held
+  version fails with `runtime.invalidHandleState`; the conformance handle setup gains `unchanged: true`
+  (specs/HostRuntime.md#unchanged-answers).
+- State cache: a host holds the states of versioned types across handlers, per type, identity, projection and party, and
+  the first read of an object in a later handler passes the held version, alone, in a batch or for `resolved`
+  arguments; an unchanged answer reads the held state without a copy or allocation. Least recently used entries go
+  beyond `GesHostBuilder.WithHandleCacheLimit(entries)` (Swift `withHandleCacheLimit(_:)`), 1024 by default; a running or
+  paused handler keeps the ones it read. `HandleCacheCount`, `HandleCacheEvictions` and `ForgetHandleStates()`,
+  `(typeName)` and `(handle)` (Swift `handleCacheCount`, `handleCacheEvictions`, `forgetHandleStates()` and
+  `forgetHandleStates(of:)`) inspect and drop it; commits, reported changes and resets drop entries. A handler that reads
+  a static object answered unchanged: C# 5.5 µs and 1,832 B → about 1.5 µs and 0 B, Swift 3.3 µs and 18 allocations →
+  1.4 µs and none (specs/HostRuntime.md#state-cache).
+- Network unchanged answers: a store owner passes the version its resolver answered for each entry the receiver holds as
+  the held version, and an entry answered `unchanged` is listed or answered `unchanged` without being checked, hashed or
+  encoded; the receiver's cache resolver answers `unchanged` for the version it holds. The wire format is unchanged.
+  Answering a resolve request of unchanged entries: C# 4.6 µs and 14.7 KB → 0.6 µs and 2.4 KB per entry, Swift 21.7 µs
+  → 2.6 µs (specs/Network.md#stores).
+- Generated models with `--values` get `ToStoredValue()` (Swift `toStoredValue()`): their Record with only the stored
+  fields at every depth, which a store resolver, `Commit` or `Put` takes as it is, while `ToGesValue()` keeps the computed
+  fields (specs/HostRuntime.md#handles).
+- Schema types as parameter hints: a program compiled with declared handle types knows their state schemas, projections
+  and every schema their fields reach, and names them as parameter hints, in `as` and in `is` like script records; the
+  validator knows their fields, a handle field as its handle type. A schema type has no constructor, an unreachable one
+  is unknown (`validate.invalidTypeConstructor`), and handle types of different schema sets that declare one name with
+  different field names, order or script types are `validate.duplicateType`, naming those handle types
+  (specs/Schemas.md#schema-types-in-scripts). A script record or catalog type named like a schema type the declared
+  handle types reach is `validate.duplicateType`. A stored schema type needs fields of bounded size and with a script
+  type. Stored records nest at most 8 levels deep.
+- Internal stores: the store type hash covers the fields of nested records and schema types, so Programs whose nested
+  types differ no longer share a store (`link.mismatchedStoreType`, specs/BinaryFormat.md).
+- Subscriptions: `subscribe @X`, `subscribe @X(root)` and `subscribe handle` (and `unsubscribe …`) ask the owner of a
+  type this host only caches to keep it current; as an expression either yields a Boolean. The host counts holders per
+  target and calls the new route members `IGesChangeRoute.Subscribe`/`Unsubscribe` (Swift `subscribe(_:)`,
+  `unsubscribe(_:)`) only for the first and the last, with `GesSubscriptionTarget` and `GesSubscriptionKind`; detaching
+  and `Reset` release them, and the host's own stores need none. A watch of a cache now compiles and is set up while a
+  subscription covers it. `GesHandleAccess.Cached` marks a cache at compile time. Opcodes `Subscribe` (0xF0) and
+  `Unsubscribe` (0xF1), `validate.invalidSubscription` (specs/Language.md#subscriptions,
+  specs/HostRuntime.md#subscriptions).
+- Network store subscriptions: a connection's change route sends subscribe and unsubscribe frames (store frame kinds
+  9 to 12); the owner answers with the initial state and then pushes each covered change after a commit through the
+  connection's or server end's `StoreListener` (Swift `storeListener`), within the new options `MaxSubscriptions` and
+  `MaxSubscribedBytes`. Refusals (`GesSubscriptionRefusal`: limit, not visible, not enumerable) arrive as the event
+  `SubscriptionRefused`; the connection itself ends the subscription in its `ReceivingHost` (Swift `receivingHost`)
+  through `GameEventScriptHost.RefuseSubscription`, whose observer hears `SubscriptionRefused`, also for static
+  subscriptions. An accepted answer reaches `GameEventScriptHost.AcceptSubscription` (Swift `acceptSubscription(_:)`),
+  which takes the membership of covered filtered cache watches from the initial state without firing, at the next pump
+  after the changes reported before it; a connection reports it once the embedding has taken the events received before
+  it and drops it when the subscription ended meanwhile, and a second answer to an accepted subscription is
+  `network.malformed`. The initial state reports no change of an entry an unanswered subscription covers, so a watch without a filter
+  hears no change it brought. A subscription that
+  arrives before `Own` waits for it instead of being refused. A host reset keeps the
+  other side's owned subscriptions; detach and reset release in subscription order and raise the first fatal route
+  error after releasing everything. `StoreUpdated` events carry the cache `Changes`, which `ReportChanges` now accepts
+  for cached types to fire the watches of a cache. Subscribed entries are current and never evicted; a full cache,
+  also one the pages of a pushed frame fill, refuses its newest subscription before it closes. `Own` takes an optional host that counts the other side's subscriptions as
+  watches of its source (specs/Network.md#store-subscriptions, specs/HostRuntime.md#subscriptions).
+- `StoreUpdated` network events carry the cache view `Added`, `Changed`, `Removed` and `Evicted` (Swift `added`,
+  `changed`, `removed`, `evicted`): the entries the cache gained from any source, holds at another entry hash, lost to
+  the owner and evicted, in handle order. The view is net: an identity stands in at most one list per event. Generated
+  ends pass them to `OnStoreUpdated` (Swift `.storeUpdated`), whose signature changes accordingly
+  (specs/Network.md#cache-updates).
+- Watches through a filtered projection of a cached type: `emit on every creation of @Target(:Strong) …` and the other
+  change, creation and removal watches are set up while a subscription covers them, and follow what the cache applies:
+  entering the view is a creation, leaving it, a removal or `notVisible` a removal, a change inside it a change; an
+  eviction never fires and keeps the membership, and a later creation enters afresh; such a watch never fires as it is
+  set up (specs/Language.md#deferred-sends, specs/HostRuntime.md#subscriptions).
+- Trimmed text input: a network says `trim text from client` for the Texts its client sends, whose white space at both ends
+  does not count, and `untrimmed` after `max` marks the Text types where it does (`text: :Text max 128 untrimmed`). The
+  server's connection trims those Texts in received messages, ticks and transfers and in the operands of change requests,
+  before its rights, checks and handlers, so a name sent as `"Hornet "` arrives as `"Hornet"`; ids, tags, Bytes and what
+  the server sends stay as they are. `GesSchemaValues.TrimText` (Swift `trimText`, TypeScript `GesSchemaEncoder.trimText`)
+  trims a Text for a form by the same white space set, that of `[:split on whitespace]`. Both words are contextual. The
+  line enters the network hash as `trim client`, the clause the canonical form of its schema; schemas and networks without
+  them keep their hashes, bytes and generated code, and the words change no encoding. The layouts name them as `trimsText`
+  and `untrimmed`, the description as `GesNetwork.TrimsText` and `GesSchemaType.IsUntrimmed`
+  (specs/Schemas.md#untrimmed-text, specs/Network.md#trimmed-text, specs/Semantics/Text.md#white-space).
+- Static subscriptions: `client subscribes @X` and `server subscribes @X` in a `.gess` network subscribe the whole
+  store the other side owns after every handshake, with its `owns` view and outside the host count; they enter the
+  canonical form and the network hash, `schema.invalidRoute` rejects one the other side does not own, and the layout
+  lists them as `subscriptions`. The limits and the refusal of store subscriptions apply; the new route member
+  `IGesChangeRoute.SubscribesStore` (Swift `subscribesStore(_:projection:)`) lets a watch of such a cache count as covered
+  (specs/Network.md#static-subscriptions, specs/Schemas.md#generation-layout).
+- Store listeners: `GesHostBuilder.WithStoreListener(type, listener)` (Swift `withStoreListener(_:for:)`) with
+  `IGesStoreListener.StoreChanged` (Swift `GesStoreListener.storeChanged`) hears the entries each commit created,
+  changed and removed in a type the host owns, in application order and before the watchers fire: blocks, accepted
+  change requests, compensations, store loads and the batches a native source reports. A type takes several listeners,
+  called in registration order with the same lists; the same object twice for one type is an argument error. A throwing
+  listener is reported as `runtime.storeListenerFailure`, the commit stands and the next listener is still called.
+  `Reset()` without the storage reports the entries it empties as removed, so subscribed clients drop them. Subscriptions
+  of the host's own types now count as watches: they call the source's `WatchesChanged` for the first and the last holder
+  and feed `IsWatched` and `WatchedHandles` (specs/HostRuntime.md#store-listeners).
+- Reading a host's own storage: `GameEventScriptHost.StorageResolver(type)` (Swift `storageResolver(_:)`) gives the one
+  authoritative resolver of a type registered with `WithHandleStorage`, with which network connections own it and check,
+  encode and hash each changed entry once for all clients; `StoredState(handle)` and `StoredEntries(type, root)` (Swift
+  `storedState(_:)`, `storedEntries(_:root:)`) read committed entries as `GesStoredEntry` without a copy, the state with
+  its computed fields and the handle with its revision. An enumeration ends with its type's next change
+  (specs/HostRuntime.md#reading-the-storage). An accepted change request commits its checked entries without checking and
+  normalizing them a second time.
+- Store reads `@X[:keys]`, `[:values]` and `[:entries]` (also `@X(root)[…]`) that feed a `for` loop or an iterator
+  chain, directly or through a `let` used only there, read the entries one at a time in key order instead of listing
+  them first (specs/Language.md#lazy-store-reads). Resolvers may enumerate entries with their states
+  (`IGesHandleResolver.Enumerate`, Swift `enumerate(root:)` with `GesHandleEnumeration`, which may throw mid-way);
+  `GesStore` and internal stores do. Reads of one store share a running enumeration, which ends when it completes, fails, loses
+  its last lazy read, a commit changes an entry of its type or the invocation ends; a later read enumerates afresh. Bytecode flag
+  Iterate (0x20) on the store reads of keys, values and entries.
+- Handles refer to objects outside the host: `handle @Drone of :DroneState with id :Number integer between 0 and 255
+  versioned by revision` in a schema source declares a handle type with a bounded id, an optional version
+  (`revision [max n]`, `hash(#sha1)`, `hash(#sha256)` or `hash(#ges)`, which GES computes) and the schema of its state.
+  `attached to @Unit [with part ...]` declares objects that belong to a root and share its version, `keyed by @Unit
+  [with part ...] [versioned by ...]` objects identified by a root and a part with their own version, owner and
+  source; a root that has a root is `schema.invalidHandle`. A type without `of` is stateless: a state read is a
+  compile error naming the missing `of` (specs/Schemas.md#handles). Scripts name them `@Drone`
+  and `@Drone~`, read `h.@id`, `h.@version`, `h.@root`, `h.@part` and the state's fields, which a host resolver delivers lazily per
+  handler, compare them by type and identity, test them with `is`, and use them as Map keys and timer names
+  (specs/Language.md#handles, specs/HostRuntime.md#handles). Text form `@Drone:7~120`, document literals with refs
+  (`~#live`), product JSON `Handle` objects, wire encodings of ids and versions, network `owns` routes, generated
+  `<Name>Handle` model types, `GesHandle`, `GesHash20`/`GesHash32`, `WithHandleTypes`, `WithHandleResolver`,
+  `ResolveRef` and the `HandleType` import (0x22) (specs/PublicApi.md#handle-api).
+- `resolved` handler parameters: `on Shoot(shotAt as @Target resolved)` holds a message until the state of the named
+  handles is current and skips the handler, counted by `SkippedDispatchCount`, when one is missing or not visible, or
+  when its resolver fails or answers invalidly: the failure is recorded once per skipped handler, `Receive` never
+  throws, the other handlers run and a message whose handlers are all skipped counts as delivered. `DispatchSkipped`
+  (Swift `dispatchSkipped(_:id:signatureID:argument:)`) reports the position of the skipping argument.
+  Messages wait per route and closing a connection drops them. A newer `latest` message replaces a held one before the
+  queue limit is checked and queues the complete messages that then lead its route, so a route mixing complete and
+  held messages does not block; a route that empties is removed, so a later message is admitted as if the route had
+  never held one. Nested
+  handles are not resolved. A network receiver batches one resolve request and asks nothing when the state came with
+  the message or a pinned version is cached (specs/HostRuntime.md#resolved-arguments). Handle meta members
+  `.@id`, `.@version`, `.@root`, `.@part`, `.@cached`, `.@resolved` and `.@missing` chain; an unknown one or `.@` on
+  another value is `validate.invalidHandleUse`, and state fields may now be named `id`, `version` or `root`
+  (specs/Language.md#handles).
+- A full network store cache evicts its least recently used entries that no held message waits for and tells the
+  owner with a batched forget frame (store frame kind 4); `network.queueFull` remains only when eviction cannot free
+  enough (specs/Network.md#cache-eviction).
+- Stores collect content objects of one Text-id handle type in documents: `:Store(@Unit)` files hold entries,
+  `module drone.heavy { ... }` blocks and `import 'path'` of further store files or of one entry's document; entries
+  refer to each other with `@scout`, `@drone.heavy` or `@Unit:scout` and pin with `~`, which fills in the content hash
+  of the target. Reading resolves every import within named roots and then checks ids, references and state schemas in
+  one pass, reporting all errors at once, sorted by file and position, with `store.*` codes, an unknown reference with
+  a suggestion; an entry with a rejected key is not checked further (specs/Documents.md#stores). Handles whose object
+  is absent print and load, and a host loading its own stores accepts a part that names a removed root as written
+  (specs/HostRuntime.md#loading-stores). `GesStore.Read` (Swift
+  `GesStore.read`) reads one through a host file source and returns entries with handle, value and origin, sorted by
+  id (specs/PublicApi.md#stores). `document check <store.gesd> ... --schema ...` checks stores in both CLIs;
+  highlighting and the editor grammars know store files and references.
+- One store file set can hold several handle types: `:Store(@Hull, @Unit)` files group their items in `@Hull { ... }`
+  sections, and imports in a section add that type's part of another file. `GesStore.Read(types, roots, files)`
+  (Swift `read(_:roots:files:)`) reads a subset of the types in one read, resolving complete handles and pins between
+  them; sections of other types are dropped and their imports never requested. `store.sectionType` reports a section
+  outside the header, `store.typeNotInHeader` a read type no root header names. `document check` reads every given
+  store file in one read, of all header types or of the types of `--store @Type`; `--program` reads internal types
+  against the record constructors of the given Programs.
+- Stores can be read from versioned sources: the host passes root handles, such as `@Repository:content` of a
+  stateless `handle @Repository with id :Text max 64 versioned by hash(#sha1)`, each with a path, and
+  `GesStore.Read(type, roots, source)` (Swift `read(_:roots:source:)`) asks an `IGesStoreSource` (Swift
+  `GesStoreSource`) for the text of every file per root and path, pins each root to the version of its first answer
+  and reports the roots read as `Sources` (specs/Documents.md#reading-from-handles). A store is the
+  handle resolver of its type, so a host can register it for scripts. `generate --model --stores` writes a typed
+  `<Name>Store` for every model root that is a Text-id handle type's state, with typed entries, `module`, `index` and
+  its dependencies as parameters (specs/Schemas.md#model-stores); it passes every resolver member on to the untyped
+  store, its projection indices keep their projection, and a parameter named `source` or `dependencies` is
+  `generate.nameCollision`.
+- A store is one read API whatever its source: lookup by id, entries and modules in id order (ascending Unicode scalar
+  value, a prefix first, as printed store documents, `ges store export`, generated model stores and network caches
+  order them; specs/Semantics/Determinism.md#text-order), projection indexes with
+  one version per entry and use as the resolver. A host holds at most one store per handle type, and its owner, the
+  host that reads it or the side that `owns` the type, alone answers index and resolve requests
+  (specs/Documents.md#the-store-model).
+- Projections name the part of a state a handle may read: `projection :UnitDisplay of :Composition as { name, kinds,
+  icon: presentation.icon }` in a schema source takes fields of a schema, also through Records under a new name
+  (specs/Schemas.md#projections). Scripts declare `@Unit(:UnitDisplay)` and `@Unit(:UnitDisplay)~`, read only the
+  projection's fields, convert to narrower projections and never widen, also not with `as`
+  (`validate.invalidProjection`, `validate.handleWidening`); `c as :UnitDisplay` projects plain data too
+  (specs/Language.md#projections). A `hash(#ges)` version hashes the projection. Resolvers see the asking
+  `Projection` and `Party`, may answer `SetNotVisible()` (`runtime.handleNotVisible` for the observer) and resolve the
+  handles of a List at once with `ResolveMany`; the cache keys by projection (specs/HostRuntime.md#handles). Generated
+  projection models convert from their sources (`UnitDisplay(composition)`, C# `UnitDisplay.From`), and generated
+  stores keep an index per projection (`units.index(UnitDisplay.self)`, C# `UnitDisplayIndex`), built on
+  `GesStore.Index(projection)` (Swift `index(_:)`); `GesHandleType.Projections` and `GesSchema.Source` describe them.
+- Filtered projections: `projection :Overheating of :HeatState as { temperature, limit } where temperature > limit`, or
+  `projection :Hot of :HeatState where hot` with all stored fields, add a Boolean rule over the source's fields,
+  computed fields included (`schema.invalidExpression`, `schema.computedMayBeAbsent`). The rule and the fields it reads
+  enter the canonical form and hash, and generated source models test it with `MatchesHot` (Swift `matchesHot`)
+  (specs/Schemas.md#filtered-projections).
+- Scripts read through filtered projections: a handle outside the filter converts to `nothing` for `@X(:P)` and
+  `as :P`, has no version there, and `as :P` on a Record that fails the rule gives `nothing`. Stores are read through
+  projections with `@X(:P)[:count]`, `[:keys]`, `[:values]` and `[:entries]`, listing only the matching entries with
+  handles that carry the view (`validate.invalidProjection`). `GesStore.Index(projection)` skips non-members, and
+  `GesSchemaValues.ContentHash(handleType, projection, state)` returns `GesHash32?` (specs/Language.md#filtered-views).
+- Deferred sends watch through filtered projections: `emit on every creation of @Reactor(:Overheating) …` and an entry
+  handle that carries a projection fire on membership. Entering the view is a creation, leaving it a removal, a change
+  inside it a change; a change outside fires nothing, and a cache eviction is no removal. A store watch through a
+  filtered projection needs a source that lists its entries (`validate.invalidProjection`,
+  specs/HostRuntime.md#deferred-sends).
+- Verbs through projected bindings: in `on Cool(reactor as @Reactor(:Hot))`, `set reactor.title to 'Cooled'` writes
+  the place of the state the projection's `title` takes, also one inside a Record, whether or not the entry stays in a
+  filtered view. A field outside the projection and `set` of the whole entry are `validate.invalidVerb`, and reads
+  through a filtered view after a commit see the new membership (specs/Language.md#transactions).
+- Network stores of filtered projections: `server owns @Drone as :Heavy` lists only the entries that pass the rule,
+  answers the others `notVisible`, sends a `notVisible` marker when a held entry leaves the view and the full entry
+  when it enters again (specs/Network.md#stores).
+- Network `owns` routes name the projection the other side reads and whether the owner sends state along:
+  `server owns @Unit as :UnitPublic sending state`. Routes from the owner must carry that projection or a narrower one
+  (`schema.invalidProjection`) and cannot pin revision handles (`schema.invalidHandle`); both enter the network hash
+  and `GesNetworkOwner.Projection`/`SendsState` (Swift `projection`/`sendsState`) (specs/Network.md#declaration).
+- Network sessions carry stores (specs/Network.md#stores): the receiver of an `owns` route holds a cache store of the
+  owned type (`GesNetworkConnection.Store(type)`, Swift `store(_:)`) that it fills with `Fetch(type, module)`, which
+  syncs the index of one module by identity and entry hash and loads only new or changed entries, and with a batched
+  `Resolve(handles)`; `Resolver(type)` reads the cache. The owner registers its objects with `Own(type, resolver)` and
+  answers with full entries or entry deltas (specs/Schemas.md#entry-deltas), remembering per connection what the
+  receiver holds. `sending state` routes send the entries a message names before the message, and a `latest`
+  message never arrives before the state it names. Store frames are reliable and travel on channels after the routes;
+  `StoreUpdated` events, `MaxStoreBytes` (which also counts the store indices a connection holds open) and
+  `network.storeFailed` report on them, and the network hash gains a `store` line per owned type. When an error closes
+  an owner's connection with `network.storeFailed`, for example one its store resolver threw, the owner's `closed` event
+  and the server end's `clientDisconnected` (or client end's `disconnected`) event carry the error's description in
+  `Cause` (Swift `cause`); it stays local, and the peer receives only the type name as detail. Index items and entries
+  carry the *entry hash*, SHA-256 over the full record of the view state (specs/Schemas.md#entry-deltas; TypeScript
+  `GesStoreEntry.entryHash`), which the receiver checks over the record it rebuilds before decoding, so a resolver answer
+  between the steps of a field travels rounded and a commit that rounds to the held state is not pushed. An entry of a
+  type `versioned by hash(#ges)` carries its content hash as the native version (32 more bytes), computed by the owner
+  over the state its own record decodes to; the receiver answers it without hashing. A server end pushes each store
+  change in one push round over all its connections (specs/Network.md#push-work): the owner checks, encodes and hashes
+  each changed entry's answer once per change, writes one delta per distinct base shared by every connection holding
+  that base, and calls the resolver and the visibility rule once per group of connections with the same view, party and
+  party values, passing the group's last pushed version; a failing resolver closes the group's connections, and a
+  resolver's answer must depend only on its call inputs (specs/HostRuntime.md). An owner entry table numbers each entry
+  once and keeps an entry while a connection holds it; an entry no connection took leaves it when an index of its module
+  no longer lists it. Per changed entry and connection of a 12-field store, the owner's push costs about 3.6 µs at one
+  connection and 0.18 µs at 1,000 in C# (15.7 and 0.83 µs in Swift), the receiver's apply 1.8 µs (Swift 6.0 µs). Store
+  frames count toward the send queue's message and byte limits together with their message, and the derived send queue
+  holds the largest message together with the store frames of one entry: a send that does not fit reports `queueFull`
+  (or `messageTooLarge`) and queues neither, a message the connection refuses queues none of its store frames, and the
+  owner keeps what it remembers of the receiver's entries. A `resolved` argument whose resolve request a full send queue
+  left unsent waits until the request is sent once the queue has room and is answered. The cache keeps an entry's
+  stored fields and the receiving host adds the computed ones, and a resolver fault while the host applies reported
+  changes or an accepted subscription outside a handler, from reading an entry or from listing the store, reaches the
+  runtime observer.
+- Both CLIs take `--schema <file.gess>` (repeatable, with file-name patterns) for `compile`, `check` and `run`: the
+  files are read as one schema set, and the handle types it declares reach every compilation, including scenarios,
+  console input, `:load`, `:reload` and `:edit`. With `--schema`, every handle type a `.gesb` input imports must match
+  the schemas, or loading fails with `link.mismatchedHandleType`; `:reload` reads the schema files again and keeps the
+  session if they fail. The CLI registers no resolver, so a Program that reads handle state fails to load with
+  `link.missingHandleResolver`. The guide [Refer to host objects with handles](docs/guide/Handles.md) walks through
+  schema, script, resolvers in C# and Swift, text form, documents and refs.
+- `document check --schema <file.gess>` (both CLIs; repeatable, with file-name patterns) reads the files as one schema
+  set and checks each document against the schema its header names, as `GesSchemaSet.CheckDocument` does: a pinned
+  reference such as `parts: [@Unit:x~#live]` in an unpinned handle field now fails with `document.unexpectedVersion`
+  instead of passing as merely readable. `:Schema('file.gess')` resolves relative to the document and must be one of
+  the given files; a schema the set does not hold is `schema.unknownName`, and documents without a header are only read.
+  Without `--schema` the command is unchanged.
+- Handle resolution details (specs/HostRuntime.md#handles): a state read without a static handle type resolves through
+  the type's resolver when one is registered and otherwise reads Nothing; a resolver of a revision or hash type that
+  passes no version answers for the carried version, and a handle without one fails with `runtime.invalidHandleState`;
+  fatal runtime failures of a resolver propagate unchanged. A resolver's `SetState` or `SetDocument` (Swift
+  `setState(_:version:)`, `setDocument(_:version:)`) with a version other than Nothing for a handle type without
+  `versioned by` is rejected at the call as an invalid argument (C# `ArgumentException`, Swift
+  `GesApiError.invalidArgument`) whose message names the type, such as `@Profile has no version.`; a host read whose
+  resolver lets the error escape fails with `runtime.handleResolveFailed`. State answers given as a Record or Map are
+  checked directly on the value, by the same rules as a store document. A resolver, store file or external store may
+  answer a Record holding the geometry library's `:Box`, `:Poly` and `:Disc` values where the state schema declares
+  them, checked like their document forms (unit, axes, radius); the host adds the state's computed fields, also after
+  `h as :State`, while the content hash stays over the stored fields and a writable source commits only the stored
+  fields at every depth (specs/HostRuntime.md#resolvers). A handle batch groups requests by type, projection and part
+  shape, `Handles(root)` compares roots by identity, reading an identity without its declared part is malformed, and a
+  cast creates the resolver duty only for a statically typed handle. A handler that reads 1 entity and 8 part views
+  answered unchanged and 8 small state records with new versions costs about 24.5 µs and 5,760 B in C# and 18.9 µs and
+  82 allocations in Swift, mostly the records' `ToGesValue()`
+  (docs/development/HostDataReadPerformance.md#8-step-16-host-data-reads-without-documents).
+  `ResolveRef` returns no handle (C# null, Swift nil) for an unknown ref, and resolvers of types without refs need not
+  implement it. Programs link handle types by `LinkHash` (Swift `linkHash`), which also covers the state schema's
+  hash. Documents reject a version or ref on a handle in an unpinned `@Name` field with `document.unexpectedVersion`,
+  values in handle Maps take the union alternative the check chose, and schema state with a free `:Map` or `:List`
+  field reads as unchecked data. In the text form a part that starts with `/` or contains `//` is quoted, `~#name`
+  takes tag characters and every other ref is quoted Text (`~'1.0'`). Generated Swift handle types throw
+  `GesApiError.invalidArgument` for an id or part out of range, and `init(_ handle: GesHandle)` throws for another
+  type or form, like C# `FromHandle`. Split output (`-d`) puts each generated `<Name>Handle` into a file of its own
+  (`--split schema`) or into the file of the source that declares the handle type (`--split file`). A model field of a
+  handle type reaches only its `<Name>Handle` and, for a type with a root, the root's handle type, never the state schema, which
+  the handle names in documentation only; a state model is generated only when it is selected or reached otherwise. Markdown Conformance scripts ref answers, `ResolveRef` results and input
+  rejections such as `wire.unresolvedRef` (specs/Conformance/MarkdownFormat.md#handle-setup).
+- Named timers and heartbeats: `emit after 30s named 'timeout' GiveUp()` names a delayed send so that a later send
+  of the same name replaces it, and `emit every 1s named 'beat' Heartbeat()` (also `publish`) repeats one period after
+  each completed firing. `cancel key`, `cancel named` and `cancel all` remove timers of the executing Program instance
+  and yield whether anything was removed; `cancel` is a reserved keyword and can no longer name a function, predicate,
+  binding or argument label except in backticks (`` `cancel` ``) (specs/Language.md#named-timers-and-heartbeats,
+  specs/HostRuntime.md#named-timers). New opcodes `EmitNamed` (0xE1, with the `Repeat` flag 0x20), `PublishNamed`
+  (0xE2) and `CancelTimers` (0xE3); `RuntimeLimits.MaxNamedTimers`; `Host.PendingTimers` with `GesTimerInfo`; observer
+  `MessageScheduled` reports the timer name and period. Re-arming a repeating timer counts against
+  `MaxQueuedMessages` and stops the timer when the queue is full.
+- `Host.Reset()` (Swift `reset()`) discards queued, delayed and timer work, keeps the loaded Programs, handlers and the
+  random generator, and requeues every instance's initialization for a new `Start`; the observer receives `HostReset`
+  (specs/HostRuntime.md#host-reset). A reset is rejected from observer and publish-sink callbacks of host operations, and
+  a failed start has already detached its Programs, so they are loaded again after the reset.
+- Schema messages and message sets have a namespace of their own, so a message or set may share its name with a schema,
+  tag set or network; a network route names a message or set without `:` (`client sends Move reliable`). Where a name
+  is in both namespaces, a root is written `:Name` for the schema or network and `Name()` for the message or set; the
+  plain name is `schema.ambiguousName` (specs/Schemas.md#declarations). Generated comments and close details also write
+  messages and sets without `:` (`client sends Commands reliable`, `undecodable Commands`).
+- `ges schema generate --message-suffix <text>` (`GesSchemaGenerateOptions.MessageSuffix`, Swift `messageSuffix`)
+  appends a suffix to every generated message type name, such as `MoveMessage`. Hashes, documents and wire bytes keep the
+  declared names, so generations with different suffixes interoperate; a message type that collides with another
+  generated type is `generate.nameCollision` (specs/Schemas.md#message-type-names). Model code takes the suffix too, so
+  a command `Shield` and its component `:Shield` may share a name in one model group (`ShieldMessage` beside `Shield`;
+  set cases and GES message names stay `Shield`). With `--models`, suffixed wire messages convert to the models of the
+  same suffix.
+- Schema message arguments take `default <literal>` under the rules of field defaults; the default enters the canonical
+  form and the hash, while the wire always carries every argument. `GesSchemaValues.CompleteMessage` (Swift
+  `completeMessage(_:_:)`), for a `GesSchema` without binding as for a bound schema, fills left-out arguments with their defaults and optional ones with `nothing`, reporting
+  `wire.missingField` or `wire.typeMismatch` otherwise; generated code with values offers it as `ReadMessageLenient`
+  (Swift `read(lenientMessage:)`), and generated initializers take the defaults (specs/Schemas.md#lenient-read).
+- Generated models hold free data: a `:Map` field is a `GesDataMap` and a `:List` without an element type a
+  `GesDataList`. Reading takes a Map or List of data and reports any other value, an external one included, as
+  `wire.typeMismatch`; Swift models that hold free data stay `Hashable`, `Codable` and `Sendable`. `[:]` and `[]` are the empty defaults of such fields and of typed Lists
+  (`GesSchemaDefaultKind.Empty`), so `[]` is no longer a syntax error but `schema.invalidDefault` where it does not fit
+  (specs/Schemas.md#model-types).
+- `GesDataMap` and `GesDataList` are immutable Maps and Lists of data that reject external values when created; in
+  Swift they are `Sendable`. Swift `GesValue`, `GesDataMap` and `GesDataList` are `Codable` as the value object of the
+  V1 value JSON (specs/PublicApi.md#free-data).
+- Message sets take parameters: `messages DroneCommands(ids: :List(:DroneId) max 64 default []) as (MoveTo, Hold)`
+  writes the parameters before the member index, and its value form is a message named after the set with the
+  parameters and the argument `message` holding the carried message. Generated wire sets expose the parameters next to
+  the selected member (specs/Schemas.md#set-parameters).
+- `model(group) messages Name` generates a model set: a value type with the set's parameters and `Case`, model types
+  for the reached messages and conversions to and from Messages (Swift `toMessage()`, `init(message:)`,
+  `init(lenientMessage:)`; C# `ToMessage()`, `FromMessage`, `FromMessageLenient`). Two model sets that share members
+  convert into each other where the case fits (Swift `init?(_:)`, C# `From`) (specs/Schemas.md#model-message-sets).
+  Wire code with `--models` counts only the model groups whose models it converts to, so a message `Shield` of one group
+  no longer collides with a schema `:Shield` of a group generated elsewhere; a real collision names both groups and
+  suggests separate wire generations.
+- Message arguments and set parameters accept the empty defaults `[]` for a List and `[:]` for a Map.
+- The VS Code extension offers the syntax completions of Sublime Text and TextMate: keywords, built-in types after
+  `as`, `is` and `:`, and collection selectors after `[:`. The shared catalog now lists every selector and more keywords.
+- Record fields take defaults: `bearing: :Number clamped between 0 and 360 default 0` gives the field its default when
+  a constructor call, a Map cast or `parse` leaves it out or passes `nothing`; the default is cast and clamped like an
+  argument (specs/Language.md#records-and-custom-types).
+- A type with a root may omit its part: `handle @Enemy of :EnemyState keyed by @Bot` declares one object per root,
+  identified by the root's id alone. Handles of different types are never equal; handles order by type, root and part.
+  `h.root` is the root without its version, `h.id.root` and `h.id.part` read the identity. Keyed handles write
+  `@Enemy:3`, `@Stats:3/7`, `@Enemy:3~12` and `@Stats:3/7~12`, a Text part containing `~` quoted; generated keyed
+  handles hold the root's id, the part and their own version (specs/Schemas.md#handles).
+- Scripts read stores: `@Hull[:count]`, `[:keys]`, `[:values]` and `[:entries]` list every object of a handle type in
+  key order, `@Ship(fleet)[:keys]` the parts of one root. A resolver lists its objects through the new
+  `IGesHandleResolver.Handles` (Swift `handles(root:)`), which `GesStore` implements; a type whose resolver does not
+  list reads as `nothing`, and `GesProgramBuilder.WithEnumerableHandleTypes` lets the compiler warn about it with
+  `validate.handleTypeNotEnumerable` in the new `Warnings` (specs/Language.md#stores).
+- Bounded Lists: `:List(T) exactly n` is a fixed List of `n` elements next to `max n`, in schemas and script record
+  fields alike. Its `default` is the fill element, so a left-out or shorter List is filled; without one a shorter List
+  is `wire.tooShort` or `document.outOfRange`. It encodes without a count, generates code that fills it and reports
+  `IsExact` (Swift `isExact`); record fields take `:List(T)` with `max n` or `exactly n`, giving `nothing` for a List
+  that is too long or an element that does not convert (specs/Schemas.md#fixed-lists,
+  specs/Language.md#records-and-custom-types). Generated C#, Swift and TypeScript models that read a GES value leaving
+  out a fixed List with a tag default, such as `weapons: :List(:Tag(#none, #sword)) exactly 2 default #none`, fill it
+  with `n` tags as the value path does.
+- Internal stores: `handle @Unit of :Unit with id :Number integer between 1 and 999` (or `with id :Text max n`, or
+  `keyed by @Root [with part ...]`) in a script source declares a handle type whose entries the host keeps, one
+  bounded record per key; `@Unit(id)` and `@Part(root, part)` make their handles, a missing entry reads `nothing` with
+  `.@missing` true while a field never written reads its record default, and Programs of one host share a store by name. A differing redeclaration or a resolver of the same name
+  is `link.mismatchedStoreType`; an invalid declaration is `validate.invalidHandleDeclaration`, also for a stored
+  record with an unlabeled field. Each type has one revision counter: every changed entry and every removal takes its
+  next value (specs/Language.md#internal-stores, specs/HostRuntime.md#internal-stores).
+- Transactions: `transaction { ... }` changes internal stores all or nothing with the verbs `set`, `add`, `subtract`,
+  `scale`, `raise`, `lower`, `append` and `remove`. The body reads the state before the block and cannot send, cancel
+  or nest (`validate.verbOutsideTransaction`, `validate.forbiddenInTransaction`, `validate.invalidVerb`); a commit
+  normalizes each changed entry through its record type and checks the host's logical-byte storage limit, otherwise
+  the block is rejected with a reason. `set ... to nothing` resets a field to its default, also where the value is
+  cast to the field's type (an element rejects `nothing`). `let t be transaction { ... }` binds the block's `@Transaction` entry of the
+  bounded host transaction log (`id`, `status`, `reason`, ...) (specs/Language.md#transactions,
+  specs/HostRuntime.md#transaction-log). Internal handles never leave the host: publishing one is
+  `validate.internalHandleOutbound` or `runtime.internalHandleOutbound`.
+- `[:argmax]` and `[:argmin]` give the key of the largest or smallest value of a List or store, and `@X[:bytes]` and
+  `@X[:entryBytes]` the logical size of a store and of its entries (specs/Language.md#transactions,
+  specs/HostRuntime.md#logical-bytes).
+- Host storage API: `GesHostBuilder.WithStorageLimit`, `StorageLimit`, `StorageBytes`, `StorageBytesOf`, `EntryBytesOf`
+  (also on the Program, so a game can check before Start that one full entry of each internal type fits),
+  `DroppedWrites`, `LastTransactionId`, `SnapshotStores()` with `GesStoreSnapshot`, `GesTransactionReason`,
+  `GesRuntimeLimits.MaxTransactionLog`, the observer callbacks `TransactionCommitted` and `TransactionRejected`, and
+  `Reset(keepStorage)` (specs/PublicApi.md#host-storage). `LoadStores(document, types)` (Swift
+  `loadStores(_:types:)`) replaces the entries of the requested types with those of a store document as one ordinary
+  transaction with id, log entry, observer callbacks and watcher sends, returning `GesStoreLoadResult`; internal types
+  are read against the record constructor of their Program (specs/HostRuntime.md#loading-stores). `PrintStores(types)`
+  (Swift `printStores(_:)`) prints owned types as a store document that `LoadStores` reads back, without `types` those
+  of the host's own storage and none of a native source, so that the document always loads:
+  sections in the given order or by name, entries in key order, without default-valued and computed fields
+  (specs/HostRuntime.md#printing-stores). Bytecode adds opcodes `0xE4..0xED` and the `StoreType`
+  binding (0x23) (specs/Bytecode.md#transactions, specs/BinaryFormat.md). The editor grammars, completions and
+  snippets know `handle`, `transaction`, the verbs and the new selectors.
+- Change requests: a host that owns a handle type takes the transactions of other parties with
+  `SubmitChangeRequest(request, sink)` (Swift `submitChangeRequest(_:sink:)`), checks them between messages (route,
+  native `IGesChangeValidator`, replay of the verbs, field rules) and commits each whole or rejects it whole, answering
+  the sink once. A read-only type's `IGesChangeParticipant` decides proposals with the current and proposed records at
+  once or later through `AnswerChangeRequest`; pending requests show as `#pending` in the log, expire with
+  `#unreachable` after `WithChangeRequestTimeout` and are bounded by `GesRuntimeLimits.MaxPendingTransactions`.
+  `GesTransactionReason` adds `NoRight`, `Refused`, `Undecided`, `OwnerLimit`, `Unreachable` and `PendingLimit`, and
+  `@Transaction` entries read a `detail` tag (specs/HostRuntime.md#change-requests, specs/PublicApi.md#change-requests).
+  A writer host routes a type another host owns with `WithChangeRoute(type, route)` (Swift `withChangeRoute(_:for:)`):
+  a block that changes it sends its operations through `IGesChangeRoute.Send` and stays `#pending` until
+  `ReceiveChangeAnswer` settles it, firing `success` and `failure` watchers then.
+- Change request handlers: `on changeRequest(request) for @Type { ... }` lets a Program decide change requests to an
+  owned type in GES. The handler reads `request.author`, `request.transaction`, `request.key` (always `nothing` for now)
+  and `request.changes` with each entry's `current`, `proposed` and `fields`, and ends with `accept` or
+  `reject [#tag]`; the host runs it after the type's field rules, rejecting with `#refused` or, when it faults or does
+  not decide, `#undecided`. `current` and `proposed` include the computed fields of their schemas. `refuse entry [at
+  place] [with #tag]` collects an issue at a checked place such as `card.displayName` or `steps[at].name`
+  (`validate.invalidRefusal` for a place the state lacks, a computed field or a type without a state) and the handler
+  goes on; `accept` with collected issues rejects with `#refused` and no detail, `reject` keeps its detail, and the host
+  maps each issue to the operations whose paths contain the place or lie inside it, else to the nearest one on the
+  entry (specs/HostRuntime.md#issues-at-places); an entry the request does not change is `#undecided`. Native
+  validators and participants map places the same way with `GesChangeRequest.IssuesAt` (Swift `issues(at:)`) and
+  `GesChangePlaceIssue`.
+  Handlers cannot change stores, send, cancel or draw random values
+  (`validate.forbiddenInChangeRequest`), must decide on every path (`validate.undecidedChangeRequest`), and each type
+  has at most one (`validate.duplicateChangeRequestHandler`, `validate.invalidChangeRequestHandler`, at load
+  `link.invalidChangeRequestHandler`) (specs/Language.md#change-requests, specs/HostRuntime.md#change-requests).
+  Bytecode adds the `ChangeRequestHandler` binding (0x14) (specs/Bytecode.md#entry-tables). The editor grammars,
+  completions, snippets and the `.gesb` viewer know the new form.
+- Network `owns` routes accept change requests with `accepting changes from client` (or `server`), naming the side
+  opposite the owner; without it the owner answers change requests to the store with `#noRight`. Accepting changes to
+  a type without state is `schema.invalidHandle`, naming the owner's own side `schema.invalidRoute`. The network hash
+  marks such `owns` and `store` lines with `accepting`, `GesNetworkOwner` and `GesNetworkStore` add `AcceptsChanges`,
+  and the generation layout adds `acceptingChanges` (specs/Network.md#declaration). The editor grammars know the clause.
+- Network connections carry change requests: `ChangeRoute` (Swift `changeRoute`) is the route a writer host
+  registers for a received store, the owner reports `ChangeRequested` events with the request and answers through
+  `ChangeAnswers` or `AnswerChange`, and the writer reports `ChangeAnswered` for `ReceiveChangeAnswer`. A store that does
+  not accept changes answers `#noRight` and one without a resolver `#notOwned` at once; `Own` needs a party of at
+  least 1 on a store that accepts changes. An operation names the place in the entry's state it changes as one text, its
+  `Path` (Swift and TypeScript `path`): a field `health`, an element `tags[2]`, a place inside a record `card.bio` or in
+  an element `steps[3].name`, at most 16 names and indices, none for the whole entry (specs/HostRuntime.md#change-paths).
+  Frames carry the same text, and one that is no path closes the connection with `network.malformed`. Owner hosts and
+  `GesChangeCheck` apply every verb at such a place: they create an absent record on the way, compare the base of the whole
+  element below a List element, and name the operation nearest to a broken rule in their issues. A view gives the right to
+  the places it shows, also to one it takes from inside a Record. Scripts write such places in a `transaction`
+  block, of external types owned or routed and also through a projection: `set flow.steps[at].name to 'Refuel'`, `add 1 to
+  profile.card.points` (specs/Language.md#places-inside-a-field). In an internal store, as in `set @Unit(1).weapon.power to 3`,
+  the records on the path pass their constructors when the block ends, so their clamps, bounded Lists and computed fields hold.
+  Bytecode adds the opcode
+  `TransactionPath` (0xF3, specs/Bytecode.md#transactions). Store frames add kinds `5` and `6` (specs/Network.md#change-requests).
+- Generated typed ends report the store events of their network's `owns` routes: `OnStoreUpdated` (Swift
+  `storeUpdated`) on the side that holds a store the other side owns, `OnChangeRequested` and `OnCompensationRequested`
+  on an owner that accepts changes, and `OnChangeAnswered` and `OnCompensationAnswered` on the side whose changes it
+  accepts. Networks without owners generate unchanged code (specs/Schemas.md#typed-ends).
+- Handle declarations in schema sources take a change policy after `versioned by`: `conflicts reject` (default),
+  `conflicts keep [max n]` and `without overwrite`. The clauses are owner policy, not part of the canonical form or
+  hash; `GesHandleType` reports them as `Conflicts` (`GesConflictPolicy`), `MaxConflicts` and `ForbidsOverwrite`
+  (specs/Schemas.md#handles).
+- Routed blocks send change bases: on a `conflicts keep` or `without overwrite` type each `set`, `remove first` and entry `remove` carries the
+  value the handler read as a `GesChangeBase` (`Absent`, up to 8 canonical wire bytes, or their FNV-1a 64 hash), and a
+  `transaction overwrite` block sends `Overwrite` and no bases. `GesChangeOperation` adds `Base`, `GesChangeRequest`
+  adds `Overwrite` and `IGesChangeRoute.Send` (Swift `send(_:operations:overwrite:)`) takes the flag. Store frame `5`
+  adds a flags byte and a base per operation (specs/HostRuntime.md#change-bases, specs/Network.md#store-frames).
+- Owners check change bases: a base that no longer matches the owner's committed value rejects the request with
+  `#conflict` unless the replay ends at the same value, and on a `without overwrite` type an overwrite request, a
+  `RemoveAll` or a `set`, `remove first` or entry `remove` without a base is `#overwriteForbidden`.
+  `GesTransactionReason` adds `Conflict` (15) and `OverwriteForbidden` (16) (specs/HostRuntime.md#change-requests).
+- Parked conflicts: an owner rejects a conflicting request on `conflicts keep` types with `#conflict` and parks one
+  entry per conflicting path in the built-in internal store `@Conflict` (author, transaction, entry, path and the printed
+  base, current and proposed values). Scripts read it and only `remove` its entries; prints, loads and snapshots include
+  it while it holds entries. `GesChangeAnswer.Conflicts`, `ReceiveChangeAnswer(..., conflicts)`, `@Transaction.conflicts`
+  and the `conflict` watch report the count; `GesHostBuilder.WithConflictTextLimit` (default 4096 bytes) bounds a printed
+  value, and `#ownerLimit` rejects what exceeds the limits. Store frame `6` adds a conflict count and
+  `AnswerChange(..., conflicts)` sends it (specs/HostRuntime.md#parked-conflicts, specs/Language.md#parked-conflicts,
+  specs/Network.md#store-frames). `transaction` is accepted as an argument label.
+- Keyed transactions: `transaction keyed by expression { … }` (also with `overwrite` and `let t be`) evaluates a Text of
+  1 to 128 UTF-8 bytes or an integral Number once before the block; a repeat of the key within the window
+  (`GesHostBuilder.WithIdempotencyWindow`, 60 s by default) runs nothing and binds the first transaction's id, which
+  stays readable while the key lives. Transient results leave the key free; `GesRuntimeLimits.MaxIdempotencyKeys`
+  (1024) and `MaxIdempotencyKeysPerParty` (256) bound the table with `#ownerLimit`. New codes
+  `validate.invalidTransactionKey` and `runtime.invalidTransactionKey`; `TransactionBegin` adds the `Keyed` flag `0x40`
+  (specs/Language.md#transaction-keys, specs/HostRuntime.md#idempotency-keys).
+- Routed keys: a keyed block on a routed type sends its key with the change request (`GesChangeRequest.Key`, Swift
+  `key`; `IGesChangeRoute.Send(id, key, operations, overwrite)`, Swift `send(_:key:operations:overwrite:)`), and network
+  frame 5 carries it with flags bit `2`. The owner answers a repeat of the same party and key with the first result, a
+  pending one when it settles; repeats waiting for a pending keyed request count toward `MaxQueuedMessages`.
+  `request.key` in `on changeRequest` reads it (specs/HostRuntime.md#change-requests,
+  specs/Network.md#change-requests).
+- Compensation of change requests: an owner with `GesHostBuilder.WithCompensationWindow` keeps the before-images of
+  the requests it applies (bounded by `GesRuntimeLimits.MaxCompensationImages`, 4096) and
+  `CompensateChangeRequest` undoes one as a new transaction, exempt from the storage limit: an exact Int64
+  `add`/`subtract` is inverted, any other entry gets its before-image back when it has not moved since, else the answer
+  is `#conflict`; `#expired`, `#notFound` and `#notCompensable` answer only a compensation. A writer within its window
+  compensates a request the owner accepts after the writer reported it `#unreachable`
+  (`IGesChangeRoute.Compensate`, `ReceiveCompensationAnswer`; it remembers at most `MaxCompensationImages` such
+  requests); the transaction keeps `#unreachable`, the new
+  `@Transaction` field `compensated` turns true on the owner's confirmation and a failure reaches
+  `IGesRuntimeObserver.CompensationFailed`. Network store frames `7` and `8` carry the compensation and its answer
+  (specs/HostRuntime.md#compensation, specs/Network.md#change-requests). Compensating checks the field rules of each
+  inverse; an invalid inverse is skipped and the rest still compensates, and a compensation answer after its deadline
+  ends the compensation as `#unreachable`. The window of a request a participant applies starts when it decides; while
+  it still decides, compensation answers `#notCompensable`, and a repeated compensation keeps that first answer, also
+  after the participant rejects the request. Each transaction id of a keyed repeat that shares a compensation counts
+  as one image against `MaxCompensationImages`, and a repeat without room answers `#expired`. A late acceptance of a
+  keyed request is not compensated while a retry with the same key is pending: an accepted retry keeps the owner's one
+  application, a rejected one leaves it to its compensation.
+- Deferred sends: `emit on change of @Unit(id) Changed(...)` (and `publish on`, with `creation`, `removal`,
+  `success`, `failure` or `result` of a handle, store or transaction) sends the message once the event occurs;
+  `every` with `named 'key'` repeats it until `cancel 'key'`, and `as name` binds the affected entry for the message
+  arguments. The send yields a Boolean; a firing is queued at the commit and delivered after the current handler.
+  Watchers count toward `MaxQueuedMessages`, end with their instance's detach and clear with `Reset`. Invalid targets
+  are `validate.invalidWatch`, a misused binding is `validate.boundEntryArgument`
+  (specs/Language.md#deferred-sends, specs/HostRuntime.md#deferred-sends). Bytecode adds `EmitOn` (0xEE) and
+  `PublishOn` (0xEF); the reserved opcode range now starts at `0xF0` (specs/Bytecode.md#deferred-send-instructions). The editor
+  grammars highlight the new form.
+- Ownership: each handle type has one source, which is the host's own storage (`GesHostBuilder.WithHandleStorage`),
+  a writable native source (`WithHandleSource` with `IGesHandleSource.Commit`) or a read-only resolver
+  (`WithHandleResolver`); registering a second source for a type is an argument error. `WithHandleTypes` takes an access
+  mark (`GesHandleAccess`), so writing a read-only type is a compile error. A transaction rejects writes to a
+  read-only source with `#readOnly`, a throwing `Commit` with `#sourceFailed` and a block that changes entries of
+  more than one source, the host's own storage counting as one, with `#severalSources`, so every block commits all or
+  nothing (specs/Language.md#ownership,
+  specs/HostRuntime.md#sources, specs/PublicApi.md#handle-sources).
+- Native sources report changes in batches with `ReportChanges` (`GesHandleChange`, `GesHandleChangeKind`); each
+  watcher fires at most once per batch. `IsWatched`, `WatchedHandles` and `IGesHandleResolver.WatchesChanged` tell a
+  source which entries scripts watch. A watch works on every store the host owns: internal stores, its own storage of an
+  external type, a writable source and an authoritative read-only source. A watch on a type the host does not own yields
+  false and registers nothing; a type marked accepts changes or without a state is `validate.invalidWatch`.
+- The standard host library `GesHostLibrary` offers `:host.storage()` with `:HostStorage(free:, bytes:, limit:)`; the
+  `host` namespace is a compile error without it (specs/Language.md#standard-host-library).
+- Network: the owning side of a store needs an authoritative resolver; a cache is an argument error
+  (specs/Network.md#stores).
+
+### Changed
+- `ges document format` keeps the entry order of the document text in every Map instead of printing it in Map order;
+  entries the text does not write, such as schema defaults, follow in Map order (specs/Documents.md#recommended-layout).
+- Generated Swift models type integers by their range (specs/Schemas.md#integer-types). **Breaking for generated Swift
+  code:** an `integer` field, List element, Map value, message argument, message set parameter, packed field or let is
+  an `Int` only where both bounds of its range are literals within Int32, and an `Int64` where a bound is missing, names a
+  parameter or lies beyond Int32, so models hold every value of their range on 32-bit platforms such as wasm32 too
+  (before, every model integer was an `Int`, which trapped there beyond Int32 and failed to compile for larger lets).
+  Wire records, handle ids, C# and TypeScript are unchanged. Regenerate checked-in Swift models and change the code that
+  passes such values, for example `Int64(count)`.
+- A schema-checked value of a union that satisfies none of its alternatives reports the error of the alternative that
+  got furthest into it, among those that took its kind and failed with another error than `document.fieldType` at the
+  value itself, at that error's own position and path, instead of `document.fieldType` at the value; a bare name that
+  an alternative cannot take counts like `document.fieldType` (specs/Schemas.md#document-checking).
+- An external value no longer passes as a Record type the Program knows, a script record, an internal store's record
+  or a schema type of its handle types, in `as`, `is` and parameter hints, even when its type has that name: such a cast
+  or hint gives `nothing` and `is` is false (specs/Schemas.md#schema-types-in-scripts).
+- **Breaking:** names that begin with `Ges` and an uppercase letter are reserved for GES's own schemas (specs/Schemas.md#reserved-names):
+  a schema, named type, tag set, network, message, message set or handle type of any other schema with such a name,
+  such as `:GesUnit` or `@GesItem`, is the new error `schema.reservedName`; rename it, for example to `:Unit` or
+  `:Ges_Unit`. In exchange the generators reject only the runtime type names that generated code actually names without
+  qualification (such as `GesValue` or `IGesModel`) instead of every name of that form (`generate.nameCollision`).
+- **Breaking:** generated typed server ends pass the previous client whose resume key a hello presented to `connecting`, -1 without
+  one: C# `IServerHandler.OnConnecting(int client, ReadOnlySpan<byte> token, int previous)` and Swift
+  `ServerEvent.connecting(client:token:previous:)`; handlers written for 0.6.0 add the parameter. A received route whose
+  event would be named `Reconnecting`, `Reconnected`, `ClientSuspended` or `ClientResumed` now fails with
+  `generate.nameCollision` (specs/Schemas.md#typed-ends).
+- Network: every transport now keeps a sent reliable message, store frames included, and a transfer in its send queue
+  until the peer acknowledges the packet that carried its last fragment (a cancelled transfer: its cancel frame), not
+  only datagram transports; stream and message transports previously dropped it once written. Retained bytes count
+  toward `MaxSendQueueBytes`, the 65536 reliable messages and the queued bulk bytes, so `QueuedSendBytes` (Swift
+  `queuedSendBytes`, TypeScript `queuedSendBytes`) now reports them until acknowledged and a send right after a large
+  one may report `queueFull` for about one round trip plus the acknowledgement delay; a written transfer can no longer
+  be cancelled. Packets and their order are unchanged. Each connection also counts the reliable messages and transfers it
+  has completely received per direction (64-bit) (specs/Network.md#retention). A cancel frame on a stream or message
+  transport is likewise kept until acknowledged, so that a resumed session sends it again.
+- Schemas read every number with the number reader of GES source, documents and `parse`: literals (bounds, defaults,
+  fallbacks, lets, `step`, `delta within`, literals in `computed by`), `max` and `depth` accept hexadecimal integers with
+  an optional sign on literals and `_` between digits, such as `between -0x80 and 0x7f` or `max 0x400`. A hexadecimal
+  literal takes no unit or `%` (`0x10m` stays `schema.syntax`), a magnitude above `0x7fff_ffff_ffff_ffff` is
+  `schema.syntax`, and a `max` is judged by its value, below 10^12. The canonical form, the hash and generated code stay
+  decimal, so `0xffff` and `65535` give the same hash. A literal's exponent may now separate digits with `_` like source
+  and is limited by value to four digits (specs/Schemas.md#grammar).
+- **Breaking:** the second instruction byte `UnitAndFlags` is now `Modifiers` (C# `GesBytecodeInstruction.Modifiers`,
+  Swift `GesBytecodeInstruction.modifiers` and the initializer label `modifiers:`); encoded bytes are unchanged. Its
+  meaning is defined per opcode, without global flags: only `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`,
+  `CastUnit` and `CheckUnit` carry a unit field, NormalizeResultAsPredicate (`0x20`) belongs to `Call` and
+  `CallExternal` only, and every bit an opcode does not define must be zero (specs/Bytecode.md#modifiers). Both
+  validators check the byte from one per-opcode table and now reject `InvalidOperand` for a unit or the `0x20` bit on
+  any other opcode, which they used to accept; programs from both compilers are unaffected.
+- The unit field of `LoadInteger`, `LoadFloat`, `StageInteger`, `StageFloat`, `CastUnit` and `CheckUnit` widens from
+  five to six bits (Modifiers bits 0..5, UnitIds 0 to 63), making room for further units; bits 6 and 7 stay undefined
+  for these opcodes. The defined UnitIds remain 0 to 30, ids 31 to 63 are reserved and `InvalidOperand`
+  (specs/Bytecode.md#modifiers); encoded bytes of valid programs are unchanged.
+- The WebSocket listeners of both ports accept an upgrade request head of up to 16384 bytes instead of 8192, so
+  browsers with large cookies upgrade; a longer head is still answered 400 (specs/Network.md#api).
+- Generated models leave absent optional fields out of `ToGesValue()` and `ToStoredValue()` (Swift `toGesValue()`,
+  `toStoredValue()`) at every depth instead of holding them as `nothing`, as the host keeps a state, so a model answer
+  needs no further pass: with 18 of 20 optional fields absent it costs 2.5 instead of 8.0 µs in C# and 2.2 instead of
+  9.0 µs in Swift. Wire records keep `field: nothing`; reading takes either form (specs/Schemas.md#model-types).
+- **Breaking:** generated value members are renamed so they say what they convert: models `ToValue`/`FromValue` →
+  `ToGesValue`/`FromGesValue` (Swift `toValue()`/`init(value:)` → `toGesValue()`/`init(gesValue:)`), wire records
+  `ToValue`/`ReadValue` → `ToGesValue`/`ReadGesValue` (Swift `toValue()`/`read(value:)` → `toGesValue()`/
+  `read(gesValue:)`), and bindings `ToGesValue`/`FromGesValue` → `ToExternalValue`/`FromExternalValue` (Swift
+  `gesValue()`/`init?(gesValue:)` → `externalValue()`/`init?(externalValue:)`). A field may no longer be named
+  `SchemaName` (Swift `schemaName`) in a model with values (specs/Schemas.md#model-types).
+- **Breaking:** message sets move into the message namespace: `messages Name as (...)` declares a set without `:`, a route names it
+  as `client sends Name reliable`, and a set may no longer share its name with a message. The former spelling
+  `messages :Name` is `schema.syntax` with a hint, and a route or root naming a set with `:` is `schema.unknownName`
+  with a hint. A set without parameters keeps its canonical form, hash and bytes (specs/Schemas.md#declarations).
+- **Breaking:** a network route that names a single message drops the `:` (`client sends Move reliable`); `:Name` in a route names
+  only a schema, so the former `client sends :Move` is now `schema.unknownName`.
+- **Breaking for Swift callers:** `receive(_:)`, `GesContext.emit(_:)` and `GesContext.publish(_:)` are now
+  `throws(GesWireError)`, so callers add `try`: `Receive` and a native handler's `Emit` and `Publish` (both ports) reject
+  a message whose argument holds a handle with a ref with `wire.unresolvedRef` (specs/PublicApi.md#handle-api).
+- **Breaking for some non-BMP text:** every sorted text, such as schema layout lists, generated file names and the
+  sorted inputs of the CLIs and generators, now orders by ascending Unicode scalar value, a prefix first
+  (specs/Semantics/Determinism.md#text-order), in C#, Swift, TypeScript and both CLIs. Several of them sorted by UTF-16
+  code unit before; the result differs only where a scalar above U+FFFF meets one in U+E000..U+FFFF at the first
+  difference (U+FF01 now orders before U+1F600). Equality is unchanged, and no `.gesb`, GESA, schema hash, generation
+  layout of valid names, wire byte or network recording changes.
+- A reliable topic reaches a client that connects later: the server end keeps the last published state of every topic,
+  and whenever a client's subscription to a reliable topic starts, as it connects or by a later `Subscribe` (Swift
+  `subscribe(client:route:)`), it publishes that state to the client at once, after the reliable messages queued to it
+  before. A lobby published as `server publishes :Lobby reliable` thus no longer stays unseen until the next change.
+  `GesNetworkServerEnd.Unpublish(route)` (Swift `unpublish(route:)`) forgets a reliable topic's kept state, so later
+  clients receive nothing until the next publish; clients that hold it keep it and nothing is sent. A server end
+  now sends this state where it sent nothing before. A topic is a state, not a sequence of events; send
+  events every client must see once as messages. Latest topics are unchanged: a later client receives them with the
+  next tick that includes them. A replay that does not fit the client's send queue closes its connection with
+  `network.queueFull`. The conformance network input gains `serverEnd` and the `unpublish` step, under the optional
+  capability `network-server-end`. specs/Network.md#ends, specs/Network.md#topics.
+
+### Fixed
+- The C# TCP and WebSocket listeners go on after a client that resets its connection right after connecting. Such a client
+  stopped the listener for good on macOS, or made `Accept` throw, so that no later client could join.
+- Generated Swift code of three computed fields compiles, and without warnings: `not not x` gave `!!x`, an `integer` field
+  read behind an optional record, as `spare.width` of `spare: :Lane optional`, called `map` on an `Int`, and a sum whose
+  projection does not read its variable, as `items[:sum n => 2]`, had an unused variable.
+- Generated code compiles when a field or type is named like something that code needs for itself. C# wire code declared a
+  member twice for a Text field `same`, `busy`, `holds` or `readFields`, a computed field `busy` and a Text `nameLength` beside a Text
+  `name`; C# models failed for a field `call` with `--bindings` and a type `:ArgumentException`, Swift ones for a field `await`,
+  a packed field `container` and a type `:Encoder`. Private names derived from a declared one now end it with
+  an underscore, so that they never equal an internal name (specs/Schemas.md#private-names). Public generated names, hashes
+  and layouts are unchanged.
+- Generated Swift code of a computed field that reads a Poly compiles with Swift 6.1 (`ambiguous use of 'readPoly'`).
+- The root Swift package and the local SwiftBridge and NetworkSockets packages declare the minimums iOS 13, tvOS 13 and
+  watchOS 6 beside macOS 10.15. 0.6.0 declared only macOS, so Xcode 26 (Swift 6.2 and 6.3) built iOS, tvOS and watchOS
+  for its toolchain minimums iOS 12, tvOS 12 and watchOS 5, and `GameEventScriptNetworkSockets` failed there because its
+  Swift Concurrency (`Task`, `CheckedContinuation`) needs iOS 13, tvOS 13 and watchOS 6. Consumers that build for these
+  platforms must declare these or newer minimums.
+- Swift on 32-bit platforms, WebAssembly (wasm32) and Apple Watch (arm64_32), behaves as on 64-bit platforms: the compiler keeps the operand
+  layouts of different opcodes apart (their cache key lost the opcode above bit 31, which broke optimizing some
+  programs), `roll dice NdM` with a huge count or side count fails with `compile.numericLimitExceeded`, the assembler
+  truncates 16-bit operands without trapping, network ends reject received counts, lengths and channels above `Int.max`
+  as malformed instead of trapping, and the Swift host runner waits for long delays in steps. The whole supported corpus
+  now passes under wasm32.
+- Both compilers check the operands of the geometric functions (`normalize`, `dot`, `cross`, `distance`, `distance squared`,
+  `length squared`, `hypot`, `atan2`, `angle between`) like any other expression. Until now an invalid constructor, an
+  unknown function or type and other mistakes in them were reported by later compiler steps with unfitting codes, or, as
+  `normalize(:Vector(1, q: 4))` in Swift, not at all.
+- `ges schema layout --all-roots` and `ges schema generate --all-roots` (both CLIs) leave out abstract schemas, which
+  cannot be a root and failed with `schema.invalidAbstract`.
+- A schema root or document header that names a named union, tag set or network, such as `:Schema(:Speed)` or the root
+  `Speed`, reports that the name is that kind and no schema instead of `':Speed' is not declared.`, and `:Fire` for a
+  message gets the spelling hint a message set gets (`schema.unknownName` either way).
+- Two decoders of model values (`--values`, `--bindings`) of one name are `generate.nameCollision` in both ports instead
+  of generated code that does not compile or decodes the wrong type: two fields such as `bC` of `:A` and `c` of `:AB`, a
+  record `:SXAlternative` beside the union field `x` of `:S`, or the types of named unions and tag sets, such as the List
+  alternative of a named union `:Reach` beside a union field `item` of `:ReachList` or a named union
+  `:ABItemAlternative` beside the List alternative `b` of a named union `:A`. The rule follows the C# decoders and holds
+  for Swift too (specs/Schemas.md#tools).
+- A document whose data is deeper than a recursive List's `depth` reports `document.tooDeep` at the List where the
+  depth runs out also inside a union, instead of `document.fieldType` at the outermost union element; the message names
+  the depth (`deeper than depth 3`).
+- Generated documentation of network routes spells each route as its network declares it, including its rate
+  (`server publishes :World latest at most every 50ms`); message sets keep their bare name.
+- `install-swift-tool.sh` builds the Swift `ges` for macOS 15 like the release archives, without the linker warnings
+  about the SDK's Swift runtime libraries. The CLI
+  package now requires macOS 13 (was 10.15.4), the target of those libraries, so source builds and tests link without
+  warnings too.
+- `a default b` evaluates `b` only when `a` has no value, and a chain stops at the first operand with a value, so an
+  unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
+  `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback, a negated number literal
+  such as `-2.5` included, keeps the single `Default` opcode, and a literal left operand is decided at compile time.
+- Computed fields short-circuit like scripts: the runtimes and generated C# and Swift code evaluate the right side of
+  `and`, `or` and `default` only when the left side does not decide, and a choice only the value it picks
+  (specs/Schemas.md#computed-fields). Generated Swift helpers take it as an `@autoclosure`, generated C# holds the left
+  side in a `switch`; a literal right side keeps the plain helper call. The unused C# helper `When` is gone.
+- A computed field reads the computed fields of another schema whatever the order of declarations and files, in a
+  selector such as `steps[:sum s => s.twice]` and on a path such as `main.twice`. Until now the other schema had to come
+  first, else the read was `schema.unknownName`. Through a recursive List it also reads the computed fields of the elements
+  that do not need it in turn; one that needs itself is `schema.cycle` (specs/Schemas.md#computed-field-order).
+- Generated code for an aggregate over a List of the element within a selector, such as `steps[:sum s => s.notes[:count]]`
+  or `steps[:sum s => s.notes[:sum]]`, reads that List. The generators looked it up in the record around it: they counted or
+  added a List of the same name there, else wrote code that does not compile or crashed. An aggregate over an element that
+  is a List itself, such as `rows[:sum row => row[:sum]]`, and over the points of a Poly made from a List of the element
+  work in generated code too. The runtimes always gave the right values.
+- The Swift compiler reports an assembly resource operand that is not a temporary before checking its reads, with the
+  same code and position as C#.
+- A record named after a built-in type, such as `record :Tag`, is `validate.duplicateType` instead of crashing
+  both compilers.
+- The Swift compiler maps a nested `for ... and` clause written after a line break to the same source range as the
+  C# compiler, so both write identical source maps.
+- The TextMate, Sublime Text and VS Code grammars highlight `between`, `step`, `ascending`/`descending`,
+  `:contains any`/`all`, `:map … by`, `:split on whitespace` and `:has three of …` as keywords, and words such as
+  `from`, `after` and `integer` as names when they are argument labels or variables.
+- VS Code's default themes color GES word operators such as `and`, `is`, `default` and `parse` as keywords (scope
+  `keyword.operator.wordlike`); the grammars highlight extension names such as `:math.distance` and function calls.
+  The TextMate Classic grammars are generated from the JSON grammars and now match them again.
+- Swift writes binary64 values from 1e15 up to below 1e17 in plain digits, as C# does, in product JSON, `as :Text`,
+  `hash(#ges)` and hashed change bases; it used an exponent above 2^53. `MessageFormat.md` now states this
+  number writing rule, and the content hash and change bases cite it.
+- Swift frees the `GesSchema` of a recursive schema, one holding a List with `depth` of itself, once nothing holds it: its
+  List element held the schema itself, so it was never freed. A field type's link that would close such a cycle of
+  references between the schemas and handle types of a set is now weak; it gives the same object while the set or the
+  object holding it lives, and nil only after both were freed.
+
+### Performance
+- The Swift VM fetches instructions from owned storage without a redundant bounds check, and both VMs
+  keep frequent opcodes in the dispatch loop and the rest out of line. The compute benchmark drops from about 14.4 to
+  11.5 ms in Swift (0.5.0: 11.8 ms), from 10.3 to 7.5 ms in C# JIT and from 15.4 to 12.0 ms in C# NativeAOT. Map and
+  Record values store one word less (docs/development/HostDataReadPerformance.md).
+- The Swift VM retains and releases less. Values hold their payloads as native Swift class references,
+  integer-range loops and Map/Record member reads borrow instead of copy, and values without a payload are copied
+  field by field. ARC calls per VM instruction fall from 1.49 to 1.04 and the compute benchmark from about 11.5 to
+  9.9 ms (docs/development/HostDataReadPerformance.md#7-step-15-reference-counting-and-short-lived-objects).
+
+### Migrating from 0.6.0
+
+- Upgrade the GES libraries together and recompile scripts with the matching Compiler and Runtime. GESB remains V1,
+  but Programs that use the new opcodes (transactions, named timers, deferred sends and others) need the 0.7.0 Runtime,
+  and the bytecode format is not promised between releases: keep sources and recompile.
+- `cancel` and `transaction` are reserved keywords. Rename functions, predicates, bindings and argument labels of these
+  names or write them in backticks (`` `cancel` ``); `transaction` stays usable as an argument label.
+- The bytecode instruction byte `UnitAndFlags` is now `Modifiers` (C# `GesBytecodeInstruction.Modifiers`, Swift
+  `modifiers`); both validators now reject a unit or the `0x20` bit on opcodes that do not define them. Programs from
+  either compiler are unaffected.
+- `GesQuantityUnit` has new cases for UnitIds 31 to 50, so an exhaustive Swift `switch` over it must handle them (or add
+  a `default`). Products and quotients that now derive one of the new units no longer give `nothing`, for example
+  `50m / 2kW` (`0.025m/W`) or `2N * 3s` (`N·s`), and an attached `5m/kW` is now one literal even where a binding `kW` is
+  visible; write `5m / kW` to divide by the binding.
+- Schemas: names that begin with `Ges` and an uppercase letter are reserved (`schema.reservedName`); rename such
+  declarations, for example `:GesUnit` to `:Unit`. Message sets are declared without `:` (`messages Name as (...)`),
+  may no longer share a name with a message, and routes name messages and message sets without `:`
+  (`client sends Move reliable`); `:Name` in a route names only a schema.
+- Regenerate all checked-in generated code; it needs the 0.7.0 Runtime. Value members are renamed (models
+  `ToValue`/`FromValue` → `ToGesValue`/`FromGesValue`, wire records `ToValue`/`ReadValue` → `ToGesValue`/`ReadGesValue`,
+  bindings `ToGesValue`/`FromGesValue` → `ToExternalValue`/`FromExternalValue`, with the matching Swift spellings).
+  Generated Swift models type an `integer` as `Int64` where its range may leave Int32, so callers may need `Int64(...)`
+  conversions; Swift tag enums gain `ordinal` and hash by it, so delete hand-written `ordinal` or `hash(into:)`
+  extensions. Generated typed server handlers take the previous client in `OnConnecting(client, token, previous)` (Swift
+  `connecting(client:token:previous:)`). Fields, arguments or types named `SchemaName`, `messageName`, `modelReader`
+  (C#), `Hasher` or `UInt16` (Swift), and received routes named `Reconnecting`, `Reconnected`, `ClientSuspended` or
+  `ClientResumed`, now fail with `generate.nameCollision`; rename them. Models leave absent optional fields out of
+  `ToGesValue()` instead of holding them as `nothing`.
+- Swift `receive(_:)`, `GesContext.emit(_:)` and `GesContext.publish(_:)` now throw `GesWireError`; add `try`.
+- Network: a sent reliable message or transfer stays in the send queue until the peer acknowledges it on every
+  transport, so `QueuedSendBytes` includes unacknowledged bytes, a send right after a large one may report `QueueFull`
+  for about one round trip, and a transfer that was written can no longer be cancelled. A server end now sends the last
+  state of a reliable topic to every client whose subscription starts later; send events that every client must see
+  once as messages, and call `Unpublish` to forget a topic's state.
+- Swift consumers that build for iOS, tvOS or watchOS must declare at least iOS 13, tvOS 13 and watchOS 6. Building
+  the Swift CLI from source requires macOS 13.
+- Sorted text, such as layout lists, generated file names and sorted CLI inputs, now orders by Unicode scalar value;
+  only texts where a scalar above U+FFFF meets one in U+E000..U+FFFF order differently.
+- `a default b` evaluates `b` only when `a` has no value, so side effects of an unchosen fallback (random draws, sends,
+  extension calls) no longer happen.
+- Review document checks and tests that expect `document.fieldType` at a union value: such errors now report the
+  error of the alternative that got furthest. An external value no longer passes `as`, `is` or a parameter hint of a
+  Record type the Program knows. `ges document format` keeps the entry order of the document text.
+- Perform a clean rebuild of C# consumers after updating packages.
+
 ## [0.6.0] — 2026-11-23
 
 This release adds GES Network: a `network` declaration in `.gess` schemas, a portable session core with topics,
@@ -1360,6 +2989,9 @@ First public development release of the immutable, event-driven core.
   execution, binary inspection and interactive use.
 - Documented installation and the pre-1.0 compatibility policy.
 
+[0.7.0]: https://github.com/schloepke/GameEventScript/compare/0.6.0...0.7.0
+[0.6.0]: https://github.com/schloepke/GameEventScript/compare/0.5.0...0.6.0
+[0.5.0]: https://github.com/schloepke/GameEventScript/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/schloepke/GameEventScript/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/schloepke/GameEventScript/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/schloepke/GameEventScript/compare/0.1.0...0.2.0

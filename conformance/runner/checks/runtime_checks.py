@@ -7,13 +7,30 @@ from runtime import native_handlers
 from runtime import host_actions
 from checks import lifecycle_checks
 from checks import trace_checks
+from checks import change_checks
 from core.corpus import InvalidDocument, closed
 from checks.compiler_checks import exact, diagnostic
 from checks import numeric_checks as numeric
 
 LIMITS = {'maxProcessedMessagesPerRun', 'maxQueuedMessages', 'maxExecutionSteps', 'maxRegisterValues',
           'maxLoopIterations', 'maxCallDepth', 'maxRandomScopeDepth', 'maxRangeItems',
-          'maxGeneratedCollectionItems', 'maxValueDepth', 'maxDiceCount', 'maxDiceSides'}
+          'maxGeneratedCollectionItems', 'maxValueDepth', 'maxDiceCount', 'maxDiceSides', 'maxNamedTimers',
+          'maxPendingTransactions', 'maxTransactionLog', 'maxIdempotencyKeys', 'maxIdempotencyKeysPerParty',
+          'idempotencyWindowMicroseconds', 'maxCompensationImages'}
+
+
+_DATE = r'[0-9]{4}-[0-9]{2}-[0-9]{2}'
+_TIME = r'[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{3})?)?'
+# The canonical text of each date and time transport type; the adapter's runtime decides whether a value exists.
+TEMPORAL_TEXT = {
+    ':Instant': _DATE + 'T' + _TIME + 'Z',
+    ':DateTime': _DATE + 'T' + _TIME,
+    ':Date': _DATE,
+    ':Time': _TIME,
+    ':YearWeek': r'[0-9]{4}-W[0-9]{2}',
+    ':YearMonth': r'[0-9]{4}-[0-9]{2}',
+    ':Duration': r'-?P(?=[0-9T])(?:[0-9]+Y)?(?:[0-9]+M)?(?:[0-9]+D)?(?:T(?=[0-9])(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+(?:\.[0-9]{1,3})?S)?)?',
+}
 
 
 def value(raw):
@@ -74,13 +91,28 @@ def value(raw):
         return {'type': kind, 'message': message(raw['message'])}
     custom = isinstance(kind, str) and re.fullmatch(r':[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*', kind) and 'entries' in raw and kind != ':Map'
     if custom:
-        if set(raw) != {'type', 'entries'}:
+        # An input Record may name the form an adapter builds it in: `lazy` (a lazy Record whose source reads the entries
+        # on demand, with `absent` naming declared fields without a value) or `external` (an external value whose
+        # definition has the Record's type name and fields).
+        if set(raw) - {'form', 'absent'} != {'type', 'entries'} or raw.get('form', 'lazy') not in ('lazy', 'external') \
+                or ('absent' in raw and (raw.get('form') != 'lazy' or not isinstance(raw['absent'], list)
+                                         or not all(isinstance(name, str) for name in raw['absent']))):
             raise InvalidDocument('Invalid record fields')
-        return {'type': kind, 'entries': value({'type': ':Map', 'entries': raw['entries']})['entries']}
+        result = {'type': kind, 'entries': value({'type': ':Map', 'entries': raw['entries']})['entries']}
+        if 'form' in raw:
+            result['form'] = raw['form']
+        if 'absent' in raw:
+            names = [entry['key'] for entry in raw['entries']] + raw['absent']
+            if len(set(names)) != len(names):
+                raise InvalidDocument('An absent field repeats a field name')
+            result['absent'] = list(raw['absent'])
+        return result
 
     field = {':Nothing': None, ':Text': 'value', ':Boolean': 'value', ':Number.int64': 'value',
              ':List': 'items', ':Map': 'entries', ':Tag': 'value', ':Dice': 'rolls', ':Bytes': 'value',
-             ':Number.binary64': 'value', ':Quantity.int64': 'value', ':Quantity.binary64': 'value', ':Percentage': 'value'}.get(kind, 'unsupported')
+             ':Number.binary64': 'value', ':Quantity.int64': 'value', ':Quantity.binary64': 'value', ':Percentage': 'value',
+             ':Handle': 'value', ':Type': 'value', ':HandlerSet': 'value', ':Handler': 'value',
+             **{kind: 'value' for kind in TEMPORAL_TEXT}}.get(kind, 'unsupported')
     if field == 'unsupported':
         raise InvalidDocument('Unsupported runtime value type: ' + str(kind))
     fields = ({'type', field} if field else {'type'}) | ({'unit'} if kind.startswith(':Quantity.') else set())
@@ -103,6 +135,27 @@ def value(raw):
     elif kind in (':Text', ':Tag', ':Boolean'):
         if not isinstance(raw['value'], str) or (kind == ':Boolean' and raw['value'] not in ('true', 'false')):
             raise InvalidDocument('Invalid scalar transport')
+    elif kind == ':Handle':
+        # The canonical text form. Document values keep a ref (~#tag, ~'text') as read; the host boundary rejects it.
+        if not isinstance(raw['value'], str) or not re.fullmatch(r'@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*:.+', raw['value'], re.S):
+            raise InvalidDocument('Invalid handle transport')
+    elif kind == ':Type':
+        # The canonical text of the type reference, such as :Quantity(m/s), @Drone(:View) or the List type
+        # :List(:Actor) max 3, whose only whitespace is the single space around its bound.
+        if not isinstance(raw['value'], str) or not re.fullmatch(r'[:@][A-Z](?:[^\s]| (?:max|exactly) (?=[1-9]))*', raw['value']):
+            raise InvalidDocument('Invalid type transport')
+    elif kind == ':Handler':
+        # The text form, such as :Handler(SetLevel(level)).
+        if not isinstance(raw['value'], str) or not re.fullmatch(r':Handler\(.*\)', raw['value'], re.S):
+            raise InvalidDocument('Invalid handler transport')
+    elif kind in TEMPORAL_TEXT:
+        # The canonical extended ISO 8601 text, such as 2026-12-16 or P1DT2H (specs/Semantics/Time.md#text-forms).
+        if not isinstance(raw['value'], str) or not re.fullmatch(TEMPORAL_TEXT[kind], raw['value']):
+            raise InvalidDocument('Invalid date or time transport')
+    elif kind == ':HandlerSet':
+        # The text form, such as :HandlerSet(SetLevel(level), Stop()).
+        if not isinstance(raw['value'], str) or not re.fullmatch(r':HandlerSet\(.*\)', raw['value'], re.S):
+            raise InvalidDocument('Invalid handler set transport')
     elif kind == ':Bytes':
         if not isinstance(raw['value'], str) or not re.fullmatch(r'(?:[0-9a-f]{2})*', raw['value']):
             raise InvalidDocument('Invalid bytes transport')
@@ -117,13 +170,21 @@ def value(raw):
         if not isinstance(raw['entries'], list):
             raise InvalidDocument('Invalid map transport')
         entries = {}
+        handles = []
         for item in raw['entries']:
-            closed(item, {'key', 'value'}, 'map entry')
+            closed(item, {'key', 'handle', 'value'}, 'map entry')
+            if 'handle' in item:
+                # A handle key, in its text form; expectations write handle keys in handle order after the Text keys.
+                if 'key' in item:
+                    raise InvalidDocument('A map entry has a key or a handle')
+                key = value({'type': ':Handle', 'value': item['handle']})['value']
+                handles.append({'handle': key, 'value': value(item.get('value'))})
+                continue
             key = item.get('key')
             if not isinstance(key, str):
                 raise InvalidDocument('Invalid map key')
             entries[key] = value(item.get('value'))
-        result['entries'] = [{'key': key, 'value': entries[key]} for key in sorted(entries)]
+        result['entries'] = [{'key': key, 'value': entries[key]} for key in sorted(entries)] + handles
     return result
 
 
@@ -163,11 +224,39 @@ def host_count(case):
     return count
 
 
+def rejection(raw, expectation=False):
+    """Why Receive rejected a step's input before enqueuing it: a wire code and the argument path."""
+    closed(raw, {'phase', 'code', 'path'}, 'input rejection')
+    if raw.get('phase') != 'wire' or not isinstance(raw.get('code'), str) or not raw['code'].startswith('wire.'):
+        raise InvalidDocument('An input rejection has the wire phase and a wire code')
+    if ('path' in raw or not expectation) and not isinstance(raw.get('path'), str):
+        raise InvalidDocument('An input rejection path is text')
+    return raw
+
+
+def route(raw):
+    """The ordered route a step receives its input on (specs/HostRuntime.md#resolved-arguments)."""
+    closed(raw, {'source', 'route', 'latest'}, 'step route')
+    if raw.keys() != {'source', 'route', 'latest'}:
+        raise InvalidDocument('A step route has source, route and latest')
+    if type(raw['source']) is not int or not -2**53 < raw['source'] < 2**53 or type(raw['route']) is not int or not -2**31 <= raw['route'] < 2**31:
+        raise InvalidDocument('Invalid step route')
+    if type(raw['latest']) is not bool:
+        raise InvalidDocument('Invalid step route')
+    return raw
+
+
 def phase_expectation(case, exp, initialization=False):
-    allowed = {'local', 'outbound', 'runtimeLimits', 'diagnostics', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'trace'}
-    allowed |= {'pump'} if initialization else {'input', 'accepted', 'paused', 'waiting'}
+    allowed = {'local', 'outbound', 'runtimeLimits', 'diagnostics', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace',
+               *change_checks.FIELDS}
+    allowed |= {'pump'} if initialization else {'input', 'accepted', 'paused', 'waiting', 'rejection'}
     closed(exp, allowed, 'supported runtime expectation')
+    if 'rejection' in exp:
+        rejection(exp['rejection'], expectation=True)
+        if exp.get('accepted', True):
+            raise InvalidDocument('A rejected input is not accepted')
     lifecycle_checks.validate(case, exp)
+    change_checks.validate(exp, value)
     if 'trace' in exp:
         trace_checks.normalize(exp['trace'], message, limit, expectation=True)
     diagnostics = exp.get('diagnostics', [])
@@ -176,7 +265,9 @@ def phase_expectation(case, exp, initialization=False):
     for item in diagnostics:
         diagnostic(item, expectation=True, phases=('runtime',))
     input_value = exp.get('input', {})
-    closed(input_value, {'args', 'tags'}, 'step input')
+    closed(input_value, {'args', 'tags', 'route'}, 'step input')
+    if 'route' in input_value:
+        route(input_value['route'])
     for key in ('accepted', 'paused', 'waiting'):
         if key in exp and type(exp[key]) is not bool:
             raise InvalidDocument('Expected Boolean step constraint')
@@ -208,8 +299,8 @@ def prepare(case):
         raise InvalidDocument('Invalid initialization pump')
     limits = case.metadata.get('runtimeLimits', {})
     closed(limits, LIMITS, 'supported runtime limits')
-    for number in limits.values():
-        if type(number) is not int or not 0 < number < 2**31:
+    for name, number in limits.items():
+        if type(number) is not int or not (0 if name == 'maxCompensationImages' else 1) <= number < 2**31:
             raise InvalidDocument('Invalid runtime limit')
     if limits.get('maxRandomScopeDepth', 0) > 65535:
         raise InvalidDocument('Random scope depth exceeds portable bound')
@@ -228,8 +319,9 @@ def prepare(case):
             raise InvalidDocument('Invalid frame budget')
         exp = expected.get(step['step'], {})
         input_value = phase_expectation(case, exp)
-        steps.append({'id': step['step'], 'input': message({'name': step['receive'], **input_value}),
-                      'pump': step['pump'], 'budget': budget})
+        sent = {key: item for key, item in input_value.items() if key != 'route'}
+        steps.append({'id': step['step'], 'input': message({'name': step['receive'], **sent}),
+                      'pump': step['pump'], 'budget': budget, 'route': input_value.get('route')})
     native = native_handlers.prepare(case.metadata, message)
     lifecycle = host_actions.prepare(case, native)
     return {**lifecycle, 'publishSink': publish_sink, 'initializationPump': initialization_pump, 'limits': limits, 'steps': steps, 'random': random_config.prepare(case.metadata), 'hostCount': host_count(case),
@@ -249,7 +341,7 @@ def compare(case, actual):
 
 
 def compare_host(case, actual):
-    closed(actual, {'initialization', 'steps'}, 'runtime observations')
+    closed(actual, {'initialization', 'steps', 'resolvedRefs'}, 'runtime observations')
     steps = actual.get('steps')
     if not isinstance(steps, dict) or set(steps) != {s['step'] for s in case.steps}:
         raise InvalidDocument('Missing or extra runtime steps')
@@ -262,12 +354,13 @@ def compare_host(case, actual):
 
     def channels(path, exp, obs, initialization=False, step=None):
         fields = {'local', 'outbound', 'diagnostics', 'runtimeLimits'} if initialization else {
-            'local', 'outbound', 'diagnostics', 'runtimeLimits', 'accepted', 'paused', 'waiting'}
-        fields.update({'trace', 'actions', 'hostReady', 'programStarts', 'idleDurationMicroseconds'})
+            'local', 'outbound', 'diagnostics', 'runtimeLimits', 'accepted', 'paused', 'waiting', 'rejection'}
+        fields.update({'trace', 'actions', 'hostReady', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', *change_checks.FIELDS})
         closed(obs, fields, 'runtime phase')
         if set(obs) != fields:
             raise InvalidDocument('Incomplete runtime observations')
-        for key in fields - {'local', 'outbound', 'diagnostics', 'runtimeLimits', 'actions', 'programStarts', 'idleDurationMicroseconds', 'trace'}:
+        for key in fields - {'local', 'outbound', 'diagnostics', 'runtimeLimits', 'actions', 'programStarts', 'idleDurationMicroseconds', 'pendingTimers', 'trace', 'rejection',
+                             *change_checks.FIELDS}:
             if type(obs[key]) is not bool:
                 raise InvalidDocument('Invalid runtime state')
         observed_trace = trace_checks.normalize(obs['trace'], message, limit)
@@ -276,6 +369,7 @@ def compare_host(case, actual):
                                  lambda suffix, expected, actual: check(path + suffix, expected, actual))
         lifecycle_checks.compare(case, exp, obs, lambda suffix, expected, actual: check(path + suffix, expected, actual))
         host_actions.compare(case, obs['actions'], step, lambda suffix, expected, actual: check(path + suffix, expected, actual))
+        change_checks.compare(exp, obs, value, lambda suffix, expected, actual: check(path + suffix, expected, actual))
         for key in ('local', 'outbound'):
             if not isinstance(obs[key], list):
                 raise InvalidDocument('Invalid observed channel')
@@ -303,6 +397,13 @@ def compare_host(case, actual):
             check(path + '/runtimeLimits/exclude', False, any((item.get('any') is True or all(exact(x.get(k), v) for k, v in item.items())) for x in limits))
         if not initialization:
             check(path + '/accepted', exp.get('accepted', True), obs['accepted'])
+            observed_rejection = None if obs['rejection'] is None else rejection(obs['rejection'])
+            expected_rejection = exp.get('rejection')
+            if expected_rejection is None or observed_rejection is None:
+                check(path + '/rejection', expected_rejection, observed_rejection)
+            else:
+                for key, item in expected_rejection.items():
+                    check(path + '/rejection/' + key, item, observed_rejection.get(key))
             for key in ('paused', 'waiting'):
                 if key in exp:
                     check(path + '/' + key, exp[key], obs[key])

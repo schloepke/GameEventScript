@@ -19,6 +19,9 @@ internal static class GesNetworkWire
     internal const int Version = 1;
     internal const int MaximumCookieBytes = 64;
     internal const int CookieBytes = 24;
+    // A resume key, and the key with the two received counts a resume hello presents.
+    internal const int ResumeKeyBytes = 16;
+    internal const int ResumeBlockBytes = ResumeKeyBytes + 16;
     internal const int MaximumTransferBytes = 1 << 30;
 
     // The largest transfer header: compression byte, ten-byte size varint and SHA-256.

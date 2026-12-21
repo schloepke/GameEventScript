@@ -194,8 +194,9 @@ extension GesSchemaSourceReader {
         return value
     }
 
-    /// Member access `record.field`, the list aggregates `list[:sum]`, `list[:sum item => value]` and `list[:count]`, and the
-    /// projection `list[:select item => value]`.
+    /// Member access `record.field`, the meta members `handle.@root`, `.@id` and `.@part`, the list aggregates `list[:sum]`,
+    /// `list[:sum item => value]` and `list[:count]`, the selectors with a condition `list[:count item where condition]`,
+    /// `[:any …]` and `[:all …]`, and the projection `list[:select item => value]`.
     private mutating func readPostfix() throws -> GesSchemaExpressionSyntax {
         var value = try readPrimary()
         while true {
@@ -206,6 +207,13 @@ extension GesSchemaSourceReader {
                 value = try checked(GesSchemaExpressionSyntax(.member, offset: offset, name: member, children: [value]))
                 continue
             }
+            if at(".@"), position + 2 < bytes.count, GesNames.lower(bytes[position + 2]) {
+                position += 2
+                let offset = position
+                let meta = try name(GesNames.plain, "meta member name")
+                value = try checked(GesSchemaExpressionSyntax(.meta, offset: offset, name: meta, children: [value]))
+                continue
+            }
             if !at("[") { return value }
             let start = position
             position += 1
@@ -213,13 +221,17 @@ extension GesSchemaSourceReader {
             try expect(58)
             let selector = word()
             skipTrivia()
-            if selector == "count" {
-                try expect(93)
+            if selector == "count" && consume(93) {
                 value = try node(.count, start, [value])
                 continue
             }
-            if selector != "sum" && selector != "select" {
-                throw Failure(offset: start, message: "A computed expression takes the list selectors :sum, :count and :select.")
+            if selector == "filter" {
+                let message = "A computed expression has no :filter. Count the elements with [:count item where condition], or test them with [:any item where condition] or [:all item where condition]."
+                throw Failure(offset: start, message: message)
+            }
+            let kinds: [String: GesSchemaExpressionKind] = ["sum": .sum, "count": .count, "any": .any, "all": .all, "select": .select]
+            guard let kind = kinds[selector] else {
+                throw Failure(offset: start, message: "A computed expression takes the list selectors :sum, :count, :any, :all and :select.")
             }
             if selector == "sum" && consume(93) {
                 value = try node(.sum, start, [value])
@@ -227,13 +239,17 @@ extension GesSchemaSourceReader {
             }
             let variable = try name(GesNames.plain, "variable name")
             skipSpaces()
-            if !at("=>") { throw failure("Expected '=>'.") }
-            position += 2
+            if kind == .sum || kind == .select {
+                if !at("=>") { throw failure("Expected '=>'.") }
+                position += 2
+            } else {
+                try expectWord("where")
+            }
             skipTrivia()
             let projection = try readExpression()
             skipTrivia()
             try expect(93)
-            value = try checked(GesSchemaExpressionSyntax(selector == "sum" ? .sum : .select, offset: start, name: variable, children: [value, projection]))
+            value = try checked(GesSchemaExpressionSyntax(kind, offset: start, name: variable, children: [value, projection]))
         }
     }
 
@@ -267,6 +283,7 @@ extension GesSchemaSourceReader {
             return try node(.list, offset, items)
         }
         if consume(36) { return GesSchemaExpressionSyntax(.constant, offset: offset, name: try name(GesNames.plain, "constant name")) }
+        if consume(35) { return GesSchemaExpressionSyntax(.tag, offset: offset, name: try name(GesNames.plain, "tag name")) }
         for written in ["true", "false"] where atWord(written) {
             _ = word()
             return GesSchemaExpressionSyntax(.boolean, offset: offset, boolean: written == "true")
@@ -322,6 +339,25 @@ extension GesSchemaSourceReader {
             }
             return try checked(GesSchemaExpressionSyntax(.function, offset: offset, name: function, children: arguments))
         }
+        // `self` and `party.name` read the entry and the party of a visibility rule; a field of either name is written in
+        // backticks.
+        if atWord("self") {
+            _ = word()
+            return GesSchemaExpressionSyntax(.`self`, offset: offset)
+        }
+        if atWord("party") {
+            _ = word()
+            if !at(".") || position + 1 >= bytes.count || !(GesNames.lower(bytes[position + 1]) || bytes[position + 1] == 96) {
+                throw Failure(
+                    offset: offset,
+                    message: "party reads a party value as party.name; a field named party is written `party`.",
+                    code: GesSchemaDiagnostic.invalidExpression
+                )
+            }
+            position += 1
+            let party = at("`") ? try readQuotedName() : try name(GesNames.plain, "party value name")
+            return GesSchemaExpressionSyntax(.party, offset: offset, name: party)
+        }
         if at("`") { return GesSchemaExpressionSyntax(.name, offset: offset, name: try readQuotedName()) }
         if GesNames.lower(bytes[position]) {
             let written = try name(GesNames.plain, "name")
@@ -344,13 +380,13 @@ extension GesSchemaSourceReader {
     private mutating func readExpressionLiteral() throws -> GesSchemaValueSyntax {
         let offset = position
         var end = literalEnd(from: offset, expression: true)
-        var found = GesSchemaLiterals.read(Array(bytes[offset..<end]))
+        var found = GesSchemaLiterals.read(bytes, offset, end)
         var cut = end - 1
         while found == nil && cut > offset {
             // `^` is one byte; `²` and `³` are C2 B2 and C2 B3.
             let power = bytes[cut] == 94 || bytes[cut] == 0xC2 && cut + 1 < end && (bytes[cut + 1] == 0xB2 || bytes[cut + 1] == 0xB3)
             let unitPart = bytes[cut] == 42 || bytes[cut] == 47 && cut + 1 < end && bytes[cut + 1] == 40
-            if power || unitPart, let shorter = GesSchemaLiterals.read(Array(bytes[offset..<cut])) {
+            if power || unitPart, let shorter = GesSchemaLiterals.read(bytes, offset, cut) {
                 found = shorter
                 end = cut
             }
@@ -369,9 +405,13 @@ extension GesSchemaSourceReader {
         return result
     }
 
-    func isExpressionLiteralEnd(_ index: Int) -> Bool {
+    /// A minus continues only the exponent of a decimal literal; in a hexadecimal literal such as `0x1e - 1`, `e` is a digit.
+    func isExpressionLiteralEnd(_ start: Int, _ index: Int) -> Bool {
         let byte = bytes[index]
-        if byte == 45 { return !(index > 1 && (bytes[index - 1] == 101 || bytes[index - 1] == 69) && bytes[index - 2] >= 48 && bytes[index - 2] <= 57) }
+        if byte == 45 {
+            let hexadecimal = bytes[start] == 48 && start + 1 < bytes.count && bytes[start + 1] == 120
+            return !(index > 1 && (bytes[index - 1] == 101 || bytes[index - 1] == 69) && bytes[index - 2] >= 48 && bytes[index - 2] <= 57 && !hexadecimal)
+        }
         return isLiteralEnd(index) || byte == 91 || byte == 93 || byte == 43 || byte == 42 || byte == 60 || byte == 62 || byte == 61
     }
 

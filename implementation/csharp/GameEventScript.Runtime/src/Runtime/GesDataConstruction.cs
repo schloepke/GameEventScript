@@ -17,6 +17,19 @@ internal static class GesDataConstruction
 
     internal static int[]? Positions(string type, IReadOnlyList<string> labels) => GesLiteralForms.Positions(type, labels);
 
+    // The kind of a date or time form name such as `dateTime`.
+    internal static GesBytecodeTypeKind? TemporalKind(string type) => type switch
+    {
+        "instant" => Instant,
+        "dateTime" => GesBytecodeTypeKind.DateTime,
+        "date" => Date,
+        "time" => Time,
+        "yearWeek" => YearWeek,
+        "yearMonth" => YearMonth,
+        "duration" => Duration,
+        _ => null
+    };
+
     internal static GesValue Create(string type, string[] labels, GesValue[] arguments, GesVirtualMachine? state, GesContext? context)
     {
         var positions = Positions(type, labels);
@@ -28,6 +41,32 @@ internal static class GesDataConstruction
     {
         if (arguments.Length != positions.Length)
             return default;
+        // `:HandlerSet(...)`: distinct Handlers in their order; another value or a repeated signature gives nothing.
+        if (type == "handlerSet")
+        {
+            var signatures = new GesMessageSignature[arguments.Length];
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                if (arguments[i].Kind != Handler || arguments[i].ObjectValue is not GesMessageSignature signature) return default;
+                signatures[i] = signature;
+            }
+
+            return GesHandlerSetValue.FromOwned(signatures) is { } set ? GesValue.GesHandlerSet(set) : default;
+        }
+
+        if (TemporalKind(type) is { } temporal)
+        {
+            var parts = new GesValue[9];
+            var present = new bool[9];
+            for (var i = 0; i < arguments.Length; i++)
+            {
+                parts[positions[i]] = arguments[i];
+                present[positions[i]] = true;
+            }
+
+            return GesTemporalOperations.Construct(temporal, parts, present);
+        }
+
         var values = new GesValue[Math.Max(3, arguments.Length)];
         for (var i = 0; i < arguments.Length; i++)
             values[positions[i]] = arguments[i];

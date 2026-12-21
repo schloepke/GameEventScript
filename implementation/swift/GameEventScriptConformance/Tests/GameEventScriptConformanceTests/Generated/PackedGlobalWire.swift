@@ -295,16 +295,16 @@ extension PackedGlobal {
 
         /// The field `offset`.
         @exclusivity(unchecked) var offset: Offset = Offset(uncheckedRawValue: 0)
-        @exclusivity(unchecked) private var __labelsPool: [LabelsItem] = []
-        @exclusivity(unchecked) private var __rowsPool: [Grid_Row] = []
+        @exclusivity(unchecked) private var __labels_Pool: [LabelsItem] = []
+        @exclusivity(unchecked) private var __rows_Pool: [Grid_Row] = []
 
         /// Sets `labels` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setLabelsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.labels.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                self.labels.append(self.__labelsPool[position])
+                if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                self.labels.append(self.__labels_Pool[position])
             }
         }
 
@@ -319,11 +319,11 @@ extension PackedGlobal {
 
         /// Sets `rows` to `count` elements that the record reuses, as a read does; their fields keep earlier values until they are set.
         func setRowsCount(_ count: Int) {
-            precondition(count >= 0, "A count is not negative.")
+            Swift.precondition(count >= 0, "A count is not negative.")
             self.rows.removeAll(keepingCapacity: true)
             for position in 0..<count {
-                if position == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                self.rows.append(self.__rowsPool[position])
+                if position == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                self.rows.append(self.__rows_Pool[position])
             }
         }
 
@@ -679,8 +679,8 @@ extension PackedGlobal {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 33]) }
                 self.labels.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                    let item = self.__labelsPool[position]
+                    if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                    let item = self.__labels_Pool[position]
                     try item.__readFields(&reader, paths, at + 34)
                     self.labels.append(item)
                 }
@@ -695,8 +695,8 @@ extension PackedGlobal {
                 if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 36]) }
                 self.rows.removeAll(keepingCapacity: true)
                 for position in 0..<count {
-                    if position == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                    let item = self.__rowsPool[position]
+                    if position == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                    let item = self.__rows_Pool[position]
                     try item.__readFields(&reader, paths, at + 38)
                     self.rows.append(item)
                 }
@@ -724,8 +724,8 @@ extension PackedGlobal {
 
         func __mark(_ busy: Bool) {
             self.__busy = busy
-            for item in self.__labelsPool { item.__mark(busy) }
-            for item in self.__rowsPool { item.__mark(busy) }
+            for item in self.__labels_Pool { item.__mark(busy) }
+            for item in self.__rows_Pool { item.__mark(busy) }
         }
 
         func __holds() -> Bool {
@@ -876,16 +876,16 @@ extension PackedGlobal {
             }
             self.labels.removeAll(keepingCapacity: true)
             for index33 in 0..<other.labels.count {
-                if index33 == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                let item33 = self.__labelsPool[index33]
+                if index33 == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                let item33 = self.__labels_Pool[index33]
                 item33.copy(from: other.labels[index33])
                 self.labels.append(item33)
             }
             self.depth = other.depth
             self.rows.removeAll(keepingCapacity: true)
             for index36 in 0..<other.rows.count {
-                if index36 == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                let item36 = self.__rowsPool[index36]
+                if index36 == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                let item36 = self.__rows_Pool[index36]
                 item36.copy(from: other.rows[index36])
                 self.rows.append(item36)
             }
@@ -1567,8 +1567,8 @@ extension PackedGlobal {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 33]) }
                         self.labels.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                            let item = self.__labelsPool[position]
+                            if position == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                            let item = self.__labels_Pool[position]
                             try item.__readFields(&reader, paths, at + 34)
                             self.labels.append(item)
                         }
@@ -1578,8 +1578,8 @@ extension PackedGlobal {
                 } else {
                     self.labels.removeAll(keepingCapacity: true)
                     for index33 in 0..<baseline.labels.count {
-                        if index33 == self.__labelsPool.count { self.__labelsPool.append(LabelsItem()) }
-                        let item33 = self.__labelsPool[index33]
+                        if index33 == self.__labels_Pool.count { self.__labels_Pool.append(LabelsItem()) }
+                        let item33 = self.__labels_Pool[index33]
                         item33.copy(from: baseline.labels[index33])
                         self.labels.append(item33)
                     }
@@ -1615,8 +1615,8 @@ extension PackedGlobal {
                         if count > 4 { throw GesWireError(code: GesWireError.invalidCount, path: paths[at + 36]) }
                         self.rows.removeAll(keepingCapacity: true)
                         for position in 0..<count {
-                            if position == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                            let item = self.__rowsPool[position]
+                            if position == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                            let item = self.__rows_Pool[position]
                             try item.__readFields(&reader, paths, at + 38)
                             self.rows.append(item)
                         }
@@ -1626,8 +1626,8 @@ extension PackedGlobal {
                 } else {
                     self.rows.removeAll(keepingCapacity: true)
                     for index36 in 0..<baseline.rows.count {
-                        if index36 == self.__rowsPool.count { self.__rowsPool.append(Grid_Row()) }
-                        let item36 = self.__rowsPool[index36]
+                        if index36 == self.__rows_Pool.count { self.__rows_Pool.append(Grid_Row()) }
+                        let item36 = self.__rows_Pool[index36]
                         item36.copy(from: baseline.rows[index36])
                         self.rows.append(item36)
                     }
@@ -1670,13 +1670,13 @@ extension PackedGlobal {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
 
@@ -2181,13 +2181,13 @@ extension PackedGlobal {
 
         /// Converts this record into a GES Record value, as `GesSchemaValues` decodes its bytes; this allocates.
         /// - Throws: `GesWireError` when a value does not fit its field, or the error of binding the embedded sources.
-        func toValue() throws -> GesValue {
+        func toGesValue() throws -> GesValue {
             try GesSchemaValues.decode(Self.__valueSchema.get(), encoded()).value
         }
 
         /// Reads a Record or Map into this instance, as `GesSchemaValues` encodes it; this allocates.
         /// - Throws: `GesWireError` when the value does not fit the schema, or the error of binding the embedded sources.
-        func read(value: GesValue) throws {
+        func read(gesValue value: GesValue) throws {
             _ = try read(from: GesSchemaValues.encode(Self.__valueSchema.get(), value))
         }
     }
@@ -2566,7 +2566,7 @@ extension PackedGlobal.Grid {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> Grid {
-        precondition(Grid.schemaHash == Self.schemaHash, "The model type Grid was generated from another state of the schema than this wire record.")
+        Swift.precondition(Grid.schemaHash == Self.schemaHash, "The model type Grid was generated from another state of the schema than this wire record.")
         let field0: String
         field0 = self.name
         let field1: [Cell]
@@ -2622,7 +2622,7 @@ extension PackedGlobal.Grid {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: Grid) {
-        precondition(Grid.schemaHash == Self.schemaHash, "The model type Grid was generated from another state of the schema than this wire record.")
+        Swift.precondition(Grid.schemaHash == Self.schemaHash, "The model type Grid was generated from another state of the schema than this wire record.")
         self.name = model.name
         self.cells = model.cells
         self.pairs = model.pairs
@@ -2670,7 +2670,7 @@ extension PackedGlobal.Grid_Row {
     /// Creates the model of this record, field by field without GES values.
     /// - Precondition: The model type was generated from the same state of the schema.
     func toModel() -> Grid_Row {
-        precondition(Grid_Row.schemaHash == Self.schemaHash, "The model type Grid_Row was generated from another state of the schema than this wire record.")
+        Swift.precondition(Grid_Row.schemaHash == Self.schemaHash, "The model type Grid_Row was generated from another state of the schema than this wire record.")
         let field0: Int
         field0 = Int(self.index)
         let field1: [Cell]
@@ -2681,7 +2681,7 @@ extension PackedGlobal.Grid_Row {
     /// Fills this record from a model, field by field without GES values; the values are checked when the record is written.
     /// - Precondition: The model type was generated from the same state of the schema.
     func read(model: Grid_Row) {
-        precondition(Grid_Row.schemaHash == Self.schemaHash, "The model type Grid_Row was generated from another state of the schema than this wire record.")
+        Swift.precondition(Grid_Row.schemaHash == Self.schemaHash, "The model type Grid_Row was generated from another state of the schema than this wire record.")
         self.index = Int64(model.index)
         self.cells = model.cells
     }
@@ -2752,7 +2752,7 @@ private enum __GesSchemas765dfb534e25be3b {
     static func bind(_ root: String, _ bindingHash: UInt64) -> Result<GesBoundSchema, any Error> {
         Result {
             let parameters = GesSchemaParameters()
-            let bound = try set.get().schema(root).bind(parameters: parameters)
+            let bound = try set.get().schema(root).bindReached(parameters: parameters)
             if bound.bindingHash != bindingHash { throw Mismatch() }
             return bound
         }

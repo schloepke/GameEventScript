@@ -11,8 +11,16 @@
     case number(GesNumberLiteral)
     /// A List with the UTF-8 offset of each item, which schema checks report.
     case list([GesDocumentNode], offsets: [Int])
-    /// A Map with the UTF-8 offsets of its keys and values, which schema checks report.
-    case map(keys: [String], values: [GesDocumentNode], keyOffsets: [Int], valueOffsets: [Int])
+    /// A Map with the UTF-8 offsets of its keys and values, which schema checks report. `handleKeys` marks the keys
+    /// written as handles, whose text form is the key; it is empty when no key is a handle.
+    case map(keys: [String], values: [GesDocumentNode], keyOffsets: [Int], valueOffsets: [Int], handleKeys: [Bool])
+    /// A handle such as `@Drone:7~120` in its text form as written; Runtime parses it. In a store's document, `pinned`
+    /// marks a trailing `~`, which the text leaves out and which pins the handle to the named entry's hash. `offset` is
+    /// the UTF-8 offset of its `@`.
+    case handle(String, pinned: Bool = false, offset: Int = 0)
+    /// A store reference such as `@hull.light~` by its name, whether a `~` pins it, and the UTF-8 offset of its `@`; a
+    /// store replaces it by a handle (specs/Documents.md#references).
+    case reference(String, pinned: Bool, offset: Int)
     case dice([Int32])
     case bytes([UInt8])
     case spatial(point: Bool, x: Double, y: Double, z: Double, unit: GesQuantityUnit)
@@ -22,6 +30,87 @@
     /// The message of `:Message(Done(v: 1))` before its tags.
     case message(name: String, labels: [String], arguments: [GesDocumentNode], offset: Int)
     case handler(name: String, labels: [String])
+    /// The type value of `:Type(:Quantity(m))` with its canonical reference text.
+    case typeValue(String)
+    /// The handler set of `:HandlerSet(Stop(), Go(x))`, its `handler` nodes in their order.
+    case handlerSet([GesDocumentNode])
+    /// A bare name that only a field type gives a value, such as `fault.text` or `SetLevel(level)`, read against a schema
+    /// (specs/Documents.md#type-directed-names): how it is written, its name or canonical type reference text, the labels
+    /// of a signature, the error plain reading reports for it, and the UTF-8 offset where it starts, which identifies it.
+    case name(form: GesDocumentNameForm, name: String, labels: [String], pending: GesDocumentDiagnostic, offset: Int)
+    /// A block `head positional, label: value { body }` read against a schema (specs/Documents.md#blocks).
+    case block(Block)
+
+    /// A block of a document read against a schema: a neutral spelling of a record that only a schema check gives a value
+    /// (specs/Documents.md#blocks).
+    @_spi(Syntax) public struct Block: Sendable, Hashable {
+        /// The head word, a tag name without `#`.
+        @_spi(Syntax) public let head: String
+        /// The positional value after the head, or nil.
+        @_spi(Syntax) public let positional: GesDocumentNode?
+        /// The UTF-8 offset of the positional value, or -1.
+        @_spi(Syntax) public let positionalOffset: Int
+        /// The labels of the labelled values in written order.
+        @_spi(Syntax) public let labels: [String]
+        /// The labelled values in written order.
+        @_spi(Syntax) public let values: [GesDocumentNode]
+        /// The UTF-8 offsets of the labels and of their values.
+        @_spi(Syntax) public let labelOffsets: [Int]
+        @_spi(Syntax) public let valueOffsets: [Int]
+        /// The body as a List node, or nil without braces.
+        @_spi(Syntax) public let body: GesDocumentNode?
+        /// The UTF-8 offset of the body's `{`, or -1.
+        @_spi(Syntax) public let open: Int
+        /// The error reading reported for the text before blocks were read.
+        @_spi(Syntax) public let pending: GesDocumentDiagnostic
+        /// The UTF-8 offset of the head word, which identifies the block.
+        @_spi(Syntax) public let offset: Int
+
+        /// A copy with other parts, which a store uses to replace references.
+        @_spi(Syntax) public func with(positional: GesDocumentNode?, values: [GesDocumentNode], body: GesDocumentNode?) -> Block {
+            Block(
+                head: head,
+                positional: positional,
+                positionalOffset: positionalOffset,
+                labels: labels,
+                values: values,
+                labelOffsets: labelOffsets,
+                valueOffsets: valueOffsets,
+                body: body,
+                open: open,
+                pending: pending,
+                offset: offset
+            )
+        }
+    }
+
+    /// The first bare name or block of a value in reading order, or nil; a block comes before its parts.
+    @_spi(Syntax) public static func firstName(_ node: GesDocumentNode) -> GesDocumentNode? {
+        switch node {
+        case .name, .block: return node
+        case .list(let items, _), .handlerSet(let items): return firstName(items)
+        case .map(_, let values, _, _, _): return firstName(values)
+        case .form(_, _, let arguments, _), .message(_, _, let arguments, _): return firstName(arguments)
+        default: return nil
+        }
+    }
+
+    private static func firstName(_ nodes: [GesDocumentNode]) -> GesDocumentNode? {
+        for node in nodes {
+            if let name = firstName(node) { return name }
+        }
+        return nil
+    }
+}
+
+/// How a bare name of a document is written.
+@_spi(Syntax) public enum GesDocumentNameForm: Sendable, Hashable {
+    /// `fault.text` or `GeneratorActions`: names joined by `.`.
+    case word
+    /// `SetLevel(level, _)`: a message name with its labels.
+    case signature
+    /// `@Generator`, `@Generator(:P)`, `:Navigation` or `:Quantity(m)`: a type reference, in its canonical text.
+    case type
 }
 
 /// The schema reference of a read document.
@@ -35,14 +124,15 @@
 
 /// The error of an unreadable document: its stable code and its UTF-8 range, which starts at the position the code
 /// reports. A limit error also names the limit and its value.
-@_spi(Syntax) public struct GesDocumentDiagnostic: Sendable, Equatable {
+@_spi(Syntax) public struct GesDocumentDiagnostic: Sendable, Hashable {
     @_spi(Syntax) public let code: String
     @_spi(Syntax) public let start: Int
     @_spi(Syntax) public let end: Int
     @_spi(Syntax) public let limitName: String?
     @_spi(Syntax) public let limitValue: Int
 
-    init(_ code: String, _ start: Int, _ end: Int, limitName: String? = nil, limitValue: Int = 0) {
+    /// A diagnostic of a code over a UTF-8 range, with the limit it exceeds.
+    @_spi(Syntax) public init(_ code: String, _ start: Int, _ end: Int, limitName: String? = nil, limitValue: Int = 0) {
         self.code = code
         self.start = start
         self.end = end
@@ -55,6 +145,7 @@
     @_spi(Syntax) public static let duplicateKey = "document.duplicateKey"
     @_spi(Syntax) public static let unquotedText = "document.unquotedText"
     @_spi(Syntax) public static let unknownUnit = "document.unknownUnit"
+    @_spi(Syntax) public static let ambiguousUnit = "document.ambiguousUnit"
     @_spi(Syntax) public static let invalidLiteral = "document.invalidLiteral"
     @_spi(Syntax) public static let unknownType = "document.unknownType"
     @_spi(Syntax) public static let unexpectedToken = "document.unexpectedToken"
@@ -63,6 +154,8 @@
     @_spi(Syntax) public static let invalidSchemaHeader = "document.invalidSchemaHeader"
     @_spi(Syntax) public static let misplacedSchemaHeader = "document.misplacedSchemaHeader"
     @_spi(Syntax) public static let limitExceeded = "document.limitExceeded"
+    @_spi(Syntax) public static let invalidHandle = "document.invalidHandle"
+    @_spi(Syntax) public static let unexpectedModule = "document.unexpectedModule"
 
     // The English explanation of an error code for highlighters and tools; it is not part of the contract.
     @_spi(Syntax) public static func explain(_ code: String, limitName: String?, limitValue: Int) -> String {
@@ -72,13 +165,16 @@
         case duplicateKey: return "This key is already used in its container."
         case unquotedText: return "Text values must be quoted."
         case unknownUnit: return "The number has an unknown unit."
+        case ambiguousUnit: return "The data unit is ambiguous; write kB or KiB, or kB/s or KiB/s for a rate."
         case invalidLiteral: return "This is not a valid literal."
         case unknownType: return "Documents know only the built-in types."
         case unexpectedToken: return "An entry, separator or closing bracket is expected here."
         case unclosedBracket: return "This bracket is never closed."
         case unclosedText: return "This Text is never closed."
-        case invalidSchemaHeader: return "A schema header names one record type or a schema file."
+        case invalidSchemaHeader: return "A schema header names one record type or a schema file; a store header one or more distinct handle types."
         case misplacedSchemaHeader: return "The schema header must come before the first entry."
+        case invalidHandle: return "This is not a handle, or a handle key has a version."
+        case unexpectedModule: return "Module blocks belong only in the body of one store type."
         case limitExceeded: return "The document exceeds \(limitName ?? "a limit") (\(limitValue))."
         default: return "This is not a valid document."
         }
@@ -94,10 +190,27 @@
     @_spi(Syntax) public let root: GesDocumentNode?
     @_spi(Syntax) public let schema: GesDocumentSchemaSyntax
     @_spi(Syntax) public let diagnostic: GesDocumentDiagnostic?
+    /// Whether a value is a bare name, which only a schema check gives a value.
+    @_spi(Syntax) public let hasNames: Bool
+    /// The UTF-8 offsets of the head words of the blocks read before any error, in text order.
+    @_spi(Syntax) public let blockHeads: [Int]
 
     /// The 1-based line and column of a UTF-8 offset, in Unicode scalars; CRLF is one line break and a leading byte
     /// order mark is not counted.
     @_spi(Syntax) public func location(_ offset: Int) -> (line: Int, column: Int) { Self.location(bytes, offset) }
+
+    init(bytes: [UInt8], root: GesDocumentNode?, schema: GesDocumentSchemaSyntax, diagnostic: GesDocumentDiagnostic?, hasNames: Bool = false, blockHeads: [Int] = []) {
+        self.bytes = bytes
+        self.root = root
+        self.schema = schema
+        self.diagnostic = diagnostic
+        self.hasNames = hasNames
+        self.blockHeads = blockHeads
+    }
+
+    /// A read document of a root in a text's UTF-8 bytes, such as a store entry's value whose references became
+    /// handles; it has no schema reference and no error.
+    @_spi(Syntax) public init(bytes: [UInt8], root: GesDocumentNode) { self.init(bytes: bytes, root: root, schema: .none, diagnostic: nil) }
 
     /// The 1-based line and column of a UTF-8 offset in any text, by the same rules.
     @_spi(Syntax) public static func location(_ bytes: [UInt8], _ offset: Int) -> (line: Int, column: Int) {
@@ -117,4 +230,80 @@
         }
         return (line, column)
     }
+}
+
+/// What one item of a store file holds.
+@_spi(Syntax) public enum GesStoreItemKind: Sendable {
+    /// An `import 'path'` of a further store file, in a body or at the root of a file of several types.
+    case `import`
+    /// `key: value` in a body or in a module block.
+    case entry
+    /// `key: import 'path'`, whose state comes from a state document.
+    case entryImport
+    /// The opening `@Type {` of a section; its key is the type name and its key offset that of the `@`.
+    case section
+}
+
+/// One item of a store file: an entry with its module, key and value, an import with its path, or the opening of a
+/// section.
+@_spi(Syntax) public struct GesStoreItem: Sendable {
+    @_spi(Syntax) public let kind: GesStoreItemKind
+    /// The type name of the body holding the item, without `@`: the section's, or the header's type at the root of a
+    /// file of one type; empty for an import at the root of a file of several types.
+    @_spi(Syntax) public let section: String
+    /// The module name of the block holding the entry, empty at the root.
+    @_spi(Syntax) public let module: String
+    @_spi(Syntax) public let key: String
+    /// The UTF-8 offset of the key, or of the `import` word of a root import.
+    @_spi(Syntax) public let keyOffset: Int
+    /// The entry's Map value, which may contain references.
+    @_spi(Syntax) public let value: GesDocumentNode?
+    /// The UTF-8 offset of the entry's value.
+    @_spi(Syntax) public let valueOffset: Int
+    /// The import path as written.
+    @_spi(Syntax) public let path: String
+    /// The UTF-8 offset of the import path's opening quote, or -1.
+    @_spi(Syntax) public let pathOffset: Int
+    /// How an entry's key is written: quoting and part; nil for an import or a section.
+    @_spi(Syntax) public var name: GesStoreKey? = nil
+}
+
+extension GesStoreItem {
+    /// The item of a state document read alone, outside a store file: an entry import of the type `section` at the root,
+    /// without key or path.
+    @_spi(Syntax) public static func standalone(_ section: String) -> GesStoreItem {
+        GesStoreItem(kind: .entryImport, section: section, module: "", key: "", keyOffset: -1, value: nil, valueOffset: -1, path: "", pathOffset: -1)
+    }
+}
+
+/// The written form of an entry's key: whether the id segment is quoted, the part after `/` and whether it is quoted,
+/// and the offset of the module name of the block holding the entry. The store reader interprets it by the type's id
+/// form.
+@_spi(Syntax) public struct GesStoreKey: Sendable {
+    /// The id segment's value: the text of a bare segment, the Text of a quoted one.
+    @_spi(Syntax) public let id: String
+    /// Whether the id segment is quoted.
+    @_spi(Syntax) public let idQuoted: Bool
+    /// The part's value, nil without a part.
+    @_spi(Syntax) public let part: String?
+    /// Whether the part is quoted.
+    @_spi(Syntax) public let partQuoted: Bool
+    /// The UTF-8 offset of the module name, -1 outside a module block.
+    @_spi(Syntax) public let moduleOffset: Int
+}
+
+/// A read store file (specs/Documents.md#store-files): its handle types and items, or the first error. A text
+/// without a `:Store` header is no store file and has no error.
+@_spi(Syntax) public struct GesStoreSyntax: Sendable {
+    /// The UTF-8 bytes of the text, which item and diagnostic offsets index.
+    @_spi(Syntax) public let bytes: [UInt8]
+    @_spi(Syntax) public let isStore: Bool
+    /// The distinct handle type names of the header in written order, without `@`.
+    @_spi(Syntax) public let typeNames: [String]
+    /// The UTF-8 offset of the header's `:`.
+    @_spi(Syntax) public let headerOffset: Int
+    @_spi(Syntax) public let items: [GesStoreItem]
+    @_spi(Syntax) public let diagnostic: GesDocumentDiagnostic?
+    /// The UTF-8 offsets of the head words of the blocks read before any error, in text order.
+    @_spi(Syntax) public var blockHeads: [Int] = []
 }

@@ -6,11 +6,27 @@ enum GesJson {
 
     static func object(_ fields: [(String, GesValue)]) -> GesValue { .map(fields.map { .init(key: $0.0, value: $0.1) }) }
 
+    /// A JSON string: `"` and `\` escaped, control characters as \u00xx, the rest as it is.
+    static func quoted(_ text: String) -> String {
+        var output = "\""
+        for scalar in text.unicodeScalars {
+            switch scalar.value {
+            case 34, 92: output += "\\" + String(scalar)
+            case 0..<32:
+                let hex = String(scalar.value, radix: 16)
+                output += "\\u" + String(repeating: "0", count: 4 - hex.count) + hex
+            default: output.unicodeScalars.append(scalar)
+            }
+        }
+        return output + "\""
+    }
+
     static func write(_ value: GesValue) throws -> String {
         var output = ""
         var items = 0
         var length = 0
 
+        // The text limit counts UTF-16 code units (specs/MessageFormat.md).
         func append(_ text: String) throws {
             length += text.utf16.count
             if length > 4_194_304 { throw error("message.resourceLimit") }
@@ -19,17 +35,7 @@ enum GesJson {
 
         func quoted(_ text: String) throws {
             if text.utf16.count > 4_194_304 { throw error("message.resourceLimit") }
-            try append("\"")
-            for scalar in text.unicodeScalars {
-                switch scalar.value {
-                case 34, 92: try append("\\" + String(scalar))
-                case 0..<32:
-                    let hex = String(scalar.value, radix: 16)
-                    try append("\\u" + String(repeating: "0", count: 4 - hex.count) + hex)
-                default: try append(String(scalar))
-                }
-            }
-            try append("\"")
+            try append(Self.quoted(text))
         }
 
         func emit(_ value: GesValue, _ depth: Int) throws {
@@ -65,9 +71,11 @@ enum GesJson {
         return output
     }
 
-    static func read(_ text: String) throws -> GesValue {
+    /// Reads JSON; with `decimals` a number may have a fraction and an exponent, as in an id of several values.
+    static func read(_ text: String, decimals: Bool = false) throws -> GesValue {
+        // The text limit counts UTF-16 code units (specs/MessageFormat.md).
         if text.utf16.count > 4_194_304 { throw error("message.resourceLimit") }
-        var parser = Parser(bytes: Array(text.utf8))
+        var parser = Parser(bytes: Array(text.utf8), decimals: decimals)
         let result = try parser.value(0)
         parser.space()
         if parser.position != parser.bytes.count { throw error("message.invalidJson") }
@@ -76,6 +84,7 @@ enum GesJson {
 
     private struct Parser {
         let bytes: [UInt8]
+        let decimals: Bool
         var position = 0, items = 0
 
         mutating func space() { while position < bytes.count && [9, 10, 13, 32].contains(bytes[position]) { position += 1 } }
@@ -130,8 +139,29 @@ enum GesJson {
                 if position == bytes.count || !(49...57).contains(bytes[position]) { throw error("message.invalidJson") }
                 while position < bytes.count && (48...57).contains(bytes[position]) { position += 1 }
             }
+            if decimals, try fraction() {
+                guard let written = Double(String(decoding: bytes[start..<position], as: UTF8.self)), written.isFinite else { throw error("message.invalidJson") }
+                return .float(written)
+            }
             guard let number = Int64(String(decoding: bytes[start..<position], as: UTF8.self)) else { throw error("message.invalidJson") }
             return .integer(number)
+        }
+
+        // Passes the fraction and the exponent of a number; false when it has neither.
+        private mutating func fraction() throws -> Bool {
+            let start = position
+            if take(46) { try digits() }
+            if take(101) || take(69) {
+                if !take(43) { _ = take(45) }
+                try digits()
+            }
+            return position > start
+        }
+
+        private mutating func digits() throws {
+            let start = position
+            while position < bytes.count && (48...57).contains(bytes[position]) { position += 1 }
+            if position == start { throw error("message.invalidJson") }
         }
 
         mutating func hex() throws -> UInt32 {

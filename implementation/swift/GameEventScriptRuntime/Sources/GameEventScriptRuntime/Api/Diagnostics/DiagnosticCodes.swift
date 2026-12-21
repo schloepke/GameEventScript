@@ -13,6 +13,9 @@ public enum GesDiagnosticCodes {
     /// Source exceeds the portable expression or statement nesting limit.
     public static let parseSourceNestingExceeded = "parse.sourceNestingExceeded"
 
+    /// A number is followed by an ambiguous data spelling such as `KB`; the diagnostic's symbol is that spelling.
+    public static let parseAmbiguousUnit = "parse.ambiguousUnit"
+
     /// Defines the validate duplicate type value.
     public static let validateDuplicateType = "validate.duplicateType"
 
@@ -73,6 +76,69 @@ public enum GesDiagnosticCodes {
     /// A `without` tag filter uses `|` alternatives, which only `matching` filters allow.
     public static let validateInvalidTagFilter = "validate.invalidTagFilter"
 
+    /// An `@Name` names no handle type of the compilation's handle types.
+    public static let validateUnknownHandleType = "validate.unknownHandleType"
+
+    /// A handle type is used where it is not allowed: `as @Name` outside a parameter or field, `@Name~` or `h.version`
+    /// of a type without versions, or a union mixing handle and other types.
+    public static let validateInvalidHandleUse = "validate.invalidHandleUse"
+
+    /// A projected handle type names no projection of the type's state, projects a type with a part, stands beside the same type
+    /// without projection in a union, or reads a member that is no field of its projection.
+    public static let validateInvalidProjection = "validate.invalidProjection"
+
+    /// A projected handle passes to a wider view, or `as` converts it to a schema its projection does not narrow.
+    public static let validateHandleWidening = "validate.handleWidening"
+
+    /// A verb (`set`, `add`, `remove`, ...) stands outside a `transaction` block.
+    public static let validateVerbOutsideTransaction = "validate.verbOutsideTransaction"
+
+    /// A `transaction` block contains `emit`, `publish`, `cancel` or another block.
+    public static let validateForbiddenInTransaction = "validate.forbiddenInTransaction"
+
+    /// A change request handler writes a store, sends, cancels a send or draws a random value.
+    public static let validateForbiddenInChangeRequest = "validate.forbiddenInChangeRequest"
+
+    /// A path through a change request handler ends without `accept` or `reject`.
+    public static let validateUndecidedChangeRequest = "validate.undecidedChangeRequest"
+
+    /// A Program declares a second change request handler for one handle type.
+    public static let validateDuplicateChangeRequestHandler = "validate.duplicateChangeRequestHandler"
+
+    /// A change request handler does not take exactly one untyped parameter, or names a type this host cannot receive
+    /// change requests for: an internal type, or one marked read only or accepting changes.
+    public static let validateInvalidChangeRequestHandler = "validate.invalidChangeRequestHandler"
+
+    /// The place of a `refuse` in a change request handler is no place of its type's state: a name the record lacks, a
+    /// computed field, a step through anything but a record or one List element, more than 16 parts, or a type without a state.
+    public static let validateInvalidRefusal = "validate.invalidRefusal"
+
+    /// A warning, not an error: no path reaches a statement, such as one after `accept` or `reject` in the same block.
+    public static let validateUnreachableStatement = "validate.unreachableStatement"
+
+    /// The `as` name of a deferred send is not used exactly once, as the whole value of one message argument.
+    public static let validateBoundEntryArgument = "validate.boundEntryArgument"
+
+    /// A deferred send watches an operand whose known type does not fit its condition.
+    public static let validateInvalidWatch = "validate.invalidWatch"
+
+    /// A subscription's operand has a known type that cannot be subscribed: not a handle, a log type, a type without state or a projected store.
+    public static let validateInvalidSubscription = "validate.invalidSubscription"
+
+    /// A `handle` declaration names an unknown record or root, a key out of range, a name already declared, or a record
+    /// with a field a store cannot hold.
+    public static let validateInvalidHandleDeclaration = "validate.invalidHandleDeclaration"
+
+    /// A verb writes a path that does not start at a handle of a known type, a computed field, a store this host does not
+    /// own or a read-only type, or applies to a value of the wrong kind.
+    public static let validateInvalidVerb = "validate.invalidVerb"
+
+    /// The key of a `transaction keyed by` block is statically known to be neither a Text nor an integral unitless Number.
+    public static let validateInvalidTransactionKey = "validate.invalidTransactionKey"
+
+    /// A handle of an internal type is published or sent outbound, where it would leave the host.
+    public static let validateInternalHandleOutbound = "validate.internalHandleOutbound"
+
     /// Defines the compile unsupported construct value.
     public static let compileUnsupportedConstruct = "compile.unsupportedConstruct"
 
@@ -114,6 +180,20 @@ public enum GesDiagnosticCodes {
 
     /// Defines the link mismatched external type constructor value.
     public static let linkMismatchedExternalTypeConstructor = "link.mismatchedExternalTypeConstructor"
+
+    /// The Program reads the state of a handle type that has no registered resolver.
+    public static let linkMissingHandleResolver = "link.missingHandleResolver"
+
+    /// The handle type registered with a resolver has another schema hash than the Program's.
+    public static let linkMismatchedHandleType = "link.mismatchedHandleType"
+
+    /// The Program declares an internal handle type that a loaded Program declared differently, or whose name a resolver
+    /// of the host already owns (specs/HostRuntime.md#storage).
+    public static let linkMismatchedStoreType = "link.mismatchedStoreType"
+
+    /// The Program has a change request handler for a handle type for which the host has no source that takes change
+    /// requests.
+    public static let linkInvalidChangeRequestHandler = "link.invalidChangeRequestHandler"
 
     /// Defines the link cyclic call graph value.
     public static let linkCyclicCallGraph = "link.cyclicCallGraph"
@@ -169,6 +249,9 @@ public enum GesDiagnosticCodes {
     /// Defines the runtime publish sink failure value.
     public static let runtimePublishSinkFailure = "runtime.publishSinkFailure"
 
+    /// A store listener threw; the commit and the sends it fires are unchanged.
+    public static let runtimeStoreListenerFailure = "runtime.storeListenerFailure"
+
     /// An extension function threw an exception other than a deliberately reported <see cref="GesExtensionFaultException"/>.
     public static let runtimeExtensionCallFailed = "runtime.extensionCallFailed"
 
@@ -177,4 +260,26 @@ public enum GesDiagnosticCodes {
 
     /// An <see cref="IGesExternalValue"/> field access threw an exception other than a deliberately reported <see cref="GesExtensionFaultException"/>.
     public static let runtimeExternalFieldAccessFailed = "runtime.externalFieldAccessFailed"
+
+    /// A handle resolver threw or reported a failure, or a state read found no resolver for its type.
+    public static let runtimeHandleResolveFailed = "runtime.handleResolveFailed"
+
+    /// A handle resolver answered without a result, with two results, or with a state that does not fit the state
+    /// schema.
+    public static let runtimeInvalidHandleState = "runtime.invalidHandleState"
+
+    /// A passed or computed handle version differs from the version the handle carries or from the content hash.
+    public static let runtimeHandleVersionMismatch = "runtime.handleVersionMismatch"
+
+    /// A handle resolver answered that the asking party may not see an object; reported to the runtime observer only, the
+    /// read gives `nothing` and the handler continues.
+    public static let runtimeHandleNotVisible = "runtime.handleNotVisible"
+
+    /// A published or outbound scheduled message holds a handle of one of the host's internal types, which never leaves
+    /// the host; the send fails and ends the handler.
+    public static let runtimeInternalHandleOutbound = "runtime.internalHandleOutbound"
+
+    /// The key of a keyed transaction block is neither a Text of 1 to 128 UTF-8 bytes nor an integral unitless Number in
+    /// the Int64 range; the handler ends before the block begins.
+    public static let runtimeInvalidTransactionKey = "runtime.invalidTransactionKey"
 }

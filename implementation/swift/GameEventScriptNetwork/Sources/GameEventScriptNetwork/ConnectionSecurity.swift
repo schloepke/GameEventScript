@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 private typealias Wire = GesNetworkWire
 
@@ -9,7 +9,7 @@ extension GesNetworkConnection {
     // The keys of an encrypted connection, allocated once it uses encryption. Owns its memory and clears it on release.
     final class Keys {
         let aead = GesNetworkAead()
-        let sha = GesNetworkSha256()
+        let sha = GesSha256()
         let ephemeral = Keys.bytes(GesNetworkX25519.keyBytes)
         let ephemeralPublic = Keys.bytes(GesNetworkX25519.keyBytes)
         let shared = Keys.bytes(GesNetworkX25519.keyBytes)
@@ -87,6 +87,10 @@ extension GesNetworkConnection {
     private static let helloPlain: UInt8 = 0
     private static let helloKeyRequest: UInt8 = 1
     private static let helloSealedByte: UInt8 = 2
+    // A plain or sealed hello whose credentials present a resume key and received counts after the token
+    // (specs/Network.md#resuming).
+    private static let helloPlainResume: UInt8 = 3
+    private static let helloSealedResume: UInt8 = 4
 
     // The bytes a sealed data packet adds: the type and the tag.
     static let sealedOverhead = 1 + GesNetworkAead.tagBytes
@@ -219,21 +223,26 @@ extension GesNetworkConnection {
     // The security byte of the client's next hello.
     private var helloSecurity: UInt8 { serverKey != nil ? Self.helloSealedByte : minimumSecurity == .none ? Self.helloPlain : Self.helloKeyRequest }
 
-    // Writes the security byte, the ephemeral key and the token from the position on; -1 when X25519 gave zero.
+    // Writes the security byte, the ephemeral key and the credentials from the position on: the token, and on a resume
+    // attempt the resume key and received counts; -1 when X25519 gave zero.
     func writeHelloSecurity(_ packet: UnsafeMutableRawBufferPointer, _ start: Int) -> Int {
         var position = start
         let security = helloSecurity
-        packet[position] = security
+        // A resume hello that would exceed the smallest packet limit starts a new session instead.
+        helloResumes = security != Self.helloKeyRequest && helloPresentsKey && resumeHelloFits(packet, position, security == Self.helloSealedByte)
+        packet[position] = !helloResumes ? security : security == Self.helloSealedByte ? Self.helloSealedResume : Self.helloPlainResume
         position += 1
         helloSealed = security == Self.helloSealedByte
         if security == Self.helloKeyRequest { return Wire.writeVarint(packet, position, 0) }
+        let block = helloResumes ? Wire.resumeBlockBytes : 0
         if security == Self.helloPlain {
             position = Wire.writeVarint(packet, position, UInt32(token.count))
             for byte in token {
                 packet[position] = byte
                 position += 1
             }
-            return position
+            if helloResumes { writeResumeBlock(UnsafeMutableRawBufferPointer(rebasing: packet[position..<position + block])) }
+            return position + block
         }
 
         let keys = sessionKeys
@@ -247,29 +256,41 @@ extension GesNetworkConnection {
         }
 
         UnsafeMutableRawBufferPointer(rebasing: packet[position..<position + GesNetworkX25519.keyBytes]).copyMemory(from: UnsafeRawBufferPointer(keys.ephemeralPublic))
-        position = Wire.writeVarint(packet, position + GesNetworkX25519.keyBytes, UInt32(token.count + GesNetworkAead.tagBytes))
+        let credentials = token.count + block
+        position = Wire.writeVarint(packet, position + GesNetworkX25519.keyBytes, UInt32(credentials + GesNetworkAead.tagBytes))
         for (index, byte) in token.enumerated() { packet[position + index] = byte }
+        if helloResumes { writeResumeBlock(UnsafeMutableRawBufferPointer(rebasing: packet[position + token.count..<position + credentials])) }
         keys.aead.setKey(UnsafeRawBufferPointer(keys.helloKey))
         keys.aead.seal(
             nonce: UnsafeRawBufferPointer(keys.zeroNonce),
             aad: UnsafeRawBufferPointer(rebasing: packet[0..<position]),
             buffer: UnsafeMutableRawBufferPointer(rebasing: packet[position..<packet.count]),
-            length: token.count
+            length: credentials
         )
-        position += token.count + GesNetworkAead.tagBytes
+        position += credentials + GesNetworkAead.tagBytes
         UnsafeMutableRawBufferPointer(rebasing: keys.hello[0..<position]).copyMemory(from: UnsafeRawBufferPointer(rebasing: packet[0..<position]))
         keys.helloLength = position
         return position
     }
 
-    // Reads the security byte, the ephemeral key and the token of a hello and checks the end; false when it closed.
+    // Whether a hello with the resume block still fits the smallest packet limit after the bytes before its security byte.
+    private func resumeHelloFits(_ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ sealedHello: Bool) -> Bool {
+        let credentials = token.count + Wire.resumeBlockBytes + (sealedHello ? GesNetworkAead.tagBytes : 0)
+        let length = position + 1 + (sealedHello ? GesNetworkX25519.keyBytes : 0) + Wire.varintSize(UInt32(credentials)) + credentials
+        return length <= min(packet.count, Wire.minimumPacketBytes)
+    }
+
+    // Reads the security byte, the ephemeral key and the credentials of a hello and checks the end; false when it closed.
     @discardableResult
     func receiveHelloSecurity(_ packet: UnsafeRawBufferPointer, _ start: Int) -> Bool {
         var position = start
         if position >= packet.count { return fail(GesNetworkCodes.malformed) }
-        let security = packet[position]
+        var security = packet[position]
         position += 1
-        if security > Self.helloSealedByte { return fail(GesNetworkCodes.malformed) }
+        if security > Self.helloSealedResume { return fail(GesNetworkCodes.malformed) }
+        let resume = security >= Self.helloPlainResume
+        if resume { security = security == Self.helloPlainResume ? Self.helloPlain : Self.helloSealedByte }
+        let block = resume ? Wire.resumeBlockBytes : 0
         let ephemeral = position
         if security == Self.helloSealedByte {
             if packet.count - position < GesNetworkX25519.keyBytes { return fail(GesNetworkCodes.malformed) }
@@ -277,17 +298,24 @@ extension GesNetworkConnection {
         }
 
         var length: UInt32 = 0
-        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Int(length) { return fail(GesNetworkCodes.malformed) }
+        if Wire.readVarint(packet, &position, &length) != 1 || packet.count - position < Wire.int(length) { return fail(GesNetworkCodes.malformed) }
         let valid: Bool
         switch security {
         case Self.helloPlain: valid = length <= UInt32(Wire.maximumTokenBytes)
         case Self.helloKeyRequest: valid = length == 0
-        default: valid = length >= UInt32(GesNetworkAead.tagBytes) && length <= UInt32(Wire.maximumTokenBytes + GesNetworkAead.tagBytes)
+        default: valid = length >= UInt32(GesNetworkAead.tagBytes + block) && length <= UInt32(Wire.maximumTokenBytes + GesNetworkAead.tagBytes + block)
         }
         if !valid { return fail(GesNetworkCodes.malformed) }
         let sealedStart = position
         let count = Int(length)
         position += count
+        // A plain hello's resume block follows its token.
+        if security == Self.helloPlain && resume {
+            if packet.count - position < block || !readResumeBlock(UnsafeRawBufferPointer(rebasing: packet[position..<position + block])) {
+                return fail(GesNetworkCodes.malformed)
+            }
+            position += block
+        }
         if !readHelloEnd(packet, position) { return false }
         guard let key else {
             if security != Self.helloPlain { return fail(GesNetworkCodes.insecure) }
@@ -295,6 +323,7 @@ extension GesNetworkConnection {
         }
 
         if security != Self.helloSealedByte {
+            presentedKey = nil
             retryPending = true
             return true
         }
@@ -308,6 +337,10 @@ extension GesNetworkConnection {
         if !keys.aead.open(nonce: UnsafeRawBufferPointer(keys.zeroNonce), aad: UnsafeRawBufferPointer(rebasing: packet[0..<sealedStart]), sealed: token, into: keys.buffer) || !sharedValid {
             return fail(GesNetworkCodes.authenticationFailed)
         }
+        let tokenLength = count - GesNetworkAead.tagBytes - block
+        if resume && !readResumeBlock(UnsafeRawBufferPointer(rebasing: keys.buffer[tokenLength..<tokenLength + block])) {
+            return fail(GesNetworkCodes.malformed)
+        }
 
         drawEphemeral(keys)
         if !deriveSessionKeys(keys, UnsafeRawBufferPointer(rebasing: packet[0..<position]), UnsafeRawBufferPointer(keys.ephemeralPublic), clientEphemeral) {
@@ -315,7 +348,7 @@ extension GesNetworkConnection {
         }
 
         encrypted = true
-        return acceptHelloToken(UnsafeRawBufferPointer(rebasing: keys.buffer[0..<count - GesNetworkAead.tagBytes]))
+        return acceptHelloToken(UnsafeRawBufferPointer(rebasing: keys.buffer[0..<tokenLength]))
     }
 
     // Checks what follows a hello's token: nothing on a stream or message transport, zero padding to at least 1200
@@ -328,7 +361,7 @@ extension GesNetworkConnection {
     }
 
     private func acceptHelloToken(_ token: UnsafeRawBufferPointer) -> Bool {
-        state = .awaitAccept
+        ownState = .awaitAccept
         if !addEvent(.connecting, -1, token, .pending, "", "", false) { fail(GesNetworkCodes.queueFull) }
         return true
     }

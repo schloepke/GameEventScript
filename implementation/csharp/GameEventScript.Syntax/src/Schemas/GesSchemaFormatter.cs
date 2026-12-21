@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Text;
 using GameEventScript.Api;
 
@@ -15,7 +16,7 @@ internal static class GesSchemaFormatter
         GesSchemaDeclarationKind? previous = null;
         foreach (var declaration in source.Declarations)
         {
-            var simple = declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.TagSet;
+            var simple = declaration.Kind is GesSchemaDeclarationKind.Constant or GesSchemaDeclarationKind.Parameter or GesSchemaDeclarationKind.TagSet or GesSchemaDeclarationKind.Union;
             if (previous is { } last && !(simple && last == declaration.Kind)) builder.Append('\n');
             previous = declaration.Kind;
             Role("wire", declaration.WireGroup, builder);
@@ -23,6 +24,7 @@ internal static class GesSchemaFormatter
             switch (declaration.Kind)
             {
                 case GesSchemaDeclarationKind.Constant:
+                    if (declaration.Shared) builder.Append("shared ");
                     builder.Append("constant $").Append(declaration.Name).Append(" be ").Append(declaration.Value!.Text).Append('\n');
                     break;
                 case GesSchemaDeclarationKind.Parameter:
@@ -80,11 +82,54 @@ internal static class GesSchemaFormatter
                     Tags(declaration.Tags, builder);
                     builder.Append('\n');
                     break;
+                case GesSchemaDeclarationKind.Union:
+                    Alternatives("type :" + declaration.Name + " as ", declaration.Union, null, builder, "");
+                    builder.Append('\n');
+                    break;
                 case GesSchemaDeclarationKind.Network:
                     builder.Append("network :").Append(declaration.Name).Append(" as {\n");
-                    foreach (var route in declaration.Routes)
+                    foreach (var party in declaration.Parties)
                     {
-                        builder.Append("  ").Append(route.Server ? "server " : "client ").Append(route.Publishes ? "publishes :" : "sends :").Append(route.Root).Append(' ');
+                        builder.Append("  party ").Append(party.Name).Append(": ");
+                        Type(party.Type, builder, "  ");
+                        builder.Append('\n');
+                    }
+
+                    for (var index = 0; index <= declaration.Routes.Length; index++)
+                    {
+                        if (index == declaration.TrimIndex) builder.Append("  trim text from client\n");
+                        if (index == declaration.Routes.Length) break;
+                        var route = declaration.Routes[index];
+                        if (route.Subscribes)
+                        {
+                            builder.Append("  ").Append(route.Server ? "server" : "client").Append(" subscribes @").Append(route.Root);
+                            if (route.Projection.Length > 0) builder.Append("(:").Append(route.Projection).Append(')');
+                            builder.Append('\n');
+                            continue;
+                        }
+
+                        if (route.Owns)
+                        {
+                            builder.Append("  ").Append(route.Server ? "server" : "client").Append(" owns @").Append(route.Root);
+                            if (!route.Block) OwnsLine(route.Lines[0], builder);
+                            else
+                            {
+                                builder.Append(" {\n");
+                                foreach (var line in route.Lines)
+                                {
+                                    builder.Append("   ");
+                                    OwnsLine(line, builder);
+                                    builder.Append('\n');
+                                }
+
+                                builder.Append("  }");
+                            }
+
+                            builder.Append('\n');
+                            continue;
+                        }
+
+                        builder.Append("  ").Append(route.Server ? "server " : "client ").Append(route.Publishes ? "publishes " : "sends ").Append(route.IsMessage ? "" : ":").Append(route.Root).Append(' ');
                         builder.Append(route.Class switch { GesSchemaRouteClass.Reliable => "reliable", GesSchemaRouteClass.Latest => "latest", _ => "bulk" });
                         if (route.Rate is { } rate) builder.Append(" at most every ").Append(Value(rate));
                         builder.Append('\n');
@@ -92,8 +137,99 @@ internal static class GesSchemaFormatter
 
                     builder.Append("}\n");
                     break;
+                case GesSchemaDeclarationKind.Projection:
+                    builder.Append("projection :").Append(declaration.Name).Append(" of :").Append(declaration.State);
+                    if (!declaration.TakesAll)
+                    {
+                        builder.Append(" as {\n");
+                        foreach (var taken in declaration.Taken)
+                        {
+                            builder.Append("  ").Append(taken.Name);
+                            if (taken.Path.Length != 1 || taken.Path[0] != taken.Name) builder.Append(": ").Append(string.Join(".", taken.Path));
+                            builder.Append('\n');
+                        }
+
+                        builder.Append('}');
+                    }
+
+                    if (declaration.Filter is { } filter)
+                    {
+                        builder.Append(" where ");
+                        Expression(filter, 0, builder);
+                    }
+
+                    builder.Append('\n');
+                    break;
+                case GesSchemaDeclarationKind.Handle:
+                    builder.Append("handle @").Append(declaration.Name);
+                    if (declaration.State.Length > 0) builder.Append(" of :").Append(declaration.State);
+                    switch (declaration.Form)
+                    {
+                        case GesSchemaHandleForm.Attached:
+                            builder.Append(" attached to @").Append(declaration.Root);
+                            break;
+                        case GesSchemaHandleForm.Keyed:
+                            builder.Append(" keyed by @").Append(declaration.Root);
+                            break;
+                        case GesSchemaHandleForm.Lease:
+                            builder.Append(" leases @").Append(declaration.Root).Append(" idle ").Append(Value(declaration.Idle!));
+                            if (declaration.Grace is { } grace) builder.Append(" grace ").Append(Value(grace));
+                            break;
+                    }
+
+                    if (declaration.Id is { } key)
+                    {
+                        builder.Append(declaration.Form == GesSchemaHandleForm.Plain ? " with id " : " with part ");
+                        Type(key, builder, "");
+                    }
+
+                    switch (declaration.Version)
+                    {
+                        case GesHandleVersionKind.GesHash: builder.Append(" versioned by hash(#ges)"); break;
+                        case GesHandleVersionKind.Sha1: builder.Append(" versioned by hash(#sha1)"); break;
+                        case GesHandleVersionKind.Sha256: builder.Append(" versioned by hash(#sha256)"); break;
+                        case GesHandleVersionKind.Revision:
+                            builder.Append(" versioned by revision");
+                            if (declaration.Revision!.Constraints.Upper is { } upper) builder.Append(" max ").Append(Value(upper));
+                            break;
+                    }
+
+                    if (declaration.Conflicts == GesConflictPolicy.Keep)
+                    {
+                        builder.Append(" conflicts keep");
+                        if (declaration.MaxConflicts > 0) builder.Append(" max ").Append(declaration.MaxConflicts);
+                    }
+                    else if (declaration.ConflictsOffset > 0)
+                    {
+                        builder.Append(" conflicts reject");
+                    }
+
+                    if (declaration.WithoutOverwrite) builder.Append(" without overwrite");
+                    if (declaration.OnRemoveOffset > 0)
+                        builder.Append(declaration.OnRemove switch
+                        {
+                            GesRemovePolicy.Cascade => " on remove cascade",
+                            GesRemovePolicy.Restrict => " on remove restrict",
+                            _ => " on remove keep"
+                        });
+
+                    builder.Append('\n');
+                    break;
                 case GesSchemaDeclarationKind.Messages:
-                    builder.Append("messages :").Append(declaration.Name).Append(" as (").Append(string.Join(", ", declaration.Members)).Append(")\n");
+                    builder.Append("messages ").Append(declaration.Name);
+                    if (declaration.Fields.Length > 0)
+                    {
+                        builder.Append('(');
+                        for (var index = 0; index < declaration.Fields.Length; index++)
+                        {
+                            if (index > 0) builder.Append(", ");
+                            Field(declaration.Fields[index], builder, "");
+                        }
+
+                        builder.Append(')');
+                    }
+
+                    builder.Append(" as (").Append(string.Join(", ", declaration.Members)).Append(")\n");
                     break;
             }
         }
@@ -118,24 +254,65 @@ internal static class GesSchemaFormatter
         builder.Append('\n');
     }
 
-    // The width up to which a schema field's union stays on one line, as documents print their containers.
+    // The width up to which a schema field stays on one line, as documents print their containers.
     private const int LineWidth = 100;
 
-    // A schema field's union stays on one line while it fits; past that, or with an axis block, each further alternative
-    // takes a line of its own with a leading `|`, one level deeper than the field. Message arguments stay on their line.
+    // A schema field breaks where it is too wide; message arguments stay on their line.
     private static void Field(GesSchemaFieldSyntax field, StringBuilder builder, string indent)
     {
-        if (indent.Length == 0 || field.Alternatives.Length < 2)
+        var head = (field.Unlabeled ? "_ " : "") + field.Name + ": ";
+        if (indent.Length > 0)
         {
-            FieldText(field, builder, indent, broken: false);
+            Alternatives(head, field.Alternatives, field, builder, indent);
             return;
         }
 
-        var inline = new StringBuilder();
-        FieldText(field, inline, indent, broken: false);
+        builder.Append(head);
+        Union(field.Alternatives, builder, indent);
+        Clauses(field, builder, " ");
+    }
+
+    // The alternatives of a schema field or, without one, of a named type, with the field's clauses. They stay on one line
+    // while it fits. Past that, or with an axis block, each further alternative takes a line of its own with a leading `|`,
+    // one level deeper. A line that is still too wide ends with its type, and its clauses follow in groups, each on a line of
+    // its own, the type's one level deeper than the line and the field's one level deeper than the field.
+    private static void Alternatives(string head, GesSchemaTypeSyntax[] alternatives, GesSchemaFieldSyntax? field, StringBuilder builder, string indent)
+    {
+        var inline = new StringBuilder(head);
+        Union(alternatives, inline, indent);
+        Clauses(field, inline, " ");
         var text = inline.ToString();
-        if (text.IndexOf('\n') < 0 && Scalars(indent) + Scalars(text) <= LineWidth) builder.Append(text);
-        else FieldText(field, builder, indent, broken: true);
+        if (text.IndexOf('\n') < 0 && Scalars(indent) + Scalars(text) <= LineWidth)
+        {
+            builder.Append(text);
+            return;
+        }
+
+        var inner = field is null || alternatives.Length > 1 ? indent + "  " : indent;
+        for (var index = 0; index < alternatives.Length; index++)
+        {
+            var start = index == 0 ? indent : inner;
+            var prefix = index == 0 ? head : "| ";
+            if (index > 0) builder.Append('\n').Append(start);
+            text = Line(" ", " ");
+            if (!Fits(start + text)) text = Line("\n" + start + "  ", "\n" + indent + "  ");
+            builder.Append(text);
+
+            string Line(string typeLead, string fieldLead)
+            {
+                var line = new StringBuilder(prefix);
+                Alternative(alternatives[index], line, inner, typeLead);
+                if (index == alternatives.Length - 1) Clauses(field, line, fieldLead);
+                return line.ToString();
+            }
+        }
+    }
+
+    // Whether the first and the last line fit the width; the lines between them are those of an axis block.
+    private static bool Fits(string text)
+    {
+        var first = text.IndexOf('\n');
+        return first < 0 ? Scalars(text) <= LineWidth : Scalars(text[..first]) <= LineWidth && Scalars(text[(text.LastIndexOf('\n') + 1)..]) <= LineWidth;
     }
 
     private static int Scalars(string text)
@@ -146,26 +323,26 @@ internal static class GesSchemaFormatter
         return count;
     }
 
-    private static void FieldText(GesSchemaFieldSyntax field, StringBuilder builder, string indent, bool broken)
+    // The clauses after a field's type, each behind the lead: a space or a line break with its indentation.
+    private static void Clauses(GesSchemaFieldSyntax? field, StringBuilder builder, string lead)
     {
-        if (field.Unlabeled) builder.Append("_ ");
-        builder.Append(field.Name).Append(": ");
-        Union(field.Alternatives, builder, indent, broken);
-        if (field.Marker == GesSchemaFieldMarker.Optional) builder.Append(" optional");
-        else if (field.Marker == GesSchemaFieldMarker.Key) builder.Append(" key");
+        if (field is null) return;
+        if (field.Marker == GesSchemaFieldMarker.Optional) builder.Append(lead).Append("optional");
+        else if (field.Marker == GesSchemaFieldMarker.Key) builder.Append(lead).Append("key");
+        if (field.Block != GesSchemaBlockPart.None) builder.Append(lead).Append("block ").Append(field.Block == GesSchemaBlockPart.Word ? "word" : field.Block == GesSchemaBlockPart.Value ? "value" : "body");
         if (field.Computed is { } computed)
         {
-            builder.Append(" computed by ");
+            builder.Append(lead).Append("computed by ");
             Expression(computed, 0, builder);
             return;
         }
 
         if (field.Default is not { } fallback) return;
-        builder.Append(" default ");
+        builder.Append(lead).Append("default ");
         DefaultText(fallback, builder);
     }
 
-    // A record literal prints on one line, `[:]` when it names no field.
+    // A record literal prints on one line, `[:]` when it names no field; the empty List prints `[]`.
     private static void DefaultText(GesSchemaDefaultSyntax fallback, StringBuilder builder)
     {
         if (fallback.Record is { } record)
@@ -186,7 +363,9 @@ internal static class GesSchemaFormatter
 
             builder.Append(']');
         }
+        else if (fallback.EmptyList) builder.Append("[]");
         else if (fallback.Tag is { } tag) builder.Append('#').Append(tag);
+        else if (fallback.Text is { } text) GesTextLiteralReader.AppendQuoted(builder, text);
         else if (fallback.Boolean is { } boolean) builder.Append(boolean ? "true" : "false");
         else builder.Append(Value(fallback.Value!));
     }
@@ -208,6 +387,26 @@ internal static class GesSchemaFormatter
         else builder.Append(text);
     }
 
+    // A view or attached type of an `owns` route with its clauses, each part after a space.
+    private static void OwnsLine(GesSchemaOwnsLineSyntax line, StringBuilder builder)
+    {
+        if (line.Attached) builder.Append(" attached");
+        else if (line.Handle.Length > 0 || line.Projection.Length > 0) builder.Append(" as");
+        if (line.Handle.Length > 0) builder.Append(" @").Append(line.Handle);
+        if (line.Projection.Length > 0) builder.Append(" :").Append(line.Projection);
+        if (line.SendingState) builder.Append(" sending state");
+        if (line.ChangesFrom.Length > 0) builder.Append(" accepting changes from ").Append(line.ChangesFrom);
+        if (line.ChangeRule is { } changes)
+        {
+            builder.Append(" where ");
+            Expression(changes, 0, builder);
+        }
+
+        if (line.Visibility is not { } rule) return;
+        builder.Append(" visible where ");
+        Expression(rule, 0, builder);
+    }
+
     // Prints an expression on one line with the parentheses its precedence needs: 0 choice, 1 default, 2 or, 3 and,
     // 4 equality, 5 relation, 6 addition, 7 multiplication, 8 unary, 9 power, 10 postfix and primary. A name that GES reserves
     // is written in backticks.
@@ -227,13 +426,29 @@ internal static class GesSchemaFormatter
             case GesSchemaExpressionKind.Constant:
                 builder.Append('$').Append(expression.Name);
                 break;
+            case GesSchemaExpressionKind.Tag:
+                builder.Append('#').Append(expression.Name);
+                break;
             case GesSchemaExpressionKind.Name:
+                // A field named self or party is quoted where the bare word reads the entry or the party.
+                if (expression.Name is "self" or "party") builder.Append('`').Append(expression.Name).Append('`');
+                else Name(expression.Name, builder);
+                break;
+            case GesSchemaExpressionKind.Self:
+                builder.Append("self");
+                break;
+            case GesSchemaExpressionKind.Party:
+                builder.Append("party.");
                 Name(expression.Name, builder);
                 break;
             case GesSchemaExpressionKind.Member:
                 Expression(children[0], 10, builder);
                 builder.Append('.');
                 Name(expression.Name, builder);
+                break;
+            case GesSchemaExpressionKind.Meta:
+                Expression(children[0], 10, builder);
+                builder.Append(".@").Append(expression.Name);
                 break;
             case GesSchemaExpressionKind.Function when expression.Name is "atan2" or "hypot":
                 builder.Append(expression.Name).Append('(');
@@ -310,9 +525,16 @@ internal static class GesSchemaFormatter
                 Expression(children[0], 6, builder);
                 builder.Append(" has value");
                 break;
-            case GesSchemaExpressionKind.Count:
+            case GesSchemaExpressionKind.Count or GesSchemaExpressionKind.Any or GesSchemaExpressionKind.All:
                 Expression(children[0], 10, builder);
-                builder.Append("[:count]");
+                builder.Append(expression.Kind switch { GesSchemaExpressionKind.Count => "[:count", GesSchemaExpressionKind.Any => "[:any", _ => "[:all" });
+                if (children.Length > 1)
+                {
+                    builder.Append(' ').Append(expression.Name).Append(" where ");
+                    Expression(children[1], 0, builder);
+                }
+
+                builder.Append(']');
                 break;
             case GesSchemaExpressionKind.Construct:
                 builder.Append(':').Append(expression.Name).Append('(');
@@ -394,18 +616,24 @@ internal static class GesSchemaFormatter
         _ => "or"
     };
 
-    private static void Union(GesSchemaTypeSyntax[] alternatives, StringBuilder builder, string indent, bool broken = false)
+    private static void Union(GesSchemaTypeSyntax[] alternatives, StringBuilder builder, string indent)
     {
-        var inner = broken ? indent + "  " : indent;
         for (var index = 0; index < alternatives.Length; index++)
         {
-            if (index > 0) builder.Append(broken ? "\n" + inner + "| " : " | ");
-            if (alternatives[index].Label.Length > 0) builder.Append(alternatives[index].Label).Append(": ");
-            Type(alternatives[index], builder, inner);
+            if (index > 0) builder.Append(" | ");
+            Alternative(alternatives[index], builder, indent, " ");
         }
     }
 
-    private static void Type(GesSchemaTypeSyntax type, StringBuilder builder, string indent)
+    private static void Alternative(GesSchemaTypeSyntax alternative, StringBuilder builder, string indent, string lead)
+    {
+        if (alternative.Label.Length > 0) builder.Append(alternative.Label).Append(": ");
+        Type(alternative, builder, indent, lead);
+    }
+
+    // A type with its clauses in two groups, each behind the lead: its size and number constraints, and its anchor. A
+    // polygon keeps its size on its line, before its axis block.
+    private static void Type(GesSchemaTypeSyntax type, StringBuilder builder, string indent, string lead = " ")
     {
         switch (type.Kind)
         {
@@ -419,8 +647,7 @@ internal static class GesSchemaFormatter
             case GesSchemaTypeKind.Disc:
                 builder.Append(':').Append(type.Kind.ToString());
                 if (type.Unit != GesQuantityUnit.UnitNone) builder.Append('(').Append(type.Unit.ToSuffix()).Append(')');
-                if (type.Max is { } polyMax) builder.Append(" max ").Append(polyMax);
-                else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
+                Size(type, builder, " ");
                 if (type.Axes is { } axes)
                 {
                     builder.Append(" {\n");
@@ -438,8 +665,8 @@ internal static class GesSchemaFormatter
             case GesSchemaTypeKind.Tag:
                 builder.Append(":Tag");
                 if (type.Tags is { } tags) Tags(tags, builder);
-                if (type.Max is { } tagMax) builder.Append(" max ").Append(tagMax);
-                else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
+                Size(type, builder, lead);
+                Anchor(type, builder, lead);
                 return;
             case GesSchemaTypeKind.Flags:
                 builder.Append(":Flags");
@@ -447,13 +674,12 @@ internal static class GesSchemaFormatter
                 return;
             case GesSchemaTypeKind.Text:
                 builder.Append(":Text");
-                if (type.Max is { } textMax) builder.Append(" max ").Append(textMax);
-                else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
+                Size(type, builder, lead);
+                Anchor(type, builder, lead);
                 return;
             case GesSchemaTypeKind.Bytes:
                 builder.Append(":Bytes");
-                if (type.Max is { } bytesMax) builder.Append(" max ").Append(bytesMax);
-                else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
+                Size(type, builder, lead);
                 return;
             case GesSchemaTypeKind.List:
                 builder.Append(":List");
@@ -464,37 +690,139 @@ internal static class GesSchemaFormatter
                     builder.Append(')');
                 }
 
-                if (type.Max is { } listMax) builder.Append(" max ").Append(listMax);
-                else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
-                if (type.Depth > 0) builder.Append(" depth ").Append(type.Depth);
+                Size(type, builder, lead);
+                Anchor(type, builder, lead);
+                return;
+            case GesSchemaTypeKind.Handler:
+                builder.Append(":Handler");
+                Anchor(type, builder, lead);
+                return;
+            case GesSchemaTypeKind.Type:
+                builder.Append(":Type");
+                if (type.BoundName.Length > 0) builder.Append(" of ").Append(type.Bound == GesSchemaTypeBound.Handle ? '@' : ':').Append(type.BoundName);
+                else if (type.Bound != GesSchemaTypeBound.Any) builder.Append(type.Bound switch { GesSchemaTypeBound.Handle => " handle", GesSchemaTypeBound.Schema => " schema", _ => " named" });
+                return;
+            case GesSchemaTypeKind.Dependent:
+                builder.Append(type.Anchor == GesSchemaAnchorKind.TypeAt ? "type at " : "value of ").Append(type.AnchorName);
                 return;
             case GesSchemaTypeKind.Dice:
                 builder.Append(":Dice");
-                if (type.Max is { } diceMax) builder.Append(" max ").Append(diceMax);
-                else if (type.MaxName.Length > 0) builder.Append(" max ").Append(type.MaxName);
+                if (Size(type, builder, lead)) lead = " ";
                 break;
             case GesSchemaTypeKind.Reference:
                 builder.Append(':').Append(type.Name);
                 return;
+            case GesSchemaTypeKind.Handle:
+                builder.Append('@').Append(type.Name);
+                if (type.Projection.Length > 0) builder.Append("(:").Append(type.Projection).Append(')');
+                if (type.Versioned) builder.Append('~');
+                if (type.Within.Length > 0) builder.Append(" in :").Append(type.Within);
+                When(type, builder, lead);
+                return;
+            case GesSchemaTypeKind.Map when type.Key.Length > 0:
+                builder.Append(":Map(@").Append(type.Key).Append(" → ");
+                Union(type.Element!, builder, indent);
+                builder.Append(')');
+                Size(type, builder, lead);
+                return;
             default:
                 builder.Append(':').Append(type.Kind.ToString());
+                if (type.DurationForm != GesSchemaDurationForm.Full) builder.Append(type.DurationForm == GesSchemaDurationForm.Exact ? " exact" : " calendar");
                 break;
         }
 
-        Constraints(type.Constraints, builder);
+        Constraints(type.Constraints, builder, lead);
     }
 
-    private static void Constraints(GesSchemaConstraintsSyntax constraints, StringBuilder builder)
+    // `max n` or `exactly n`, then `depth n` or `untrimmed`, as one group behind the lead; returns whether the type has one.
+    private static bool Size(GesSchemaTypeSyntax type, StringBuilder builder, string lead)
     {
-        if (constraints.Integer) builder.Append(" integer");
-        if (constraints.Lower is { } lower)
+        var start = builder.Length;
+        if (type.Max is not null || type.MaxName.Length > 0)
         {
-            builder.Append(constraints.Wrapping ? " wrapping between " : " between ");
-            builder.Append(Value(lower)).Append(" and ").Append(Value(constraints.Upper!));
+            builder.Append(lead).Append(type.Exact ? "exactly " : "max ");
+            if (type.Max is { } max) builder.Append(max);
+            else builder.Append(type.MaxName);
+            lead = " ";
         }
 
-        if (constraints.Step is { } step) builder.Append(" step ").Append(Value(step));
-        if (constraints.Delta is { } delta) builder.Append(" delta within ").Append(Value(delta));
+        if (type.Depth > 0) builder.Append(lead).Append("depth ").Append(type.Depth);
+        if (type.Untrimmed) builder.Append(lead).Append("untrimmed");
+        return builder.Length > start;
+    }
+
+    // The anchor after a `:Text`, `:Tag`, `:Handler` or `:List` behind the lead, as written; `in f` stays with its `:Handler`.
+    private static void Anchor(GesSchemaTypeSyntax type, StringBuilder builder, string lead)
+    {
+        switch (type.Anchor)
+        {
+            case GesSchemaAnchorKind.Path:
+                builder.Append(lead).Append("path in ").Append(type.AnchorName);
+                if (type.Roots.Length > 0) builder.Append(" with roots ").Append(string.Join(", ", type.Roots));
+                if (type.Relative) builder.Append(" relative");
+                if (type.RelativeTo.Length > 0) builder.Append(" to ").Append(type.RelativeTo);
+                if (type.Enclosing.Length > 0) builder.Append(" to enclosing ").Append(type.Enclosing);
+                if (type.EnclosingTag.Length > 0)
+                {
+                    builder.Append(" or ").Append(type.EnclosingTag).Append(" (");
+                    for (var index = 0; index < type.TagStarts.Length; index++)
+                    {
+                        if (index > 0) builder.Append(", ");
+                        builder.Append('#').Append(type.TagStarts[index].Tag).Append(": ");
+                        Type(type.TagStarts[index].Type, builder, "");
+                    }
+
+                    builder.Append(')');
+                }
+
+                break;
+            case GesSchemaAnchorKind.Name: builder.Append(lead).Append("name in ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Argument: builder.Append(lead).Append("argument of ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Handler: builder.Append(" in ").Append(type.AnchorName); break;
+            case GesSchemaAnchorKind.Covering: builder.Append(lead).Append("covering ").Append(type.AnchorName); break;
+        }
+
+        if (type.EntryList is { } list)
+        {
+            builder.Append('.').Append(list.List);
+            list.WriteBy(builder, type.OrFirst, ": ", ", ");
+        }
+        else if (type.OrFirst) builder.Append(" or first");
+
+        When(type, builder, " ");
+    }
+
+    // `when t (#a, ...)` behind the lead, when written.
+    private static void When(GesSchemaTypeSyntax type, StringBuilder builder, string lead)
+    {
+        if (type.When.Length > 0)
+            builder.Append(lead).Append("when ").Append(type.When).Append(" (").Append(string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
+    }
+
+    // The number constraints as one group behind the lead.
+    private static void Constraints(GesSchemaConstraintsSyntax constraints, StringBuilder builder, string lead = " ")
+    {
+        if (constraints.Integer)
+        {
+            builder.Append(lead).Append("integer");
+            lead = " ";
+        }
+
+        if (constraints.Lower is { } lower)
+        {
+            builder.Append(lead).Append(constraints.Wrapping ? "wrapping between " : "between ");
+            builder.Append(Value(lower)).Append(" and ").Append(Value(constraints.Upper!));
+            lead = " ";
+        }
+
+        // A step or delta without a range is an error the set reports, so each may be the first.
+        if (constraints.Step is { } step)
+        {
+            builder.Append(lead).Append("step ").Append(Value(step));
+            lead = " ";
+        }
+
+        if (constraints.Delta is { } delta) builder.Append(lead).Append("delta within ").Append(Value(delta));
     }
 
     private static string Value(GesSchemaValueSyntax value)

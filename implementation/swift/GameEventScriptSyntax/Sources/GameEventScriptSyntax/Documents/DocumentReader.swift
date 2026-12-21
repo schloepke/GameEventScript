@@ -2,25 +2,311 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /// Reads GES document text: a bracket-free root of entries, an optional schema header, comments and line-break
-/// separators around the data literals of `parse`. Reading stops at the first error.
+/// separators around the data literals of `parse`. Reading stops at the first error. Store files and the references
+/// of their documents are read only on request (specs/Documents.md#stores).
 @_spi(Syntax) public struct GesDocumentReader {
     private typealias Code = GesDocumentDiagnostic
 
     private let bytes: [UInt8]
+    // Whether store references and pinned handles may appear, as in the documents of a store.
+    private let references: Bool
+    // Whether a value that is no literal may be a bare name a schema check reads (specs/Documents.md#type-directed-names).
+    private let names: Bool
+    // How many explicit forms enclose the value being read; their arguments take no bare names.
+    private var forms = 0
+    // How many block bodies enclose the value being read; there `}` also ends a token.
+    private var bodies = 0
+    // How many block parts enclose the value being read; there, at any depth, a word starts no block (specs/Documents.md#blocks).
+    private var parts = 0
+    private var hasNames = false
     private var position = 0, items = 0
     private var error: GesDocumentDiagnostic?
+    private var blockHeads: [Int] = []
 
-    private init(_ bytes: [UInt8]) { self.bytes = bytes }
+    private init(_ bytes: [UInt8], references: Bool, names: Bool = false) {
+        self.bytes = bytes
+        self.references = references
+        self.names = names
+    }
 
-    @_spi(Syntax) public static func read(_ text: String) -> GesDocumentSyntax {
+    /// Reads a document; with `references`, a state document of a store entry, whose values may be references. With
+    /// `names`, for a schema check, a value that is no literal but a bare name becomes a name node and a block a block
+    /// node (specs/Documents.md#blocks).
+    @_spi(Syntax) public static func read(_ text: String, references: Bool = false, names: Bool = false) -> GesDocumentSyntax {
         let bytes = Array(text.utf8)
-        if text.unicodeScalars.count > 1_048_576 {
-            return GesDocumentSyntax(bytes: bytes, root: nil, schema: .none, diagnostic: Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576))
-        }
-        var reader = Self(bytes)
+        if text.unicodeScalars.count > 1_048_576 { return GesDocumentSyntax(bytes: bytes, root: nil, schema: .none, diagnostic: inputLimit()) }
+        var reader = Self(bytes, references: references, names: names)
         let (root, schema) = reader.document()
         let diagnostic = reader.error ?? (root == nil ? reader.diagnostic(Code.invalidLiteral, reader.position) : nil)
-        return GesDocumentSyntax(bytes: bytes, root: diagnostic == nil ? root : nil, schema: schema, diagnostic: diagnostic)
+        return GesDocumentSyntax(bytes: bytes, root: diagnostic == nil ? root : nil, schema: schema, diagnostic: diagnostic, hasNames: reader.hasNames, blockHeads: reader.blockHeads)
+    }
+
+    private static func inputLimit() -> GesDocumentDiagnostic { Code(Code.limitExceeded, 0, 0, limitName: "MaxLiteralInputScalars", limitValue: 1_048_576) }
+
+    /// Reads a store file. A text without a `:Store` header is no store file; reading reports no error for it. Its entries
+    /// are checked against their state schemas, so a value that is no literal but a bare name becomes a name node and a
+    /// block a block node.
+    @_spi(Syntax) public static func readStore(_ text: String) -> GesStoreSyntax {
+        let bytes = Array(text.utf8)
+        if text.unicodeScalars.count > 1_048_576 { return GesStoreSyntax(bytes: bytes, isStore: true, typeNames: [], headerOffset: 0, items: [], diagnostic: inputLimit()) }
+        var reader = Self(bytes, references: true, names: true)
+        var items: [GesStoreItem] = []
+        var typeNames: [String] = []
+        let (isStore, headerOffset) = reader.storeFile(&items, &typeNames)
+        return GesStoreSyntax(
+            bytes: bytes,
+            isStore: isStore,
+            typeNames: typeNames,
+            headerOffset: headerOffset,
+            items: items,
+            diagnostic: reader.error,
+            blockHeads: reader.blockHeads
+        )
+    }
+
+    private mutating func storeFile(_ items: inout [GesStoreItem], _ typeNames: inout [String]) -> (isStore: Bool, headerOffset: Int) {
+        if bytes.starts(with: [0xEF, 0xBB, 0xBF]) { position = 3 }
+        whitespace()
+        let headerOffset = position
+        guard isStoreHeader() else { return (false, headerOffset) }
+        guard storeHeader(&typeNames) else { return (true, headerOffset) }
+        spacesAndComments()
+        if position < bytes.count && !atLineBreak {
+            fail(Code.unexpectedToken, position)
+            return (true, headerOffset)
+        }
+        whitespace()
+        _ = storeItems(typeNames.count == 1 ? typeNames[0] : nil, &items)
+        return (true, headerOffset)
+    }
+
+    // The items of a store file after its header; false after a failure. With one type the root is that type's body
+    // (`body`); with several only sections and imports stand there.
+    private mutating func storeItems(_ body: String?, _ items: inout [GesStoreItem]) -> Bool {
+        while position < bytes.count {
+            let itemStart = position
+            if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, itemStart) != nil }
+            if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, itemStart) != nil }
+            self.items += 1
+            if bytes[position] == 64 {
+                if !section(&items) { return false }
+            } else if isItemWord("import") {
+                if !storeImport(body ?? "", &items) { return false }
+            } else if body == nil {
+                if isItemWord("module") { return fail(Code.unexpectedModule, itemStart, end: itemStart + 6) != nil }
+                return fail(Code.unexpectedToken, itemStart) != nil
+            } else if isItemWord("module") {
+                if !module(body!, &items) { return false }
+            } else if !storeEntry(body!, "", -1, &items) {
+                return false
+            }
+            spacesAndComments()
+            if position == bytes.count { break }
+            if !consume(44) && !atLineBreak { return fail(Code.unexpectedToken, position) != nil }
+            whitespace()
+            if position < bytes.count && bytes[position] == 44 { return fail(Code.unexpectedToken, position) != nil }
+        }
+        return true
+    }
+
+    private func isStoreHeader() -> Bool { startsWord(":Store") }
+
+    // `:Store(@TypeName, ...)` with distinct type names; false after a failure.
+    private mutating func storeHeader(_ typeNames: inout [String]) -> Bool {
+        position += 6
+        whitespace()
+        let open = position
+        if !consume(40) { return fail(Code.invalidSchemaHeader, position) != nil }
+        while true {
+            whitespace()
+            if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
+            let argument = position
+            guard consume(64), let name = name(), GesNames.type(name), !typeNames.contains(name) else { return fail(Code.invalidSchemaHeader, argument) != nil }
+            typeNames.append(name)
+            whitespace()
+            if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
+            if consume(41) { return true }
+            if !consume(44) { return fail(Code.invalidSchemaHeader, position) != nil }
+        }
+    }
+
+    // `import 'path'` in the body of `section`, or with an empty section at the root of a file of several types.
+    private mutating func storeImport(_ section: String, _ items: inout [GesStoreItem]) -> Bool {
+        let itemStart = position
+        position += 6
+        spacesAndComments()
+        guard let (path, pathOffset) = importPath() else { return false }
+        items.append(GesStoreItem(kind: .import, section: section, module: "", key: "", keyOffset: itemStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset))
+        return true
+    }
+
+    // `@TypeName { body }`; sections do not nest. Whether the type belongs to the header is the store reader's check.
+    private mutating func section(_ items: inout [GesStoreItem]) -> Bool {
+        let sectionStart = position
+        position += 1
+        guard let name = name(), GesNames.type(name) else { return fail(Code.invalidKey, sectionStart) != nil }
+        spacesAndComments()
+        let open = position
+        if !consume(123) { return fail(Code.unexpectedToken, position) != nil }
+        items.append(GesStoreItem(kind: .section, section: name, module: "", key: name, keyOffset: sectionStart, value: nil, valueOffset: -1, path: "", pathOffset: -1))
+        whitespace()
+        if consume(125) { return true }
+        if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
+        while true {
+            let itemStart = position
+            if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, itemStart) != nil }
+            if bytes[position] == 64 { return fail(Code.unexpectedToken, itemStart) != nil }
+            if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, itemStart) != nil }
+            self.items += 1
+            if isItemWord("import") {
+                if !storeImport(name, &items) { return false }
+            } else if isItemWord("module") {
+                if !module(name, &items) { return false }
+            } else if !storeEntry(name, "", -1, &items) {
+                return false
+            }
+            let next = separator(125, open)
+            if next != 0 { return next > 0 }
+        }
+    }
+
+    // Whether the text continues with the item word `import` or `module` and no `:` follows it, which would make the
+    // word a key.
+    private mutating func isItemWord(_ word: String) -> Bool {
+        if !starts(word) { return false }
+        let end = position + word.utf8.count
+        if end < bytes.count && (Self.storeKeyByte(bytes[end]) || bytes[end] == 46 || bytes[end] == 47 || bytes[end] == 39) { return false }
+        let saved = position
+        position = end
+        spacesAndComments()
+        let isWord = position == bytes.count || bytes[position] != 58
+        position = saved
+        return isWord
+    }
+
+    // `module name { entries }`; module blocks do not nest and hold no imports. False after a failure.
+    private mutating func module(_ section: String, _ items: inout [GesStoreItem]) -> Bool {
+        position += 6
+        spacesAndComments()
+        let nameStart = position
+        guard let nameEnd = storeNameEnd(position) else { return fail(Code.invalidKey, nameStart) != nil }
+        let name = String(decoding: bytes[nameStart..<nameEnd], as: UTF8.self)
+        position = nameEnd
+        spacesAndComments()
+        let open = position
+        if !consume(123) { return fail(Code.unexpectedToken, position) != nil }
+        whitespace()
+        if consume(125) { return true }
+        if position == bytes.count { return fail(Code.unclosedBracket, open) != nil }
+        while true {
+            let entryStart = position
+            if isItemWord("module") { return fail(Code.unexpectedModule, entryStart, end: entryStart + 6) != nil }
+            if isItemWord("import") { return fail(Code.unexpectedToken, entryStart, end: entryStart + 6) != nil }
+            if isSchemaHeader() || isStoreHeader() { return fail(Code.misplacedSchemaHeader, entryStart) != nil }
+            if self.items >= 65536 { return setLimit("MaxLiteralItems", 65536, entryStart) != nil }
+            self.items += 1
+            if !storeEntry(section, name, nameStart, &items) { return false }
+            let next = separator(125, open)
+            if next != 0 { return next > 0 }
+        }
+    }
+
+    // `key: value` or `key: import 'path'`, whose key is an id and an optional `/part`, each quoted or bare
+    // (specs/Documents.md#store-files); false after a failure.
+    private mutating func storeEntry(_ section: String, _ module: String, _ moduleOffset: Int, _ items: inout [GesStoreItem]) -> Bool {
+        let keyStart = position
+        guard let id = GesHandleLiteral.scanSegment(bytes, keyStart, isPart: false) else {
+            return fail(keyStart < bytes.count && bytes[keyStart] == 39 ? Code.unclosedText : Code.invalidKey, keyStart) != nil
+        }
+        let key = id.value
+        var keyEnd = id.end
+        var part: (value: String, quoted: Bool)?
+        if keyEnd < bytes.count && bytes[keyEnd] == 47 && !GesHandleLiteral.isComment(bytes, keyEnd) {
+            let partStart = keyEnd + 1
+            guard let scanned = GesHandleLiteral.scanSegment(bytes, partStart, isPart: true) else {
+                return fail(partStart < bytes.count && bytes[partStart] == 39 ? Code.unclosedText : Code.invalidKey, partStart) != nil
+            }
+            keyEnd = scanned.end
+            part = (scanned.value, scanned.quoted)
+        }
+        position = keyEnd
+        spacesAndComments()
+        if !consume(58) { return fail(Code.missingColon, position) != nil }
+        spacesAndComments()
+        let name = GesStoreKey(id: key, idQuoted: id.quoted, part: part?.value, partQuoted: part?.quoted ?? false, moduleOffset: moduleOffset)
+        if starts("import") && (position + 6 == bytes.count || !Self.storeKeyByte(bytes[position + 6])) {
+            position += 6
+            spacesAndComments()
+            guard let (path, pathOffset) = importPath() else { return false }
+            items.append(GesStoreItem(kind: .entryImport, section: section, module: module, key: key, keyOffset: keyStart, value: nil, valueOffset: -1, path: path, pathOffset: pathOffset, name: name))
+            return true
+        }
+        let valueStart = position
+        let implied = keyOnly()
+        whitespaceBeforeValue(implied)
+        let offset = position
+        // An entry's value is a Map literal, never a block.
+        guard let value = implied ? .boolean(true) : self.value(depth: 0) else { return false }
+        guard case .map = value else { return fail(Code.unexpectedToken, valueStart) != nil }
+        items.append(GesStoreItem(kind: .entry, section: section, module: module, key: key, keyOffset: keyStart, value: value, valueOffset: offset, path: "", pathOffset: -1, name: name))
+        return true
+    }
+
+    // A non-empty quoted import path on the import's line and the offset of its opening quote; nil after a failure.
+    private mutating func importPath() -> (String, Int)? {
+        let pathOffset = position
+        guard position < bytes.count, bytes[position] == 39 || bytes[position] == 34 else {
+            fail(Code.unexpectedToken, position)
+            return nil
+        }
+        guard let path = quoted() else {
+            fail(Code.unclosedText, pathOffset)
+            return nil
+        }
+        if path.isEmpty {
+            fail(Code.invalidLiteral, pathOffset, end: position)
+            return nil
+        }
+        return (path, pathOffset)
+    }
+
+    private static func storeKeyByte(_ byte: UInt8) -> Bool { GesNames.alnum(byte) || byte == 95 || byte == 45 }
+
+    // The end of a store name, keys joined by `.`, from `start`; nil when no key starts there or a `.` ends it.
+    private func storeNameEnd(_ start: Int) -> Int? {
+        var position = start
+        while true {
+            let keyStart = position
+            while position < bytes.count && Self.storeKeyByte(bytes[position]) { position += 1 }
+            if position == keyStart { return nil }
+            if position == bytes.count || bytes[position] != 46 { return position }
+            position += 1
+        }
+    }
+
+    // Reads a handle, or with references a reference or pinned handle, at the `@` at `start`. A reference's identity is
+    // its name. Returns nil when no well-formed handle or reference that a delimiter follows is there.
+    private func scanHandle(_ start: Int) -> (end: Int, reference: Bool, identity: [Unicode.Scalar], versioned: Bool, pin: Int?)? {
+        guard references else {
+            guard let read = GesHandleLiteral.read(bytes, start, braces: bodies > 0) else { return nil }
+            return (read.end, false, read.identity, read.versioned, nil)
+        }
+        let nameEnd = storeNameEnd(start + 1)
+        if let nameEnd, nameEnd + 1 < bytes.count, bytes[nameEnd] == 58, GesHandleLiteral.isIdStart(bytes[nameEnd + 1]),
+            GesNames.type(String(decoding: bytes[(start + 1)..<nameEnd], as: UTF8.self))
+        {
+            guard let read = GesHandleLiteral.read(bytes, start, allowPin: true, braces: bodies > 0) else { return nil }
+            return (read.end, false, read.identity, read.versioned, read.pin)
+        }
+        guard let nameEnd else { return nil }
+        var end = nameEnd
+        var pin: Int?
+        if end < bytes.count && bytes[end] == 126 {
+            pin = end
+            end += 1
+        }
+        if end < bytes.count && !GesHandleLiteral.isDelimiter(bytes, end, braces: bodies > 0) { return nil }
+        return (end, true, Array(String(decoding: bytes[(start + 1)..<nameEnd], as: UTF8.self).unicodeScalars), false, pin)
     }
 
     private mutating func document() -> (GesDocumentNode?, GesDocumentSchemaSyntax) {
@@ -40,23 +326,31 @@
         var values: [GesDocumentNode] = []
         var keyOffsets: [Int] = []
         var valueOffsets: [Int] = []
+        var handleKeys: [Bool] = []
         var seen: Set<[Unicode.Scalar]> = []
         while position < bytes.count {
             let entryStart = position
             if isSchemaHeader() { return (fail(Code.misplacedSchemaHeader, entryStart), schema) }
+            // Store headers and module blocks belong only to store files.
+            if isStoreHeader() { return (fail(Code.invalidSchemaHeader, entryStart), schema) }
+            if isItemWord("module") { return (fail(Code.unexpectedModule, entryStart, end: entryStart + 6), schema) }
             if items >= 65536 { return (setLimit("MaxLiteralItems", 65536, entryStart), schema) }
             items += 1
-            guard let key = key() else { return (fail(bytes[entryStart] == 34 || bytes[entryStart] == 39 ? Code.unclosedText : Code.invalidKey, entryStart), schema) }
+            if record && bytes[entryStart] == 64 { return (fail(Code.invalidKey, entryStart), schema) }
+            let entryKey = entryKey()
+            if error != nil { return (nil, schema) }
+            guard let (key, isHandle, identity) = entryKey else { return (fail(bytes[entryStart] == 34 || bytes[entryStart] == 39 ? Code.unclosedText : Code.invalidKey, entryStart), schema) }
             if record && !GesNames.plain(key) { return (fail(Code.invalidKey, entryStart), schema) }
-            if !seen.insert(Array(key.unicodeScalars)).inserted { return (fail(Code.duplicateKey, entryStart), schema) }
+            if !seen.insert(identity).inserted { return (fail(Code.duplicateKey, entryStart), schema) }
             spacesAndComments()
             if !consume(58) { return (fail(Code.missingColon, position), schema) }
             let implied = keyOnly()
             whitespaceBeforeValue(implied)
             let valueStart = position
-            guard let entry = implied ? .boolean(true) : value(depth: 0) else { return (nil, schema) }
+            guard let entry = implied ? .boolean(true) : value(depth: 0, block: true) else { return (nil, schema) }
             keys.append(key)
             keyOffsets.append(entryStart)
+            handleKeys.append(isHandle)
             valueOffsets.append(valueStart)
             values.append(entry)
             spacesAndComments()
@@ -65,7 +359,35 @@
             whitespace()
             if position < bytes.count && bytes[position] == 44 { return (fail(Code.unexpectedToken, position), schema) }
         }
-        return (.map(keys: keys, values: values, keyOffsets: keyOffsets, valueOffsets: valueOffsets), schema)
+        return (.map(keys: keys, values: values, keyOffsets: keyOffsets, valueOffsets: valueOffsets, handleKeys: Self.handleKeyFlags(handleKeys)), schema)
+    }
+
+    private static func handleKeyFlags(_ flags: [Bool]) -> [Bool] { flags.contains(true) ? flags : [] }
+
+    // A Map key: a Text key, or a handle without a version or ref, or a reference without a pin. `identity` compares
+    // keys; a handle's never equals a Text's or a reference's. A malformed handle records its error.
+    private mutating func entryKey() -> (key: String, isHandle: Bool, identity: [Unicode.Scalar])? {
+        whitespace()
+        guard position < bytes.count, bytes[position] == 64 else {
+            guard let key = key() else { return nil }
+            return (key, false, ["t"] + Array(key.unicodeScalars))
+        }
+        let start = position
+        let scanned = scanHandle(start)
+        guard let handle = scanned, !handle.versioned, handle.pin == nil else {
+            fail(Code.invalidHandle, start, end: scanned?.end ?? start + 1)
+            return nil
+        }
+        position = handle.end
+        return (String(decoding: bytes[start..<handle.end], as: UTF8.self), true, [handle.reference ? "r" : "h"] + handle.identity)
+    }
+
+    private mutating func handle() -> GesDocumentNode? {
+        let start = position
+        guard let handle = scanHandle(start) else { return fail(Code.invalidHandle, start, end: start + 1) }
+        position = handle.end
+        let text = String(decoding: bytes[(handle.reference ? start + 1 : start)..<(handle.pin ?? handle.end)], as: UTF8.self)
+        return handle.reference ? .reference(text, pinned: handle.pin != nil, offset: start) : .handle(text, pinned: handle.pin != nil, offset: start)
     }
 
     // A value starts after whitespace; a key-only entry has none.
@@ -123,7 +445,190 @@
     // and `messageEnd`. Debug builds reserve stack for every local of a function on each call, so these stay
     // payload-free dispatchers and leave non-recursive work to their own functions: documents may nest to the
     // MaxLiteralDepth limit on a 512 KB Swift concurrency thread.
-    private mutating func value(depth: Int) -> GesDocumentNode? {
+    // With `block`, the value stands at a place that takes a block (specs/Documents.md#blocks).
+    private mutating func value(depth: Int, block: Bool = false) -> GesDocumentNode? {
+        whitespace()
+        let start = position
+        let items = self.items
+        let form = position < bytes.count && bytes[position] == 58
+        if form { forms += 1 }
+        let value = valueAtPosition(depth: depth)
+        if form { forms -= 1 }
+        // A value that is no literal may be a block or a bare name, which keep the error plain reading reports for them.
+        if value == nil && names && forms == 0, let pending = error, pending.limitName == nil {
+            if block, parts == 0, let headEnd = blockHeadEnd(start) {
+                error = nil
+                self.items = items
+                hasNames = true
+                return self.block(start, headEnd, pending, depth: depth)
+            }
+            return bareName(start, items, pending)
+        }
+        return value
+    }
+
+    // The end of a block's head word at `start`: a tag name other than true, false and nothing that `{` follows
+    // directly, or spaces or tabs and then `{` or the start of a value; nil when no block starts there.
+    private func blockHeadEnd(_ start: Int) -> Int? {
+        guard start < bytes.count, GesNames.lower(bytes[start]) else { return nil }
+        var end = start
+        while end < bytes.count && Self.nameByte(bytes[end]) { end += 1 }
+        let word = String(decoding: bytes[start..<end], as: UTF8.self)
+        guard GesNames.plain(word), word != "true", word != "false", word != "nothing", end < bytes.count else { return nil }
+        if bytes[end] == 123 { return end }
+        guard bytes[end] == 32 || bytes[end] == 9 else { return nil }
+        var next = end
+        while next < bytes.count && (bytes[next] == 32 || bytes[next] == 9) { next += 1 }
+        return next < bytes.count && (bytes[next] == 123 || startsValue(next)) ? end : nil
+    }
+
+    // Whether a value may start at `index`: a quote, `@`, `:`, `[`, `#`, a digit, a sign or `.`, a letter or `_`.
+    private func startsValue(_ index: Int) -> Bool {
+        let byte = bytes[index]
+        if byte == 47 && index + 1 < bytes.count && bytes[index + 1] == 47 { return false }
+        switch byte {
+        case 39, 34, 64, 58, 91, 35, 43, 45, 46, 95: return true
+        default: return GesNames.alnum(byte)
+        }
+    }
+
+    // A block `head positional, label: value { body }` whose head ends at `headEnd` (specs/Documents.md#blocks). Its
+    // pending error is the one reading reported before blocks were read: the plain error of a head that `{` follows
+    // directly, otherwise document.unexpectedToken at the token after the head.
+    private mutating func block(_ start: Int, _ headEnd: Int, _ plain: GesDocumentDiagnostic, depth: Int) -> GesDocumentNode? {
+        position = headEnd
+        while bytes[position] == 32 || bytes[position] == 9 { position += 1 }
+        let pending = position == headEnd ? plain : diagnostic(Code.unexpectedToken, position)
+        blockHeads.append(start)
+        if depth >= 64 { return setLimit("MaxLiteralDepth", 64, start) }
+        if items >= 65536 { return setLimit("MaxLiteralItems", 65536, start) }
+        items += 1
+        var parts = BlockParts()
+        if bytes[position] != 123 && !blockParts(&parts, depth: depth + 1) { return nil }
+        var body: GesDocumentNode?
+        var open = -1
+        if position < bytes.count && bytes[position] == 123 {
+            open = position
+            if depth + 1 >= 64 { return setLimit("MaxLiteralDepth", 64, open) }
+            if items >= 65536 { return setLimit("MaxLiteralItems", 65536, open) }
+            items += 1
+            position += 1
+            bodies += 1
+            body = blockBody(depth: depth + 2, open: open)
+            bodies -= 1
+            if body == nil { return nil }
+        }
+        let head = String(decoding: bytes[start..<headEnd], as: UTF8.self)
+        return .block(
+            GesDocumentNode.Block(
+                head: head,
+                positional: parts.positional,
+                positionalOffset: parts.positionalOffset,
+                labels: parts.labels,
+                values: parts.values,
+                labelOffsets: parts.labelOffsets,
+                valueOffsets: parts.valueOffsets,
+                body: body,
+                open: open,
+                pending: pending,
+                offset: start
+            )
+        )
+    }
+
+    // The positional and labelled values of a block.
+    private struct BlockParts {
+        var positional: GesDocumentNode?
+        var positionalOffset = -1
+        var labels: [String] = []
+        var values: [GesDocumentNode] = []
+        var labelOffsets: [Int] = []
+        var valueOffsets: [Int] = []
+    }
+
+    // Reads the parts of a block after its head: a positional value or a labelled one, then after each comma further
+    // labelled values; a comma that no label follows belongs to the container. False after a failure.
+    private mutating func blockParts(_ parts: inout BlockParts, depth: Int) -> Bool {
+        while true {
+            if !item() { return false }
+            if let labelEnd = labelEnd() {
+                let labelStart = position
+                let label = String(decoding: bytes[labelStart..<labelEnd], as: UTF8.self)
+                if parts.labels.contains(label) { return fail(Code.duplicateKey, labelStart) != nil }
+                position = labelEnd
+                spacesAndComments()
+                position += 1
+                let implied = partKeyOnly()
+                whitespaceBeforeValue(implied)
+                let valueStart = position
+                guard let parsed = implied ? .boolean(true) : partValue(depth: depth) else { return false }
+                parts.labels.append(label)
+                parts.labelOffsets.append(labelStart)
+                parts.valueOffsets.append(valueStart)
+                parts.values.append(parsed)
+            } else {
+                parts.positionalOffset = position
+                guard let parsed = partValue(depth: depth) else { return false }
+                parts.positional = parsed
+            }
+            spacesAndComments()
+            if position == bytes.count || bytes[position] != 44 { return true }
+            let comma = position
+            position += 1
+            whitespace()
+            if labelEnd() == nil {
+                position = comma
+                return true
+            }
+        }
+    }
+
+    // A positional or labelled value, inside which no word starts a block.
+    private mutating func partValue(depth: Int) -> GesDocumentNode? {
+        self.parts += 1
+        defer { self.parts -= 1 }
+        return value(depth: depth)
+    }
+
+    // The end of a block label at the position, a field name that a colon follows on its line, or nil.
+    private func labelEnd() -> Int? {
+        var index = position
+        guard index < bytes.count, GesNames.lower(bytes[index]) else { return nil }
+        while index < bytes.count && GesNames.alnum(bytes[index]) { index += 1 }
+        let end = index
+        while index < bytes.count && (bytes[index] == 32 || bytes[index] == 9) { index += 1 }
+        return index < bytes.count && bytes[index] == 58 ? end : nil
+    }
+
+    // Before the value of a block label: true for a key-only label, whose value is true.
+    private mutating func partKeyOnly() -> Bool {
+        spacesAndComments()
+        guard position < bytes.count, !atLineBreak else { return true }
+        let byte = bytes[position]
+        return byte == 44 || byte == 93 || byte == 123 || byte == 125
+    }
+
+    // The elements of a block body after its `{`, separated like List items.
+    private mutating func blockBody(depth: Int, open: Int) -> GesDocumentNode? {
+        whitespace()
+        if consume(125) { return .list([], offsets: []) }
+        if position == bytes.count { return fail(Code.unclosedBracket, open) }
+        var values: [GesDocumentNode] = []
+        var offsets: [Int] = []
+        while position < bytes.count {
+            if !item() { return nil }
+            whitespace()
+            offsets.append(position)
+            guard let parsed = value(depth: depth, block: true) else { return nil }
+            values.append(parsed)
+            let next = separator(125, open)
+            if next < 0 { return nil }
+            if next > 0 { return .list(values, offsets: offsets) }
+        }
+        return nil
+    }
+
+    private mutating func valueAtPosition(depth: Int) -> GesDocumentNode? {
         whitespace()
         switch valueForm() {
         case 1: return depth >= 64 ? setLimit("MaxLiteralDepth", 64, position) : collection(depth: depth + 1)
@@ -137,6 +642,82 @@
         case 4: return spatial(depth: depth, point: true)
         default: return leaf(depth: depth)
         }
+    }
+
+    /// Whether a store file reads the text as one bare name of the form, a type also as a reference `@Name`, which a place
+    /// that only a `:Type` value fits reads as that type (specs/Documents.md#references).
+    @_spi(Syntax) public static func readsAsStoreName(_ text: String, _ form: GesDocumentNameForm) -> Bool {
+        var reader = Self(Array(text.utf8), references: true, names: true)
+        guard let value = reader.value(depth: 0), reader.error == nil, reader.position == reader.bytes.count else { return false }
+        switch value {
+        case .name(let written, _, _, _, _): return written == form
+        case .reference(let name, let pinned, _): return form == .type && !pinned && text == "@" + name
+        default: return false
+        }
+    }
+
+    // A bare name ending where a value ends: a type reference `@Name`, `@Name(:P)` or `:Name`, names joined by `.`, or a
+    // message name with its labels, `SetLevel(level, _)`. On success the pending error is cleared and the item count
+    // restored; otherwise the error stays.
+    private mutating func bareName(_ start: Int, _ items: Int, _ pending: GesDocumentDiagnostic) -> GesDocumentNode? {
+        guard start < bytes.count else { return nil }
+        var index = start
+        var name: GesDocumentNode?
+        if bytes[index] == 58 || bytes[index] == 64 {
+            if let reference = GesTypeReferenceText.read(bytes, &index) { name = .name(form: .type, name: reference.text, labels: [], pending: pending, offset: start) }
+        } else if GesNames.lower(bytes[index]) || GesNames.upper(bytes[index]) || bytes[index] == 95 {
+            while true {
+                while index < bytes.count && Self.nameByte(bytes[index]) { index += 1 }
+                if index + 1 >= bytes.count || bytes[index] != 46 || !(GesNames.lower(bytes[index + 1]) || GesNames.upper(bytes[index + 1]) || bytes[index + 1] == 95) { break }
+                index += 1
+            }
+            let word = String(decoding: bytes[start..<index], as: UTF8.self)
+            if index < bytes.count && bytes[index] == 40 {
+                guard GesText.isUpperName(word), let labels = labels(&index) else { return nil }
+                name = .name(form: .signature, name: word, labels: labels, pending: pending, offset: start)
+            } else {
+                name = .name(form: .word, name: word, labels: [], pending: pending, offset: start)
+            }
+        }
+        guard let name else { return nil }
+        if index < bytes.count && !Self.space(bytes[index]) && bytes[index] != 44 && bytes[index] != 93 && bytes[index] != 41 && !(bodies > 0 && bytes[index] == 125)
+            && !(index + 1 < bytes.count && bytes[index] == 47 && bytes[index + 1] == 47)
+        {
+            return nil
+        }
+        position = index
+        error = nil
+        self.items = items
+        hasNames = true
+        return name
+    }
+
+    // The labels of a bare signature after its name, each a field name or `_` and none twice; nil when they are no labels.
+    private func labels(_ index: inout Int) -> [String]? {
+        var labels: [String] = []
+        index += 1
+        while index < bytes.count && Self.space(bytes[index]) { index += 1 }
+        if index < bytes.count && bytes[index] == 41 {
+            index += 1
+            return []
+        }
+        while index < bytes.count {
+            let start = index
+            while index < bytes.count && Self.nameByte(bytes[index]) { index += 1 }
+            let label = String(decoding: bytes[start..<index], as: UTF8.self)
+            if label != "_" && !GesText.isLowerName(label) || labels.contains(label) && label != "_" { return nil }
+            labels.append(label)
+            while index < bytes.count && Self.space(bytes[index]) { index += 1 }
+            if index == bytes.count { return nil }
+            if bytes[index] == 41 {
+                index += 1
+                return labels
+            }
+            if bytes[index] != 44 { return nil }
+            index += 1
+            while index < bytes.count && Self.space(bytes[index]) { index += 1 }
+        }
+        return nil
     }
 
     // 1 for a collection, 2 for an explicit `:Type(...)` form to try first, 3 and 4 for a Vector and a Point, 0 for any
@@ -154,6 +735,7 @@
     private mutating func leaf(depth: Int) -> GesDocumentNode? {
         if position == bytes.count { return fail(Code.unexpectedToken, position) }
         if bytes[position] == 34 || bytes[position] == 39 { return quotedValue() }
+        if bytes[position] == 64 { return handle() }
         if starts(":Bytes") { return dice(depth: depth, bytes: true) }
         return starts(":Dice") ? dice(depth: depth, bytes: false) : scalar()
     }
@@ -168,6 +750,7 @@
         let start = position
         position = GesNumberLiteral.tokenEnd(bytes, from: position, brackets: true)
         endTokenAtComment(start)
+        if bodies > 0, let brace = bytes[start..<position].firstIndex(of: 125) { position = brace }
         if start == position { return fail(Code.unexpectedToken, position) }
         let token = String(decoding: bytes[start..<position], as: UTF8.self)
         switch token {
@@ -208,6 +791,8 @@
         let formStart = position
         if depth >= 64 { return setLimit("MaxLiteralDepth", 64, formStart) }
         guard let head = typedHead(formStart) else { return nil }
+        if head.type == "type" { return typeValueForm(head, formStart: formStart) }
+        if head.type == "handlerSet" { return handlerSetForm(head, formStart: formStart) }
         switch head.form {
         case .data: return typedArguments(depth: depth + 1, head, formStart: formStart)
         case .handler: return handlerForm(formStart: formStart, outerOpen: head.open)
@@ -228,7 +813,7 @@
             fail(Code.unknownType, formStart)
             return nil
         }
-        let type = name.lowercased()
+        let type = GesLiteralForms.formName(name)
         whitespace()
         let open = position
         // `:Dice [...]` with whitespace is the Dice result literal, read after this form fails.
@@ -242,6 +827,52 @@
             form = type == "handler" ? .handler : .message
         }
         return TypedHead(type: type, open: open, form: form)
+    }
+
+    // `:Type(...)` holds one type reference, never a value.
+    private mutating func typeValueForm(_ head: TypedHead, formStart: Int) -> GesDocumentNode? {
+        guard let reference = GesTypeReferenceText.read(bytes, &position) else { return fail(Code.invalidLiteral, formStart) }
+        whitespace()
+        if position == bytes.count { return fail(Code.unclosedBracket, head.open) }
+        return consume(41) ? .typeValue(reference.text) : fail(Code.invalidLiteral, formStart)
+    }
+
+    // `:HandlerSet(Name(labels), ...)` after its opening parenthesis: distinct signatures, a repeated one is a duplicate key.
+    private mutating func handlerSetForm(_ head: TypedHead, formStart: Int) -> GesDocumentNode? {
+        var handlers: [GesDocumentNode] = []
+        var seen: Set<String> = []
+        if position == bytes.count { return fail(Code.unclosedBracket, head.open) }
+        if consume(41) { return .handlerSet([]) }
+        while position < bytes.count {
+            if !item() { return nil }
+            let handlerStart = position
+            guard let name = name(), GesNames.type(name) else { return fail(Code.invalidLiteral, formStart) }
+            whitespace()
+            let handlerOpen = position
+            if !consume(40) { return fail(Code.invalidLiteral, formStart) }
+            whitespace()
+            var labels: [String] = []
+            if position == bytes.count { return fail(Code.unclosedBracket, handlerOpen) }
+            if !consume(41) {
+                while position < bytes.count {
+                    if !item() { return nil }
+                    let labelStart = position
+                    guard let label = self.name() else { return fail(Code.invalidLiteral, formStart) }
+                    if label != "_" && !GesNames.plain(label) { return fail(Code.invalidKey, labelStart) }
+                    if label != "_" && labels.contains(label) { return fail(Code.duplicateKey, labelStart) }
+                    labels.append(label)
+                    let next = separator(41, handlerOpen)
+                    if next < 0 { return nil }
+                    if next > 0 { break }
+                }
+            }
+            if !seen.insert(name + "(" + labels.joined(separator: ",") + ")").inserted { return fail(Code.duplicateKey, handlerStart) }
+            handlers.append(.handler(name: name, labels: labels))
+            let next = separator(41, head.open)
+            if next < 0 { return nil }
+            if next > 0 { break }
+        }
+        return position > 0 && bytes[position - 1] == 41 ? .handlerSet(handlers) : nil
     }
 
     private mutating func typedArguments(depth: Int, _ head: TypedHead, formStart: Int) -> GesDocumentNode? {
@@ -495,7 +1126,7 @@
         let open = position
         switch collectionStart() {
         case 0: return .list([], offsets: [])
-        case 1: return .map(keys: [], values: [], keyOffsets: [], valueOffsets: [])
+        case 1: return .map(keys: [], values: [], keyOffsets: [], valueOffsets: [], handleKeys: [])
         case 2: return list(depth: depth, open: open)
         case 3: return map(depth: depth, open: open)
         default: return nil
@@ -519,9 +1150,17 @@
             return -1
         }
         let saved = position
-        let firstKey = key()
-        spacesAndComments()
-        let isMap = firstKey != nil && consume(58)
+        let isMap: Bool
+        if bytes[position] == 64 {
+            let end = scanHandle(position)?.end
+            if let end { position = end }
+            spacesAndComments()
+            isMap = end != nil && consume(58)
+        } else {
+            let firstKey = key()
+            spacesAndComments()
+            isMap = firstKey != nil && consume(58)
+        }
         position = saved
         return isMap ? 3 : 2
     }
@@ -533,7 +1172,7 @@
             if !item() { return nil }
             whitespace()
             offsets.append(position)
-            guard let parsed = value(depth: depth) else { return nil }
+            guard let parsed = value(depth: depth, block: true) else { return nil }
             values.append(parsed)
             let next = separator(93, open)
             if next < 0 { return nil }
@@ -547,36 +1186,40 @@
         var values: [GesDocumentNode] = []
         var keyOffsets: [Int] = []
         var valueOffsets: [Int] = []
+        var handleKeys: [Bool] = []
         var seen: Set<[Unicode.Scalar]> = []
         while position < bytes.count {
             if !item() { return nil }
             whitespace()
             let keyStart = position
-            guard let key = mapKey(&seen) else { return nil }
+            guard let (key, isHandle) = mapKey(&seen) else { return nil }
             let implied = keyOnly()
             whitespaceBeforeValue(implied)
             let valueStart = position
-            guard let parsed = implied ? .boolean(true) : value(depth: depth) else { return nil }
+            guard let parsed = implied ? .boolean(true) : value(depth: depth, block: true) else { return nil }
             keys.append(key)
             keyOffsets.append(keyStart)
+            handleKeys.append(isHandle)
             valueOffsets.append(valueStart)
             values.append(parsed)
             let next = separator(93, open)
             if next < 0 { return nil }
-            if next > 0 { return .map(keys: keys, values: values, keyOffsets: keyOffsets, valueOffsets: valueOffsets) }
+            if next > 0 { return .map(keys: keys, values: values, keyOffsets: keyOffsets, valueOffsets: valueOffsets, handleKeys: Self.handleKeyFlags(handleKeys)) }
         }
         return nil
     }
 
     // A Map entry key and its colon; nil after a failure.
-    private mutating func mapKey(_ seen: inout Set<[Unicode.Scalar]>) -> String? {
+    private mutating func mapKey(_ seen: inout Set<[Unicode.Scalar]>) -> (String, Bool)? {
         whitespace()
         let keyStart = position
-        guard let key = key() else {
+        let entryKey = entryKey()
+        if error != nil { return nil }
+        guard let (key, isHandle, identity) = entryKey else {
             fail(keyStart < bytes.count && (bytes[keyStart] == 34 || bytes[keyStart] == 39) ? Code.unclosedText : Code.invalidKey, keyStart)
             return nil
         }
-        if !seen.insert(Array(key.unicodeScalars)).inserted {
+        if !seen.insert(identity).inserted {
             fail(Code.duplicateKey, keyStart)
             return nil
         }
@@ -585,7 +1228,7 @@
             fail(Code.missingColon, position)
             return nil
         }
-        return key
+        return (key, isHandle)
     }
 
     private mutating func key() -> String? {
@@ -650,30 +1293,35 @@
     private mutating func tokenFailure(_ start: Int, _ end: Int) -> GesDocumentNode? {
         let first = bytes[start]
         if (65...90).contains(first) || GesNames.lower(first) || first == 95 { return fail(Code.unquotedText, start, end: end) }
-        return fail(hasUnknownUnit(start, end) ? Code.unknownUnit : Code.invalidLiteral, start, end: end)
+        guard let suffix = unitSuffixStart(start, end) else { return fail(Code.invalidLiteral, start, end: end) }
+        let ambiguous = Self.ambiguousSpellings.contains { $0.count == end - suffix && $0.elementsEqual(bytes[suffix..<end]) }
+        return fail(ambiguous ? Code.ambiguousUnit : Code.unknownUnit, start, end: end)
     }
 
-    // A numeric prefix followed by an ASCII letter, `°` or `/` is a number with an unknown unit suffix.
-    private func hasUnknownUnit(_ start: Int, _ end: Int) -> Bool {
+    // The ambiguous data spellings of `GesQuantityUnit.ambiguousSpelling` as UTF-8, matched as a whole suffix.
+    private static let ambiguousSpellings: [[UInt8]] = ["KB/s", "Kb/s", "kb/s", "KB", "Kb", "kb"].map { Array($0.utf8) }
+
+    // The start of the unit suffix when a numeric prefix is followed by an ASCII letter, `°` or `/`, else nil.
+    private func unitSuffixStart(_ start: Int, _ end: Int) -> Int? {
         var index = start
         if index < end && (bytes[index] == 43 || bytes[index] == 45) { index += 1 }
         // An invalid hexadecimal number has no unit suffix.
-        if end - index >= 2 && bytes[index] == 48 && bytes[index + 1] == 120 { return false }
+        if end - index >= 2 && bytes[index] == 48 && bytes[index + 1] == 120 { return nil }
         var digits = skipDigits(&index, end)
         if index < end && bytes[index] == 46 {
             index += 1
             if skipDigits(&index, end) { digits = true }
         }
-        if !digits { return false }
+        if !digits { return nil }
         if index < end && (bytes[index] == 101 || bytes[index] == 69) {
             var exponent = index + 1
             if exponent < end && (bytes[exponent] == 43 || bytes[exponent] == 45) { exponent += 1 }
             if skipDigits(&exponent, end) { index = exponent }
         }
-        guard index < end else { return false }
+        guard index < end else { return nil }
         let byte = bytes[index]
         // `°` is U+00B0, encoded as C2 B0.
-        return (65...90).contains(byte) || GesNames.lower(byte) || byte == 47 || (byte == 0xC2 && index + 1 < end && bytes[index + 1] == 0xB0)
+        return (65...90).contains(byte) || GesNames.lower(byte) || byte == 47 || (byte == 0xC2 && index + 1 < end && bytes[index + 1] == 0xB0) ? index : nil
     }
 
     private func skipDigits(_ index: inout Int, _ end: Int) -> Bool {

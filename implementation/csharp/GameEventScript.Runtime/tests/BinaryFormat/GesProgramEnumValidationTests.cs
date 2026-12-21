@@ -14,18 +14,19 @@ public sealed class GesProgramEnumValidationTests
         Verify<GesBytecodeOpCode>(byte.MaxValue, GesProgramEnumValidation.IsDefined);
         Verify<GesBinaryBindKind>(byte.MaxValue, GesProgramEnumValidation.IsDefined);
         Verify<GesQuantityUnit>(byte.MaxValue, GesProgramEnumValidation.IsDefined);
-        Verify<GesBytecodeTypeKind>(byte.MaxValue, GesProgramEnumValidation.IsDefined);
+        // Handles are a value kind only; Programs check handle types by name, never by kind operand.
+        Verify<GesBytecodeTypeKind>(byte.MaxValue, GesProgramEnumValidation.IsDefined, GesBytecodeTypeKind.Handle);
         Verify<GesBytecodePatternKind>(ushort.MaxValue, GesProgramEnumValidation.IsDefined);
         Verify<GesBytecodeSeriesKind>(ushort.MaxValue, GesProgramEnumValidation.IsDefined);
         Verify<GesDebugSymbolKind>(byte.MaxValue, GesProgramEnumValidation.IsDefined);
     }
 
-    /// <summary>Verifies that the five UnitId bits accept the defined ids 0 to 30 and reject the reserved rest.</summary>
+    /// <summary>Verifies that the six UnitId bits accept the defined ids 0 to 50 and reject the reserved rest.</summary>
     [TestMethod]
-    public void UnitIdsZeroToThirtyAreDefinedAndTheRestReserved()
+    public void UnitIdsZeroToFiftyAreDefinedAndTheRestReserved()
     {
-        for (var raw = 0; raw < 32; raw++)
-            Assert.AreEqual(raw <= 30, GesProgramEnumValidation.IsDefined((GesQuantityUnit)raw), raw.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        for (var raw = 0; raw < 64; raw++)
+            Assert.AreEqual(raw <= 50, GesProgramEnumValidation.IsDefined((GesQuantityUnit)raw), raw.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
     [TestMethod]
@@ -46,9 +47,9 @@ public sealed class GesProgramEnumValidationTests
         Assert.AreEqual(0L, allocated);
     }
 
-    private static void Verify<T>(int maximum, Func<T, bool> isDefined) where T : struct, Enum
+    private static void Verify<T>(int maximum, Func<T, bool> isDefined, params T[] valueOnly) where T : struct, Enum
     {
-        var declared = Enum.GetValues<T>().ToHashSet();
+        var declared = Enum.GetValues<T>().Except(valueOnly).ToHashSet();
         for (var raw = 0; raw <= maximum; raw++)
         {
             var value = (T)Enum.ToObject(typeof(T), raw);

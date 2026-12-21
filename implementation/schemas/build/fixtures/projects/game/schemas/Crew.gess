@@ -1,0 +1,5 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The crew of the game: a store type whose state is a model root of the group data.
+model(data) schema :Crew as { name: :Text max 32, rank: :Number integer between 0 and 10 default 1 }
+handle @Crew of :Crew with id :Number integer between 0 and 100

@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 private typealias Wire = GesNetworkWire
 
@@ -30,7 +30,7 @@ public final class GesNetworkCookies {
 
     private let hmac: GesNetworkHmacSha256
     private let window: Int64
-    private let hash = UnsafeMutableRawBufferPointer.allocate(byteCount: GesNetworkSha256.digestBytes, alignment: 1)
+    private let hash = UnsafeMutableRawBufferPointer.allocate(byteCount: GesSha256.digestBytes, alignment: 1)
     private var input = UnsafeMutableRawBufferPointer.allocate(byteCount: GesNetworkCookies.prefixBytes + 18, alignment: 1)
 
     /// Creates a gate.

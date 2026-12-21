@@ -4,18 +4,24 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Generator;
 
 // One top-level declaration of generated code and the declaration it belongs to. An empty owner is the shared part, such
-// as the embedded schema sources; an outside unit stands after the namespace, at file level.
-internal sealed class GesCodeUnit(string owner, Action<GesSchemaPlanner.Code> write, bool outside = false)
+// as the embedded schema sources; an outside unit stands after the namespace, at file level. The types `<Name>Handle` and
+// `<Name>Store` of a handle type are owned by their own names and name the handle type, whose source places them in a
+// split by file.
+internal sealed class GesCodeUnit(string owner, Action<GesSchemaPlanner.Code> write, bool outside = false, string? handle = null)
 {
     internal string Owner { get; } = owner;
 
     internal Action<GesSchemaPlanner.Code> Write { get; } = write;
 
     internal bool Outside { get; } = outside;
+
+    // The handle type, without `@`, whose type `<Name>Handle` or `<Name>Store` the unit declares; null for any other unit.
+    internal string? Handle { get; } = handle;
 }
 
 // The declarations of generated code with what surrounds them: the header of the single file, the lines before the
@@ -26,6 +32,9 @@ internal sealed class GesCodeDocument
     internal string Prologue = "";
     internal List<string> Space = [];
     internal bool Swift;
+
+    // Whether the code is TypeScript: ES modules without namespaces, whose imports each file computes from what it names.
+    internal bool TypeScript;
 
     // How many leading Swift namespace components another generation of the module declares, which this one extends.
     internal int Extended;
@@ -43,12 +52,13 @@ internal sealed class GesCodeDocument
 
 // Assembles generated declarations into one file or, split, into a file per declaration or per schema source with the
 // shared part in its own file. The single file keeps one blank line between declarations, as split files do.
-internal static class GesCodeFiles
+internal static partial class GesCodeFiles
 {
     internal const string Manifest = ".ges-generated.json";
 
     internal static string Single(GesCodeDocument document)
     {
+        if (document.TypeScript) return TypeScriptSingle(document);
         var code = new GesSchemaPlanner.Code();
         code.Raw(document.Header);
         code.Raw(document.Prologue);
@@ -68,7 +78,7 @@ internal static class GesCodeFiles
         }
 
         Outside(code, document.Units);
-        return code.ToString();
+        return Hiding(document, code.ToString());
     }
 
     // The Swift namespace and the units in it. Its components are declared as enums, an extension of those that another
@@ -125,11 +135,12 @@ internal static class GesCodeFiles
         }
     }
 
-    // The files of split code, ordered by name, and the manifest last.
-    internal static List<GesGeneratedFile> Split(GesCodeDocument document, GesSchemaSplit split, Func<string, string> sourceOf, Func<List<string>, string> manifest)
+    // The files of split code, ordered by name, and the manifest last. A handle type's unit goes into the file of the source
+    // that declares the handle type, which handleSourceOf names.
+    internal static List<GesGeneratedFile> Split(GesCodeDocument document, GesSchemaSplit split, Func<string, string> sourceOf, Func<string, string> handleSourceOf, Func<List<string>, string> manifest)
     {
         if (split == GesSchemaSplit.None) throw new GesGeneratorException(GesGeneratorException.Usage, "Split output needs a split by schema or by file.");
-        var extension = document.Swift ? ".swift" : ".g.cs";
+        var extension = document.TypeScript ? ".ts" : document.Swift ? ".swift" : ".g.cs";
         // Swift requires distinct file names within a module, so names carry the namespace: wire and model code of one target
         // live in different namespaces.
         var space = string.Join(".", document.Space);
@@ -148,7 +159,7 @@ internal static class GesCodeFiles
                 continue;
             }
 
-            var key = split == GesSchemaSplit.Schema ? unit.Owner : sourceOf(unit.Owner);
+            var key = split == GesSchemaSplit.Schema ? unit.Owner : unit.Handle is { } handle ? handleSourceOf(handle) : sourceOf(unit.Owner);
             if (!keys.TryGetValue(key, out var index))
             {
                 index = groups.Count;
@@ -160,8 +171,13 @@ internal static class GesCodeFiles
         }
 
         var files = new List<GesGeneratedFile>();
-        if (SharedText(document, sharedUnits) is { } sharedText) files.Add(new GesGeneratedFile(shared, sharedText));
-        foreach (var (name, units) in groups) files.Add(new GesGeneratedFile(name, FileText(document, units)));
+        if (document.TypeScript) files = TypeScriptFiles(document, shared, sharedUnits, groups);
+        else
+        {
+            if (SharedText(document, sharedUnits) is { } sharedText) files.Add(new GesGeneratedFile(shared, sharedText));
+            foreach (var (name, units) in groups) files.Add(new GesGeneratedFile(name, FileText(document, units)));
+        }
+
         var folded = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var file in files)
         {
@@ -170,7 +186,7 @@ internal static class GesCodeFiles
             folded.Add(Fold(file.Path), file.Path);
         }
 
-        files.Sort((left, right) => string.CompareOrdinal(left.Path, right.Path));
+        files.Sort((left, right) => GesText.CompareScalarOrdinal(left.Path, right.Path));
         var names = files.ConvertAll(file => file.Path);
         files.Add(new GesGeneratedFile(Manifest, manifest(names)));
         return files;
@@ -210,7 +226,7 @@ internal static class GesCodeFiles
 
         if (space) code.Close();
         Outside(code, units);
-        return code.ToString();
+        return Hiding(document, code.ToString());
     }
 
     // The namespace and the shared declarations; null when there is neither.
@@ -239,7 +255,31 @@ internal static class GesCodeFiles
         }
 
         Outside(code, outside);
-        return code.ToString();
+        return Hiding(document, code.ToString());
+    }
+
+    // The members that every C# object has and a declared name may take without a conflict: a public member of such a name hides
+    // the inherited one, which C# only warns about.
+    private static readonly string[] Inherited = ["Equals", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"];
+
+    // The text of a file, in C# with the warning about hidden members disabled where a member of it hides one.
+    private static string Hiding(GesCodeDocument document, string text)
+    {
+        if (document.Swift || document.TypeScript) return text;
+        foreach (var line in text.Split('\n'))
+        {
+            var start = line.TrimStart(' ');
+            if (!start.StartsWith("public ", StringComparison.Ordinal) && !start.StartsWith("internal ", StringComparison.Ordinal)) continue;
+            foreach (var name in Inherited)
+            {
+                var member = " " + name;
+                if (!start.EndsWith(member, StringComparison.Ordinal) && !start.Contains(member + " ", StringComparison.Ordinal) && !start.Contains(member + ";", StringComparison.Ordinal)) continue;
+                var head = text.IndexOf("#nullable enable\n", StringComparison.Ordinal);
+                return text.Insert(head, "#pragma warning disable CS0108 // A member hides one that every object has.\n");
+            }
+        }
+
+        return text;
     }
 
     private static void Outside(GesSchemaPlanner.Code code, List<GesCodeUnit> units)

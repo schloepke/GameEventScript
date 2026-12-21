@@ -46,7 +46,7 @@ python3 conformance/runner/main.py run \
 
 Ordinary `scripts/test-swift.sh` is independent of the measurement host and
 selects ordinary correctness cases with `--kind supported` and additionally checks
-the 31 performance scenarios without measurement, producing `PerformanceCorrectness.json`. Python's runner tests
+the performance scenarios without measurement, producing `PerformanceCorrectness.json`. Python's runner tests
 exercise performance-result validation using controlled readings; those tests
 do not count as allocation evidence. Performance verification must
 run separately, without concurrent benchmarks or builds.
@@ -164,6 +164,48 @@ zero-allocation requirements remain unchanged; C# references are unaffected.
 Evidence: `artifacts/swift/vm-unification-calibration-{1,2,3}`; reviewed candidates:
 `artifacts/swift/vm-unification-candidates`; fresh regression verification:
 `artifacts/swift/vm-unification-verified`.
+
+### Step 14 refresh after the 0.5.0 feature work
+
+The 2026-12-06 refresh (three production Release processes, five samples each)
+replaces 44 references whose calibrated values exceeded their bounds. Every
+change was classified against 0.5.0 and the commits since; no `run.elapsed`
+reference changed, and all sixteen warmed dispatch cases still allocate zero
+bytes and zero objects.
+
+| Metric | Cases | Change | Classification |
+| --- | ---: | --- | --- |
+| `program-load.allocated` | 28 | +12 % to +43 % (about +3 to +4.3 KB per Program) | Feature cost: linked store, handle, network and change-tracking tables added between 0.5.0 and step 13; bisected over the merged features, no single regressing commit |
+| `compile.allocated` | 12 | +8.7 % to +18.8 % | Feature cost of the same compiler passes (store/handle validation, schema-aware lowering) |
+| `run.allocated`, `run.per-invoke-allocated` (case-0001) | 2 | 128 → 136 B per invocation | Wrong budget: 0.5.0 measures the same value |
+| `run.allocated`, `run.per-invoke-allocated` (record-fields) | 2 | 432 → 456 B per invocation | Handle-key reference in every Map/Record payload (`f886f92e2`); its second added word (`textCount`) is now derived, which halved the regression |
+
+Evidence: `artifacts/perf14/cal-{1,2,3}`; reviewed candidates:
+`artifacts/swift/performance-baseline`. The new compute (case-0006) and host data
+read (case-0007) references come from the same profile.
+
+### Step 15 ratchet
+
+The 2026-12-07 calibration (three production Release processes, five samples each, `artifacts/perf15/cal-{1,2,3}`)
+follows the reference-counting changes of step 15
+([report, section 7](../../docs/development/HostDataReadPerformance.md#7-step-15-reference-counting-and-short-lived-objects)).
+Only references that measured lower were taken from the candidates (167 metrics); every higher measurement kept its
+existing reference and bound, so no budget was relaxed. A calibration of the step 14 commit (`artifacts/perf15/cal-base`)
+measures the same allocations as step 15, so the lowered allocation references catch up with earlier commits:
+
+| Workload | `run.per-invoke-allocated`, old → new (B) | `run.elapsed`, step 14 → step 15 (ms) |
+| --- | ---: | ---: |
+| Range/select (case-0002) | 7988 → 7768 | 8.68 → 7.10 |
+| Record construction/casts (case-0003) | 416 → 408 | 1.50 → 1.39 |
+| Filter/select/sum (case-0004) | 1380 → 1136 | 3.23 → 3.00 |
+| Mixed pipelines/control/messages (case-0005) | 4124 → 2234 | 53.72 → 48.96 |
+| Compute (case-0006, 20 invocations) | 4607322 → 4507482 | 248.0 → 210.7 |
+| Host data reads (case-0007) | 63793 → 63313 | 112.9 → 108.0 |
+| Map lookup | unchanged | 14.58 → 10.39 |
+
+The text-conversion casts also lose one counted allocation per invocation against their old references. Compile and
+load references fall with them (for example case-0001 compilation 166707 → 128312 B). All sixteen warmed dispatch
+cases still allocate zero bytes and zero objects.
 
 Performance measurements use the production Release build made by
 `scripts/test-swift-performance.sh`. Run that script after `swift test`, rather

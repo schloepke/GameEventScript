@@ -27,6 +27,7 @@ public sealed class GesNetworkGeneratedCodeTests
         Assert.AreEqual(Wire.Game.ClientSendsCommands, network.Routes[0].Index);
         Assert.AreEqual(Wire.Game.ServerPublishesWorld, network.Routes[1].Index);
         Assert.AreEqual(Wire.Game.ServerSendsChunk, network.Routes[2].Index);
+        Assert.AreEqual(Wire.Game.ServerPublishesLobby, network.Routes[3].Index);
         Assert.AreEqual(Wire.Game.ServerPublishesWorldEveryMicroseconds, network.Routes[1].RateMicroseconds);
     }
 
@@ -76,14 +77,25 @@ public sealed class GesNetworkGeneratedCodeTests
     private sealed class ClientHandler : Wire.Game.IClientHandler
     {
         internal readonly List<string> Events = [];
+        internal Wire.Game.Client? Client;
 
         public void OnConnected(GesNetworkSecurity security) => Events.Add("connected");
 
         public void OnDisconnected(string code, string detail, bool byPeer) => Events.Add($"disconnected {code} {detail} {byPeer}");
 
+        public void OnReconnecting(int attempt, long delayMicroseconds, string code, string detail, bool byPeer)
+        {
+            Events.Add($"reconnecting {attempt} {delayMicroseconds} {code} {byPeer}");
+            Client?.SetToken("uv"u8);
+        }
+
+        public void OnReconnected(GesNetworkSecurity security, bool resumed) => Events.Add($"reconnected {resumed}");
+
         public void OnWorld(in Wire.World value) => Events.Add($"world {value.Tick} {value.X}");
 
         public void OnChunk(in Wire.Chunk value) => Events.Add($"chunk {value.Index}");
+
+        public void OnLobby(in Wire.Lobby value) => Events.Add($"lobby {value.Players}");
 
         public void OnTick(int number) => Events.Add($"tick {number}");
     }
@@ -92,12 +104,21 @@ public sealed class GesNetworkGeneratedCodeTests
     {
         internal List<string> Events;
         internal int Count;
+        internal Wire.Game.Server? Resumes;
 
-        public void OnConnecting(int client, ReadOnlySpan<byte> token) => Events.Add($"connecting {client} {token.Length}");
+        public void OnConnecting(int client, ReadOnlySpan<byte> token, int previous)
+        {
+            Events.Add($"connecting {client} {token.Length} previous {previous}");
+            if (previous >= 0 && Resumes is { } server) server.Resume(client, previous);
+        }
 
         public void OnClientConnected(int client, GesNetworkSecurity security) => Events.Add($"connected {client}");
 
-        public void OnClientDisconnected(int client, string code, string detail, bool byPeer) => Events.Add($"disconnected {client}");
+        public void OnClientDisconnected(int client, string code, string detail, bool byPeer) => Events.Add($"disconnected {client} {code}");
+
+        public void OnClientSuspended(int client, string code, string detail, bool byPeer) => Events.Add($"suspended {client} {code}");
+
+        public void OnClientResumed(int client, GesNetworkSecurity security) => Events.Add($"resumed {client}");
 
         public void OnCommands(int client, Wire.Commands.Case value)
         {
@@ -163,6 +184,93 @@ public sealed class GesNetworkGeneratedCodeTests
         Assert.ThrowsExactly<InvalidOperationException>(() => server.BeginTick());
         second.Dispose();
         server.BeginTick().Dispose();
+    }
+
+    // A pair whose client reconnects after 1 ms and whose server keeps a dropped session for 10 s.
+    private static (GesNetworkPair Pair, Wire.Game.Client Client, Wire.Game.Server Server, ClientHandler ClientHandler, ServerHandler ServerHandler) Reconnecting(bool resume)
+    {
+        var options = GesNetworkOptions.InProcess();
+        options.ResumeWindowMicroseconds = 10_000_000;
+        options.InsecureTestKeySeed = 3;
+        var pair = GesNetworkPair.Synchronous(Bound(), "t"u8, options, new GesNetworkReconnect(firstDelayMicroseconds: 1000, jitterPercent: 0));
+        var client = new Wire.Game.Client(pair.Client);
+        var server = new Wire.Game.Server(pair.Server);
+        var clientHandler = new ClientHandler { Client = client };
+        var serverHandler = new ServerHandler { Events = [], Resumes = resume ? server : null };
+        client.Poll(ref clientHandler);
+        server.Poll(ref serverHandler);
+        clientHandler.Events.Clear();
+        serverHandler.Events.Clear();
+        pair.DropTransport();
+        client.Poll(ref clientHandler);
+        server.Poll(ref serverHandler);
+        CollectionAssert.AreEqual(new[] { "reconnecting 1 1000 network.transportClosed False" }, clientHandler.Events);
+        CollectionAssert.AreEqual(new[] { "suspended 0 network.transportClosed" }, serverHandler.Events);
+        clientHandler.Events.Clear();
+        serverHandler.Events.Clear();
+        pair.Advance(1000);
+        for (var round = 0; round < 4; round++)
+        {
+            client.Poll(ref clientHandler);
+            server.Poll(ref serverHandler);
+        }
+
+        return (pair, client, server, clientHandler, serverHandler);
+    }
+
+    [TestMethod]
+    public void TypedEndsReconnectAndResume()
+    {
+        var (pair, _, server, clientHandler, serverHandler) = Reconnecting(resume: true);
+        using var disposing = pair;
+        CollectionAssert.AreEqual(new[] { "reconnected True" }, clientHandler.Events);
+        CollectionAssert.AreEqual(new[] { "connecting 1 2 previous 0", "resumed 0" }, serverHandler.Events, "The token set while reconnecting reaches the server.");
+        Assert.AreEqual(1, server.ClientCount);
+        Assert.IsNull(server.RemoteAddress(0), "An in-process pair has no address.");
+        Assert.AreEqual(GesNetworkState.Connected, server.Connection(0).State);
+        Assert.ThrowsExactly<InvalidOperationException>(() => server.Resume(0, 0), "Client 0 is not connecting.");
+    }
+
+    [TestMethod]
+    public void TypedServerEndAcceptsANewSessionInsteadOfResuming()
+    {
+        var (pair, _, server, clientHandler, serverHandler) = Reconnecting(resume: false);
+        using var disposing = pair;
+        CollectionAssert.AreEqual(new[] { "reconnected False" }, clientHandler.Events);
+        CollectionAssert.AreEqual(new[] { "connecting 1 2 previous 0", "connected 1", "disconnected 0 network.notResumed" }, serverHandler.Events);
+        Assert.AreEqual(1, server.ClientCount);
+    }
+
+    [TestMethod]
+    public void TypedServerEndUnpublishesAReliableTopic()
+    {
+        using var pair = GesNetworkPair.Synchronous(Bound(), "t"u8);
+        var client = new Wire.Game.Client(pair.Client);
+        var server = new Wire.Game.Server(pair.Server);
+        var handler = new ClientHandler();
+        client.Poll(ref handler);
+        handler.Events.Clear();
+
+        Assert.AreEqual(GesNetworkSendStatus.Queued, server.Publish(new Wire.Lobby { Players = 2 }));
+        client.Poll(ref handler);
+        CollectionAssert.AreEqual(new[] { "lobby 2" }, handler.Events);
+        handler.Events.Clear();
+
+        // A subscription that starts again receives the kept state until the topic is unpublished.
+        server.Unsubscribe(0, Wire.Game.Server.Topic.Lobby);
+        server.Subscribe(0, Wire.Game.Server.Topic.Lobby);
+        client.Poll(ref handler);
+        CollectionAssert.AreEqual(new[] { "lobby 2" }, handler.Events);
+        handler.Events.Clear();
+        server.Unsubscribe(0, Wire.Game.Server.Topic.Lobby);
+        server.Unpublish(Wire.Game.Server.Topic.Lobby);
+        server.Unpublish(Wire.Game.Server.Topic.Lobby);
+        server.Subscribe(0, Wire.Game.Server.Topic.Lobby);
+        client.Poll(ref handler);
+        CollectionAssert.AreEqual(Array.Empty<string>(), handler.Events);
+
+        // A latest topic keeps no state for later subscriptions to forget.
+        Assert.ThrowsExactly<ArgumentException>(() => server.Unpublish(Wire.Game.Server.Topic.World));
     }
 
     [TestMethod]

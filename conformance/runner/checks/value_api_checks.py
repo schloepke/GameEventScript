@@ -1,7 +1,7 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 """Public value API inputs preserve collection construction order and duplicates; literal inputs use the data
-literal parsing API; access inputs read members and traverse maps."""
+literal parsing API; access inputs read members and traverse maps; trimText inputs trim Texts."""
 from core.corpus import InvalidDocument, closed
 from checks.runtime_checks import value
 from checks import numeric_checks
@@ -12,7 +12,7 @@ FLAGS = {'isNumeric', 'hasValue', 'isNothing', 'hasUnit', 'asBoolean', 'equal', 
 def input_value(raw):
     normalized = value(raw)
     if 'entries' in raw:
-        normalized['entries'] = [{'key': e['key'], 'value': input_value(e['value'])} for e in raw['entries']]
+        normalized['entries'] = [{**({'handle': e['handle']} if 'handle' in e else {'key': e['key']}), 'value': input_value(e['value'])} for e in raw['entries']]
     if raw['type'] == ':List':
         normalized['items'] = [input_value(item) for item in raw['items']]
     if raw['type'] == ':Message':
@@ -156,15 +156,42 @@ def prepare_access(case, raw):
     return {'access': {'value': input_value(access['value']) if 'value' in access else None, 'external': external, 'fromEntries': from_entries, 'members': members, 'readFields': read_fields, 'materialize': materialize, 'toJson': to_json, 'toMessageJson': to_message_json}}
 
 
+def texts(raw):
+    if not isinstance(raw, list) or not raw or not all(isinstance(text, str) for text in raw):
+        raise InvalidDocument('trimText requires a non-empty list of Texts')
+    return raw
+
+
+def prepare_trim(case, raw):
+    closed(raw, {'trimText'}, 'value API input')
+    closed(case.expected, {'gesBlock', 'trimmed'}, 'trimText expectation')
+    if len(texts(raw['trimText'])) != len(texts(case.expected.get('trimmed'))):
+        raise InvalidDocument('trimmed requires one Text per input')
+    return {'trimText': raw['trimText']}
+
+
+def require_optional(case, capability):
+    """Literal parsing and external values lie outside a client runtime, so their cases declare the capability."""
+    requires = case.metadata.get('requires', {})
+    if not isinstance(requires, dict) or capability not in (requires.get('optional') or []):
+        raise InvalidDocument(f'This value API input requires the optional capability {capability}')
+
+
 def prepare(case):
     if case.sources or case.steps or case.assembler is not None:
         raise InvalidDocument('Value API requires no source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('valueApi')
     if isinstance(raw, dict) and 'literal' in raw:
+        require_optional(case, 'literal-parsing')
+    if isinstance(raw, dict) and isinstance(raw.get('access'), dict) and raw['access'].get('external') is not None:
+        require_optional(case, 'external-values')
+    if isinstance(raw, dict) and 'literal' in raw:
         return prepare_literal(case, raw)
     if isinstance(raw, dict) and 'access' in raw:
         return prepare_access(case, raw)
+    if isinstance(raw, dict) and 'trimText' in raw:
+        return prepare_trim(case, raw)
     closed(raw, {'value', 'equalTo', 'notEqualTo', 'mutateSourceAfterCreate'}, 'value API input')
     result = {'value': input_value(raw.get('value')), 'mutateSourceAfterCreate': raw.get('mutateSourceAfterCreate', False)}
     if type(result['mutateSourceAfterCreate']) is not bool:
@@ -250,8 +277,18 @@ def compare_access(case, observed):
     return ('failed' if differences else 'passed'), differences
 
 
+def compare_trim(case, observed):
+    if set(observed) != {'status', 'trimmed'} or observed['status'] != 'ok':
+        raise InvalidDocument('Invalid trimText outcome')
+    expected, actual = case.expected['trimmed'], texts(observed['trimmed'])
+    if len(actual) != len(expected):
+        raise InvalidDocument('Incomplete trimText observation')
+    differences = [{'path': f'/trimmed/{index}', 'expected': want, 'actual': got} for index, (want, got) in enumerate(zip(expected, actual)) if want != got]
+    return ('failed' if differences else 'passed'), differences
+
+
 def compare(case, observed):
-    closed(observed, {'status', 'detail', 'value', 'literal', 'access'}, 'value API observation')
+    closed(observed, {'status', 'detail', 'value', 'literal', 'access', 'trimmed'}, 'value API observation')
     if observed.get('status') == 'error':
         if set(observed) - {'status', 'detail'} or not isinstance(observed.get('detail', ''), str):
             raise InvalidDocument('Invalid value API error')
@@ -260,6 +297,8 @@ def compare(case, observed):
         return compare_literal(case, observed)
     if 'access' in case.metadata['valueApi']:
         return compare_access(case, observed)
+    if 'trimText' in case.metadata['valueApi']:
+        return compare_trim(case, observed)
     if set(observed) != {'status', 'value'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid value API outcome')
     actual = observed['value']

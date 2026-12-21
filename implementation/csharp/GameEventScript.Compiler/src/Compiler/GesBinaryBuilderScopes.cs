@@ -21,14 +21,33 @@ internal sealed partial class GesBinaryBuilder
 
     private int CurrentRoutineId => _routineStack.Count == 0 ? NoRoutineId : _routineStack.Peek();
 
-    public GesBinaryRoutineScope BeginHandler(string messageName, IReadOnlyList<string>? argumentNames = null, ushort? id = null, IReadOnlyList<string>? requiredTags = null, IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
-        => BeginRoutine(DeclareRoutine(GesBinaryBindKind.MessageHandler, messageName, argumentNames, id, requiredTags, excludedTags, requiredTagAlternatives: requiredTagAlternatives));
+    public GesBinaryRoutineScope BeginHandler(
+        string messageName,
+        IReadOnlyList<string>? argumentNames = null,
+        ushort? id = null,
+        IReadOnlyList<string>? requiredTags = null,
+        IReadOnlyList<string>? excludedTags = null,
+        IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null,
+        IReadOnlyList<ushort>? resolvedArguments = null)
+        => BeginRoutine(DeclareRoutine(GesBinaryBindKind.MessageHandler, messageName, argumentNames, id, requiredTags, excludedTags, requiredTagAlternatives: requiredTagAlternatives, resolvedArguments: resolvedArguments));
 
-    public GesBinaryRoutineScope BeginMessageNameHandler(string messageName, string messageArgumentName = "message", ushort? id = null, IReadOnlyList<string>? requiredTags = null, IReadOnlyList<string>? excludedTags = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
-        // The binding records the fixed label `message`; the source name stays a local (specs/Bytecode.md#bindings).
+    public GesBinaryRoutineScope BeginMessageNameHandler(
+        string messageName,
+        string messageArgumentName = "message",
+        ushort? id = null,
+        IReadOnlyList<string>? requiredTags = null,
+        IReadOnlyList<string>? excludedTags = null,
+        IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
+        // The binding records the fixed label `message`; the source name stays a local (specs/Bytecode.md#entry-tables).
         => BeginRoutine(DeclareRoutine(GesBinaryBindKind.MessageNameHandler, messageName, [messageArgumentName], id, requiredTags, excludedTags, bindArgumentNames: [MessageNameHandlerLabel], requiredTagAlternatives: requiredTagAlternatives));
 
     internal const string MessageNameHandlerLabel = "message";
+
+    public GesBinaryRoutineScope BeginChangeRequestHandler(string typeName, string requestArgumentName)
+        // The binding records the fixed label `request` and no id (specs/Bytecode.md#entry-tables).
+        => BeginRoutine(DeclareRoutine(GesBinaryBindKind.ChangeRequestHandler, typeName, [requestArgumentName], ushort.MaxValue, bindArgumentNames: [ChangeRequestHandlerLabel]));
+
+    internal const string ChangeRequestHandlerLabel = "request";
 
     public GesBinaryRoutineScope BeginFunction(string name, IReadOnlyList<string>? argumentNames = null, ushort? id = null) => BeginRoutine(GesBinaryBindKind.Function, name, argumentNames, id);
 
@@ -41,7 +60,16 @@ internal sealed partial class GesBinaryBuilder
     private GesBinaryRoutineScope BeginRoutine(GesBinaryBindKind? kind, string name, IReadOnlyList<string>? argumentNames, ushort? id)
         => BeginRoutine(DeclareRoutine(kind, name, argumentNames, id));
 
-    public RoutinePlan DeclareRoutine(GesBinaryBindKind? kind, string name, IReadOnlyList<string>? argumentNames = null, ushort? id = null, IReadOnlyList<string>? requiredTags = null, IReadOnlyList<string>? excludedTags = null, IReadOnlyList<string>? bindArgumentNames = null, IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null)
+    public RoutinePlan DeclareRoutine(
+        GesBinaryBindKind? kind,
+        string name,
+        IReadOnlyList<string>? argumentNames = null,
+        ushort? id = null,
+        IReadOnlyList<string>? requiredTags = null,
+        IReadOnlyList<string>? excludedTags = null,
+        IReadOnlyList<string>? bindArgumentNames = null,
+        IReadOnlyList<IReadOnlyList<string>>? requiredTagAlternatives = null,
+        IReadOnlyList<ushort>? resolvedArguments = null)
     {
         if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("Routine name must be non-empty.", nameof(name));
         if (kind is null && id.HasValue) throw new ArgumentException("Helper routines cannot have bind ids.", nameof(id));
@@ -52,7 +80,7 @@ internal sealed partial class GesBinaryBuilder
         var entryLabel = AddLabel(name);
         var routine = new RoutinePlan(routineId, parentRoutineId, kind, name, entryLabel, CopyStringList(argumentNames));
         _routines.Add(routine);
-        if (kind.HasValue) routine.Bind = AddBind(kind.Value, name, bindArgumentNames ?? routine.ArgumentNames, entryLabel, id, requiredTags, excludedTags, requiredTagAlternatives);
+        if (kind.HasValue) routine.Bind = AddBind(kind.Value, name, bindArgumentNames ?? routine.ArgumentNames, entryLabel, id, requiredTags, excludedTags, requiredTagAlternatives, resolvedArguments);
 
         return routine;
     }

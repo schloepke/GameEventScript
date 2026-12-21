@@ -46,6 +46,7 @@ internal static class AllocationObservations
         var runtime = test.GetProperty("runtime");
         for (uint i = 0; i < input.GetProperty("compileWarmupIterations").GetUInt32(); i++) _ = AdapterCompiler.Compile(test);
         var program = AdapterCompiler.Compile(test);
+        var handles = AdapterHandles.From(test);
         var messages = runtime.GetProperty("steps").EnumerateArray().Select(s => RuntimeValues.DecodeMessage(s.GetProperty("input"))).ToArray();
         var steps = runtime.GetProperty("steps").EnumerateArray().Select(s => new Step(s.GetProperty("pump").GetString() == "frames", s.GetProperty("budget").ValueKind == JsonValueKind.Null ? 0 : s.GetProperty("budget").GetInt32())).ToArray();
         var samples = new Sample[3];
@@ -55,11 +56,12 @@ internal static class AllocationObservations
         for (var index = 0; index < samples.Length; index++)
         {
             var observer = observe ? new CountingObserver() : null;
-            var builder = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(GesGeometryLibrary.Extensions(new RuntimeFixtures()))
+            var builder = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures())))
                 .WithExternalTypeRegistry(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Registry)
                 .WithRuntimeLimits(RuntimeObservations.CreateLimits(runtime.GetProperty("limits")));
             if (observer is not null) builder.WithRuntimeObserver(observer);
             RuntimeRandom.Configure(builder, runtime.GetProperty("random"));
+            handles?.Register(builder, new VirtualClock());
             var host = builder.Build();
             host.Load(program);
             host.Start();

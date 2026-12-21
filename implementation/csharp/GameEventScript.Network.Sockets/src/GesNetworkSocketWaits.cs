@@ -35,7 +35,21 @@ public static class GesNetworkSocketWaits
     /// <param name="end">A server end created with a <see cref="GesNetworkSocketListener"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="end"/> is null.</exception>
     /// <exception cref="ArgumentException">The end's acceptor is no <see cref="GesNetworkSocketListener"/>.</exception>
-    public static void Wait(this GesNetworkServerEnd end) => Signal(end).Wait(Remaining(end.NextDeadline, end.Clock));
+    public static void Wait(this GesNetworkServerEnd end) => end.Wait(Listener(end));
+
+    /// <summary>Blocks until a server end whose acceptor wraps the socket listener has work.</summary>
+    /// <param name="end">A server end.</param>
+    /// <param name="listener">
+    /// The listener the end's acceptor takes its connections from. This is not checked: with another listener the wait
+    /// ends only at the end's <c>NextDeadline</c> or for the work of that listener.
+    /// </param>
+    /// <exception cref="ArgumentNullException"><paramref name="end"/> or <paramref name="listener"/> is null.</exception>
+    public static void Wait(this GesNetworkServerEnd end, GesNetworkSocketListener listener)
+    {
+        ArgumentNullException.ThrowIfNull(end);
+        ArgumentNullException.ThrowIfNull(listener);
+        listener.Signal.Wait(Remaining(end.NextDeadline, end.Clock));
+    }
 
     /// <summary>Waits until the server end has work.</summary>
     /// <param name="end">A server end created with a <see cref="GesNetworkSocketListener"/>.</param>
@@ -45,7 +59,24 @@ public static class GesNetworkSocketWaits
     /// <exception cref="ArgumentException">The end's acceptor is no <see cref="GesNetworkSocketListener"/>.</exception>
     /// <exception cref="OperationCanceledException">The wait was cancelled.</exception>
     public static ValueTask WaitAsync(this GesNetworkServerEnd end, CancellationToken cancellationToken = default) =>
-        Signal(end).WaitAsync(Remaining(end.NextDeadline, end.Clock), cancellationToken);
+        end.WaitAsync(Listener(end), cancellationToken);
+
+    /// <summary>Waits until a server end whose acceptor wraps the socket listener has work.</summary>
+    /// <param name="end">A server end.</param>
+    /// <param name="listener">
+    /// The listener the end's acceptor takes its connections from. This is not checked: with another listener the wait
+    /// ends only at the end's <c>NextDeadline</c> or for the work of that listener.
+    /// </param>
+    /// <param name="cancellationToken">Cancels the wait.</param>
+    /// <returns>A task that completes when the end has work.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="end"/> or <paramref name="listener"/> is null.</exception>
+    /// <exception cref="OperationCanceledException">The wait was cancelled.</exception>
+    public static ValueTask WaitAsync(this GesNetworkServerEnd end, GesNetworkSocketListener listener, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(end);
+        ArgumentNullException.ThrowIfNull(listener);
+        return listener.Signal.WaitAsync(Remaining(end.NextDeadline, end.Clock), cancellationToken);
+    }
 
     private static GesNetworkSocketSignal Signal(GesNetworkClientEnd end)
     {
@@ -55,12 +86,11 @@ public static class GesNetworkSocketWaits
             : throw new ArgumentException("The end's connector is no socket connector.", nameof(end));
     }
 
-    private static GesNetworkSocketSignal Signal(GesNetworkServerEnd end)
+    private static GesNetworkSocketListener Listener(GesNetworkServerEnd end)
     {
         ArgumentNullException.ThrowIfNull(end);
-        return end.Acceptor is GesNetworkSocketListener listener
-            ? listener.Signal
-            : throw new ArgumentException("The end's acceptor is no socket listener.", nameof(end));
+        return end.Acceptor as GesNetworkSocketListener
+            ?? throw new ArgumentException("The end's acceptor is no socket listener. Pass the listener it wraps to the wait.", nameof(end));
     }
 
     private static long Remaining(long deadline, IGesClock clock) =>

@@ -182,7 +182,10 @@ public sealed class GameEventScriptCheckRunCommandTests
         Write("game.ges", "on Main(args) { emit after 0.001s Later(); publish after 0.002s Out() }\non Later {}\n");
         var result = Run("run", "game.ges", "--verbose");
         Assert.AreEqual(0, result.ExitCode, result.StandardError);
-        StringAssert.Matches(result.StandardError, new Regex(@"dispatch #1 Main\(args\) <- Main\(args: \[\]\)\r?\nschedule #2 emit Later at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}\r?\nemit #2 Later\r?\nschedule #3 publish Out at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}"));
+        StringAssert.Matches(
+            result.StandardError,
+            new Regex(@"dispatch #1 Main\(args\) <- Main\(args: \[\]\)\r?\nschedule #2 emit Later at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}\r?\nemit #2 Later\r?\n"
+                + @"schedule #3 publish Out at (\d{4}-\d{2}-\d{2} )?\d{2}:\d{2}:\d{2}\.\d{3}"));
     }
 
     /// <summary>Verifies that trace deadlines are shown as local wall-clock times, with the date when not today.</summary>
@@ -280,10 +283,181 @@ public sealed class GameEventScriptCheckRunCommandTests
     [TestMethod]
     public void SchemaFormatBreaksLongUnions()
     {
-        Write("union.gess", "schema :Unit as {\n  shape: point: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m }\n    | box: :Box(m) { x between 0m and 2000m step 0.1m }\n    // a comment\n    | id: :Text max 64 optional\n  name: :Text max 8 |\n    :Number\n}\n");
+        Write("union.gess", "schema :Unit as {\n  shape: point: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m }\n    | box: :Box(m) { x between 0m and 2000m step 0.1m }\n"
+            + "    // a comment\n    | id: :Text max 64 optional\n  name: :Text max 8 |\n    :Number\n}\n");
         var format = Run("schema", "format", "union.gess");
         Assert.AreEqual(0, format.ExitCode, format.StandardError);
-        Assert.AreEqual("schema :Unit as {\n  shape: point: :Point(m) {\n      x between 0m and 2000m step 0.1m\n      y between 0m and 2000m step 0.1m\n    }\n    | box: :Box(m) {\n      x between 0m and 2000m step 0.1m\n    }\n    | id: :Text max 64 optional\n  name: :Text max 8 | :Number\n}\n", format.StandardOutput.Replace("\r\n", "\n"));
+        Assert.AreEqual(
+            "schema :Unit as {\n  shape: point: :Point(m) {\n      x between 0m and 2000m step 0.1m\n      y between 0m and 2000m step 0.1m\n    }\n    | box: :Box(m) {\n      x between 0m and 2000m step 0.1m\n    }\n"
+                + "    | id: :Text max 64 optional\n  name: :Text max 8 | :Number\n}\n",
+            format.StandardOutput.Replace("\r\n", "\n"));
+    }
+
+    /// <summary>Verifies that a schema field or named type wider than 100 characters is formatted with its clauses on lines of
+    /// their own, and that the result formats to itself.</summary>
+    [TestMethod]
+    public void SchemaFormatBreaksLongFieldsBeforeTheirClauses()
+    {
+        const string formatted = "schema :N as {\n"
+            + "  kind: :Tag(#row) block word\n"
+            + "  children: :List(view: :Text max 64 | node: :N)\n"
+            + "    max 64 depth 24\n"
+            + "    covering send\n"
+            + "    optional\n"
+            + "    block body\n"
+            + "    default []\n"
+            + "  path: :Text\n"
+            + "    max 128\n"
+            + "    path in source with roots state, parameters relative to other\n"
+            + "    optional\n"
+            + "    block value\n"
+            + "  slot: :Tag max 32 name in slots or first when kind (#row) optional\n"
+            + "  longSlot: :Tag\n"
+            + "    max 32\n"
+            + "    name in slotsOfTheEnclosingView or first when kind (#row, #column, #stack)\n"
+            + "    optional\n"
+            + "  fills: :List(:N)\n"
+            + "    max 64 depth 24\n"
+            + "    covering view.slots by kind (#fill: slot, #row: longSlot) or first unless optional when kind (#row)\n"
+            + "    optional\n"
+            + "  use: :Tag name in view.slots or first optional\n"
+            + "  page: @View in :Page optional\n"
+            + "  open: view: @View~ in :Page when kind (#row, #slot) | path: :Text max 32 optional\n"
+            + "  targets: :List(view: @View in :Page | back: :Tag(#back, #home, #overview, #previous))\n"
+            + "    max 4\n"
+            + "    optional\n"
+            + "  amount: :Quantity(m)\n"
+            + "    wrapping between -1000000m and 1000000m step 1cm delta within 1000m\n"
+            + "    optional\n"
+            + "    default 1m\n"
+            + "  roll: :Dice\n"
+            + "    max 30 integer between 1000000000 and 2000000000\n"
+            + "    optional\n"
+            + "    default [firstName: 1, secondName: 2]\n"
+            + "  shape: :Text max 64\n"
+            + "    | area: :Poly(m) max 16 {\n"
+            + "      x between 0m and 9m\n"
+            + "    }\n"
+            + "    | pathOfTheOther: :Text\n"
+            + "      max 128\n"
+            + "      path in source with roots state, parameters relative to other\n"
+            + "    optional\n"
+            + "  sum: :Number\n"
+            + "    computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe\n"
+            + "  fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum\n"
+            + "  area: :Poly(m) max 16 {\n"
+            + "    x between 0m and 9m\n"
+            + "  }\n"
+            + "    optional\n"
+            + "    default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]\n"
+            + "}\n"
+            + "\n"
+            + "type :LongPath as :Text\n"
+            + "  max 128\n"
+            + "  path in source with roots state, parameters, questions relative to others\n"
+            + "\n"
+            + "message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)\n";
+        Write("long.gess", "schema :N as {\n"
+            + "  kind: :Tag(#row)\n"
+            + "    // one word\n"
+            + "    block word\n"
+            + "  children: :List(view: :Text max 64 | node: :N) max 64 depth 24 covering send optional block body default []\n"
+            + "  path: :Text max 128 path in source with roots state, parameters relative to other optional block value\n"
+            + "  slot: :Tag max 32 name in slots or first when kind (#row) optional\n"
+            + "  longSlot: :Tag max 32 name in slotsOfTheEnclosingView or first when kind (\n    #row, #column, // three\n    #stack) optional\n"
+            + "  fills: :List(:N) max 64 depth 24 covering view.slots by kind ( // two\n"
+            + "    #fill:slot,#row : longSlot) or first unless  optional when kind (#row) optional\n"
+            + "  use: :Tag name in view.slots  or  first optional\n"
+            + "  page: @View  in :Page optional\n"
+            + "  open: view:@View~ in  :Page\n"
+            + "    when kind ( #row,#slot)|path: :Text max 32 optional\n"
+            + "  targets: :List( view: @View in :Page|back: :Tag(#back, #home, #overview, #previous) ) max 4 optional\n"
+            + "  amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m\n"
+            + "  roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]\n"
+            + "  shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional\n"
+            + "  sum: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe\n"
+            + "  fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum\n"
+            + "  area: :Poly(m) max 16 { x between 0m and 9m } optional default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]\n"
+            + "}\n"
+            + "type :LongPath as :Text max 128 path in source with roots state, parameters, questions relative to others\n"
+            + "message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)\n");
+        Write("formatted.gess", formatted);
+        var format = Run("schema", "format", "long.gess");
+        Assert.AreEqual(0, format.ExitCode, format.StandardError);
+        Assert.AreEqual(formatted, format.StandardOutput.ReplaceLineEndings("\n"));
+        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>Verifies that the line <c>trim text from client</c> keeps its place among the routes and that <c>untrimmed</c>
+    /// stays beside <c>max</c>.</summary>
+    [TestMethod]
+    public void SchemaFormatKeepsTrimmingInPlace()
+    {
+        const string formatted = "network :Game as {\n  party viewer: @U\n  client sends Say reliable\n  trim text from client\n  server owns @U\n}\n\nschema :S as {\n"
+            + "  a: :Text max 8 untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text\n    max 1024 untrimmed\n    path in source with roots state, parameters, questions\n    optional\n}\n";
+        Write("trim.gess", "network :Game as {\n  party viewer: @U\n  client sends  Say reliable\n  trim   text from client // all\n  server owns @U\n}\nschema :S as {\n"
+            + "  a: :Text max 8  untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text max 1024\n untrimmed path in source with roots state, parameters, questions optional\n}\n");
+        Write("formatted.gess", formatted);
+        foreach (var file in new[] { "trim.gess", "formatted.gess" })
+        {
+            var format = Run("schema", "format", file);
+            Assert.AreEqual(0, format.ExitCode, format.StandardError);
+            Assert.AreEqual(formatted, format.StandardOutput.ReplaceLineEndings("\n"));
+        }
+    }
+
+    /// <summary>Verifies that a shared constant is formatted with its marker, bounds a schema of another file and reports a
+    /// repeated name with both places.</summary>
+    [TestMethod]
+    public void SchemaSharedConstantsSpanFiles()
+    {
+        Write("limits.gess", "shared   constant $cap be 7\nconstant $local be 1\n");
+        Write("box.gess", "schema :Crate as { n: :Number integer between 0 and $cap }\n");
+        Write("clash.gess", "constant $cap be 3\n");
+        var format = Run("schema", "format", "limits.gess");
+        Assert.AreEqual(0, format.ExitCode, format.StandardError);
+        Assert.AreEqual("shared constant $cap be 7\nconstant $local be 1\n", format.StandardOutput.Replace("\r\n", "\n"));
+        var hash = Run("schema", "hash", "limits.gess", "box.gess", "--root", "Crate");
+        Assert.AreEqual(0, hash.ExitCode, hash.StandardError);
+        var clash = Run("schema", "hash", "limits.gess", "box.gess", "clash.gess", "--root", "Crate");
+        Assert.AreEqual(1, clash.ExitCode);
+        StringAssert.Contains(clash.StandardError, "clash.gess(1,1): error schema.duplicateName: Constant 'cap' shadows the shared constant at ");
+        StringAssert.Contains(clash.StandardError, "limits.gess(1,1).");
+    }
+
+    /// <summary>Verifies that a handle declaration keeps its written removal policy and writes its clauses on one line.</summary>
+    [TestMethod]
+    public void SchemaFormatWritesRemovalPolicies()
+    {
+        Write("roots.gess", "handle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S keyed by @A conflicts keep\n  without   overwrite\n  on  remove   cascade\nhandle @C of :S keyed by @A on remove restrict\nhandle @D of :S keyed by @A on remove keep\nhandle @E of :S keyed by @A\n");
+        Assert.AreEqual(
+            "handle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S keyed by @A conflicts keep without overwrite on remove cascade\n\nhandle @C of :S keyed by @A on remove restrict\n\nhandle @D of :S keyed by @A on remove keep\n\nhandle @E of :S keyed by @A\n",
+            Run("schema", "format", "roots.gess").StandardOutput.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>Verifies that a lease type keeps its written times and writes its clauses on one line, and that its format is stable.</summary>
+    [TestMethod]
+    public void SchemaFormatWritesLeaseTypes()
+    {
+        const string formatted = "constant $grace be 60s\n\nhandle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S leases @A idle 900s grace $grace\n\nhandle @C of :S leases @D idle 1500000ms\n\nhandle @E of :S leases @F idle 10s grace 0s\n";
+        Write("leases.gess", "constant $grace be 60s\nhandle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S\n  leases   @A\n  idle  900s\n  grace   $grace\nhandle @C of :S leases @D idle 1500000ms\nhandle @E of :S leases @F idle 10s grace 0s\n");
+        Write("formatted.gess", formatted);
+        Assert.AreEqual(formatted, Run("schema", "format", "leases.gess").StandardOutput.ReplaceLineEndings("\n"));
+        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
+    }
+
+    /// <summary>Verifies that the block of an owns route is formatted with one line per view and attached type, and that its
+    /// format is stable.</summary>
+    [TestMethod]
+    public void SchemaFormatWritesOwnsBlocks()
+    {
+        const string formatted = "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n";
+        Write("network.gess", "network   :Game as { party admin: :Boolean, server publishes :World latest, client subscribes @A( :P ), server owns @A { as  :P visible where party.admin or\n open, as @A sending state accepting   changes from client where open visible where party.admin // all\n\n attached @B accepting changes from client }, server owns @C { as @C }, server owns @D as :P accepting changes from client where open }\n");
+        Write("formatted.gess", formatted);
+        Assert.AreEqual(formatted, Run("schema", "format", "network.gess").StandardOutput.ReplaceLineEndings("\n"));
+        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
     }
 
     /// <summary>Verifies the schema layout command: several roots, all roots, parameters, output files and usage errors.</summary>
@@ -311,6 +485,28 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(missing.StandardError, "error schema.unknownName");
     }
 
+    /// <summary>
+    /// Verifies that a reached schema whose anchor lies in the root that reaches it is a type of the root's layout, and that
+    /// --all-roots leaves out the declarations that cannot be a root: such a schema and an abstract one.
+    /// </summary>
+    [TestMethod]
+    public void SchemaLayoutBindsReachedTypesWithoutTheRootAnchorCheck()
+    {
+        Write("doc.gess", "abstract schema :Named as { title: :Text max 8 }\nschema :Doc as { with :Named, vars: :List(:Var) max 4, item: :Item }\n" +
+            "schema :Var as { name: :Text max 8 key }\nschema :Item as { ref: :Text max 8 name in vars }\n");
+        var layout = Run("schema", "layout", "doc.gess", "--root", "Doc");
+        Assert.AreEqual(0, layout.ExitCode, layout.StandardError);
+        StringAssert.Contains(layout.StandardOutput, "\"name\": \"Item\",\n      \"kind\"");
+        var all = Run("schema", "layout", "doc.gess", "--all-roots");
+        Assert.AreEqual(0, all.ExitCode, all.StandardError);
+        Assert.AreEqual(layout.StandardOutput.Replace("\"Doc\"\n  ]", "\"Doc\",\n    \"Var\"\n  ]", StringComparison.Ordinal), all.StandardOutput);
+        Assert.AreEqual(0, Run("schema", "generate", "doc.gess", "--root", "Doc", "--language", "csharp").ExitCode);
+        // Rooted itself, the schema lacks its anchor.
+        var item = Run("schema", "layout", "doc.gess", "--root", "Item");
+        Assert.AreEqual(1, item.ExitCode);
+        StringAssert.Contains(item.StandardError, "doc.gess(4,44): error schema.unknownName: The anchor 'vars' of a field of 'Item' is no field of it or of a record that encloses it from the root 'Item'.");
+    }
+
     /// <summary>Verifies the schema generate command: both languages, output files, the check mode and errors.</summary>
     [TestMethod]
     public void SchemaGenerateWritesAndChecksCode()
@@ -334,7 +530,7 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.AreEqual(2, Run("schema", "generate", "drone.gess", "--root", "Drone", "--language", "swift", "--check").ExitCode);
         Assert.AreEqual(2, Run("schema", "generate", "drone.gess", "--root", "Drone", "--language", "swift", "--access", "private").ExitCode);
         Assert.AreEqual(2, Run("schema", "layout", "drone.gess", "--root", "Drone", "--language", "swift").ExitCode);
-        StringAssert.Contains(Run("schema", "generate", "drone.gess", "--root", "Drone", "--language", "csharp", "--values").StandardOutput, "ToValue()");
+        StringAssert.Contains(Run("schema", "generate", "drone.gess", "--root", "Drone", "--language", "csharp", "--values").StandardOutput, "ToGesValue()");
         Assert.AreEqual(2, Run("schema", "layout", "drone.gess", "--root", "Drone", "--values").ExitCode);
         Assert.AreEqual(0, Run("schema", "generate", "drone.gess", "--root", "Drone", "--language", "swift", "--checked-exclusivity").ExitCode);
         Assert.AreEqual(2, Run("schema", "layout", "drone.gess", "--root", "Drone", "--checked-exclusivity").ExitCode);
@@ -344,6 +540,39 @@ public sealed class GameEventScriptCheckRunCommandTests
         var invalid = Run("schema", "generate", "drone.gess", "--root", "Drone", "--language", "swift", "--namespace", "1x");
         Assert.AreEqual(1, invalid.ExitCode);
         StringAssert.Contains(invalid.StandardError, "error generate.invalidNamespace");
+    }
+
+    /// <summary>Verifies the warnings of TypeScript generation: --access has no effect, and stores the client owns.</summary>
+    [TestMethod]
+    public void SchemaGenerateTypeScriptWarns()
+    {
+        Write("game.gess", "wire schema :World as { tick: :Number integer between 0 and 9 }\nschema :Contact as { label: :Text max 8 }\n" +
+            "handle @Target of :Contact with id :Number integer between 0 and 9\nnetwork :Game as {\n  server publishes :World latest\n  client owns @Target\n}\n");
+        const string owned = "schema: warning generate.clientOwnedStore: The TypeScript client of the network 'Game' holds no objects of @Target, which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests.";
+        const string access = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type.";
+        var typescript = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "--access", "internal");
+        Assert.AreEqual(0, typescript.ExitCode, typescript.StandardError);
+        Assert.AreEqual($"{access}\n{owned}\n", typescript.StandardError.ReplaceLineEndings("\n"));
+        StringAssert.Contains(typescript.StandardOutput, "export class Game");
+        // Written and checked, the code warns alike and the check still decides the exit code.
+        Assert.AreEqual(0, Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-o", "game.ts").ExitCode);
+        var check = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-o", "game.ts", "--check");
+        Assert.AreEqual(0, check.ExitCode, check.StandardError);
+        Assert.AreEqual($"{owned}\n", check.StandardError.ReplaceLineEndings("\n"));
+        File.AppendAllText(Path.Combine(_directory, "game.ts"), "// edited\n");
+        Assert.AreEqual(1, Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-o", "game.ts", "--check").ExitCode);
+        var split = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "typescript", "-d", "split");
+        Assert.AreEqual(0, split.ExitCode, split.StandardError);
+        StringAssert.Contains(split.StandardError, owned);
+        // Other languages and models give neither warning.
+        var csharp = Run("schema", "generate", "game.gess", "--root", "Game", "--language", "csharp", "--access", "internal");
+        Assert.AreEqual(0, csharp.ExitCode, csharp.StandardError);
+        Assert.AreEqual("", csharp.StandardError);
+        Write("model.gess", "model schema :Drone as { on: :Boolean }\n");
+        var model = Run("schema", "generate", "model.gess", "--model", "default", "--language", "typescript", "--access", "public");
+        Assert.AreEqual(0, model.ExitCode, model.StandardError);
+        Assert.AreEqual($"{access}\n", model.StandardError.ReplaceLineEndings("\n"));
+        Assert.AreEqual("", Run("schema", "generate", "model.gess", "--model", "default", "--language", "typescript").StandardError);
     }
 
     /// <summary>Verifies that a namespace renamed only in case keeps the generated files, also where the file system ignores case.</summary>
@@ -485,6 +714,65 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(check.StandardError, "bad.gess(1,29): error schema.notEncodable");
     }
 
+    /// <summary>Verifies that --use-models takes the shared parts from another generation's namespace, and its usage errors.</summary>
+    [TestMethod]
+    public void SchemaGenerateUsesTheModelsOfAnotherGeneration()
+    {
+        Write("s.gess", "schema :Shape as { name: :Text }\nmodel(view) schema :View as { shape: :Shape }\nmodel(data) schema :Data as { shape: :Shape }\n");
+        var csharp = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp");
+        Assert.AreEqual(0, csharp.ExitCode, csharp.StandardError);
+        StringAssert.Contains(csharp.StandardOutput, "//     Uses the models in 'Game.View' for :Shape.");
+        StringAssert.Contains(csharp.StandardOutput, "public global::Game.View.Shape Shape { get; set; }");
+        var swift = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=View", "--namespace", "Data", "--language", "swift");
+        Assert.AreEqual(0, swift.ExitCode, swift.StandardError);
+        StringAssert.Contains(swift.StandardOutput, "public var shape: View.Shape");
+        Assert.AreEqual(0, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", "Data").ExitCode);
+        StringAssert.Contains(File.ReadAllText(Path.Combine(_directory, "Data", ".ges-generated.json")), "\"namespace\": \"Game.View\",\n      \"roots\": [\n        \"View\"");
+        // Models at the top level are named unqualified in Swift and in the global namespace in C#.
+        var top = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "swift");
+        Assert.AreEqual(0, top.ExitCode, top.StandardError);
+        StringAssert.Contains(top.StandardOutput, "//     Uses the top-level models for :Shape.");
+        StringAssert.Contains(top.StandardOutput, "public var shape: Shape");
+        var global = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "csharp");
+        Assert.AreEqual(0, global.ExitCode, global.StandardError);
+        StringAssert.Contains(global.StandardOutput, "public global::Shape Shape { get; set; }");
+        var hidden = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--namespace", "View.Data", "--language", "swift");
+        Assert.AreEqual(1, hidden.ExitCode);
+        StringAssert.Contains(hidden.StandardError, "error generate.nameCollision");
+        Assert.AreEqual(1, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=", "--language", "swift").ExitCode);
+        foreach (var malformed in new[] { "view", "=Game.View" })
+        {
+            Assert.AreEqual(2, Run("schema", "generate", "s.gess", "--model", "data", "--use-models", malformed, "--language", "csharp").ExitCode);
+        }
+        Assert.AreEqual(2, Run("schema", "generate", "s.gess", "--root", "Data", "--use-models", "view=Game.View", "--language", "csharp").ExitCode);
+        var none = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "none=Game.View", "--language", "csharp");
+        Assert.AreEqual(1, none.ExitCode);
+        StringAssert.Contains(none.StandardError, "error generate.usage: The files have no model root in the group 'none' of --use-models.");
+        var same = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.Data", "--namespace", "Game.Data", "--language", "csharp");
+        Assert.AreEqual(1, same.ExitCode);
+        StringAssert.Contains(same.StandardError, "error generate.nameCollision");
+        var bindings = Run("schema", "generate", "s.gess", "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp");
+        Assert.AreEqual(1, bindings.ExitCode);
+        StringAssert.Contains(bindings.StandardError, "error generate.usage");
+
+        // Several generations: each part comes from the first one that declares it, here the cargo from the data generation,
+        // which itself takes the shape from the view generation.
+        Write("m.gess", "schema :Shape as { name: :Text }\nschema :Cargo as { shape: :Shape }\nmodel(view) schema :View as { shape: :Shape }\n"
+            + "model(data) schema :Data as { cargo: :Cargo }\nmodel(events) schema :Moved as { view: :View, cargo: :Cargo, shape: :Shape }\n");
+        var events = Run("schema", "generate", "m.gess", "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.Data", "--namespace", "Game.Events",
+            "--language", "csharp");
+        Assert.AreEqual(0, events.ExitCode, events.StandardError);
+        StringAssert.Contains(events.StandardOutput, "//     Uses the models in 'Game.View' for :Shape, :View.\n//     Uses the models in 'Game.Data' for :Cargo.\n");
+        StringAssert.Contains(events.StandardOutput, "public global::Game.Data.Cargo Cargo { get; set; }");
+        StringAssert.Contains(events.StandardOutput, "public global::Game.View.Shape Shape { get; set; }");
+        var twice = Run("schema", "generate", "m.gess", "--model", "events", "--use-models", "view=Game.View", "--use-models", "view=Game.Other", "--language", "csharp");
+        Assert.AreEqual(2, twice.ExitCode);
+        StringAssert.Contains(twice.StandardError, "error cli.usage: The model group 'view' is given twice to --use-models.");
+        var shared = Run("schema", "generate", "m.gess", "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.View", "--language", "csharp");
+        Assert.AreEqual(1, shared.ExitCode);
+        StringAssert.Contains(shared.StandardError, "error generate.usage: Two used generations live in the namespace 'Game.View'");
+    }
+
     /// <summary>Verifies the schema commands: check, canonical form, hash, formatting, dump and error reports.</summary>
     [TestMethod]
     public void SchemaCommandsCheckHashFormatAndDump()
@@ -496,6 +784,8 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.AreEqual(16, Run("schema", "hash", "drone.gess", "--root", "Drone").StandardOutput.Trim().Length);
         Write("dice.gess", "schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n");
         Assert.AreEqual("schema :S as {\n  d: :Dice max 2 between 1 and 6\n  e: :Dice\n  t: :Tag max 3\n  u: :Text max 1 | :Nothing\n}\n", Run("schema", "format", "dice.gess").StandardOutput);
+        Write("blocks.gess", "schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional   block   body }\n");
+        Assert.AreEqual("schema :N as {\n  kind: :Tag(#row) block word\n  path: :Text max 8 optional block value\n  children: :List(:N) max 4 depth 2 optional block body\n}\n", Run("schema", "format", "blocks.gess").StandardOutput);
         var format = Run("schema", "format", "drone.gess");
         StringAssert.Contains(format.StandardOutput, "x: :Quantity(m) between 0m and 2km step 1cm");
         Assert.IsFalse(format.StandardOutput.Contains("// note", StringComparison.Ordinal));

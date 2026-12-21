@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 // One element of a routine's plan, as C# GesBinaryBuilder.PlanItem: a label, or an instruction with the index of its
 // source location. Jumps address labels by ID and calls address their callee by call ID, so passes move and
@@ -39,7 +40,15 @@ final class GesRoutine {
     var hasAssembly = false
     var componentRows: [Int: GesComponentRow] = [:]
     var nonListBindings: Set<Int> = []
+    // Registers holding a lazy store read that one iterator consumes next, and let registers whose store read waits for
+    // its single use (specs/Language.md#lazy-store-reads).
+    var lazyStoreSources: Set<Int> = []
+    var deferredStoreReads: [Int: GesExpression] = [:]
     var dependencies: Set<String> = []
+    // The callees in order of their first call, which the change request check walks as C# does.
+    var calleeOrder: [String] = []
+    // The first instruction a change request handler must not reach: its opcode and location index.
+    var forbidden: (opcode: GesBytecodeOpCode, location: Int)?
     // Debug symbols: name, register and whether the register is a parameter.
     var symbols: [(String, Int, Bool)] = []
     var location: GesSourceLocation
@@ -75,7 +84,7 @@ final class GesRoutine {
     @discardableResult func emit(_ op: GesBytecodeOpCode, _ d: Int = 0, _ x: Int = 0, _ y: Int = 0, payload: UInt64 = 0, flags: UInt8 = 0) -> Int {
         let instruction = GesBytecodeInstruction(
             opcode: op,
-            unitAndFlags: flags,
+            modifiers: flags,
             word0: UInt16(truncatingIfNeeded: d),
             word1: UInt16(truncatingIfNeeded: x),
             word2: UInt16(truncatingIfNeeded: y),
@@ -107,7 +116,7 @@ final class GesRoutine {
     func patch(_ item: Int, label: Int) {
         guard case .instruction(let old, let location) = items[item] else { preconditionFailure("Only instructions jump.") }
         items[item] = .instruction(
-            .init(opcode: old.opcode, unitAndFlags: old.unitAndFlags, word0: old.word0, word1: old.word1, word2: UInt16(truncatingIfNeeded: label), payload: old.payload),
+            .init(opcode: old.opcode, modifiers: old.modifiers, word0: old.word0, word1: old.word1, word2: UInt16(truncatingIfNeeded: label), payload: old.payload),
             location: location
         )
     }
@@ -132,6 +141,8 @@ final class GesRoutine {
 final class GesScope {
     var values: [String: Int] = [:]
     var handlers: [String: [String]] = [:]
+    // The declared or static types of bindings, which handle lowering reads.
+    var types: [String: String] = [:]
     let parent: GesScope?
 
     init(_ parent: GesScope? = nil) { self.parent = parent }
@@ -139,27 +150,48 @@ final class GesScope {
     func get(_ name: String) -> Int? { values[name] ?? parent?.get(name) }
 
     func handler(_ name: String) -> [String]? { handlers[name] ?? parent?.handler(name) }
+
+    // The type of a binding; a binding of this scope without one hides the types of outer scopes, as in C#.
+    func type(_ name: String) -> String? {
+        if let type = types[name] { return type }
+        return values[name] == nil ? parent?.type(name) : nil
+    }
 }
 
 final class GesCompiler {
     var modules: [GesModule]
     let sources: [GesSource], options: GesCompileOptions
     let catalog: (any GesExternalTypeCatalog)?
+    // The handle types by name without `@`, and the handle types the Program names, imported as HandleType bindings.
+    let handleTypes: [String: GesHandleType]
+    let handleTypeOrder: [String]
+    var namedHandleTypes: Set<String> = []
     var moduleName: String
     let constants: [String: GesExpression]
     var definitions: [String: GesDefinition], records: [String: GesRecord]
+    // The schema types the declared handle types make known, as records of their fields.
+    let schemaTypes: [String: GesRecord]
     // The names of all functions and predicates; calls of these never bind a local Handler.
     let callableNames: Set<String>
     let builder: GesBinaryBuilder
+    // The internal stores the running transaction block writes, in first-write order, for its normalization loops; nil
+    // outside a block.
+    var transactionWrites: [(type: GesHandleType, record: GesWrittenRecord)]?
+    // The list builder of the issues the running change request handler's `refuse` statements collect and the flag that is true
+    // once it holds one; nil in a handler without `refuse`.
+    var refusals: (builder: Int, refused: Int)?
 
     // Lowers the modules and declarations of a completed validation.
     init(_ validated: GesAstValidator, sources: [GesSource], options: GesCompileOptions) {
         modules = validated.modules
         catalog = validated.catalog
+        handleTypes = validated.handleTypes
+        handleTypeOrder = validated.handleTypeOrder
         moduleName = validated.moduleName
         constants = validated.constants
         definitions = validated.definitions
         records = validated.records
+        schemaTypes = validated.schemaTypes
         callableNames = Set(validated.definitions.values.map(\.name))
         self.sources = sources
         self.options = options
@@ -173,19 +205,28 @@ final class GesCompiler {
         for index in definitions.values.indices { if let definition = optimizer.definition(definitions.values[index]) { definitions.values[index] = definition } }
         for index in records.values.indices { if let record = optimizer.record(records.values[index]) { records.values[index] = record } }
         var routines: [GesRoutine] = []
-        let callables = definitions.values.sorted { $0.signature < $1.signature }
+        let callables = definitions.values.sorted { GesText.scalarLess($0.signature, $1.signature) }
         for definition in callables { routines.append(try routine(definition)) }
-        for (id, record) in records.values.sorted(by: { $0.name < $1.name }).enumerated() { builder.recordIDs[record.name] = id }
-        for record in records.values.sorted(by: { $0.name < $1.name }) { routines.append(try recordRoutine(record)) }
-        let handlers = modules.flatMap(\.definitions).enumerated().filter { $0.element.kind.hasSuffix("andler") }.sorted { $0.element.name == $1.element.name ? $0.offset < $1.offset : $0.element.name < $1.element.name }
+        for (id, record) in records.values.sorted(by: { GesText.scalarLess($0.name, $1.name) }).enumerated() { builder.recordIDs[record.name] = id }
+        for record in records.values.sorted(by: { GesText.scalarLess($0.name, $1.name) }) { routines.append(try recordRoutine(record)) }
+        let handlers = modules.flatMap(\.definitions).enumerated().filter { $0.element.kind.hasSuffix("andler") }.sorted {
+            GesText.scalarEqual($0.element.name, $1.element.name) ? $0.offset < $1.offset : GesText.scalarLess($0.element.name, $1.element.name)
+        }
         for entry in handlers { routines.append(try routine(entry.element)) }
-        let order = ["handler": 0, "messageNameHandler": 0, "record": 1, "predicate": 2, "function": 3]
+        let order = ["handler": 0, "messageNameHandler": 0, "changeRequestHandler": 0, "record": 1, "predicate": 2, "function": 3]
         routines = routines.enumerated().sorted { a, b in
             let ak = order[a.element.definition.kind] ?? 4
             let bk = order[b.element.definition.kind] ?? 4
             return ak == bk ? a.offset < b.offset : ak < bk
         }.map(\.element)
         builder.routines = routines
+        addStoreTypes()
+        // The validator reported every undeclared type before lowering.
+        for name in namedHandleTypes {
+            let type = handleTypes[name]!
+            if type.isInternal { continue }
+            builder.handleTypes[name] = (type.linkHash, type.stateName, type.projections.map(\.name))
+        }
         return try builder.build(moduleName: moduleName)
     }
 
@@ -196,17 +237,41 @@ final class GesCompiler {
         for (i, parameter) in definition.parameters.enumerated() {
             scope.values[parameter.name] = i
             r.symbols.append((definition.argumentName(parameter), i, true))
-            if let type = parameter.type { try cast(i, i, type, r) }
+            if let type = parameter.type {
+                scope.types[parameter.name] = type
+                try cast(i, i, type, r)
+            }
         }
         if let value = definition.expression {
             let result = try expression(value, r, scope)
             r.emit(.returnValue, 0, result)
         } else {
+            // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag that says
+            // whether it holds any (specs/Bytecode.md#entry-tables); a builder may only be added to or finished, so the flag
+            // answers that. A handler without `refuse` compiles as it did before.
+            if definition.kind == "changeRequestHandler" && Self.containsRefusal(definition.statements) {
+                let refusalBuilder = r.temporary()
+                let refused = r.temporary()
+                refusals = (refusalBuilder, refused)
+                r.emit(.loadFalse, refused)
+            }
+            defer { refusals = nil }
             try statements(definition.statements, r, scope)
             r.location = definition.location
             r.emit(.returnVoid)
         }
         return r
+    }
+
+    static func containsRefusal(_ statements: [GesStatement]) -> Bool {
+        statements.contains { statement in
+            switch statement.kind {
+            case .refusal: true
+            case .condition(_, let yes, let no): containsRefusal(yes) || containsRefusal(no)
+            case .loop(_, _, _, let body): containsRefusal(body)
+            default: false
+            }
+        }
     }
 
     func recordRoutine(_ record: GesRecord) throws -> GesRoutine {
@@ -224,6 +289,7 @@ final class GesCompiler {
             scope.values[field.name] = reg
             r.symbols.append((field.name, reg, false))
         }
+        for field in record.fields { scope.types[field.name] = field.type }
         for field in record.fields {
             r.location = field.location
             let reg = scope.get(field.name)!
@@ -239,6 +305,17 @@ final class GesCompiler {
                 }
                 try cast(reg, value, field.type, r)
             } else {
+                if let fallback = field.fallback, !field.listExact {
+                    let fill = r.emit(.jumpIfNothing, 0, reg)
+                    let given = r.emit(.jump)
+                    r.mark([fill])
+                    _ = try expression(fallback, r, scope, destination: reg)
+                    r.mark([given])
+                }
+                if field.isTypedList {
+                    try typedList(field, reg, r, scope)
+                    continue
+                }
                 try cast(reg, reg, field.type, r)
                 if let low = field.minimum, let high = field.maximum {
                     let a = try expression(low, r, scope)
@@ -256,6 +333,66 @@ final class GesCompiler {
         r.emit(.createRecordValue, result, map, builder.text(record.name))
         r.emit(.returnValue, 0, result)
         return r
+    }
+
+    // A `:List(T)` field: casts the value to a List and each element to T; too many elements, a short exact List without
+    // a fill element or an element that gives nothing makes the field nothing, and a fill pads an exact List.
+    func typedList(_ field: GesField, _ value: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        let fills = field.listExact && field.fallback != nil
+        let builder = r.temporary()
+        let count = r.temporary()
+        let bound = r.temporary()
+        let flag = r.temporary()
+        let iterator = r.temporary()
+        let item = r.temporary()
+        var invalid: [Int] = []
+        r.emit(.listBuilderCreate, builder)
+        r.emit(.loadInteger, count)
+        if field.listBound > 0 { r.emit(.loadInteger, bound, payload: UInt64(field.listBound)) }
+        try cast(value, value, field.type, r)
+        invalid.append(r.emit(.jumpIfNothing, 0, value))
+        r.emit(.count, count, value)
+        if field.listBound > 0 {
+            r.emit(.greater, flag, count, bound)
+            invalid.append(r.emit(.jumpIfTrue, 0, flag))
+            if field.listExact && !fills {
+                r.emit(.less, flag, count, bound)
+                invalid.append(r.emit(.jumpIfTrue, 0, flag))
+            }
+        }
+        invalid.append(r.emit(.iteratorCreateOrJump, iterator, value))
+        let loop = r.mark()
+        let end = r.emit(.iteratorNext, item, iterator)
+        try cast(item, item, field.elementType!, r)
+        let rejected = r.emit(.jumpIfNothing, 0, item)
+        r.emit(.listBuilderAdd, 0, builder, item)
+        r.emit(.jump, 0, 0, loop)
+        r.mark([rejected])
+        r.emit(.iteratorClose, 0, iterator)
+        invalid.append(r.emit(.jump))
+        r.mark([end])
+        r.emit(.iteratorClose, 0, iterator)
+        var finish: [Int] = []
+        if fills, let fallback = field.fallback {
+            r.emit(.less, flag, count, bound)
+            finish.append(r.emit(.jumpIfNotTrue, 0, flag))
+            _ = try expression(fallback, r, scope, destination: item)
+            try cast(item, item, field.elementType!, r)
+            invalid.append(r.emit(.jumpIfNothing, 0, item))
+            let one = r.temporary()
+            r.emit(.loadInteger, one, payload: 1)
+            let padNext = r.mark()
+            r.emit(.listBuilderAdd, 0, builder, item)
+            r.emit(.add, count, count, one)
+            r.emit(.less, flag, count, bound)
+            r.emit(.jumpIfTrue, 0, flag, padNext)
+        }
+        r.mark(finish)
+        r.emit(.listBuilderFinish, value, builder)
+        let done = r.emit(.jump)
+        r.mark(invalid)
+        r.emit(.loadNothing, value)
+        r.mark([done])
     }
 
     // The value of a literal. GesAstOptimizer has already folded every constant expression the C# compiler folds,
@@ -305,7 +442,12 @@ final class GesCompiler {
         for register in registers { r.emit(.stageRegister, 0, register) }
     }
 
-    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutine, check: Bool = false) throws {
+    // `stateReads` names the handle types whose state a cast of a statically typed handle reads (noteHandleStateCast).
+    func cast(_ d: Int, _ value: Int, _ type: String, _ r: GesRoutine, check: Bool = false, stateReads: [String]? = nil) throws {
+        if GesHandleTypeNames.isHandleType(type) {
+            if check { handleTypeCheck(d, value, type, r) } else { handleTypeCast(d, value, type, r) }
+            return
+        }
         if ["number", "numeric"].contains(type) {
             r.emit(check ? .checkNumeric : .castNumeric, d, value)
             return
@@ -328,7 +470,12 @@ final class GesCompiler {
             r.emit(check ? .checkType : .cast, d, value, Int(kind.rawValue))
             return
         }
-        r.emit(check ? .checkCustomType : .castCustom, d, value, builder.text(type))
+        var payload: UInt64 = 0
+        if let stateReads {
+            builder.handleStateReads.append(stateReads)
+            payload = UInt64(builder.handleStateReads.count)
+        }
+        r.emit(check ? .checkCustomType : .castCustom, d, value, builder.text(type), payload: payload)
         if !check, let record = records[type] { r.dependencies.insert(record.name + "(" + record.fields.compactMap(\.label).joined(separator: ",") + ")") }
     }
 }

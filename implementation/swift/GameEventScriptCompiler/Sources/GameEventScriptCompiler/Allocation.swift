@@ -7,7 +7,7 @@ extension GesBytecodeInstruction {
     var fields: [UInt16] { [word0, word1, word2, a, b, c, d] }
 
     func replacing(_ fields: [UInt16]) -> Self {
-        .init(opcode: opcode, unitAndFlags: unitAndFlags, word0: fields[0], word1: fields[1], word2: fields[2], payload: UInt64(fields[3]) | UInt64(fields[4]) << 16 | UInt64(fields[5]) << 32 | UInt64(fields[6]) << 48)
+        .init(opcode: opcode, modifiers: modifiers, word0: fields[0], word1: fields[1], word2: fields[2], payload: UInt64(fields[3]) | UInt64(fields[4]) << 16 | UInt64(fields[5]) << 32 | UInt64(fields[6]) << 48)
     }
 }
 

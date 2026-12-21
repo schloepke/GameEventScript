@@ -86,7 +86,9 @@ final class RunInventory {
 
             for binding in handlers(p) {
                 let name = p.stringConstants[Int(binding.name)]
-                let signature = binding.kind == .messageNameHandler ? name + "(...) [name-only]" : name + "(" + binding.argumentNames.map { p.stringConstants[Int($0)] }.joined(separator: ",") + ") [signature]"
+                let signature =
+                    binding.kind == .changeRequestHandler
+                    ? "changeRequest(request) for @" + name : binding.kind == .messageNameHandler ? name + "(...) [name-only]" : name + "(" + binding.argumentNames.map { p.stringConstants[Int($0)] }.joined(separator: ",") + ") [signature]"
                 lines.append("  \(entry.id)  \(p.moduleName)  \(signature)" + matching(binding) + tags(" without ", binding.excludedTags))
             }
         }

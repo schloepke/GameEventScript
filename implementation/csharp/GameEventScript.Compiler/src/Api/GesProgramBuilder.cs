@@ -20,6 +20,10 @@ public sealed class GesProgramBuilder
     private readonly List<SourceInput> _sources = [];
     private GesCompileOptions _options = new();
     private IGesExternalTypeCatalog _externalTypeCatalog = GesEmptyExternalTypeCatalog.Instance;
+    private readonly Dictionary<string, GesHandleType> _handleTypes = new(StringComparer.Ordinal);
+    private HashSet<string>? _enumerableHandleTypes;
+    private readonly Dictionary<string, GesHandleAccess> _handleAccess = new(StringComparer.Ordinal);
+    private IReadOnlyList<GesDiagnostic> _warnings = [];
 
     /// <summary>
     /// Creates an empty source builder with default compile options.
@@ -69,6 +73,66 @@ public sealed class GesProgramBuilder
     }
 
     /// <summary>
+    /// Declares the handle types the sources may name as <c>@Name</c>, usually from
+    /// <see cref="GesSchemaSet.HandleTypes"/>. A later declaration of the same name replaces an earlier one; the roots of
+    /// attached and keyed types are known through <see cref="GesHandleType.Root"/> and need not be declared separately.
+    /// </summary>
+    /// <param name="types">The handle type declarations.</param>
+    /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="types"/> or one of its elements is <see langword="null"/>.</exception>
+    public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types) => WithHandleTypes(types, GesHandleAccess.Unknown);
+
+    /// <summary>
+    /// Declares handle types as <see cref="WithHandleTypes(IEnumerable{GesHandleType})"/> does and tells the compiler what
+    /// the sources may do with their stores (specs/Language.md#ownership): a transaction block that writes a type marked
+    /// <see cref="GesHandleAccess.ReadOnly"/> or <see cref="GesHandleAccess.Cached"/> is a <see cref="GesDiagnosticCodes.ValidateInvalidVerb"/> error, while a
+    /// block on any other type compiles and the host decides when it runs. The mark applies to the given types, not to
+    /// their roots; a later declaration of a name replaces its mark.
+    /// </summary>
+    /// <param name="types">The handle type declarations.</param>
+    /// <param name="access">What the sources may do with the stores of these types.</param>
+    /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="types"/> or one of its elements is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="access"/> is no defined value.</exception>
+    public GesProgramBuilder WithHandleTypes(IEnumerable<GesHandleType> types, GesHandleAccess access)
+    {
+        _ = types ?? throw new ArgumentNullException(nameof(types));
+        if (access is < GesHandleAccess.Unknown or > GesHandleAccess.Cached) throw new ArgumentOutOfRangeException(nameof(access));
+        foreach (var type in types)
+        {
+            _ = type ?? throw new ArgumentNullException(nameof(types));
+            _handleAccess[type.Name] = access;
+            for (var current = type; current is not null; current = current.Root)
+                if (ReferenceEquals(current, type) || !_handleTypes.ContainsKey(current.Name)) _handleTypes[current.Name] = current;
+        }
+
+        return this;
+    }
+
+    /// <summary>
+    /// Tells the compiler which handle types the host enumerates (<see cref="IGesHandleResolver.Handles(GesHandle?)"/>), so that a
+    /// store read of any other declared type, which reads as Nothing, reports a
+    /// <see cref="GesDiagnosticCodes.ValidateHandleTypeNotEnumerable"/> warning in <see cref="Warnings"/>. Without this
+    /// call the compiler does not know and warns about none; each call replaces the previous set.
+    /// </summary>
+    /// <param name="names">The handle type names without <c>@</c>.</param>
+    /// <returns>The current builder instance.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="names"/> or one of its elements is <see langword="null"/>.</exception>
+    public GesProgramBuilder WithEnumerableHandleTypes(IEnumerable<string> names)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var name in names ?? throw new ArgumentNullException(nameof(names))) set.Add(name ?? throw new ArgumentNullException(nameof(names)));
+        _enumerableHandleTypes = set;
+        return this;
+    }
+
+    /// <summary>
+    /// The warnings of the last <see cref="Compile"/> call, in report order; empty before the first call. Warnings do
+    /// not fail a compilation, and a failed compilation reports them as of its validation.
+    /// </summary>
+    public IReadOnlyList<GesDiagnostic> Warnings => _warnings;
+
+    /// <summary>
     /// Adds a GameEventScript source string to the builder.
     /// </summary>
     /// <param name="text">The content of the script to be added.</param>
@@ -110,6 +174,7 @@ public sealed class GesProgramBuilder
     internal GesSyntaxTreeModule BuildModule(GesCompileOptions? options = null)
     {
         var compileOptions = options ?? _options;
+        _warnings = [];
         var modules = new GesParsedScript[_sources.Count];
         // Each source's own rules report first, in source order; the program-wide rules follow.
         var sourceDiagnostics = new List<GesDiagnostic>();
@@ -123,7 +188,7 @@ public sealed class GesProgramBuilder
         errors.AddRange(sourceDiagnostics);
         var constants = BuildConstantDefinitionMap(modules, errors);
         var typeDefinitions = BuildTypeDefinitionMap(modules, errors);
-        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, _externalTypeCatalog, modules, errors);
+        var validationTypeDefinitions = BuildValidationTypeDefinitionMap(typeDefinitions, _externalTypeCatalog, _handleTypes, modules, errors, out var schemaTypeNames);
         var predicateDefinitions = BuildPredicateDefinitionMap(modules, errors);
         var functionDefinitions = BuildFunctionDefinitionMap(modules, errors);
         var callables = BuildCallableDefinitionMap(predicateDefinitions, functionDefinitions);
@@ -147,7 +212,9 @@ public sealed class GesProgramBuilder
             errors.Add(conflictModule, $"Name '{conflictName}' is declared as both a predicate and a function", conflictName, GlobalDefinition, ValidatePredicateFunctionConflict, conflictNode);
         }
 
-        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, errors);
+        var handleTypes = BuildHandleTypeMap(modules, typeDefinitions, validationTypeDefinitions, schemaTypeNames, errors);
+        GesAstValidator.ValidateModules(modules, callables, validationTypeDefinitions, constants, handleTypes, _enumerableHandleTypes, _handleAccess, GesHostLibrary.IsOffered(_externalTypeCatalog), schemaTypeNames, typeDefinitions, errors);
+        _warnings = errors.Warnings.Count == 0 ? [] : [.. errors.Warnings];
 
         errors.ThrowIfAny();
 
@@ -157,7 +224,7 @@ public sealed class GesProgramBuilder
             var source = _sources[index];
             sourceDocuments[index] = new GesSourceDocument(checked((uint)index), string.IsNullOrEmpty(source.SourceName) ? "UnknownSource" : source.SourceName!, source.Text);
         }
-        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, _externalTypeCatalog, sourceDocuments);
+        var moduleResult = new GesSyntaxTreeModule(ResolveModuleName(modules, errors), constants, typeDefinitions, callables, handlers, _externalTypeCatalog, sourceDocuments, handleTypes);
         errors.ThrowIfAny();
         return GesAstOptimizer.Optimize(moduleResult);
     }
@@ -268,10 +335,21 @@ public sealed class GesProgramBuilder
         return map;
     }
 
+    // The script records, the catalog's external types and the schema types the declared handle types make known; a name of
+    // two kinds is validate.duplicateType. The schema type names come out separately, because none has a constructor.
     private static IReadOnlyDictionary<string, GesTypeDefinitionNode> BuildValidationTypeDefinitionMap(IReadOnlyDictionary<string, GesTypeDefinitionNode> scriptTypes, IGesExternalTypeCatalog externalTypes,
-        IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors)
+        IReadOnlyDictionary<string, GesHandleType> handleTypes, IReadOnlyList<GesParsedScript> modules, GesValidationErrors errors, out HashSet<string> schemaTypeNames)
     {
-        if (externalTypes.Types.Count == 0) return scriptTypes;
+        var conflicts = new List<GesSchemaTypeDefinitions.Conflict>();
+        var schemaTypes = GesSchemaTypeDefinitions.Build(handleTypes, conflicts);
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        schemaTypeNames = names;
+        foreach (var conflict in conflicts)
+        {
+            var message = $"Schema type '{conflict.Name}' is declared with different fields by the schema sets of '@{conflict.First}' and '@{conflict.Second}'";
+            errors.Add(null, message, conflict.Name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
+        }
+        if (externalTypes.Types.Count == 0 && schemaTypes.Count == 0) return scriptTypes;
         var map = new Dictionary<string, GesTypeDefinitionNode>(scriptTypes, StringComparer.Ordinal);
         for (var externalTypeIndex = 0; externalTypeIndex < externalTypes.Types.Count; externalTypeIndex++)
         {
@@ -293,6 +371,22 @@ public sealed class GesProgramBuilder
             map[externalType.Name] = new GesTypeDefinitionNode(externalType.Name, fields);
         }
 
+        var schemaNames = new List<string>(schemaTypes.Keys);
+        schemaNames.Sort(GesText.ScalarComparer);
+        foreach (var name in schemaNames)
+        {
+            if (map.ContainsKey(name))
+            {
+                var module = FindModuleWithType(modules, name);
+                var kind = module is null ? "an external type" : "a script record";
+                errors.Add(module, $"Type '{name}' is defined both as {kind} and a schema type of a declared handle type", name, GesDiagnosticSymbolKind.Type, ValidateDuplicateType);
+                continue;
+            }
+
+            map[name] = schemaTypes[name];
+            names.Add(name);
+        }
+
         return map;
     }
 
@@ -308,6 +402,151 @@ public sealed class GesProgramBuilder
                     return module;
                 }
             }
+        }
+
+        return null;
+    }
+
+    // The declared handle types and the internal ones the sources declare with `handle` (specs/Language.md#internal-stores).
+    // A root may be a declared type or another internal type; declarations resolve in any order.
+    private Dictionary<string, GesHandleType> BuildHandleTypeMap(IReadOnlyList<GesParsedScript> modules, Dictionary<string, GesTypeDefinitionNode> typeDefinitions,
+        IReadOnlyDictionary<string, GesTypeDefinitionNode> validationTypes, HashSet<string> schemaTypeNames, GesValidationErrors errors)
+    {
+        var result = new Dictionary<string, GesHandleType>(_handleTypes, StringComparer.Ordinal);
+        result.TryAdd(GesHandleType.TransactionTypeName, GesHandleType.Transaction);
+        result.TryAdd(GesHandleType.ConflictTypeName, GesHandleType.Conflict);
+        List<(GesParsedScript Module, GesHandleDefinitionNode Node)>? pending = null;
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            foreach (var definition in module.HandleDefinitions)
+            {
+                var name = definition.Name.TrimStart('@');
+                if (result.ContainsKey(name) || !declared.Add(name))
+                {
+                    errors.Add(module, $"Handle type '@{name}' is declared more than once.", definition.Name, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                if (!typeDefinitions.TryGetValue(definition.RecordTypeName, out var record))
+                {
+                    errors.Add(module, $"'@{name}' stores ':{definition.RecordTypeName}', which is no record type of the program.", definition.RecordTypeName, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                if (UnstorableField(record, new StoredTypes(typeDefinitions, validationTypes, schemaTypeNames)) is { } field)
+                {
+                    errors.Add(module, $"'@{name}' cannot store ':{definition.RecordTypeName}': its field '{field}' has no bounded size.", field, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                if (PositionalField(record) is { } positional)
+                {
+                    errors.Add(
+                        module,
+                        $"'@{name}' cannot store ':{definition.RecordTypeName}': its field '{positional.Name}' is unlabeled, and a store document names every field.",
+                        positional.Name,
+                        GesDiagnosticSymbolKind.Type,
+                        ValidateInvalidHandleDeclaration,
+                        definition);
+                    continue;
+                }
+
+                if (definition.Key is { } key && (key.IsText ? key.MaximumLength is < 1 or > 65535 : key.Minimum > key.Maximum))
+                {
+                    errors.Add(module, $"The key of '@{name}' has an empty or too large range.", definition.Name, GesDiagnosticSymbolKind.Type, ValidateInvalidHandleDeclaration, definition);
+                    continue;
+                }
+
+                (pending ??= []).Add((module, definition));
+            }
+        }
+
+        while (pending is { Count: > 0 })
+        {
+            var progressed = false;
+            for (var index = pending.Count - 1; index >= 0; index--)
+            {
+                var (_, definition) = pending[index];
+                GesHandleType? root = null;
+                if (definition.RootName is { } rootName && !result.TryGetValue(rootName.TrimStart('@'), out root)) continue;
+                if (root is { Part: not null })
+                {
+                    progressed = true;
+                    var rootModule = pending[index].Module;
+                    pending.RemoveAt(index);
+                    errors.Add(
+                        rootModule,
+                        $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which has a part and is no root.",
+                        definition.RootName!,
+                        GesDiagnosticSymbolKind.Type,
+                        ValidateInvalidHandleDeclaration,
+                        definition);
+                    continue;
+                }
+
+                var key = definition.Key is { } k ? GesHandleType.InternalKey(k.IsText, k.Minimum, k.Maximum, k.MaximumLength) : default;
+                var name = definition.Name.TrimStart('@');
+                result[name] = GesHandleType.CreateInternal(name, definition.RecordTypeName, key, root, root is not null && definition.Key is not null);
+                pending.RemoveAt(index);
+                progressed = true;
+            }
+
+            if (progressed) continue;
+            foreach (var (module, definition) in pending)
+                errors.Add(
+                    module,
+                    $"'@{definition.Name.TrimStart('@')}' is keyed by '{definition.RootName}', which names no handle type or forms a cycle.",
+                    definition.RootName!,
+                    GesDiagnosticSymbolKind.Type,
+                    ValidateInvalidHandleDeclaration,
+                    definition);
+            break;
+        }
+
+        return result;
+    }
+
+    // The script records and the schema types a stored record's fields may name.
+    private readonly record struct StoredTypes(Dictionary<string, GesTypeDefinitionNode> Records, IReadOnlyDictionary<string, GesTypeDefinitionNode> ValidationTypes, HashSet<string> SchemaTypeNames)
+    {
+        public bool TryGetValue(string name, out GesTypeDefinitionNode type)
+        {
+            if (Records.TryGetValue(name, out type!)) return true;
+            return SchemaTypeNames.Contains(name) && ValidationTypes.TryGetValue(name, out type!);
+        }
+    }
+
+    // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value, a schema type
+    // field without a script type (a union, an abstract schema, a handle of an undeclared type) or a record containing one,
+    // or a record nested deeper than the store type hash and entry bound read (8 levels). Script records and schema types
+    // hold only such fields through their declared types, so the check reads those.
+    private static string? UnstorableField(GesTypeDefinitionNode record, StoredTypes typeDefinitions, int depth = 0)
+    {
+        foreach (var field in record.Fields)
+        {
+            if (field.ComputedExpression is not null) continue;
+            if (field.IsTypedList)
+            {
+                if (field.ListBound <= 0) return field.Name;
+                if (typeDefinitions.TryGetValue(field.ElementTypeName!, out var element) && (depth >= 8 || UnstorableField(element, typeDefinitions, depth + 1) is not null)) return field.Name;
+                continue;
+            }
+
+            var type = field.TypeName;
+            if (type is "" or "list" or "map" or "Any" or "handler" or "message" || type.StartsWith("map(", StringComparison.Ordinal) || type.StartsWith("list(", StringComparison.Ordinal)) return field.Name;
+            if (typeDefinitions.TryGetValue(type, out var nested) && (depth >= 8 || UnstorableField(nested, typeDefinitions, depth + 1) is not null)) return field.Name;
+        }
+
+        return null;
+    }
+
+    // The first unlabeled field of a stored record; a store document names every field it writes.
+    private static GesTypeFieldDefinitionNode? PositionalField(GesTypeDefinitionNode record)
+    {
+        foreach (var field in record.Fields)
+        {
+            if (field.ConstructorLabel == GesMessageSignature.UnlabeledParameterName) return field;
         }
 
         return null;

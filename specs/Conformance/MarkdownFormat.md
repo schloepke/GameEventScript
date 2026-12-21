@@ -269,9 +269,10 @@ discriminator is `gesBlock: case`. It supports:
 | `hostCount` | positive integer | no | run the same compiled Programs and expectations independently in this many Hosts; default `1` |
 | `deferredPrograms` | ID sequence | no | source-program groups loaded only by a native host action |
 | `nativeHandlers` | sequence | no | declarative portable native handlers |
+| `handles` | mapping | no | [handle setup](#handle-setup) and scripted resolver answers |
 | `stepActions` | mapping | no | ordered host actions performed immediately before a named step's Receive |
 | `messageApi` | mapping | `messageApi` only | signature and message input |
-| `valueApi` | mapping | `valueApi` only | portable value construction, comparison, copy or literal parsing input |
+| `valueApi` | mapping | `valueApi` only | portable value construction, comparison, copy, literal parsing or Text trimming input |
 | `schemaApi` | mapping | `schemaApi` only | Schema sources, a root, parameters and what to encode, decode or check |
 | `networkApi` | mapping | `networkApi` only | Schema sources, a network, connection options and scripted session steps |
 | `documentApi` | mapping | `documentApi` only | GES document text or root value, with optional printing |
@@ -296,8 +297,11 @@ Enabling it implicitly requires the core capability `program-binary`.
 `runtimeLimits` uses the exact portable names `maxProcessedMessagesPerRun`,
 `maxQueuedMessages`, `maxExecutionSteps`, `maxRegisterValues`,
 `maxLoopIterations`, `maxCallDepth`, `maxRandomScopeDepth`, `maxRangeItems`,
-`maxGeneratedCollectionItems`, `maxDiceCount`, and `maxDiceSides`. Values are
-positive integers. Omitted fields use Core defaults.
+`maxGeneratedCollectionItems`, `maxValueDepth`, `maxDiceCount`, `maxDiceSides`,
+`maxNamedTimers`, `maxPendingTransactions`, `maxTransactionLog`, `maxIdempotencyKeys`, `maxIdempotencyKeysPerParty`,
+`maxCompensationImages` and `idempotencyWindowMicroseconds`, the host's idempotency window (**Since: 0.7.0**). Values
+are positive integers; `maxCompensationImages` may also be 0, which disables its bound.
+Omitted fields use Core defaults.
 
 `comparison` is:
 
@@ -424,6 +428,14 @@ ordered sequence, `priority` to zero, `initiallySubscribed` to true, `throw` to
 false, and `actions`/`emit` to empty. An emit entry requires `name` and exactly
 one of `forwardArguments: true` or an ordered `args` sequence.
 
+> **Since: 0.7.0** — native tag filters
+
+The optional `matchingTags` and `withoutTags` lists, empty by default, give the
+subscription's tag filters as the host's `Subscribe` and `SubscribeMessageName`
+take them: a message must carry every `matchingTags` tag and none of the
+`withoutTags` tags. Each entry is a tag name, with or without a leading `#`
+(quote `"#radar"` in YAML).
+
 An optional `faultCode` string selects a deliberate native-handler runtime fault
 with that caller-chosen diagnostic code, for example `faultCode: test.nativeFault`.
 It is absent by default, must not be empty or whitespace-only, must not start
@@ -473,8 +485,8 @@ native handler. The set remains closed and declarative; arbitrary native code
 is not test data.
 
 A `scriptApi` case with at least one native handler may have no GES source and
-thereby defines a native-only Host. `hostCount` is bounded by the parser's
-`MaxHostsPerTest`; every Host loads the same immutable compiled Program objects,
+thereby defines a native-only Host. `hostCount` is between 1 and 256
+(default 1); every Host loads the same immutable compiled Program objects,
 but owns independent Context, queue, random generator and VM state. Expectations
 are compared independently for every Host. This option is intended for Program
 reuse and isolation tests, not performance measurement.
@@ -494,6 +506,124 @@ compiler still uses the environment's portable catalog in all three modes.
 closed host-action sequence used by native handlers. These actions execute
 immediately before that step's `Receive`. This makes enqueue/load ordering and
 changes while a VM is paused expressible without embedding test callbacks.
+
+> **Since: 0.7.0** — host reset actions
+
+`resetHost: host` calls the host's reset and `startHost: host` calls Start; the
+target is always the literal `host`. Both are allowed in `stepActions` and
+native-handler actions and accept `expectResult`. Reset reports true, or false
+when the host rejects it (for example while it is pumping, which is always the
+case inside a native handler). Start reports whether the host is ready afterwards,
+and false when the call is rejected.
+
+> **Since: 0.7.0** — wanted message actions
+
+`wantsMessage: { name: Sensed, tags: ["#radar"] }` asks the host's
+[`Wants`](../HostRuntime.md#message-semantics) whether a current registration could take a message of that name and
+those tags; its target is a map instead of a string, with the message `name` and the optional `tags`, a list of tag
+names given with or without `#` and passed as given, empty by default. The name may be a system endpoint name, which
+`Wants` answers with false. `handlerRevisionChanged: host` reports whether the host's `HandlerRevision` changed since
+the previous `handlerRevisionChanged` action of the scenario, or since the host was built; the target is always the
+literal `host`. Both are allowed in `stepActions` and native-handler actions and accept `expectResult`.
+
+> **Since: 0.7.0** — storage limit action
+
+`setStorageLimit: "4096"` sets the host's [storage limit](../HostRuntime.md#storage) in logical bytes; its argument is a
+canonical nonnegative Int64 decimal string, and `"0"` removes the limit. It is allowed in `stepActions` and native-handler
+actions, accepts `expectResult` and reports true.
+
+> **Since: 0.7.0** — reported changes action
+
+`reportChanges` reports one batch of changes of native sources to the host, as an embedding's
+[`ReportChanges`](../HostRuntime.md#deferred-sends) call does. Its target is a nonempty list of changes instead of a
+string; each change is `{ handle: "@Target:3", kind: changed, record: "..." }` with `kind` one of `created`, `changed`
+or `removed`, and `record` a strict literal of the new state, required unless the kind is `removed`, where it is absent.
+For a type with `views` of the handle setup the optional `projection` names the view the entry changed in, left out for the
+full state, and the record is the view's.
+The adapter's scripted resolver and source answer later reads with the reported states. It is allowed in `stepActions`
+and native-handler actions, accepts `expectResult` and reports true; the batch is applied when the host's next pump
+starts, so all its changes fire each watcher at most once.
+
+> **Since: 0.7.0** — accepted subscription action
+
+`acceptSubscription` reports an owner's acceptance of a subscription, as a network connection's call of
+[`AcceptSubscription`](../HostRuntime.md#subscriptions) does. Its target is a map: `target` names the subscription as
+`@Target` for a store, as `root @Ship:1` for the parts of a root, written as the part type's handle without a part, or
+as a handle text for an entry, and `fill` lists the initial state the cache applied before the answer as
+`{ handle: "@Target:3", record: "..." }` with `record` a strict literal. The optional `projection` names the view of the target
+and of the filled states. The adapter's cache resolver then holds those
+handles and answers later reads with their states without reporting changes, and the host takes the membership of
+covered filtered watches from them. It is allowed in `stepActions` and native-handler actions, accepts `expectResult`
+and reports the host's result.
+
+> **Since: 0.7.0** — store load action
+
+`loadStores` loads a store document into the host's stores, as an embedding's
+[`LoadStores`](../HostRuntime.md#loading-stores) call does. Its target is a map instead of a string:
+`{ document: "...", types: [Unit, Player] }` with `document` the document text and the optional `types` a list of
+distinct handle type names without `@`; without `types` the header's types are loaded. It is allowed in `stepActions`
+and native-handler actions. With `expectResult` it reports true when the load's transaction committed and false when
+the transaction was rejected or the host refused the call (always the case inside a native handler). A document that
+cannot be read reports its diagnostics in phase `store` instead, with `code`, `line` and `column`; `expectError` and
+`expectErrors` constrain them exactly as for `loadProgram`.
+
+> **Since: 0.7.0** — store print action
+
+`printStores` prints the host's owned stores as an embedding's
+[`PrintStores`](../HostRuntime.md#printing-stores) call does and keeps the text in the scenario; the printed layout is
+not observed. Its target is a map with the optional `types`, a list of distinct handle type names without `@`, and the
+optional `blocks: true`, which prints with the blocks layout option:
+`printStores: {}` prints the types of the host's own storage. With `expectResult` it reports true when the host printed and false when it
+refused the call: a type it does not own, or a call inside a native handler. `loadStores: { printed: true }` (with
+optional `types`) loads the text of the scenario's last successful print, or an empty text before any.
+
+> **Since: 0.7.0** — change request actions
+
+`submitChangeRequest` submits a [change request](../HostRuntime.md#change-requests) to the host as its owner, as an
+embedding's `SubmitChangeRequest` call does, with the adapter's recording answer sink. Its target is a map:
+`{ author: 2, transaction: 11, operations: [...] }` with `author` (a positive party id), `transaction` (the author's
+positive transaction id) and a nonempty `operations` list in block order. Each operation has `verb`, one of `set`, `add`,
+`subtract`, `scale`, `raise`, `lower`, `append`, `removeFirst`, `remove` and `removeAll`, and `type`, a handle type name
+without `@`; optionally `entry` (a handle's text form), `path` (a [change path](../HostRuntime.md#change-paths) such as `"tags[2]"`) and
+`value` (a strict literal of the operand) and, on `set`, `removeFirst` and `remove` or below a List element, `base`, the operation's
+[base](../HostRuntime.md#change-bases) as `absent`, `bytes:<hex>` (at most 8 bytes in lowercase hexadecimal, possibly
+none) or `hash:<16 hex digits>`. The map may add `overwrite: true` for a `transaction overwrite` block. It reports true; the host answers at its next pump, or at once when its queue
+is full.
+
+`checkChangeRequest` checks a request of the same form with the public [change check](../HostRuntime.md#change-checks)
+against the types the handle setup registers with the host, as an embedding's `GesChangeCheck.Check` call does: each
+store, source and resolver of the setup, with its scripted answers, reads the committed entries. It runs at once,
+changes nothing, records its result in `changeChecks` and reports true.
+
+`answerChangeRequest` answers a request a participant left pending, as `AnswerChangeRequest` does. Its target is
+`{ id: 1, decision: accept }`: the owner's transaction id and either `accept` or `{ reject: refused, detail: tag }`,
+which may add `issues` (see below). An
+accepting answer makes the scripted participant write the proposed states and report them as `reportChanges` does. It
+reports whether the request was pending.
+
+`receiveChangeAnswer` gives the host the owner's answer to a request it sent through a route, as `ReceiveChangeAnswer`
+does. Its target is `{ id: 1, decision: accept }`: the host's own transaction id of the sent block and either `accept`
+or `{ reject: reason, detail: tag }` with any [transaction reason](../Language.md#transactions); a `conflict` rejection
+may add `conflicts: n`, the positive number of conflicts the owner parked, and any rejection `issues`, a nonempty list of
+`{ operation: n, detail: tag }` [issues](../HostRuntime.md#answer-issues) with strictly ascending 0-based operation
+positions and an optional detail. It reports whether
+the host still waited for that answer.
+
+`compensateChangeRequest` asks the host as owner to [compensate](../HostRuntime.md#compensation) a request it applied,
+as `CompensateChangeRequest` does, with the adapter's recording compensation sink. Its target is
+`{ author: 2, transaction: 11, type: Unit }`: the author's party, the author's transaction id and the type of the
+request's first operation without `@`. It reports true. `receiveCompensationAnswer` gives the host the owner's answer to
+a compensation it sent through a route, as `ReceiveCompensationAnswer` does. Its target is `{ id: 1 }` for a compensated
+request or `{ id: 1, reason: conflict }` with `conflict`, `expired`, `notFound`, `notCompensable`, `unreachable` or
+`ownerLimit`; it reports whether the host awaited that answer. All five actions are allowed in `stepActions` and native-handler actions and
+accept `expectResult`.
+
+> **Since: 0.7.0** — lease action
+
+`lease` runs one step of a [`schemaApi` case with leases](#schemaapi) on the `leases` of the handle setup and reports true; its
+`advance` is only `0`, since `advanceMicroseconds` moves the clock. `submitChangeRequest` may add `session`, the number of the author's session in these leases, which the request
+[names](../HostRuntime.md#leases-in-a-host); 0 or none is no session. The observation `leases` of a phase is the list of lines the steps, the policy and the
+listener traced in it.
 
 ## Ordered steps
 
@@ -564,6 +694,19 @@ entry. Message lists and argument lists are order-sensitive. `local` observes
 both Emit and the local half of Publish; `outbound` observes messages handed to
 the configured publish sink in call order.
 
+**Input rejection** (**Since: 0.7.0**). A step whose Receive throws instead of enqueuing its input, such as an argument holding a handle with an unresolved
+ref, expects `accepted: false` and a `rejection` with `phase: wire`, the stable `wire.*` `code` and optionally the
+argument `path` as the error reports it (`Message.label`, or the index of an unlabeled argument):
+
+```yaml
+seen:
+  accepted: false
+  rejection: { phase: wire, code: wire.unresolvedRef, path: Seen.drone }
+```
+
+`rejection` defaults to none; a step that is rejected without expecting it, or expected to be rejected without it,
+fails. A rejection requires `accepted: false`. The input is not enqueued, so the step's pump sees only earlier work.
+
 Each `runtimeLimits.include` or `.exclude` entry may constrain `name`,
 `detailContains`, and `limit`; at least one field is required. The explicit
 wildcard `{ any: true }` may be used alone, most commonly in `exclude`, to match
@@ -610,6 +753,14 @@ trace:
     publish: false
   - event: discarded
     id: "4"
+  - event: scheduled
+    message: { name: Beat }
+    id: "5"
+    deadline: "2000000"
+    publish: false
+    name: "'beat'"
+    period: "1000000"
+  - event: reset
 ```
 
 Emit requires the complete `accepted` flag. Publish trace assertions require the four final-delivery fields shown above; `outboundAccepted` implies
@@ -620,8 +771,12 @@ their standalone expectation lists. Emit, publish, dispatch, `scheduled` and
 `discarded` events require the send ID as an exact unsigned ASCII decimal
 string; only emit and publish may use `"0"` for a send without an ID. `scheduled`
 also requires the absolute deadline in the same form, the exact message and the
-Boolean `publish` flag. Message/value comparison uses the case's ordinary
-Binary64 comparison mode.
+Boolean `publish` flag. A `scheduled` event of a
+[named timer](../HostRuntime.md#named-timers) additionally carries both its
+nonempty `name` and its `period` in microseconds as decimal text (`"0"` for a
+one-shot timer); an unnamed delayed send carries neither. `reset` has no fields
+and marks a host reset (**Since: 0.7.0** — named timers and reset).
+Message/value comparison uses the case's ordinary Binary64 comparison mode.
 
 An optional top-level `initialization` expectation has `local`, `outbound`,
 `runtimeLimits`, `diagnostics`, and optional exact `trace` with the same meanings.
@@ -648,6 +803,175 @@ a quoted canonical nonnegative Int64 string, or `"none"` when no idle phase exis
 Omission makes no assertion. The virtual clock starts at zero and existing
 `advanceMicroseconds` actions advance it without pumping, enabling exact elapsed
 time assertions without wall-clock sleeps.
+
+> **Since: 0.7.0** — pending timers
+
+Initialization and step expectations may assert `pendingTimers`, the exact
+ordered list of the host's pending named timers. Each entry has exactly the
+fields `name`, `deadline` and `period` (decimal microsecond text; period `"0"`
+for a one-shot timer), `message` (the message name), `program` (a loaded program
+ID) and Boolean `publish`. Omission makes no assertion.
+A timer `name` here and in `scheduled` events is a handle's text form, such as `"@Target:3"`, or a
+nonempty Text name as a single-quoted text literal with doubled quotes, such as `"'beat'"`, so a handle and a
+Text of the same spelling stay distinct.
+
+> **Since: 0.7.0** — change requests
+
+Initialization and step expectations may assert `changeAnswers`, `changeProposals`, `changeChecks` and `changeSends`, the
+[change request](../HostRuntime.md#change-requests) answers the adapter's sink received, the proposals its
+participants were asked to decide and the results of its change checks during that phase, in order. An answer has `id` (the owner's transaction id, 0 for
+a request answered before it got one), `author`, `transaction`, `status` (`applied` or `rejected`) and, exactly when
+rejected, `reason`, a [transaction reason](../Language.md#transactions) tag, with an optional `detail` tag and,
+for a request parked with `conflict`, `conflicts`, the positive number of [parked conflicts](../HostRuntime.md#parked-conflicts),
+and `issues`, exactly when the rejection carries [issues](../HostRuntime.md#answer-issues), in the form of
+`receiveChangeAnswer`. A
+proposal has `id`, `author`, `transaction` and a nonempty `entries` list; each entry has `entry` (a handle's text
+form), `current` and `proposed` (records, or `{ type: ":Nothing" }` for an absent entry, in the
+[portable value shape](#portable-message-and-value-shape)) and `fields`, the distinct [paths](../HostRuntime.md#change-paths) the request changes,
+empty for a created or removed entry. A send is one request the host sent through a route:
+`id` (the host's transaction id), `route` (the route's name) and a nonempty `operations` list in block order, each with
+`verb`, `type` and the optional `entry` and `path` of a submitted operation, `projection` exactly when it names a
+view, and `value`, the operand in the
+portable value shape, exactly for `set`, `add`, `subtract`, `scale`, `raise`, `lower` and `append`, and `base` in the
+text form of `submitChangeRequest` exactly when the operation carries one; `overwrite: true` appears exactly for an
+overwrite block. A change check is one result of `checkChangeRequest`: `status` (`accepted` or `rejected`), exactly
+when rejected `reason`, a transaction reason tag, and `issues` exactly when it carries any, and `entries` in the form of
+a proposal's, empty when rejected or when the request changes nothing. They may also assert `compensations`, the
+[compensation](../HostRuntime.md#compensation) events of the phase in order: `{ event: compensate, id, route, type }`
+for a compensation the host sent through a route, `{ event: answered, author, transaction }` with an optional `reason`
+for an answer its compensation sink received, and `{ event: failed, id, reason }` for an observer's
+`CompensationFailed`; a reason is one of those of `receiveCompensationAnswer`. They may assert `subscriptions`, the
+[subscriptions](../HostRuntime.md#subscriptions) the host passed to its routes in call order, each
+`{ event: subscribe | unsubscribe | refuse, route, type, target }` with the handle type without `@` and the target `@Type` for
+the whole store or a handle's text form, followed by `(:P)` when it names a view; `refuse` is a subscribe call for a view
+the type's `views` do not list, which the route answers with false; `storeChanges`, the calls of the adapter's
+[store listeners](../HostRuntime.md#store-listeners) in call order, each `{ type, created, changed, removed }` with
+the entries' handle text forms in application order; and `sourceWatches`, what a scripted source read in each
+`WatchesChanged` call, `{ type, watched, handles }` with `IsWatched` and `WatchedHandles` (null for the whole
+store); `rootRules`, the [removal rules without effect](../HostRuntime.md#entries-and-their-root) the observer heard, each
+`{ type, root }` without `@`, which a start reports in its own phase; and `loadOrphans`, the entries the phase's rejected
+[store loads](../HostRuntime.md#loading-stores) would have left without their root, in handle order, each `{ entry }` with
+the handle's text form and, for an entry of the document, `line` and `column`. Omission makes no assertion.
+
+### Handle setup
+
+> **Since: 0.7.0**
+
+A `handles` mapping declares the [handle types](../Language.md#handles) of a `scriptApi`, `compileError`,
+`loadError`, `compileMetadata`, `bytecode` or `bytecodeSnapshot` case and how the host resolves their state:
+
+```yaml
+handles:
+  schemas: ["schema :DroneState as { altitude: :Number integer between 0 and 1000 }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255\n"]
+  resolvers: [Drone]
+  answers:
+    - handle: "@Drone:7"
+      document: "{ altitude: 120 }"
+    - handle: "@Drone:7"
+      record: ":DroneState(altitude: 130)"
+    - handle: "@Drone:8"
+      missing: true
+    - handle: "@Drone:9"
+      fail: true
+```
+
+| Field | Value | Required | Meaning |
+| --- | --- | --- | --- |
+| `schemas` | non-empty sequence of strings | yes | [Schema](../Schemas.md) sources whose handle types the compiler knows |
+| `hostSchemas` | non-empty sequence of strings | no | sources of the host's handle types; default `schemas` |
+| `resolvers` | sequence of distinct type names without `@` | no | host types that get a resolver; omitted means every host type, `[]` none |
+| `answers` | sequence | no | scripted resolver answers for states and refs; only `scriptApi` cases |
+| `resolveRefs` | sequence of handle text forms | no | handles the runner resolves through the host's `ResolveRef` after Start, in order; only `scriptApi` cases |
+| `stores` | mapping | no | [stores](../Documents.md#stores) the host reads from files and registers as their types' resolvers; only `scriptApi` cases |
+| `lists` | sequence | no | handles the scripted resolvers list for [store reads](../Language.md#stores); only `scriptApi` cases |
+| `enumerable` | sequence of distinct type names without `@` | no | the types the compiler is told enumerate; omitted means the compiler is not told and does not warn |
+| `caches` | sequence of distinct type names without `@` | no | resolvers that are [caches](../HostRuntime.md#handles), not authoritative; only `scriptApi` cases |
+| `views` | mapping of type names without `@` to mappings of at least two view names without `:` to mappings of handle text forms to strict record literals | no | the [several views](../HostRuntime.md#several-views) of a type in `caches` and `routes`, each a projection or the state schema for the full state, with the entries its cache holds; its resolver and route report `HasViews`, and a projection without a view of its own reads none; default none; only `scriptApi` cases |
+| `held` | sequence of distinct handle text forms | no | handles the cache resolvers report as held; requires `caches`; only `scriptApi` cases |
+| `sources` | sequence of distinct type names without `@` | no | types whose resolver is a writable [source](../HostRuntime.md#sources) that keeps committed states; not in `caches`; only `scriptApi` cases |
+| `storage` | sequence of distinct type names without `@` | no | types the [host's own storage](../HostRuntime.md#storage) keeps, empty at the start; without a resolver in `resolvers`, not in `sources`, `caches` or `routes`; only `scriptApi` cases (Since: 0.7.0) |
+| `streams` | sequence of distinct type names without `@` | no | scripted resolvers and sources that also [enumerate](../HostRuntime.md#stores) their listed handles in key order with their states, reading each state as the host takes it: a committed or reported state, else the next `record` answer; a `missing` answer skips the handle and any other answer fails; not in `caches`; only `scriptApi` cases |
+| `access` | mapping of type names without `@` to `writable`, `acceptsChanges`, `readOnly` or `cached` | no | the [access marks](../Language.md#ownership) the compiler is told; unmarked types are unknown |
+| `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail, issues }`; only `scriptApi` cases |
+| `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail, issues }`; only `scriptApi` cases |
+| `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
+| `compensationWindowMicroseconds` | canonical nonnegative Int64 decimal string | no | the host's [compensation window](../HostRuntime.md#compensation); default `"0"`, keeps nothing; only `scriptApi` cases |
+| `leases` | a mapping with a lease `type` without `@`, an optional `maxPerSession` and the `policy` of a [`schemaApi` case with leases](#schemaapi) | no | the host's [leases](../HostRuntime.md#leases-in-a-host) of that type, its only source, with the case's clock and session numbers of its own; only `scriptApi` cases |
+| `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, a route named `fail` throws, and a route named `subscribed` keeps the whole store of its types current like a [static subscription](../Network.md#static-subscriptions), so it covers every watch; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
+| `listeners` | mapping of type names without `@` to `record`, `fail` or a non-empty list of them | no | [store listeners](../HostRuntime.md#store-listeners) of owned types, one per mode in list order: `record` records each call as a `storeChanges` item, `fail` also throws; not for routed or cached types; only `scriptApi` cases |
+
+The `issues` of a validator's or participant's decision are either `{ operation, detail }` items or `{ entry, path,
+detail }` items: issues at [places](../HostRuntime.md#issues-at-places), `entry` a handle text and `path` a
+[change path](../HostRuntime.md#change-paths) (absent for the whole entry), which the adapter maps through the request's
+`IssuesAt` (Swift `issues(at:)`) when it decides; one list uses one form.
+
+Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
+against the state schema), `record` (a data literal of the state record), `model` (a data literal of the state as the
+host keeps it, defaults and computed fields included; the adapter answers a [model](../HostRuntime.md#model-answers) of
+the schema the literal names, whose value is a [lazy Record](../PublicApi.md#lazy-records) of the literal's fields, each of
+the kind a `form: lazy` input Record gives it; a case with a `model` answer requires the optional capability
+`lazy-records`; Since: 0.7.0), `missing: true` (the object does not
+exist), `notVisible: true` (the reading party may not see the object, `SetNotVisible`; Since: 0.7.0),
+`unchanged: true` (the answer the asker holds is still current, [`SetUnchanged`](../HostRuntime.md#unchanged-answers);
+Since: 0.7.0), `fail: true` (the resolver throws), `pending: true` (a cache answers a current read as pending and reports the arrival
+before the next step) and `stalled: true` (like `pending`, but the arrival is never reported). A `document`, `record` or
+`model` answer may pass a `version` in the [portable value shape](#portable-message-and-value-shape), a `:Number.int64` or
+`:Bytes`; the other answers have none. The
+answers of one object are used in authored order, one per resolve call, and the last one repeats; a read of an
+object without an answer fails like `fail`.
+
+An answer with `ref` instead of `handle` scripts a [ref](../HostRuntime.md#handles) resolution: `ref` is the text
+form of a handle that carries a ref, such as `"@Unit:7~#live"` or, for an attached type, `"@RepoFile:repo~'main'/a.txt"`,
+and the answer has exactly one of `version` (the version the resolver returns, a `:Number.int64` or `:Bytes` in the
+portable value shape), `missing: true` (the resolver knows no such ref and returns Nothing) and `fail: true` (the
+resolver throws). A ref answer is used for every resolution of that text form; a ref without an answer fails like
+`fail`.
+
+```yaml
+handles:
+  answers:
+    - ref: "@Unit:7~#live"
+      version: { type: ":Number.int64", value: "5" }
+  resolveRefs: ["@Unit:7~#live", "@Unit:7~#gone"]
+```
+
+After Start and the initialization pump, and before the first step, each host resolves every `resolveRefs` entry in
+order through its `ResolveRef` (Swift `resolveRef`). A case with `resolveRefs` has a top-level `resolvedRefs`
+expectation with one entry per resolved handle, in the same order, naming it in `ref` and holding exactly one of
+`value`, the returned handle or `{ type: ":Nothing" }` for no handle, and `error`, a failure as `phase: runtime`, its
+`code` and optionally its `symbol`:
+
+```yaml
+gesBlock: expect
+resolvedRefs:
+  - ref: "@Unit:7~#live"
+    value: { type: ":Handle", value: "@Unit:7~5" }
+  - ref: "@Unit:7~#gone"
+    error: { phase: runtime, code: runtime.handleResolveFailed }
+```
+
+`resolvedRefs` without `resolveRefs` is invalid. Every host of the case reports the same entries.
+
+`stores` has the shape of a [`schemaApi` store input](#schemaapi) without `index`, `print` and `create`: `files` and `stores`, optionally
+`refs` and `latest`. The host reads them against `hostSchemas` and registers each store as the resolver of its type;
+the other selected types get scripted resolvers. A type with a store has no answers or listing.
+
+Each `lists` entry names a `type` without `@`, an optional `root` (the text form of a root handle) and `handles`, the
+text forms the scripted resolver lists for every object of the type, or for the parts of that root, in authored order.
+A listing is unique per type and root. A scripted resolver without a listing for a type and root does not enumerate,
+so its store reads yield `nothing`:
+
+```yaml
+handles:
+  lists:
+    - type: "Ship"
+      root: "@Fleet:1"
+      handles: ["@Ship:1/7", "@Ship:1/3"]
+  enumerable: [Ship]
+```
+
+A step input may carry a handle with a ref. Receive rejects it before enqueuing anything, so the step expects
+`accepted: false` and a `rejection`, as the input rejection of [ordered steps](#ordered-steps) describes.
 
 ## Portable message and value shape
 
@@ -683,7 +1007,17 @@ Values use the existing portable conformance shape:
 | `:Bytes` | `value`: lowercase hexadecimal Text with two digits per byte |
 | `:Range.int64`, `:Range.binary64` | numeric strings `from`, `to`, `step`; the variant fixes all three storage kinds |
 | `:Message` | nested `message` |
-| any declared custom type | ordered `entries` sequence |
+| `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:Duration` | `value`: the canonical [extended ISO text](../Semantics/Time.md#writing) (*Since: 0.7.0*) |
+| any declared custom type | ordered `entries` sequence; optional `form` (*Since: 0.7.0*) |
+
+*Since: 0.7.0:* An input Record may name its `form`. `form: lazy` makes the adapter build a
+[lazy Record](../PublicApi.md#lazy-records) over a source of the entries in their given order, followed by the
+declared but absent fields that the optional `absent` list names; each field's kind follows its value (a List, Map,
+Record or Message is nested, a handle a handle, Nothing, Boolean and numbers plain, everything else and every absent
+field cached). `form: external` makes it wrap the eager Record as an external value whose definition has the Record's
+type name and fields. A case whose input names a form declares `requires: { optional: [lazy-records] }` or
+`[external-values]` respectively, otherwise the document is invalid. Outputs never carry a form: a lazy Record reads
+back as its eager Record.
 
 The `.int64` and `.binary64` suffixes are exact conformance transport variants,
 not GES source type names. Source uses `:Number`, `:Quantity(unit)`, and `:Range`.
@@ -813,6 +1147,32 @@ containers and at infinity. A false expectation is a negative conformance
 comparison test, not a request to treat a failed case as passing. This pair is
 unavailable with an `error` expectation.
 
+> **Since: 0.7.0** — `derive`
+
+`messageApi.derive` derives a message from checked parts
+([message derivation](../PublicApi.md#message-derivation)) and requires the
+optional capability `message-derivation`:
+
+```yaml
+  derive:
+    tags: ["#radio", urgent]
+    leading: { name: bot, value: { type: ":Number.int64", value: "7" } }
+    arguments: [{ type: ":Text", value: "nose" }]
+```
+
+The adapter first creates the checked tags of `tags` (absent means none). With
+`leading` it adds that argument in front of `message`'s arguments; with
+`arguments` it binds those values to `signature`; with neither, `tags` is required
+and merged into `message`. `leading` and `arguments` exclude each other. The
+expectation then holds `derivedSignatureId` and `derivedTags` (the derived
+message's signature ID and tags in order) and, against `compareMessage`,
+`derivedEquals`, `derivedHashEquals` and `derivedJsonEquals` (equal product JSON
+text). A failing derivation is `derivedError` alone: `invalidTag` (tag creation),
+`invalidArgument` (an invalid leading label), `duplicateArgumentName` (a leading
+label the message has) or `noMessage` (no message bound, as for a wrong number of
+values or a system endpoint). Derived results require `derive`; the comparisons
+require `compareMessage`.
+
 ### `valueApi`
 
 Requires `value-api` and no GES source. `valueApi.value` is constructed through
@@ -867,6 +1227,8 @@ serialization once and `toMessageJson: true` that of a message with the value as
 the expectations `readFields` (one value or `null` each), `materialized` (one entry list or
 `null` each), `json` and `messageJson` (the text) report them, or `{ failure: code }` for a
 getter failure. The expectation `length` reports the value's `Length`, read first.
+A case with `external` declares `requires: { optional: [external-values] }`; without it the
+document is invalid.
 
 ```yaml
 valueApi:
@@ -898,7 +1260,8 @@ recognized `value`, `unrecognized: true` (strict mode only), or the reported
 `text` may instead be a mapping with a non-empty `repeat` Text, a positive
 `count`, and optional `prefix` and `suffix` Text; the runner sends `prefix`,
 `count` copies of `repeat` and `suffix` as one Text of at most 2,097,152
-Unicode scalars, so adapters always receive plain Text.
+Unicode scalars, so adapters always receive plain Text. A `literal` case declares
+`requires: { optional: [literal-parsing] }`; without it the document is invalid.
 
 ```yaml
 valueApi:
@@ -910,6 +1273,21 @@ valueApi:
 ```yaml
 literal:
   unrecognized: true
+```
+
+> **Since: 0.7.0** — Text trimming input
+
+Alternatively, `valueApi.trimText` is a non-empty list of Texts, each passed to
+`TrimText` ([Schemas](../Schemas.md#untrimmed-text)), and allows no other `valueApi`
+field. The expectation `trimmed` lists the results in the same order.
+
+```yaml
+valueApi:
+  trimText: ["  Hornet ", "Iron  Wolf"]
+```
+
+```yaml
+trimmed: ["Hornet", "Iron  Wolf"]
 ```
 
 ### `schemaApi`
@@ -928,6 +1306,49 @@ contains any of `error` (`code` with optional `line` and `column`; it stands alo
 `path`), `decoded` (`value` and `byteCount`, or `error`), `deltaEncoded` (`bytes` or `error`), `deltaDecoded` (`record` and `deltaByteCount`, or `error`), `key`, `dump` (`text` and `valid`), `description`, `document` (`ok: true` or
 `error`) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
+
+*Since: 0.7.0 —* `handle` names a handle type, whose expectation `handle` holds its `canonical` form and `hash` and, where
+its declaration has them, the owner's `changes` (`conflicts`, `maxConflicts`, `forbidsOverwrite`), `onRemove` (`cascade` or
+`restrict`) and the `lease` times (`idle` and `grace`) in microseconds.
+
+*Since: 0.7.0 —* ids. `ids` lists `values` in the `valueApi.value` transport and `texts` for the id of the type `handle` or of its
+root. Its expectation `ids` holds, in their order, the id each value gives a handle, a Text or an integer, and the value each text
+stands for; `null` is one the type refuses ([ids of several values](../Schemas.md#ids-of-several-values)).
+
+*Since: 0.7.0 —* printing. `readDocument` (`text`, `expected` schema names) reads a document as a generated model
+does; its optional `print`, `true` or a print-format mapping as for `documentApi`, also prints the read value with
+`GesSchemaDocument.Print` and those layout options. Its expectation then holds `printed`, the exact text, and the printed
+text must read back to the expected `value`. A store input's optional `format` is such a mapping for its `print` or
+`create` print.
+
+*Since: 0.7.0 —* visibility rules. `visible` tests the [visibility rule](../Network.md#visibility-rules) of a
+store of `network`: `store` names its handle type without `@`, `state` is an entry's full state and `self` its
+`:Handle`, both in the `valueApi.value` transport, and the optional `party` holds the party values as a Map or Record;
+without it no party value is set. The expectation `visible` is the Boolean the rule gives, true where the store's
+owner shows the entry.
+
+*Since: 0.7.0 —* leases. `leases` drives a [`GesLeases`](../HostRuntime.md#leases) object of the lease type `handle`
+with a virtual clock from 0 and one attached listener: `maxPerSession` optionally sets its limit, and `policy` lists the answers of its policy in
+the order it is asked, each `{ grant: literal }` with the granted record as a strict data literal and optional `idle` and `grace`
+microseconds, `{ leased: true }`, `{ refuse: true }` or `{ refuse: detail }`, or `{ fail: true }` for a policy that throws. Each
+item of `steps` has one action: `open: true`; `suspend`, `resume`, `close` and `releaseSession` with a session number;
+`request` and `check` with a `session`, an optional `author` (default: the session, at least 1), an optional
+`overwrite: true` and `operations` as in `submitChangeRequest`; `mayChange` with `entry` and `session`; `holder` and `release` with an entry's handle text;
+`removed` with a list of them; `clock`, which only moves the clock on by microseconds, and `advance`, which then also calls the object; and `entries: true` and
+`next: true`, which read the entries of the resolver and the next deadline. The expectation `leases` is the exact list of lines these trace in order:
+
+| Line | Traced by |
+| --- | --- |
+| `session N` | `open` |
+| `accepted` or `rejected reason [detail]` with `, operation detail` per issue | `request` |
+| `passes` or `fails` with `, operation detail` per issue | `check` |
+| `may change` or `may not change` | `mayChange` |
+| `holder entry session N [suspended] record` or `holder none` | `holder` |
+| `released N`, the number of leases ended | `release`, `releaseSession` |
+| `entries handle …` or `entries none`, `next microseconds` or `next none` | `entries`, `next` |
+| `asked entry session N party N idle microseconds [overwrite] [held by N]` | the policy |
+| `failed code` or `failed` for an error without a code | the policy's `Failed` |
+| `created handle …`, `changed handle …`, `removed handle …` | the listener |
 
 ### `networkApi`
 
@@ -956,25 +1377,115 @@ side's last `transmit` by index, `transmit: side` and `transportClosed: side` ac
 `budget` takes `side` and `bytesPerSecond`, `beginTick: side` and `endTick: side` open and close a
 [tick](../Network.md#ticks), `include` takes `side` and `route`, and `cookie` checks `bytes` or the client's last
 transmitted `packet` at an [address validation gate](../Network.md#address-validation) with `key`,
-`windowMicroseconds`, `now` and `address`. A payload is lowercase hexadecimal or a mapping of `length`
+`windowMicroseconds`, `now` and `address`. The [store](../Network.md#stores) steps take `side` and a handle `type`:
+`own` gives the side the `objects` it owns (each an `id`, an optional `part`, a `state` literal and an optional `revision`
+or `visible: false`, or *Since: 0.7.0:* `visibleIf` naming a Boolean [party value](../Network.md#party-values),
+whose resolver answers the object `notVisible` unless the call's party values hold it `true`; with `unchanged: true` its resolver answers
+[`unchanged`](../HostRuntime.md#unchanged-answers) while the held version is an object's `revision` and traces `<side>
+unchanged <id>` after the step), `fetch` asks for one `module`'s index, `resolve` asks for the `handles` (each a `type`, an `id` and
+an optional `part`; the id is the root's for a type with a root), `read` reads the side's cache and `list` lists its
+handles, of one `root` handle when given. *Since: 0.7.0:* `compensate` sends the
+[compensation](../HostRuntime.md#compensation) of the side's `transaction` on the channel of the store of `type`, and
+`compensationAnswer` answers the last compensation the side received with `reason`, `compensated` or a compensation
+reason; they trace `<side> compensationRequested <route> <author> <transaction> <type>` and `<side>
+compensationAnswered <route> <transaction> compensated|<reason>`. *Since: 0.7.0:* `setParty` sets the
+[party values](../Network.md#party-values) of the side's connection from the GES [document](../Documents.md) text
+`values`, whose root entries name them, or clears them without `values`, and traces `<side> setParty`; an `own` step
+with `traceParty: true` gives a resolver that traces `<side> partyValues <id> <value JSON>` with the party values of
+each resolve call after the step. *Since: 0.7.0:* an `own` step with `decide: host` also registers the objects of the
+type with the side's owner host without a Program (specs/HostRuntime.md#change-checks), behind the same resolver and with
+an accepting participant; each change request the side's connection reports is submitted to that host with the
+connection's answer sink and the host is pumped once, and the participant traces each proposed entry as `<side> proposal
+<id>[ <part>] <proposed value JSON> <field paths joined by ,>|-`. That host is also the one `Own` receives, so it answers for the
+[keys](../Network.md#rights-to-change) it knows, and an operation of a change request may name a view with `projection`.
+*Since: 0.7.0:* `fetch`, `resolve`, `read`,
+`storeSubscribe` and `storeUnsubscribe` may name a [view](../Network.md#choosing-a-view) with `projection`, which trace lines
+write as `<type>(:<view>)`; an object of `own` and `storeChanged` with `count`, 1 to 1000, stands for that many objects with
+consecutive ids from its integer `id`; and an `own` step with `traceResolve: true` traces each resolve call after the step as
+`<side> resolves <id> full|<projection>[ held]`, `held` when the call passes a held version. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
+
+*Since: 0.7.0:* `leases` creates the server's [leases](../Network.md#leases) of the lease type `type`, with the optional
+`maxPerSession` and `policy` of a [`schemaApi` case with leases](#schemaapi), and hands them to the case's server end or, without
+one, to its connection with a session opened for the client. `lease` is one step of such a case on these leases, mostly for another
+session; its `advance` is only `0`, since the `advance` steps of the case move the clock. Each line such a step, the policy or
+the listener traces follows `lease`.
+
+*Since: 0.7.0:* `leaseView: {view, type, entry}` creates a [lease view](../Network.md#lease-views) of the client under the name
+`view`, with the lease type's name and a handle as `"@Workflow:1"`; `leaseView: {view, call}` calls it with `acquire`, `takeOver`, `acted`,
+`release` or `detach`, the first two with an optional `idle` in microseconds. Creating traces `client view <view> <state>`, followed as they apply by
+the holder's record as value JSON, ` lost <reason>` and ` refused <reason>[ <detail>]`; a call traces `client view <view> <call> true|false`, `detach` without
+a value. Each change a view reports is traced as the same state line after the client's events of the step.
+
+*Since: 0.7.0:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
+[server end](../Network.md#ends) created with that `subscribeAll`, in a case with `link: none`. The end accepts the client
+after its `connecting` event and serves the server's `send` and `publish` (to every client), `subscribe` and `unsubscribe`
+(of that client), `unpublish` (`side` and `route`, only in such a case), `beginTick`, `include`, `endTick` and `close`
+steps; `transmit`, `receive`, `transportClosed` and `advance` keep moving the connection's packets and time. Such a case
+uses no other steps. With `values: true` the end is polled with its [decoding poll](../Network.md#decoded-messages), and a
+message is traced as `server message <route> <value JSON>`, its value as canonical [product JSON](../MessageFormat.md). The end's events are traced as the server connection's: `connecting`, `connected` for
+`clientConnected`, `closed` for `clientDisconnected`, `message`, `tick`, `progress` and `cancelled`, and the store and
+change events as a connection's; `received` adds no line.
+
+*Since: 0.7.0:* A case with both `serverEnd` and `clientEnd` may use any `link` and every step but `accept`,
+`refuse` and `cookie`. `serverEnd` may add `maxSuspended`, the server end's bound on suspended clients, and `resume:
+true`, which resumes the previous client in every `connecting` event that names one
+([resuming](../Network.md#resuming)); the server's options may set `resumeWindowMicroseconds`. Such an end traces
+`server connecting <bytes> previous <id>` when the `hello` presented a resume key, `server suspended <code> peer|local
+"<detail>"` for `clientSuspended` and `server resumed <security>` for `clientResumed`. After a resumption the server's
+API steps and the final `server` mapping act on the resumed connection, while `transmit`, `deliver`, `receive` and
+`transportClosed` act on the connection of the latest attempt, whose transport carries it. A server end that rejects
+`maxSuspended` gives the standalone error `invalidArgument`.
+
+*Since: 0.7.0:* `clientEnd: {}` or `clientEnd: {reconnect: {...}}` hands the client connection to a
+[client end](../Network.md#ends) whose connector returns links that move no packets, with a
+[reconnect policy](../Network.md#reconnecting) of the given `firstDelayMicroseconds`, `factorPercent`,
+`maxDelayMicroseconds`, `maxAttempts`, `jitterPercent` and `resume` (the others at their defaults); its clock is the
+time of the last `advance`. The end serves the client's `send`, `publish`, `beginTick`, `include`, `endTick` and `close`
+steps and is polled after every step; its events are traced as the client connection's, `connected` for `connected`,
+`closed` for `disconnected`, and `<side> reconnecting <attempt> <delay> <code> peer|local "<detail>"` and `<side>
+reconnected new|resumed <security>` for its reconnect events. Each later attempt of the connector connects the client to
+a new server connection created at the attempt's time (over a new link when the case has one), which a server end
+accepts; the packets of earlier `transmit` steps are gone. A `close` step of the server may set `reconnect: true` to close
+with `network.restarting`. `dropTransport: true` ends the transport of both sides at once: the link loses its packets
+under way, or without a link both connections see the end of the transport, and the packets of earlier `transmit` steps
+are gone.
 
 The adapter records a trace: `<side> send <status>` and `<side> publish <status>` for each send,
 `<side> cancel true|false` for each cancel, `<side> endTick <status>` for each closed tick, `<side> packet <bytes>` for each transmitted packet,
-`cookie accept|retry <hex>|drop` for each cookie step, `<side> error invalidOperation|invalidArgument`
+`cookie accept|retry <hex>|drop` for each cookie step, `<side> fetch <status>` and `<side> resolve <status>` for each
+store call, `<side> cache <type> <count>` followed by `<side> entry <id> [<part>] <version> <json>` for each entry read,
+`<side> list <count>` followed by `<side> listed <id> [<part>]` for each listed handle, `<side> error invalidOperation|invalidArgument`
 for a rejected call, and after every step the events of the client and then of the server as
-`<side> connecting <bytes>`, `<side> connected`, `<side> message <route> <bytes>`, `<side> tick <number>`, `<side> progress
+`<side> connecting <bytes>`, `<side> connected`, `<side> message <route> <bytes>`, `<side> store <index>` when the cache of the store with that index changes, `<side> tick <number>`, `<side> progress
 <route> <id> <bytes>/<total>`, `<side> cancelled <route> <id> <code> peer|local` and `<side> closed
-<code> peer|local "<detail>"`. Bytes print as `-` when empty, as hexadecimal up to 32 bytes (512 for a
+<code> peer|local "<detail>"`, followed by ` cause` when the event carries a local cause. Bytes print as `-` when empty, as hexadecimal up to 32 bytes (512 for a
 packet), and otherwise as `<length>:<FNV-1a 64 hex>`. The expectation `network` holds the exact `trace` and
 optional `client` and `server` mappings with any of `state`, `security` (`none`, `encrypted` or
 `verified`), `roundTripMicroseconds`,
 `queuedSendBytes` and `pendingReceiveBytes`, or a standalone `error` with the `code` of a schema error
 or `invalidArgument` for options the connection rejects.
 
+*Since: 0.7.0:* A case declares in `requires: { optional: [...] }` exactly the optional capabilities its session
+needs beyond a client over a stream or message transport that receives stores, otherwise the document is invalid:
+`network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
+sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
+client step is `own`, `storeChanged`, `answer`, `compensationAnswer` or `setParty`, which need a client that owns stores with objects,
+`network-server-end` when the case has `serverEnd`, `network-resume` when the server's options set
+`resumeWindowMicroseconds` above 0 or `serverEnd` sets `maxSuspended` or `resume`, `network-store-views` when a source
+has an `owns` route with a [block](../Network.md#owns-blocks), `network-leases` when a step is `leases`, `lease` or `leaseView`, and
+`network-id-values` when a source declares a handle type with an [id of several values](../Schemas.md#ids-of-several-values), whose
+`id` in a step may be such a value in the `valueApi.value` transport instead of its text, and beside it
+`network-id-spelling` when a client step names a handle of such sources by the Text of its id (`id` of a handle, entry or
+operation entry, or `root`), which a client that does not check the spelling would send to the owner.
+A store the client owns without an `own` step answers as an owner without objects. A client port without these
+features, such as the TypeScript client, skips exactly those cases; one that replays a recorded server, as the
+TypeScript client does, may run the server-side `network-server-end`, `network-resume` and `network-leases` cases against it, and
+the `network-id-values` cases, whose ids it takes as their Text.
+
 ```yaml
 networkApi:
-  sources: ["wire messages :Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\nnetwork :Game as {\n  client sends :Commands reliable\n}\n"]
+  sources: ["wire messages Commands as (Move)\nmessage Move(x: :Number integer between 0 and 255)\nnetwork :Game as {\n  client sends Commands reliable\n}\n"]
   network: Game
   steps:
     - advance: 0
@@ -990,8 +1501,8 @@ Requires `document-api` and no GES source. `documentApi.text` reads
 the same repeated-text mapping as `valueApi.literal.text`. Alternatively,
 `documentApi.value` builds a document from a value with the `valueApi.value`
 encoding and an optional `schema` mapping with `kind` (`type` or `file`) and
-`name`. An optional `print` is `true` or a mapping of `indentation`, `lineWidth`
-and `prefixedUnits`; a document built from a value requires it. Printing reads
+`name`. An optional `print` is `true` or a mapping of `indentation`, `lineWidth`,
+`prefixedUnits` and `blocks` (a Boolean that printing without a schema ignores); a document built from a value requires it. Printing reads
 the printed text back with the same implementation.
 
 The expectation is a `document` mapping with exactly one outcome: the expected
@@ -1065,6 +1576,10 @@ opcodes:
 
 At least one constraint is required. Opcode names are exact canonical names.
 `contains` means count greater than zero; `excludes` means zero.
+
+A `bytecode` or `compileMetadata` expectation may add `warnings`, the ordered sequence of the compiler's warnings
+(Since: 0.7.0), each with the fields of a [`compileError` error](#compileerror-and-loaderror). It must match in
+length and order; `warnings: []` requires none. Without `warnings` the compiler's warnings are not compared.
 
 ### `bytecodeSnapshot`
 

@@ -6,9 +6,11 @@ using System.Collections.Generic;
 
 namespace GameEventScript.Network;
 
-// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. A stream or message transport sends
-// the head in fragments and removes it when sent; a datagram transport keeps each message until all its bytes are
-// acknowledged, sends new fragments at a cursor and resends lost ranges first. A bulk queue numbers its transfers when
+// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. Every transport keeps a message until
+// the peer acknowledged it (specs/Network.md#retention). A stream or message transport sends the first message not yet
+// written in fragments, then keeps it with the packet that carried its last fragment until the peer acknowledges that
+// packet; a datagram transport keeps each message until all its bytes are acknowledged, sends new fragments at a cursor
+// and resends lost ranges first. A bulk queue numbers its transfers when
 // they are queued and keeps a cancelled transfer as a placeholder until its cancel is sent in queue order.
 internal sealed class GesNetworkSendQueue(bool preassigned = false)
 {
@@ -30,6 +32,7 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
     private bool[] _done = new bool[8];
     private bool[] _cancelled = new bool[8];
     private string[] _codes = new string[8];
+    private long[] _packets = new long[8];
     private int _first;
     private int _count;
     private long _firstSerial;
@@ -39,17 +42,26 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
     // Whether the ids were assigned when the messages were queued.
     internal bool Preassigned => preassigned;
 
-    // Bytes of messages not yet completely sent, or on a datagram transport not yet acknowledged.
+    // Bytes of the messages the queue holds: not yet completely sent, or not yet acknowledged.
     internal long Bytes => _tail - _head;
 
-    // The send state of the head on a stream or message transport.
+    // On a stream or message transport: the messages, counted from the head, that are completely written and wait for
+    // the acknowledgement of their last packet, and the send state of the message after them.
+    internal int Written;
     internal bool Started;
     internal int Offset;
     internal ushort Id;
 
-    internal int CurrentRoute => _routes[_first];
+    // Whether a stream or message transport has a message not yet completely written.
+    internal bool HasUnwritten => _count > Written;
 
-    internal ReadOnlySpan<byte> Current => Entry(0);
+    // The serial of the first message not yet written on a stream or message transport; on a datagram transport, which
+    // writes none, of the first one not yet acknowledged.
+    internal long WrittenSerial => _firstSerial + Written;
+
+    internal int CurrentRoute => Route(Written);
+
+    internal ReadOnlySpan<byte> Current => Entry(Written);
 
     // On a datagram transport: the message, counted from the head, whose new fragments are sent next, whether it is
     // started, its offset, and the ranges of lost fragments to resend first.
@@ -73,6 +85,9 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
     internal void SetEntryId(int index, ushort id) => _ids[Slot(index)] = id;
 
     internal long Serial(int index) => _firstSerial + index;
+
+    // The serial the next queued message gets.
+    internal long NextSerial => _firstSerial + _count;
 
     internal bool Cancelled(int index) => _cancelled[Slot(index)];
 
@@ -149,6 +164,16 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         _lengths[slot] = length;
     }
 
+    // Removes the newest messages down to the count; none of them may be started.
+    internal void Truncate(int count)
+    {
+        while (_count > count)
+        {
+            _tail = _starts[Slot(_count - 1)];
+            _count--;
+        }
+    }
+
     private void Grow()
     {
         var size = _routes.Length * 2;
@@ -161,6 +186,7 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         var done = new bool[size];
         var cancelled = new bool[size];
         var codes = new string[size];
+        var packets = new long[size];
         for (var index = 0; index < _count; index++)
         {
             var slot = Slot(index);
@@ -173,6 +199,7 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
             done[index] = _done[slot];
             cancelled[index] = _cancelled[slot];
             codes[index] = _codes[slot];
+            packets[index] = _packets[slot];
         }
 
         _routes = routes;
@@ -184,20 +211,44 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         _done = done;
         _cancelled = cancelled;
         _codes = codes;
+        _packets = packets;
         _first = 0;
     }
 
-    // Removes the head message.
+    // Removes the head message of a datagram transport.
     internal void Pop()
+    {
+        RemoveHead();
+        if (Cursor > 0) Cursor--;
+    }
+
+    private void RemoveHead()
     {
         _head += _lengths[_first];
         _first = Slot(1);
         _count--;
         _firstSerial++;
+        if (_count == 0) _head = _tail = 0;
+    }
+
+    // Keeps the message being written on a stream or message transport, completely written in the packet, until the
+    // peer acknowledges that packet.
+    internal void MarkWritten(long packet)
+    {
+        _packets[Slot(Written)] = packet;
+        Written++;
         Started = false;
         Offset = 0;
-        if (Cursor > 0) Cursor--;
-        if (_count == 0) _head = _tail = 0;
+    }
+
+    // Removes the written messages whose last packet the peer acknowledged with the packet at the index.
+    internal void Release(long acknowledged)
+    {
+        while (Written > 0 && _packets[_first] <= acknowledged)
+        {
+            RemoveHead();
+            Written--;
+        }
     }
 
     // Moves the datagram cursor past a message whose last new fragment is sent.
@@ -246,9 +297,39 @@ internal sealed class GesNetworkSendQueue(bool preassigned = false)
         return relative >= 0 && relative < _count;
     }
 
+    // The serial of the first message held.
+    internal long FirstSerial => _firstSerial;
+
+    // The serial after the last message the peer can have received completely: on a stream or message transport the
+    // first one not completely written, on a datagram transport the first one whose fragments were not all sent once.
+    internal long SentSerial(bool datagram) => _firstSerial + (datagram ? Cursor : Written);
+
+    // A resumed session sends again from the message with the serial: the earlier ones, which the peer received, leave, and
+    // every later one is sent anew from offset 0, unwritten and unacknowledged (specs/Network.md#resuming).
+    internal void Rewind(long serial)
+    {
+        while (_count > 0 && _firstSerial < serial) RemoveHead();
+        Written = 0;
+        Started = false;
+        Offset = 0;
+        Cursor = 0;
+        CursorStarted = false;
+        CursorOffset = 0;
+        Lost.Clear();
+        for (var index = 0; index < _count; index++)
+        {
+            var slot = Slot(index);
+            _acknowledged[slot] = 0;
+            _done[slot] = _cancelled[slot];
+        }
+    }
+
+    // Drops every message; the serials continue, so a barrier below them stays open.
     internal void Clear()
     {
+        _firstSerial += _count;
         _head = _tail = _first = _count = 0;
+        Written = 0;
         Started = false;
         Offset = 0;
         Cursor = 0;
@@ -350,10 +431,20 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
     // Whether a message was ever completely sent: Id then names the newest one.
     internal bool HasSent;
 
-    internal void Set(ReadOnlySpan<byte> payload, bool member = false)
+    // The reliable serial below which every message must be written, on a datagram transport acknowledged, before the current
+    // or the waiting message starts: the store frames queued before it (specs/Network.md#store-frames).
+    internal long Barrier;
+    internal long WaitingBarrier;
+
+    // On a stream or message transport: whether the current buffer still holds the last completely written message, which a
+    // resumed session sends again.
+    private bool _resendable;
+
+    internal void Set(ReadOnlySpan<byte> payload, bool member = false, long barrier = 0)
     {
         if (HasCurrent && Started && !Sent)
         {
+            WaitingBarrier = barrier;
             if (_waiting.Length < payload.Length) _waiting = new byte[Math.Max(payload.Length, _waiting.Length * 2)];
             payload.CopyTo(_waiting);
             WaitingLength = payload.Length;
@@ -365,7 +456,9 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
 
         if (_current.Length < payload.Length) _current = new byte[Math.Max(payload.Length, _current.Length * 2)];
         payload.CopyTo(_current);
+        _resendable = false;
         CurrentMember = member || (HasCurrent && !Started && CurrentMember);
+        Barrier = barrier;
         CurrentLength = payload.Length;
         HasCurrent = true;
         Started = Sent = false;
@@ -385,6 +478,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
             (_current, _waiting) = (_waiting, _current);
             CurrentLength = WaitingLength;
             CurrentMember = WaitingMember;
+            Barrier = WaitingBarrier;
             HasWaiting = false;
             Lost.Clear();
             return;
@@ -398,6 +492,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         }
 
         HasCurrent = false;
+        _resendable = true;
     }
 
     // Queues a lost fragment for resending while its message is still current and no newer one waits.
@@ -408,9 +503,39 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
 
     internal void Clear()
     {
-        HasCurrent = HasWaiting = Started = Sent = CurrentMember = WaitingMember = HasSent = false;
+        HasCurrent = HasWaiting = Started = Sent = CurrentMember = WaitingMember = HasSent = _resendable = false;
         Offset = 0;
         Lost.Clear();
+    }
+
+    // A resumed session (specs/Network.md#resuming): the newest state, sent or not, is sent again in full under a restarted
+    // numbering, since the drop may have lost it; no state is a tick member any longer.
+    internal void Resume()
+    {
+        if (HasWaiting)
+        {
+            (_current, _waiting) = (_waiting, _current);
+            CurrentLength = WaitingLength;
+            Barrier = WaitingBarrier;
+            HasWaiting = false;
+            HasCurrent = true;
+        }
+        else if (_resendable)
+        {
+            HasCurrent = true;
+        }
+
+        Started = Sent = HasSent = CurrentMember = WaitingMember = _resendable = false;
+        Offset = 0;
+        NextId = Id = 0;
+        Lost.Clear();
+    }
+
+    // Drops every message and restarts the numbering, as for a new session.
+    internal void Reset()
+    {
+        Clear();
+        NextId = Id = 0;
     }
 
     // Drops the messages not yet started; a started one is completed. Returns whether a dropped one was a tick member.
@@ -420,6 +545,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         HasWaiting = WaitingMember = false;
         if (Started) return member;
         member |= HasCurrent && CurrentMember;
+        if (HasCurrent) _resendable = false;
         HasCurrent = CurrentMember = false;
         return member;
     }
@@ -438,6 +564,14 @@ internal sealed class GesNetworkReassembly
     internal ushort NextId;
 
     internal ReadOnlySpan<byte> Message => _buffer.AsSpan(0, Received);
+
+    // Drops a partly received message; a new session also restarts the numbering.
+    internal void Reset(bool numbering)
+    {
+        Active = false;
+        Received = 0;
+        if (numbering) NextId = 0;
+    }
 
     internal void Start(uint channel, ushort id, uint total)
     {
@@ -606,6 +740,14 @@ internal sealed class GesNetworkOrderedReceive
         if (_retained + message.Capacity > _retention) message.FreeStorage();
         _retained += message.Capacity;
         _free.Push(message);
+    }
+
+    // Drops the messages being received; a new session also restarts the numbering.
+    internal void Reset(bool numbering)
+    {
+        for (var slot = 0; slot < Window; slot++)
+            if (_messages[slot] is { } message) Release(message);
+        if (numbering) NextId = 0;
     }
 
     // The next message to report when it is complete or cancelled; null otherwise.

@@ -37,6 +37,8 @@ internal enum GesComputedOp : byte
     HasValue,
     Sum,
     Count,
+    Any,
+    All,
     Power,
     Sqrt,
     Cbrt,
@@ -67,11 +69,19 @@ internal enum GesComputedOp : byte
     Poly,
     PolyOf,
     Part,
-    PointCount
+    PointCount,
+
+    // The handle of the entry a visibility rule tests, and a party value (Path[0]) of its network.
+    Self,
+    Party,
+
+    // A meta member of the handle that the child gives, Path[0]: `root`, the root's handle, or `id` or `part`, a Number.
+    Meta
 }
 
-// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, or a record or list
-// that only a path, `has value` or an aggregate reads.
+// The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
+// that only a path, `has value` or an aggregate reads, a closed Tag or a handle, which only `=`, `<>` and `has value` read,
+// or a date and time value, which comparisons, choices, `default`, `has value` and its numeric parts read.
 internal enum GesComputedType : byte
 {
     Number,
@@ -83,7 +93,16 @@ internal enum GesComputedType : byte
     Point,
     Box,
     Disc,
-    Poly
+    Poly,
+    Tag,
+    Handle,
+    Instant,
+    DateTime,
+    Date,
+    Time,
+    YearWeek,
+    YearMonth,
+    Duration
 }
 
 // A checked expression. Units are resolved at binding: each node knows its static type and unit, and an operation knows the
@@ -107,7 +126,8 @@ internal sealed class GesComputedNode
     // The literal as an exact decimal, which the canonical form writes.
     internal GesSchemaDecimal Decimal { get; init; }
 
-    // The field names from the record, or from the element for Item; for Sum and Count, the list; for Part, the part's name.
+    // The field names from the record, or from the element for Item; for Part, the part's name;
+    // for Meta, the member's name.
     internal string[] Path { get; init; } = [];
 
     // For a path: whether each field on it is optional, and how many of its leading fields `has value` around the read
@@ -124,6 +144,32 @@ internal sealed class GesComputedNode
     internal bool Second { get; init; }
 
     internal bool Third { get; init; }
+
+    // The members of the closed tag set a Tag field reads; null for a tag literal and every other node.
+    internal string[]? Tags { get; init; }
+
+    // The handle type a node of type Handle gives.
+    internal GesResolvedHandle? Handle { get; init; }
+
+    // The parts a node of type Duration may hold: those of its field's form, or all where the forms of a choice differ.
+    internal GesSchemaDurationForm Form { get; init; }
+
+    // For a path, the declared type of the stored number, spatial value or list it reaches, or the computed field it ends at.
+    internal GesResolvedType? Stored { get; init; }
+
+    internal GesResolvedComputed? Computed { get; init; }
+
+    // The handle read whose identity a meta member gives, through every meta member; the node itself for any other node. A meta
+    // member is present exactly where that handle is.
+    internal GesComputedNode Identified
+    {
+        get
+        {
+            var node = this;
+            while (node.Op == GesComputedOp.Meta) node = node.Children[0];
+            return node;
+        }
+    }
 }
 
 internal enum GesComputedKind : byte
@@ -138,11 +184,20 @@ internal enum GesComputedKind : byte
     Point,
     Box,
     Disc,
-    Poly
+    Poly,
+    Tag,
+    Handle,
+    Instant,
+    DateTime,
+    Date,
+    Time,
+    YearWeek,
+    YearMonth,
+    Duration
 }
 
-// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, or
-// nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
+// A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, a tag, a
+// handle, or nothing. Units are static, so the value carries none. A Vector or Point never holds NaN, which makes it nothing, and holds
 // zero as +0, as the virtual machine stores them; a Box, Disc or Poly holds the geometry library's value.
 internal readonly struct GesComputedValue
 {
@@ -189,8 +244,19 @@ internal readonly struct GesComputedValue
 
     internal static GesComputedValue OfBoolean(bool value) => new(value ? GesComputedKind.True : GesComputedKind.False, 0, 0);
 
-    // The spatial value: a GesVector, GesPoint, GesBox, GesDisc or GesPoly.
+    // The spatial value: a GesVector, GesPoint, GesBox, GesDisc or GesPoly; the name of a Tag; the GesHandle of a Handle.
     internal object? Shape { get; }
+
+    internal static GesComputedValue OfTag(string name) => new(GesComputedKind.Tag, 0, 0, name);
+
+    internal static GesComputedValue OfHandle(GesHandle handle) => new(GesComputedKind.Handle, 0, 0, handle);
+
+    // The root of a handle of a type with a root, which holds that handle instead of a new one: the root has its id and no part.
+    internal static GesComputedValue OfRoot(GesHandle handle) => new(GesComputedKind.Handle, 1, 0, handle);
+
+    internal bool IsRoot => Kind == GesComputedKind.Handle && Integer == 1;
+
+    internal GesHandle Handle => (GesHandle)Shape!;
 
     internal GesVector Vector => (GesVector)Shape!;
 
@@ -212,6 +278,55 @@ internal readonly struct GesComputedValue
 
     // A rounded number: an Int64, saturated at its bounds as the virtual machine rounds.
     internal static GesComputedValue OfRounded(double value) => OfInteger(GesNumber.ToIntegerSaturated(value));
+
+    // A date or time value of one count (specs/Semantics/Time.md#values): the kind Instant to YearMonth with its count.
+    internal static GesComputedValue OfTemporal(GesComputedKind kind, long count) => new(kind, count, 0);
+
+    // A Duration: its milliseconds, and its months and days where either is not zero.
+    internal static GesComputedValue OfDuration(long months, long days, long milliseconds)
+        => new(GesComputedKind.Duration, milliseconds, 0, months == 0 && days == 0 ? null : new Calendar(months, days));
+
+    internal bool IsTemporal => Kind is >= GesComputedKind.Instant and <= GesComputedKind.Duration;
+
+    internal long Months => Shape is Calendar calendar ? calendar.Months : 0;
+
+    internal long Days => Shape is Calendar calendar ? calendar.Days : 0;
+
+    // The months and days of a Duration that has them, as Swift's shape `calendar` holds them.
+    private sealed class Calendar(long months, long days)
+    {
+        internal long Months { get; } = months;
+
+        internal long Days { get; } = days;
+    }
+}
+
+// The date and time values of computed fields (specs/Schemas.md#computed-date-and-time): they compare, and their numeric parts
+// are whole numbers, as the virtual machine reads them.
+internal static class GesComputedTemporal
+{
+    // The order of two values of one type, nothing where either is nothing or where two Durations do not compare (R11).
+    internal static GesComputedValue Compare(GesComputedValue a, GesComputedValue b, int relation)
+    {
+        if (a.IsNothing || b.IsNothing || a.Kind != b.Kind) return GesComputedValue.Nothing;
+        int? order = a.Kind == GesComputedKind.Duration
+            ? Runtime.GesTemporalMath.CompareDurations(a.Months, a.Days, a.Integer, b.Months, b.Days, b.Integer)
+            : a.Integer.CompareTo(b.Integer);
+        if (order is not { } value) return GesComputedValue.Nothing;
+        return GesComputedValue.OfBoolean(relation switch { 0 => value < 0, 1 => value <= 0, 2 => value > 0, _ => value >= 0 });
+    }
+
+    // Equality of kind and count, and of every part of a Duration.
+    internal static bool Equal(GesComputedValue a, GesComputedValue b) => a.Kind == b.Kind && a.Integer == b.Integer && a.Months == b.Months && a.Days == b.Days;
+
+    internal static bool IsTemporal(GesComputedType type) => type is >= GesComputedType.Instant and <= GesComputedType.Duration;
+
+    // The kind of the values of a temporal type.
+    internal static GesComputedKind Kind(GesComputedType type) => GesComputedKind.Instant + (type - GesComputedType.Instant);
+
+    // A numeric part as an integer; nothing for nothing.
+    internal static GesComputedValue Part(GesComputedValue value, string name)
+        => value.IsNothing ? GesComputedValue.Nothing : GesSchemaTemporal.Part(value.Kind, value.Integer, value.Months, value.Days, name) is { } part ? GesComputedValue.OfInteger(part) : GesComputedValue.Nothing;
 }
 
 // The operations of the GES virtual machine on the scalars of computed fields, with the unit checks resolved at binding.
@@ -318,10 +433,34 @@ internal static class GesComputedMath
     {
         if (a.IsNothing || b.IsNothing) return GesComputedValue.Nothing;
         bool equal;
-        if (!a.IsNumeric || !b.IsNumeric) equal = a.Kind == b.Kind;
+        // Tags compare their names as exact scalar sequences, handles their type and identity without the version.
+        if (a.Kind == GesComputedKind.Tag || a.Kind == GesComputedKind.Handle) equal = a.Kind == b.Kind && a.Shape!.Equals(b.Shape);
+        else if (a.IsTemporal) equal = GesComputedTemporal.Equal(a, b);
+        else if (!a.IsNumeric || !b.IsNumeric) equal = a.Kind == b.Kind;
         else if (a.Kind == GesComputedKind.Integer && b.Kind == GesComputedKind.Integer) equal = sameUnit && a.Integer == b.Integer;
         else equal = sameUnit && GesNumber.EqualsWithinUlps(a.Numeric, b.Numeric, GesNumber.RuntimeEqualityUlps);
         return GesComputedValue.OfBoolean(equal != negate);
+    }
+
+    // `=` or `<>` of two handles of which at least one is the root of another. Binding gives both one handle type, whose handles
+    // have no part, so the ids decide; a handle read from a state that holds one of another type is never equal.
+    internal static GesComputedValue EqualRoots(GesComputedValue a, GesComputedValue b, string type, bool negate)
+    {
+        if (a.IsNothing || b.IsNothing) return GesComputedValue.Nothing;
+        var equal = (a.IsRoot || a.Handle.TypeName == type) && (b.IsRoot || b.Handle.TypeName == type) && GesHandle.KeyEquals(a.Handle.Id, b.Handle.Id);
+        return GesComputedValue.OfBoolean(equal != negate);
+    }
+
+    // A meta member of a handle of the type, without reading a state and without a new handle; nothing for nothing and for a
+    // handle of another type, which only a state that does not fit its schema holds.
+    internal static GesComputedValue Meta(GesComputedValue value, string type, string name)
+    {
+        if (value.Kind != GesComputedKind.Handle) return GesComputedValue.Nothing;
+        var handle = value.Handle;
+        if (!value.IsRoot && handle.TypeName != type) return GesComputedValue.Nothing;
+        if (name == "root") return GesComputedValue.OfRoot(handle);
+        var key = name == "id" ? handle.Id : handle.Part;
+        return key.ValueKind == GesBytecodeTypeKind.Integer ? GesComputedValue.OfInteger(key.AsInteger()) : GesComputedValue.Nothing;
     }
 
     internal static GesComputedValue Not(GesComputedValue a)
@@ -562,6 +701,12 @@ internal abstract class GesComputedScope
     internal abstract int Count(string[] path);
 
     internal abstract GesComputedScope Element(string[] path, int index);
+
+    // The handle of the entry a visibility rule tests; nothing outside a rule.
+    internal virtual GesComputedValue Self() => GesComputedValue.Nothing;
+
+    // A party value of the network whose visibility rule reads it; nothing where it is not set and outside a rule.
+    internal virtual GesComputedValue Party(string name) => GesComputedValue.Nothing;
 }
 
 internal static class GesComputedEvaluation
@@ -577,6 +722,10 @@ internal static class GesComputedEvaluation
                 return scope.Read(node.Path, node.Type == GesComputedType.Percentage);
             case GesComputedOp.Item:
                 return item!.Read(node.Path, node.Type == GesComputedType.Percentage);
+            case GesComputedOp.Self:
+                return scope.Self();
+            case GesComputedOp.Party:
+                return scope.Party(node.Path[0]);
             case GesComputedOp.Negate when node.Type == GesComputedType.Vector:
                 return GesComputedSpatial.Negate(Evaluate(children[0], scope, item));
             case GesComputedOp.Negate:
@@ -633,6 +782,8 @@ internal static class GesComputedEvaluation
 
                 return GesComputedValue.OfPoly(new GesPoly(points));
             }
+            case GesComputedOp.Part when GesComputedTemporal.IsTemporal(children[0].Type):
+                return GesComputedTemporal.Part(Evaluate(children[0], scope, item), node.Path[0]);
             case GesComputedOp.Part:
                 return GesComputedSpatial.Part(Evaluate(children[0], scope, item), node.Path[0]);
             case GesComputedOp.PointCount:
@@ -647,14 +798,28 @@ internal static class GesComputedEvaluation
                 return GesComputedMath.Multiply(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Second, node.Third);
             case GesComputedOp.Divide:
                 return GesComputedMath.Divide(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Second, node.Third);
+            case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual when GesComputedTemporal.IsTemporal(children[0].Type):
+                return GesComputedTemporal.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.Op - GesComputedOp.Less);
             case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual:
                 return GesComputedMath.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op - GesComputedOp.Less);
+            case GesComputedOp.Meta:
+                return GesComputedMath.Meta(Evaluate(children[0], scope, item), children[0].Handle!.Name, node.Path[0]);
+            case GesComputedOp.Equal or GesComputedOp.NotEqual when children[0].Op == GesComputedOp.Meta || children[1].Op == GesComputedOp.Meta:
+            {
+                var a = Evaluate(children[0], scope, item);
+                var b = Evaluate(children[1], scope, item);
+                return children[0].Handle is { } type ? GesComputedMath.EqualRoots(a, b, type.Name, node.Op == GesComputedOp.NotEqual) : GesComputedMath.Equal(a, b, node.First, node.Op == GesComputedOp.NotEqual);
+            }
             case GesComputedOp.Equal or GesComputedOp.NotEqual:
                 return GesComputedMath.Equal(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op == GesComputedOp.NotEqual);
-            case GesComputedOp.And:
-                return GesComputedMath.And(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item));
-            case GesComputedOp.Or:
-                return GesComputedMath.Or(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item));
+            case GesComputedOp.And or GesComputedOp.Or:
+            {
+                // Like the VM, a false left side of `and` (a true one of `or`) decides without the right side.
+                var left = Evaluate(children[0], scope, item);
+                if (left.Kind == (node.Op == GesComputedOp.And ? GesComputedKind.False : GesComputedKind.True)) return left;
+                var right = Evaluate(children[1], scope, item);
+                return node.Op == GesComputedOp.And ? GesComputedMath.And(left, right) : GesComputedMath.Or(left, right);
+            }
             case GesComputedOp.Choice:
                 for (var index = 0; index + 1 < children.Length; index += 2)
                     if (Evaluate(children[index + 1], scope, item).Kind == GesComputedKind.True) return Evaluate(children[index], scope, item);
@@ -697,7 +862,24 @@ internal static class GesComputedEvaluation
             case GesComputedOp.Count:
             {
                 var source = children[0];
-                return GesComputedValue.OfInteger((source.Op == GesComputedOp.Item ? item! : scope).Count(source.Path));
+                var list = source.Op == GesComputedOp.Item ? item! : scope;
+                var count = list.Count(source.Path);
+                if (children.Length == 1) return GesComputedValue.OfInteger(count);
+                var passed = 0;
+                for (var index = 0; index < count; index++)
+                    if (Evaluate(children[1], scope, list.Element(source.Path, index)).Kind == GesComputedKind.True) passed++;
+                return GesComputedValue.OfInteger(passed);
+            }
+            case GesComputedOp.Any or GesComputedOp.All:
+            {
+                // `any` stops at the first condition that is true, `all` at the first that is not.
+                var source = children[0];
+                var list = source.Op == GesComputedOp.Item ? item! : scope;
+                var count = list.Count(source.Path);
+                var any = node.Op == GesComputedOp.Any;
+                for (var index = 0; index < count; index++)
+                    if ((Evaluate(children[1], scope, list.Element(source.Path, index)).Kind == GesComputedKind.True) == any) return GesComputedValue.OfBoolean(any);
+                return GesComputedValue.OfBoolean(!any);
             }
             case GesComputedOp.Power:
                 return GesComputedMath.Power(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item));
@@ -722,6 +904,7 @@ internal static class GesComputedCanonical
             case GesComputedOp.Literal:
                 builder.Append(node.Literal.Kind switch
                 {
+                    GesComputedKind.Tag => "tag " + (string)node.Literal.Shape!,
                     GesComputedKind.True => "true",
                     GesComputedKind.False => "false",
                     _ => node.Type == GesComputedType.Percentage ? "percentage " + node.Decimal.Canonical
@@ -732,18 +915,15 @@ internal static class GesComputedCanonical
                 builder.Append(node.Op == GesComputedOp.Field ? "field" : "item");
                 foreach (var name in node.Path) builder.Append(' ').Append(name);
                 break;
-            case GesComputedOp.Part:
-                builder.Append("part ").Append(node.Path[0]).Append(' ');
-                Write(node.Children[0], builder);
+            case GesComputedOp.Self:
+                builder.Append("self");
                 break;
-            case GesComputedOp.Sum or GesComputedOp.Count:
-                builder.Append(node.Op == GesComputedOp.Sum ? "sum" : "count");
-                foreach (var child in node.Children)
-                {
-                    builder.Append(' ');
-                    Write(child, builder);
-                }
-
+            case GesComputedOp.Party:
+                builder.Append("party ").Append(node.Path[0]);
+                break;
+            case GesComputedOp.Part or GesComputedOp.Meta:
+                builder.Append(Name(node.Op)).Append(' ').Append(node.Path[0]).Append(' ');
+                Write(node.Children[0], builder);
                 break;
             default:
                 builder.Append(Name(node.Op));
@@ -784,6 +964,8 @@ internal static class GesComputedCanonical
         GesComputedOp.HasValue => "hasValue",
         GesComputedOp.Sum => "sum",
         GesComputedOp.Count => "count",
+        GesComputedOp.Any => "any",
+        GesComputedOp.All => "all",
         GesComputedOp.Field => "field",
         GesComputedOp.Item => "item",
         GesComputedOp.Power => "power",
@@ -817,6 +999,9 @@ internal static class GesComputedCanonical
         GesComputedOp.PolyOf => "polyOf",
         GesComputedOp.Part => "part",
         GesComputedOp.PointCount => "pointCount",
+        GesComputedOp.Self => "self",
+        GesComputedOp.Party => "party",
+        GesComputedOp.Meta => "meta",
         _ => "literal"
     };
 }

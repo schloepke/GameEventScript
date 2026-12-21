@@ -51,6 +51,15 @@ its line is an illegal token of that backtick alone. The parser compares
 contextual words such as `from`, `where` or `strict` with identifiers whose
 spelling is their value, so a name in backticks never matches one.
 
+> **Since: 0.7.0** — handle types
+
+`@` directly followed by an ASCII uppercase letter starts one handle-type token over
+the name, joined like a type name, and a directly following `~`, as in `@Unit~`.
+A directly following `(:Name)` of a type name joins the token before the `~`, as in
+`@Unit(:UnitDisplay)~` (**Since: 0.7.0** — projections); with whitespace or
+anything else inside the parentheses the token ends before `(`.
+`@` before anything else keeps its existing meaning.
+
 Offsets are indices of the port's string storage; lines and columns are
 one-based and columns count Unicode scalars. Numeric token values are read by
 the Compiler, not the lexer.
@@ -73,15 +82,45 @@ source nesting limit turns the innermost open statement and the rest of the
 source into one error node and ends parsing. The tree carries the source's
 syntax diagnostics in source order.
 
+> **Since: 0.7.0** — internal stores and transactions
+
+A `handle` declaration of an [internal store](Language.md#internal-stores) is a
+`HandleDefinition` node; `handle` starts one only when a handle-type token follows it,
+otherwise the word keeps its existing meanings. A `transaction` block is a
+`TransactionBlock` node holding one `Block`, whether it stands as a statement or as the
+value of a `let`. Each [verb](Language.md#transactions) is a `VerbStatement` node: a verb
+word (`set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove`) starts one
+only when the next token on the same line can begin an operand, so a variable named like a
+verb still starts an expression statement.
+
+> **Since: 0.7.0** — subscriptions
+
+`subscribe` and `unsubscribe` followed on the same line by a token that can begin an operand form a
+`SubscribeExpression` node, as a statement and inside an expression; otherwise both words keep their existing
+meanings. Placing one in a transaction block or a change request handler is checked on the tree
+([Language](Language.md#subscriptions)).
+
+> **Since: 0.7.0** — change requests
+
+`on changeRequest(...) for @Type { ... }` is a `ChangeRequestHandler` node. Inside its body,
+`accept` and `reject` at the start of a statement are a `DecisionStatement` node, `reject`
+with an optional tag; elsewhere both words keep their existing meanings. `refuse` at the start of a
+statement there, followed on the same line by a token that can begin an operand, is a
+`RefusalStatement` node: the entry expression, an optional `at` place of field names (role
+`Member`) each with an optional bracketed index expression, joined by `.`, and an optional `with`
+tag; otherwise `refuse` keeps its meaning as a name.
+
 ## Roles
 
 The parser records a role for each token whose meaning depends on its
 position: bindings by their binding construct (let, condition, loop, selector,
-weight, fold accumulator, generated collection), parameters and fields with or
+weight, fold accumulator, generated collection, deferred-send entry `as`
+(**Since: 0.7.0**)), parameters and fields with or
 without label, called and declared callables, predicate tests, argument
 labels, members, map keys, message names, inline-assembly declarations,
 opcodes and labels, and identifiers that the grammar reads as contextual
-keywords such as `between` or `first`. Other tokens have no role. Validation
+keywords such as `between` or `first`, including `handle`, `type` before `of`, the verb words and their
+connecting words such as `from` or `least` (**Since: 0.7.0**). Other tokens have no role. Validation
 and highlighting read roles instead of reinterpreting the tokens.
 
 An expression node additionally records the token range its diagnostics point
@@ -100,7 +139,15 @@ block. Fragment parsing serves highlighting; compilation parses whole sources.
 `GesSyntaxValidator` checks the rules a single source decides on its own tree:
 name spelling, repeated parameters, argument labels, record fields and
 bindings, the forms of the system endpoints, removed type names,
-shadowing and variable references without a visible binding. It runs only on a
+shadowing, variable references without a visible binding, and the placement of
+verbs and transaction blocks (`validate.verbOutsideTransaction` for a verb outside a
+block, `validate.forbiddenInTransaction` for a send, `cancel` or nested block inside one;
+**Since: 0.7.0**), and the use of a deferred send's `as` binding, which must be
+the whole value of exactly one direct message argument (`validate.boundEntryArgument`;
+**Since: 0.7.0**), and the form of a change request handler: its single untyped
+parameter (`validate.invalidChangeRequestHandler`), the statements and expressions it may not
+contain (`validate.forbiddenInChangeRequest`) and a decision on every path
+(`validate.undecidedChangeRequest`; **Since: 0.7.0**). It runs only on a
 tree without syntax errors. The Compiler keeps
 the rules that need other sources, the external catalog or the host, and
 reports both groups in the order
@@ -131,7 +178,29 @@ builds a value tree of scalars, containers and explicit forms. Runtime builds
 the document value from that tree and constructs the explicit forms, which
 reports construction errors and the Range materialization total. The
 recognition of number text and the parameters of the explicit forms live in
-Syntax and are shared with Runtime's `parse`.
+Syntax and are shared with Runtime's `parse`. One number reader splits every
+number text of GES once, in source, documents, `parse`, casts and
+[schemas](Schemas.md#grammar), and converts it either to an exact Int64 or
+binary64 value or, for schemas, to an exact decimal.
+
+> **Since: 0.7.0** — stores
+
+The reader also reads [store files](Documents.md#store-files) into their header
+type, imports, module blocks and entries, and reads state documents in a mode that
+accepts [references](Documents.md#references) and pinned handles as reference nodes.
+Each file reports at most its first reading error. Runtime's store reading resolves
+the imports through the host's files, the ids and references and the schema check, and
+builds the values; no step that needs other files lives in Syntax.
+
+> **Since: 0.7.0** — blocks
+
+In the mode that reads bare names, the reader also reads [blocks](Documents.md#blocks)
+into neutral block nodes: the head word and its offset, the optional positional value,
+the labelled values with their offsets, and the optional body as a List with the offset
+of its `{`, together with the error reading reported for the block's text before blocks
+were read. A block node is no value; only Runtime's [schema check](Schemas.md#block-documents)
+gives it one, as the record it spells, or reports that pending error. Each read lists
+the offsets of the head words it read, which highlighting categorizes.
 
 ## Verification
 

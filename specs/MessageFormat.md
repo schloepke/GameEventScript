@@ -61,14 +61,53 @@ There are no public Integer/Binary64 value tags.
 | `Range` | `from`, `to`, `step`: unitless numeric Text |
 | `Series` | `kind`: `"fibonacci"` or `"factorial"`; `offset`: nonnegative Int64 numeric Text |
 | `Handler` | `name`: message name; `labels`: ordered argument labels |
+| `HandlerSet` | `handlers`: the signatures in order, each an object with `name` and `labels` as for `Handler`; a repeated signature is invalid. *Since: 0.7.0* |
+| `Type` | `value`: the canonical text of a [type value](Language.md#type-values), such as `":Quantity(m/s)"`, `"@Drone(:View)"` or `":List(:Actor) max 3"`; any other spelling is invalid. *Since: 0.7.0* |
+| `Instant`, `DateTime`, `Date`, `Time`, `YearWeek`, `YearMonth`, `Duration` | `value`: the [extended ISO text](Semantics/Time.md#writing) of the [date and time value](#date-and-time-values), such as `"2026-12-16"` or `"PT36H"`. *Since: 0.7.0* |
 | `Message` | `value`: message object |
+| `Handle` | `name`: handle type name; `id`: a Number with integer storage and unit `""`, or a Text value object; for a type with a root `name` is that type's name and `id` its root's, and a handle with a part additionally has `part`: like `id`; a keyed handle with a part additionally has `keyed`: `true`; optionally `version`: a Number value object for a revision or a Bytes value object of 20 or 32 bytes; an attached handle's version is its root's, a keyed handle's its own. *Since: 0.7.0* |
+
+### Date and time values
+
+> **Since: 0.7.0**
+
+A [date and time value](Semantics/Time.md) writes its type name and its canonical extended text:
+`{"type":"Date","value":"2026-12-16"}`, `{"type":"Instant","value":"2026-12-16T09:00Z"}`. Readers accept only that
+canonical text: the basic format, a week or ordinal date, an offset other than `Z`, `09:00:00` for `09:00`, `P2W` for
+`P14D` or any other spelling is `message.invalidValue`. The [content hash](Schemas.md#content-hash) and every export that uses
+product JSON follow.
+
+### Number writing
+
+> **Since: 0.7.0**
+
+Writers spell every numeric Text of a value object, Number, Percentage, Vector and Point components, Range
+endpoints and steps, Dice rolls and Series offsets, by one rule, so that equal values write equal bytes in every port:
+
+- a value with Int64 storage writes as a decimal integer, with a leading `-` when negative and no leading zeroes or `+`;
+- a finite binary64 writes as the shortest decimal that reads back to the same binary64 bits, with `.` as the
+  decimal point, a lowercase `e` as the exponent marker, no `+` in a positive exponent and no exponent leading zeroes;
+  with its first significant digit at the decimal exponent *e* (the value is d.ddd × 10^*e*), it writes plain digits
+  when −5 < *e* < 17 and otherwise the digits with one integer digit and `e` *e*, as `12345678901234568`,
+  `0.0001`, `1e17`, `1.5e-5` and `5e-324` show;
+- both signed zeroes write as `0`;
+- infinity writes as `Infinity` or `-Infinity`.
+
+The rule is the [canonical scalar encoding](Semantics/Numbers.md#canonical-conformance-scalar-encoding) of the
+Conformance transport with a fixed choice between plain and exponent spelling; it does not constrain `as :Text`.
+Readers accept every numeric Text that [Numbers](Semantics/Numbers.md) reads. Product JSON, the
+[content hash](Schemas.md#content-hash) and the hashed [change bases](HostRuntime.md#change-bases) all write numbers by
+this rule.
 
 Numeric decoding and normalization follow [Numbers](Semantics/Numbers.md).
 Number payloads do not embed units or percent suffixes. NaN is not a Number
 value; its canonical value representation is Nothing. Number infinities use
 `Infinity` and `-Infinity`. Percentage and Range components must be finite.
 Map/Record writers order entries by Unicode scalar key order; duplicate decoded
-keys are rejected. Scalar-distinct Unicode keys remain distinct.
+keys are rejected. A Map entry key may also be a Handle object without a version;
+such entries follow the Text keys in the [key order](Language.md#handles) of handles.
+*Since: 0.7.0 — handle keys.* Refs are never written: encoding a value that
+contains one fails with `message.invalidValue`. Scalar-distinct Unicode keys remain distinct.
 
 A Record contains immutable typed field data. Decoding never resolves a Record
 definition and never invokes its constructor. External values are exported as

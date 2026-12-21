@@ -13,12 +13,52 @@ namespace GameEventScript.Generator;
 // as exact decimals and binary64 values as their bit patterns. Both ports write identical bytes.
 internal static class GesSchemaLayoutJson
 {
-    internal static string Write(GesSchemaLayout layout)
+    // The smallest generation layout that holds a handle type with the id, written without white space outside strings: the
+    // form a TypeScript handle of an id of several values binds its handle type from.
+    internal static string IdLayout(string name, GesLayoutEncoding id)
     {
         var json = new Writer();
         json.BeginObject();
         json.Number("layout", GesSchemaLayout.Version);
-        json.Strings("roots", layout.Roots);
+        json.BeginArray("types");
+        json.EndArray();
+        json.BeginArray("handles");
+        json.BeginObject();
+        json.String("name", name);
+        json.Key("id");
+        Encoding(json, id);
+        json.EndObject();
+        json.EndArray();
+        json.EndObject();
+        var text = json.ToString();
+        var compact = new StringBuilder(text.Length);
+        var quoted = false;
+        for (var index = 0; index < text.Length; index++)
+        {
+            var character = text[index];
+            if (quoted)
+            {
+                compact.Append(character);
+                if (character == '\\') compact.Append(text[++index]);
+                else if (character == '"') quoted = false;
+            }
+            else if (character == '"')
+            {
+                compact.Append(character);
+                quoted = true;
+            }
+            else if (character is not (' ' or '\n')) compact.Append(character);
+        }
+
+        return compact.ToString();
+    }
+
+    internal static string Write(GesSchemaLayout layout)
+    {
+        var json = new Writer { HandleProjections = layout.Networks.Exists(network => network.Stores.Count > 0) };
+        json.BeginObject();
+        json.Number("layout", GesSchemaLayout.Version);
+        json.Strings("roots", layout.RootNames);
         json.BeginArray("parameters");
         foreach (var parameter in layout.Parameters)
         {
@@ -34,6 +74,50 @@ internal static class GesSchemaLayoutJson
         json.BeginArray("types");
         foreach (var type in layout.Types) Type(json, type);
         json.EndArray();
+        // Layouts without a handle type keep their form.
+        if (layout.Handles.Count > 0)
+        {
+            json.BeginArray("handles");
+            foreach (var handle in layout.Handles)
+            {
+                json.BeginObject();
+                json.String("name", handle.Name);
+                json.String("hash", Hex(handle.Hash));
+                if (handle.State.Length > 0) json.String("state", handle.State);
+                if (handle.HasPart || handle.PartlessRoot.Length > 0) json.String("form", handle.Keyed ? "keyed" : "attached");
+                if (handle.HasPart)
+                {
+                    json.String("root", handle.Root);
+                    json.Key("part");
+                    Encoding(json, handle.Part!);
+                }
+                else
+                {
+                    if (handle.PartlessRoot.Length > 0) json.String("root", handle.PartlessRoot);
+                    json.Key("id");
+                    Encoding(json, handle.Id!);
+                }
+
+                if (!handle.HasPart || handle.Keyed)
+                {
+                    json.Key("version");
+                    json.BeginValueObject();
+                    json.String("kind", GesLayoutHandle.VersionName(handle.Version));
+                    if (handle.Revision is { } revision)
+                    {
+                        json.Key("encoding");
+                        Encoding(json, revision);
+                    }
+
+                    json.EndObject();
+                }
+
+                json.EndObject();
+            }
+
+            json.EndArray();
+        }
+
         // Layouts without a network keep their form.
         if (layout.Networks.Count > 0)
         {
@@ -50,13 +134,67 @@ internal static class GesSchemaLayoutJson
                     json.Number("index", route.Index);
                     json.String("side", route.Side);
                     json.String("verb", route.Verb);
-                    json.String("root", route.Root);
+                    json.String("root", route.RootName);
                     json.String("class", route.Class);
                     json.Number("rateMicroseconds", route.RateMicroseconds);
                     json.EndObject();
                 }
 
                 json.EndArray();
+                if (network.Parties.Length > 0)
+                {
+                    json.BeginArray("parties");
+                    foreach (var party in network.Parties)
+                    {
+                        json.BeginObject();
+                        json.String("name", party.Name);
+                        var type = new StringBuilder();
+                        GesSchemaCanonical.WritePartyType(party.Type, type);
+                        json.String("type", type.ToString());
+                        json.EndObject();
+                    }
+
+                    json.EndArray();
+                }
+
+                if (network.TrimsText) json.Boolean("trimsText", true);
+                Lines(json, "owners", network.Owners);
+                Lines(json, "attached", network.Attached);
+                if (network.Subscriptions.Count > 0)
+                {
+                    json.BeginArray("subscriptions");
+                    foreach (var subscription in network.Subscriptions)
+                    {
+                        json.BeginObject();
+                        json.String("side", subscription.Side);
+                        json.String("handle", subscription.Handle);
+                        if (subscription.View.Length > 0) json.String("projection", subscription.View);
+                        json.EndObject();
+                    }
+
+                    json.EndArray();
+                }
+
+                if (network.Stores.Count > 0)
+                {
+                    json.BeginArray("stores");
+                    foreach (var store in network.Stores)
+                    {
+                        json.BeginObject();
+                        json.String("handle", store.Handle);
+                        json.String("side", store.Side);
+                        json.String("view", store.View);
+                        if (store.ReadBy.Count > 0) json.Strings("readBy", store.ReadBy);
+                        if (store.SendingState) json.Boolean("sendingState", true);
+                        if (store.AcceptingChanges) json.Boolean("acceptingChanges", true);
+                        if (store.Subscribed) json.Boolean("subscribed", true);
+                        if (store.WithoutVersion) json.Boolean("withoutVersion", true);
+                        json.EndObject();
+                    }
+
+                    json.EndArray();
+                }
+
                 json.EndObject();
             }
 
@@ -67,10 +205,41 @@ internal static class GesSchemaLayoutJson
         return json.ToString();
     }
 
+    // The views or the attached lines of a network under a name; nothing without one.
+    private static void Lines(Writer json, string name, List<GesLayoutOwner> lines)
+    {
+        if (lines.Count == 0) return;
+        json.BeginArray(name);
+        foreach (var owner in lines)
+        {
+            json.BeginObject();
+            json.String("side", owner.Side);
+            json.String("handle", owner.Handle);
+            if (owner.Projection.Length > 0) json.String("projection", owner.Projection);
+            if (owner.SendingState) json.Boolean("sendingState", true);
+            if (owner.AcceptingChanges) json.Boolean("acceptingChanges", true);
+            if (owner.Visibility is { } rule)
+            {
+                json.Key("visible");
+                json.BeginValueObject();
+                var canonical = new StringBuilder();
+                GesComputedCanonical.Write(rule.Expression, canonical);
+                json.String("canonical", canonical.ToString());
+                json.Key("rule");
+                Expression(json, rule.Expression, element: false);
+                json.EndObject();
+            }
+
+            json.EndObject();
+        }
+
+        json.EndArray();
+    }
+
     private static void Type(Writer json, GesLayoutType type)
     {
         json.BeginObject();
-        json.String("name", type.Name);
+        json.String("name", type.Declared);
         json.String("kind", type.Kind switch { GesSchemaKind.Schema => "schema", GesSchemaKind.Message => "message", _ => "messages" });
         json.String("hash", Hex(type.Hash));
         json.String("bindingHash", Hex(type.BindingHash));
@@ -85,7 +254,15 @@ internal static class GesSchemaLayoutJson
 
         if (type.Kind == GesSchemaKind.Messages)
         {
-            json.Strings("members", type.Members);
+            // A set's parameters, only when it has any, so that the layout of a set without stays that of 0.6.0.
+            if (type.Fields.Count > 0)
+            {
+                json.BeginArray("fields");
+                foreach (var field in type.Fields) Field(json, field, member: true);
+                json.EndArray();
+            }
+
+            json.Strings("members", type.MemberNames);
             json.Number("memberWidth", type.MemberWidth);
         }
         else
@@ -101,7 +278,8 @@ internal static class GesSchemaLayoutJson
         json.EndObject();
     }
 
-    // Only a schema with computed fields carries them: each with its type and its checked expression tree.
+    // Only a schema with computed fields carries them: each with its type, the canonical form of its expression and its checked
+    // expression tree.
     internal static void Computed(Writer json, GesResolvedComputed[] computed)
     {
         if (computed.Length == 0) return;
@@ -112,9 +290,36 @@ internal static class GesSchemaLayoutJson
             json.String("name", field.Name);
             json.String("type", field.Kind.ToString());
             json.String("unit", UnitName(field.Unit));
+            if (field.Integer)
+            {
+                json.Boolean("integer", true);
+                json.Number("lower", field.Range.Lower);
+                json.Number("upper", field.Range.Upper);
+            }
+
             json.Boolean("optional", field.Optional);
+            var canonical = new StringBuilder();
+            GesComputedCanonical.Write(field.Expression, canonical);
+            json.String("canonical", canonical.ToString());
             json.Key("expression");
             Expression(json, field.Expression, element: false);
+            json.EndObject();
+        }
+
+        json.EndArray();
+    }
+
+    // The rule tests of filtered projections over a model type: the projection and its checked rule.
+    internal static void Matches(Writer json, GesResolvedComputed[] matches)
+    {
+        if (matches.Length == 0) return;
+        json.BeginArray("matches");
+        foreach (var match in matches)
+        {
+            json.BeginObject();
+            json.String("projection", match.Projection);
+            json.Key("rule");
+            Expression(json, match.Expression, element: false);
             json.EndObject();
         }
 
@@ -131,10 +336,11 @@ internal static class GesSchemaLayoutJson
         switch (node.Op)
         {
             case GesComputedOp.Literal:
-                json.String("value", node.Type == GesComputedType.Boolean ? node.Literal.Kind == GesComputedKind.True ? "true" : "false" : node.Decimal.Canonical);
+                json.String("value", node.Type == GesComputedType.Boolean ? node.Literal.Kind == GesComputedKind.True ? "true" : "false"
+                    : node.Type == GesComputedType.Tag ? (string)node.Literal.Shape! : node.Decimal.Canonical);
                 json.Boolean("integer", node.Literal.Kind == GesComputedKind.Integer);
                 break;
-            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Part:
+            case GesComputedOp.Field or GesComputedOp.Item or GesComputedOp.Part or GesComputedOp.Party or GesComputedOp.Meta:
                 json.Strings("path", node.Path);
                 break;
             case GesComputedOp.Add or GesComputedOp.Subtract or GesComputedOp.Multiply or GesComputedOp.Divide:
@@ -198,7 +404,8 @@ internal static class GesSchemaLayoutJson
     private static void Encoding(Writer json, GesLayoutEncoding encoding)
     {
         json.BeginValueObject();
-        json.String("kind", encoding.Poly ? "poly" : Kind(encoding.Kind));
+        json.String("kind", encoding.Poly ? "poly" : encoding.Kind == GesLayoutKind.Temporal ? TemporalName(encoding.TemporalKind) : Kind(encoding.Kind));
+        if (encoding.Named.Length > 0) json.String("named", encoding.Named);
         switch (encoding.Kind)
         {
             case GesLayoutKind.List when encoding.Poly:
@@ -262,6 +469,20 @@ internal static class GesSchemaLayoutJson
                 json.Boolean("tagName", encoding.TagName);
                 json.Number("maxCount", encoding.MaxCount);
                 json.Number("width", encoding.Width);
+                if (encoding.Untrimmed) json.Boolean("untrimmed", true);
+                if (encoding.IdSet is { } set)
+                {
+                    json.Key("set");
+                    Encoding(json, set);
+                }
+                else if (encoding.IdRecord.Length > 0)
+                {
+                    json.String("record", encoding.IdRecord);
+                    json.BeginArray("fields");
+                    foreach (var field in encoding.IdFields) Field(json, field, member: true);
+                    json.EndArray();
+                }
+
                 break;
             case GesLayoutKind.Bytes:
                 json.Number("maxCount", encoding.MaxCount);
@@ -270,6 +491,7 @@ internal static class GesSchemaLayoutJson
             case GesLayoutKind.List:
                 json.Boolean("dice", encoding.Dice);
                 json.Number("maxCount", encoding.MaxCount);
+                if (encoding.Fixed) json.Boolean("fixed", true);
                 json.Number("width", encoding.Width);
                 json.Boolean("keyed", encoding.Keyed);
                 json.Number("positionWidth", encoding.PositionWidth);
@@ -286,6 +508,29 @@ internal static class GesSchemaLayoutJson
             case GesLayoutKind.Schema:
                 json.String("name", encoding.Schema);
                 break;
+            case GesLayoutKind.Handle:
+                json.String("name", encoding.Handle);
+                if (json.HandleProjections && encoding.Projection.Length > 0) json.String("projection", encoding.Projection);
+                json.Boolean("versioned", encoding.Versioned);
+                break;
+            case GesLayoutKind.HandleMap:
+                json.String("key", encoding.Handle);
+                json.Number("maxCount", encoding.MaxCount);
+                json.Number("width", encoding.Width);
+                json.Key("value");
+                Field(json, encoding.Element!, member: false, value: true);
+                break;
+            case GesLayoutKind.Temporal when encoding.TemporalKind == GesSchemaTypeKind.Duration:
+                json.String("form", DurationFormName(encoding.DurationForm));
+                json.BeginArray("parts");
+                foreach (var part in encoding.Corners) Field(json, part, member: false);
+                json.EndArray();
+                break;
+            case GesLayoutKind.Temporal:
+                json.Number("lower", encoding.Lower);
+                json.Number("upper", encoding.Upper);
+                json.Number("width", encoding.Width);
+                break;
             case GesLayoutKind.Union:
                 json.Number("width", encoding.Width);
                 json.BeginArray("alternatives");
@@ -296,6 +541,20 @@ internal static class GesSchemaLayoutJson
 
         json.EndObject();
     }
+
+    // The encoding kind of a date and time type: its name with a lowercase first letter, such as `dateTime`.
+    internal static string TemporalName(GesSchemaTypeKind kind)
+    {
+        var name = kind.ToString();
+        return char.ToLowerInvariant(name[0]) + name.Substring(1);
+    }
+
+    internal static string DurationFormName(GesSchemaDurationForm form) => form switch
+    {
+        GesSchemaDurationForm.Exact => "exact",
+        GesSchemaDurationForm.Calendar => "calendar",
+        _ => "full"
+    };
 
     private static string Kind(GesLayoutKind kind) => kind switch
     {
@@ -314,6 +573,8 @@ internal static class GesSchemaLayoutJson
         GesLayoutKind.Disc => "disc",
         GesLayoutKind.Schema => "schema",
         GesLayoutKind.Union => "union",
+        GesLayoutKind.Handle => "handle",
+        GesLayoutKind.HandleMap => "handleMap",
         _ => "nothing"
     };
 
@@ -326,6 +587,9 @@ internal static class GesSchemaLayoutJson
     {
         private readonly StringBuilder _text = new();
         private readonly List<bool> _filled = [];
+
+        // Whether handles name the projection they read through, as they do where a network lists its stores.
+        internal bool HandleProjections { get; set; }
 
         // An object as the whole document or as an array element.
         internal void BeginObject()

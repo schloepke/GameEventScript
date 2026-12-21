@@ -87,6 +87,59 @@ V1 defines these optional IDs:
 
 - `performance`
 - `bytecode-snapshot`
+- `literal-parsing`: the public data literal parsing API (`ParseLiteral`, `ParseLiteralStrict`)
+- `external-values`: host-defined external values with field getters
+- `lazy-records`: [lazy Records](../PublicApi.md#lazy-records) built from record sources (input Records with
+  `form: lazy`)
+- `message-derivation`: [message derivation](../PublicApi.md#message-derivation) from checked tags, leading
+  arguments and held signatures (`messageApi` cases with `derive`)
+- `network-datagram`: network sessions over the datagram transport and its address validation
+- `network-encryption`: GES encryption of network sessions
+- `network-client-stores`: a client that owns network stores with objects: answers their requests, pushes their
+  changes and decides change requests and compensations
+- `network-server-end`: a server end that owns the server connection of a network session (`serverEnd` cases)
+- `network-resume`: a server that keeps and resumes the sessions of reconnecting clients
+  ([resuming](../Network.md#resuming))
+- `network-store-views`: stores of the [views of an `owns` block](../Network.md#owns-blocks)
+- `network-leases`: [leases](../Network.md#leases) enforced at the server and shown by lease views (`leases`,
+  `lease` and `leaseView` steps)
+- `network-id-values`: stores of types with an [id of several values](../Schemas.md#ids-of-several-values)
+- `network-id-spelling`: with `network-id-values`, a client that refuses a handle whose Text spells such an id otherwise
+  than canonically, so that resolving or subscribing to it asks the owner for nothing
+- `schema-values`: the value codec of schemas bound from a [generation layout](../Schemas.md#generation-layout)
+  instead of schema sources (`schemaApi` codec cases)
+- `schema-computed`: with `schema-values`, decoding derives [computed fields](../Schemas.md#computed-fields) from the
+  expressions of the generation layout (`schemaApi` codec cases that decode computed fields)
+- `change-bases`: [change bases](../HostRuntime.md#change-bases) computed from a generation layout instead of schema
+  sources (`schemaApi` cases with `changeBase`)
+- `temporal`: the seven [date and time](../Semantics/Time.md) types in source, values, product JSON and binaries
+  (*Since: 0.7.0*)
+
+A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
+`external-values`, `lazy-records` and `message-derivation`; its network client without datagrams, GES encryption and stores of its own omits
+`network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
+cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
+
+> **Since: 0.7.0** — `schema-values`, `schema-computed`, `lazy-records`, `message-derivation`
+
+An environment that advertises `schema-values` without `schema-api` answers the codec cases of `schemaApi`: those
+without an expected error that encode or decode their root, bind by default, use none of the inputs `encodeExternal`,
+`baselineExternal`, `externalFields`, `failingField`, `baselineFailingField`, `failingCode`, `encodeBuffer`,
+`baseline` and `decodeLimit`, declare no Box, Disc or Poly type and, when they expect a decoding, no computed field
+unless the environment also advertises `schema-computed`. For these cases `schema-api` counts as present and only
+`encoded` and `decoded` are compared; a decoding with computed fields is `skipped` with
+`conformance.runner.missingOptionalCapability` and `missing: ["schema-computed"]` without that capability, and every
+other `schemaApi` case with `missing: ["schema-api"]`. The adapter binds
+each case's root from the generation layout that a schema implementation computed for its sources and parameters, as
+the TypeScript port's fixtures do. An environment with `schema-api` answers every case and ignores `schema-values`,
+`schema-computed` and `change-bases`.
+
+> **Since: 0.7.0** — `change-bases`
+
+An environment that advertises `change-bases` without `schema-api` likewise answers the `schemaApi` cases that expect a
+`changeBase`, and only `changeBase` is compared; without that capability such a case is `skipped` with
+`missing: ["change-bases"]`. Such a case names its handle type, a network that reaches it and the state schema as `root`,
+whose generation layout the adapter binds.
 
 Kinds add their required capabilities as specified by
 [Markdown format](MarkdownFormat.md). If a required core capability is absent, the case is

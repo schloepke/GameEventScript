@@ -87,7 +87,10 @@ internal sealed partial class GesSyntaxBinder
         NodeKind.CallExpression => BindCall(node),
         NodeKind.HandlerLiteralExpression => BindHandlerLiteral(node),
         NodeKind.ParenthesizedExpression => BindParenthesized(node),
+        NodeKind.StoreExpression => BindStore(node),
         NodeKind.SendExpression => BindSend(node, null, default),
+        NodeKind.CancelExpression => BindCancel(node),
+        NodeKind.SubscribeExpression => BindSubscribe(node),
         _ => throw Mismatch(node.FirstToken)
     };
 
@@ -297,6 +300,30 @@ internal sealed partial class GesSyntaxBinder
         }
 
         if (c.Is(Identifier)) return Merge(new GesPredicateCallExpressionNode(subject, c.Advance().Text), subject);
+        if (c.Is(GesTokenKind.Message))
+        {
+            // `is Hit` is the empty signature, as `on Ready` is `on Ready()`.
+            var message = c.Advance().Text;
+            var labels = new List<string>();
+            if (c.Match(LeftParen))
+            {
+                c.SkipNewLines();
+                if (!c.Is(RightParen))
+                {
+                    do
+                    {
+                        c.SkipNewLines();
+                        labels.Add(c.Match(Underscore) ? "_" : c.Expect(Identifier).Text);
+                        c.SkipNewLines();
+                    }
+                    while (c.Match(Comma));
+                }
+
+                c.Expect(RightParen);
+            }
+
+            return Merge(new GesSignatureCheckExpressionNode(subject, message, labels), subject);
+        }
 
         // `is value`, `is value or less` and `is value or more`.
         var threshold = Operand(ref c);
@@ -330,6 +357,17 @@ internal sealed partial class GesSyntaxBinder
     {
         var c = new Cursor(this, node);
         var start = c.Current;
+        if (start.Kind == Identifier && start.IsWord("type"))
+        {
+            // `type of x`.
+            c.Advance();
+            c.SkipNewLines();
+            c.Expect(Of);
+            c.SkipNewLines();
+            var typed = Operand(ref c);
+            return Set(new GesUnaryExpressionNode(GesUnaryOperator.TypeOf, typed), start, c.Previous);
+        }
+
         if (start.Kind is OperatorMinus or KeywordParse or Empty or OperatorNot)
         {
             c.Advance();
@@ -590,7 +628,8 @@ internal sealed partial class GesSyntaxBinder
         var target = Operand(ref c);
         c.Expect(Dot);
         c.SkipNewLines();
-        return Merge(new GesMemberAccessExpressionNode(target, c.ExpectFieldName().Text), target);
+        var member = c.Is(HandleMetaName) ? c.Advance() : c.ExpectFieldName();
+        return Merge(new GesMemberAccessExpressionNode(target, member.Text), target);
     }
 
     private GesExpressionNode BindCollectionAccess(GesSyntaxNode node)
@@ -605,14 +644,14 @@ internal sealed partial class GesSyntaxBinder
         return expression;
     }
 
-    private GesTypeConstructorExpressionNode BindTypeConstructor(GesSyntaxNode node)
+    private GesExpressionNode BindTypeConstructor(GesSyntaxNode node)
     {
         var c = new Cursor(this, node);
         var start = c.Current;
         var typeName = BindTypeName(c.TakeNode(NodeKind.TypeReference));
         c.SkipNewLines();
         c.Expect(LeftParen);
-        if (typeName is "handler" or "message" or "series") c.SkipNewLines();
+        if (typeName is "handler" or "message" or "series" or "type") c.SkipNewLines();
         if (typeName == "handler" && c.Is(Message))
         {
             var name = c.Advance().Text;
@@ -663,6 +702,14 @@ internal sealed partial class GesSyntaxBinder
             var items = new List<GesArgumentNode> { new(null, message) };
             if (tags.Count > 0) items.Add(new GesArgumentNode("tags", new GesListLiteralExpressionNode(tags)));
             return Set(new GesTypeConstructorExpressionNode(typeName, new GesArgumentListNode(items)), start, c.Previous);
+        }
+
+        if (typeName == "type" && c.IsNode(NodeKind.TypeReference))
+        {
+            var reference = BindTypeName(c.TakeNode());
+            c.SkipNewLines();
+            c.Expect(RightParen);
+            return Set(new GesTypeValueExpressionNode(reference), start, c.Previous);
         }
 
         if (typeName == "series" && (c.Is(Fibonacci) || c.Is(Factorial)))
@@ -946,6 +993,26 @@ internal sealed partial class GesSyntaxBinder
     }
 
     // Parentheses leave no semantic node; the enclosed expression keeps its own range.
+    private GesExpressionNode BindStore(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        if (!c.Match(LeftParen)) return Set(new GesStoreExpressionNode(start.Text, null), start, start);
+        c.SkipNewLines();
+        var root = Expression(ref c);
+        c.SkipNewLines();
+        GesExpressionNode? part = null;
+        if (c.Match(Comma))
+        {
+            c.SkipNewLines();
+            part = Expression(ref c);
+            c.SkipNewLines();
+        }
+
+        c.Expect(RightParen);
+        return Set(new GesStoreExpressionNode(start.Text, root, part), start, c.Previous);
+    }
+
     private GesExpressionNode BindParenthesized(GesSyntaxNode node)
     {
         var c = new Cursor(this, node);
@@ -965,9 +1032,79 @@ internal sealed partial class GesSyntaxBinder
         var kind = statementKind ?? (start.Kind == Emit ? GesPublishStatementKind.Emit : GesPublishStatementKind.Publish);
         c.SkipNewLines();
         GesExpressionNode? delay = null;
-        if (c.MatchWord("after")) delay = Expression(ref c);
+        GesExpressionNode? name = null;
+        var repeat = false;
+        GesWatchCondition? watch = null;
+        GesExpressionNode? watched = null;
+        string? bound = null;
+        if (c.Match(On))
+        {
+            c.SkipNewLines();
+            repeat = c.MatchWord("every");
+            c.SkipNewLines();
+            watch = c.Advance().Text switch
+            {
+                "change" => GesWatchCondition.Change,
+                "creation" => GesWatchCondition.Creation,
+                "removal" => GesWatchCondition.Removal,
+                "success" => GesWatchCondition.Success,
+                "failure" => GesWatchCondition.Failure,
+                "conflict" => GesWatchCondition.Conflict,
+                _ => GesWatchCondition.Result,
+            };
+            c.SkipNewLines();
+            c.Expect(Of);
+            c.SkipNewLines();
+            watched = Operand(ref c);
+            if (c.Match(As))
+            {
+                c.SkipNewLines();
+                bound = c.Expect(Identifier).Text;
+            }
+
+            if (c.MatchWord("named")) name = Operand(ref c);
+        }
+        else if (c.MatchWord("after") || (repeat = c.MatchWord("every")))
+        {
+            delay = Expression(ref c);
+            if (c.MatchWord("named")) name = Operand(ref c);
+        }
         var message = Operand(ref c);
         var tags = OptionalTags(ref c);
-        return Set(new GesSendExpressionNode(kind, message, tags, delay), start, c.Previous);
+        var boundIndex = -1;
+        // The syntax validator placed the bound name as the whole value of one argument; the host fills that one in.
+        if (bound is not null && message is GesMessageLiteralExpressionNode literal)
+        {
+            var arguments = new List<GesArgumentNode>(literal.Arguments);
+            for (var index = 0; index < arguments.Count; index++)
+            {
+                if (arguments[index].Expression is not GesIdentifierExpressionNode identifier || identifier.Name != bound) continue;
+                arguments[index] = arguments[index] with { Expression = new GesNothingLiteralExpressionNode { SourceRange = identifier.SourceRange } };
+                boundIndex = index;
+                break;
+            }
+
+            message = literal with { ArgumentList = new GesArgumentListNode(arguments) { SourceRange = literal.ArgumentList.SourceRange } };
+        }
+
+        return Set(new GesSendExpressionNode(kind, message, tags, delay, name, repeat, watch, watched, boundIndex), start, c.Previous);
+    }
+
+    private GesExpressionNode BindCancel(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        if (c.MatchWord("named")) return Set(new GesCancelExpressionNode(1, null), start, c.Previous);
+        if (c.MatchWord("all")) return Set(new GesCancelExpressionNode(2, null), start, c.Previous);
+        var name = Operand(ref c);
+        return Set(new GesCancelExpressionNode(0, name), start, c.Previous);
+    }
+
+    private GesExpressionNode BindSubscribe(GesSyntaxNode node)
+    {
+        var c = new Cursor(this, node);
+        var start = c.Advance();
+        var target = Operand(ref c);
+        return Set(new GesSubscribeExpressionNode(start.Text == "unsubscribe", target), start, c.Previous);
     }
 }

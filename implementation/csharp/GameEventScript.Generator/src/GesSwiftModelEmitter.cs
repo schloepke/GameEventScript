@@ -10,7 +10,7 @@ namespace GameEventScript.Generator;
 
 // Writes Swift models: a Hashable, Sendable and Codable struct per schema with stored properties in declared order and a
 // memberwise initializer, an enum per closed Tag and per union, and the runtime's GesPoint and GesVector for spatial fields.
-internal static class GesSwiftModelEmitter
+internal static partial class GesSwiftModelEmitter
 {
     internal static GesCodeDocument Emit(GesModelLayout layout, GesSchemaGenerateOptions options, int extended)
     {
@@ -26,9 +26,9 @@ internal static class GesSwiftModelEmitter
         var prologue = new GesSchemaPlanner.Code();
         prologue.Line("// swift-format-ignore-file");
         prologue.Blank();
-        prologue.Line("import GameEventScriptRuntime");
+        prologue.Line(GesSchemaPlanner.RuntimeImport(layout.Builtin));
         foreach (var module in options.Imports) prologue.Line("import " + module);
-        if (GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed))) GesComputedLibrary.MathImport(prologue);
+        if (GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived))) GesComputedLibrary.MathImport(prologue);
         prologue.Blank();
         GesModelPlanner.CheckProtocols(layout, swift: true);
         var document = new GesCodeDocument
@@ -42,27 +42,72 @@ internal static class GesSwiftModelEmitter
         };
         document.Extended = extended;
         var computed = GesModelPlanner.Computed(layout, GesComputedEmitter.Helper(options.Namespace, suffix), swift: true);
-        // The call that reads a document up to its roots: the schema set's, or that of the helper holding the sources of this file.
-        var documents = !options.Documents ? null : schemaSet is not null ? schemaSet.Qualified + ".readDocument(text, roots: [" : "__GesModelDocuments" + suffix + ".read(text, [";
+        // The call that reads a document up to its roots and the throwing expression of the schema set that prints one: the schema
+        // set's, or those of the helper holding the sources of this file.
+        (string Read, string Set)? documents = !options.Documents ? null
+            : schemaSet is not null ? (schemaSet.Qualified + ".readDocument(text, roots: [", schemaSet.Qualified + ".set")
+            : ("__GesModelDocuments" + suffix + ".read(text, [", "__GesModelDocuments" + suffix + ".set.get()");
         var documentType = options.Documents ? GesModelPlanner.DocumentType(layout, document.Space) : "";
-        foreach (var type in layout.Types)
-            document.Units.Add(new GesCodeUnit(type.Name, code => Record(code, layout, type, access, options.Bindings, options.Values ? values : null, computed, layout.Roots.Contains(type.Name) ? documents : null)));
-        foreach (var protocol in layout.Protocols) document.Units.Add(new GesCodeUnit(protocol.Name, code => Protocol(code, layout, protocol, access)));
-        foreach (var (name, tags) in GesModelPlanner.TagSets(layout))
+        // Model messages and sets convert to and from messages through the values enum, which they need without --values.
+        var messages = layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema);
+        // Projections convert from their sources through it too.
+        var valued = options.Values || messages || layout.Types.Exists(type => type.Conversions.Count > 0);
+        if (options.Bindings || valued) GesModelPlanner.CheckDecoders(layout);
+        var schemas = "__GesModelSchemas" + suffix;
+        // Ids of several values convert through the handle types of the schema set, or of the embedded sources.
+        var idTypes = schemaSet is not null ? schemaSet.Qualified + ".set" : IdTypesHolder(suffix) + ".set";
+        // Bindings and documents concern the schemas only.
+        var plain = GesCSharpModelEmitter.Schemas(layout);
+        // What another generation declares for this one, it references in that generation's namespace instead.
+        foreach (var type in layout.Types.FindAll(type => !type.Shared))
+            document.Units.Add(new GesCodeUnit(type.Name, code =>
+            {
+                if (type.Kind == GesSchemaKind.Messages) MessageSet(code, layout, type, access, values, schemas);
+                else if (type.Kind == GesSchemaKind.Message) Record(code, layout, type, access, false, null, computed, null, values, schemas);
+                else Record(code, layout, type, access, options.Bindings, valued ? values : null, computed, plain.Roots.Contains(type.Name) ? documents : null);
+            }));
+        foreach (var protocol in layout.Protocols.FindAll(protocol => !protocol.Shared)) document.Units.Add(new GesCodeUnit(protocol.Name, code => Protocol(code, layout, protocol, access)));
+        foreach (var handle in layout.Handles.FindAll(handle => !handle.Shared))
+            document.Units.Add(new GesCodeUnit(GesModelPlanner.HandleName(handle.Name), code => Handle(code, layout.Handles, handle, access, idTypes), handle: handle.Name));
+        if (schemaSet is null && HoldsIdValues(layout.Handles.FindAll(handle => !handle.Shared)))
+            document.Units.Add(new GesCodeUnit("", code => IdTypes(code, IdTypesHolder(suffix), layout.Sources, layout.Builtin, options.Split != GesSchemaSplit.None), outside: true));
+        foreach (var (name, tags) in GesModelPlanner.TagSets(layout).FindAll(set => !layout.SharedTagSets.Contains(set.Name)))
             document.Units.Add(new GesCodeUnit(name, code => TagEnum(code, name, tags, access, $"/// The tag set `:{name}`, in declared order; the raw value is the tag's name.")));
-        if (options.Bindings) document.Units.Add(new GesCodeUnit("", code => Bindings(code, layout, access, support, computed)));
-        if (options.Values) document.Units.Add(new GesCodeUnit("", code => Values(code, layout, values, support, computed)));
-        if (documents is not null)
+        foreach (var union in GesModelPlanner.Unions(layout).FindAll(union => !layout.SharedUnions.Contains(union.Union)))
+            document.Units.Add(new GesCodeUnit(union.Union, code =>
+            {
+                // The nested types of the alternatives lie within the union's type, beside its cases.
+                var names = union.Alternatives.ConvertAll(alternative => (GesSchemaPlanner.Camel(alternative.Label), "the alternative " + alternative.Label));
+                names.AddRange(GesModelPlanner.UnionTypes(union));
+                GesSchemaPlanner.Unique(union.Union, names, topLevel);
+                Declarations(code, union, access, union.Union);
+            }));
+        var stores = options.Stores ? GesModelPlanner.Stores(layout, topLevel) : [];
+        var storeSet = schemaSet is not null ? schemaSet.Qualified + ".set" : "__GesModelDocuments" + suffix + ".set.get()";
+        foreach (var store in stores) document.Units.Add(new GesCodeUnit(store.Name, code => Store(code, store, access, storeSet), handle: store.Handle.Name));
+        if (options.Bindings) document.Units.Add(new GesCodeUnit("", code => Bindings(code, plain, access, support, computed)));
+        if (valued) document.Units.Add(new GesCodeUnit("", code => Values(code, layout, values, support, computed)));
+        if (messages) document.Units.Add(new GesCodeUnit("", code => SchemasHolder(code, layout, schemas, schemaSet)));
+        if (documents is not null && plain.Roots.Count > 0)
         {
-            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, layout, documentType, documents, access)));
+            document.Units.Add(new GesCodeUnit("", code => DocumentType(code, plain, documentType, documents.Value.Read, access)));
             if (schemaSet is null) document.Units.Add(new GesCodeUnit("", code => DocumentsHolder(code, layout, "__GesModelDocuments" + suffix)));
         }
 
         if (schemaSet?.Declared is { } setName)
-            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, [], networks: false)));
-        if (options.Bindings || options.Values) document.Units.Add(new GesCodeUnit("", code => Support(code, support)));
-        if (layout.Types.Exists(type => type.Computed.Length > 0))
-            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(code, computed.HelperName, swift: true, options.Bindings || options.Values || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Computed))), GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Computed)), GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Computed)))));
+            document.Units.Add(new GesCodeUnit("", code => GesSchemaSetReference.WriteSwift(code, setName, access, layout.Sources, layout.Builtin, [], networks: false)));
+        var handleMaps = GesModelPlanner.UsesHandleMaps(layout);
+        if (options.Bindings || valued) document.Units.Add(new GesCodeUnit("", code => Support(code, support, handleMaps, GesModelPlanner.ClosedTags(layout))));
+        if (layout.Types.Exists(type => type.Derived.Length > 0))
+            document.Units.Add(new GesCodeUnit("", code => GesComputedLibrary.Write(
+                code,
+                computed.HelperName,
+                swift: true,
+                options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Derived))),
+                GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived)),
+                GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Derived)),
+                GesComputedEmitter.UsesIntegers(layout.Types.ConvertAll(type => type.Derived)),
+                GesComputedEmitter.UsesTemporal(layout.Types.ConvertAll(type => type.Derived)))));
         return document;
     }
 
@@ -90,7 +135,7 @@ internal static class GesSwiftModelEmitter
         for (var index = 0; index < layout.Roots.Count; index++)
         {
             var root = layout.Roots[index];
-            code.Line(index + 1 < layout.Roots.Count ? $"case {GesSchemaPlanner.Literal(root, true)}: self = .{Member(root)}(try {root}(value: document.value))" : $"default: self = .{Member(root)}(try {root}(value: document.value))");
+            code.Line(index + 1 < layout.Roots.Count ? $"case {GesSchemaPlanner.Literal(root, true)}: self = .{Member(root)}(try {root}(gesValue: document.value))" : $"default: self = .{Member(root)}(try {root}(gesValue: document.value))");
         }
 
         code.Line("}");
@@ -104,10 +149,10 @@ internal static class GesSwiftModelEmitter
     // The schema sources of this file, parsed when a document is first read.
     private static void DocumentsHolder(GesSchemaPlanner.Code code, GesModelLayout layout, string holder)
     {
-        code.Line("/// The schema sources of this file, which reading documents checks them against.");
+        code.Line("/// The schema sources of this file, against which documents are read and printed.");
         code.Open($"enum {holder} {{");
         code.Open("static let set = Result<GesSchemaSet, any Error> {");
-        code.Open("try GesSchemaSet(sources: [");
+        code.Open(GesSchemaPlanner.ParseCall(layout.Builtin, true));
         foreach (var source in layout.Sources)
         {
             code.Open($"GesSchemaSource(name: {GesSchemaPlanner.Literal(source.Name, true)}, text: [");
@@ -129,17 +174,18 @@ internal static class GesSwiftModelEmitter
 
     private static string Member(string pascal) => Name(GesSchemaPlanner.Camel(pascal));
 
-    // The argument label of a declaration: Swift needs backticks there only for inout, var and let; a call needs none.
-    private static string Label(string pascal)
-    {
-        var name = GesSchemaPlanner.Camel(pascal);
-        return name is "inout" or "var" or "let" ? "`" + name + "`" : name;
-    }
+    private static string Label(string pascal) => GesSwiftEmitter.Label(pascal);
+
+    private static string Argument(string pascal) => GesSwiftEmitter.Argument(pascal);
+
+    private static string Parameter(string pascal) => GesSwiftEmitter.Parameter(pascal);
+
+    private static string Given(string pascal) => GesSwiftEmitter.Given(pascal);
 
     // The read-only properties of the fields a schema lends with `with`.
     private static void Protocol(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelProtocol protocol, string access)
     {
-        var refines = protocol.Takes.ConvertAll(name => GesModelPlanner.ProtocolName(layout, name, swift: true));
+        var refines = protocol.Takes.ConvertAll(name => GesModelPlanner.ProtocolReference(layout, name, swift: true));
         code.Line($"/// The fields of the schema `:{protocol.Name}`, which every model type that takes them unchanged with `with` has.");
         code.Open($"{access}protocol {GesModelPlanner.ProtocolName(layout, protocol.Name, swift: true)}{(refines.Count > 0 ? ": " + string.Join(", ", refines) : "")} {{");
         var first = true;
@@ -154,7 +200,7 @@ internal static class GesSwiftModelEmitter
         code.Close();
     }
 
-    private static void Record(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, GesComputedEmitter computed, string? documents)
+    private static void Record(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, GesComputedEmitter computed, (string Read, string Set)? documents, string? messageValues = null, string? schemas = null)
     {
         if (type.Packed is not null)
         {
@@ -177,9 +223,13 @@ internal static class GesSwiftModelEmitter
         names.Add(("hashValue", "the Hashable member hashValue"));
         names.Add(("hash", "the Hashable member hash(into:)"));
         foreach (var constant in type.Constants) names.Add((constant.Name, "the let " + constant.Name));
-        GesComputedEmitter.Names(type.Computed, type.Name, swift: true, names);
-        if (bindings) names.Add(("gesValue", "the generated member gesValue"));
-        if (values is not null) names.Add(("toValue", "the generated member toValue"));
+        GesComputedEmitter.Names(type.Derived, type.Name, swift: true, names);
+        if (bindings) names.Add(("externalValue", "the generated member externalValue"));
+        if (values is not null)
+            foreach (var reserved in new[] { "toGesValue", "toStoredValue", "schemaName" }) names.Add((reserved, "the generated member " + reserved));
+        if (documents is not null) names.Add(("document", "the generated member document"));
+        if (messageValues is not null)
+            foreach (var reserved in new[] { "toMessage", "messageName" }) names.Add((reserved, "the generated member " + reserved));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         // The values of the record defaults are held by a class named after the type.
@@ -187,12 +237,22 @@ internal static class GesSwiftModelEmitter
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"The record defaults of '{type.Name}' are generated as '{type.Name}Defaults', which hides the top-level type of that name.");
         GesSchemaPlanner.Unique(type.Name, names, GesModelPlanner.TopLevel(layout, swift: true));
 
-        code.Line($"/// The model of the schema `:{type.Name}`: a plain value that is never encoded.");
-        var adopted = string.Concat(GesModelPlanner.Adopted(layout, type, swift: true).ConvertAll(name => ", " + name));
+        code.Line(type.Kind == GesSchemaKind.Message
+            ? $"/// The model of the message `{type.Declared}`: its arguments and a Boolean per tag, a plain value that is never encoded."
+            : $"/// The model of the schema `:{type.Name}`: a plain value that is never encoded.");
+        var adopted = string.Concat(GesModelPlanner.Adopted(layout, type, swift: true).ConvertAll(name => ", " + name)) + (type.Kind == GesSchemaKind.Message ? ", GesMessageModel" : values is not null ? ", GesModel" : "");
         code.Open($"{access}struct {type.Name}: Hashable, Sendable, Codable{(key is null ? "" : ", Identifiable")}{adopted} {{");
-        code.Line($"/// The hash of the schema `:{type.Name}`, which wire records of it carry too; a test that compares it notices stale generated code.");
+        code.Line(type.Kind == GesSchemaKind.Message
+            ? $"/// The hash of the message `{type.Declared}`, which wire code of it carries too; a test that compares it notices stale generated code."
+            : $"/// The hash of the schema `:{type.Name}`, which wire records of it carry too; a test that compares it notices stale generated code.");
         code.Line($"{access}static let schemaHash: UInt64 = 0x{GesSchemaLayoutJson.Hex(type.Hash)}");
-        GesSwiftEmitter.Lets(code, type.Constants, access, "Int");
+        if (type.Kind == GesSchemaKind.Message) MessageIdentity(code, type, access);
+        else if (values is not null)
+        {
+            code.Line($"/// The name of the schema `:{type.Name}`, which a resolver that answers this model names.");
+            code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Declared, true)}");
+        }
+        GesSwiftEmitter.Lets(code, type.Constants, access, null);
         if (fields.Count > 0) code.Blank();
         var first = true;
         foreach (var field in fields)
@@ -207,10 +267,10 @@ internal static class GesSwiftModelEmitter
         {
             code.Blank();
             code.Line($"/// The key `{key.Field.Name}`, which identifies the record in a keyed list.");
-            code.Line($"{access}var id: {Type(key.Value)} {{ {Member(key.Base)} }}");
+            code.Line($"{access}var id: {Type(key.Value)} {{ self.{Member(key.Base)} }}");
         }
 
-        computed.Members(code, type.Name, type.Computed, access.TrimEnd());
+        computed.Members(code, type.Name, type.Derived, access.TrimEnd());
 
         code.Blank();
         var siblings = fields.Exists(field => GesModelPlanner.Sibling(fields, field) is not null);
@@ -218,14 +278,14 @@ internal static class GesSwiftModelEmitter
         var parameters = new List<string>();
         foreach (var field in fields)
             parameters.Add(GesModelPlanner.Sibling(fields, field) is null
-                ? $"{Label(field.Base)}: {Type(field.Value)}{(field.Field.Default is { } fallback ? " = " + Native(layout, field.Value, fallback) : Default(field.Value))}"
-                : $"{Label(field.Base)}: {Plain(field.Value)}? = nil");
+                ? $"{Parameter(field.Base)}: {Type(field.Value)}{(field.Field.Default is { } fallback ? " = " + Native(layout, field.Value, fallback) : Default(field.Value))}"
+                : $"{Parameter(field.Base)}: {Plain(field.Value)}? = nil");
         code.Open($"{access}init({string.Join(", ", parameters)}) {{");
         foreach (var index in GesModelPlanner.ReadOrder(fields))
         {
             var field = fields[index];
             var sibling = GesModelPlanner.Sibling(fields, field);
-            code.Line($"self.{Member(field.Base)} = {Member(field.Base)}{(sibling is { } named ? " ?? self." + Member(fields[named].Base) : "")}");
+            code.Line($"self.{Member(field.Base)} = {Given(field.Base)}{(sibling is { } named ? " ?? self." + Member(fields[named].Base) : "")}");
         }
 
         code.Close();
@@ -233,11 +293,11 @@ internal static class GesSwiftModelEmitter
         {
             code.Blank();
             code.Line($"/// The record as the external value `:{type.Name}` of ``GesTypes``; scripts read its fields as this copy holds them.");
-            code.Line($"{access}func gesValue() -> GesValue {{ .external(GesTypes.{type.Name}Value(self)) }}");
+            code.Line($"{access}func externalValue() -> GesValue {{ .external(GesTypes.{type.Name}__Value(self)) }}");
             code.Blank();
             code.Line($"/// Reads a `:{type.Name}` that a script holds, or fails for another value.");
-            code.Open($"{access}init?(gesValue value: GesValue) {{");
-            code.Line($"guard let held = value.externalValue as? GesTypes.{type.Name}Value else {{ return nil }}");
+            code.Open($"{access}init?(externalValue value: GesValue) {{");
+            code.Line($"guard let held = value.externalValue as? GesTypes.{type.Name}__Value else {{ return nil }}");
             code.Line("self = held.record");
             code.Close();
         }
@@ -245,12 +305,22 @@ internal static class GesSwiftModelEmitter
         if (values is not null)
         {
             code.Blank();
-            code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.");
-            code.Line($"{access}func toValue() -> GesValue {{ {values}.value(self) }}");
+            code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the");
+            code.Line("/// computed fields at every depth: a lazy Record over a copy of the record taken now.");
+            code.Line($"{access}func toGesValue() -> GesValue {{ {values}.lazyValue(self) }}");
+            code.Blank();
+            StoredValue(code, values, access);
             code.Blank();
             code.Line("/// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.");
             code.Line("/// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.");
-            code.Line($"{access}init(value: GesValue) throws(GesWireError) {{ self = try {values}.read{type.Name}(value, \"\") }}");
+            code.Line($"{access}init(gesValue value: GesValue) throws(GesWireError) {{ self = try {values}.read{type.Name}(value, \"\") }}");
+            foreach (var conversion in type.Conversions)
+            {
+                code.Blank();
+                code.Line($"/// Narrows a `:{conversion.Source}` to this projection: every taken field along its path, absent where an optional Record");
+                code.Line("/// on the path is absent. It never fails, since the source holds valid values.");
+                code.Line($"{access}init(_ source: {layout.Type(conversion.Source).Space}{conversion.Source}) {{ self = {values}.{type.Name}__From__{conversion.Source}(source) }}");
+            }
         }
 
         if (documents is not null)
@@ -261,15 +331,17 @@ internal static class GesSwiftModelEmitter
             code.Line("/// - Throws: `GesDocumentError` when the text is no document, names another schema (`document.schemaMismatch`), or breaks the");
             code.Line("///   schema, with the `document.*` or `wire.*` code, the line, the column and the field path.");
             code.Open($"{access}init(document text: String) throws(GesDocumentError) {{");
-            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Name, true)}])");
+            code.Line($"let document = try {documents.Value.Read}{GesSchemaPlanner.Literal(type.Declared, true)}])");
             code.Open("do {");
-            code.Line("self = try Self(value: document.value)");
+            code.Line("self = try Self(gesValue: document.value)");
             code.Close("} catch {");
             code.Line("    throw document.error(for: error)");
             code.Line("}");
             code.Close();
+            Document(code, type, access, documents.Value.Set);
         }
 
+        if (messageValues is not null) MessageConversions(code, type, access, messageValues, schemas!);
         foreach (var field in fields) Declarations(code, field.Value, access);
         code.Close();
     }
@@ -289,7 +361,7 @@ internal static class GesSwiftModelEmitter
     // A packed schema's model: a struct whose one stored property is its word, with a property per field at its bits, so that
     // `MemoryLayout<T>.stride` is the word's size and a list of them is a dense array; wire code of the schema holds the same
     // word. Hashable and equality compare the word; Codable writes the fields by name.
-    private static void PackedRecord(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, string? documents, string[]? wireMembers = null)
+    private static void PackedRecord(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, string access, bool bindings, string? values, (string Read, string Set)? documents, string[]? wireMembers = null)
     {
         var fields = GesModelPlanner.Fields(type);
         var wire = type.Packed!.Type(type.Name);
@@ -302,11 +374,13 @@ internal static class GesSwiftModelEmitter
             Nested(field.Value, names, field.Field.Name);
         }
 
-        foreach (var reserved in new[] { "schemaHash", "bits", "rawValue", "isValid", "CodingKeys", "hashValue", "hash" }) names.Add((reserved, "the generated member " + reserved));
+        foreach (var reserved in new[] { "schemaHash", "bits", "rawValue", "isValid", "hashValue", "hash" }) names.Add((reserved, "the generated member " + reserved));
         foreach (var reserved in wireMembers ?? []) names.Add((reserved, "the wire member " + reserved));
         foreach (var constant in type.Constants) names.Add((constant.Name, "the let " + constant.Name));
-        if (bindings) names.Add(("gesValue", "the generated member gesValue"));
-        if (values is not null) names.Add(("toValue", "the generated member toValue"));
+        if (bindings) names.Add(("externalValue", "the generated member externalValue"));
+        if (values is not null)
+            foreach (var reserved in new[] { "toGesValue", "toStoredValue", "schemaName" }) names.Add((reserved, "the generated member " + reserved));
+        if (documents is not null) names.Add(("document", "the generated member document"));
         if (bindings && fields.Exists(field => field.Field.Name == "fields"))
             throw new GesGeneratorException(GesGeneratorException.NameCollision, $"In '{type.Name}', the field fields and the generated field fields of its bindings share a name.");
         if ((bindings || values is not null) && fields.Exists(field => field.Field.Default is { Kind: GesSchemaDefaultKind.Record }) && GesModelPlanner.TopLevel(layout, swift: true).Contains(type.Name + "Defaults"))
@@ -325,14 +399,19 @@ internal static class GesSwiftModelEmitter
         var width = wire.PackedWidth.ToString(System.Globalization.CultureInfo.InvariantCulture);
         code.Line($"/// The model of the packed schema `:{type.Name}`: one {width}-bit word, whose fields lie at their bits from the least significant");
         code.Line("/// bit in declared order, as the record's wire bytes hold them.");
-        var adopted = string.Concat(GesModelPlanner.Adopted(layout, type, swift: true).ConvertAll(name => ", " + name));
+        var adopted = string.Concat(GesModelPlanner.Adopted(layout, type, swift: true).ConvertAll(name => ", " + name)) + (values is not null && type.Kind != GesSchemaKind.Message ? ", GesModel" : "");
         code.Open($"{access}struct {type.Name}: Hashable, Sendable, Codable{adopted} {{");
         code.Line($"/// The hash of the schema `:{type.Name}`, which wire records of it carry too; a test that compares it notices stale generated code.");
         code.Line($"{access}static let schemaHash: UInt64 = 0x{GesSchemaLayoutJson.Hex(type.Hash)}");
+        if (values is not null && type.Kind != GesSchemaKind.Message)
+        {
+            code.Line($"/// The name of the schema `:{type.Name}`, which a resolver that answers this model names.");
+            code.Line($"{access}static let schemaName = {GesSchemaPlanner.Literal(type.Declared, true)}");
+        }
         code.Blank();
         code.Line("/// The bits that the fields take, those of the record on the wire; the word's other bits are zero.");
         code.Line($"{access}static let bits = {wire.PackedBits.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
-        GesSwiftEmitter.Lets(code, type.Constants, access, "Int");
+        GesSwiftEmitter.Lets(code, type.Constants, access, null);
         code.Blank();
         code.Line("/// The word, whose first `bits` bits, written little-endian, are the record's wire bytes.");
         code.Line($"{access}private(set) var rawValue: {raw}");
@@ -358,15 +437,15 @@ internal static class GesSwiftModelEmitter
             var parameters = new List<string>();
             foreach (var field in fields)
                 parameters.Add(GesModelPlanner.Sibling(fields, field) is null
-                    ? $"{Label(field.Base)}: {Type(field.Value)}{(field.Field.Default is { } fallback ? " = " + Native(layout, field.Value, fallback) : "")}"
-                    : $"{Label(field.Base)}: {Plain(field.Value)}? = nil");
+                    ? $"{Parameter(field.Base)}: {Type(field.Value)}{(field.Field.Default is { } fallback ? " = " + Native(layout, field.Value, fallback) : "")}"
+                    : $"{Parameter(field.Base)}: {Plain(field.Value)}? = nil");
             code.Open($"{access}init({string.Join(", ", parameters)}) {{");
             code.Line("rawValue = 0");
             foreach (var index in GesModelPlanner.ReadOrder(fields))
             {
                 var field = fields[index];
                 var sibling = GesModelPlanner.Sibling(fields, field);
-                code.Line($"self.{Member(field.Base)} = {Member(field.Base)}{(sibling is { } named ? " ?? self." + Member(fields[named].Base) : "")}");
+                code.Line($"self.{Member(field.Base)} = {Given(field.Base)}{(sibling is { } named ? " ?? self." + Member(fields[named].Base) : "")}");
             }
 
             code.Close();
@@ -391,38 +470,40 @@ internal static class GesSwiftModelEmitter
 
         code.Blank();
         // An enum without cases cannot have a raw type.
-        code.Open(fields.Count == 0 ? "private enum CodingKeys: CodingKey {" : "private enum CodingKeys: String, CodingKey {");
+        code.Open(fields.Count == 0 ? "private enum __CodingKeys: Swift.CodingKey {" : "private enum __CodingKeys: String, Swift.CodingKey {");
         foreach (var field in fields) code.Line($"case {Member(field.Base)} = {GesSchemaPlanner.Literal(field.Field.Name, true)}");
         code.Close();
         code.Blank();
         code.Line("/// Decodes the fields by name and checks each as its setter does.");
-        code.Open($"{access}init(from decoder: any Decoder) throws {{");
-        code.Line(fields.Count == 0 ? "_ = try decoder.container(keyedBy: CodingKeys.self)" : "let container = try decoder.container(keyedBy: CodingKeys.self)");
+        code.Open($"{access}init(from decoder: any Swift.Decoder) throws {{");
+        code.Line(fields.Count == 0 ? "_ = try decoder.container(keyedBy: __CodingKeys.self)" : "let container = try decoder.container(keyedBy: __CodingKeys.self)");
         code.Line("rawValue = 0");
-        foreach (var (field, check) in fields.ConvertAll(field => (field, GesSwiftEmitter.PackedFits(packed[fields.IndexOf(field)]))))
+        for (var index = 0; index < fields.Count; index++)
         {
-            code.Line($"let {Member(field.Base)} = try container.decode({Type(field.Value)}.self, forKey: .{Member(field.Base)})");
-            if (check is not null)
-                code.Line($"guard Self.fits{field.Base}({Member(field.Base)}) else {{ throw DecodingError.dataCorruptedError(forKey: .{Member(field.Base)}, in: container, debugDescription: \"Outside the range of {field.Field.Name}.\") }}");
-            code.Line($"self.{Member(field.Base)} = {Member(field.Base)}");
+            var field = fields[index];
+            var local = Field(index);
+            code.Line($"let {local} = try container.decode({Type(field.Value)}.self, forKey: .{Member(field.Base)})");
+            if (GesSwiftEmitter.PackedFits(packed[index]) is not null)
+                code.Line($"guard Self.fits{field.Base}({local}) else {{ throw Swift.DecodingError.dataCorruptedError(forKey: .{Member(field.Base)}, in: container, debugDescription: \"Outside the range of {field.Field.Name}.\") }}");
+            code.Line($"self.{Member(field.Base)} = {local}");
         }
 
         code.Close();
         code.Blank();
         code.Line("/// Encodes the fields by name.");
-        code.Open($"{access}func encode(to encoder: any Encoder) throws {{");
-        code.Line(fields.Count == 0 ? "_ = encoder.container(keyedBy: CodingKeys.self)" : "var container = encoder.container(keyedBy: CodingKeys.self)");
-        foreach (var field in fields) code.Line($"try container.encode({Member(field.Base)}, forKey: .{Member(field.Base)})");
+        code.Open($"{access}func encode(to encoder: any Swift.Encoder) throws {{");
+        code.Line(fields.Count == 0 ? "_ = encoder.container(keyedBy: __CodingKeys.self)" : "var container = encoder.container(keyedBy: __CodingKeys.self)");
+        foreach (var field in fields) code.Line($"try container.encode(self.{Member(field.Base)}, forKey: .{Member(field.Base)})");
         code.Close();
         if (bindings)
         {
             code.Blank();
             code.Line($"/// The record as the external value `:{type.Name}` of ``GesTypes``; scripts read its fields as this copy holds them.");
-            code.Line($"{access}func gesValue() -> GesValue {{ .external(GesTypes.{type.Name}Value(self)) }}");
+            code.Line($"{access}func externalValue() -> GesValue {{ .external(GesTypes.{type.Name}__Value(self)) }}");
             code.Blank();
             code.Line($"/// Reads a `:{type.Name}` that a script holds, or fails for another value.");
-            code.Open($"{access}init?(gesValue value: GesValue) {{");
-            code.Line($"guard let held = value.externalValue as? GesTypes.{type.Name}Value else {{ return nil }}");
+            code.Open($"{access}init?(externalValue value: GesValue) {{");
+            code.Line($"guard let held = value.externalValue as? GesTypes.{type.Name}__Value else {{ return nil }}");
             code.Line("self = held.record");
             code.Close();
         }
@@ -431,12 +512,22 @@ internal static class GesSwiftModelEmitter
         {
             code.Blank();
             code.Line("/// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record; a List of many");
-            code.Line("/// packed records is faster through their words.");
-            code.Line($"{access}func toValue() -> GesValue {{ {values}.value(self) }}");
+            code.Line("/// packed records is faster through their words. It holds the computed fields at every depth: a lazy Record over a");
+            code.Line("/// copy of the record taken now.");
+            code.Line($"{access}func toGesValue() -> GesValue {{ {values}.lazyValue(self) }}");
+            code.Blank();
+            StoredValue(code, values, access);
             code.Blank();
             code.Line("/// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.");
             code.Line("/// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.");
-            code.Line($"{access}init(value: GesValue) throws(GesWireError) {{ self = try {values}.read{type.Name}(value, \"\") }}");
+            code.Line($"{access}init(gesValue value: GesValue) throws(GesWireError) {{ self = try {values}.read{type.Name}(value, \"\") }}");
+            foreach (var conversion in type.Conversions)
+            {
+                code.Blank();
+                code.Line($"/// Narrows a `:{conversion.Source}` to this projection: every taken field along its path, absent where an optional Record");
+                code.Line("/// on the path is absent. It never fails, since the source holds valid values.");
+                code.Line($"{access}init(_ source: {layout.Type(conversion.Source).Space}{conversion.Source}) {{ self = {values}.{type.Name}__From__{conversion.Source}(source) }}");
+            }
         }
 
         if (documents is not null)
@@ -445,13 +536,14 @@ internal static class GesSwiftModelEmitter
             code.Line($"/// Reads a record from GES document text with the header `:Schema(:{type.Name})`, as the records of this file do.");
             code.Line("/// - Throws: `GesDocumentError` when the text is no document, names another schema or breaks the schema.");
             code.Open($"{access}init(document text: String) throws(GesDocumentError) {{");
-            code.Line($"let document = try {documents}{GesSchemaPlanner.Literal(type.Name, true)}])");
+            code.Line($"let document = try {documents.Value.Read}{GesSchemaPlanner.Literal(type.Declared, true)}])");
             code.Open("do {");
-            code.Line("self = try Self(value: document.value)");
+            code.Line("self = try Self(gesValue: document.value)");
             code.Close("} catch {");
             code.Line("    throw document.error(for: error)");
             code.Line("}");
             code.Close();
+            Document(code, type, access, documents.Value.Set);
         }
 
         foreach (var field in fields) Declarations(code, field.Value, access);
@@ -461,19 +553,25 @@ internal static class GesSwiftModelEmitter
     // The nested types that a model value declares, which the wire code's conversion checks against the wire namespace too.
     internal static void Nested(GesModelPlanValue value, List<(string, string)> names, string field)
     {
-        if (value.Nested.Length > 0 && value.TagSet.Length == 0) names.Add((value.Nested, GesSchemaPlanner.NestedTypeOrigin + "of the field " + field));
+        if (value.Nested.Length > 0 && !value.Beside) names.Add((value.Nested, GesSchemaPlanner.NestedTypeOrigin + "of the field " + field));
         if (value.Element is not null) Nested(value.Element, names, field);
         foreach (var alternative in value.Alternatives) Nested(alternative, names, field);
     }
 
     // A literal default as a native value.
     // A record calls the memberwise initializer of its model with the fields the literal names.
-    private static string Native(GesModelLayout layout, GesModelPlanValue value, GesLayoutDefault fallback) => fallback.Kind switch
+    // Outside its record, `owner` names a closed Tag that fills a List through the record.
+    private static string Native(GesModelLayout layout, GesModelPlanValue value, GesLayoutDefault fallback, string? owner = null) => fallback.Kind switch
     {
+        _ when GesModelPlanner.Fill(value, fallback)
+            => $"(0..<{value.Model.Max!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}).map {{ _ -> {(owner is not null && value.Element!.Kind == GesModelKind.Tag && value.Element.ClosedTag ? NestedReference(value.Element, owner) : Type(value.Element!))} in {Native(layout, value.Element!, fallback)} }}",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
         GesSchemaDefaultKind.Tag when value.ClosedTag => "." + Name(fallback.Value),
-        GesSchemaDefaultKind.Tag => GesSchemaPlanner.Literal(fallback.Value, true),
-        GesSchemaDefaultKind.Record => $"{Plain(value)}({string.Join(", ", GesModelPlanner.Entries(layout, value, fallback).ConvertAll(entry => $"{Label(entry.Field.Base)}: {Native(layout, entry.Field.Value, entry.Value)}"))})",
+        // A date and time default is its canonical text, which the type reads.
+        GesSchemaDefaultKind.Text when value.Kind == GesModelKind.Temporal => $"{Plain(value)}({GesSchemaPlanner.Literal(fallback.Value, true)})!",
+        GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => GesSchemaPlanner.Literal(fallback.Value, true),
+        GesSchemaDefaultKind.Record => $"{Plain(value)}({string.Join(", ", GesModelPlanner.Entries(layout, value, fallback).ConvertAll(entry => $"{Argument(entry.Field.Base)}: {Native(layout, entry.Field.Value, entry.Value)}"))})",
+        GesSchemaDefaultKind.Empty => value.Kind is GesModelKind.Map or GesModelKind.Values ? ".empty" : "[]",
         _ => GesModelPlanner.Number(value, fallback)
     };
 
@@ -488,9 +586,10 @@ internal static class GesSwiftModelEmitter
         {
             null => missing,
             { Kind: GesSchemaDefaultKind.Field } => $"{key} ?? {sibling(GesModelPlanner.Sibling(fields, field)!.Value)}",
-            { Kind: GesSchemaDefaultKind.Tag } fallback => $"{key} ?? {support}.tag({GesSchemaPlanner.Literal(fallback.Value, true)})",
+            { Kind: GesSchemaDefaultKind.Tag } fallback when !GesModelPlanner.Fill(field.Value, fallback) => $"{key} ?? {support}.tag({GesSchemaPlanner.Literal(fallback.Value, true)})",
             { Kind: GesSchemaDefaultKind.Record } => $"{key} ?? {defaults}.{Member(field.Base)}",
-            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback), "", support, false, true)}"
+            { Kind: GesSchemaDefaultKind.Empty } => $"{key} ?? {(field.Value.Kind == GesModelKind.Map ? "GesDataMap.empty.toValue()" : ".list([])")}",
+            { } fallback => $"{key} ?? {Encode(field.Value, owner, Native(layout, field.Value, fallback, owner), "", support, false, true)}"
         };
     }
 
@@ -512,44 +611,95 @@ internal static class GesSwiftModelEmitter
         code.Blank();
     }
 
-    private static string Default(GesModelPlanValue value) => value.Nullable ? " = nil" : value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.Bytes or GesModelKind.Flags ? " = []" : "";
+    private static string Default(GesModelPlanValue value) => value.Nullable ? " = nil"
+        : value.Kind is GesModelKind.List or GesModelKind.Dice or GesModelKind.Bytes or GesModelKind.Flags ? " = []"
+        : value.Kind == GesModelKind.HandleMap ? " = [:]"
+        : value.Kind == GesModelKind.Values ? " = .empty"
+        : value.Kind == GesModelKind.HandlerSet ? " = .empty"
+        : value.Kind == GesModelKind.Dependent ? " = .nothing"
+        : "";
 
     internal static string Type(GesModelPlanValue value) => Plain(value) + (value.Nullable ? "?" : "");
+
+    // The type of an integer: an Int where both bounds are literals within Int32, so that it holds every value on a 32-bit
+    // platform too, and an Int64 otherwise (specs/Schemas.md#integer-types).
+    internal static string Integer(GesModelPlanValue value) => GesModelPlanner.WideInteger(value) ? "Int64" : "Int";
 
     private static string Plain(GesModelPlanValue value) => value.Kind switch
     {
         GesModelKind.Boolean => "Bool",
-        GesModelKind.Number => value.Model.Integer ? "Int" : "Double",
-        GesModelKind.Tag => value.ClosedTag ? value.Nested : "String",
+        GesModelKind.Number => value.Model.Integer ? Integer(value) : "Double",
+        GesModelKind.Tag => value.ClosedTag ? Nested(value) : "String",
         GesModelKind.Text => "String",
         GesModelKind.Bytes => "[UInt8]",
         GesModelKind.List => $"[{Type(value.Element!)}]",
+        GesModelKind.Values => "GesDataList",
+        GesModelKind.Map => "GesDataMap",
+        GesModelKind.TypeValue => "GesTypeReference",
+        GesModelKind.Handler => "GesMessageSignature",
+        GesModelKind.HandlerSet => "GesHandlerSet",
+        GesModelKind.Dependent => "GesDataValue",
         GesModelKind.Dice => "[Int]",
         GesModelKind.Point => "GesPoint",
         GesModelKind.Vector => "GesVector",
         GesModelKind.Box => "GesBox",
         GesModelKind.Poly => "GesPoly",
         GesModelKind.Disc => "GesDisc",
-        GesModelKind.Schema => value.Model.Schema,
-        _ => value.Nested
+        GesModelKind.Temporal => GesTemporalPlan.TypeName(value.Model.Temporal),
+        GesModelKind.Schema => value.Model.Space + value.Model.Schema,
+        GesModelKind.Handle => value.Model.Space + GesModelPlanner.HandleName(value.Model.Handle),
+        GesModelKind.HandleMap => $"[{Plain(value.Key!)}: {Type(value.Element!)}]",
+        _ => Nested(value)
     };
+
+    // A nested type, or a named tag set or union, in the namespace of another generation that declares it.
+    private static string Nested(GesModelPlanValue value) => (value.TagSet.Length > 0 ? value.Model.Space : value.InUnion ? value.Space + value.Holder : value.OwnerSpace) + value.Nested;
+
+    // A nested type as code outside its record names it: through its record, or beside the records.
+    private static string NestedReference(GesModelPlanValue value, string owner)
+        => value.TagSet.Length > 0 ? value.Model.Space + value.TagSet : value.InUnion ? value.Space + value.Holder + value.Nested : (value.OwnerSpace ?? owner + ".") + value.Nested;
 
     // A closed Tag's enum, nested in its record or, for a named tag set, declared once beside the records.
     private static void TagEnum(GesSchemaPlanner.Code code, string name, List<string> tags, string access, string summary)
     {
         code.Line(summary);
-        code.Open($"{access}enum {name}: String, Hashable, Sendable, Codable, CaseIterable {{");
+        code.Open($"{access}enum {name}: String, Hashable, Sendable, Codable, CaseIterable{TagProtocol(tags.Count)} {{");
         foreach (var tag in tags)
         {
             code.Line($"/// The tag `#{tag}`.");
             code.Line($"case {Name(tag)}");
         }
 
+        Ordinal(code, tags.ConvertAll(Name), access, "tag");
         code.Close();
     }
 
-    private static void Declarations(GesSchemaPlanner.Code code, GesModelPlanValue value, string access)
+    // The protocol of the enums whose sets fit one word, as GesTagSet holds them.
+    private static string TagProtocol(int count) => count <= 64 ? ", GesTag" : "";
+
+    // The place of a text-backed enum's case in declared order and the hash by it: the synthesized hash would take the text.
+    // A switch over the cases compiles to their discriminator, and the narrowest integer is the cheapest to hash.
+    private static void Ordinal(GesSchemaPlanner.Code code, List<string> cases, string access, string noun)
     {
+        code.Blank();
+        code.Line($"/// The {noun}'s place in declared order, from 0. It changes when the schema's declaration is reordered, so never store it.");
+        code.Open($"{access}var ordinal: {GesSwiftEmitter.Underlying(cases.Count)} {{");
+        code.Line("switch self {");
+        for (var index = 0; index < cases.Count; index++) code.Line($"case .{cases[index]}: return {index}");
+        code.Line("}");
+        code.Close();
+        code.Blank();
+        code.Line("/// Hashes the place in declared order instead of the text.");
+        code.Open($"{access}func hash(into hasher: inout Hasher) {{");
+        code.Line("hasher.combine(ordinal)");
+        code.Close();
+    }
+
+    // The nested types of a value, in its record; those of a named union, beside the records in the unit of that union.
+    private static void Declarations(GesSchemaPlanner.Code code, GesModelPlanValue value, string access, string? union = null)
+    {
+        if (value.InUnion && (union is null || (value.Union.Length > 0 && value.Union != union))) return;
+        var top = value.Union.Length > 0 && value.Union == union;
         if (value.ClosedTag)
         {
             if (value.TagSet.Length > 0) return;
@@ -565,8 +715,8 @@ internal static class GesSwiftModelEmitter
             var cases = new List<(string, string)>();
             foreach (var alternative in value.Alternatives) cases.Add((GesSchemaPlanner.Camel(alternative.Label), "the alternative " + alternative.Label));
             GesSchemaPlanner.Unique(value.Nested, cases);
-            code.Blank();
-            code.Line("/// The alternatives, in declared order.");
+            if (!top) code.Blank();
+            code.Line(top ? $"/// The union `:{value.Union}`: its alternatives in declared order." : "/// The alternatives, in declared order.");
             code.Open($"{access}enum {value.Nested}: Hashable, Sendable, Codable {{");
             foreach (var alternative in value.Alternatives)
             {
@@ -574,33 +724,45 @@ internal static class GesSwiftModelEmitter
                 code.Line($"case {Member(alternative.Label)}({Type(alternative)})");
             }
 
+            if (top) foreach (var alternative in value.Alternatives) Declarations(code, alternative, access, union);
             code.Close();
-            foreach (var alternative in value.Alternatives) Declarations(code, alternative, access);
+            if (!top) foreach (var alternative in value.Alternatives) Declarations(code, alternative, access, union);
         }
-        else if (value.Element is not null) Declarations(code, value.Element, access);
+        else if (value.Element is not null) Declarations(code, value.Element, access, union);
     }
 
     private static string Unit(string unit) => "." + unit;
 
     // Converts a native value to a GES value; a plain value holds nested records as Records rather than as external values.
-    // `helper` declares the conversions of the file's unions and Flags, `support` the conversions that both share.
-    private static string Encode(GesModelPlanValue value, string owner, string expression, string helper, string support, bool nullable = true, bool plain = false)
+    // `helper` declares the conversions of the file's unions and Flags, `support` the conversions that both share. `stored` names
+    // the Boolean that chooses a nested record's stored value, without computed fields, in a plain value; null gives the full value.
+    private static string Encode(GesModelPlanValue value, string owner, string expression, string helper, string support, bool nullable = true, bool plain = false, string? stored = null)
     {
-        if (nullable && value.Nullable) return $"{support}.present({expression}, {{ {Encode(value, owner, "$0", helper, support, false, plain)} }})";
+        if (nullable && value.Nullable) return $"{support}.present({expression}, {{ {Encode(value, owner, "$0", helper, support, false, plain, stored)} }})";
         return value.Kind switch
         {
             GesModelKind.Boolean => $".boolean({expression})",
             GesModelKind.Number when value.Model.Type == "Percentage" => $".percentage({expression})",
+            GesModelKind.Number when value.Model.Integer && GesModelPlanner.WideInteger(value) => $".integer({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Number when value.Model.Integer => $".integer(Int64({expression}), unit: {Unit(value.Model.Unit)})",
             GesModelKind.Number => $".float({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Text => $".text({expression})",
             GesModelKind.Bytes => $".bytes({expression})",
-            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression}.rawValue)",
+            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression})",
             GesModelKind.Tag => $"{support}.tag({expression})",
-            GesModelKind.List => $".list({expression}.map {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
+            GesModelKind.List => $".list({expression}.map {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
             GesModelKind.Dice => $"{support}.dice({expression})",
+            GesModelKind.Values or GesModelKind.Map or GesModelKind.HandlerSet or GesModelKind.Dependent => $"{expression}.toValue()",
+            GesModelKind.TypeValue => $".type({expression})",
+            GesModelKind.Handler => $".handler({expression})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.value(unit: {Unit(value.Model.Unit)})",
-            GesModelKind.Schema => plain ? $"{expression}.toValue()" : $"{expression}.gesValue()",
+            GesModelKind.Temporal => $".{GesTemporalPlan.Camel(value.Model.Temporal)}({expression})",
+            // The values enum gives a nested record as its eager Record, not as a lazy one.
+            GesModelKind.Schema when plain && stored is not null => $"{helper}.value({expression}, stored: {stored})",
+            GesModelKind.Schema => plain ? $"{expression}.toGesValue()" : $"{expression}.externalValue()",
+            GesModelKind.Handle => $"{expression}.toValue(versioned: {(value.Model.Versioned ? "true" : "false")})",
+            GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ $0.toValue(versioned: false) }}, {{ {Encode(value.Element!, owner, "$0", helper, support, plain: plain, stored: stored)} }})",
+            _ when plain && stored is not null && value.HoldsSchema => $"{helper}.value({expression}, stored: {stored})",
             _ => $"{helper}.value({expression})"
         };
     }
@@ -613,21 +775,30 @@ internal static class GesSwiftModelEmitter
         {
             GesModelKind.Boolean => $"{support}.boolean({expression})",
             GesModelKind.Number when value.Model.Type == "Percentage" => $"{support}.percentage({expression})",
-            GesModelKind.Number when value.Model.Integer => $"{support}.integer({expression}, {Unit(value.Model.Unit)})",
+            GesModelKind.Number when value.Model.Integer => $"{support}.{(GesModelPlanner.WideInteger(value) ? "integer64" : "integer")}({expression}, {Unit(value.Model.Unit)})",
             GesModelKind.Number => $"{support}.number({expression}, {Unit(value.Model.Unit)})",
             GesModelKind.Text => $"{support}.text({expression})",
             GesModelKind.Bytes => $"{support}.bytes({expression})",
-            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression}).flatMap({(value.TagSet.Length > 0 ? value.TagSet : owner + "." + value.Nested)}.init(rawValue:))",
+            GesModelKind.Tag when value.ClosedTag => $"{support}.tag({expression}).flatMap({NestedReference(value, owner)}.init(rawValue:))",
             GesModelKind.Tag => $"{support}.tag({expression})",
             GesModelKind.List => $"{support}.list({expression}, {{ {Decode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
             GesModelKind.Dice => $"{support}.dice({expression})",
+            GesModelKind.Values => $"GesDataList(value: {expression})",
+            GesModelKind.Map => $"GesDataMap(value: {expression})",
+            GesModelKind.TypeValue => $"({expression}).typeReference",
+            GesModelKind.Handler => $"({expression}).signatureValue",
+            GesModelKind.HandlerSet => $"GesHandlerSet(value: {expression})",
+            GesModelKind.Dependent => $"GesDataValue(value: {expression})",
             GesModelKind.Point => $"GesPoint({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Vector => $"GesVector({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Box => $"GesBox({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Poly => $"GesPoly({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Disc => $"GesDisc({expression}, unit: {Unit(value.Model.Unit)})",
-            GesModelKind.Schema => plain ? $"{helper}.decode{value.Model.Schema}({expression})" : $"{value.Model.Schema}(gesValue: {expression})",
-            _ => $"{helper}.decode{owner}{value.Nested}({expression})"
+            GesModelKind.Temporal => $"({expression}).{GesTemporalPlan.Camel(value.Model.Temporal)}Value",
+            GesModelKind.Schema => plain ? $"{helper}.decode{value.Model.Schema}({expression})" : $"{value.Model.Space}{value.Model.Schema}(externalValue: {expression})",
+            GesModelKind.Handle => $"{Plain(value)}.read({expression}, versioned: {(value.Model.Versioned ? "true" : "false")})",
+            GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ {Decode(value.Key!, owner, "$0", helper, support, plain: plain)} }}, {{ {Decode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",
+            _ => $"{helper}.decode{GesModelPlanner.ConversionName(owner, value)}({expression})"
         };
     }
 
@@ -678,7 +849,7 @@ internal static class GesSwiftModelEmitter
         code.Line($"{access}let types: [GesExternalTypeDefinition]");
         code.Line("private let nextCatalog: (any GesExternalTypeCatalog)?");
         code.Line("private let nextRegistry: (any GesExternalTypeRegistry)?");
-        code.Line($"nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [{string.Join(", ", ordered.ConvertAll(type => type.Name + "Value.definition"))}]");
+        code.Line($"nonisolated(unsafe) private static let own: [GesExternalTypeDefinition] = [{string.Join(", ", ordered.ConvertAll(type => type.Name + "__Value.definition"))}]");
         code.Blank();
         code.Line("/// Creates the set in front of another catalog and registry.");
         code.Line("/// - Throws: `GesApiError.invalidArgument` when the next catalog already declares a type of this set.");
@@ -701,18 +872,19 @@ internal static class GesSwiftModelEmitter
         code.Line("/// Resolves the constructor of a generated type, or asks the next registry.");
         code.Open($"{access}func resolve(_ reference: GesExternalTypeConstructorReference) throws -> (any GesExternalTypeConstructor)? {{");
         code.Line("switch reference.signatureID {");
-        foreach (var type in ordered) code.Line($"case {type.Name}Value.definition.constructors[0].signatureID: return {type.Name}Constructor()");
+        foreach (var type in ordered) code.Line($"case {type.Name}__Value.definition.constructors[0].signatureID: return {type.Name}__Constructor()");
         code.Line("default: return try nextRegistry?.resolve(reference)");
         code.Line("}");
         code.Close();
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
         foreach (var type in ordered)
         {
             var fields = GesModelPlanner.Fields(type);
             code.Blank();
             code.Line($"/// A `:{type.Name}` held by a script.");
-            code.Open($"final class {type.Name}Value: GesExternalValue {{");
+            code.Open($"final class {type.Name}__Value: GesExternalValue {{");
             code.Line("nonisolated(unsafe) static let definition = try! GesExternalTypeDefinition(");
-            code.Line($"    name: {GesSchemaPlanner.Literal(type.Name, true)},");
+            code.Line($"    name: {GesSchemaPlanner.Literal(type.Declared, true)},");
             var definitions = fields.ConvertAll(field => Definition(field.Field.Name, field.Value));
             foreach (var field in type.Computed)
             {
@@ -731,7 +903,7 @@ internal static class GesSwiftModelEmitter
             }
 
             code.Line($"    fields: [{string.Join(", ", definitions)}{(definitions.Count > 0 ? ", " : "")}try! .init(name: \"fields\", kind: .map)],");
-            code.Line($"    constructors: [try! .init(typeName: {GesSchemaPlanner.Literal(type.Name, true)}, parameters: [try! .init(name: \"fields\", kind: .map)])]");
+            code.Line($"    constructors: [try! .init(typeName: {GesSchemaPlanner.Literal(type.Declared, true)}, parameters: [try! .init(name: \"fields\", kind: .map)])]");
             code.Line(")");
             code.Line($"static let names = [{string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, true)))}]");
             code.Line($"let record: {type.Name}");
@@ -744,7 +916,8 @@ internal static class GesSwiftModelEmitter
             code.Line("switch name {");
             foreach (var field in fields) code.Line($"case {GesSchemaPlanner.Literal(field.Field.Name, true)}: {Encode(field.Value, type.Name, "record." + Member(field.Base), "GesTypes", support)}");
             foreach (var field in type.Computed)
-                code.Line($"case {GesSchemaPlanner.Literal(field.Name, true)}: {computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, .{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")})");
+                code.Line($"case {GesSchemaPlanner.Literal(field.Name, true)}: {computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, "
+                    + $".{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")})");
             code.Line($"case \"fields\": .map(keys: Self.names, values: [{string.Join(", ", fields.ConvertAll(field => $"try field({GesSchemaPlanner.Literal(field.Field.Name, true)})!"))}])");
             code.Line("default: nil");
             code.Line("}");
@@ -752,16 +925,17 @@ internal static class GesSwiftModelEmitter
             code.Close();
             code.Blank();
             code.Line($"/// Constructs a `:{type.Name}` from a Map or Record of its fields; an absent optional field may be left out.");
-            code.Open($"private struct {type.Name}Constructor: GesExternalTypeConstructor {{");
+            code.Open($"private struct {type.Name}__Constructor: GesExternalTypeConstructor {{");
             Defaults(code, layout, fields, type.Name + "Defaults", type.Name, support);
-            code.Line($"var definition: GesExternalTypeConstructorDefinition {{ {type.Name}Value.definition.constructors[0] }}");
+            code.Line($"var definition: GesExternalTypeConstructorDefinition {{ {type.Name}__Value.definition.constructors[0] }}");
             code.Blank();
             code.Open("func invoke(_ call: GesExternalTypeConstructorCall) throws {");
             code.Open("guard");
-            code.Line($"let fields = call.arguments[0].asMap, {support}.known(fields, {type.Name}Value.names){(fields.Count > 0 ? "," : "")}");
+            code.Line($"let fields = call.arguments[0].asMap, {support}.known(fields, {type.Name}__Value.names){(fields.Count > 0 ? "," : "")}");
             var checks = PackedChecks(type, fields);
             for (var index = 0; index < fields.Count; index++)
-                code.Line($"let {Member(fields[index].Base)} = {Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, support, type.Name + "Defaults"), "GesTypes", support)}{Fits(checks, index, Member(fields[index].Base))}{(index == fields.Count - 1 ? "" : ",")}");
+                code.Line($"let {Field(index)} = {Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, support, type.Name + "Defaults"), "GesTypes", support)}"
+                    + $"{Fits(checks, index, Field(index))}{(index == fields.Count - 1 ? "" : ",")}");
             code.Dedent();
             {
                 code.Open("else {");
@@ -770,22 +944,25 @@ internal static class GesSwiftModelEmitter
                 code.Close();
             }
 
-            var created = $"{type.Name}({string.Join(", ", fields.ConvertAll(field => $"{GesSchemaPlanner.Camel(field.Base)}: {Member(field.Base)}"))})";
+            var created = $"{type.Name}({string.Join(", ", fields.ConvertAll(field => $"{Argument(field.Base)}: {Field(fields.IndexOf(field))}"))})";
             var kept = GesModelPlanner.Kept(fields);
-            if (kept.Count == 0) code.Line($"try call.setExternalValue({type.Name}Value({created}))");
+            if (kept.Count == 0) code.Line($"try call.setExternalValue({type.Name}__Value({created}))");
             else
             {
                 code.Line($"var record = {created}");
-                foreach (var index in kept) code.Line($"record.{Member(fields[index].Base)} = {Member(fields[index].Base)}");
-                code.Line($"try call.setExternalValue({type.Name}Value(record))");
+                foreach (var index in kept) code.Line($"record.{Member(fields[index].Base)} = {Field(index)}");
+                code.Line($"try call.setExternalValue({type.Name}__Value(record))");
             }
             code.Close();
             code.Close();
-            Conversions(code, type.Name, fields, "GesTypes", support, false);
+            Conversions(code, type.Name, fields, "GesTypes", support, false, emitted);
         }
 
         code.Close();
     }
+
+    // The local that holds a field's converted value, by its index, so that no field's name meets another local.
+    private static string Field(int index) => "field" + index.ToString(CultureInfo.InvariantCulture);
 
     // Returns the record read from `field<n>`, setting afterwards the optional fields whose initializer would take a sibling.
     // The tests `fits<Field>` of a packed model's fields by index, null where every value fits or the model is not packed, so
@@ -797,7 +974,7 @@ internal static class GesSwiftModelEmitter
         var bits = GesCSharpEmitter.PackedLayout(type.Packed, type.Packed.Type(type.Name));
         for (var index = 0; index < fields.Count; index++)
             if (GesSwiftEmitter.PackedFits(new GesCSharpEmitter.PackedField(bits[index].Field, bits[index].Shift, bits[index].Width, fields[index].Base, "", null)) is not null)
-                checks[index] = $"{type.Name}.fits{fields[index].Base}";
+                checks[index] = $"{type.Space}{type.Name}.fits{fields[index].Base}";
         return checks;
     }
 
@@ -814,37 +991,65 @@ internal static class GesSwiftModelEmitter
         }
 
         code.Line($"var record = {type}({string.Join(", ", arguments)})");
-        foreach (var index in kept) code.Line($"record.{Member(fields[index].Base)} = field{index.ToString(CultureInfo.InvariantCulture)}");
+        foreach (var index in kept) code.Line($"record.{Member(fields[index].Base)} = {Field(index)}");
         code.Line("return record");
     }
 
-    // The conversions of the unions and Flags of a type, including those in lists and alternatives.
-    private static void Conversions(GesSchemaPlanner.Code code, string owner, List<GesModelPlanField> fields, string helper, string support, bool plain)
+    // Prints a model root as the document that its init(document:) reads back (specs/Schemas.md#model-documents).
+    private static void Document(GesSchemaPlanner.Code code, GesModelType type, string access, string set)
+    {
+        code.Blank();
+        code.Line($"/// Prints the record as GES document text with the header `:Schema(:{type.Declared})`, which `init(document:)` reads back to an");
+        code.Line("/// equal record: its stored fields in declared order, in the recommended layout of a checked document. Printing does no file I/O.");
+        code.Line("/// - Parameter format: The layout options.");
+        code.Line("/// - Returns: LF-terminated document text with the schema header first.");
+        code.Line("/// - Throws: `GesSchemaError` when the embedded schema sources no longer parse.");
+        code.Open($"{access}func document(format: GesDocumentFormat = .init()) throws -> String {{");
+        code.Line($"try GesSchemaDocument.text(toStoredValue(), schemas: {set}, format: format)");
+        code.Close();
+    }
+
+    // The record as an internal store keeps it and a resolver answers it (specs/HostRuntime.md#handles).
+    private static void StoredValue(GesSchemaPlanner.Code code, string values, string access)
+    {
+        code.Line("/// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value");
+        code.Line("/// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.");
+        code.Line($"{access}func toStoredValue() -> GesValue {{ {values}.value(self, stored: true) }}");
+    }
+
+    // The conversions of the unions and Flags of a type, including those in lists and alternatives; those of a named union
+    // once for all types.
+    private static void Conversions(GesSchemaPlanner.Code code, string owner, List<GesModelPlanField> fields, string helper, string support, bool plain, HashSet<string> emitted)
     {
         var unions = new List<GesModelPlanValue>();
         foreach (var field in fields) Unions(field.Value, unions);
         foreach (var union in unions)
         {
-            var name = owner + "." + union.Nested;
+            var conversion = GesModelPlanner.ConversionName(owner, union);
+            if (union.InUnion && !emitted.Add(conversion)) continue;
+            var name = NestedReference(union, owner);
             code.Blank();
             if (union.Kind == GesModelKind.Flags)
             {
-                var names = $"{owner}{union.Nested}Names";
+                var names = $"{conversion}__Names";
                 code.Line($"static let {names} = [{string.Join(", ", union.Model.Tags.ConvertAll(member => GesSchemaPlanner.Literal(member, true)))}]");
                 code.Blank();
                 code.Line($"static func value(_ value: {name}) -> GesValue {{ {support}.flags({names}, value.rawValue) }}");
                 code.Blank();
-                code.Line($"static func decode{owner}{union.Nested}(_ value: GesValue) -> {name}? {{ {support}.flags(value, {names}).map({name}.init(rawValue:)) }}");
+                code.Line($"static func decode{conversion}(_ value: GesValue) -> {name}? {{ {support}.flags(value, {names}).map({name}.init(rawValue:)) }}");
                 continue;
             }
 
-            code.Line($"static func value(_ value: {name}) -> GesValue {{");
+            // A plain union that holds a record gives its stored value when `stored` is true.
+            var stored = plain && union.HoldsSchema;
+            code.Line($"static func value(_ value: {name}{(stored ? ", stored: Bool = false" : "")}) -> GesValue {{");
             code.Line("    switch value {");
-            foreach (var alternative in union.Alternatives) code.Line($"    case .{Member(alternative.Label)}(let alternative): {Encode(alternative, owner, "alternative", helper, support, plain: plain)}");
+            foreach (var alternative in union.Alternatives)
+                code.Line($"    case .{Member(alternative.Label)}(let alternative): {Encode(alternative, owner, "alternative", helper, support, plain: plain, stored: stored ? "stored" : null)}");
             code.Line("    }");
             code.Line("}");
             code.Blank();
-            code.Open($"static func decode{owner}{union.Nested}(_ value: GesValue) -> {name}? {{");
+            code.Open($"static func decode{conversion}(_ value: GesValue) -> {name}? {{");
             foreach (var alternative in union.Alternatives) code.Line($"if let alternative = {Decode(alternative, owner, "value", helper, support, plain: plain)} {{ return .{Member(alternative.Label)}(alternative) }}");
             code.Line("return nil");
             code.Close();
@@ -859,81 +1064,245 @@ internal static class GesSwiftModelEmitter
         code.Line("/// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.");
         code.Open($"enum {name} {{");
         var first = true;
+        var emitted = new HashSet<string>(StringComparer.Ordinal);
+        var lazy = GesModelPlanner.LazyRecords(layout);
         foreach (var type in layout.Types)
         {
             var fields = GesModelPlanner.Fields(type);
-            var names = type.Name + "Fields";
-            var typeLiteral = GesSchemaPlanner.Literal(type.Name, true);
+            var names = type.Name + "__Fields";
+            var source = lazy.Contains(type.Name) ? type.Name + "__Source" : null;
+            var typeLiteral = GesSchemaPlanner.Literal(type.Declared, true);
+            // The type in the namespace of another generation that declares it.
+            var reference = type.Space + type.Name;
             var arguments = new List<string>();
-            for (var index = 0; index < fields.Count; index++) arguments.Add($"{GesSchemaPlanner.Camel(fields[index].Base)}: field{index}");
+            for (var index = 0; index < fields.Count; index++) arguments.Add($"{Argument(fields[index].Base)}: field{index}");
             if (!first) code.Blank();
             first = false;
-            code.Line($"static let {names} = [{string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, true)))}]");
-            code.Blank();
+            // A set without parameters reads no Record; a message without arguments needs the element type of its empty list.
+            if (type.Kind != GesSchemaKind.Messages || fields.Count > 0)
+            {
+                code.Line($"static let {names}{(fields.Count == 0 ? ": [String]" : "")} = [{string.Join(", ", fields.ConvertAll(field => GesSchemaPlanner.Literal(field.Field.Name, true)))}]");
+                code.Blank();
+            }
             Defaults(code, layout, fields, type.Name + "Defaults", type.Name, support);
             // A value also carries the computed fields, as decoding the record's bytes gives them; reading ignores them.
             var keys = names;
             if (type.Computed.Length > 0)
             {
-                keys = type.Name + "Keys";
+                keys = type.Name + "__Keys";
                 code.Line($"static let {keys} = {names} + [{string.Join(", ", Array.ConvertAll(type.Computed, field => GesSchemaPlanner.Literal(field.Name, true)))}]");
                 code.Blank();
             }
 
             var checks = PackedChecks(type, fields);
-            code.Open($"static func value(_ record: {type.Name}) -> GesValue {{");
-            code.Line($".record(typeName: {typeLiteral}, keys: {keys}, values: [");
-            foreach (var field in fields) code.Line("    " + Encode(field.Value, type.Name, "record." + Member(field.Base), name, support, plain: true) + ",");
-            foreach (var field in type.Computed)
-                code.Line($"    {computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, .{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")}),");
-            code.Line("])");
-            code.Close();
-            code.Blank();
-            code.Open($"static func read{type.Name}(_ value: GesValue, _ path: String) throws(GesWireError) -> {type.Name} {{");
-            if (fields.Count == 0)
+            var schema = type.Kind == GesSchemaKind.Schema;
+            // A set reads its parameters with the message it carries, which its initializer takes last; a set without
+            // parameters needs no Record of them.
+            var set = type.Kind == GesSchemaKind.Messages;
+            if (set) arguments.Add("message");
+            if (schema && type.Shared)
             {
-                code.Line($"guard recordFields(value, {typeLiteral}, {names}) != nil else {{ throw failure(value, path) }}");
-                code.Line($"return {type.Name}()");
+                // A used part writes itself, with the other generation's helpers for its computed fields.
+                code.Open($"static func value(_ record: {reference}, stored: Bool) -> GesValue {{");
+                code.Line("stored ? record.toStoredValue() : record.toGesValue()");
+                code.Close();
+                code.Blank();
             }
-            else
+            else if (schema)
             {
-                code.Line($"guard let fields = recordFields(value, {typeLiteral}, {names}) else {{ throw failure(value, path) }}");
-                foreach (var index in GesModelPlanner.ReadOrder(fields))
+                // A stored value leaves out the computed fields at every depth, as a store keeps the record. The values stand in
+                // canonical order, so that the runtime takes the keys without sorting them.
+                var absentable = GesModelPlanner.Absentable(type, fields);
+                var plainNames = fields.ConvertAll(field => field.Field.Name);
+                var plain = GesModelPlanner.CanonicalOrder(plainNames);
+                var plainAt = GesModelPlanner.Positions(plain);
+                var fullNames = new List<string>(plainNames);
+                foreach (var field in type.Computed) fullNames.Add(field.Name);
+                var full = GesModelPlanner.CanonicalOrder(fullNames);
+                var fullAt = GesModelPlanner.Positions(full);
+                var plainKeys = names;
+                if (!GesModelPlanner.Declared(plain))
                 {
-                    var fieldLiteral = GesSchemaPlanner.Literal(fields[index].Field.Name, true);
-                    var held = "value" + index.ToString(CultureInfo.InvariantCulture);
-                    var missing = fields[index].Value.Nullable ? $"fields.get({fieldLiteral}) ?? .nothing" : $"try required(fields, {fieldLiteral}, path)";
-                    code.Line($"let {held} = {Held(layout, fields, index, type.Name, support, type.Name + "Defaults", sibling => "value" + sibling.ToString(CultureInfo.InvariantCulture), missing)}");
-                    if (Descends(fields[index].Value)) code.Line($"let field{index} = {Read(fields[index].Value, type.Name, held, $"fieldPath(path, {fieldLiteral})", name, support)}");
-                    else
+                    plainKeys = type.Name + "__Canonical";
+                    code.Line($"static let {plainKeys} = [{string.Join(", ", Array.ConvertAll(plain, index => GesSchemaPlanner.Literal(plainNames[index], true)))}]");
+                    code.Blank();
+                }
+
+                var fullKeys = plainKeys;
+                if (type.Computed.Length > 0 && GesModelPlanner.Declared(full)) fullKeys = keys;
+                else if (type.Computed.Length > 0)
+                {
+                    fullKeys = type.Name + "__CanonicalKeys";
+                    code.Line($"static let {fullKeys} = [{string.Join(", ", Array.ConvertAll(full, index => GesSchemaPlanner.Literal(fullNames[index], true)))}]");
+                    code.Blank();
+                }
+
+                var plainAbsent = GesModelPlanner.Positioned(absentable, plainAt);
+                var fullAbsent = GesModelPlanner.Positioned(absentable, fullAt);
+                var fullAbsentName = type.Name + "__Absentable";
+                if (absentable.Count > 0)
+                {
+                    code.Line($"static let {type.Name}__Absentable = [{string.Join(", ", plainAbsent.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))}]");
+                    code.Blank();
+                    if (type.Computed.Length > 0 && string.Join(",", fullAbsent) != string.Join(",", plainAbsent))
                     {
-                        code.Line($"guard let field{index} = {Decode(fields[index].Value, type.Name, held, name, support, plain: true)} else {{ throw failure({held}, fieldPath(path, {fieldLiteral})) }}");
-                        // A value of the field's type outside its range is the value path's error, not a value of another type.
-                        if (checks[index] is { } check)
-                            code.Line($"guard {check}(field{index}) else {{ throw GesWireError(code: GesWireError.outOfRange, path: fieldPath(path, {fieldLiteral})) }}");
+                        fullAbsentName = type.Name + "__KeyAbsentable";
+                        code.Line($"static let {fullAbsentName} = [{string.Join(", ", fullAbsent.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))}]");
+                        code.Blank();
                     }
                 }
 
-                Construct(code, type.Name, arguments, fields);
+                string Record(string keyList, string values, string absent) => absentable.Count == 0
+                    ? $".record(typeName: {typeLiteral}, keys: {keyList}, values: {values})"
+                    : $"present({typeLiteral}, {keyList}, {values}, {absent})";
+
+                code.Open($"static func value(_ record: {reference}, stored: Bool) -> GesValue {{");
+                if (type.Computed.Length == 0)
+                {
+                    code.Line(absentable.Count == 0 ? $".record(typeName: {typeLiteral}, keys: {plainKeys}, values: [" : $"present({typeLiteral}, {plainKeys}, [");
+                    foreach (var index in plain) code.Line("    " + Encode(fields[index].Value, type.Name, "record." + Member(fields[index].Base), name, support, plain: true, stored: "stored") + ",");
+                    code.Line(absentable.Count == 0 ? "])" : $"], {type.Name}__Absentable)");
+                }
+                else
+                {
+                    // One array of the exact size, without a second one for the computed fields, each value at its canonical place.
+                    var count = fields.Count.ToString(CultureInfo.InvariantCulture);
+                    code.Line($"var values = [GesValue](repeating: .nothing, count: stored ? {count} : {(fields.Count + type.Computed.Length).ToString(CultureInfo.InvariantCulture)})");
+                    for (var position = 0; position < fields.Count; position++)
+                    {
+                        var index = plain[position];
+                        var target = fullAt[index] == position ? position.ToString(CultureInfo.InvariantCulture) : $"stored ? {position.ToString(CultureInfo.InvariantCulture)} : {fullAt[index].ToString(CultureInfo.InvariantCulture)}";
+                        code.Line($"values[{target}] = " + Encode(fields[index].Value, type.Name, "record." + Member(fields[index].Base), name, support, plain: true, stored: "stored"));
+                    }
+
+                    code.Line($"if stored {{ return {Record(plainKeys, "values", type.Name + "__Absentable")} }}");
+                    for (var index = 0; index < type.Computed.Length; index++)
+                    {
+                        var field = type.Computed[index];
+                        code.Line($"values[{fullAt[fields.Count + index].ToString(CultureInfo.InvariantCulture)}] = {computed.HelperName}.gesValue({computed.ValueOf("record", type.Name, field)}, .{(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none")})");
+                    }
+
+                    code.Line($"return {Record(fullKeys, "values", fullAbsentName)}");
+                }
+
+                code.Close();
+                code.Blank();
+                if (source is not null) Lazy(code, type, reference, source);
             }
 
-            code.Close();
-            code.Blank();
-            code.Open($"static func decode{type.Name}(_ value: GesValue) -> {type.Name}? {{");
-            if (fields.Count == 0) code.Line($"guard recordFields(value, {typeLiteral}, {names}) != nil else {{ return nil }}");
-            else
+            if (source is not null) Source(code, layout, type, fields, reference, source, keys, name, support, computed, lazy);
+            if (!set || fields.Count > 0)
             {
-                code.Open("guard");
-                code.Line($"let fields = recordFields(value, {typeLiteral}, {names}),");
-                for (var index = 0; index < fields.Count; index++)
-                    code.Line($"let field{index} = {Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, support, type.Name + "Defaults"), name, support, plain: true)}{Fits(checks, index, "field" + index.ToString(CultureInfo.InvariantCulture))}{(index == fields.Count - 1 ? "" : ",")}");
-                code.Dedent();
-                code.Line("else { return nil }");
+                code.Open($"static func read{type.Name}(_ value: GesValue, _ path: String{(set ? $", _ message: {type.Name}.Case" : "")}) throws(GesWireError) -> {reference} {{");
+                if (source is not null) code.Line($"if let source = value.recordSource as? {source} {{ return source.record }}");
+                if (fields.Count == 0)
+                {
+                    code.Line($"guard recordFields(value, {typeLiteral}, {names}) != nil else {{ throw failure(value, path) }}");
+                    code.Line($"return {reference}()");
+                }
+                else
+                {
+                    code.Line($"guard let fields = recordFields(value, {typeLiteral}, {names}) else {{ throw failure(value, path) }}");
+                    foreach (var index in GesModelPlanner.ReadOrder(fields))
+                    {
+                        var fieldLiteral = GesSchemaPlanner.Literal(fields[index].Field.Name, true);
+                        var held = "value" + index.ToString(CultureInfo.InvariantCulture);
+                        var missing = fields[index].Value.Nullable ? $"fields.get({fieldLiteral}) ?? .nothing" : $"try required(fields, {fieldLiteral}, path)";
+                        code.Line($"let {held} = {Held(layout, fields, index, type.Name, support, type.Name + "Defaults", sibling => "value" + sibling.ToString(CultureInfo.InvariantCulture), missing)}");
+                        if (Descends(fields[index].Value)) code.Line($"let field{index} = {Read(fields[index].Value, type.Name, held, $"fieldPath(path, {fieldLiteral})", name, support)}");
+                        else
+                        {
+                            code.Line($"guard let field{index} = {Decode(fields[index].Value, type.Name, held, name, support, plain: true)} else {{ throw failure({held}, fieldPath(path, {fieldLiteral})) }}");
+                            // A value of the field's type outside its range is the value path's error, not a value of another type.
+                            if (checks[index] is { } check)
+                                code.Line($"guard {check}(field{index}) else {{ throw GesWireError(code: GesWireError.outOfRange, path: fieldPath(path, {fieldLiteral})) }}");
+                        }
+                    }
+
+                    Construct(code, reference, arguments, fields);
+                }
+
+                code.Close();
             }
 
-            Construct(code, type.Name, arguments, fields);
+            if (type.Kind == GesSchemaKind.Message) MessageValues(code, layout, type, fields, name, support, lazy);
+            if (set) SetValues(code, layout, type, fields, name, support, lazy);
+            if (schema)
+            {
+                code.Blank();
+                code.Open($"static func decode{type.Name}(_ value: GesValue) -> {reference}? {{");
+                if (source is not null) code.Line($"if let source = value.recordSource as? {source} {{ return source.record }}");
+                if (fields.Count == 0) code.Line($"guard recordFields(value, {typeLiteral}, {names}) != nil else {{ return nil }}");
+                else
+                {
+                    code.Open("guard");
+                    code.Line($"let fields = recordFields(value, {typeLiteral}, {names}),");
+                    for (var index = 0; index < fields.Count; index++)
+                    {
+                        var decoded = Decode(fields[index].Value, type.Name, Inline(layout, fields, index, type.Name, support, type.Name + "Defaults"), name, support, plain: true);
+                        code.Line($"let field{index} = {decoded}{Fits(checks, index, "field" + index.ToString(CultureInfo.InvariantCulture))}{(index == fields.Count - 1 ? "" : ",")}");
+                    }
+                    code.Dedent();
+                    code.Line("else { return nil }");
+                }
+
+                Construct(code, reference, arguments, fields);
+                code.Close();
+            }
+
+            foreach (var conversion in type.Conversions)
+            {
+                code.Blank();
+                code.Line($"static let {type.Name}__From__{conversion.Source}__Paths = [{string.Join(", ", conversion.Paths.ConvertAll(path => "[" + string.Join(", ", path.ConvertAll(segment => GesSchemaPlanner.Literal(segment, true))) + "]"))}]");
+                code.Blank();
+                code.Open($"static func {type.Name}__From__{conversion.Source}(_ source: {layout.Type(conversion.Source).Space}{conversion.Source}) -> {reference} {{");
+                code.Line("// The source holds valid values, so its fields read back.");
+                code.Line($"try! read{type.Name}(select(value(source, stored: false), {typeLiteral}, {names}, {type.Name}__From__{conversion.Source}__Paths), \"\")");
+                code.Close();
+            }
+
+            Conversions(code, type.Name, fields, name, support, true, emitted);
+        }
+
+        if (layout.Types.Exists(type => type.Conversions.Count > 0))
+        {
+            code.Blank();
+            code.Line("// The taken fields of a projection's source along their paths; a path through an absent Record gives nothing.");
+            code.Open("static func select(_ source: GesValue, _ name: String, _ names: [String], _ paths: [[String]]) -> GesValue {");
+            code.Open("let values = paths.map { path -> GesValue in");
+            code.Line("var current = source");
+            code.Line("for segment in path { current = current.asMap?.get(segment) ?? .nothing }");
+            code.Line("return current");
             code.Close();
-            Conversions(code, type.Name, fields, name, support, true);
+            code.Line("return .record(typeName: name, keys: names, values: values)");
+            code.Close();
+        }
+
+        if (layout.Types.Exists(type => type.Kind != GesSchemaKind.Schema)) MessageHelpers(code, layout.Types.Exists(type => type.Tags.Count > 0));
+
+        if (layout.Types.Exists(type => GesModelPlanner.Absentable(type, GesModelPlanner.Fields(type)).Count > 0))
+        {
+            code.Blank();
+            code.Line("// A Record without its absent optional fields, as the host keeps a state; the values themselves when none is absent.");
+            code.Open("static func present(_ name: String, _ names: [String], _ values: [GesValue], _ absentable: [Int]) -> GesValue {");
+            code.Line("var absent = 0");
+            code.Line("for index in absentable where values[index].isNothing { absent += 1 }");
+            code.Line("if absent == 0 { return .record(typeName: name, keys: names, values: values) }");
+            code.Line("var keys: [String] = []");
+            code.Line("var kept: [GesValue] = []");
+            code.Line("keys.reserveCapacity(values.count - absent)");
+            code.Line("kept.reserveCapacity(values.count - absent)");
+            code.Line("var next = 0");
+            code.Open("for index in values.indices {");
+            code.Open("if next < absentable.count, absentable[next] == index {");
+            code.Line("next += 1");
+            code.Line("if values[index].isNothing { continue }");
+            code.Close();
+            code.Line("keys.append(names[index])");
+            code.Line("kept.append(values[index])");
+            code.Close();
+            code.Line("return .record(typeName: name, keys: keys, values: kept)");
+            code.Close();
         }
 
         code.Blank();
@@ -979,13 +1348,33 @@ internal static class GesSwiftModelEmitter
 
     // The conversions that the script bindings and the plain values share, named after the header so that two generated
     // files can share a module.
-    private static void Support(GesSchemaPlanner.Code code, string name)
+    private static void Support(GesSchemaPlanner.Code code, string name, bool handleMaps, List<(string Owner, GesModelPlanValue Value)> closedTags)
     {
         code.Blank();
         code.Line("/// The GES value conversions of the models of this file.");
         code.Open($"enum {name} {{");
         Helpers(code);
+        if (handleMaps) HandleHelpers(code);
+        TagTables(code, closedTags);
         code.Close();
+    }
+
+    // One checked Tag value per case of each closed Tag, made once, so that converting a case checks no name.
+    private static void TagTables(GesSchemaPlanner.Code code, List<(string Owner, GesModelPlanValue Value)> closedTags)
+    {
+        foreach (var (owner, value) in closedTags)
+        {
+            var table = GesModelPlanner.ConversionName(owner, value) + "Tags";
+            var tags = value.Model.Tags;
+            code.Blank();
+            code.Line($"nonisolated(unsafe) static let {table}: [GesValue] = [{string.Join(", ", tags.ConvertAll(tag => $"try! GesValue.tag({GesSchemaPlanner.Literal(tag, true)})"))}]");
+            code.Blank();
+            code.Open($"static func tag(_ value: {NestedReference(value, owner)}) -> GesValue {{");
+            code.Line("switch value {");
+            for (var index = 0; index < tags.Count; index++) code.Line($"case .{Name(tags[index])}: {table}[{index.ToString(CultureInfo.InvariantCulture)}]");
+            code.Line("}");
+            code.Close();
+        }
     }
 
     private static void Helpers(GesSchemaPlanner.Code code)
@@ -1034,6 +1423,12 @@ internal static class GesSwiftModelEmitter
         code.Line("guard value.unit == unit else { return nil }");
         code.Line("if let integer = value.integerValue { return Int(exactly: integer) }");
         code.Line("return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil");
+        code.Close();
+        code.Blank();
+        code.Open("static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {");
+        code.Line("guard value.unit == unit else { return nil }");
+        code.Line("if let integer = value.integerValue { return integer }");
+        code.Line("return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil");
         code.Close();
         code.Blank();
         code.Open("static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {");

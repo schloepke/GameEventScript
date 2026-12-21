@@ -40,12 +40,13 @@ extension GesSyntaxParser {
 
     /// The keyword tokens that may spell an argument label besides identifiers, such as `to:`; other keywords are not
     /// labels. The Compiler binder reads labels by the same set.
-    @_spi(Syntax) public static let labelKeywords: Set<GesTokenKind> = intrinsicNames.union([.to, .nothing, .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity])
+    @_spi(Syntax) public static let labelKeywords: Set<GesTokenKind> = intrinsicNames.union([.to, .transaction, .nothing, .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity])
 
     static let combinedSelectors: Set<String> = [":cartesian", ":lockstep", ":zip", ":union", ":intersect", ":difference"]
 
     static let pipelineSelectors: Set<String> = [
-        ":entries", ":keys", ":values", ":filter", ":select", ":foreach", ":any", ":all", ":count", ":sum", ":average", ":min", ":max", ":highest", ":lowest", ":fold", ":reduce", ":map", ":first", ":last", ":single", ":choose", ":take",
+        ":entries", ":keys", ":values", ":bytes", ":entryBytes", ":filter", ":select", ":foreach", ":any", ":all", ":count", ":sum", ":average", ":min", ":max", ":argmax", ":argmin", ":highest", ":lowest", ":fold", ":reduce", ":map", ":first",
+        ":last", ":single", ":choose", ":take",
         ":drop", ":draw", ":shuffle", ":reverse", ":sort", ":distinct", ":group", ":order", ":contains", ":has", ":term", ":split",
     ]
 
@@ -75,7 +76,7 @@ extension GesSyntaxParser {
                 } while match(.comma)
             } else if currentKind == .emit || currentKind == .publish {
                 // An assembly send has the form of a statement send, but no statement node; a delayed send is no line.
-                if peek().isIdentifier("after") {
+                if peek().isIdentifier("after") || peek().isIdentifier("every") {
                     let start = index
                     advance()
                     newlines()
@@ -91,7 +92,7 @@ extension GesSyntaxParser {
                 lines += 1
             } else {
                 guard currentKind == .message else { throw failure("Expected an assembly instruction.", token) }
-                let name = advance().text
+                let name = take().text
                 role(.opcode)
                 var operands = 0
                 if currentKind != .newLine && currentKind != .semicolon && currentKind != .rightBrace {
@@ -126,6 +127,9 @@ extension GesSyntaxParser {
         switch opcode {
         case "LoadMessage", "EmitInstant", "PublishInstant": return index == 1
         case "EmitAfter", "PublishAfter": return index == 2
+        case "EmitNamed", "PublishNamed", "EmitNamedEvery", "PublishNamedEvery": return index == 3
+        case "EmitOn", "PublishOn": return index == 3
+        case "EmitOnNamed", "PublishOnNamed", "EmitOnEvery", "PublishOnEvery": return index == 4
         case "EmitMessage", "EmitMessageWithTags", "PublishMessage", "PublishMessageWithTags": return index == 0
         default: return false
         }
@@ -145,7 +149,7 @@ extension GesSyntaxParser {
     func expression(_ minimum: Int = 0) throws -> Expression {
         // As in C#, the limit names the first token of the operand, after any line break.
         newlines()
-        if expressionDepth >= 32 { throw failure("Expression nesting limit exceeded.", code: GesSyntaxDiagnostic.sourceNestingExceeded) }
+        if expressionDepth >= 32 { throw expressionNestingLimit() }
         expressionDepth += 1
         defer { expressionDepth -= 1 }
         let first = index
@@ -154,16 +158,26 @@ extension GesSyntaxParser {
         return result
     }
 
+    func expressionNestingLimit() -> Failure { failure("Expression nesting limit exceeded.", code: GesSyntaxDiagnostic.sourceNestingExceeded) }
+
+    // The left operand recurses from this small frame; the operators that follow it are read in `operators`.
     func operatorExpression(_ minimum: Int) throws -> Expression {
-        if minimum == 0 && currentKind == .when {
-            startNode(.guardedChoiceExpression)
-            advance()
-            return finishNode(try conditionFirstChoice(previousIndex))
-        }
+        if minimum == 0 && currentKind == .when { return try conditionFirstExpression() }
         // Each operator wraps its left operand, which starts here, into the operator's node.
         let start = mark()
         let prefixKind = currentKind
-        var left = try prefix()
+        let left = try prefix()
+        return try operators(left, start, prefixKind, minimum)
+    }
+
+    func conditionFirstExpression() throws -> Expression {
+        startNode(.guardedChoiceExpression)
+        advance()
+        return finishNode(try conditionFirstChoice(previousIndex))
+    }
+
+    func operators(_ operand: Expression, _ start: GesSyntaxTreeBuilder.Checkpoint, _ prefixKind: GesTokenKind, _ minimum: Int) throws -> Expression {
+        var left = operand
         // A prefix operator or an intrinsic without parentheses ends with its operand: no power applies to it, as in C#.
         var ceiling = Self.prefixOperators.contains(prefixKind) || Self.unaryIntrinsics.contains(prefixKind) && !intrinsicParenthesized ? 14 : Int.max
         while let step = try infixStep(left, minimum, ceiling) {
@@ -207,14 +221,14 @@ extension GesSyntaxParser {
             return .operand(.operatorMultiply, 15)
         }
         guard let precedence = Self.precedence[currentKind], precedence >= minimum, precedence <= ceiling else { return nil }
-        let op = advance().kind
+        let op = take().kind
         newlines()
         // A power takes one `^` or superscript, whose right operand may be a power again; then only multiplication and
         // looser operators follow.
         completedCeiling = op == .operatorPower ? 14 : precedence
         if op == .as {
             completedInfixKind = .typeOperationExpression
-            try typeName()
+            try typeName(allowHandle: true)
             return .complete(try ranged(left))
         }
         if op == .is { return .test }
@@ -307,8 +321,8 @@ extension GesSyntaxParser {
 
     // The test after `is` and an optional `not`; tests with a nested operand parse it in their own function.
     func isTest(_ input: Expression) throws -> Expression {
-        if currentKind == .typeName {
-            try typeName()
+        if currentKind == .typeName || currentKind == .handleTypeName {
+            try typeName(allowHandle: true)
             return try ranged(input)
         }
         if currentKind == .numeric || currentKind == .nothing || current.isIdentifier("integer") || current.isIdentifier("fractional") {
@@ -339,7 +353,33 @@ extension GesSyntaxParser {
             role(.predicateTarget)
             return try ranged(input)
         }
+        // `is Hit` and `is Hit(target, _)` test a message signature; `is Hit(target: 1)` stays a comparison with a Message.
+        if currentKind == .message && !(peekKind() == .leftParen && (peekKind(2) == .identifier || Self.labelKeywords.contains(peekKind(2))) && peekKind(3) == .colon) {
+            try signatureLabels(required: false)
+            return try ranged(input)
+        }
         return try equalityTest(input)
+    }
+
+    // A message name with its label list, each label a name or `_`, as in `Hit(target, _)`; the list is optional after `is`.
+    func signatureLabels(required: Bool) throws {
+        try expect(.message)
+        role(.messageName)
+        // Without `required`, only a parenthesis on the same line belongs to the name.
+        if !required && currentKind != .leftParen { return }
+        try expect(.leftParen)
+        newlines()
+        if currentKind != .rightParen {
+            repeat {
+                newlines()
+                if !match(.underscore) {
+                    _ = try identifier()
+                    role(.parameter)
+                }
+                newlines()
+            } while match(.comma)
+        }
+        try expect(.rightParen)
     }
 
     func betweenTest(_ input: Expression) throws -> Expression {
@@ -369,22 +409,46 @@ extension GesSyntaxParser {
     // Nested expressions recurse through `expression`, `prefix` and `primary`. An unoptimized build reserves stack for
     // every local of a function on each call, so these stay small dispatchers: each form parses in its own function.
     func prefix() throws -> Expression {
+        if isPrefixForm() { return try prefixForm() }
+        let start = mark()
+        return try postfixSuffixes(primary(), start)
+    }
+
+    func isPrefixForm() -> Bool {
+        let kind = currentKind
+        return Self.prefixOperators.contains(kind) || Self.unaryIntrinsics.contains(kind) || Self.listIntrinsics.contains(kind) || kind == .clamp || (kind == .min || kind == .max) && peekKind() == .of
+            || isExtensionCallStart() || isTypeOfStart()
+    }
+
+    // `type of x`: `type` is a keyword only before `of`.
+    func isTypeOfStart() -> Bool { current.isIdentifier("type") && peekKind() == .of }
+
+    func prefixForm() throws -> Expression {
         let kind = currentKind
         if Self.prefixOperators.contains(kind) { return try prefixOperation() }
         if Self.unaryIntrinsics.contains(kind) { return try unaryIntrinsic() }
         if Self.listIntrinsics.contains(kind) { return try listIntrinsic() }
         if kind == .clamp { return try clampIntrinsic() }
         if kind == .min || kind == .max, peekKind() == .of { return try variadicIntrinsic() }
-        if isExtensionCallStart() { return try extensionCall() }
-        let start = mark()
-        return try postfixSuffixes(primary(), start)
+        if isTypeOfStart() { return try typeOfExpression() }
+        return try extensionCall()
+    }
+
+    func typeOfExpression() throws -> Expression {
+        startNode(.unaryExpression)
+        let start = index
+        advanceKeyword()
+        newlines()
+        advance()
+        _ = try expression(15)
+        return finishNode(try node(start))
     }
 
     // A prefix operation measures one level deeper than its operand, as in C#.
     func prefixOperation() throws -> Expression {
         startNode(.unaryExpression)
         let start = index
-        let op = advance().kind
+        let op = take().kind
         // `strict` directly after `parse` on the same line is always the mode word, never an operand.
         // The mode word stands on the line of `parse`; inside parentheses a line break is trivia, so compare lines.
         if op == .keywordParse && current.isIdentifier("strict") && current.line == previous.endLine { advanceKeyword() }
@@ -416,7 +480,7 @@ extension GesSyntaxParser {
 
     // The intrinsic word including its mode words, such as `round half even`.
     func unaryIntrinsicName() throws {
-        let op = advance().text
+        let op = take().text
         newlines()
         if op == "wrap" { try expectWord("degree") }
         if op == "round" {
@@ -432,7 +496,7 @@ extension GesSyntaxParser {
     func listIntrinsic() throws -> Expression {
         startNode(.intrinsicCallExpression)
         let start = index
-        let op = advance().text
+        let op = take().text
         newlines()
         if op == "distance" { _ = match(.intrinsicSquared) }
         if op == "length" { try expect(.intrinsicSquared) }
@@ -503,7 +567,8 @@ extension GesSyntaxParser {
             if match(.dot) {
                 startNode(at: start, .memberAccessExpression)
                 newlines()
-                _ = try fieldName()
+                // `.@name` reads a handle meta member, `.name` a field.
+                if currentKind == .handleMetaName { advance() } else { _ = try fieldName() }
                 role(.member)
                 result = finishNode(try ranged(result))
             } else if match(.leftBracket) {
@@ -523,7 +588,34 @@ extension GesSyntaxParser {
     func sendExpression(_ start: Int, _ checkpoint: GesSyntaxTreeBuilder.Checkpoint) throws -> Expression {
         startNode(at: checkpoint, .sendExpression)
         newlines()
-        if matchWord("after") { _ = try expression() }
+        let repeats = current.isIdentifier("every")
+        if match(.on) {
+            // `on [every] CONDITION of OPERAND [as name] [named key]`: only change, creation and removal repeat.
+            newlines()
+            let every = matchWord("every")
+            if every { newlines() }
+            if !(matchWord("change") || matchWord("creation") || matchWord("removal")
+                || !every && (matchWord("success") || matchWord("failure") || matchWord("conflict") || matchWord("result")))
+            {
+                throw failure("Expected a watched condition but found \(current.text)")
+            }
+            newlines()
+            try expect(.of)
+            newlines()
+            _ = try expression(15)
+            if match(.as) {
+                newlines()
+                try expect(.identifier)
+                role(.watchBinding)
+            }
+            if every { try expectWord("named") }
+            if every || matchWord("named") { _ = try expression(15) }
+        } else if matchWord("after") || matchWord("every") {
+            _ = try expression()
+            // A repeating send needs a name: only a name can cancel it.
+            if repeats { try expectWord("named") }
+            if repeats || matchWord("named") { _ = try expression(15) }
+        }
         if currentKind == .message {
             newlines()
             startNode(.messageExpression)
@@ -544,7 +636,35 @@ extension GesSyntaxParser {
         return finishNode(try node(start))
     }
 
+    // The forms that nest most often dispatch here; the others dispatch in `otherPrimary`.
     func primary() throws -> Expression {
+        switch currentKind {
+        case .typeName: return try typeExpression()
+        case .identifier where isSubscribeStart(): return try subscribeExpression()
+        case .identifier where !isCurrentWord("from"), .message: return try nameExpression()
+        case .leftParen: return try parenthesized()
+        case .leftBracket: return try bracketExpression()
+        default: return try otherPrimary()
+        }
+    }
+
+    func isCurrentWord(_ word: String) -> Bool { current.isIdentifier(word) }
+
+    // `subscribe OPERAND` and `unsubscribe OPERAND` are contextual: like a verb, the word is a keyword only before an operand on its line.
+    func isSubscribeStart() -> Bool {
+        guard current.text == "subscribe" || current.text == "unsubscribe" else { return false }
+        return Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    }
+
+    func subscribeExpression() throws -> Expression {
+        startNode(.subscribeExpression)
+        advanceKeyword()
+        let start = previousIndex
+        _ = try expression(15)
+        return finishNode(try node(start))
+    }
+
+    func otherPrimary() throws -> Expression {
         switch currentKind {
         case .`is`: return try predicateReference()
         case .emit, .publish:
@@ -553,16 +673,16 @@ extension GesSyntaxParser {
             let start = index
             advance()
             return try sendExpression(start, checkpoint)
+        case .cancel:
+            startNode(.cancelExpression)
+            advance()
+            let start = previousIndex
+            if !matchWord("named") && !matchWord("all") { _ = try expression(15) }
+            return finishNode(try node(start))
         case .text, .tag, .nothing: return scalar(.scalar)
         case .`true`, .`false`: return scalar(.boolean)
         case .constantReference: return scalar(.none)
         case .mathConstantPi, .mathConstantE, .mathConstantTau, .mathConstantInfinity: return scalar(.number)
-        case .leftParen: return try parenthesized()
-        case .leftBracket:
-            let checkpoint = mark()
-            let start = index
-            advance()
-            return try collection(start, checkpoint)
         case .keywordRandom: return try randomExpression()
         case .series: return try seriesExpression()
         case .roll:
@@ -571,16 +691,22 @@ extension GesSyntaxParser {
             while next < tokens.count && tokens[next].kind == .newLine { next += 1 }
             guard next < tokens.count, tokens[next].isIdentifier("dice") else { throw unexpectedToken(current) }
             return try diceRoll()
-        case .typeName: return try typeExpression()
-        case .identifier where current.isIdentifier("from"):
+        case .handleTypeName: return try storeExpression()
+        case .identifier:
             startNode(.rangeExpression)
             advanceKeyword()
             return finishNode(try rangeExpression(previousIndex))
-        case .identifier, .message: return try nameExpression()
         default:
             if current.isNumber { return numberLiteral() }
             throw unexpectedToken(current)
         }
+    }
+
+    func bracketExpression() throws -> Expression {
+        let checkpoint = mark()
+        let start = index
+        advance()
+        return try collection(start, checkpoint)
     }
 
     func unexpectedToken(_ token: GesToken) -> Failure { failure("Unexpected token '\(token.text)'.", token) }
@@ -605,7 +731,7 @@ extension GesSyntaxParser {
 
     // A number literal; a unit makes it a quantity, and a percentage beyond the binary64 range reads as nothing.
     func numberLiteral() -> Expression {
-        let token = advance()
+        let token = take()
         switch token.kind {
         case .unitNumber: return leaf(previousIndex, shape: .quantity)
         case .percentage: return leaf(previousIndex, shape: GesNumberText.isFinitePercentage(token.text) ? .number : .scalar)
@@ -622,6 +748,25 @@ extension GesSyntaxParser {
         result.depth += 1
         if result.depth > 32 { throw nestingLimit(result.start, result.end) }
         return finishNode(result)
+    }
+
+    // `@X` is the store of a handle type and `@X(root)` the parts of one root (specs/Language.md#stores).
+    func storeExpression() throws -> Expression {
+        startNode(.storeExpression)
+        advance()
+        let start = previousIndex
+        if !match(.leftParen) { return finishNode(try node(start)) }
+        newlines()
+        _ = try expression()
+        newlines()
+        // `@X(root, part)` and `@X(id)` construct a handle of an internal type, whose owner is the script.
+        if match(.comma) {
+            newlines()
+            _ = try expression()
+            newlines()
+        }
+        try expect(.rightParen)
+        return finishNode(try node(start))
     }
 
     func randomExpression() throws -> Expression {
@@ -663,15 +808,15 @@ extension GesSyntaxParser {
         let start = previousIndex
         // As in C#, the count and the sides follow on the same line and are checked after both are read.
         guard currentKind == .float else { throw failure("Expected a dice count.") }
-        let count = advance()
+        let count = take()
         let sides: GesToken
         if current.isIdentifier("d") {
             advance()
             guard currentKind == .float else { throw failure("Expected a side count.") }
-            sides = advance()
+            sides = take()
         } else if currentKind == .identifier, !current.isQuotedName, current.text.unicodeScalars.count > 1, current.text.hasPrefix("d"), current.text.unicodeScalars.dropFirst().allSatisfy({ GesLexer.digit($0) }) {
             // The rest of a compact dice token such as `d6` is its side count.
-            let token = advance()
+            let token = take()
             sides = .init(
                 kind: .float,
                 text: String(token.text.dropFirst()),
@@ -693,92 +838,106 @@ extension GesSyntaxParser {
 
     // A type name starts a data form or a constructor call.
     func typeExpression() throws -> Expression {
-        let start = index
         // `:Dice[...]`, `:Bytes[...]` and `:List[...]` are data forms that own their type token.
-        if current.text == ":Dice" || current.text == ":Bytes" || current.text == ":List", peekKind() == .leftBracket {
-            startNode(current.text == ":Dice" ? .diceLiteralExpression : current.text == ":Bytes" ? .bytesLiteralExpression : .collectionFactoryExpression)
-            let type = try typeNameCore()
-            newlines()
-            advance()
-            return finishNode(type == "dice" || type == "bytes" ? try diceLiteral(start, bytes: type == "bytes") : try generatedList())
-        }
+        if isTypeDataForm() { return try typeDataForm() }
+        let start = index
         startNode(.typeConstructorExpression)
         return finishNode(try typeConstructor(start))
     }
 
+    func isTypeDataForm() -> Bool { (current.text == ":Dice" || current.text == ":Bytes" || current.text == ":List") && peekKind() == .leftBracket }
+
+    func typeDataForm() throws -> Expression {
+        let start = index
+        startNode(current.text == ":Dice" ? .diceLiteralExpression : current.text == ":Bytes" ? .bytesLiteralExpression : .collectionFactoryExpression)
+        let type = try typeNameCore()
+        newlines()
+        advance()
+        return finishNode(type == "dice" || type == "bytes" ? try diceLiteral(start, bytes: type == "bytes") : try generatedList())
+    }
+
+    // The plain constructor reads its arguments here; each data form parses in its own function.
     func typeConstructor(_ start: Int) throws -> Expression {
         let type = try typeName()
-        // A type name that starts no data form or constructor is itself the unexpected token; as in C#, the failure
-        // leaves a following line break unread, so recovery stops there.
+        try constructorParenthesis(start)
+        if type == "series", isSeriesKindNext() { return try seriesConstructor(start) }
+        if type == "handler", currentKind == .leftParen, peekKind() == .message { return try handlerConstructor(start) }
+        if type == "type", currentKind == .leftParen { return try typeValueConstructor(start) }
+        if type == "message", currentKind == .leftParen, peekKind() == .message { return try messageConstructor(start) }
+        try arguments(series: type == "series")
+        return try node(start)
+    }
+
+    // A type name that starts no data form or constructor is itself the unexpected token; as in C#, the failure leaves
+    // a following line break unread, so recovery stops there.
+    func constructorParenthesis(_ start: Int) throws {
         var next = index
         while next < tokens.count && tokens[next].kind == .newLine { next += 1 }
         guard next < tokens.count, tokens[next].kind == .leftParen else { throw unexpectedToken(tokens[start]) }
         newlines()
-        if type == "series", currentKind == .leftParen, [.fibonacci, .factorial].contains(peekKind()) {
-            advance()
-            newlines()
-            advance()
-            newlines()
-            if match(.comma) {
-                repeat {
-                    newlines()
-                    try argument()
-                    newlines()
-                } while match(.comma)
-            }
-            try expect(.rightParen)
-            return try node(start)
+    }
+
+    func isSeriesKindNext() -> Bool { currentKind == .leftParen && [.fibonacci, .factorial].contains(peekKind()) }
+
+    func seriesConstructor(_ start: Int) throws -> Expression {
+        advance()
+        newlines()
+        advance()
+        newlines()
+        if match(.comma) {
+            repeat {
+                newlines()
+                try argument()
+                newlines()
+            } while match(.comma)
         }
-        if type == "handler", currentKind == .leftParen, peekKind() == .message {
+        try expect(.rightParen)
+        return try node(start)
+    }
+
+    // The handler literal of this data form adds no level of its own.
+    func handlerConstructor(_ start: Int) throws -> Expression {
+        advance()
+        newlines()
+        try signatureLabels(required: true)
+        newlines()
+        try expect(.rightParen)
+        return try node(start)
+    }
+
+    // A type value holds one type reference and adds no level of its own.
+    func typeValueConstructor(_ start: Int) throws -> Expression {
+        advance()
+        newlines()
+        try typeName(allowHandle: true)
+        newlines()
+        try expect(.rightParen)
+        return try node(start)
+    }
+
+    func messageConstructor(_ start: Int) throws -> Expression {
+        advance()
+        newlines()
+        startNode(.messageExpression)
+        let messageStart = index
+        advance()
+        role(.messageName)
+        if currentKind == .leftParen { try arguments() }
+        _ = finishNode(try node(messageStart))
+        newlines()
+        if currentKind == .with {
+            startNode(.tagClause)
             advance()
+            _ = try expression()
             newlines()
-            advance()
-            role(.messageName)
-            try expect(.leftParen)
-            newlines()
-            if currentKind != .rightParen {
-                repeat {
-                    newlines()
-                    if !match(.underscore) {
-                        _ = try identifier()
-                        role(.parameter)
-                    }
-                    newlines()
-                } while match(.comma)
-            }
-            try expect(.rightParen)
-            newlines()
-            try expect(.rightParen)
-            return try node(start)
-        }
-        if type == "message", currentKind == .leftParen, peekKind() == .message {
-            advance()
-            newlines()
-            startNode(.messageExpression)
-            let messageStart = index
-            advance()
-            role(.messageName)
-            if currentKind == .leftParen { try arguments() }
-            _ = finishNode(try node(messageStart))
-            newlines()
-            if currentKind == .with {
-                startNode(.tagClause)
-                advance()
+            while match(.comma) {
                 _ = try expression()
                 newlines()
-                while match(.comma) {
-                    _ = try expression()
-                    newlines()
-                }
-                finishNode()
             }
-            newlines()
-            try expect(.rightParen)
-            return try node(start)
+            finishNode()
         }
-        // A type name that starts no data form or constructor is itself the unexpected token.
-        guard currentKind == .leftParen else { throw unexpectedToken(tokens[start]) }
-        try arguments(series: type == "series")
+        newlines()
+        try expect(.rightParen)
         return try node(start)
     }
 
@@ -839,17 +998,21 @@ extension GesSyntaxParser {
         // A call's parenthesis follows its name on the same line: a line break outside brackets separates statements.
         if currentKind == .leftParen {
             role(upper ? .messageName : .callTarget)
-            if upper && !isMessageArguments() {
-                try parameters(false, listNode: false)
-                return wrap(checkpoint, .handlerLiteralExpression, try node(start))
-            }
+            if upper && !isMessageArguments() { return try handlerLiteral(checkpoint, start) }
             try arguments()
             return wrap(checkpoint, upper ? .messageExpression : .callExpression, try node(start))
         }
-        if upper { throw failure("Expected handler signature.", tokens[start]) }
+        if upper { throw handlerSignatureExpected(start) }
         role(.variable)
         return try node(start)
     }
+
+    func handlerLiteral(_ checkpoint: GesSyntaxTreeBuilder.Checkpoint, _ start: Int) throws -> Expression {
+        try parameters(false, listNode: false)
+        return wrap(checkpoint, .handlerLiteralExpression, try node(start))
+    }
+
+    func handlerSignatureExpected(_ start: Int) -> Failure { failure("Expected handler signature.", tokens[start]) }
 
     func rangeExpression(_ start: Int) throws -> Expression {
         _ = try expression(13)
@@ -882,23 +1045,23 @@ extension GesSyntaxParser {
     func argument(series: Bool = false) throws {
         startNode(.argument)
         defer { finishNode() }
-        var label = ""
-        if argumentLabel() {
-            label = current.text
-            advance()
-            role(.argumentLabel)
-            newlines()
-            try expect(.colon)
-        }
-        // Only the `kind` argument of `:Series` names a series without quotes.
-        if series && label == "kind" {
-            newlines()
-            if currentKind == .fibonacci || currentKind == .factorial {
-                advance()
-                return
-            }
-        }
+        if try argumentHead(series: series) { return }
         _ = try expression()
+    }
+
+    // Reads the label; returns whether it also read the unquoted series name of the `kind` argument of `:Series`.
+    func argumentHead(series: Bool) throws -> Bool {
+        guard argumentLabel() else { return false }
+        let label = current.text
+        advance()
+        role(.argumentLabel)
+        newlines()
+        try expect(.colon)
+        guard series && label == "kind" else { return false }
+        newlines()
+        guard currentKind == .fibonacci || currentKind == .factorial else { return false }
+        advance()
+        return true
     }
 
     // Arguments in parentheses; positional intrinsic operands have no argument nodes.
@@ -992,7 +1155,7 @@ extension GesSyntaxParser {
     }
 
     func extensionSymbol() throws {
-        let t = advance()
+        let t = take()
         let ns = String(t.text.dropFirst())
         newlines()
         let dot = current
@@ -1000,7 +1163,7 @@ extension GesSyntaxParser {
         newlines()
         // Identifiers and prefix intrinsic names; other keywords are not names.
         guard currentKind == .identifier || Self.intrinsicNames.contains(currentKind) else { throw failure("Expected extension function.") }
-        let functionToken = advance()
+        let functionToken = take()
         if t.endLine != dot.line || t.endColumn != dot.column || dot.endLine != functionToken.line || dot.endColumn != functionToken.column { throw failure("Extension names must be contiguous.", t) }
         if ["integer", "degree"].contains(ns) { throw failure("Use direct math intrinsics.", t) }
     }
@@ -1071,7 +1234,7 @@ extension GesSyntaxParser {
             _ = try expression()
             return false
         }
-        let op = String(advance().text.dropFirst())
+        let op = String(take().text.dropFirst())
         newlines()
         switch try selectorClauses(op, start) {
         case .none: break
@@ -1094,9 +1257,10 @@ extension GesSyntaxParser {
     func selectorClauses(_ op: String, _ start: GesToken) throws -> SelectorClauses {
         let ends = currentKind == .rightBracket || isPipelineSelector
         switch op {
-        case "keys", "values", "entries", "shuffle", "reverse": return .none
+        // The store sizes `:bytes` and `:entryBytes` select by a tag literal, as `:keys` does.
+        case "keys", "values", "entries", "bytes", "entryBytes", "shuffle", "reverse": return .none
         case "any", "all", "filter": return .binding(word: "where")
-        case "count", "sum", "average": return ends ? .none : .binding(word: op == "count" ? "where" : nil)
+        case "count", "sum", "average", "argmax", "argmin": return ends ? .none : .binding(word: op == "count" ? "where" : nil)
         case "fold", "reduce": return .accumulator
         case "foreach", "select", "min", "max", "highest", "lowest": return .binding(word: nil)
         case "first", "last", "single": return ends ? .none : .binding(word: "where")
@@ -1190,7 +1354,7 @@ extension GesSyntaxParser {
             return false
         }
         // As in C#, the outermost object pattern counts one recursion level, so the limit names the same pattern.
-        if expressionDepth >= 32 { throw failure("Expression nesting limit exceeded.", code: GesSyntaxDiagnostic.sourceNestingExceeded) }
+        if expressionDepth >= 32 { throw expressionNestingLimit() }
         expressionDepth += 1
         defer { expressionDepth -= 1 }
         let checkpoint = mark()

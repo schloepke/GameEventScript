@@ -120,11 +120,12 @@ extension GesBinaryBuilder {
         let registers: [Int]
         let lists: [Int]
 
-        static func of(_ instruction: GesBytecodeInstruction, _ cache: inout [Int: OperandSlots]) -> OperandSlots {
+        static func of(_ instruction: GesBytecodeInstruction, _ cache: inout [Int64: OperandSlots]) -> OperandSlots {
             let opcode = instruction.opcode
             if let slots = fixed[Int(opcode.rawValue)] { return slots }
-            // The remaining shapes also depend on the flags (iterator and send modes) or on payload word a (split and pattern modes).
-            let key = Int(opcode.rawValue) << 32 | Int(instruction.unitAndFlags) << 16 | Int(instruction.a)
+            // The remaining shapes also depend on the flags (iterator, send and transaction modes), on payload word a (split and
+            // pattern modes) or on payload word d (transaction verbs and the Named bit of watch sends).
+            let key = Int64(opcode.rawValue) << 32 | Int64(instruction.modifiers) << 16 | Int64(opcode == .transactionVerb || opcode == .transactionPath || opcode == .emitOn || opcode == .publishOn ? instruction.d : instruction.a)
             if let slots = cache[key] { return slots }
             let slots = OperandSlots(instruction)
             cache[key] = slots
@@ -140,14 +141,17 @@ extension GesBinaryBuilder {
         private static let fixed: [OperandSlots?] = {
             var table = [OperandSlots?](repeating: nil, count: 256)
             for opcode in GesBytecodeOpCode.allCases where !hasVariableShape(opcode) {
-                table[Int(opcode.rawValue)] = OperandSlots(.init(opcode: opcode, unitAndFlags: 0, word0: 0, word1: 0, word2: 0, payload: 0))
+                table[Int(opcode.rawValue)] = OperandSlots(.init(opcode: opcode, modifiers: 0, word0: 0, word1: 0, word2: 0, payload: 0))
             }
             return table
         }()
 
         private static func hasVariableShape(_ opcode: GesBytecodeOpCode) -> Bool {
             switch opcode {
-            case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter: true
+            case .iteratorCreate, .iteratorCreateOrJump, .iteratorNext, .splitText, .hasPattern, .takePattern, .emitInstant, .emitAfter, .publishInstant, .publishAfter, .emitNamed, .publishNamed, .emitOn, .publishOn, .cancelTimers, .subscribe,
+                .unsubscribe,
+                .transactionBegin, .transactionArithmetic, .transactionStore, .transactionVerb, .transactionPath, .transactionCommit, .makeHandle:
+                true
             default: false
             }
         }
@@ -180,7 +184,7 @@ extension GesBinaryBuilder {
                     continue
                 }
                 guard let instruction = context.instruction(at: index) else { continue }
-                if GesBinaryBuilder.isBranch(instruction.opcode) {
+                if GesBinaryBuilder.isBranch(instruction) {
                     let label = Int(instruction.word2)
                     firstReference[label] = min(firstReference[label], index)
                     lastReference[label] = index
@@ -222,9 +226,16 @@ extension GesBinaryBuilder {
 }
 
 extension GesBinaryBuilder {
+    // Whether the instruction's word2 names a label: a branch, a keyed TransactionBegin, which skips to its commit, or the
+    // TransactionPath that skips the default records of a path.
+    static func isBranch(_ instruction: GesBytecodeInstruction) -> Bool {
+        isBranch(instruction.opcode) || instruction.opcode == .transactionBegin && instruction.modifiers & GesCompiler.keyedFlag != 0
+            || instruction.opcode == .transactionPath && instruction.d == GesPathVerb.defaults
+    }
+
     static func isBranch(_ opcode: GesBytecodeOpCode) -> Bool {
         switch opcode {
-        case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .iteratorNext, .iteratorCreateOrJump: true
+        case .jump, .jumpIfTrue, .jumpIfFalse, .jumpIfNotTrue, .jumpIfNothing, .iteratorNext, .iteratorCreateOrJump, .transactionNext, .transactionDefaults: true
         default: false
         }
     }

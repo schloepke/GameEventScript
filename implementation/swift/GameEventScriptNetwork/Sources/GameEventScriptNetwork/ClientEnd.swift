@@ -6,7 +6,9 @@ import GameEventScriptRuntime
 /// The client end of a session: it owns one client connection and its transport and drives both from `poll(_:)`.
 ///
 /// Sends, publishes and ticks made before the session is established wait in the end and reach the connection when it
-/// connects. One caller at a time; not thread-affine.
+/// connects. With a `GesNetworkReconnect` policy the end connects again over a new transport after an established
+/// session lost its transport, timed out or the server restarts (specs/Network.md#reconnecting). One caller at a time;
+/// not thread-affine.
 public final class GesNetworkClientEnd {
     private struct Queued {
         let route: Int
@@ -21,8 +23,20 @@ public final class GesNetworkClientEnd {
     /// The clock the end reads the time from.
     public let clock: any GesClock
 
+    /// The reconnect policy of the end; nil when it does not reconnect.
+    public let reconnect: GesNetworkReconnect?
+
     private var link: (any GesNetworkLink)?
+    private var opened = false
     private var released = false
+    // Reconnecting: the test seed of the jitter and the count of its draws, whether the end reconnects, the attempt since
+    // the last drop, and the time of the scheduled one.
+    private let jitterSeed: UInt64?
+    private var draws: Int64 = 0
+    private var reconnecting = false
+    private var attempt = 0
+    private var scheduled = false
+    private var attemptAt: Int64 = 0
     private(set) var polling = false
     // Whether a send, publish, tick or close outside a poll left packets that only the next poll transmits.
     private var transmitDue = false
@@ -68,13 +82,26 @@ public final class GesNetworkClientEnd {
     ///   - options: The limits, the transport of the connector and the client security.
     ///   - token: The token the server's host receives with `connecting`, at most 512 bytes.
     ///   - clock: The clock the end reads on every poll; the connection starts at its current time.
+    ///   - reconnect: How the end connects again after an established session lost its transport, timed out or the server
+    ///     restarts (specs/Network.md#reconnecting); nil, the default, closes the connection instead.
     /// - Throws: `GesApiError.invalidArgument` when the options use another transport than the connector, or are
     ///   invalid, or the token is too long.
-    public init(network: GesBoundNetwork, connector: any GesNetworkConnector, options: GesNetworkOptions, token: [UInt8] = [], clock: any GesClock) throws {
+    public init(
+        network: GesBoundNetwork,
+        connector: any GesNetworkConnector,
+        options: GesNetworkOptions,
+        token: [UInt8] = [],
+        clock: any GesClock,
+        reconnect: GesNetworkReconnect? = nil
+    ) throws {
         if options.transport != connector.transport { throw GesApiError.invalidArgument("The options must use the transport of the connector.") }
         self.connector = connector
         self.clock = clock
         connection = try GesNetworkConnection.makeClient(network: network, token: token, now: clock.elapsedMicroseconds, options: options)
+        self.reconnect = reconnect
+        jitterSeed = options.insecureTestKeySeed
+        connection.reconnects = reconnect != nil
+        connection.resumeAttempts = reconnect?.resume ?? false
         let routes = connection.routeCount
         latest = [[UInt8]](repeating: [], count: routes)
         latestLengths = [Int](repeating: 0, count: routes)
@@ -95,9 +122,31 @@ public final class GesNetworkClientEnd {
     /// The bound network of the end's connection.
     public var network: GesBoundNetwork { connection.network }
 
+    /// Whether the end connects again: from the `GesNetworkEndEventKind.reconnecting` event of a drop until the
+    /// `GesNetworkEndEventKind.reconnected` or the final `GesNetworkEndEventKind.disconnected` event.
+    public var isReconnecting: Bool { reconnecting }
+
+    /// The number of the current or next attempt since the last drop, from 1; 0 while the end does not reconnect.
+    public var reconnectAttempt: Int { reconnecting ? attempt : 0 }
+
     /// The earliest time at which a poll has work without new input: now before the first poll and while a send,
-    /// publish, tick or close outside a poll left packets for the next poll, else the connection's next deadline.
-    public var nextDeadline: Int64 { (link == nil || transmitDue) && !released ? clock.elapsedMicroseconds : connection.nextDeadline }
+    /// publish, tick or close outside a poll left packets for the next poll, the time of the next attempt while the end
+    /// reconnects, else the connection's next deadline.
+    public var nextDeadline: Int64 {
+        if released { return connection.nextDeadline }
+        if !opened || transmitDue { return clock.elapsedMicroseconds }
+        if scheduled { return attemptAt }
+        if connection.detached { return clock.elapsedMicroseconds }
+        return connection.nextDeadline
+    }
+
+    /// Sets the token of the next `hello`, at most 512 bytes: the server's host receives it with `connecting` when the end
+    /// connects again. Set it before an attempt, for example from the `GesNetworkEndEventKind.reconnecting` event.
+    /// - Parameter token: The token; it is copied.
+    /// - Throws: `GesApiError.invalidArgument` when the token holds more than 512 bytes.
+    public func setToken(_ token: [UInt8]) throws {
+        try connection.setToken(token)
+    }
 
     private var waiting: Bool { connection.state == .hello }
 
@@ -210,10 +259,14 @@ public final class GesNetworkClientEnd {
         return .queued
     }
 
-    /// Closes the connection with a detail and drops the sends that wait for the handshake. Does nothing once closed.
+    /// Closes the connection with a detail and drops the sends that wait for the handshake; it also stops reconnecting,
+    /// and a connection without a transport sends nothing. Does nothing once closed.
+    /// This only queues the close packet, which the next poll sends: a caller that will not poll again polls once after
+    /// it, else the server only sees the transport end and keeps the session for its resume window, if it has one.
     /// - Parameter detail: The detail sent to the server.
     public func close(_ detail: String) {
         dropQueue()
+        scheduled = false
         connection.close(detail)
         _ = after(.queued)
     }
@@ -237,14 +290,16 @@ public final class GesNetworkClientEnd {
         do {
             defer { polling = false }
             let now = max(clock.elapsedMicroseconds, connection.now)
-            let link: any GesNetworkLink
-            if let existing = self.link {
-                link = existing
-            } else {
+            if !opened {
+                opened = true
                 link = try connector.connect(connection)
-                self.link = link
+            } else if scheduled && now >= attemptAt {
+                // The attempt opens the next transport, over which the connection greets the server again.
+                scheduled = false
+                try connection.reattach(now)
+                link = try connector.connect(connection)
             }
-            try link.receive(now: now)
+            if let link { try link.receive(now: now) } else { try connection.advance(now) }
             var received = false
             // After the handler closed the connection, its remaining events up to the disconnect are skipped, also after the
             // Connected event that a synchronous pair reports late.
@@ -255,38 +310,87 @@ public final class GesNetworkClientEnd {
                 try handler(GesNetworkEndEvent(.connected, client: -1, security: connection.security))
                 skipping = open && connection.state == .closed
             }
-            while true {
-                let next = connection.nextEvent()
-                if next.kind == .none { break }
-                if skipping && next.kind != .closed { continue }
-                if next.kind == .connected {
-                    try passQueue()
-                } else if next.kind == .closed {
-                    dropQueue()
-                }
-                if !report {
-                    if next.kind == .connected { reportConnected = true }
-                    continue
-                }
-                let kind = GesNetworkEndEvent.kind(next.kind, client: true)
-                if kind == .message || kind == .tick { received = true }
-                let open = connection.state != .closed
-                try handler(GesNetworkEndEvent(kind, client: -1, source: next, security: kind == .connected ? connection.security : .none))
-                skipping = open && connection.state == .closed
+            try drain(handler, report, &skipping, &received)
+            // A drop suspended the connection: the end schedules the next attempt, or gives up after its last one.
+            if connection.state == .suspended && connection.detached && !scheduled {
+                try schedule(handler, report, now)
+                try drain(handler, report, &skipping, &received)
             }
             if received { try handler(GesNetworkEndEvent(.received, client: -1, security: .none)) }
-            try link.transmit()
+            try link?.transmit()
             transmitDue = false
         }
         pair?.exchange()
     }
 
-    /// Releases the transport once the packets already handed to it have left. Further polls throw. Does nothing when
-    /// called again.
+    private func drain(_ handler: (GesNetworkEndEvent) throws -> Void, _ report: Bool, _ skipping: inout Bool, _ received: inout Bool) throws {
+        while true {
+            let next = connection.nextEvent()
+            if next.kind == .none { break }
+            if skipping && next.kind != .closed { continue }
+            var renewed = false
+            if next.kind == .connected {
+                renewed = reconnecting
+                reconnecting = false
+                attempt = 0
+                if !renewed { try passQueue() }
+            } else if next.kind == .closed {
+                dropQueue()
+                reconnecting = false
+                scheduled = false
+                attempt = 0
+            }
+            if !report {
+                if next.kind == .connected { reportConnected = true }
+                continue
+            }
+            let kind = renewed ? .reconnected : GesNetworkEndEvent.kind(next.kind, client: true)
+            if kind == .message || kind == .tick { received = true }
+            let open = connection.state != .closed
+            try handler(GesNetworkEndEvent(kind, client: -1, source: next, security: next.kind == .connected ? connection.security : .none, resumed: renewed && connection.lastResumed))
+            skipping = open && connection.state == .closed
+        }
+    }
+
+    // Schedules the next attempt after the delay of the policy and reports it, or gives up after the last attempt: the
+    // connection then closes with the code of the last drop.
+    private func schedule(_ handler: (GesNetworkEndEvent) throws -> Void, _ report: Bool, _ now: Int64) throws {
+        link?.close()
+        link = nil
+        let policy = reconnect!
+        if policy.maxAttempts != 0 && attempt >= policy.maxAttempts {
+            connection.giveUp()
+            return
+        }
+        attempt += 1
+        let delay = policy.delay(attempt, seed: jitterSeed, draw: draws)
+        draws += 1
+        attemptAt = now + delay
+        scheduled = true
+        reconnecting = true
+        if report {
+            try handler(
+                GesNetworkEndEvent(
+                    .reconnecting,
+                    security: .none,
+                    code: connection.dropCode,
+                    detail: connection.dropDetail,
+                    byPeer: connection.dropByPeer,
+                    attempt: attempt,
+                    delay: delay,
+                    resumed: false
+                )
+            )
+        }
+    }
+
+    /// Releases the transport once the packets already handed to it have left and ends the server's subscriptions to stores this
+    /// side owns and its lease sessions. Further polls throw. Does nothing when called again.
     public func release() {
         if released { return }
         released = true
         dropQueue()
+        connection.releaseOwner()
         link?.close()
     }
 

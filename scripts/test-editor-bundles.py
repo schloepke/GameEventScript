@@ -46,6 +46,54 @@ with patch.dict(sys.modules, sublime=sublime, sublime_plugin=plugin):
     COMPLETION = load('ges_completion_test', SUPPORT / 'ges_completions.py')
 
 
+def tokenize(grammar, text):
+    """Scope the captures of a TextMate grammar's match and begin/end rules line by line, choosing the earliest match and
+    among equal ones the first rule, as TextMate does: a small model of the engine for grammar tests."""
+    repository = grammar['repository']
+
+    def expand(patterns):
+        for pattern in patterns:
+            if 'include' in pattern:
+                yield from expand(repository[pattern['include'][1:]]['patterns'])
+            elif 'match' in pattern or 'begin' in pattern:
+                yield pattern
+            else:
+                yield from expand(pattern['patterns'])
+
+    def scoped(match, captures, name=None):
+        result = [(match.group(0), name)] if name else []
+        for group, capture in captures.items():
+            if match.group(int(group)):
+                result.append((match.group(int(group)), capture['name']))
+        return result
+
+    tokens = []
+    stack = [(None, grammar['patterns'], {})]
+    for line in text.split('\n'):
+        position = 0
+        while position <= len(line):
+            end, patterns, _ = stack[-1]
+            best = None
+            if end is not None and (found := re.compile(end).search(line, position)):
+                best = (found.start(), found, None)
+            for rule in expand(patterns):
+                found = re.compile(rule.get('match') or rule['begin']).search(line, position)
+                if found and (best is None or found.start() < best[0]):
+                    best = (found.start(), found, rule)
+            if best is None:
+                break
+            _, found, rule = best
+            if rule is None:
+                tokens.extend(scoped(found, stack.pop()[2]))
+            elif 'begin' in rule:
+                tokens.extend(scoped(found, rule.get('beginCaptures', {})))
+                stack.append((rule['end'], rule.get('patterns', []), rule.get('endCaptures', {})))
+            else:
+                tokens.extend(scoped(found, rule.get('captures', {}), rule.get('name')))
+            position = found.end() if found.end() > position else position + 1
+    return tokens
+
+
 class EditorTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which('node'), 'Node.js required for VS Code execution checks')
     def test_vscode_commands_and_packaged_markdown_highlighting(self):
@@ -64,6 +112,8 @@ class EditorTests(unittest.TestCase):
         files = {
             'package.json': 'package.json',
             'extension.js': 'extension.js',
+            'ges-completions.js': 'ges-completions.js',
+            'completions.json': 'completions.json',
             'markdown-preview.js': 'markdown-preview.js',
             'markdown-preview.css': 'markdown-preview.css',
             'gesb-reader.js': 'gesb-reader.js',
@@ -128,7 +178,7 @@ class EditorTests(unittest.TestCase):
         for item in contributions['snippets']:
             self.assertIn(item['language'], languages)
             snippets = json.loads((root / item['path']).read_text())
-            self.assertEqual({snippet['trigger'] for snippet in DATA['snippets']},
+            self.assertEqual({snippet['trigger'] for snippet in DATA['snippets' if item['language'] == 'ges' else 'schemaSnippets']},
                              {snippet['prefix'] for snippet in snippets.values()})
 
     def test_generated_files_match_and_scope_captures_are_preserved(self):
@@ -143,6 +193,23 @@ class EditorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             GEN.rules([{'match': '.', 'unknownFutureBehavior': True}])
 
+    def test_document_grammar_marks_block_heads_only_at_value_starts(self):
+        grammar = json.loads((ROOT / 'tools/editors/TextMate/GameEventScriptDocument.tmbundle/Syntaxes/GameEventScriptDocument.tmLanguage.json').read_text())
+        heads = 'entity.name.tag.block.gameeventscript.document'
+        braces = 'punctuation.section.block.gameeventscript.document'
+        source = (":Schema(:View)\nroot: when addBefore {\n  text title, wrap: true\n  spacer\n  icon 'x'\n  row {text 5}\n}\n"
+                  "list: [row 'a', spacer]\nkey: [a: b, c: 1]\npath: fault.text\nnone: true x\nlabel: row gap: #s, role: #main\n")
+        tokens = tokenize(grammar, source)
+        self.assertEqual(['when', 'text', 'icon', 'row', 'text', 'row', 'row'], [text for text, scope in tokens if scope == heads])
+        self.assertEqual(['{', '{', '}', '}'], [text for text, scope in tokens if scope == braces])
+        store = ":Store(@Hull)\n@Hull {\n  import 'x.gesd'\n  module drone {\n    light: [armor: 20]\n  }\n}\n"
+        tokens = tokenize(grammar, store)
+        self.assertEqual([], [text for text, scope in tokens if scope == heads])
+        self.assertEqual(['{', '{', '}', '}'], [text for text, scope in tokens if scope == braces])
+        self.assertTrue(re.search(grammar['foldingStartMarker'], 'root: row {'))
+        self.assertTrue(re.search(grammar['foldingStopMarker'], '  }'))
+        self.assertFalse(re.search(grammar['foldingStartMarker'], 'root: row {}'))
+
     def test_completion_contexts_match_in_both_editors(self):
         for line, current, expected, absent in [
             ('x as ', '', ':Number', 'emit'), ('x as :N', 'N', 'Number', ':Number'),
@@ -155,6 +222,12 @@ class EditorTests(unittest.TestCase):
                 env = dict(os.environ, TM_CURRENT_LINE=line, TM_LINE_INDEX=str(len(line.encode())), TM_CURRENT_WORD=current, TM_SCOPE='source.gameeventscript')
                 perl = subprocess.check_output(['perl', str(SUPPORT / 'complete.pl')], env=env, text=True).splitlines()
                 self.assertEqual(python, perl)
+                if shutil.which('node'):
+                    script = ('const c = require(process.argv[1]).candidates(process.argv[2]) || [];'
+                              'const p = process.argv[3].toLowerCase();'
+                              'console.log(c.filter(w => w.replace(/^:/, "").toLowerCase().startsWith(p)).join("\\n"))')
+                    node = subprocess.check_output(['node', '-e', script, str(SUPPORT / 'ges-completions.js'), line, current], text=True).splitlines()
+                    self.assertEqual(python, node)
                 self.assertIn(expected, perl)
                 self.assertNotIn(absent, perl)
         result = subprocess.check_output(['perl', str(SUPPORT / 'complete.pl')], env=dict(
@@ -222,7 +295,8 @@ class EditorTests(unittest.TestCase):
             self.assertIn('gesa', languages)
             self.assertIn('gesd', languages)
             examples = {
-                'ges': 'module test.bot\n// comment\non Main(args) { emit ConsoleOut("Hello ""pilot""", 20%) with #ready }\n',
+                'ges': 'module test.bot\n// comment\non Main(args) { emit ConsoleOut("Hello ""pilot""", 20%) with #ready }\n'
+                       'on Hit(target: @Unit|@Building~) { if target is @Unit~ { emit ConsoleOut(target as @Unit) } }\n',
                 'gesa': '.segment source "bot.ges"\non Main(args) { emit ConsoleOut("hello", 20%) }\n.segment code\n.source-line "bot.ges" 1 | let x be 2\n',
                 'gesd': ":Schema(:DriveUnit)\n// comment\nid: 'drive', kind: #drive\nspeed: 10m/s\ndone: :Message(Done(v: 1) with #a)\n",
             }

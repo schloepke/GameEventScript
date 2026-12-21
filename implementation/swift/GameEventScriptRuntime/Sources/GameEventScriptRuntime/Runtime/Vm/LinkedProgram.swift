@@ -16,6 +16,8 @@ final class GesLinkedProgram {
 
     var profiler: (any GesProgramProfiler)?
     let textValues: [GesValue]
+    /// The Program's instructions in storage this object owns, which the VM's fetch reads after its own range check.
+    let code: GesInstructionStore
     let program: GameEventScriptProgram
     var handlers: [Handler] = []
     var records: [UInt16: GesBindingSegment.Entry] = [:]
@@ -25,9 +27,18 @@ final class GesLinkedProgram {
     var constructors: [UInt16: any GesExternalTypeConstructor] = [:]
     var constructorBindings: [UInt16: GesBindingSegment.Entry] = [:]
     var outbound: [UInt16: GesMessageSignature] = [:]
+    // The change request handler of each type the Program decides, in binding order (specs/Language.md#change-requests).
+    var changeRequestHandlers: [(typeName: String, entryAddress: UInt16)] = []
+    // The host's resolvers by handle type name, which state reads use.
+    let handleResolvers: [String: GesHandleBinding]?
+    // Each imported handle type with the host's registration, nil when the host registered none.
+    private(set) var handleBindings: [String: GesHandleBinding?]?
     private var mapLayouts: [GesMapLayout?]
 
     private var dataPositions: [UInt32: [Int]?] = [:]
+    private var typeReferences: [GesValueObject<GesTypeReference>?] = []
+
+    deinit { code.deallocate() }
 
     /// Argument positions of a constant data-construction type and label list, resolved on first use;
     /// nil when the shape is invalid and construction yields Nothing.
@@ -39,6 +50,97 @@ final class GesLinkedProgram {
         return positions
     }
 
+    /// The type value of a LoadType constant, parsed on first use; the validator guarantees canonical text.
+    func typeReference(_ stringIndex: UInt16) -> GesValueObject<GesTypeReference> {
+        if typeReferences.isEmpty { typeReferences = .init(repeating: nil, count: program.stringConstants.count) }
+        if let reference = typeReferences[Int(stringIndex)] { return reference }
+        let reference = GesValueObject(GesTypeReference.fromParts(GesTypeReferenceText.parse(program.stringConstants[Int(stringIndex)])!))
+        typeReferences[Int(stringIndex)] = reference
+        return reference
+    }
+
+    // Per string constant, the path of a verb at a nested place (specs/Bytecode.md#transactions).
+    private var changePaths: [GesChangePath?] = []
+
+    /// The path template of a TransactionPath constant, parsed on first use; the validator guarantees its form.
+    func changePath(_ stringIndex: UInt16) -> GesChangePath {
+        if changePaths.isEmpty { changePaths = .init(repeating: nil, count: program.stringConstants.count) }
+        if let path = changePaths[Int(stringIndex)] { return path }
+        let path = GesChangePath.parseTemplate(program.stringConstants[Int(stringIndex)])!.path
+        changePaths[Int(stringIndex)] = path
+        return path
+    }
+
+    // Per string constant, the declared index of that member name in the last lazy Record shape read with it: an inline
+    // cache, so a member read of a lazy Record finds its field without a name search (specs/PublicApi.md#lazy-records).
+    @exclusivity(unchecked) private var memberIndexes: [(shape: GesRecordShape?, index: Int)] = []
+
+    /// The declared index of the member name `key` in `shape`, or -1 when the shape has no such field.
+    @inline(__always)
+    func memberIndex(_ key: UInt16, _ shape: GesRecordShape) -> Int {
+        let slot = Int(key)
+        if memberIndexes.isEmpty { memberIndexes = .init(repeating: (nil, -1), count: program.stringConstants.count) }
+        if memberIndexes[slot].shape !== shape { memberIndexes[slot] = (shape, shape.index(of: program.stringConstants[slot]) ?? -1) }
+        return memberIndexes[slot].index
+    }
+
+    // Per string constant, the parts of a handle type text, located on first use (Doctrine-2, R9).
+    @exclusivity(unchecked) private var handleTypeTexts: [GesVirtualMachine.HandleTypeText?] = []
+
+    /// The parts of the handle type text of a CastCustom, CheckCustomType or store read constant, located on first use; the
+    /// validator guarantees that the text names a handle type.
+    func handleTypeText(_ stringIndex: UInt16) -> GesVirtualMachine.HandleTypeText {
+        let slot = Int(stringIndex)
+        if handleTypeTexts.isEmpty { handleTypeTexts = .init(repeating: nil, count: program.stringConstants.count) }
+        if let text = handleTypeTexts[slot] { return text }
+        let text = GesVirtualMachine.HandleTypeText(program.stringConstants[slot])
+        handleTypeTexts[slot] = text
+        return text
+    }
+
+    private var recordTypeNames: Set<String>?
+
+    // Whether the Program knows a type name as a Record type: a script record it constructs, the state of an internal store
+    // or a schema type the host's handle types reach (specs/Schemas.md#schema-types-in-scripts). An external value never
+    // passes as such a type.
+    func namesRecordType(_ typeName: String) -> Bool {
+        if recordTypeNames == nil { recordTypeNames = collectRecordTypeNames() }
+        return recordTypeNames!.contains(typeName)
+    }
+
+    private func collectRecordTypeNames() -> Set<String> {
+        var names = Set(recordsByName.keys)
+        // The host's handle types: the compiler knows the schema types of every handle type it is given, also of those the
+        // Program never names.
+        var bindings = handleResolvers.map { Array($0.values) } ?? []
+        for case let binding? in handleBindings?.values ?? [:].values { bindings.append(binding) }
+        var pending: [GesResolvedDeclaration] = []
+        for binding in bindings {
+            let type = binding.type
+            if type.isInternal {
+                names.insert(type.stateName)
+                continue
+            }
+            guard let state = type.resolved?.state else { continue }
+            pending.append(state)
+            for projection in type.projections { pending.append(projection.declaration) }
+        }
+        var visited = Set<ObjectIdentifier>()
+        while let declaration = pending.popLast() {
+            guard declaration.kind == .schema, !declaration.isAbstract, visited.insert(ObjectIdentifier(declaration)).inserted else { continue }
+            names.insert(declaration.name)
+            for field in declaration.fields {
+                for alternative in field.alternatives { Self.reach(alternative, &pending) }
+            }
+        }
+        return names
+    }
+
+    private static func reach(_ type: GesResolvedType, _ pending: inout [GesResolvedDeclaration]) {
+        if type.kind == .reference, let reference = type.reference { pending.append(reference) }
+        for alternative in type.element ?? [] { reach(alternative, &pending) }
+    }
+
     /// Canonical key order of a constant map-literal key list, computed on first use.
     func mapLayout(_ list: UInt16) -> GesMapLayout {
         if let layout = mapLayouts[Int(list)] { return layout }
@@ -47,10 +149,12 @@ final class GesLinkedProgram {
         return layout
     }
 
-    init(_ program: GameEventScriptProgram, extensions: (any GesExtensionRegistry)?, types: (any GesExternalTypeRegistry)?) throws {
+    init(_ program: GameEventScriptProgram, extensions: (any GesExtensionRegistry)?, types: (any GesExternalTypeRegistry)?, handleResolvers: [String: GesHandleBinding]? = nil) throws {
         self.program = program
+        self.handleResolvers = handleResolvers
         textValues = program.stringConstants.map(GesValue.text)
         mapLayouts = .init(repeating: nil, count: program.uint16IndexLists.count)
+        code = GesInstructionStore(program.code.instructions)
         // Handlers whose entries share one group array (as the Program reader produces) share one resolved copy.
         var resolvedAlternatives: [UnsafeRawPointer: [[String]]] = [:]
 
@@ -62,7 +166,9 @@ final class GesLinkedProgram {
             return names
         }
 
-        for binding in program.bindings {
+        // Handle and store type bindings keep field data and layout words in their argument list; bindHandleTypes and the
+        // host's store declaration read them.
+        for binding in program.bindings where binding.kind != .handleType && binding.kind != .storeType {
             let name = program.stringConstants[Int(binding.name)]
             let labels = binding.argumentNames.map { program.stringConstants[Int($0)] }
             switch binding.kind {
@@ -76,6 +182,7 @@ final class GesLinkedProgram {
                         excludedTags: binding.excludedTags.map { program.stringConstants[Int($0)] }
                     )
                 )
+            case .changeRequestHandler: changeRequestHandlers.append((name, binding.entryAddress))
             case .record:
                 if binding.id != .max { records[binding.id] = binding }
                 recordsByName[name] = binding
@@ -120,6 +227,42 @@ final class GesLinkedProgram {
                 constructorBindings[binding.id] = binding
             default: break
             }
+        }
+        try bindHandleTypes()
+    }
+
+    // Compares each imported handle type with the host's registration; a type whose state the Program reads needs one.
+    private func bindHandleTypes() throws {
+        for binding in program.bindings where binding.kind == .handleType {
+            let name = program.stringConstants[Int(binding.name)]
+            var bound: GesHandleBinding?
+            if let registered = handleResolvers?[name] {
+                if registered.type.linkHash != GesProgramDumper.handleTypeHash(binding) {
+                    throw GesDynamicLinkError(
+                        .init(
+                            phase: .link,
+                            code: GesDiagnosticCodes.linkMismatchedHandleType,
+                            message: "The registered handle type @\(name) differs from the one the Program was compiled with.",
+                            symbol: name,
+                            programName: program.moduleName
+                        )
+                    )
+                }
+                bound = registered
+            } else if binding.entryAddress != .max {
+                throw GesDynamicLinkError(
+                    .init(
+                        phase: .link,
+                        code: GesDiagnosticCodes.linkMissingHandleResolver,
+                        message: "No resolver reads the state or the id of several values of @\(name).",
+                        symbol: name,
+                        sourceLocation: GesSourceCallSites.locateAddress(program, binding.entryAddress),
+                        programName: program.moduleName
+                    )
+                )
+            }
+            if handleBindings == nil { handleBindings = [:] }
+            handleBindings![name] = .some(bound)
         }
     }
 }

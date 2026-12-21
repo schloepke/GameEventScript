@@ -22,6 +22,8 @@ public enum GesSchemaDump {
             do throws(GesWireError) {
                 var current = schema
                 if schema.kind == .messages {
+                    // A set's parameters come before the index of its message.
+                    try walk(&reader, schema, 0, schema.nodes.count, &output)
                     let member = try reader.readMember()
                     current = schema.members[member]
                     output += "message \(current.name) index=\(member)\n"
@@ -116,6 +118,9 @@ public enum GesSchemaDump {
         case .group:
             try reader.beginNested(field)
             try walk(&reader, schema, index + 1, node.next, &output)
+        case .integer where info.valueKind.isTemporal:
+            // A date and time count prints as its ISO text.
+            line(GesSchemaTemporal.write(info.valueKind, try reader.readInteger(field)))
         case .integer:
             let integer = try reader.readInteger(field)
             line(String(integer))

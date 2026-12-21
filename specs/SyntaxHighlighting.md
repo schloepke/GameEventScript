@@ -47,6 +47,15 @@ token and Plain. A keyword-like word that names a record field in a
 declaration or after `.` has the field or member role and is Identifier, as it
 is as an argument label.
 
+> **Since: 0.7.0** — transactions and deferred sends
+
+`transaction` is a keyword everywhere. A transaction verb, `handle`, `type` before `of`
+([type values](Language.md#type-values)) and the
+words of a [deferred send](Language.md#deferred-sends) are contextual: they are
+Keyword where the parser reads them as such, a verb only where it starts a
+statement, and Identifier where they name a variable, parameter or field, as in
+`on Go(set)`.
+
 Input is parsed as a fragment: besides declarations, it may hold statements
 outside a handler, as editor and console input does, and those are categorized
 as statements. Parsing recovers after each failed declaration or statement, so
@@ -56,7 +65,7 @@ their token-kind category.
 Diagnostics are those the Compiler reports for the document as one source: its
 syntax errors or, when there are none, the violated rules that need only this
 source, such as name spelling, repeated parameters, fields or bindings, and
-shadowing (`specs/Diagnostics.md`). Rules that need other sources, catalogs or
+shadowing (`specs/Diagnostics.md`). Rules that need other sources, stores or
 a host are not reported.
 
 ## GESA
@@ -87,9 +96,33 @@ starts with a digit, or with a sign or `.` before a digit, and `Infinity` and
 `NaN` are Number, also with an unknown unit. Brackets, parentheses, commas and
 colons are Symbol. Other words, such as unquoted Text, are Plain.
 
+In a handle, such as `@Drone:7~120/arm`, the `@Type` is Type and the `:`, `~`
+and `/` that follow it are Symbol; a quoted id, part or ref is String, a ref
+`#name` is Tag, an integer id or part and a version are Number, and other bare
+ids and parts are Plain. When the text after `@Type` is no well-formed handle,
+only `@Type` is categorized as a handle and the rest as other tokens. *Since:
+0.7.0 — handles.*
+
+A document whose first item is a `:Store` header is highlighted as a [store](Documents.md#stores) file;
+every other document as a state document a store may import, so references are allowed in both. In a store
+file, `:Store` is Keyword and the `@Type` of its header Type; `import`
+and `module` that start an item, and `import` before an entry's path, are Keyword, and a module name is
+Identifier with its `.` as Symbol. A key is Identifier also when it starts with a digit, an uppercase letter or
+contains `-`. A reference such as `@hull.light~` is Identifier with its `@`, its `.` and `~` as Symbol; braces are
+Symbol. The diagnostics hold the first reading error of the file alone, never errors that need other files or the
+store; a reference in a document that is read on its own as a `GesDocument` is no highlighting error. *Since: 0.7.0 — stores.*
+
+A document with a schema header and a store file are read with bare names and
+[blocks](Documents.md#blocks), so neither is a highlighting error there. The head word
+of each block that reading reads before its first error is Tag; positional bare words
+stay Plain like other bare words, and labels are Identifier. Braces are Symbol in every
+document, and a `}` ends an unquoted value token and a handle. Without a header, a block keeps the
+first reading error of its text, such as `document.unquotedText` at its head word, which
+stays Plain. *Since: 0.7.0 — blocks.*
+
 The diagnostics hold the document's first reading error, with the code and
 position [Documents](Documents.md#errors) defines. Its range covers the token
-of `document.unquotedText`, `document.unknownUnit` and a token's
+of `document.unquotedText`, `document.unknownUnit`, `document.ambiguousUnit` and a token's
 `document.invalidLiteral`, and the `:Name` of an error at a form; otherwise it
 covers the scalar at the position, or has length zero at a line break or the
 end of the document. Errors of the construction that follows a complete read,
@@ -107,10 +140,14 @@ Type that runs over letters and digits and over each `_` followed by an uppercas
 `$` before an ASCII letter starts a Tag or Constant over letters and digits. A digit, or `-` before a digit, starts a
 Number that runs up to whitespace, a line break, `,`, a parenthesis, a brace, `|`, `#` or `//`, so `1cm` and `0.1°` are
 one Number. A word of ASCII letters and digits is Keyword when it is one of `schema`, `message`, `messages`, `constant`,
-`parameter`, `as`, `be`, `between`, `and`, `wrapping`, `step`, `delta`, `within`, `integer`, `optional`, `key`, `max`,
-`depth`, `tags`, `wire`, `model`, `let`, `default`, `true`, `false`, `abstract`, `with`, `all`, `without`, `computed`,
-`by`, `when`, `otherwise`, `or`, `not`, `of`, `min`, `clamp`, `abs` and `has`; otherwise a word that starts with an
-uppercase letter, joined like a Type, is Message, and any other word is Identifier.
+`parameter`, `as`, `be`, `between`, `and`, `wrapping`, `step`, `delta`, `within`, `integer`, `optional`, `key`, `max`, `exactly`,
+`depth`, `tags`, `wire`, `model`, `let`, `default`, `true`, `false`, `abstract`, `shared`, `with`, `all`, `without`, `computed`,
+`by`, `when`, `otherwise`, `or`, `not`, `of`, `min`, `clamp`, `abs`, `has`, `handle`, `attached`, `keyed`, `versioned`, `owns`, `projection` and `sending`, or `state` directly after `sending`, `to` directly after `attached`, `id` or `part` directly after `with`, or `revision` or `hash` directly after `by`, `block` directly before `word`, `value` or `body`, and those three directly after `block`, `on` directly before `remove`, `remove` directly after `on`, or `keep`, `cascade` or `restrict` directly after `on remove`, `leases` directly before a handle type such as `@Unit`, or `idle` or `grace` where the last word before it other than these two is such a `leases`, `untrimmed` where no `:` follows, `trim` directly before `text`, `text` directly after `trim` or `from` directly after `trim text`; otherwise a word that starts with an
+uppercase letter, joined like a Type, is Message, and any other word is Identifier. `@` before an uppercase letter
+starts a Type joined the same way, including a directly following `(:Name)` and `~`, as in `@Unit(:UnitDisplay)~`. `@` directly after `.` and before a lowercase letter starts a Builtin over
+letters and digits, as in `self.@root`. *Since: 0.7.0 — handles, meta members, projections, `sending state`, `exactly`, handle clauses, lease clauses, `shared`, block markers, `untrimmed` and `trim text from`.*
+A `"` or `'` starts a String that ends after the same quote, where a doubled quote stays inside, or else at the end of
+its line, as in `default "17:00"`. *Since: 0.7.0 — text defaults.*
 
 The diagnostics hold the first error of reading the source, with the code and position [Schemas](Schemas.md) defines.
 Its range covers the scalar at the position, both UTF-16 units of one outside the BMP, or has length zero at the end
@@ -124,15 +161,15 @@ Constant, Number, String, Comment, Symbol, Function, Module, Label and Register.
 | Category | GES | GESA | GES documents | GES schemas |
 | --- | --- | --- | --- | --- |
 | Plain | whitespace, line breaks, a BOM, unrecognized text | whitespace, other words | whitespace, line breaks, a BOM, unquoted words | whitespace, line breaks, a BOM, punctuation |
-| Keyword | keywords, contextual keywords such as `between`, `from`, `first`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
-| Builtin | intrinsics, selectors, `:namespace.name` extension names, units of `:Quantity(...)`, inline-assembly opcodes | — | `fibonacci` and `factorial` of `:Series` | — |
+| Keyword | keywords such as `transaction`, contextual keywords such as `between`, `from`, `first`, `resolved`, `handle`, the verbs `set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove` where they start a statement, the words of deferred sends such as `change`, `creation`, `removal`, `success`, `failure`, `conflict` and `result` after `emit on`, operators, `true`, `false`, `nothing` | directives, mnemonics, `unit`, `=` | `:Schema`, `true`, `false`, `nothing`, `with` | the schema keywords |
+| Builtin | intrinsics, selectors, `:namespace.name` extension names, units of `:Quantity(...)`, inline-assembly opcodes, handle meta members such as `@id` after `.` | — | `fibonacci` and `factorial` of `:Series` | meta members such as `@root` after `.` |
 | Identifier | variables, bindings, parameters, fields, members, argument labels, map keys | attribute names before `=` | keys, labels, handler parameters | other words starting in lowercase, such as field and parameter names |
 | Message | message and handler names | — | message names of `:Message` and `:Handler` | other words starting in uppercase |
-| Type | type names such as `:Number` and record types | capitalized words that name no label | `:Name` of typed forms and the schema type | `:Name` |
+| Type | type names such as `:Number` and record types, handle types such as `@Target~` and `@Unit(:UnitDisplay)` | capitalized words that name no label | `:Name` of typed forms and the schema type, the `@Type` of a handle | `:Name`, `@Name` and `@Name~` |
 | Tag | tags | segment names, units after `unit:` | tags | `#name` |
 | Constant | `$constant` references | — | — | `$name` |
 | Number | numeric literals with their whole unit spelling, such as `2m²`, `2m^2` and `4/s`, compact dice such as `2d6`, math constants | numbers, `#` immediates | numbers with units, `Infinity`, `NaN` | numbers with their unit spelling |
-| String | strings, including an unterminated string to the end of the document | dumper strings | quoted Text and keys, also unterminated | — |
+| String | strings, including an unterminated string to the end of the document | dumper strings | quoted Text and keys, also unterminated | text defaults, an unterminated one to the end of its line |
 | Comment | `//` comments | comments, `@` addresses, region lines | `//` comments | `//` comments |
 | Symbol | punctuation, `_` | punctuation | brackets, parentheses, commas, colons | — |
 | Function | function and predicate names where declared, called or tested | — | — | — |

@@ -100,6 +100,14 @@ internal partial class GesVirtualMachine
             case Point:
                 SetFloat(dst, double.NaN);
                 return;
+            // `Duration × n` and `n × Duration` (specs/Semantics/Time.md#arithmetic).
+            case Duration:
+            case Integer or Float when b.Kind is Duration:
+            {
+                var result = GesTemporalOperations.Multiply(in a, in b);
+                SetValue(dst, in result);
+                return;
+            }
             case Integer or Float when b.Kind is Vector:
                 var scalar = a.AsNumeric;
                 if (b.ObjectValue is GesSpatialValue rightVector && double.IsFinite(scalar) && ProductUnit(in a, in b) is { } rightVectorUnit)

@@ -9,10 +9,10 @@ namespace GameEventScript.Generator;
 // sources the file embeds, so it gives exactly the values of the value path; it allocates and serves values from scripts.
 internal static partial class GesCSharpEmitter
 {
-    private static void ValueMembers(GesSchemaPlanner.Code code, GesPlanType type, string holder)
+    private static void ValueMembers(GesSchemaPlanner.Code code, GesPlanType type, string holder, bool lenient = false)
     {
         var self = (type.Kind == GesSchemaKind.Messages ? type.MembersAreClasses : type.IsClass) ? "" : "readonly ";
-        var bind = $"__valueSchema ??= {holder}.Bind({GesSchemaPlanner.Literal(type.Layout.Name, false)}, BindingHash)";
+        var bind = $"__valueSchema ??= {holder}.Bind({GesSchemaPlanner.Literal(type.Layout.Lookup, false)}, BindingHash)";
         code.Blank();
         code.Line("private static GesBoundSchema? __valueSchema;");
         code.Blank();
@@ -21,12 +21,12 @@ internal static partial class GesCSharpEmitter
             code.Line("/// <summary>Converts this record into a GES Record value, as <see cref=\"GesSchemaValues\"/> decodes its bytes; this allocates.</summary>");
             code.Line("/// <returns>The Record.</returns>");
             code.Line("/// <exception cref=\"GesWireException\">A value does not fit its field.</exception>");
-            code.Line($"public {self}global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode({bind}, ToBytes()).Value;");
+            code.Line($"public {self}global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode({bind}, ToBytes()).Value;");
             code.Blank();
             code.Line("/// <summary>Reads a Record or Map into this instance, as <see cref=\"GesSchemaValues\"/> encodes it; this allocates.</summary>");
             code.Line("/// <param name=\"value\">The value.</param>");
             code.Line("/// <exception cref=\"GesWireException\">The value does not fit the schema.</exception>");
-            code.Line("public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)");
+            code.Line("public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)");
             code.Open("{");
             code.Line($"var schema = {bind};");
             code.Line("var buffer = new byte[MaxByteCount];");
@@ -49,6 +49,7 @@ internal static partial class GesCSharpEmitter
         code.Line("var buffer = new byte[MaxByteCount];");
         code.Line("Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, global::GameEventScript.Runtime.Values.GesValue.GesMessage(message), buffer)));");
         code.Close();
+        if (lenient) LenientMember(code, bind);
     }
 
     // The embedded sources, parsed when a type first converts a value, and bound with the parameters of this code. A binding
@@ -63,7 +64,7 @@ internal static partial class GesCSharpEmitter
         code.Blank();
         code.Line("internal static GesBoundSchema Bind(string root, ulong bindingHash)");
         code.Open("{");
-        code.Line("var set = __set ??= GesSchemaSet.Parse(");
+        code.Line($"var set = __set ??= {GesSchemaPlanner.ParseCall(layout.Builtin, false)}");
         code.Indent();
         for (var index = 0; index < layout.Sources.Count; index++)
         {
@@ -77,7 +78,7 @@ internal static partial class GesCSharpEmitter
         code.Dedent();
         var parameters = "new GesSchemaParameters()";
         foreach (var parameter in layout.Parameters) parameters += $".With({GesSchemaPlanner.Literal(parameter.Name, false)}, {GesSchemaPlanner.Literal(parameter.Literal, false)})";
-        code.Line($"var bound = set.Schema(root).Bind({parameters});");
+        code.Line($"var bound = set.Schema(root).BindReached({parameters});");
         code.Line("if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException(\"The embedded schema sources no longer bind like the generated code.\");");
         code.Line("return bound;");
         code.Close();

@@ -9,8 +9,21 @@ namespace GameEventScript.Api;
 // ReSharper disable InconsistentNaming
 internal static class GesOpcodePrinter
 {
+    // Whether the instruction is a store read of keys, values or entries with the Iterate flag, which writes an iterator.
+    internal static bool IsLazyStoreRead(GesBytecodeInstruction instruction)
+        => instruction.OpCode is GesBytecodeOpCode.KeysOfStore or GesBytecodeOpCode.ValuesOfStore or GesBytecodeOpCode.EntriesOfStore
+               or GesBytecodeOpCode.KeysOfParts or GesBytecodeOpCode.ValuesOfParts or GesBytecodeOpCode.EntriesOfParts &&
+           (instruction.Modifiers & (byte)GesInstructionFlag.Iterate) != 0;
+
     internal static bool IsResultSend(GesBytecodeOpCode opcode)
-        => opcode is >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter;
+        => opcode is >= GesBytecodeOpCode.EmitInstant and <= GesBytecodeOpCode.PublishAfter or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed
+            or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn;
+
+    internal static bool IsNamedSend(GesBytecodeOpCode opcode)
+        => opcode is GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed;
+
+    internal static bool IsWatchSend(GesBytecodeOpCode opcode)
+        => opcode is GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn;
 
     internal enum OperandPart
     {
@@ -64,6 +77,11 @@ internal static class GesOpcodePrinter
         IntegerImmediate,
         FloatImmediate,
         Unit,
+        FieldImmediate,
+        VerbKind,
+        WatchCondition,
+        ArithmeticOperator,
+        PathVerb,
 
         JumpTarget,
         EntryTarget,
@@ -84,6 +102,8 @@ internal static class GesOpcodePrinter
         SeriesKind,
         CustomTypeName,
         TypeName,
+        StoreName,
+        ChangePath,
 
         MessageShapeList,
         ArgumentNameList,
@@ -92,6 +112,8 @@ internal static class GesOpcodePrinter
         KeyNameList,
         ValueRegisterList,
         CaptureRegisterList,
+        IndexRegisterList,
+        RecordRegisterList,
         SourceRegisterList,
         TargetRegisterList,
         TagRegisterList,
@@ -104,6 +126,31 @@ internal static class GesOpcodePrinter
         var indirect = (instruction.InstructionFlags & GesInstructionFlag.Indirect) != 0;
         var tags = (instruction.InstructionFlags & GesInstructionFlag.WithTags) != 0;
         var after = instruction.OpCode is GesBytecodeOpCode.EmitAfter or GesBytecodeOpCode.PublishAfter;
+        if (IsWatchSend(instruction.OpCode))
+        {
+            var named = (instruction.DU & GesWatchWord.Named) != 0;
+            return (indirect, tags, named) switch
+            {
+                (false, false, false) => [TargetRegister, OutboundMessage, ArgumentRegisterList, AuxBRegister, WatchCondition],
+                (false, false, true) => [TargetRegister, OutboundMessage, ArgumentRegisterList, AuxBRegister, AuxCRegister, WatchCondition],
+                (false, true, false) => [TargetRegister, OutboundMessage, ArgumentRegisterList, TagRegisterList, AuxBRegister, WatchCondition],
+                (false, true, true) => [TargetRegister, OutboundMessage, ArgumentRegisterList, TagRegisterList, AuxBRegister, AuxCRegister, WatchCondition],
+                (true, false, false) => [TargetRegister, MessageRegister, AuxBRegister, WatchCondition],
+                (true, false, true) => [TargetRegister, MessageRegister, AuxBRegister, AuxCRegister, WatchCondition],
+                (true, true, false) => [TargetRegister, MessageRegister, TagRegisterList, AuxBRegister, WatchCondition],
+                (true, true, true) => [TargetRegister, MessageRegister, TagRegisterList, AuxBRegister, AuxCRegister, WatchCondition],
+            };
+        }
+        if (IsNamedSend(instruction.OpCode))
+        {
+            return (indirect, tags) switch
+            {
+                (false, false) => [TargetRegister, OutboundMessage, ArgumentRegisterList, AuxBRegister, AuxCRegister],
+                (false, true) => [TargetRegister, OutboundMessage, ArgumentRegisterList, TagRegisterList, AuxBRegister, AuxCRegister],
+                (true, false) => [TargetRegister, MessageRegister, AuxBRegister, AuxCRegister],
+                (true, true) => [TargetRegister, MessageRegister, TagRegisterList, AuxBRegister, AuxCRegister],
+            };
+        }
         return (indirect, tags, after) switch
         {
             (false, false, false) => [TargetRegister, OutboundMessage, ArgumentRegisterList],
@@ -134,7 +181,45 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.ReturnVoid => [],
             GesBytecodeOpCode.ReturnValue => [ReturnRegister],
 
-            GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.EmitAfter or GesBytecodeOpCode.PublishInstant or GesBytecodeOpCode.PublishAfter => SendOperands(instruction),
+            GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.EmitAfter or GesBytecodeOpCode.PublishInstant or GesBytecodeOpCode.PublishAfter
+                or GesBytecodeOpCode.EmitNamed or GesBytecodeOpCode.PublishNamed or GesBytecodeOpCode.EmitOn or GesBytecodeOpCode.PublishOn => SendOperands(instruction),
+            GesBytecodeOpCode.CancelTimers => instruction.AU == 0 ? [TargetRegister, SourceRegister, CountImmediate] : [TargetRegister, CountImmediate],
+            GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe => instruction.AU == 2 ? [TargetRegister, SourceRegister, RightRegister, CountImmediate] : [TargetRegister, SourceRegister, CountImmediate],
+            GesBytecodeOpCode.TransactionBegin => (instruction.InstructionFlags & GesInstructionFlag.Keyed) != 0 ? [SourceRegister, JumpTarget] : [],
+            GesBytecodeOpCode.TransactionArithmetic => (instruction.InstructionFlags & GesInstructionFlag.Element) != 0
+                ? [ArithmeticOperator, StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxBRegister]
+                : [ArithmeticOperator, StoreName, ObjectRegister, ValueRegister, FieldImmediate],
+            GesBytecodeOpCode.TransactionStore => ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0, (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0) switch
+            {
+                (false, false) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate],
+                (true, false) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxBRegister],
+                (false, true) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxDRegister],
+                (true, true) => [StoreName, ObjectRegister, ValueRegister, FieldImmediate, AuxBRegister, AuxDRegister],
+            },
+            GesBytecodeOpCode.TransactionVerb => (GesTransactionVerbKind)instruction.DU switch
+            {
+                GesTransactionVerbKind.Append => [VerbKind, StoreName, ObjectRegister, ValueRegister, FieldImmediate, CountImmediate],
+                GesTransactionVerbKind.RemoveFirst => [VerbKind, StoreName, ObjectRegister, FieldImmediate],
+                GesTransactionVerbKind.SetDefaults => [VerbKind, StoreName, ObjectRegister],
+                GesTransactionVerbKind.RemoveEntry or GesTransactionVerbKind.RemoveParts => [VerbKind, StoreName, ObjectRegister],
+                GesTransactionVerbKind.RemoveStore => [VerbKind, StoreName],
+                _ => [VerbKind, FieldImmediate],
+            },
+            GesBytecodeOpCode.TransactionPath => instruction.DU switch
+            {
+                (ushort)GesChangeVerb.RemoveFirst => [PathVerb, StoreName, ObjectRegister, ChangePath, IndexRegisterList],
+                GesPathVerb.Defaults => [PathVerb, StoreName, ChangePath, JumpTarget],
+                GesPathVerb.SetDefaults => [PathVerb, StoreName, ChangePath, RecordRegisterList, CountImmediate],
+                _ => [PathVerb, StoreName, ObjectRegister, ValueRegister, ChangePath, IndexRegisterList],
+            },
+            GesBytecodeOpCode.TransactionNext => [TargetRegister, StoreName, JumpTarget],
+            GesBytecodeOpCode.TransactionReplace => [StoreName, ObjectRegister],
+            GesBytecodeOpCode.TransactionCommit => (instruction.InstructionFlags & GesInstructionFlag.WithHandle) != 0 ? [TargetRegister] : [],
+            GesBytecodeOpCode.MakeHandle => (instruction.InstructionFlags & GesInstructionFlag.Element) != 0
+                ? [TargetRegister, StoreName, ObjectRegister, AuxARegister]
+                : [TargetRegister, StoreName, ObjectRegister],
+            GesBytecodeOpCode.StoreBytes => [TargetRegister, StoreName],
+            GesBytecodeOpCode.TransactionDefaults => [StoreName, JumpTarget],
             GesBytecodeOpCode.EmitMessage => [OutboundMessage, ArgumentRegisterList],
             GesBytecodeOpCode.EmitMessageWithTags => [OutboundMessage, ArgumentRegisterList, TagRegisterList],
             GesBytecodeOpCode.EmitMessageValue => [MessageRegister],
@@ -173,6 +258,9 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.LoadText => [TargetRegister, Text],
             GesBytecodeOpCode.LoadTag => [TargetRegister, Tag],
             GesBytecodeOpCode.LoadHandler => [TargetRegister, MessageShapeList],
+            GesBytecodeOpCode.LoadType => [TargetRegister, TypeName],
+            GesBytecodeOpCode.TypeOf => [TargetRegister, SourceRegister],
+            GesBytecodeOpCode.CheckSignature => [TargetRegister, SourceRegister, MessageShapeList],
             GesBytecodeOpCode.LoadMessage => [TargetRegister, MessageShapeList, ArgumentRegisterList],
 
             GesBytecodeOpCode.StageRegister => [SourceRegister],
@@ -201,6 +289,14 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.HasValue => [TargetRegister, OperandRegister],
             GesBytecodeOpCode.IsEmpty => [TargetRegister, OperandRegister],
             GesBytecodeOpCode.Default => [TargetRegister, LeftRegister, RightRegister],
+            GesBytecodeOpCode.CountStore => [TargetRegister, CustomTypeName],
+            GesBytecodeOpCode.KeysOfStore => [TargetRegister, CustomTypeName],
+            GesBytecodeOpCode.ValuesOfStore => [TargetRegister, CustomTypeName],
+            GesBytecodeOpCode.EntriesOfStore => [TargetRegister, CustomTypeName],
+            GesBytecodeOpCode.CountParts => [TargetRegister, SourceRegister, CustomTypeName],
+            GesBytecodeOpCode.KeysOfParts => [TargetRegister, SourceRegister, CustomTypeName],
+            GesBytecodeOpCode.ValuesOfParts => [TargetRegister, SourceRegister, CustomTypeName],
+            GesBytecodeOpCode.EntriesOfParts => [TargetRegister, SourceRegister, CustomTypeName],
 
             GesBytecodeOpCode.Or => [TargetRegister, LeftRegister, RightRegister],
             GesBytecodeOpCode.And => [TargetRegister, LeftRegister, RightRegister],
@@ -304,9 +400,9 @@ internal static class GesOpcodePrinter
             GesBytecodeOpCode.Last => [TargetRegister, OperandRegister],
             GesBytecodeOpCode.Single => [TargetRegister, OperandRegister],
             GesBytecodeOpCode.Cartesian => [TargetRegister, LeftRegister, RightRegister],
-            GesBytecodeOpCode.IteratorCreate => (instruction.UnitAndFlags >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister] : [TargetRegister, SourceRegisterList],
-            GesBytecodeOpCode.IteratorCreateOrJump => (instruction.UnitAndFlags >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister, JumpTarget] : [TargetRegister, SourceRegisterList, JumpTarget],
-            GesBytecodeOpCode.IteratorNext => instruction.UnitAndFlags == 0 ? [TargetRegister, IteratorRegister, JumpTarget] : [TargetRegisterList, IteratorRegister, JumpTarget],
+            GesBytecodeOpCode.IteratorCreate => (instruction.Modifiers >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister] : [TargetRegister, SourceRegisterList],
+            GesBytecodeOpCode.IteratorCreateOrJump => (instruction.Modifiers >> 5) is 0 or 6 ? [TargetRegister, CollectionRegister, JumpTarget] : [TargetRegister, SourceRegisterList, JumpTarget],
+            GesBytecodeOpCode.IteratorNext => instruction.Modifiers == 0 ? [TargetRegister, IteratorRegister, JumpTarget] : [TargetRegisterList, IteratorRegister, JumpTarget],
             GesBytecodeOpCode.IteratorClose => [IteratorRegister],
 
             GesBytecodeOpCode.HasAny => [TargetRegister, SourceRegister],

@@ -17,8 +17,8 @@ function section(type, payload, { flags = 1, version = 1 } = {}) {
     return Buffer.concat([u16(type), u16(flags), u16(version), u16(0), u32(payload.length), payload]);
 }
 
-function binding(kind, id, name, args, { required = 0xFFFF, excluded = 0xFFFF, entry = 0xFFFF, registers = 0, depth = 0, alternatives = null } = {}) {
-    return Buffer.concat([Buffer.from([kind, alternatives === null ? 0 : 1]), ...[id, name, args, required, excluded, entry, registers, depth, alternatives ?? 0].map(u16)]);
+function binding(kind, id, name, args, { required = 0xFFFF, excluded = 0xFFFF, entry = 0xFFFF, registers = 0, depth = 0, alternatives = null, flags = null } = {}) {
+    return Buffer.concat([Buffer.from([kind, flags ?? (alternatives === null ? 0 : 1)]), ...[id, name, args, required, excluded, entry, registers, depth, alternatives ?? 0].map(u16)]);
 }
 
 function file(...sections) {
@@ -118,6 +118,21 @@ test('tag alternatives are read as groups and shown with |', () => {
     const malformed = Buffer.concat([u32(1), u32(2), u16(3), u16(2)]);
     const cut = readGesb(file(section(0x0002, strings), section(0x0003, malformed), section(0x0004, Buffer.concat([u32(1), binding(0x11, 0, 1, 0xFFFF, { alternatives: 0 })]))));
     assert.match(cut.problems.map(item => item.message).join('\n'), /malformed/);
+});
+
+test('resolved arguments lead the handler list and are shown in the signature', () => {
+    const strings = Buffer.concat([u32(5), ...['m', 'Hit', 'a', 'b', 'c'].map(text)]);
+    // List 0: the arguments; list 1: resolved [0, 2], then the group a | b.
+    const lists = Buffer.concat([u32(2), u32(3), u16(2), u16(3), u16(4), u32(6), u16(2), u16(0), u16(2), u16(2), u16(2), u16(3)]);
+    const metadata = Buffer.concat([u16(0), u16(1), u16(1), u16(0), Buffer.alloc(8)]);
+    const bindings = Buffer.concat([u32(1), binding(0x10, 0, 1, 0, { entry: 0, alternatives: 1, flags: 3 })]);
+    const program = readGesb(file(section(0x0001, metadata), section(0x0002, strings), section(0x0003, lists), section(0x0004, bindings), section(0x0010, u32(0))));
+    assert.deepEqual(program.problems, []);
+    assert.deepEqual(program.bindings[0].resolvedArguments, [0, 2]);
+    assert.deepEqual(program.bindings[0].tagAlternatives, [['a', 'b']]);
+    assert.match(renderBody(program, null), /Hit\(a resolved, b, c resolved\)/);
+    const trailing = readGesb(file(section(0x0002, strings), section(0x0003, lists), section(0x0004, Buffer.concat([u32(1), binding(0x10, 0, 1, 0, { alternatives: 1, flags: 2 })]))));
+    assert.match(trailing.problems.map(item => item.message).join('\n'), /malformed/);
 });
 
 test('highlighted sources keep one element per line', () => {
@@ -375,9 +390,61 @@ test('an unknown binding kind stays visible', () => {
     assert.match(renderBody(program, null), /Other bindings/);
 });
 
+test('a handle type shows its 64-bit schema hash and no entry point', () => {
+    const strings = Buffer.concat([u32(2), text('m'), text('Ship')]);
+    // 0xfedcba9876543210, least significant word first; the words are no text indexes.
+    const lists = Buffer.concat([u32(1), u32(4), u16(0x3210), u16(0x7654), u16(0xBA98), u16(0xFEDC)]);
+    const metadata = Buffer.concat([u16(0), u16(1), u16(1), u16(0), Buffer.alloc(8)]);
+    const bindings = Buffer.concat([u32(1), binding(0x22, 0xFFFF, 1, 0, { entry: 3 })]);
+    const program = readGesb(file(section(0x0001, metadata), section(0x0002, strings), section(0x0003, lists), section(0x0004, bindings), section(0x0010, Buffer.concat([u32(4), Buffer.alloc(64)]))));
+    assert.deepEqual(program.problems, []);
+    const handle = program.bindings[0];
+    assert.equal(handle.kind, 'HandleType');
+    assert.equal(handle.name, 'Ship');
+    assert.equal(handle.id, null);
+    assert.equal(handle.hash, '0xfedcba9876543210');
+    assert.deepEqual(handle.arguments, []);
+    assert.equal(handle.entry, null);
+    assert.equal(handle.stateAddress, 3);
+    const html = renderBody(program, null);
+    assert.match(html, /<h2>Handle types /);
+    assert.match(html, /@Ship/);
+    assert.match(html, /0xfedcba9876543210/);
+    assert.doesNotMatch(html, /Other bindings/);
+    const short = Buffer.concat([u32(1), u32(2), u16(1), u16(2)]);
+    const cut = readGesb(file(section(0x0002, strings), section(0x0003, short), section(0x0004, bindings)));
+    assert.equal(cut.bindings[0].hash, null);
+    assert.match(cut.problems.map(item => item.message).join('\n'), /four words/);
+});
+
+test('a store type shows its record, root, hash and entry size and no entry point', () => {
+    const strings = Buffer.concat([u32(4), text('m'), text('Stats'), text('Stats'), text('Wave')]);
+    const words = [0x3210, 0x7654, 0xBA98, 0xFEDC, 2, 3, 3, ...new Array(20).fill(0), 0x2345, 0x1, 0, 0];
+    const lists = Buffer.concat([u32(1), u32(words.length), ...words.map(u16)]);
+    const bindings = Buffer.concat([u32(1), binding(0x23, 0xFFFF, 1, 0)]);
+    const metadata = Buffer.concat([u16(0), u16(1), u16(1), u16(0), Buffer.alloc(8)]);
+    const program = readGesb(file(section(0x0001, metadata), section(0x0002, strings), section(0x0003, lists), section(0x0004, bindings), section(0x0010, Buffer.concat([u32(4), Buffer.alloc(64)]))));
+    assert.deepEqual(program.problems, []);
+    const store = program.bindings[0];
+    assert.equal(store.kind, 'StoreType');
+    assert.equal(store.stateRecord, 'Stats');
+    assert.equal(store.root, 'Wave');
+    assert.equal(store.hash, '0xfedcba9876543210');
+    assert.equal(store.entry, null);
+    assert.equal(store.entryBytes, 0x12345);
+    const html = renderBody(program, null);
+    assert.match(html, /<h2>Store types /);
+    assert.match(html, />74565</);
+    assert.match(html, /@Wave/);
+    assert.doesNotMatch(html, /Other bindings/);
+    const cut = readGesb(file(section(0x0002, strings), section(0x0003, Buffer.concat([u32(1), u32(1), u16(1)])), section(0x0004, bindings)));
+    assert.equal(cut.bindings[0].hash, null);
+    assert.match(cut.problems.map(item => item.message).join('\n'), /31 words/);
+});
+
 test('every checked-in binary is readable', () => {
     const root = path.join(__dirname, '..');
-    const directories = ['conformance/fixtures/GesbV1', 'conformance/fixtures/Release050', 'examples/cli-example', 'examples/compute-benchmark'];
+    const directories = ['conformance/fixtures/GesbV1', 'conformance/fixtures/Release060', 'examples/cli-example', 'examples/compute-benchmark'];
     let count = 0;
     for (const directory of directories) {
         for (const name of fs.readdirSync(path.join(root, directory)).filter(item => item.endsWith('.gesb'))) {

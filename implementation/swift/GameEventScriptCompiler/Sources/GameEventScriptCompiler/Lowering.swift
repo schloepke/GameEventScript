@@ -2,18 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 @_spi(Compiler) import GameEventScriptRuntime
+@_spi(Syntax) import GameEventScriptSyntax
 
 extension GesCompiler {
     // Nested blocks and expressions recurse through `statements` and `expression`. Each statement and expression form
     // lowers in its own function, so that an unoptimized build does not reserve stack for the locals of every form on
     // each level.
     func statements(_ body: [GesStatement], _ r: GesRoutine, _ scope: GesScope) throws {
-        for statement in body {
+        var deferredLet: Int?
+        for (index, statement) in body.enumerated() {
             try builder.checkLimits(r)
+            let awaitingUse = deferredLet
+            deferredLet = nil
             r.location = statement.location
             switch statement.kind {
             case .assembly(let block): try assembly(block, r, scope)
-            case .letBinding(let name, let value): _ = try letBinding(name, value, r, scope)
+            case .letBinding(let name, let value):
+                let deferRead = canDeferStoreLet(name, value, body, index)
+                let d = try letBinding(name, value, r, scope, deferRead: deferRead)
+                if deferRead { deferredLet = d }
             case .expression(let value): _ = try expression(value, r, scope)
             case .publish(let publish, let message, let tags): try publishStatement(publish, message, tags, r, scope)
             case .condition(let conditions, let yes, let no): try conditionStatement(conditions, yes, no, statement.location, r, scope)
@@ -23,8 +30,58 @@ extension GesCompiler {
                 try statements(body, r, GesScope(scope))
                 r.location = statement.location
                 r.emit(.randomPop)
+            case .transaction(let overwrite, let key, let body, let binding): try transactionStatement(overwrite, key, body, binding, statement.location, r, scope)
+            case .verb(let verb, let path, let value): try verbStatement(verb, path, value, statement.location, r, scope)
+            case .refusal(let entry, let place, let detail): try refusalStatement(entry, place, detail, r, scope)
+            case .decision(let accept, let detail):
+                // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
+                if let refusals {
+                    let plain = r.emit(.jumpIfNotTrue, 0, refusals.refused)
+                    let detailRegister = r.temporary()
+                    if let detail { r.emit(.loadTag, detailRegister, builder.text(detail)) } else { r.emit(.loadNothing, detailRegister) }
+                    r.emit(.listBuilderAdd, 0, refusals.builder, detailRegister)
+                    let issues = r.temporary()
+                    r.emit(.listBuilderFinish, issues, refusals.builder)
+                    r.emit(.returnValue, 0, issues)
+                    r.mark([plain])
+                }
+                // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables).
+                let value = GesExpression(.literal(try detail.map { try .tag($0) } ?? .boolean(accept)), statement.location)
+                r.emit(.returnValue, 0, try expression(value, r, scope))
             }
+            if let awaitingUse { try requireNoDeferredStoreRead(awaitingUse, r) }
         }
+    }
+
+    // `refuse`: one issue, a List of the entry, the place's template with `[]` for each index (Nothing for the whole entry), the
+    // detail (Nothing without one) and the indexes from left to right, added to the handler's list builder.
+    func refusalStatement(_ entry: GesExpression, _ place: [GesRefusalStep]?, _ detail: String?, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard let refusals else { throw compileError("compile.unsupportedConstruct", r.location, phase: .compile) }
+        let entryRegister = try expression(entry, r, scope)
+        var indexes: [Int] = []
+        var template: String?
+        if let place {
+            var text = ""
+            for step in place {
+                text += (text.isEmpty ? "" : ".") + step.name
+                guard let index = step.index else { continue }
+                text += "[]"
+                indexes.append(try expression(index, r, scope))
+            }
+            template = text
+        }
+        r.emit(.stageRegister, 0, entryRegister)
+        if let template { r.emit(.stageText, 0, builder.text(template)) } else { r.emit(.stageNothing) }
+        if let detail { r.emit(.stageTag, 0, builder.text(detail)) } else { r.emit(.stageNothing) }
+        for index in indexes { r.emit(.stageRegister, 0, index) }
+        r.maxStage = max(r.maxStage, 3 + indexes.count)
+        let issue = r.temporary()
+        r.emit(.createList, issue)
+        let add = r.emit(.jumpIfTrue, 0, refusals.refused)
+        r.emit(.listBuilderCreate, refusals.builder)
+        r.emit(.loadTrue, refusals.refused)
+        r.mark([add])
+        r.emit(.listBuilderAdd, 0, refusals.builder, issue)
     }
 
     func publishStatement(_ publish: Bool, _ message: GesExpression, _ tags: [GesExpression], _ r: GesRoutine, _ scope: GesScope) throws {
@@ -80,7 +137,7 @@ extension GesCompiler {
             r.symbols.append((name, item, false))
             return item
         }
-        let iterator = try iterator(sequence, range, r, scope)
+        let iterator = try iterator(sequence, range, r, scope, lazy: !Self.containsTransaction(body))
         let start = r.mark()
         let next = r.emit(.iteratorNext, items.count == 1 ? items[0] : builder.list(items), iterator, flags: items.count == 1 ? 0 : 32)
         try statements(body, r, child)
@@ -88,6 +145,17 @@ extension GesCompiler {
         r.emit(.jump, 0, 0, start)
         r.mark([next])
         r.emit(.iteratorClose, 0, iterator)
+    }
+
+    static func containsTransaction(_ statements: [GesStatement]) -> Bool {
+        statements.contains { statement in
+            switch statement.kind {
+            case .transaction: return true
+            case .condition(_, let yes, let no): return containsTransaction(yes) || containsTransaction(no)
+            case .loop(_, _, _, let body), .seeded(_, let body): return containsTransaction(body)
+            default: return false
+            }
+        }
     }
 
     func randomPush(_ seed: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -99,7 +167,13 @@ extension GesCompiler {
         }
     }
 
-    func iterator(_ e: GesExpression, _ range: Bool, _ r: GesRoutine, _ scope: GesScope) throws -> Int {
+    // A lazy store read is the iterator itself; IteratorNext ends at once when it wrote Nothing. A body that commits
+    // reads the List before its first commit instead (specs/Language.md#lazy-store-reads).
+    func iterator(_ e: GesExpression, _ range: Bool, _ r: GesRoutine, _ scope: GesScope, lazy: Bool = true) throws -> Int {
+        if !range, lazy, let source = try tryEmitLazyStoreSource(e, r, scope) {
+            r.lazyStoreSources.remove(source)
+            return source
+        }
         let target = r.temporary()
         if range, case .range(let from, let to, let step) = e.kind {
             if let a = scalarConstant(from)?.integerValue, let b = scalarConstant(to)?.integerValue, let c = step.map({ scalarConstant($0)?.integerValue }) ?? 1, [a, b, c].allSatisfy({ $0 >= Int16.min && $0 <= Int16.max }),
@@ -128,13 +202,15 @@ extension GesCompiler {
     }
 
     // A local binding in its own register, as C# declares it for `let`.
-    func letBinding(_ name: String, _ value: GesExpression, _ r: GesRoutine, _ scope: GesScope) throws -> Int {
+    // A deferred store read waits for its single use (CompilerLazyBindings.swift).
+    func letBinding(_ name: String, _ value: GesExpression, _ r: GesRoutine, _ scope: GesScope, deferRead: Bool = false) throws -> Int {
         let d = r.local()
         // Declared before its value is evaluated, so the symbol precedes bindings declared inside the value.
         r.symbols.append((name, d, false))
         scope.values[name] = d
-        _ = try expression(value, r, scope, destination: d)
+        if deferRead { r.deferredStoreReads[d] = value } else { _ = try expression(value, r, scope, destination: d) }
         if knownNonList(value, r, scope) { r.nonListBindings.insert(d) }
+        if let type = staticTypeName(value, scope) { scope.types[name] = type }
         // As C# ClassifyHandlerSignature: a Handler literal or an alias of a binding with a known signature.
         switch value.kind {
         case .handler(_, let parameters): scope.handlers[name] = parameters.map(\.label)
@@ -161,6 +237,8 @@ extension GesCompiler {
     // The dispatcher binds no payloads: an unoptimized build reserves stack for the bindings of every case on each
     // call, so each form function reads its own.
     func expression(_ e: GesExpression, _ r: GesRoutine, _ scope: GesScope, destination: Int? = nil) throws -> Int {
+        // A read of the register reaches a deferred store read; a plain read keeps the enclosing location, as in C#.
+        if !r.deferredStoreReads.isEmpty, destination == nil, case .name(let name) = e.kind, let register = scope.get(name) { try emitDeferredStoreRead(register, r, scope, iterate: false) }
         let oldLocation = r.location
         r.location = e.location
         defer { r.location = oldLocation }
@@ -173,19 +251,24 @@ extension GesCompiler {
         if try scalarLiteral(e, d, r) { return d }
         switch e.kind {
         case .name, .constant: break
-        case .assembly, .literal, .handler, .dice, .series: try leafExpression(e, d, r, scope)
+        case .assembly, .literal, .handler, .typeValue, .dice, .series: try leafExpression(e, d, r, scope)
         case .unary: try unaryExpression(e, d, r, scope)
         case .binary: try binaryExpression(e, d, r, scope)
         case .between: try betweenExpression(e, d, r, scope)
-        case .cast, .check: try castExpression(e, d, r, scope)
+        case .cast, .check, .signatureCheck: try castExpression(e, d, r, scope)
         case .call: try callExpression(e, d, r, scope)
         case .predicate: try predicateExpression(e, d, r, scope)
         case .extensionCall: try extensionCallExpression(e, d, r, scope)
         case .send: try sendExpression(e, d, r, scope)
+        case .watch: try watchExpression(e, d, r, scope)
+        case .cancel: try cancelExpression(e, d, r, scope)
+        case .subscribe: try subscribeExpression(e, d, r, scope)
         case .message: try messageExpression(e, d, r, scope)
         case .constructor: try constructorExpression(e, d, r, scope)
         case .list, .map: try collectionLiteral(e, d, r, scope)
         case .member: try memberExpression(e, d, r, scope)
+        case .storeRead: try storeReadExpression(e, d, r, scope)
+        case .store: try storeHandleExpression(e, d, r, scope)
         case .combined: try combinedExpression(e, d, r, scope)
         case .selector: try selectorExpression(e, d, r, scope)
         case .intrinsic: try intrinsicExpression(e, d, r, scope)
@@ -201,6 +284,7 @@ extension GesCompiler {
     func nameValue(_ e: GesExpression, _ r: GesRoutine, _ scope: GesScope, destination: Int?) throws -> Int {
         guard case .name(let name) = e.kind else { preconditionFailure() }
         guard let value = scope.get(name) else { throw compileError("compile.unresolvedSymbol", e.location, symbol: name, phase: .compile) }
+        if destination != nil { try emitDeferredStoreRead(value, r, scope, iterate: false) }
         if let destination, destination != value {
             r.emit(.move, destination, value)
             return destination
@@ -228,6 +312,9 @@ extension GesCompiler {
         case .assembly(let block): try assembly(block, r, scope, destination: d)
         case .literal(let value): try literal(value, d, r)
         case .handler(let name, let parameters): r.emit(.loadHandler, d, 0, builder.textList([name] + parameters.map(\.label)))
+        case .typeValue(let typeName):
+            guard let reference = GesTypeValueNames.referenceText(typeName) else { throw compileError("compile.unsupportedConstruct", e.location, symbol: typeName, phase: .compile) }
+            r.emit(.loadType, d, builder.text(reference))
         case .dice(let count, let sides):
             if count > Int(Int16.max) || sides > Int(Int16.max) { throw compileError("compile.numericLimitExceeded", e.location, phase: .compile) }
             r.emit(.createDice, d, count, sides)
@@ -254,6 +341,7 @@ extension GesCompiler {
 
     func binaryExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         guard case .binary(let op, let left, let right) = e.kind else { preconditionFailure() }
+        if op == .default { return try defaultFallback(left, right, d, r, scope) }
         let a = try expression(left, r, scope)
         let short = shortCircuit(op, a, d, r)
         let b = try expression(right, r, scope)
@@ -263,6 +351,33 @@ extension GesCompiler {
             r.emit(op.opcode, d, a, b)
         }
         if let short { r.mark([short]) }
+    }
+
+    // `a default b` evaluates b only when a has no value (specs/Language.md#presence-and-emptiness). A scalar literal left operand decides
+    // at compile time which operand remains; a scalar literal fallback has no effect, so it keeps the single Default opcode, as in C#.
+    func defaultFallback(_ left: GesExpression, _ right: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        if let value = defaultLiteral(left) {
+            _ = try expression(value.hasValue ? left : right, r, scope, destination: d)
+            return
+        }
+        let a = try expression(left, r, scope)
+        if defaultLiteral(right) != nil {
+            r.emit(.default, d, a, try expression(right, r, scope))
+            return
+        }
+        let check = r.temporary()
+        r.emit(.hasValue, check, a)
+        r.emit(.move, d, a)
+        let end = r.emit(.jumpIfTrue, 0, check)
+        r.emit(.move, d, try expression(right, r, scope))
+        r.mark([end])
+    }
+
+    // The value of a scalar literal operand of `default`, including a negated numeric literal such as `-2.5`; nil otherwise.
+    func defaultLiteral(_ e: GesExpression) -> GesValue? {
+        if let value = scalarConstant(e), [.nothing, .boolean, .integer, .float, .percentage, .text, .tag].contains(value.valueKind) { return value }
+        if case .unary(.negate, let operand) = e.kind, let value = scalarConstant(operand), [.integer, .float, .percentage].contains(value.valueKind) { return value }
+        return nil
     }
 
     // The jump that skips the right operand of `or`, `and` and `implies`; nil for every other operator.
@@ -305,8 +420,13 @@ extension GesCompiler {
 
     func castExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         switch e.kind {
-        case .cast(let value, let type): try cast(d, expression(value, r, scope), type, r)
+        case .cast(let value, let type):
+            let source = try expression(value, r, scope)
+            try cast(d, source, type, r, stateReads: noteHandleStateCast(value, type, scope))
         case .check(let value, let type): try cast(d, expression(value, r, scope), type, r, check: true)
+        case .signatureCheck(let value, let message, let labels):
+            let source = try expression(value, r, scope)
+            r.emit(.checkSignature, d, source, builder.textList([message] + labels))
         default: preconditionFailure()
         }
     }
@@ -365,8 +485,9 @@ extension GesCompiler {
     }
 
     func sendExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
-        guard case .send(let publish, let message, let tags, let delay) = e.kind else { preconditionFailure() }
+        guard case .send(let publish, let message, let tags, let delay, let timerName, let repeats) = e.kind else { preconditionFailure() }
         let time = try delay.map { try expression($0, r, scope) }
+        let key = try timerName.map { try expression($0, r, scope) }
         let tagRegisters = try tags.map { try expression($0, r, scope) }
         var flags: UInt8 = tags.isEmpty ? 0 : 0x40
         let x: Int
@@ -379,8 +500,73 @@ extension GesCompiler {
             flags |= 0x80
             x = try expression(message, r, scope)
         }
-        let op: GesBytecodeOpCode = publish ? (time == nil ? .publishInstant : .publishAfter) : (time == nil ? .emitInstant : .emitAfter)
-        r.emit(op, d, x, y, payload: UInt64(tags.isEmpty ? 0 : builder.list(tagRegisters)) | UInt64(time ?? 0) << 16, flags: flags)
+        let op: GesBytecodeOpCode
+        if key != nil { op = publish ? .publishNamed : .emitNamed } else { op = publish ? (time == nil ? .publishInstant : .publishAfter) : (time == nil ? .emitInstant : .emitAfter) }
+        if repeats { flags |= 0x20 }
+        let payload = UInt64(tags.isEmpty ? 0 : builder.list(tagRegisters)) | UInt64(time ?? 0) << 16 | UInt64(key ?? 0) << 32
+        r.emit(op, d, x, y, payload: payload, flags: flags)
+    }
+
+    // A deferred send: the watched handle (or a whole store's type name) in b, the condition word in d.
+    func watchExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard case .watch(let watch) = e.kind else { preconditionFailure() }
+        var word = UInt16(watch.condition.rawValue)
+        let watched: Int
+        if case .store(let typeName, nil, _) = watch.watched.kind {
+            watched = r.temporary()
+            r.emit(.loadText, watched, builder.text(String(typeName.dropFirst())))
+            word |= GesWatchWord.store
+        } else {
+            watched = try expression(watch.watched, r, scope)
+        }
+        let key = try watch.name.map { try expression($0, r, scope) }
+        if key != nil { word |= GesWatchWord.named }
+        if watch.boundIndex >= 0 { word |= UInt16(watch.boundIndex + 1) << GesWatchWord.boundShift }
+        let tagRegisters = try watch.tags.map { try expression($0, r, scope) }
+        var flags: UInt8 = watch.tags.isEmpty ? 0 : 0x40
+        let x: Int
+        var y = 0
+        if case .message(let name, let arguments) = watch.message.kind {
+            let values = try arguments.map { try expression($0.value, r, scope) }
+            x = builder.importBinding(.outboundMessage, name, arguments.map(\.label))
+            y = builder.list(values)
+        } else {
+            flags |= 0x80
+            x = try expression(watch.message, r, scope)
+        }
+        if watch.every { flags |= 0x20 }
+        let payload = UInt64(watch.tags.isEmpty ? 0 : builder.list(tagRegisters)) | UInt64(watched) << 16 | UInt64(key ?? 0) << 32 | UInt64(word) << 48
+        r.emit(watch.publish ? .publishOn : .emitOn, d, x, y, payload: payload, flags: flags)
+    }
+
+    func cancelExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard case .cancel(let mode, let timerName) = e.kind else { preconditionFailure() }
+        let key = try timerName.map { try expression($0, r, scope) }
+        r.emit(.cancelTimers, d, key ?? 0, payload: UInt64(mode))
+    }
+
+    // A subscription: the handle in x with mode 0, a whole store's type name with mode 1, or the type name and the root's
+    // handle in y with mode 2.
+    func subscribeExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard case .subscribe(let unsubscribe, let target) = e.kind else { preconditionFailure() }
+        let x: Int
+        var y = 0
+        var mode: UInt64 = 0
+        if case .store(let typeName, let root, nil) = target.kind, root == nil || GesAstValidator.isRootSubscription(target, handleTypes) {
+            x = r.temporary()
+            // The name keeps a projection, which names the subscribed view: `X(:P)`.
+            let name = GesHandleTypeNames.split(typeName).name
+            let projection = GesHandleTypeNames.projection(typeName)
+            r.emit(.loadText, x, builder.text(projection.isEmpty ? name : "\(name)(:\(projection))"))
+            mode = 1
+            if let root {
+                y = try expression(root, r, scope)
+                mode = 2
+            }
+        } else {
+            x = try expression(target, r, scope)
+        }
+        r.emit(unsubscribe ? .unsubscribe : .subscribe, d, x, y, payload: mode)
     }
 
     func messageExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -412,7 +598,7 @@ extension GesCompiler {
     func memberExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         guard case .member(let value, let name) = e.kind else { preconditionFailure() }
         let a = try expression(value, r, scope)
-        r.emit(.memberAccess, d, builder.text(name), a)
+        try handleMemberAccess(value, name, d, a, r, scope)
     }
 
     func combinedExpression(_ e: GesExpression, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
@@ -497,11 +683,11 @@ extension GesCompiler {
     static let splitTypes: Set<String> = ["__split", "__splitWhitespace"]
 
     // Built-in types whose constructor builds data from labeled or several arguments instead of casting one value.
-    static let dataTypes: Set<String> = ["number", "range", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler"]
+    static let dataTypes: Set<String> = ["number", "range", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler", "instant", "dateTime", "date", "time", "yearWeek", "yearMonth", "duration"]
 
     func constructor(_ type: String, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         if Self.splitTypes.contains(type) { return try splitText(arguments, d, r, scope) }
-        if type == "record" || type == "series" || Self.dataTypes.contains(type) && (arguments.count != 1 || arguments[0].label != "_") { return try constructData(type, arguments, d, r, scope) }
+        if type == "record" || type == "series" || type == "handlerSet" || Self.dataTypes.contains(type) && (arguments.count != 1 || arguments[0].label != "_") { return try constructData(type, arguments, d, r, scope) }
         if type == "vector" || type == "point" { return try spatial(type, arguments, d, r, scope) }
         if let record = records[type] { return try recordConstructor(type, record, arguments, d, r, scope) }
         if type.first?.isUppercase == true, let external = try catalog?.resolve(type) { return try externalConstructor(type, external, arguments, d, r, scope) }
@@ -542,14 +728,17 @@ extension GesCompiler {
             return value ?? .init(.literal(.nothing), r.location)
         }
         try stageExpressions(args, r, scope)
-        r.emit(.createRecord, d, builder.recordIDs[type] ?? records.keys.sorted().firstIndex(of: type)!)
+        r.emit(.createRecord, d, builder.recordIDs[type] ?? records.keys.sorted(by: GesText.scalarLess).firstIndex(of: type)!)
         r.dependencies.insert(callableSignature(type, record.fields.compactMap(\.label)))
     }
 
     func externalConstructor(_ type: String, _ external: GesExternalTypeDefinition, _ arguments: [GesArgument], _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {
         let labels = arguments.map(\.label)
-        guard let ctor = external.constructors.first(where: { $0.parameters.map(\.name).sorted() == labels.sorted() }) else { throw compileError("validate.invalidTypeConstructor", r.location, symbol: type, kind: .type) }
-        let ordered = ctor.parameters.map { p in arguments.first { $0.label == p.name }! }
+        let sortedLabels = labels.sorted(by: GesText.scalarLess)
+        guard let ctor = external.constructors.first(where: { $0.parameters.map(\.name).sorted(by: GesText.scalarLess).elementsEqual(sortedLabels, by: GesText.scalarEqual) }) else {
+            throw compileError("validate.invalidTypeConstructor", r.location, symbol: type, kind: .type)
+        }
+        let ordered = ctor.parameters.map { p in arguments.first { GesText.scalarEqual($0.label, p.name) }! }
         try stageExpressions(ordered.map(\.value), r, scope)
         r.emit(.createExternalType, d, builder.importBinding(.externalType, type, ctor.parameters.map(\.name)), builder.textList(ctor.parameters.map(\.name)))
     }
@@ -607,6 +796,7 @@ extension GesUnaryOperator {
         case .asin: .asin
         case .acos: .acos
         case .atan: .atan
+        case .typeOf: .typeOf
         case .predicate: .equal
         }
     }

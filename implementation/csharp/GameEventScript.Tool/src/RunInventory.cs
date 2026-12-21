@@ -80,7 +80,9 @@ internal sealed class RunInventory(GameEventScriptHost host, RunWorkspace worksp
             foreach (var binding in Handlers(entry))
             {
                 var name = strings.Resolve(binding.Name);
-                var signature = binding.Kind == GesBinaryBindKind.MessageNameHandler
+                var signature = binding.Kind == GesBinaryBindKind.ChangeRequestHandler
+                    ? $"changeRequest(request) for @{name}"
+                    : binding.Kind == GesBinaryBindKind.MessageNameHandler
                     ? name + "(...) [name-only]"
                     : GesMessageSignature.CreateSignatureId(name, binding.ArgumentNames.Select(index => strings.Resolve(index))) + " [signature]";
                 var tags = Matching(binding, strings) + Tags(" without ", binding.ExcludedTags, strings);
@@ -190,7 +192,7 @@ internal sealed class RunInventory(GameEventScriptHost host, RunWorkspace worksp
     internal LoadedProgram[] ActivePrograms() => _programs.Where(entry => entry.Instance.IsAttached).ToArray();
 
     private static IEnumerable<GesBindingSegment.Entry> Handlers(LoadedProgram entry)
-        => entry.Instance.Program.Bindings.Entries.Where(binding => binding.Kind is GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler
+        => entry.Instance.Program.Bindings.Entries.Where(binding => binding.Kind is GesBinaryBindKind.MessageHandler or GesBinaryBindKind.MessageNameHandler or GesBinaryBindKind.ChangeRequestHandler
             && entry.Instance.Program.StringConstants.Resolve(binding.Name) != "initialization");
 
     private static string Tags(string prefix, GesReadOnlyArray<ushort> tags, GesStringConstantSegment strings)

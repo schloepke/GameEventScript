@@ -3,7 +3,7 @@
 
 extension GesVirtualMachine {
     func executeIteratorCreate(_ instruction: GesBytecodeInstruction, _ context: GesContext) throws {
-        let mode = instruction.unitAndFlags >> 5
+        let mode = instruction.modifiers >> 5
         let destination = Int(instruction.word0)
         if mode == 0 {
             createIterator(destination, value(Int(instruction.word1)), context)

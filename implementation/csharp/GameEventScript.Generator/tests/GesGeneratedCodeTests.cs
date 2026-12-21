@@ -27,6 +27,8 @@ public sealed class GesGeneratedCodeTests
         var swift = Path.Combine(TestRepositoryPaths.Root, "implementation", "swift", "GameEventScriptConformance", "Tests", "GameEventScriptConformanceTests", "Generated", "Fleet.swift");
         Assert.AreEqual(File.ReadAllText(csharp), Generated(GesSchemaLanguage.CSharp, "GameEventScript.Tests.Generator.Generated"), "Regenerate Fleet.g.cs with ges schema generate.");
         Assert.AreEqual(File.ReadAllText(swift), Generated(GesSchemaLanguage.Swift, "Generated"), "Regenerate Fleet.swift with ges schema generate.");
+        var typescript = Path.Combine(TestRepositoryPaths.Root, "implementation", "typescript", "Generated", "Fleet.ts");
+        Assert.AreEqual(File.ReadAllText(typescript), Generated(GesSchemaLanguage.TypeScript, ""), "Regenerate Fleet.ts with ges schema generate.");
     }
 
     [TestMethod]
@@ -88,8 +90,13 @@ public sealed class GesGeneratedCodeTests
         Assert.IsTrue(fleet.WireEquals(source));
     }
 
+    // The per-thread counter subtracts the unused rest of the thread's allocation context. While parallel tests allocate,
+    // a background garbage collection can retire that context without a counted collection, which adds up to one
+    // allocation quantum to the counter of a thread that allocates nothing. The gate therefore runs alone, after a
+    // settled heap, like the other allocation gates.
     [TestMethod]
     [TestCategory("Allocation")]
+    [DoNotParallelize]
     public void GeneratedRecordsAllocateNothing()
     {
         var name = "frigate"u8.ToArray();
@@ -129,6 +136,9 @@ public sealed class GesGeneratedCodeTests
         }
 
         for (var round = 0; round < 100; round++) Round(round);
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
         var before = GC.GetAllocatedBytesForCurrentThread();
         for (var round = 100; round < 1100; round++) Round(round);
         Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());

@@ -1,0 +1,55 @@
+:Schema(:GesBuild)
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// Doctrine's draft build file of its UI prototype (generate.sh and check.sh), adapted to the GesBuild schema. Paths are
+// relative to the prototype.
+
+sets: [
+  set #wire, files: ['schemas/Account.gess', 'schemas/Workflow.gess']
+  set #server, files: ['schemas/Server.gess'], with: [wire]
+  set #ui, files: ['../ui-view.gess', '../ui-theme.gess', '../ui-keys.gess', 'schemas/Display.gess', 'schemas/Strings.gess'],
+    with: [wire]
+]
+
+steps: [
+  // The server: wire code with the schema set and GES values, then its models.
+  generate #serverWire, set: server, roots: ['Account'], schemaSet: 'Schemas', language: #swift, namespace: 'Wire',
+    values: true, models: 'Model', output: 'server/Sources/AccountServer/Generated/Wire.swift'
+  generate #serverView, set: server, model: 'view', useSchemas: serverWire, language: #swift, namespace: 'Model',
+    values: true, stores: true, output: 'server/Sources/AccountServer/Generated/ViewModel.swift'
+  generate #serverModels, set: server, model: 'server', useSchemas: serverWire, useModels: [serverView],
+    language: #swift, namespace: 'ServerModel', values: true, stores: true,
+    output: 'server/Sources/AccountServer/Generated/ServerModel.swift'
+
+  // The client: wire code, the model layout and the views, themes, strings and keys as one store export.
+  generate #clientWire, set: wire, roots: ['Account'], language: #typescript, output: 'client/src/generated/Account.ts'
+  layout #types, set: ui, model: 'view', output: 'ui/export/types.json'
+  export #ui, set: ui, files: ['ui/views/*.gesd', 'ui/themes.gesd', 'ui/strings.gesd', 'ui/keys.gesd'],
+    output: 'ui/export/ui.json'
+
+  // What only checks: the server's documents; the accounts exist only after the first registration.
+  documents #serverData, set: server, files: ['server/workflows.gesd', [optional: 'data/accounts.gesd']]
+
+  // The programs: the server's Swift build and the client's bundle (an npm script runs esbuild).
+  run #serverBuild, program: 'swift', arguments: ['build'], directory: 'server', after: [serverModels],
+    inputs: ['server/Sources/**/*.swift', 'server/Package.swift']
+  run #clientBuild, program: 'npm', arguments: ['run', 'build'], directory: 'client', after: [clientWire, ui],
+    inputs: ['client/src/**/*.ts', 'client/static/**'], outputs: ['client/dist/**']
+]
+
+targets: [
+  target #client { clientWire, types, ui }
+  target #server { serverWire, serverView, serverModels }
+  target #all, includes: [client, server] { serverBuild, clientBuild, serverData }
+]
+
+// `ges launch dev --watch`: the server and the client's dev server; a changed view rebuilds the export, which the dev
+// server serves without a restart, while a changed schema restarts the server.
+launches: [
+  launch #dev, build: all {
+    process #server, program: 'swift', arguments: ['run', 'prototype-server', '--port', '47200'], directory: 'server',
+      restart: [serverWire, serverView, serverModels, serverBuild]
+    process #client, program: 'node', arguments: ['build.mjs', '--serve'], directory: 'client', restart: [],
+      environment: ['PORT=5173']
+  }
+]

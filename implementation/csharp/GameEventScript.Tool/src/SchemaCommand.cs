@@ -23,10 +23,12 @@ Usage:
                            [--param <name>=<literal> ...] [-o <layout.json>]
   dotnet ges schema generate <schema.gess> [more.gess ...] (--root <Name> ... | --all-roots | --wire <group> | --model <group>)
                              [--param <name>=<literal> ...]
-                             --language csharp|swift [--namespace <A.B>] [--access public|internal] [--values]
-                             [--checked-exclusivity] [--bindings] [--documents] [--models <namespace>] [--extend-namespace <A>]
+                             --language csharp|swift|typescript [--namespace <A.B>] [--access public|internal] [--values]
+                             [--checked-exclusivity] [--message-suffix <text>] [--bindings] [--documents] [--stores] [--models <namespace>]
+                             [--use-models <group>=<namespace>] [--extend-namespace <A>]
                              [--schemas <Name> | --use-schemas <A.Name>] [--import <Module> ...]
                              [-o <file> | -d <dir> [--split schema|file]] [--check]
+  dotnet ges schema builtin [<Name>]
 
 Commands:
   check      Read schemas and report the first error with its line and column.
@@ -35,18 +37,25 @@ Commands:
   canonical  Print the canonical form that the schema hash runs over.
   dump       List each field of binary data with its bit offset, width and value.
   layout     Print the language-neutral generation layout of the roots and every type they reach as JSON.
-  generate   Generate C# or Swift code that writes and reads the records of the roots and every type they reach.
+  generate   Generate C#, Swift or TypeScript code that writes and reads the records of the roots and every type they reach.
+  builtin    List the built-in schemas that documents name without --schema, or print the source of one, such as GesBuild.
 
 Options:
   --root <Name>             The schema, message or message set; layout and generate accept several and a network.
-  --all-roots               Make every declaration of the files a root of layout or generate.
+  --all-roots               Make every declaration of the files a root of layout or generate, except abstract
+                            schemas and those whose anchors only an enclosing record holds.
   --wire <group>            Make the wire roots of the group the roots, in declaration order; wire alone is the group default.
   --model <group>           Generate plain model types of the model roots of the group instead of wire code.
-  --language <name>         The language that generate writes: csharp or swift.
-  --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums.
-  --access <level>          The visibility of the generated types: public (default) or internal.
+  --language <name>         The language that generate writes: csharp, swift or typescript.
+  --namespace <A.B>         The namespace of the generated types; Swift declares it as nested enums, and TypeScript
+                            modules use it only to name split files.
+  --access <level>          The visibility of the generated types: public (default) or internal. TypeScript exports
+                            every type, so generate warns that --access has no effect there.
   --values                  Also convert generated records and models to and from GES values and messages.
   --checked-exclusivity     Keep the dynamic exclusivity checks of generated Swift classes.
+  --message-suffix <text>   Append the text to every generated message type name, such as Message for MoveMessage,
+                            in wire and model code; wire code with --models names the models' messages with it too.
+                            Hashes, documents and wire bytes keep the declared names.
   --extend-namespace <A>    Extend this leading part of the Swift namespace, which another generation of the module
                             declares, instead of declaring it; wire code with --models does so for the part it shares.
   --schemas <Name>          Declare the schema set type <Name>, which holds the embedded sources and parameter values
@@ -55,8 +64,13 @@ Options:
   --import <Module>         Import this Swift module in every generated file, such as the module of --use-schemas.
   --bindings                Also offer generated model types to scripts as external types; only with --model.
   --documents               Also read model roots from GES document text; includes --values, only with --model.
+  --stores                Also generate a typed store per handle type whose state is a model root; includes --documents.
   --models <namespace>      Share the packed types of the model code in that namespace ("" for the global one) and
                             convert wire records directly to and from the models of their schemas; only wire code.
+  --use-models <group>=<namespace>
+                            Use the models that the generation of the model group in that namespace (empty for the top
+                            level) declares alike, instead of generating them again; only model code, without --bindings.
+                            Repeatable: a part comes from the first generation that declares it.
   -d, --out-dir <dir>       Write the code as several files into a directory that generate owns, with a manifest.
   --split <kind>            With --out-dir, one file per declaration (schema, the default) or per schema file (file).
   --check                   Compare the generated code with the output file or directory instead of writing it;
@@ -69,6 +83,8 @@ Options:
   -h, --help                Show this help.
 """;
 
+    internal const string IgnoredAccess = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type.";
+
     internal static int Run(string[] arguments)
     {
         if (arguments is [] or ["--help"] or ["-h"])
@@ -78,6 +94,7 @@ Options:
         }
 
         var command = arguments[0];
+        if (command == "builtin") return Builtin(arguments);
         if (command is not ("check" or "format" or "hash" or "canonical" or "dump" or "layout" or "generate")) return UsageError($"Unknown schema command '{command}'.");
         var paths = new List<string>();
         string? root = null;
@@ -91,6 +108,7 @@ Options:
         string? extendNamespace = null;
         var bindings = false;
         var documents = false;
+        var stores = false;
         string? language = null;
         string? space = null;
         string? access = null;
@@ -100,8 +118,10 @@ Options:
         string? outDir = null;
         string? split = null;
         string? models = null;
+        var useModels = new List<(string Group, string Namespace)>();
         string? schemaSet = null;
         string? useSchemaSet = null;
+        string? messageSuffix = null;
         var imports = new List<string>();
         var quiet = false;
         var parameters = new List<(string Name, string Literal)>();
@@ -121,7 +141,9 @@ Options:
             else if (argument == "--checked-exclusivity" && command == "generate") checkedExclusivity = true;
             else if (argument == "--bindings" && command == "generate") bindings = true;
             else if (argument == "--documents" && command == "generate") documents = true;
-            else if (argument is "--root" or "--data" or "--baseline" or "--param" or "-o" or "--output" or "--language" or "--namespace" or "--access" or "--wire" or "--model" or "-d" or "--out-dir" or "--split" or "--models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import")
+            else if (argument == "--stores" && command == "generate") stores = true;
+            else if (argument is "--root" or "--data" or "--baseline" or "--param" or "-o" or "--output" or "--language" or "--namespace" or "--access" or "--wire" or "--model" or "-d" or "--out-dir"
+                or "--split" or "--models" or "--use-models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import" or "--message-suffix")
             {
                 var applies = argument switch
                 {
@@ -129,7 +151,8 @@ Options:
                     "--wire" or "--model" => command is "layout" or "generate",
                     "--param" => command is "hash" or "dump" or "layout" or "generate",
                     "--data" or "--baseline" => command == "dump",
-                    "--language" or "--namespace" or "--access" or "-d" or "--out-dir" or "--split" or "--models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import" => command == "generate",
+                    "--language" or "--namespace" or "--access" or "-d" or "--out-dir" or "--split" or "--models" or "--use-models" or "--extend-namespace" or "--schemas" or "--use-schemas" or "--import"
+                        or "--message-suffix" => command == "generate",
                     _ => command is "format" or "layout" or "generate"
                 };
                 if (!applies) return UsageError($"Unknown schema {command} option '{argument}'.");
@@ -156,9 +179,17 @@ Options:
                 else if (argument is "-d" or "--out-dir") outDir = next;
                 else if (argument == "--split") split = next;
                 else if (argument == "--models") models = next;
+                else if (argument == "--use-models")
+                {
+                    var separator = next.IndexOf('=');
+                    if (separator <= 0) return UsageError("--use-models is written group=namespace.");
+                    if (useModels.Exists(used => used.Group == next[..separator])) return UsageError($"The model group '{next[..separator]}' is given twice to --use-models.");
+                    useModels.Add((next[..separator], next[(separator + 1)..]));
+                }
                 else if (argument == "--extend-namespace") extendNamespace = next;
                 else if (argument == "--schemas") schemaSet = next;
                 else if (argument == "--use-schemas") useSchemaSet = next;
+                else if (argument == "--message-suffix") messageSuffix = next;
                 else if (argument == "--import")
                 {
                     if (imports.Contains(next)) return UsageError($"The module '{next}' is given twice.");
@@ -187,8 +218,10 @@ Options:
         if (modelGroup is not null && checkedExclusivity) return UsageError("--checked-exclusivity concerns wire code, not --model.");
         if (bindings && modelGroup is null) return UsageError("--bindings concerns model code and requires --model.");
         if (documents && modelGroup is null) return UsageError("--documents concerns model code and requires --model.");
+        if (stores && modelGroup is null) return UsageError("--stores concerns model code and requires --model.");
         if (models is not null && modelGroup is not null) return UsageError("--models concerns wire code, not --model.");
-        if (command == "generate" && language is not ("csharp" or "swift")) return UsageError("generate requires --language csharp or --language swift.");
+        if (useModels.Count > 0 && modelGroup is null) return UsageError("--use-models concerns model code and requires --model.");
+        if (command == "generate" && language is not ("csharp" or "swift" or "typescript")) return UsageError("generate requires --language csharp, --language swift or --language typescript.");
         if (extendNamespace is not null && language != "swift") return UsageError("--extend-namespace concerns Swift, whose namespaces are enums; C# merges namespaces.");
         if (schemaSet is not null && useSchemaSet is not null) return UsageError("--schemas declares a schema set and --use-schemas uses another one; give one of them.");
         if (imports.Count > 0 && language != "swift") return UsageError("--import concerns Swift, whose generated files import modules; C# names types with qualified names.");
@@ -206,6 +239,7 @@ Options:
             if (paths.Any(path => string.Equals(Path.GetFullPath(path), outputPath, comparison))) return UsageError("Input and output must be different files.");
         }
 
+        if (command == "generate" && language == "typescript" && access is not null) Console.Error.WriteLine(IgnoredAccess);
         try
         {
             if (command == "format")
@@ -226,7 +260,7 @@ Options:
 
             var sources = new GesSchemaSource[paths.Count];
             for (var index = 0; index < sources.Length; index++) sources[index] = new GesSchemaSource(paths[index], StrictUtf8.GetString(File.ReadAllBytes(paths[index])));
-            var set = GesSchemaSet.Parse(sources);
+            var set = ToolBuiltinSchemas.Parse(sources);
             switch (command)
             {
                 case "check":
@@ -238,7 +272,7 @@ Options:
                 case "layout" or "generate":
                     var options = command == "layout" ? null : new GesSchemaGenerateOptions
                     {
-                        Language = language == "swift" ? GesSchemaLanguage.Swift : GesSchemaLanguage.CSharp,
+                        Language = language switch { "swift" => GesSchemaLanguage.Swift, "typescript" => GesSchemaLanguage.TypeScript, _ => GesSchemaLanguage.CSharp },
                         Namespace = space ?? "",
                         Access = access == "internal" ? GesSchemaAccess.Internal : GesSchemaAccess.Public,
                         Values = withValues,
@@ -246,11 +280,14 @@ Options:
                         ExtendNamespace = extendNamespace,
                         Bindings = bindings,
                         Documents = documents,
+                        Stores = stores,
                         Split = outDir is null ? GesSchemaSplit.None : split == "file" ? GesSchemaSplit.File : GesSchemaSplit.Schema,
                         Models = models,
                         SchemaSet = schemaSet,
                         UseSchemaSet = useSchemaSet,
-                        Imports = imports
+                        UseModels = useModels.ConvertAll(used => new GesSchemaUsedModels(used.Namespace, GesSchemaGenerator.ModelRoots(set, used.Group))),
+                        Imports = imports,
+                        MessageSuffix = messageSuffix ?? ""
                     };
                     if (wireGroup is not null || modelGroup is not null)
                     {
@@ -263,7 +300,14 @@ Options:
                         }
                     }
 
-                    return Layout(set, allRoots ? set.Schemas.Select(schema => schema.Name).ToList() : roots, parameters, output, outDir, options, check, modelGroup is not null);
+                    for (var index = 0; index < useModels.Count; index++)
+                        if (options is not null && options.UseModels[index].Roots.Count == 0)
+                        {
+                            Console.Error.WriteLine($"schema: error generate.usage: The files have no model root in the group '{useModels[index].Group}' of --use-models.");
+                            return 1;
+                        }
+
+                    return Layout(set, allRoots ? AllRoots(set) : roots, parameters, output, outDir, options, check, modelGroup is not null);
             }
 
             var schema = set.Schema(root!);
@@ -320,17 +364,28 @@ Options:
     }
 
     // Whether a root reaches a parameter; a network reaches the parameters of its route roots.
-    private static bool Reaches(GesSchemaSet set, string root, string name)
+    internal static bool Reaches(GesSchemaSet set, string root, string name)
     {
+        var plain = root.StartsWith(':') ? root[1..] : root;
         foreach (var network in set.Networks)
         {
-            if (network.Name != root) continue;
+            if (network.Name != plain) continue;
             foreach (var route in network.Routes)
                 if (route.Root.Parameters.Any(parameter => parameter.Name == name)) return true;
             return false;
         }
 
         return set.Schema(root).Parameters.Any(parameter => parameter.Name == name);
+    }
+
+    // Every declaration that can be a root, as a root: by its plain name, unless a message and a schema, set or network share
+    // it. An abstract schema is no root, and neither is one whose dependent fields look up an anchor in an enclosing record;
+    // the declarations that hold its anchors reach it.
+    internal static List<string> AllRoots(GesSchemaSet set)
+    {
+        var messages = set.Schemas.Where(schema => schema.Kind == GesSchemaKind.Message).Select(schema => schema.Name).ToHashSet(StringComparer.Ordinal);
+        var others = set.Schemas.Where(schema => schema.Kind != GesSchemaKind.Message).Select(schema => schema.Name).Concat(set.Networks.Select(network => network.Name)).ToHashSet(StringComparer.Ordinal);
+        return [.. set.Schemas.Where(schema => !schema.IsAbstract && !schema.NeedsEnclosingRecord).Select(schema => !messages.Contains(schema.Name) || !others.Contains(schema.Name) ? schema.Name : schema.Kind == GesSchemaKind.Message ? schema.Name + "()" : ":" + schema.Name)];
     }
 
     // Prints the layout, or with options the generated code; with check it compares the code with the output file.
@@ -354,12 +409,14 @@ Options:
             if (outDir is not null)
             {
                 var files = model ? GesSchemaGenerator.GenerateModelFiles(set, roots, options!) : GesSchemaGenerator.GenerateFiles(set, roots, values, options!);
+                if (!model) Warn(GesSchemaGenerator.Warnings(set, roots, values, options!));
                 return check ? ToolGeneratedDirectory.Check(outDir, files) : ToolGeneratedDirectory.Write(outDir, files);
             }
 
             text = model
                 ? options is null ? GesSchemaGenerator.ModelLayout(set, roots) : GesSchemaGenerator.GenerateModels(set, roots, options)
                 : options is null ? GesSchemaGenerator.Layout(set, roots, values) : GesSchemaGenerator.Generate(set, roots, values, options);
+            if (!model && options is not null) Warn(GesSchemaGenerator.Warnings(set, roots, values, options));
         }
         catch (GesGeneratorException exception)
         {
@@ -380,10 +437,51 @@ Options:
         return 0;
     }
 
+    // Reports the warnings of a generation that succeeded; they leave the exit code alone.
+    private static void Warn(IReadOnlyList<GesGeneratorWarning> warnings)
+    {
+        foreach (var warning in warnings) Console.Error.WriteLine($"schema: warning {warning.Code}: {warning.Message}");
+    }
+
     private static int GenerateUsage(string message)
     {
         Console.Error.WriteLine($"schema: error generate.usage: {message}");
         return 1;
+    }
+
+    // `schema builtin`: the names of the built-in schemas, or the source of the one that a name selects.
+    private static int Builtin(string[] arguments)
+    {
+        if (arguments.Length > 2) return UsageError("builtin accepts at most one name.");
+        if (arguments.Length == 1)
+        {
+            foreach (var provider in ToolBuiltinSchemas.Providers) Console.WriteLine(provider.Name);
+            return 0;
+        }
+
+        if (arguments[1] is "--help" or "-h")
+        {
+            Console.WriteLine(HelpText);
+            return 0;
+        }
+
+        if (arguments[1].StartsWith('-')) return UsageError($"Unknown schema builtin option '{arguments[1]}'.");
+        try
+        {
+            if (ToolBuiltinSchemas.Named(arguments[1]) is not { } found)
+            {
+                Console.Error.WriteLine($"schema: error schema.unknownName: No built-in schema is named '{arguments[1]}'.");
+                return 1;
+            }
+
+            foreach (var source in found.Set.Sources) Console.Write(source.Text);
+            return 0;
+        }
+        catch (GesSchemaException exception)
+        {
+            ToolSchemas.Report(exception);
+            return 1;
+        }
     }
 
     private static int UsageError(string message)

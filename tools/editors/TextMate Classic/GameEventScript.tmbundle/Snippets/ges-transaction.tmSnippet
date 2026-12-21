@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>name</key>
+	<string>Transaction</string>
+	<key>uuid</key>
+	<string>8FA3984F-3DDA-5D8B-8553-7A176D2324D0</string>
+	<key>scope</key>
+	<string>source.gameeventscript - source.gameeventscript.assembler - source.gameeventscript.document - comment - string</string>
+	<key>tabTrigger</key>
+	<string>ges-transaction</string>
+	<key>content</key>
+	<string>transaction {
+	$0
+}</string>
+</dict>
+</plist>

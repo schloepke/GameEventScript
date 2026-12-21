@@ -9,7 +9,7 @@ using NodeKind = GameEventScript.Syntax.GesSyntaxNodeKind;
 
 namespace GameEventScript.Syntax;
 
-// Checks the rules of one source that need no other source, catalog or runtime: the spelling of names and labels,
+// Checks the rules of one source that need no other source, store or runtime: the spelling of names and labels,
 // repeated parameters, arguments, fields and bindings, shadowing, variables without a visible binding, the forms of
 // system endpoints and removed type names.
 // The diagnostics come in source order; at one position, shadowing follows the other rules, which keep their check order.
@@ -19,12 +19,19 @@ internal static class GesSyntaxValidator
     internal const string InvalidMessageCase = "validate.invalidMessageCase";
     internal const string InvalidTypeConstructor = "validate.invalidTypeConstructor";
     internal const string DuplicateVariable = "validate.duplicateVariable";
+    internal const string DuplicateType = "validate.duplicateType";
     internal const string ShadowedVariable = "validate.shadowedVariable";
     internal const string DuplicateDefinitionParameter = "validate.duplicateDefinitionParameter";
     internal const string DuplicateHandlerParameter = "validate.duplicateHandlerParameter";
     internal const string DuplicatePublishArgument = "validate.duplicatePublishArgument";
     internal const string UnresolvedVariable = "validate.unresolvedVariable";
     internal const string InvalidTagFilter = "validate.invalidTagFilter";
+    internal const string VerbOutsideTransaction = "validate.verbOutsideTransaction";
+    internal const string ForbiddenInTransaction = "validate.forbiddenInTransaction";
+    internal const string BoundEntryArgument = "validate.boundEntryArgument";
+    internal const string ForbiddenInChangeRequest = "validate.forbiddenInChangeRequest";
+    internal const string UndecidedChangeRequest = "validate.undecidedChangeRequest";
+    internal const string InvalidChangeRequestHandler = "validate.invalidChangeRequestHandler";
 
     // The tree must come from a source without syntax errors.
     internal static IReadOnlyList<GesSyntaxDiagnostic> Validate(GesSyntaxTree tree) => new Walker(tree).Run();
@@ -62,6 +69,10 @@ internal static class GesSyntaxValidator
         private readonly IReadOnlyList<GesSyntaxRole> _roles = tree.Roles;
         private readonly List<(GesSyntaxDiagnostic Diagnostic, int Line, int Column, bool Shadowing, int Order)> _found = [];
         private string _module = "UnknownModule";
+        // The transaction blocks around the current statement; a block admits no send, cancel or nested block.
+        private int _transactionDepth;
+        // Whether the current statement is in a change request handler, whose forbidden statements report only that.
+        private bool _changeRequest;
 
         internal IReadOnlyList<GesSyntaxDiagnostic> Run()
         {
@@ -76,6 +87,7 @@ internal static class GesSyntaxValidator
                     case NodeKind.PredicateDefinition: Callable(declaration, "Predicate", GesSyntaxSymbolKind.Predicate); break;
                     case NodeKind.FunctionDefinition: Callable(declaration, "Function", GesSyntaxSymbolKind.Function); break;
                     case NodeKind.EventHandler: Handler(declaration); break;
+                    case NodeKind.ChangeRequestHandler: ChangeRequestHandler(declaration); break;
                 }
             }
 
@@ -179,8 +191,11 @@ internal static class GesSyntaxValidator
 
         private void Record(GesSyntaxNode node)
         {
-            var typeName = GesText.CanonicalTypeName(Text(Child(node, NodeKind.TypeReference)!.FirstToken)[1..]);
+            var written = Text(Child(node, NodeKind.TypeReference)!.FirstToken)[1..];
+            var typeName = GesText.CanonicalTypeName(written);
             RemovedType(typeName, Span(node));
+            // A built-in type, such as `:Tag`, already defines its name.
+            if (typeName != written) Report(DuplicateType, $"Type ':{written}' is a built-in type", written, GesSyntaxSymbolKind.Type, Span(node));
             var fields = new List<(GesSyntaxNode Node, string Name)>();
             var scope = new Scope();
             foreach (var field in node.Children)
@@ -290,6 +305,108 @@ internal static class GesSyntaxValidator
             Statements(Child(node, NodeKind.Block)!, validationScope, shadowScope);
         }
 
+        // A change request handler takes one labeled parameter without a type, only decides and decides on every path
+        // (specs/Language.md#change-requests).
+        private void ChangeRequestHandler(GesSyntaxNode node)
+        {
+            const string name = "changeRequest";
+            var parameters = Parameters(Child(node, NodeKind.ParameterList));
+            if (parameters.Count != 1 || !parameters[0].Labeled || HasToken(parameters[0].Node, As))
+                Report(InvalidChangeRequestHandler, "A change request handler takes exactly one parameter, without a type: on changeRequest(request) for @Type", name, GesSyntaxSymbolKind.Handler, Span(node));
+            CheckParameters(parameters, "Handler", name, GesSyntaxSymbolKind.Handler, DuplicateHandlerParameter);
+            var body = Child(node, NodeKind.Block)!;
+            ForbiddenInRequest(body);
+            if (!Decides(body)) Report(UndecidedChangeRequest, "Every path through a change request handler must end in 'accept' or 'reject'", name, GesSyntaxSymbolKind.Handler, Span(node));
+            var validationScope = new Scope();
+            var shadowScope = new Scope();
+            foreach (var parameter in parameters)
+            {
+                validationScope.Declare(Text(parameter.Name));
+                shadowScope.Declare(Text(parameter.Name));
+            }
+
+            _changeRequest = true;
+            Statements(body, validationScope, shadowScope);
+            _changeRequest = false;
+        }
+
+        private bool HasToken(GesSyntaxNode node, GesTokenKind kind)
+        {
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+                if (_tokens[token].Kind == kind) return true;
+            return false;
+        }
+
+        // Reports the outermost statements and expressions that write stores, send or draw random values.
+        private void ForbiddenInRequest(GesSyntaxNode node)
+        {
+            foreach (var child in node.Children)
+            {
+                var message = child.Kind switch
+                {
+                    NodeKind.TransactionBlock or NodeKind.VerbStatement => "A change request handler cannot write stores",
+                    NodeKind.EmitStatement or NodeKind.PublishStatement or NodeKind.SendExpression or NodeKind.CancelExpression => "A change request handler cannot send messages",
+                    NodeKind.SubscribeExpression => "A change request handler cannot subscribe",
+                    NodeKind.RandomExpression or NodeKind.SeededRandomExpression or NodeKind.SeededRandomStatement or NodeKind.DiceExpression => "A change request handler cannot draw random values",
+                    NodeKind.CollectionSelector when IsRandomSelector(child) => "A change request handler cannot draw random values",
+                    _ => null,
+                };
+                if (message is null) ForbiddenInRequest(child);
+                else Report(ForbiddenInChangeRequest, message, null, GesSyntaxSymbolKind.Variable, IsExpression(child) ? Range(child) : Span(child));
+            }
+        }
+
+        // `:shuffle`, `:choose … at random` and `:choose … weighted by` draw from the host's random generator.
+        private bool IsRandomSelector(GesSyntaxNode node)
+        {
+            var first = Text(node.FirstToken);
+            if (first == ":shuffle") return true;
+            if (first != ":choose") return false;
+            var child = 0;
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+            {
+                while (child < node.Children.Count && node.Children[child].EndToken <= token) child++;
+                if (child < node.Children.Count && node.Children[child].FirstToken <= token) continue;
+                if (_tokens[token].Kind == KeywordRandom || _tokens[token].IsWord("weighted")) return true;
+            }
+
+            return false;
+        }
+
+        // Whether every path through the statements ends in `accept` or `reject`: one statement that decides suffices,
+        // an `if` decides only with an `else` and when all of its branches decide, and a loop or a `refuse` never decides.
+        private static bool Decides(GesSyntaxNode block)
+        {
+            foreach (var statement in block.Children)
+                if (StatementDecides(statement)) return true;
+            return false;
+        }
+
+        private static bool StatementDecides(GesSyntaxNode statement)
+        {
+            switch (statement.Kind)
+            {
+                case NodeKind.DecisionStatement: return true;
+                case NodeKind.Block: return Decides(statement);
+                case NodeKind.IfStatement:
+                    var hasElse = false;
+                    foreach (var child in statement.Children)
+                    {
+                        if (child.Kind == NodeKind.IfCondition) continue;
+                        if (child.Kind == NodeKind.ElseClause)
+                        {
+                            hasElse = true;
+                            foreach (var body in child.Children)
+                                if (!StatementDecides(body)) return false;
+                        }
+                        else if (!StatementDecides(child)) return false;
+                    }
+
+                    return hasElse;
+                default: return false;
+            }
+        }
+
         // Alternatives with `|` belong to `matching`; a `without` filter lists excluded tags with commas only.
         private void CheckTagFilters(GesSyntaxNode node, string message)
         {
@@ -320,14 +437,33 @@ internal static class GesSyntaxValidator
         {
             switch (node.Kind)
             {
-                case NodeKind.EmitStatement or NodeKind.PublishStatement or NodeKind.ExpressionStatement:
+                case NodeKind.EmitStatement or NodeKind.PublishStatement:
+                    if (_transactionDepth > 0) Forbidden(node, "A transaction block cannot send messages");
                     Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.ExpressionStatement:
+                    Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.DecisionStatement:
+                    return;
+                case NodeKind.RefusalStatement:
+                    // The entry and the indexes are expressions; the place's names are fields of the state.
+                    Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.VerbStatement:
+                    if (_transactionDepth == 0 && !_changeRequest)
+                        Report(VerbOutsideTransaction, "A store verb is written only inside a transaction block", null, GesSyntaxSymbolKind.Variable, Span(node));
+                    Elements(node, shadow, validate: true, shadow: true);
+                    return;
+                case NodeKind.TransactionBlock:
+                    Transaction(node, validation, shadow);
                     return;
                 case NodeKind.AssemblyBlock:
                     Assembly(node, validation, shadow);
                     return;
                 case NodeKind.LetStatement:
-                    Elements(node, shadow, validate: true, shadow: true);
+                    if (Child(node, NodeKind.TransactionBlock) is { } transaction) Transaction(transaction, validation, shadow);
+                    else Elements(node, shadow, validate: true, shadow: true);
                     Binding(Text(OwnToken(node, GesSyntaxRole.LetBinding)), Span(node), validation, shadow);
                     return;
                 case NodeKind.IfStatement:
@@ -343,6 +479,21 @@ internal static class GesSyntaxValidator
                     Body(body, validation, shadow);
                     return;
             }
+        }
+
+        // A transaction block: its body opens a scope of its own and admits only data work.
+        private void Transaction(GesSyntaxNode node, Scope validation, Scope shadow)
+        {
+            if (_transactionDepth > 0) Forbidden(node, "Transaction blocks cannot be nested");
+            _transactionDepth++;
+            if (Child(node, NodeKind.Block) is { } block) Statements(block, new Scope(validation), new Scope(shadow));
+            _transactionDepth--;
+        }
+
+        // In a change request handler, the block itself is already forbidden.
+        private void Forbidden(GesSyntaxNode node, string message)
+        {
+            if (!_changeRequest) Report(ForbiddenInTransaction, message, null, GesSyntaxSymbolKind.Variable, Span(node));
         }
 
         // The seed of a seeded random statement: every element before its body.
@@ -467,7 +618,13 @@ internal static class GesSyntaxValidator
             }
 
             var identifier = Text(names[0]);
-            if (!GesText.IsIdentifier(identifier)) Report(InvalidIdentifierCase, $"Loop variable '{identifier}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix", identifier, GesSyntaxSymbolKind.Variable, anchor);
+            if (!GesText.IsIdentifier(identifier))
+                Report(
+                    InvalidIdentifierCase,
+                    $"Loop variable '{identifier}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix",
+                    identifier,
+                    GesSyntaxSymbolKind.Variable,
+                    anchor);
             var loopValidation = new Scope(validation);
             loopValidation.Declare(identifier);
             var loopShadow = BinderScope(shadow, names, anchor);
@@ -520,7 +677,13 @@ internal static class GesSyntaxValidator
         {
             if (_roles[token] != GesSyntaxRole.Variable) return;
             var name = Text(token);
-            if (!GesText.IsIdentifier(name)) Report(InvalidIdentifierCase, $"Identifier '{name}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix", name, GesSyntaxSymbolKind.Variable, (token, token));
+            if (!GesText.IsIdentifier(name))
+                Report(
+                    InvalidIdentifierCase,
+                    $"Identifier '{name}' must start lowercase, contain ASCII letters or digits, and may use one canonical final _index suffix",
+                    name,
+                    GesSyntaxSymbolKind.Variable,
+                    (token, token));
             if (scope is not null && !scope.ContainsVisible(name))
                 Report(UnresolvedVariable, $"Unknown variable '{name}'. Declare it with let, a parameter or a binding before using it in this scope.", name, GesSyntaxSymbolKind.Variable, (token, token));
         }
@@ -546,6 +709,13 @@ internal static class GesSyntaxValidator
 
         private void Expression(GesSyntaxNode node, Scope scope, bool validate, bool shadow)
         {
+            if (_transactionDepth > 0 && node.Kind is NodeKind.SendExpression or NodeKind.CancelExpression or NodeKind.SubscribeExpression)
+                Forbidden(node, node.Kind switch
+                {
+                    NodeKind.CancelExpression => "A transaction block cannot cancel sends",
+                    NodeKind.SubscribeExpression => "A transaction block cannot subscribe",
+                    _ => "A transaction block cannot send messages",
+                });
             switch (node.Kind)
             {
                 case NodeKind.AssemblyBlock:
@@ -565,7 +735,13 @@ internal static class GesSyntaxValidator
                     if (validate)
                     {
                         var message = Text(OwnToken(node, GesSyntaxRole.MessageName));
-                        if (!GesText.IsMessageName(message)) Report(InvalidMessageCase, $"Message literal '{message}' must be segments of ASCII letters or digits that start uppercase, joined by single underscores", message, GesSyntaxSymbolKind.Message, Range(node));
+                        if (!GesText.IsMessageName(message))
+                            Report(
+                                InvalidMessageCase,
+                                $"Message literal '{message}' must be segments of ASCII letters or digits that start uppercase, joined by single underscores",
+                                message,
+                                GesSyntaxSymbolKind.Message,
+                                Range(node));
                         Arguments(node, message, GesSyntaxSymbolKind.Message, ArgumentOwner.Message, scope, shadow);
                     }
                     else Elements(node, scope, false, shadow);
@@ -584,7 +760,8 @@ internal static class GesSyntaxValidator
                     if (validate)
                     {
                         var member = Text(OwnToken(node, GesSyntaxRole.Member));
-                        if (!GesText.IsArgumentLabel(member)) Report(InvalidIdentifierCase, $"Member name '{member}' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, GesSyntaxSymbolKind.Variable, Range(node));
+                        if (!(member.Length > 1 && member[0] == '@' ? GesText.IsArgumentLabel(member.Substring(1)) : GesText.IsArgumentLabel(member)))
+                            Report(InvalidIdentifierCase, $"Member name '{member}' must start with a lowercase ASCII letter and contain only ASCII letters or digits", member, GesSyntaxSymbolKind.Variable, Range(node));
                     }
 
                     Elements(node, scope, validate, shadow);
@@ -630,10 +807,69 @@ internal static class GesSyntaxValidator
                     }
 
                     return;
+                case NodeKind.SendExpression when OwnToken(node, GesSyntaxRole.WatchBinding) is >= 0 and var binding:
+                    WatchSend(node, binding, scope, validate, shadow);
+                    return;
                 default:
                     Elements(node, scope, validate, shadow);
                     return;
             }
+        }
+
+        // A deferred send with `as name`: the name binds the watched entry for the message's arguments only and must be
+        // used exactly once, as the complete value of one argument of the message literal.
+        private void WatchSend(GesSyntaxNode node, int binding, Scope scope, bool validate, bool shadow)
+        {
+            var name = Text(binding);
+            var anchor = (binding, binding);
+            if (validate && !GesText.IsIdentifier(name)) Report(InvalidIdentifierCase, $"Watch binding '{name}' must use identifier casing (start lowercase)", name, GesSyntaxSymbolKind.Variable, anchor);
+            var bound = shadow ? BinderScope(scope, name, anchor) : scope;
+            GesSyntaxNode? message = null;
+            var child = 0;
+            for (var token = node.FirstToken; token < node.EndToken; token++)
+            {
+                if (child < node.Children.Count && node.Children[child].FirstToken == token)
+                {
+                    var element = node.Children[child++];
+                    token = element.EndToken - 1;
+                    var after = element.FirstToken > binding;
+                    if (after && element.Kind != NodeKind.TagClause) message = element;
+                    if (element.Kind == NodeKind.TagClause) Elements(element, after ? bound : scope, validate, shadow);
+                    else if (IsExpression(element)) Expression(element, after ? bound : scope, validate, shadow);
+                    continue;
+                }
+
+                if (validate) Token(token, shadow ? token > binding ? bound : scope : null);
+            }
+
+            if (!validate) return;
+            // The message is the last expression after the binding; a name key before it is the other one.
+            var uses = 0;
+            var placed = 0;
+            for (var token = binding + 1; token < node.EndToken; token++)
+            {
+                if (_roles[token] != GesSyntaxRole.Variable || Text(token) != name) continue;
+                uses++;
+                if (message is { Kind: NodeKind.MessageExpression } && IsWholeArgument(message, token)) placed++;
+            }
+
+            if (uses != 1 || placed != 1)
+                Report(BoundEntryArgument, $"Watch binding '{name}' must be used exactly once, as the whole value of one message argument", name, GesSyntaxSymbolKind.Variable, anchor);
+        }
+
+        // Whether the token alone is the value of a direct argument of the message literal.
+        private bool IsWholeArgument(GesSyntaxNode message, int token)
+        {
+            foreach (var argument in message.Children)
+            {
+                if (argument.Kind != NodeKind.Argument || token < argument.FirstToken || token >= argument.EndToken) continue;
+                if (argument.Children.Count != 0) return false;
+                for (var other = argument.FirstToken; other < argument.EndToken; other++)
+                    if (other != token && _roles[other] == GesSyntaxRole.Variable) return false;
+                return argument.EndToken - 1 == token;
+            }
+
+            return false;
         }
 
         // Call and message arguments: repeated labels, label spellings and the argument values.
@@ -726,6 +962,13 @@ internal static class GesSyntaxValidator
                 return;
             }
 
+            if (typeName == "type" && Child(node, NodeKind.TypeReference) is { } reference)
+            {
+                // A type value names a type and evaluates nothing.
+                if (validate && Text(reference.FirstToken)[0] == ':') RemovedType(GesText.CanonicalTypeName(Text(reference.FirstToken)[1..]), Range(node));
+                return;
+            }
+
             if (!validate)
             {
                 Elements(node, scope, false, shadow);
@@ -740,12 +983,20 @@ internal static class GesSyntaxValidator
             if (validate)
             {
                 var target = OwnToken(node, GesSyntaxRole.PredicateTarget);
-                if (target >= 0)
+                var message = OwnToken(node, GesSyntaxRole.MessageName);
+                if (message >= 0)
+                {
+                    // `is Hit(target, _)` checks the names of a handler literal.
+                    var parameters = new List<(GesSyntaxNode, int, bool, bool)>();
+                    foreach (var name in OwnTokens(node, GesSyntaxRole.Parameter)) parameters.Add((node, name, true, false));
+                    HandlerLiteral(Text(message), (message, message), parameters, ranged: false);
+                }
+                else if (target >= 0)
                 {
                     var name = Text(target);
                     if (!GesText.IsCallableName(name)) Report(InvalidIdentifierCase, $"Predicate test target '{name}' must use identifier casing (start lowercase)", name, GesSyntaxSymbolKind.Predicate, Range(node));
                 }
-                else if (Child(node, NodeKind.TypeReference) is { } type)
+                else if (Child(node, NodeKind.TypeReference) is { } type && Text(type.FirstToken)[0] == ':')
                 {
                     RemovedType(GesText.CanonicalTypeName(Text(type.FirstToken)[1..]), Range(node));
                 }

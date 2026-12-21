@@ -21,8 +21,16 @@ public sealed partial class GesNetworkConnection
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="now"/> is earlier than <see cref="Now"/>.</exception>
     public void Receive(ReadOnlySpan<byte> data, long now)
     {
+        if (_forward is not null)
+        {
+            if (now < _now) throw new ArgumentOutOfRangeException(nameof(now), "Time does not go back.");
+            _now = now;
+            Target?.Receive(data, Math.Max(now, Target._now));
+            return;
+        }
+
         Advance(now);
-        if (State == GesNetworkState.Closed) return;
+        if (State == GesNetworkState.Closed || _detached) return;
         if (!_datagram && _frameUnits < MicrosecondsPerSecond && !data.IsEmpty)
         {
             Fail(GesNetworkCodes.RateExceeded);
@@ -126,13 +134,13 @@ public sealed partial class GesNetworkConnection
             case Wire.Close when _client ? !_encrypted : _keys is not { Largest: >= 0 }:
                 ReceiveClose(packet);
                 break;
-            case Wire.Retry when _client && State == GesNetworkState.Hello && _helloSent:
+            case Wire.Retry when _client && AwaitsWelcome && _helloSent:
                 ReceiveRetry(packet);
                 break;
             case Wire.Hello when !_client && State == GesNetworkState.AwaitHello:
                 ReceiveHello(packet);
                 break;
-            case Wire.Welcome when _client && State == GesNetworkState.Hello && _helloSent:
+            case Wire.Welcome when _client && AwaitsWelcome && _helloSent:
                 ReceiveWelcome(packet);
                 break;
             case Wire.Data when State == GesNetworkState.Connected && !_encrypted:
@@ -232,7 +240,32 @@ public sealed partial class GesNetworkConnection
     {
         if (!ReadVersion(packet, ref position) || !ReadPacketLimit(packet, ref position, out var limit) ||
             !ReadBaselineLimit(packet, ref position, out var baseline) || !ReadTransferLimits(packet, ref position)) return;
-        if (position != packet.Length)
+        // The resume field of a server with a resume window: a new session's key, or a resumed session's key and received
+        // counts, which answer only a hello that presented a key (specs/Network.md#resuming).
+        byte resume = 0;
+        ulong reliable = 0, transfer = 0;
+        var key = ReadOnlySpan<byte>.Empty;
+        if (position < packet.Length)
+        {
+            resume = packet[position++];
+            var length = resume == 2 ? Wire.ResumeBlockBytes : Wire.ResumeKeyBytes;
+            if (resume is not (1 or 2) || packet.Length - position < length || (resume == 2 && !_helloResumes))
+            {
+                Fail(GesNetworkCodes.Malformed);
+                return;
+            }
+
+            key = packet.Slice(position, Wire.ResumeKeyBytes);
+            if (resume == 2)
+            {
+                reliable = Wire.ReadUInt64(packet, position + Wire.ResumeKeyBytes);
+                transfer = Wire.ReadUInt64(packet, position + Wire.ResumeKeyBytes + 8);
+            }
+
+            position += length;
+        }
+
+        if (position != packet.Length || reliable > long.MaxValue || transfer > long.MaxValue)
         {
             Fail(GesNetworkCodes.Malformed);
             return;
@@ -240,9 +273,35 @@ public sealed partial class GesNetworkConnection
 
         _peerPacketLimit = limit;
         _baselineLimit = Math.Min(_maxBaseline, baseline);
+        _resumeKey = resume == 0 ? null : key.ToArray();
+        LastResumed = resume == 2;
+        // A reconnected client continues a resumed session, or starts a new one: what the previous one queued, numbered and
+        // cached is gone.
+        var renewed = State == GesNetworkState.Suspended;
+        if (LastResumed)
+        {
+            if (!ResumeSession((long)reliable, (long)transfer)) return;
+        }
+        else if (renewed)
+        {
+            ResetSession();
+        }
+
         State = GesNetworkState.Connected;
         _security = !_encrypted ? GesNetworkSecurity.None : _pinned ? GesNetworkSecurity.Verified : GesNetworkSecurity.Encrypted;
         AddEvent(GesNetworkEventKind.Connected, -1, default, Counter.None, string.Empty, string.Empty, false);
+        if (LastResumed || renewed) ResumeLeases(renewed && !LastResumed);
+        if (LastResumed)
+        {
+            // The first data packet commits the resumption on the server; it leaves at once.
+            _ackDue = true;
+            _ackDeadline = _now;
+            return;
+        }
+
+        if (renewed) ReportReset();
+        StartStaticSubscriptions();
+        if (renewed) Resubscribe();
     }
 
     private bool ReadVersion(ReadOnlySpan<byte> packet, ref int position)
@@ -327,10 +386,17 @@ public sealed partial class GesNetworkConnection
             return;
         }
 
-        State = GesNetworkState.Closed;
-        DropSending();
+        var text = Encoding.ASCII.GetString(code);
+        if (Suspends(text))
+        {
+            Suspend(text, Encoding.UTF8.GetString(detail), true);
+            return;
+        }
+
+        EndSession();
         _closePending = false;
-        AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, Encoding.ASCII.GetString(code), Encoding.UTF8.GetString(detail), true);
+        AddEvent(GesNetworkEventKind.Closed, -1, default, Counter.None, text, Encoding.UTF8.GetString(detail), true);
+        CloseLeases();
     }
 
     private void ReceiveData(ReadOnlySpan<byte> packet)
@@ -341,6 +407,7 @@ public sealed partial class GesNetworkConnection
             return;
         }
 
+        if (_resumePending) CommitResume();
         var position = 4;
         if ((packet[1] & 1) != 0)
         {
@@ -393,6 +460,9 @@ public sealed partial class GesNetworkConnection
 
         _ackedIndex = index;
         ConfirmWritten(index);
+        _sendReliable.Release(index);
+        _sendBulk.Release(index);
+        _cancels.ConfirmWritten(index);
         return true;
     }
 
@@ -403,7 +473,7 @@ public sealed partial class GesNetworkConnection
         if (_packetFrames >= _framesPerSecond) return Fail(GesNetworkCodes.RateExceeded);
         _packetFrames++;
         _frameUnits -= MicrosecondsPerSecond;
-        if (Wire.ReadVarint(packet, ref position, out var channel) != 1 || channel > _routeCount) return Fail(GesNetworkCodes.Malformed);
+        if (Wire.ReadVarint(packet, ref position, out var channel) != 1 || channel > _channelCount) return Fail(GesNetworkCodes.Malformed);
         if (channel == 0)
         {
             // Control frames: a stream or message transport carries only cancels and ticks.
@@ -476,7 +546,14 @@ public sealed partial class GesNetworkConnection
     // latest message or the topic's count of reliable states. False when it closed the connection.
     private bool Deliver(int route, ushort id, ReadOnlySpan<byte> message)
     {
-        if (_classes[route] == GesNetworkClass.Bulk) return DeliverTransfer(route, id, message);
+        if (_classes[route] == GesNetworkClass.Reliable) ReceivedReliableCount++;
+        if (route >= _routeCount) return ReceiveStoreFrame(route - _routeCount, message);
+        if (_classes[route] == GesNetworkClass.Bulk)
+        {
+            ReceivedTransferCount++;
+            return DeliverTransfer(route, id, message);
+        }
+
         if (_topics[route] is { } topic)
         {
             if (message.IsEmpty) return Fail(GesNetworkCodes.Malformed);
@@ -509,14 +586,14 @@ public sealed partial class GesNetworkConnection
             {
                 ReleaseHeld(route, number);
                 NoteReported(route, number);
-                if (!AddEvent(GesNetworkEventKind.Message, route, rest, Counter.Pending, string.Empty, string.Empty, false)) return Fail(GesNetworkCodes.QueueFull);
+                if (!AddMessage(route, rest)) return Fail(GesNetworkCodes.QueueFull);
                 return CompleteTick();
             }
 
             message = rest;
         }
 
-        return AddEvent(GesNetworkEventKind.Message, route, message, Counter.Pending, string.Empty, string.Empty, false) || Fail(GesNetworkCodes.QueueFull);
+        return AddMessage(route, message) || Fail(GesNetworkCodes.QueueFull);
     }
 
     // The largest message of a received route: on a bulk route a transfer's header and data.

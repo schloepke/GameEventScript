@@ -56,6 +56,31 @@ def main():
         if found != forms:
             raise RuntimeError(f"Changed dynamic iterator operands: {opcode}")
         expected[lower(opcode)] = forms[0]
+    # CancelTimers reads a key register only in mode 0. Swift's base operands are
+    # the other form; its validator adds the key register.
+    line = printer.split("GesBytecodeOpCode.CancelTimers =>", 1)[1].split("\n", 1)[0]
+    found = [[lower(part.strip()) for part in form.split(",")] for form in re.findall(r"\[([^\]]*)\]", line)]
+    if "AU == 0" not in line or found != [["targetRegister", "sourceRegister", "countImmediate"], ["targetRegister", "countImmediate"]]:
+        raise RuntimeError("Changed dynamic CancelTimers operands")
+    expected["cancelTimers"] = found[1]
+    # TransactionBegin reads a key register and a jump target only when Keyed. Swift's
+    # base operands are empty; its validator adds the keyed form.
+    line = printer.split("GesBytecodeOpCode.TransactionBegin =>", 1)[1].split("\n", 1)[0]
+    found = [[lower(part.strip()) for part in form.split(",") if part.strip()] for form in re.findall(r"\[([^\]]*)\]", line)]
+    if "GesInstructionFlag.Keyed" not in line or found != [["sourceRegister", "jumpTarget"], []]:
+        raise RuntimeError("Changed dynamic TransactionBegin operands")
+    expected["transactionBegin"] = found[1]
+    # TransactionPath has no value register for RemoveFirst and two forms that teach a store the default records of a path.
+    # Swift's base operands are the remaining form.
+    line = printer.split("GesBytecodeOpCode.TransactionPath =>", 1)[1].split("\n            },", 1)[0]
+    found = [[lower(part.strip()) for part in form.split(",")] for form in re.findall(r"\[([^\]]*)\]", line)]
+    path = ["pathVerb", "storeName", "objectRegister", "changePath", "indexRegisterList"]
+    defaults = ["pathVerb", "storeName", "changePath", "jumpTarget"]
+    set_defaults = ["pathVerb", "storeName", "changePath", "recordRegisterList", "countImmediate"]
+    if re.findall(r"(\S+) => \[", line) != ["(ushort)GesChangeVerb.RemoveFirst", "GesPathVerb.Defaults", "GesPathVerb.SetDefaults", "_"] \
+            or found != [path, defaults, set_defaults, path[:3] + ["valueRegister"] + path[3:]]:
+        raise RuntimeError("Changed dynamic TransactionPath operands")
+    expected["transactionPath"] = found[3]
     if expected != actual:
         changed = sorted(k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k))
         raise RuntimeError(f"Opcode operand drift: {changed}")
@@ -68,6 +93,17 @@ def main():
             raise RuntimeError(f"Changed dynamic pattern operands: {opcode}")
     operands = (SWIFT / "Api/Program/Bytecode/BytecodeOperands.swift").read_text()
     validator = (SWIFT / "Api/Program/Validation/ProgramValidator.swift").read_text()
+    if re.sub(r"\s+", "", "if opcode == .cancelTimers && a == 0 { return [.targetRegister, .sourceRegister, .countImmediate] }") not in re.sub(r"\s+", "", validator):
+        raise RuntimeError("Swift dynamic CancelTimers operands changed")
+    if re.sub(r"\s+", "", "case .transactionBegin: return modifiers & 0x40 != 0 ? [.sourceRegister, .jumpTarget] : []") not in re.sub(r"\s+", "", validator):
+        raise RuntimeError("Swift dynamic TransactionBegin operands changed")
+    forms = """case .transactionPath: switch d {
+        case GesChangeVerb.removeFirst.pathVerb: return [.pathVerb, .storeName, .objectRegister, .changePath, .indexRegisterList]
+        case GesPathVerb.defaults: return [.pathVerb, .storeName, .changePath, .jumpTarget]
+        case GesPathVerb.setDefaults: return [.pathVerb, .storeName, .changePath, .recordRegisterList, .countImmediate]
+        default: return opcode.operands }"""
+    if re.sub(r"\s+", "", forms) not in re.sub(r"\s+", "", validator):
+        raise RuntimeError("Swift dynamic TransactionPath operands changed")
     for required in ("case .hasPattern, .takePattern: [.targetRegister, .iteratorRegister, .patternKind]",):
         if re.sub(r"\s+", "", required) not in re.sub(r"\s+", "", operands):
             raise RuntimeError("Swift pattern base operands changed")
@@ -85,15 +121,27 @@ def main():
         if after == "true": layout.append("AuxBRegister")
         if [p.strip() for p in parts.split(",")] != layout:
             raise RuntimeError("Changed result-send operands")
+    # Named sends always carry a duration and a name register after the optional tags.
+    named_block = printer.split("if (IsNamedSend(instruction.OpCode))", 1)[1].split("};", 1)[0]
+    forms = re.findall(r"\((true|false), (true|false)\) => \[([^\]]*)\]", named_block)
+    if len(forms) != 4:
+        raise RuntimeError("Missing named-send operand forms")
+    for indirect, tags, parts in forms:
+        layout = ["TargetRegister"] + (["MessageRegister"] if indirect == "true" else ["OutboundMessage", "ArgumentRegisterList"])
+        if tags == "true": layout.append("TagRegisterList")
+        layout += ["AuxBRegister", "AuxCRegister"]
+        if [p.strip() for p in parts.split(",")] != layout:
+            raise RuntimeError("Changed named-send operands")
     for required in (
         "var result: [GesOperand] = [.targetRegister]",
-        "result += unitAndFlags & 0x80 != 0 ? [.messageRegister] : [.outboundMessage, .argumentRegisterList]",
-        "if unitAndFlags & 0x40 != 0 { result.append(.tagRegisterList) }",
+        "result += modifiers & 0x80 != 0 ? [.messageRegister] : [.outboundMessage, .argumentRegisterList]",
+        "if modifiers & 0x40 != 0 { result.append(.tagRegisterList) }",
         "if opcode == .emitAfter || opcode == .publishAfter { result.append(.auxBRegister) }",
+        "if opcode.isNamedSend { result += [.auxBRegister, .auxCRegister] }",
     ):
         if re.sub(r"\s+", "", required) not in re.sub(r"\s+", "", validator):
             raise RuntimeError("Swift result-send dynamic operands changed")
-    print(f"Verified {len(names)} V1 enums and {len(expected) + 6} opcode operand definitions against C#.")
+    print(f"Verified {len(names)} V1 enums and {len(expected) + 12} opcode operand definitions against C#.")
 
 
 if __name__ == "__main__":

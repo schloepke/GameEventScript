@@ -46,6 +46,9 @@ export default defineConfig({
         { label: 'Embed in C#', slug: 'docs/learn/csharp' },
         { label: 'Embed in Swift', slug: 'docs/learn/swift' },
         { label: 'Schemas', slug: 'docs/learn/schemas' },
+        { label: 'Handles', slug: 'docs/learn/handles' },
+        { label: 'Stores', slug: 'docs/learn/stores' },
+        { label: 'Build files', slug: 'docs/learn/build' },
       ] },
       { label: 'Tools', items: [
         'docs/tools/downloads', 'docs/tools/csharp-cli', 'docs/tools/swift-cli',
@@ -62,13 +65,13 @@ export default defineConfig({
       { label: 'Language and host reference', collapsed: true, items: [
         'docs/reference/language', 'docs/reference/syntax', 'docs/reference/inline-assembly',
         'docs/reference/semantics/text',
-        'docs/reference/semantics/numbers', 'docs/reference/semantics/determinism',
+        'docs/reference/semantics/numbers', 'docs/reference/semantics/time', 'docs/reference/semantics/determinism',
         'docs/reference/host-runtime', 'docs/reference/public-api',
         'docs/reference/diagnostics', 'docs/reference/message-format',
         'docs/reference/syntax-highlighting',
       ] },
       { label: 'Data formats', collapsed: true, items: [
-        'docs/reference/documents', 'docs/reference/schemas',
+        'docs/reference/documents', 'docs/reference/schemas', 'docs/reference/build',
       ] },
       { label: 'Network', collapsed: true, items: [
         { label: 'Connect a client and a server', slug: 'docs/learn/network' },

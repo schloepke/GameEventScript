@@ -4,6 +4,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<key>$schema</key>
+	<string>https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json</string>
 	<key>name</key>
 	<string>GameEventScript Schema</string>
 	<key>scopeName</key>
@@ -17,6 +19,10 @@
 		<dict>
 			<key>include</key>
 			<string>#comments</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#strings</string>
 		</dict>
 		<dict>
 			<key>include</key>
@@ -65,6 +71,24 @@
 				</dict>
 			</array>
 		</dict>
+		<key>strings</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>'(?:[^'\r\n]|'')*'?</string>
+					<key>name</key>
+					<string>string.quoted.single.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>"(?:[^"\r\n]|"")*"?</string>
+					<key>name</key>
+					<string>string.quoted.double.gameeventscript.schema</string>
+				</dict>
+			</array>
+		</dict>
 		<key>types</key>
 		<dict>
 			<key>patterns</key>
@@ -74,6 +98,20 @@
 					<string>:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*</string>
 					<key>name</key>
 					<string>support.type.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*(?:\(:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*\))?~?</string>
+					<key>name</key>
+					<string>support.type.handle.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>comment</key>
+					<string>Meta members of a handle in a visibility rule, such as self.@root.</string>
+					<key>match</key>
+					<string>(?&lt;=\.)@(?:root|id|part)\b</string>
+					<key>name</key>
+					<string>support.function.meta.gameeventscript.schema</string>
 				</dict>
 			</array>
 		</dict>
@@ -107,6 +145,12 @@
 			<array>
 				<dict>
 					<key>match</key>
+					<string>-?\b0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*\b</string>
+					<key>name</key>
+					<string>constant.numeric.hex.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>match</key>
 					<string>-?\b\d[\d_]*(?:\.\d[\d_]*)?(?:[eE][+-]?\d+)?[^\s,(){}\[\]|#]*</string>
 					<key>name</key>
 					<string>constant.numeric.gameeventscript.schema</string>
@@ -119,7 +163,13 @@
 			<array>
 				<dict>
 					<key>match</key>
-					<string>\b(?:schema|messages|message|constant|parameter|as|be|between|and|wrapping|step|delta|within|integer|optional|key|max|tags|wire|model|let|default|true|false|abstract|packed|with|all|without|computed|by|when|otherwise|or|not|of|min|clamp|abs|has|depth|sqrt|cbrt|sin|cos|tan|asin|acos|atan2|atan|hypot|exp|ln|floor|ceil|truncate|round|rad|deg|network|client|server|sends|publishes|reliable|latest|bulk|at|most|every)\b</string>
+					<string>\b(?:block[ \t]+(?:word|value|body)|with\s+(?:id|part)|by\s+(?:revision|hash)|conflicts(?:\s+(?:keep|reject))?|without\s+overwrite|on\s+remove(?:\s+(?:keep|cascade|restrict))?|schema|messages|message|constant|parameter|as|be|between|and|wrapping|step|delta|within|integer|optional|key|max|exactly|depth|tags|type(?=[ \t]*:[A-Z])|(?:path|name)(?=[ \t]+in\b)|(?:argument|value)(?=[ \t]+of\b)|type(?=[ \t]+at\b)|in(?![ \t]*:(?![A-Z]))|roots(?![ \t]*:)|covering(?![ \t]*:)|untrimmed(?![ \t]*:)|(?&lt;=:Duration[ \t])(?:exact|calendar)|trim[ \t]+text(?:[ \t]+from)?\b|unless(?=[ \t]+[a-z])|named(?![ \t]*:)|relative(?:\s+to(?:\s+enclosing)?\b)?(?![ \t]*:)|wire|model|let|default|true|false|abstract|shared|packed|with|(?&lt;!:)all|without|computed|by|when|otherwise|or|not|of|min|clamp|abs|has|sqrt|cbrt|sin|cos|tan|asin|acos|atan2|atan|hypot|exp|ln|floor|ceil|truncate|round|rad|deg|network|client|server|sends|publishes|reliable|latest|bulk|at|most|every|handle|attached(?:\s+to)?|keyed|leases(?=[ \t]*@[A-Z])|(?:idle|grace)(?=[ \t]+[$0-9])|versioned|owns|subscribes|projection|visible(?=[ \t]+where\b)|(?&lt;!\.)self(?![ \t]*:)|(?&lt;!\.)party(?![ \t]*:)|where|sending(?:\s+state)?|accepting(?:\s+changes(?:\s+from)?)?)\b</string>
+					<key>name</key>
+					<string>keyword.other.gameeventscript.schema</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>(?&lt;=\bor )first\b(?=[ \t]*(?:$|//|[|,)]|(?:when|unless|optional|block)\b))</string>
 					<key>name</key>
 					<string>keyword.other.gameeventscript.schema</string>
 				</dict>
@@ -134,18 +184,6 @@
 					<string>(?&lt;=\bhalf )(?:even|up|down)\b</string>
 					<key>name</key>
 					<string>keyword.other.gameeventscript.schema</string>
-				</dict>
-			</array>
-		</dict>
-		<key>names</key>
-		<dict>
-			<key>patterns</key>
-			<array>
-				<dict>
-					<key>match</key>
-					<string>`[a-z][A-Za-z0-9]*`</string>
-					<key>name</key>
-					<string>variable.other.quoted.gameeventscript.schema</string>
 				</dict>
 			</array>
 		</dict>
@@ -182,6 +220,18 @@
 					<string>[,:{}()\[\]]</string>
 					<key>name</key>
 					<string>punctuation.separator.gameeventscript.schema</string>
+				</dict>
+			</array>
+		</dict>
+		<key>names</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>`[a-z][A-Za-z0-9]*`</string>
+					<key>name</key>
+					<string>variable.other.quoted.gameeventscript.schema</string>
 				</dict>
 			</array>
 		</dict>

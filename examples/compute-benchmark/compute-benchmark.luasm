@@ -1,0 +1,427 @@
+
+main <?:0,0> (23 instructions at 0x101202d20)
+0+ params, 15 slots, 1 upvalue, 0 locals, 5 constants, 6 functions
+	1	[-]	VARARGPREP	0
+	2	[-]	LOADI    	0 48
+	3	[-]	LOADI    	1 128
+	4	[-]	LOADK    	2 0	; 2069276181
+	5	[-]	CLOSURE  	3 0	; 0x101202f80
+	6	[-]	CLOSURE  	4 1	; 0x1012030c0
+	7	[-]	CLOSURE  	5 2	; 0x1012033b0
+	8	[-]	CLOSURE  	6 3	; 0x1012032f0
+	9	[-]	CLOSURE  	7 4	; 0x101203800
+	10	[-]	CLOSURE  	8 5	; 0x101203df0
+	11	[-]	MOVE     	9 8
+	12	[-]	CALL     	9 1 1	; 0 in 0 out
+	13	[-]	GETTABUP 	9 0 1	; - "print"
+	14	[-]	GETTABUP 	10 0 2	; - "string"
+	15	[-]	GETFIELD 	10 10 3	; "format"
+	16	[-]	LOADK    	11 4	; "Benchmark OK: rounds=%d, candidates=%d, checksum=%d"
+	17	[-]	MOVE     	12 0
+	18	[-]	MUL      	13 0 1
+	19	[-]	MMBIN    	0 1 8	; __mul
+	20	[-]	MOVE     	14 2
+	21	[-]	CALL     	10 5 0	; 4 in all out
+	22	[-]	CALL     	9 0 1	; all in 0 out
+	23	[-]	RETURN   	9 1 1k	; 0 out
+constants (5) for 0x101202d20:
+	0	I	2069276181
+	1	S	"print"
+	2	S	"string"
+	3	S	"format"
+	4	S	"Benchmark OK: rounds=%d, candidates=%d, checksum=%d"
+locals (0) for 0x101202d20:
+upvalues (1) for 0x101202d20:
+	0	-	1	0
+
+function <?:12,18> (25 instructions at 0x101202f80)
+2 params, 8 slots, 0 upvalues, 0 locals, 5 constants, 0 functions
+	1	[-]	ADD      	2 0 1
+	2	[-]	MMBIN    	0 1 6	; __add
+	3	[-]	LOADI    	3 1
+	4	[-]	LOADI    	4 16
+	5	[-]	LOADI    	5 1
+	6	[-]	FORPREP  	3 16	; exit to 24
+	7	[-]	MULK     	6 2 0	; 33
+	8	[-]	MMBINK   	2 0 8 0	; __mul 33
+	9	[-]	MULK     	7 0 1	; 17
+	10	[-]	MMBINK   	0 1 8 0	; __mul 17
+	11	[-]	ADD      	6 6 7
+	12	[-]	MMBIN    	6 7 6	; __add
+	13	[-]	MULK     	7 1 2	; 13
+	14	[-]	MMBINK   	1 2 8 0	; __mul 13
+	15	[-]	ADD      	6 6 7
+	16	[-]	MMBIN    	6 7 6	; __add
+	17	[-]	MULK     	7 5 3	; 7
+	18	[-]	MMBINK   	5 3 8 0	; __mul 7
+	19	[-]	ADD      	6 6 7
+	20	[-]	MMBIN    	6 7 6	; __add
+	21	[-]	MODK     	2 6 4	; 1000003
+	22	[-]	MMBINK   	6 4 9 0	; __mod 1000003
+	23	[-]	FORLOOP  	3 17	; to 7
+	24	[-]	RETURN1  	2
+	25	[-]	RETURN0  	
+constants (5) for 0x101202f80:
+	0	I	33
+	1	I	17
+	2	I	13
+	3	I	7
+	4	I	1000003
+locals (0) for 0x101202f80:
+upvalues (0) for 0x101202f80:
+
+function <?:20,27> (21 instructions at 0x1012030c0)
+2 params, 5 slots, 1 upvalue, 0 locals, 9 constants, 0 functions
+	1	[-]	NEWTABLE 	2 3 0	; 0
+	2	[-]	EXTRAARG 	0
+	3	[-]	SETFIELD 	2 0 0	; "id"
+	4	[-]	SETFIELD 	2 1 1	; "score"
+	5	[-]	GETTABUP 	3 0 3	; - "math"
+	6	[-]	GETFIELD 	3 3 4	; "sqrt"
+	7	[-]	ADDI     	4 1 1
+	8	[-]	MMBINI   	1 1 6 0	; __add
+	9	[-]	CALL     	3 2 2	; 1 in 1 out
+	10	[-]	SETFIELD 	2 2 3	; "metric"
+	11	[-]	MODK     	3 0 6	; 2
+	12	[-]	MMBINK   	0 6 9 0	; __mod 2
+	13	[-]	EQI      	3 0 0
+	14	[-]	JMP      	3	; to 18
+	15	[-]	LOADK    	3 7	; "red"
+	16	[-]	TEST     	3 1
+	17	[-]	JMP      	1	; to 19
+	18	[-]	LOADK    	3 8	; "blue"
+	19	[-]	SETFIELD 	2 5 3	; "faction"
+	20	[-]	RETURN1  	2
+	21	[-]	RETURN0  	
+constants (9) for 0x1012030c0:
+	0	S	"id"
+	1	S	"score"
+	2	S	"metric"
+	3	S	"math"
+	4	S	"sqrt"
+	5	S	"faction"
+	6	I	2
+	7	S	"red"
+	8	S	"blue"
+locals (0) for 0x1012030c0:
+upvalues (1) for 0x1012030c0:
+	0	-	0	0
+
+function <?:29,32> (10 instructions at 0x1012033b0)
+1 param, 7 slots, 1 upvalue, 0 locals, 7 constants, 0 functions
+	1	[-]	GETTABUP 	1 0 0	; - "string"
+	2	[-]	GETFIELD 	1 1 1	; "format"
+	3	[-]	LOADK    	2 2	; "[count: %d, highest: %d, lowest: %d, total: %d]"
+	4	[-]	GETFIELD 	3 0 3	; "count"
+	5	[-]	GETFIELD 	4 0 4	; "highest"
+	6	[-]	GETFIELD 	5 0 5	; "lowest"
+	7	[-]	GETFIELD 	6 0 6	; "total"
+	8	[-]	TAILCALL 	1 6 0	; 5 in
+	9	[-]	RETURN   	1 0 0	; all out
+	10	[-]	RETURN0  	
+constants (7) for 0x1012033b0:
+	0	S	"string"
+	1	S	"format"
+	2	S	"[count: %d, highest: %d, lowest: %d, total: %d]"
+	3	S	"count"
+	4	S	"highest"
+	5	S	"lowest"
+	6	S	"total"
+locals (0) for 0x1012033b0:
+upvalues (1) for 0x1012033b0:
+	0	-	0	0
+
+function <?:34,44> (27 instructions at 0x1012032f0)
+1 param, 8 slots, 1 upvalue, 0 locals, 9 constants, 0 functions
+	1	[-]	SELF     	1 0 0
+	2	[-]	LOADK    	3 1	; "^%[count: (%d+), highest: (%d+), lowest: (%d+), total: (%d+)%]$"
+	3	[-]	CALL     	1 3 5	; 2 in 4 out
+	4	[-]	GETTABUP 	5 0 2	; - "assert"
+	5	[-]	MOVE     	6 1
+	6	[-]	LOADK    	7 3	; "Invalid report literal"
+	7	[-]	CALL     	5 3 1	; 2 in 0 out
+	8	[-]	NEWTABLE 	5 3 0	; 0
+	9	[-]	EXTRAARG 	0
+	10	[-]	GETTABUP 	6 0 5	; - "tonumber"
+	11	[-]	MOVE     	7 1
+	12	[-]	CALL     	6 2 2	; 1 in 1 out
+	13	[-]	SETFIELD 	5 4 6	; "count"
+	14	[-]	GETTABUP 	6 0 5	; - "tonumber"
+	15	[-]	MOVE     	7 2
+	16	[-]	CALL     	6 2 2	; 1 in 1 out
+	17	[-]	SETFIELD 	5 6 6	; "highest"
+	18	[-]	GETTABUP 	6 0 5	; - "tonumber"
+	19	[-]	MOVE     	7 3
+	20	[-]	CALL     	6 2 2	; 1 in 1 out
+	21	[-]	SETFIELD 	5 7 6	; "lowest"
+	22	[-]	GETTABUP 	6 0 5	; - "tonumber"
+	23	[-]	MOVE     	7 4
+	24	[-]	CALL     	6 2 2	; 1 in 1 out
+	25	[-]	SETFIELD 	5 8 6	; "total"
+	26	[-]	RETURN1  	5
+	27	[-]	RETURN0  	
+constants (9) for 0x1012032f0:
+	0	S	"match"
+	1	S	"^%[count: (%d+), highest: (%d+), lowest: (%d+), total: (%d+)%]$"
+	2	S	"assert"
+	3	S	"Invalid report literal"
+	4	S	"count"
+	5	S	"tonumber"
+	6	S	"highest"
+	7	S	"lowest"
+	8	S	"total"
+locals (0) for 0x1012032f0:
+upvalues (1) for 0x1012032f0:
+	0	-	0	0
+
+function <?:46,108> (164 instructions at 0x101203800)
+2 params, 16 slots, 6 upvalues, 0 locals, 15 constants, 1 function
+	1	[-]	NEWTABLE 	2 0 0	; 0
+	2	[-]	EXTRAARG 	0
+	3	[-]	LOADI    	3 1
+	4	[-]	GETUPVAL 	4 0	; -
+	5	[-]	LOADI    	5 1
+	6	[-]	FORPREP  	3 8	; exit to 16
+	7	[-]	GETUPVAL 	6 1	; -
+	8	[-]	MOVE     	7 5
+	9	[-]	GETUPVAL 	8 2	; -
+	10	[-]	MOVE     	9 5
+	11	[-]	MOVE     	10 0
+	12	[-]	CALL     	8 3 0	; 2 in all out
+	13	[-]	CALL     	6 0 2	; all in 1 out
+	14	[-]	SETTABLE 	2 5 6
+	15	[-]	FORLOOP  	3 9	; to 7
+	16	[-]	NEWTABLE 	3 0 0	; 0
+	17	[-]	EXTRAARG 	0
+	18	[-]	GETTABUP 	4 3 0	; - "ipairs"
+	19	[-]	MOVE     	5 2
+	20	[-]	CALL     	4 2 5	; 1 in 4 out
+	21	[-]	TFORPREP 	4 9	; to 31
+	22	[-]	GETFIELD 	9 8 1	; "score"
+	23	[-]	MODK     	9 9 2	; 3
+	24	[-]	MMBINK   	9 2 9 0	; __mod 3
+	25	[-]	EQI      	9 0 1
+	26	[-]	JMP      	4	; to 31
+	27	[-]	LEN      	9 3
+	28	[-]	ADDI     	9 9 1
+	29	[-]	MMBINI   	9 1 6 0	; __add
+	30	[-]	SETTABLE 	3 9 8
+	31	[-]	TFORCALL 	4 2
+	32	[-]	TFORLOOP 	4 11	; to 22
+	33	[-]	CLOSE    	4
+	34	[-]	NEWTABLE 	4 0 0	; 0
+	35	[-]	EXTRAARG 	0
+	36	[-]	GETTABUP 	5 3 0	; - "ipairs"
+	37	[-]	MOVE     	6 3
+	38	[-]	CALL     	5 2 5	; 1 in 4 out
+	39	[-]	TFORPREP 	5 1	; to 41
+	40	[-]	SETTABLE 	4 8 9
+	41	[-]	TFORCALL 	5 2
+	42	[-]	TFORLOOP 	5 3	; to 40
+	43	[-]	CLOSE    	5
+	44	[-]	GETTABUP 	5 3 3	; - "table"
+	45	[-]	GETFIELD 	5 5 4	; "sort"
+	46	[-]	MOVE     	6 4
+	47	[-]	CLOSURE  	7 0	; 0x101203d20
+	48	[-]	CALL     	5 3 1	; 2 in 0 out
+	49	[-]	NEWTABLE 	5 0 0	; 0
+	50	[-]	EXTRAARG 	0
+	51	[-]	GETTABUP 	6 3 0	; - "ipairs"
+	52	[-]	MOVE     	7 4
+	53	[-]	CALL     	6 2 5	; 1 in 4 out
+	54	[-]	TFORPREP 	6 2	; to 57
+	55	[-]	GETFIELD 	11 10 1	; "score"
+	56	[-]	SETTABLE 	5 9 11
+	57	[-]	TFORCALL 	6 2
+	58	[-]	TFORLOOP 	6 4	; to 55
+	59	[-]	CLOSE    	6
+	60	[-]	GETI     	6 5 1
+	61	[-]	LOADI    	7 2
+	62	[-]	LEN      	8 5
+	63	[-]	LOADI    	9 1
+	64	[-]	FORPREP  	7 3	; exit to 69
+	65	[-]	GETTABLE 	10 5 9
+	66	[-]	ADD      	6 6 10
+	67	[-]	MMBIN    	6 10 6	; __add
+	68	[-]	FORLOOP  	7 4	; to 65
+	69	[-]	NEWTABLE 	7 0 0	; 0
+	70	[-]	EXTRAARG 	0
+	71	[-]	GETTABUP 	8 3 0	; - "ipairs"
+	72	[-]	MOVE     	9 4
+	73	[-]	CALL     	8 2 5	; 1 in 4 out
+	74	[-]	TFORPREP 	8 13	; to 88
+	75	[-]	GETFIELD 	13 12 5	; "faction"
+	76	[-]	GETTABLE 	13 7 13
+	77	[-]	TEST     	13 1
+	78	[-]	JMP      	5	; to 84
+	79	[-]	NEWTABLE 	14 0 0	; 0
+	80	[-]	EXTRAARG 	0
+	81	[-]	MOVE     	13 14
+	82	[-]	GETFIELD 	14 12 5	; "faction"
+	83	[-]	SETTABLE 	7 14 13
+	84	[-]	LEN      	14 13
+	85	[-]	ADDI     	14 14 1
+	86	[-]	MMBINI   	14 1 6 0	; __add
+	87	[-]	SETTABLE 	13 14 12
+	88	[-]	TFORCALL 	8 2
+	89	[-]	TFORLOOP 	8 15	; to 75
+	90	[-]	CLOSE    	8
+	91	[-]	GETFIELD 	8 7 6	; "red"
+	92	[-]	LEN      	8 8
+	93	[-]	GETFIELD 	9 7 7	; "blue"
+	94	[-]	LEN      	9 9
+	95	[-]	ADD      	8 8 9
+	96	[-]	MMBIN    	8 9 6	; __add
+	97	[-]	LOADI    	9 0
+	98	[-]	GETTABUP 	10 3 0	; - "ipairs"
+	99	[-]	MOVE     	11 4
+	100	[-]	CALL     	10 2 5	; 1 in 4 out
+	101	[-]	TFORPREP 	10 3	; to 105
+	102	[-]	GETFIELD 	15 14 8	; "metric"
+	103	[-]	ADD      	9 9 15
+	104	[-]	MMBIN    	9 15 6	; __add
+	105	[-]	TFORCALL 	10 2
+	106	[-]	TFORLOOP 	10 5	; to 102
+	107	[-]	CLOSE    	10
+	108	[-]	NEWTABLE 	10 3 0	; 0
+	109	[-]	EXTRAARG 	0
+	110	[-]	LEN      	11 5
+	111	[-]	SETFIELD 	10 9 11	; "count"
+	112	[-]	SETFIELD 	10 10 6	; "total"
+	113	[-]	GETI     	11 5 1
+	114	[-]	SETFIELD 	10 11 11	; "highest"
+	115	[-]	LEN      	11 5
+	116	[-]	GETTABLE 	11 5 11
+	117	[-]	SETFIELD 	10 12 11	; "lowest"
+	118	[-]	GETUPVAL 	11 4	; -
+	119	[-]	GETUPVAL 	12 5	; -
+	120	[-]	MOVE     	13 10
+	121	[-]	CALL     	12 2 0	; 1 in all out
+	122	[-]	CALL     	11 0 2	; all in 1 out
+	123	[-]	GETTABUP 	12 3 13	; - "assert"
+	124	[-]	GETFIELD 	13 11 9	; "count"
+	125	[-]	GETFIELD 	14 10 9	; "count"
+	126	[-]	EQ       	13 14 0
+	127	[-]	JMP      	17	; to 145
+	128	[-]	GETFIELD 	13 11 10	; "total"
+	129	[-]	GETFIELD 	14 10 10	; "total"
+	130	[-]	EQ       	13 14 0
+	131	[-]	JMP      	13	; to 145
+	132	[-]	GETFIELD 	13 11 11	; "highest"
+	133	[-]	GETFIELD 	14 10 11	; "highest"
+	134	[-]	EQ       	13 14 0
+	135	[-]	JMP      	9	; to 145
+	136	[-]	GETFIELD 	13 11 12	; "lowest"
+	137	[-]	GETFIELD 	14 10 12	; "lowest"
+	138	[-]	EQ       	13 14 0
+	139	[-]	JMP      	5	; to 145
+	140	[-]	GETFIELD 	13 10 9	; "count"
+	141	[-]	EQ       	8 13 0
+	142	[-]	JMP      	2	; to 145
+	143	[-]	GTI      	9 0 1
+	144	[-]	JMP      	1	; to 146
+	145	[-]	LFALSESKIP	13
+	146	[-]	LOADTRUE 	13
+	147	[-]	LOADK    	14 14	; "Benchmark validation failed in batch "
+	148	[-]	MOVE     	15 0
+	149	[-]	CONCAT   	14 2
+	150	[-]	CALL     	12 3 1	; 2 in 0 out
+	151	[-]	GETFIELD 	12 11 10	; "total"
+	152	[-]	ADD      	12 1 12
+	153	[-]	MMBIN    	1 12 6	; __add
+	154	[-]	GETFIELD 	13 11 9	; "count"
+	155	[-]	ADD      	12 12 13
+	156	[-]	MMBIN    	12 13 6	; __add
+	157	[-]	GETFIELD 	13 11 11	; "highest"
+	158	[-]	ADD      	12 12 13
+	159	[-]	MMBIN    	12 13 6	; __add
+	160	[-]	GETFIELD 	13 11 12	; "lowest"
+	161	[-]	ADD      	12 12 13
+	162	[-]	MMBIN    	12 13 6	; __add
+	163	[-]	RETURN   	12 2 0k	; 1 out
+	164	[-]	RETURN   	12 1 0k	; 0 out
+constants (15) for 0x101203800:
+	0	S	"ipairs"
+	1	S	"score"
+	2	I	3
+	3	S	"table"
+	4	S	"sort"
+	5	S	"faction"
+	6	S	"red"
+	7	S	"blue"
+	8	S	"metric"
+	9	S	"count"
+	10	S	"total"
+	11	S	"highest"
+	12	S	"lowest"
+	13	S	"assert"
+	14	S	"Benchmark validation failed in batch "
+locals (0) for 0x101203800:
+upvalues (6) for 0x101203800:
+	0	-	1	1
+	1	-	1	4
+	2	-	1	3
+	3	-	0	0
+	4	-	1	6
+	5	-	1	5
+
+function <?:64,70> (19 instructions at 0x101203d20)
+2 params, 4 slots, 0 upvalues, 0 locals, 2 constants, 0 functions
+	1	[-]	GETFIELD 	2 0 0	; "score"
+	2	[-]	GETFIELD 	3 1 0	; "score"
+	3	[-]	EQ       	2 3 0
+	4	[-]	JMP      	7	; to 12
+	5	[-]	GETFIELD 	2 0 1	; "id"
+	6	[-]	GETFIELD 	3 1 1	; "id"
+	7	[-]	LT       	2 3 1
+	8	[-]	JMP      	1	; to 10
+	9	[-]	LFALSESKIP	2
+	10	[-]	LOADTRUE 	2
+	11	[-]	RETURN1  	2
+	12	[-]	GETFIELD 	2 0 0	; "score"
+	13	[-]	GETFIELD 	3 1 0	; "score"
+	14	[-]	LT       	3 2 1
+	15	[-]	JMP      	1	; to 17
+	16	[-]	LFALSESKIP	2
+	17	[-]	LOADTRUE 	2
+	18	[-]	RETURN1  	2
+	19	[-]	RETURN0  	
+constants (2) for 0x101203d20:
+	0	S	"score"
+	1	S	"id"
+locals (0) for 0x101203d20:
+upvalues (0) for 0x101203d20:
+
+function <?:110,117> (22 instructions at 0x101203df0)
+0 params, 7 slots, 4 upvalues, 0 locals, 2 constants, 0 functions
+	1	[-]	LOADI    	0 0
+	2	[-]	LOADI    	1 1
+	3	[-]	GETUPVAL 	2 0	; -
+	4	[-]	LOADI    	3 1
+	5	[-]	FORPREP  	1 5	; exit to 12
+	6	[-]	GETUPVAL 	4 1	; -
+	7	[-]	MOVE     	5 3
+	8	[-]	MOVE     	6 0
+	9	[-]	CALL     	4 3 2	; 2 in 1 out
+	10	[-]	MOVE     	0 4
+	11	[-]	FORLOOP  	1 6	; to 6
+	12	[-]	GETTABUP 	1 2 0	; - "assert"
+	13	[-]	GETUPVAL 	2 3	; -
+	14	[-]	EQ       	0 2 1
+	15	[-]	JMP      	1	; to 17
+	16	[-]	LFALSESKIP	2
+	17	[-]	LOADTRUE 	2
+	18	[-]	LOADK    	3 1	; "Benchmark checksum mismatch: "
+	19	[-]	MOVE     	4 0
+	20	[-]	CONCAT   	3 2
+	21	[-]	CALL     	1 3 1	; 2 in 0 out
+	22	[-]	RETURN0  	
+constants (2) for 0x101203df0:
+	0	S	"assert"
+	1	S	"Benchmark checksum mismatch: "
+locals (0) for 0x101203df0:
+upvalues (4) for 0x101203df0:
+	0	-	1	0
+	1	-	1	7
+	2	-	0	0
+	3	-	1	2

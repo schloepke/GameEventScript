@@ -60,6 +60,15 @@ class DocumentApiTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             compare(built, {'status': 'ok', 'document': {'rejected': True, 'printed': ''}})
 
+    def test_print_formats_take_blocks(self):
+        case = self.case('empty-record-root')
+        case.metadata['documentApi']['print'] = {'blocks': True, 'prefixedUnits': False}
+        self.assertEqual({'blocks': True, 'prefixedUnits': False}, prepare(case)['print'])
+        for broken in ({'blocks': 1}, {'blocks': 'true'}):
+            case.metadata['documentApi']['print'] = broken
+            with self.assertRaises(InvalidDocument):
+                prepare(case)
+
     def test_schema_is_closed(self):
         for change in (lambda c: c.metadata['documentApi'].pop('text'),
                        lambda c: c.metadata['documentApi'].update(value={'type': ':Map', 'entries': []}),

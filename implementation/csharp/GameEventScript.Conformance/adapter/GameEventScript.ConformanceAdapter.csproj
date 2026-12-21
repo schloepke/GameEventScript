@@ -13,6 +13,10 @@
         <AssemblyMetadata Include="BuildSdkVersion" Value="$(NETCoreSdkVersion)" />
         <Compile Include="../fixtures/GameEventScriptConformanceExternalTypes.cs" Link="Fixtures/GameEventScriptConformanceExternalTypes.cs" />
         <Compile Include="../fixtures/GameEventScriptConformanceCallbackProbe.cs" Link="Fixtures/GameEventScriptConformanceCallbackProbe.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceChangeOwner.cs" Link="Fixtures/GameEventScriptConformanceChangeOwner.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceChangeRequests.cs" Link="Fixtures/GameEventScriptConformanceChangeRequests.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceLeases.cs" Link="Fixtures/GameEventScriptConformanceLeases.cs" />
+        <Compile Include="../fixtures/GameEventScriptConformanceLeaseViews.cs" Link="Fixtures/GameEventScriptConformanceLeaseViews.cs" />
         <ProjectReference Include="../../GameEventScript.Compiler/src/GameEventScript.Compiler.csproj" />
         <ProjectReference Include="../../GameEventScript.Runtime/src/GameEventScript.Runtime.csproj" />
         <ProjectReference Include="../../GameEventScript.Network/src/GameEventScript.Network.csproj" />

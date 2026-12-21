@@ -118,6 +118,33 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 execute(self.command, corrupted)
 
+    def test_wants_and_revision_actions_are_judged_only_in_python(self):
+        ids = {'runtime.host-wants/native-subscriptions', 'runtime.host-wants/detach-during-dispatch'}
+        cases = [copy.deepcopy(c) for c in self.cases if c.id in ids]
+        self.assertEqual(2, len(cases))
+        request = requests(cases)
+        observed = execute(self.command, request)
+        self.assertEqual(2, verify(cases, observed)['summary']['passed'])
+        case = next(c for c in cases if c.id.endswith('native-subscriptions'))
+        native = next(c['runtime']['nativeHandlers'][0] for c in request['cases'] if c['id'] == case.id)
+        self.assertEqual((['#radar'], ['#stale']), (native['matchingTags'], native['withoutTags']))
+        case.metadata['stepActions']['probe'][1]['expectResult'] = False
+        case.metadata['stepActions']['probe'][0]['expectResult'] = False
+        self.assertEqual(request, requests(cases))
+        report = verify(cases, observed)
+        mismatched = next(r for r in report['results'] if r['id'] == case.id)['mismatches']
+        self.assertEqual(['/hosts/0/steps/probe/actions/0/0/result', '/hosts/0/steps/probe/actions/0/1/result'],
+                         [m['path'] for m in mismatched])
+        for mutate in (lambda r: r['stepActions']['probe'][1]['target'].pop('tags'),
+                       lambda r: r['stepActions']['probe'][1]['target'].update(name=''),
+                       lambda r: r['stepActions']['probe'][0].update(target='main'),
+                       lambda r: r['nativeHandlers'][0].update(matchingTags=[1]),
+                       lambda r: r['nativeHandlers'][0].pop('withoutTags')):
+            corrupted = copy.deepcopy(request)
+            mutate(next(c['runtime'] for c in corrupted['cases'] if c['id'] == case.id))
+            with self.assertRaises(InvalidDocument):
+                execute(self.command, corrupted)
+
     def test_start_only_and_virtual_time_observations(self):
         ids = {'runtime.host-startup/group-order-start-only', 'runtime.host-startup/late-pending-and-ready',
                'runtime.host-lifecycle/idle-duration-native', 'runtime.host-startup/delayed-detach-preserves-capture'}
@@ -191,24 +218,24 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(1, verify(cases, observed)['summary']['failed'])
         self.assertEqual(request, requests(cases))
 
-    def test_load_and_catalog_api_controls(self):
+    def test_load_and_store_api_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind in ('loadError', 'externalTypeApi')]
-        self.assertEqual(9, len(cases))
+        self.assertEqual(16, len(cases))
         report = verify(cases, execute(self.command, requests(cases)))
-        self.assertEqual(9, report['summary']['passed'])
+        self.assertEqual(16, report['summary']['passed'])
         load = next(c for c in cases if c.kind == 'loadError' and 'runtimeLimits' in c.metadata)
         load.metadata['runtimeLimits'] = {}
         self.assertEqual(1, verify([load], execute(self.command, requests([load])))['summary']['failed'])
         load.sources[0]['text'] = 'on {'
         self.assertEqual(1, verify([load], execute(self.command, requests([load])))['summary']['error'])
-        catalog = next(c for c in cases if c.kind == 'externalTypeApi')
+        store = next(c for c in cases if c.kind == 'externalTypeApi')
         for names in ([], ['Sample', 'Other']):
-            catalog.metadata['externalTypeApi']['typeNames'] = names
-            catalog.expected['externalType'] = {'typeCount': len(names)}
-            self.assertEqual(1, verify([catalog], execute(self.command, requests([catalog])))['summary']['passed'])
-        catalog.metadata['externalTypeApi']['typeNames'] = ['sample', 'sample']
-        catalog.expected['externalType'] = {'error': 'duplicateTypeName'}
-        self.assertEqual(1, verify([catalog], execute(self.command, requests([catalog])))['summary']['error'])
+            store.metadata['externalTypeApi']['typeNames'] = names
+            store.expected['externalType'] = {'typeCount': len(names)}
+            self.assertEqual(1, verify([store], execute(self.command, requests([store])))['summary']['passed'])
+        store.metadata['externalTypeApi']['typeNames'] = ['sample', 'sample']
+        store.expected['externalType'] = {'error': 'duplicateTypeName'}
+        self.assertEqual(1, verify([store], execute(self.command, requests([store])))['summary']['error'])
 
     def test_conformance_message_comparisons_use_independent_oracle(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'messageApi' and 'compareConformanceMessage' in c.metadata['messageApi'] and supported(c)]
@@ -230,10 +257,10 @@ class AdapterTests(unittest.TestCase):
 
     def test_product_json_codec_and_exact_oracle(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'messageApi' and ('json' in c.metadata['messageApi'] or 'roundTripJson' in c.metadata['messageApi'])]
-        self.assertEqual(57, len(cases))
+        self.assertEqual(103, len(cases))
         request = requests(cases)
         observed = execute(self.command, request)
-        self.assertEqual(57, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(103, verify(cases, observed)['summary']['passed'])
         for case in cases:
             expected = case.expected['message']
             if 'json' in expected:
@@ -241,7 +268,7 @@ class AdapterTests(unittest.TestCase):
             else:
                 expected['error'] = 'message.resourceLimit' if expected['error'] != 'message.resourceLimit' else 'message.invalidJson'
         self.assertEqual(request, requests(cases))
-        self.assertEqual(57, verify(cases, observed)['summary']['failed'])
+        self.assertEqual(103, verify(cases, observed)['summary']['failed'])
         for mutate in (lambda api: api.update(json={}), lambda api: api.update(roundTripJson=1)):
             broken = requests([cases[0]])
             mutate(broken['cases'][0]['api'])
@@ -250,12 +277,19 @@ class AdapterTests(unittest.TestCase):
 
     def test_message_api_construction_and_identity_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'messageApi' and supported(c) and 'compareConformanceMessage' not in c.metadata['messageApi'] and 'json' not in c.metadata['messageApi'] and 'roundTripJson' not in c.metadata['messageApi']]
-        self.assertEqual(29, len(cases))
+        self.assertEqual(48, len(cases))
         observed = execute(self.command, requests(cases))
-        self.assertEqual(29, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(48, verify(cases, observed)['summary']['passed'])
         case = next(c for c in cases if c.id.endswith('message-equality'))
         observed['observations'][case.id]['message']['messageHashEquals'] = False
         self.assertEqual(1, verify(cases, observed)['summary']['failed'])
+        derived = next(c for c in cases if c.id.endswith('/leading-argument'))
+        observed['observations'][derived.id]['message']['derivedTags'].reverse()
+        self.assertEqual(2, verify(cases, observed)['summary']['failed'])
+        request = requests([derived])
+        request['cases'][0]['api']['derive']['other'] = True
+        with self.assertRaises(InvalidDocument):
+            execute(self.command, request)
         before = requests([case])
         case.expected['message']['messageEquals'] = False
         self.assertEqual(before, requests([case]))
@@ -268,9 +302,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_value_api_order_equality_and_defensive_storage_controls(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'valueApi' and 'literal' not in c.metadata['valueApi']]
-        self.assertEqual(44, len(cases))
+        self.assertEqual(52, len(cases))
         observed = execute(self.command, requests(cases))
-        self.assertEqual(44, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(52, verify(cases, observed)['summary']['passed'])
         mapping = next(c for c in cases if c.id.endswith('map-ordering-and-copy'))
         actual = observed['observations'][mapping.id]['value']
         actual['normalized']['entries'].reverse()
@@ -289,9 +323,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_literal_api_modes_and_limits_are_checked_only_in_python(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'valueApi' and 'literal' in c.metadata['valueApi']]
-        self.assertEqual(32, len(cases))
+        self.assertEqual(34, len(cases))
         observed = execute(self.command, requests(cases))
-        self.assertEqual(32, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(34, verify(cases, observed)['summary']['passed'])
         case = next(c for c in cases if c.id.endswith('literal-lenient-quantity'))
         observed['observations'][case.id]['literal']['value']['unit'] = ':newton'
         self.assertEqual(1, verify(cases, observed)['summary']['failed'])
@@ -307,9 +341,9 @@ class AdapterTests(unittest.TestCase):
 
     def test_document_reading_printing_and_errors_are_checked_only_in_python(self):
         cases = [copy.deepcopy(c) for c in self.cases if c.kind == 'documentApi']
-        self.assertEqual(105, len(cases))
+        self.assertEqual(131, len(cases))
         observed = execute(self.command, requests(cases))
-        self.assertEqual(105, verify(cases, observed)['summary']['passed'])
+        self.assertEqual(131, verify(cases, observed)['summary']['passed'])
         failure = next(c for c in cases if c.id.endswith('unquoted-text'))
         observed['observations'][failure.id]['document']['read']['error']['column'] += 1
         self.assertEqual(1, verify(cases, observed)['summary']['failed'])

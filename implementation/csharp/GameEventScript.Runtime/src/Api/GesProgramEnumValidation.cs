@@ -8,17 +8,20 @@ namespace GameEventScript.Api;
 internal static class GesProgramEnumValidation
 {
     internal static bool IsDefined(GesBytecodeOpCode value)
-        => (byte)value <= (byte)GesBytecodeOpCode.Default
+        => (byte)value <= (byte)GesBytecodeOpCode.TypeOf
             || (byte)value >= (byte)GesBytecodeOpCode.Or && (byte)value <= (byte)GesBytecodeOpCode.AngleBetween3D
-            || (byte)value >= (byte)GesBytecodeOpCode.TakeFirst && (byte)value <= (byte)GesBytecodeOpCode.Cartesian;
+            || (byte)value >= (byte)GesBytecodeOpCode.TakeFirst && (byte)value <= (byte)GesBytecodeOpCode.TransactionPath;
 
     internal static bool IsDefined(GesBinaryBindKind value)
         => value is GesBinaryBindKind.MessageHandler
             or GesBinaryBindKind.MessageNameHandler
+            or GesBinaryBindKind.ChangeRequestHandler
             or GesBinaryBindKind.Function
             or GesBinaryBindKind.Predicate
             or GesBinaryBindKind.ExtensionCall
             or GesBinaryBindKind.OutboundMessage
+            or GesBinaryBindKind.HandleType
+            or GesBinaryBindKind.StoreType
             or GesBinaryBindKind.Record
             or GesBinaryBindKind.ExternalType;
 
@@ -39,6 +42,8 @@ internal static class GesProgramEnumValidation
             or GesBytecodeTypeKind.Bytes
             or GesBytecodeTypeKind.Handler
             or GesBytecodeTypeKind.Message
+            or GesBytecodeTypeKind.Type
+            or GesBytecodeTypeKind.HandlerSet
             or GesBytecodeTypeKind.List
             or GesBytecodeTypeKind.Dice
             or GesBytecodeTypeKind.Map
@@ -49,6 +54,13 @@ internal static class GesProgramEnumValidation
             or GesBytecodeTypeKind.OrderBuilder
             or GesBytecodeTypeKind.Iterator
             or GesBytecodeTypeKind.Series
+            or GesBytecodeTypeKind.Instant
+            or GesBytecodeTypeKind.DateTime
+            or GesBytecodeTypeKind.Date
+            or GesBytecodeTypeKind.Time
+            or GesBytecodeTypeKind.YearWeek
+            or GesBytecodeTypeKind.YearMonth
+            or GesBytecodeTypeKind.Duration
             or GesBytecodeTypeKind.Custom;
 
     internal static bool IsDefined(GesBytecodePatternKind value)

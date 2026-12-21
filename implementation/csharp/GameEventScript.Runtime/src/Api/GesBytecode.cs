@@ -32,6 +32,13 @@ public enum GesBinaryBindKind : byte
     /// </summary>
     Predicate = 0x13,
     /// <summary>
+    /// Script change request handler of the handle type its name gives without <c>@</c>; it takes the fixed argument
+    /// <c>request</c> and returns true to accept, false to reject or a Tag to reject with that detail; after a <c>refuse</c> it
+    /// returns a List of issue Lists (entry, place template Text or Nothing, detail Tag or Nothing, indices) followed by the
+    /// detail Tag or Nothing, which rejects.
+    /// </summary>
+    ChangeRequestHandler = 0x14,
+    /// <summary>
     /// Import resolved against the host extension registry.
     /// </summary>
     ExtensionCall = 0x20,
@@ -39,6 +46,15 @@ public enum GesBinaryBindKind : byte
     /// Message signature used by emit or publish instructions.
     /// </summary>
     OutboundMessage = 0x21,
+    /// <summary>
+    /// Handle type the Program names, with its schema hash; its entry address is the first instruction that reads the type's state.
+    /// </summary>
+    HandleType = 0x22,
+    /// <summary>
+    /// Internal handle type the Program declares and the host stores, with its identity hash, state record and key forms;
+    /// its ID is the 0xFFFF sentinel, since the transaction opcodes name a store by its type name (specs/BinaryFormat.md#required-payloads).
+    /// </summary>
+    StoreType = 0x23,
     /// <summary>
     /// Script record constructor.
     /// </summary>
@@ -50,8 +66,8 @@ public enum GesBinaryBindKind : byte
 }
 
 /// <summary>
-/// Instruction flags stored in bits 5 to 7 of <see cref="GesBytecodeInstruction.UnitAndFlags"/>. Their meaning is
-/// opcode-specific, so several flags share a bit.
+/// Instruction flags stored in <see cref="GesBytecodeInstruction.Modifiers"/>. Each opcode defines its own flags, so
+/// several flags share a bit.
 /// </summary>
 [Flags]
 internal enum GesInstructionFlag : byte
@@ -64,6 +80,8 @@ internal enum GesInstructionFlag : byte
     /// Normalizes the result of a call to a Boolean or <c>nothing</c>, as a predicate result.
     /// </summary>
     NormalizeResultAsPredicate = 0x20,
+    /// <summary>Makes a named send repeat every duration, or a watching send fire on every event, instead of once.</summary>
+    Repeat = 0x20,
     /// <summary>Selects the strict numeric view for Move and scalar arithmetic for binary arithmetic, Min, Max, Negate, Abs and Clamp.</summary>
     Numeric = 0x40,
     /// <summary>Makes ParseLiteral write Nothing instead of the original Text when recognition fails.</summary>
@@ -71,7 +89,171 @@ internal enum GesInstructionFlag : byte
     /// <summary>Supplies an additional tag register list to a result-bearing send instruction.</summary>
     WithTags = 0x40,
     /// <summary>Reads a Message value rather than an outbound binding in a result-bearing send instruction.</summary>
-    Indirect = 0x80
+    Indirect = 0x80,
+    /// <summary>Marks a transaction block without a base for its sets.</summary>
+    Overwrite = 0x20,
+    /// <summary>
+    /// Makes a transaction begin read an idempotency key from the X register; a repeat of a live key jumps to the block's
+    /// commit at the target address, which then reports the first result.
+    /// </summary>
+    Keyed = 0x40,
+    /// <summary>Supplies the list element index of a transaction store or arithmetic verb, or the part of a made handle.</summary>
+    Element = 0x20,
+    /// <summary>Makes a transaction store reject a cast that turned a value into Nothing as a type mismatch.</summary>
+    CheckedCast = 0x40,
+    /// <summary>Makes a transaction commit write its <c>@Transaction</c> handle to the destination register.</summary>
+    WithHandle = 0x20,
+    /// <summary>
+    /// Makes a store read of keys, values or entries write an iterator that reads the store lazily, or Nothing, instead of
+    /// a List.
+    /// </summary>
+    Iterate = 0x20,
+}
+
+/// <summary>The condition of a <see cref="GesBytecodeOpCode.EmitOn"/> or <see cref="GesBytecodeOpCode.PublishOn"/> instruction, in bits 0 to 3 of its DU word.</summary>
+internal enum GesWatchCondition : byte
+{
+    /// <summary>A commit inserts or modifies what is watched.</summary>
+    Change = 0,
+    /// <summary>A commit inserts what is watched.</summary>
+    Creation = 1,
+    /// <summary>A commit removes what is watched.</summary>
+    Removal = 2,
+    /// <summary>The watched transaction applied.</summary>
+    Success = 3,
+    /// <summary>The watched transaction was rejected.</summary>
+    Failure = 4,
+    /// <summary>The watched transaction was parked as a conflict.</summary>
+    Conflict = 5,
+    /// <summary>The watched transaction has an outcome.</summary>
+    Result = 6,
+}
+
+/// <summary>The bits of the DU word of a <see cref="GesBytecodeOpCode.EmitOn"/> or <see cref="GesBytecodeOpCode.PublishOn"/> instruction.</summary>
+internal static class GesWatchWord
+{
+    /// <summary>The mask of the condition.</summary>
+    internal const ushort ConditionMask = 0x000F;
+    /// <summary>The CU register holds the name.</summary>
+    internal const ushort Named = 0x0010;
+    /// <summary>The BU register holds the type name of a whole watched store.</summary>
+    internal const ushort Store = 0x0020;
+    /// <summary>The shift of the bound argument position plus one.</summary>
+    internal const int BoundShift = 8;
+}
+
+/// <summary>The verb of a <see cref="GesBytecodeOpCode.TransactionVerb"/> instruction, stored in its DU word.</summary>
+internal enum GesTransactionVerbKind : ushort
+{
+    /// <summary>Appends a value to a bounded List field.</summary>
+    Append = 0,
+    /// <summary>Removes the first element of a bounded List field.</summary>
+    RemoveFirst = 1,
+    /// <summary>Removes one entry.</summary>
+    RemoveEntry = 2,
+    /// <summary>Removes every part of one root.</summary>
+    RemoveParts = 3,
+    /// <summary>Removes every entry of a store.</summary>
+    RemoveStore = 4,
+    /// <summary>Rejects the running block with the reason in the CU word.</summary>
+    Reject = 5,
+    /// <summary>Records the default record of an internal store that a missing entry reads.</summary>
+    SetDefaults = 6,
+}
+
+/// <summary>
+/// The DU words of a <see cref="GesBytecodeOpCode.TransactionPath"/> instruction beside its verbs, which are those of
+/// <see cref="GesChangeVerb"/> up to <see cref="GesChangeVerb.RemoveFirst"/>.
+/// </summary>
+internal static class GesPathVerb
+{
+    /// <summary>Jumps when the internal store knows the default records of the path.</summary>
+    internal const ushort Defaults = 8;
+    /// <summary>Records the default records of the path, which an absent record on it is made from.</summary>
+    internal const ushort SetDefaults = 9;
+}
+
+/// <summary>The operator of a <see cref="GesBytecodeOpCode.TransactionArithmetic"/> instruction, stored in its DU word.</summary>
+internal enum GesTransactionOperator : ushort
+{
+    /// <summary><c>add value to path</c>.</summary>
+    Add = 0,
+    /// <summary><c>subtract value from path</c>.</summary>
+    Subtract = 1,
+    /// <summary><c>scale path by factor</c>.</summary>
+    Scale = 2,
+    /// <summary><c>raise path to at least value</c>.</summary>
+    Raise = 3,
+    /// <summary><c>lower path to at most value</c>.</summary>
+    Lower = 4,
+}
+
+/// <summary>
+/// The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same
+/// name in camel case from the <c>reason</c> field of the block's <c>@Transaction</c>.
+/// </summary>
+public enum GesTransactionReason : ushort
+{
+    /// <summary>The block was not rejected.</summary>
+    None = 0,
+    /// <summary>The changed entries would exceed a store's byte limit.</summary>
+    StorageLimit = 1,
+    /// <summary>A handle, key or list index named no entry or element.</summary>
+    IndexOutOfBounds = 2,
+    /// <summary>A value did not have or convert to the field's type.</summary>
+    TypeMismatch = 3,
+    /// <summary>A record failed a field rule of its type.</summary>
+    FieldRule = 4,
+    /// <summary>The host does not own a type the block writes.</summary>
+    NotOwned = 5,
+    /// <summary>A type the block writes is read only for this host's scripts.</summary>
+    ReadOnly = 6,
+    /// <summary>A writable native source refused the block's changes.</summary>
+    SourceFailed = 7,
+    /// <summary>The block writes the types of more than one source; the host's own storage counts as one.</summary>
+    SeveralSources = 8,
+    /// <summary>The owner's native validator found that the author may not change a type of the request.</summary>
+    NoRight = 9,
+    /// <summary>The owner's native validator or participant refused the request; the log entry's <c>detail</c> may say why.</summary>
+    Refused = 10,
+    /// <summary>A check of the request stopped without deciding it.</summary>
+    Undecided = 11,
+    /// <summary>The owner could not take the request: its work queue is full.</summary>
+    OwnerLimit = 12,
+    /// <summary>No answer to the request arrived within the owner's change request timeout.</summary>
+    Unreachable = 13,
+    /// <summary>The owner already waits for as many answers of its participants as it allows.</summary>
+    PendingLimit = 14,
+    /// <summary>A base of the request no longer matched the owner's state, and the change did not converge.</summary>
+    Conflict = 15,
+    /// <summary>The request may overwrite another writer's change of a type declared <c>without overwrite</c>.</summary>
+    OverwriteForbidden = 16,
+    /// <summary>
+    /// The change would leave an entry without its root in a host that stores both (specs/HostRuntime.md#entries-and-their-root):
+    /// an entry it writes of a type attached to its root or declared <c>on remove cascade</c> or <c>on remove restrict</c> has no
+    /// root after it, it removes a root with an entry declared <c>on remove restrict</c>, or a load leaves one without.
+    /// </summary>
+    MissingRoot = 17,
+    /// <summary>
+    /// The owner no longer holds the before-images of the transaction to compensate: its compensation window passed, the
+    /// window is 0, or the bound of images dropped them (specs/HostRuntime.md#compensation). Only compensation answers
+    /// and <see cref="IGesRuntimeObserver.CompensationFailed"/> carry it.
+    /// </summary>
+    Expired = 18,
+    /// <summary>
+    /// The owner never applied the transaction to compensate: it rejected, parked or never received it. Only compensation
+    /// answers and <see cref="IGesRuntimeObserver.CompensationFailed"/> carry it.
+    /// </summary>
+    NotFound = 19,
+    /// <summary>
+    /// The transaction to compensate was applied by a participant, which cannot be compensated. Only compensation answers
+    /// and <see cref="IGesRuntimeObserver.CompensationFailed"/> carry it.
+    /// </summary>
+    NotCompensable = 20,
+    /// <summary>
+    /// Another session holds the lease of an entry the request changes or wants to lease (specs/HostRuntime.md#leases).
+    /// </summary>
+    Leased = 21,
 }
 
 /// <summary>
@@ -132,6 +314,18 @@ public enum GesBytecodeTypeKind : byte
     /// Message signature, arguments and tags.
     /// </summary>
     Message = 0x11,
+    /// <summary>
+    /// Handle of an object outside the host: type, identity and optional version.
+    /// </summary>
+    Handle = 0x12,
+    /// <summary>
+    /// Type value: a reference to a built-in, custom or handle type.
+    /// </summary>
+    Type = 0x13,
+    /// <summary>
+    /// Handler set value: distinct message signatures in their given order.
+    /// </summary>
+    HandlerSet = 0x14,
 
     /// <summary>
     /// Ordered immutable value collection.
@@ -174,6 +368,35 @@ public enum GesBytecodeTypeKind : byte
     /// Lazy built-in numeric series.
     /// </summary>
     Series = 0x31,
+
+    /// <summary>
+    /// Instant: milliseconds since 1970-01-01T00:00Z (specs/Semantics/Time.md).
+    /// </summary>
+    Instant = 0x40,
+    /// <summary>
+    /// Date and time of day without a zone: milliseconds since 1970-01-01T00:00.
+    /// </summary>
+    DateTime = 0x41,
+    /// <summary>
+    /// Calendar day without a zone: days since 1970-01-01.
+    /// </summary>
+    Date = 0x42,
+    /// <summary>
+    /// Time of day without a zone: milliseconds since midnight.
+    /// </summary>
+    Time = 0x43,
+    /// <summary>
+    /// ISO week of an ISO week-numbering year: weeks since the week of 1970-01-01.
+    /// </summary>
+    YearWeek = 0x44,
+    /// <summary>
+    /// Month of a year: months since 1970-01.
+    /// </summary>
+    YearMonth = 0x45,
+    /// <summary>
+    /// Amount of time of months, days and milliseconds with one sign.
+    /// </summary>
+    Duration = 0x46,
 
     /// <summary>
     /// Record or host-defined external value.
@@ -227,17 +450,18 @@ public enum GesBytecodeSeriesKind : ushort
 [StructLayout(LayoutKind.Sequential, Size = 16)]
 public struct GesBytecodeInstruction
 {
-    private const byte UnitMask = 0x1F;
-    private const byte InstructionFlagMask = 0xE0;
+    /// <summary>The unit field of the opcodes that carry a unit: bits 0 to 5 of <see cref="Modifiers"/>, UnitIds 0 to 63.</summary>
+    internal const byte UnitFieldMask = 0x3F;
 
     /// <summary>
     /// The operation, which determines how the operands are interpreted.
     /// </summary>
     public GesBytecodeOpCode OpCode;
     /// <summary>
-    /// The quantity unit ID in bits 0 to 4 and opcode-specific instruction flags in bits 5 to 7.
+    /// The opcode-defined modifiers: each opcode defines which flags, mode fields or unit field this byte holds, and
+    /// every bit it does not define is zero (specs/Bytecode.md#modifiers).
     /// </summary>
-    public byte UnitAndFlags;
+    public byte Modifiers;
     private ushort _word0;
     private ushort _word1;
     private ushort _word2;
@@ -367,36 +591,22 @@ public struct GesBytecodeInstruction
         set => Payload = unchecked((ulong)BitConverter.DoubleToInt64Bits(value));
     }
 
-    internal GesQuantityUnit Unit => DecodeUnit(UnitAndFlags);
+    internal GesQuantityUnit Unit => DecodeUnit(Modifiers);
 
-    internal GesInstructionFlag InstructionFlags => DecodeInstructionFlags(UnitAndFlags);
+    internal GesInstructionFlag InstructionFlags => (GesInstructionFlag)Modifiers;
 
     internal bool HasInstructionFlag(GesInstructionFlag flag)
-        => HasInstructionFlag(UnitAndFlags, flag);
+        => (Modifiers & (byte)flag) != 0;
 
-    internal void AddInstructionFlag(GesInstructionFlag flag)
-        => UnitAndFlags = WithInstructionFlag(UnitAndFlags, flag);
+    internal static byte EncodeModifiers(GesQuantityUnit? unit, GesInstructionFlag flags = GesInstructionFlag.None)
+        => EncodeModifiers(unit.ToStoredUnit(), flags);
 
-    internal static byte EncodeUnitAndFlags(GesQuantityUnit? unit, GesInstructionFlag flags = GesInstructionFlag.None)
-        => EncodeUnitAndFlags(unit.ToStoredUnit(), flags);
+    // Only the unit opcodes carry a unit and none of them a flag, so the two never share bits (specs/Bytecode.md#modifiers).
+    internal static byte EncodeModifiers(GesQuantityUnit unit, GesInstructionFlag flags = GesInstructionFlag.None)
+        => (byte)(((byte)unit.ToStoredUnit() & UnitFieldMask) | (byte)flags);
 
-    internal static byte EncodeUnitAndFlags(GesQuantityUnit unit, GesInstructionFlag flags = GesInstructionFlag.None)
-        => (byte)(((byte)unit.ToStoredUnit() & UnitMask) | ((byte)flags & InstructionFlagMask));
-
-    internal static GesQuantityUnit DecodeUnit(byte unitAndFlags)
-        => ((GesQuantityUnit)(unitAndFlags & UnitMask)).ToStoredUnit();
-
-    internal static GesInstructionFlag DecodeInstructionFlags(byte unitAndFlags)
-        => (GesInstructionFlag)(unitAndFlags & InstructionFlagMask);
-
-    internal static bool HasInstructionFlag(byte unitAndFlags, GesInstructionFlag flag)
-        => (unitAndFlags & (byte)flag) != 0;
-
-    internal static byte WithInstructionFlag(byte unitAndFlags, GesInstructionFlag flag)
-        => (byte)(unitAndFlags | ((byte)flag & InstructionFlagMask));
-
-    internal static byte WithoutInstructionFlags(byte unitAndFlags)
-        => (byte)(unitAndFlags & UnitMask);
+    internal static GesQuantityUnit DecodeUnit(byte modifiers)
+        => ((GesQuantityUnit)(modifiers & UnitFieldMask)).ToStoredUnit();
 }
 
 /// <summary>
@@ -507,7 +717,7 @@ public enum GesBytecodeOpCode : byte
     /// </summary>
     CastCustom = 0x15,
     /// <summary>
-    /// Converts <c>X</c> to the numeric unit carried in <c>UnitAndFlags</c>. Units are not represented as declared type
+    /// Converts <c>X</c> to the numeric unit carried in <c>Modifiers</c>. Units are not represented as declared type
     /// kinds.
     /// </summary>
     CastUnit = 0x16,
@@ -526,7 +736,7 @@ public enum GesBytecodeOpCode : byte
     /// </summary>
     CheckCustomType = 0x19,
     /// <summary>
-    /// Writes whether <c>X</c> has the numeric unit carried in <c>UnitAndFlags</c>. Units are not represented as
+    /// Writes whether <c>X</c> has the numeric unit carried in <c>Modifiers</c>. Units are not represented as
     /// declared type kinds.
     /// </summary>
     CheckUnit = 0x1A,
@@ -712,6 +922,46 @@ public enum GesBytecodeOpCode : byte
     /// Writes <c>X</c> when it has a value, otherwise <c>Y</c>.
     /// </summary>
     Default = 0x45,
+    /// <summary>
+    /// Writes the number of objects of the store <c>@Name</c> named by <c>TypeOperand</c>, or <c>nothing</c> when the type does not enumerate.
+    /// </summary>
+    CountStore = 0x46,
+    /// <summary>
+    /// Writes the handles of the store <c>@Name</c> named by <c>TypeOperand</c> as a List in key order.
+    /// </summary>
+    KeysOfStore = 0x47,
+    /// <summary>
+    /// Writes the states of the store <c>@Name</c> named by <c>TypeOperand</c> as a List in key order.
+    /// </summary>
+    ValuesOfStore = 0x48,
+    /// <summary>
+    /// Writes the store <c>@Name</c> named by <c>TypeOperand</c> as a List of Maps with <c>key</c> and <c>value</c> in key order.
+    /// </summary>
+    EntriesOfStore = 0x49,
+    /// <summary>
+    /// Writes the number of parts of the root handle in <c>X</c> in the store <c>@Name</c> named by <c>TypeOperand</c>.
+    /// </summary>
+    CountParts = 0x4A,
+    /// <summary>
+    /// Writes the part handles of the root handle in <c>X</c> in the store <c>@Name</c> named by <c>TypeOperand</c> as a List in key order.
+    /// </summary>
+    KeysOfParts = 0x4B,
+    /// <summary>
+    /// Writes the states of the parts of the root handle in <c>X</c> in the store <c>@Name</c> named by <c>TypeOperand</c> as a List in key order.
+    /// </summary>
+    ValuesOfParts = 0x4C,
+    /// <summary>
+    /// Writes the parts of the root handle in <c>X</c> in the store <c>@Name</c> named by <c>TypeOperand</c> as a List of Maps with <c>key</c> and <c>value</c> in key order.
+    /// </summary>
+    EntriesOfParts = 0x4D,
+    /// <summary>
+    /// Loads the type value whose canonical reference text is the <c>StringIndex</c> constant, such as <c>:Quantity(m)</c>.
+    /// </summary>
+    LoadType = 0x4E,
+    /// <summary>
+    /// Writes the runtime type of <c>X</c>: a type value, the signature of a Message as a Handler, or Nothing for Nothing.
+    /// </summary>
+    TypeOf = 0x4F,
 
     #endregion
 
@@ -1272,6 +1522,83 @@ public enum GesBytecodeOpCode : byte
     SplitText = 0xDF,
     /// <summary>Materializes the ordered Cartesian product of two Lists as two-element Lists.</summary>
     Cartesian = 0xE0,
+    /// <summary>
+    /// Emits after a time quantity under a sender-scoped name, replacing an earlier entry of that name, optionally
+    /// repeating every period, and writes host acceptance to the destination register.
+    /// </summary>
+    EmitNamed = 0xE1,
+    /// <summary>
+    /// Publishes after a time quantity under a sender-scoped name, replacing an earlier entry of that name, optionally
+    /// repeating every period, and writes host acceptance to the destination register.
+    /// </summary>
+    PublishNamed = 0xE2,
+    /// <summary>
+    /// Cancels the sending instance's timers by name, all named timers, or all named and unnamed delayed sends, and
+    /// writes whether anything was removed to the destination register.
+    /// </summary>
+    CancelTimers = 0xE3,
+    /// <summary>Begins a transaction block; the Overwrite flag marks a block without a base for its sets.</summary>
+    TransactionBegin = 0xE4,
+    /// <summary>
+    /// Stages an arithmetic verb (add, subtract, scale, raise, lower; the operator in DU) on a number field or list element,
+    /// or element-wise on a number list, of the internal store named by its StringIndex, against the value the verbs before
+    /// it in the running block left.
+    /// </summary>
+    TransactionArithmetic = 0xE5,
+    /// <summary>Stages a value for an entry, a field or a list element of an internal store in the running block.</summary>
+    TransactionStore = 0xE6,
+    /// <summary>
+    /// Stages a list verb (append, remove first), a removal (an entry, a root's parts, a store) or a rejection in the
+    /// running block.
+    /// </summary>
+    TransactionVerb = 0xE7,
+    /// <summary>Moves to the next entry of a store the running block changed and reads its pending record, or jumps when none is left.</summary>
+    TransactionNext = 0xE8,
+    /// <summary>Replaces the pending record of the entry <see cref="TransactionNext"/> read with its normalized record.</summary>
+    TransactionReplace = 0xE9,
+    /// <summary>Commits or rejects the running block and optionally writes its <c>@Transaction</c> handle.</summary>
+    TransactionCommit = 0xEA,
+    /// <summary>Makes the handle of an internal store's entry from its id, or its root and part; a key out of range gives Nothing.</summary>
+    MakeHandle = 0xEB,
+    /// <summary>Reads the logical bytes an internal store uses.</summary>
+    StoreBytes = 0xEC,
+    /// <summary>
+    /// Jumps when the running block already holds the default record of the internal store named by its StringIndex; otherwise
+    /// falls through to the instructions that build it and record it with <see cref="GesTransactionVerbKind.SetDefaults"/>.
+    /// </summary>
+    TransactionDefaults = 0xED,
+    /// <summary>
+    /// Emits once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+    /// under a sender-scoped name, and writes whether the host set it up or queued it to the destination register.
+    /// </summary>
+    EmitOn = 0xEE,
+    /// <summary>
+    /// Publishes once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+    /// under a sender-scoped name, and writes whether the host set it up or queued it to the destination register.
+    /// </summary>
+    PublishOn = 0xEF,
+    /// <summary>
+    /// Subscribes the running instance to a handle's target (the handle in X, AU 0), a store (its type name as Text in X,
+    /// AU 1) or a root's parts (the type name in X and the root's handle in Y, AU 2) and writes whether the host holds the
+    /// subscription to the destination register.
+    /// </summary>
+    Subscribe = 0xF0,
+    /// <summary>
+    /// Ends the running instance's subscription to a handle's target (AU 0), a store (AU 1) or a root's parts (AU 2), with
+    /// the operands of <see cref="Subscribe"/>, and writes whether the instance held it to the destination register.
+    /// </summary>
+    Unsubscribe = 0xF1,
+    /// <summary>
+    /// Writes whether <c>X</c> is a Message or Handler of the signature in the message shape <c>ListIndex</c>, which is
+    /// <c>[messageNameStringIndex, argumentNameStringIndex...]</c>.
+    /// </summary>
+    CheckSignature = 0xF2,
+    /// <summary>
+    /// Stages any verb but a removal of entries at a place inside a field of an entry: <c>CU</c> is the path's text with
+    /// <c>[]</c> for each index, <c>BU</c> the list of the registers that hold the indexes and <c>DU</c> the verb. Two more
+    /// values of <c>DU</c> teach an internal store the default records of the path.
+    /// </summary>
+    TransactionPath = 0xF3,
 
     #endregion
 }

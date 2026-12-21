@@ -85,3 +85,54 @@ class MessageApiTests(unittest.TestCase):
         actual['json'] = {}
         with self.assertRaises(InvalidDocument):
             compare(case, {'status': 'ok', 'message': actual})
+
+
+class MessageDerivationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cases = read_corpus([Path(__file__).resolve().parents[2] / 'suites/api/message-derivation.md'])
+
+    def case(self, suffix):
+        return copy.deepcopy(next(c for c in self.cases if c.id.endswith('/' + suffix)))
+
+    def test_derivations_are_prepared_and_need_their_capability(self):
+        from core.runner import case_request
+        leading = self.case('leading-argument')
+        self.assertEqual({'name': ' bot ', 'value': prepare(leading)['derive']['leading']['value']}, prepare(leading)['derive']['leading'])
+        self.assertIn('message-derivation', case_request(leading, None)['requires']['optional'])
+        leading.metadata['requires'] = {}
+        with self.assertRaises(InvalidDocument):
+            case_request(leading, None)
+
+    def test_invalid_derivations_and_expectations_are_rejected(self):
+        for change in (
+                lambda c: c.metadata['messageApi']['derive'].update({'arguments': []}),
+                lambda c: c.metadata['messageApi']['derive'].update({'other': 1}),
+                lambda c: c.metadata['messageApi']['derive'].update({'tags': 'radio'}),
+                lambda c: c.metadata['messageApi'].update({'derive': {}}),
+                lambda c: c.metadata['messageApi'].pop('derive'),
+                lambda c: c.metadata['messageApi'].pop('compareMessage'),
+                lambda c: c.expected['message'].update({'derivedError': 'invalidTag'}),
+                lambda c: c.expected['message'].update({'derivedTags': 'radar'}),
+                lambda c: c.expected['message'].update({'derivedEquals': 1})):
+            case = self.case('leading-argument')
+            change(case)
+            with self.assertRaises(InvalidDocument):
+                prepare(case)
+        error = self.case('tags-invalid')
+        error.expected['message']['derivedError'] = 'invalidMessage'
+        with self.assertRaises(InvalidDocument):
+            prepare(error)
+
+    def test_derived_observations_are_compared_exactly(self):
+        case = self.case('leading-argument')
+        prepare(case)
+        base = {'normalized': prepare(case)['message'], 'name': 'Sensed', 'signatureId': 'Sensed(part,contact)', 'messageSignatureId': 'Sensed(part,contact)',
+                'matches': True, 'argumentCount': 2, 'messageEquals': False, 'messageHashEquals': False}
+        derived = {'derivedSignatureId': 'Sensed(bot,part,contact)', 'derivedTags': ['radar', 'part'], 'derivedEquals': True, 'derivedHashEquals': True, 'derivedJsonEquals': True}
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'message': {**base, **derived}})[0])
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'message': {**base, **derived, 'derivedTags': ['part', 'radar']}})[0])
+        self.assertEqual('failed', compare(case, {'status': 'ok', 'message': {**base, 'derivedError': 'duplicateArgumentName'}})[0])
+        for invalid in ({**base}, {**base, **derived, 'derivedError': 'invalidTag'}, {**base, 'derivedSignatureId': 'Sensed()'}):
+            with self.assertRaises(InvalidDocument):
+                compare(case, {'status': 'ok', 'message': invalid})

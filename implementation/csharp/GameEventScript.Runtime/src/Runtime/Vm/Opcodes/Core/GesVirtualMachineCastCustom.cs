@@ -14,6 +14,22 @@ internal partial class GesVirtualMachine
     {
         var dst = new GesValue();
         var typeName = FetchStringByPointer(typeTextPointer);
+        // A handle type checks without converting; a handle casts only to its type's state schema.
+        if (typeName.Length > 0 && typeName[0] == '@')
+        {
+            var text = new HandleTypeText(typeName);
+            if (!IsHandleType(in xValue, typeName)) SetNothing(destinationRegister);
+            else if (text.Projected) CastHandleView(destinationRegister, in xValue, (GesHandle)xValue.ObjectValue!, in text);
+            else SetValue(destinationRegister, in xValue);
+            return;
+        }
+
+        if (xValue.ObjectValue is GesHandle handle)
+        {
+            if (!TryCastHandleState(destinationRegister, handle, typeName)) SetNothing(destinationRegister);
+            return;
+        }
+
         if (IsCustomType(in xValue, typeName))
         {
             if (xValue.Kind is Custom)
@@ -27,6 +43,8 @@ internal partial class GesVirtualMachine
             SetValue(destinationRegister, in dst);
             return;
         }
+
+        if (xValue.CustomTypeName is { } recordName && TryProjectRecord(destinationRegister, in xValue, recordName, typeName)) return;
 
         if (xValue.Kind is Map && xValue.ObjectValue is GesValueMap map)
         {

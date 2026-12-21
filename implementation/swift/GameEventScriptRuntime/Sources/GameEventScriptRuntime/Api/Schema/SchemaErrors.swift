@@ -14,6 +14,9 @@ public struct GesSchemaError: Error, Sendable, Equatable {
     public let column: Int
     /// Informative text, not a portable comparison value.
     public let message: String
+    /// The other declaration a conflict involves, such as the first of two shared constants of one name, or `nil`; its
+    /// `moduleName` is empty.
+    public internal(set) var other: GesSourceLocation? = nil
 }
 
 /// A value that cannot be encoded, or data that is not a valid encoding. The error names the field path and holds no value
@@ -40,6 +43,12 @@ public struct GesWireError: Error, Sendable, Equatable {
     public static let invalidNumber = "wire.invalidNumber"
     /// The code `wire.invalidPadding`: a padding bit is not zero.
     public static let invalidPadding = "wire.invalidPadding"
+    /// The code `wire.invalidKeyOrder`: the keys of a handle Map are not strictly ascending.
+    public static let invalidKeyOrder = "wire.invalidKeyOrder"
+    /// The code `wire.missingVersion`: an `@Name~` field receives a handle without a version.
+    public static let missingVersion = "wire.missingVersion"
+    /// The code `wire.unresolvedRef`: a handle that still holds a ref reaches the wire.
+    public static let unresolvedRef = "wire.unresolvedRef"
     /// The code `wire.limitExceeded`: the record exceeds the caller's byte limit.
     public static let limitExceeded = "wire.limitExceeded"
     /// The code `wire.outOfRange`: a value is outside its range, not finite in a quantized field, or more than 2^50 steps from zero.
@@ -62,6 +71,8 @@ public struct GesWireError: Error, Sendable, Equatable {
     public static let unknownTag = "wire.unknownTag"
     /// The code `wire.tooLong`: a Text, Tag, List or Dice exceeds its `max`.
     public static let tooLong = "wire.tooLong"
+    /// The code `wire.tooShort`: a fixed List, written `exactly n`, holds fewer than its `n` elements.
+    public static let tooShort = "wire.tooShort"
     /// The code `wire.tooDeep`: a recursive List holds records deeper than its `depth`.
     public static let tooDeep = "wire.tooDeep"
     /// The code `wire.bufferTooSmall`: the caller's buffer is too small.

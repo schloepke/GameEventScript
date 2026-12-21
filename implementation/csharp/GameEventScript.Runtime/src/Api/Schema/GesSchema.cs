@@ -1,6 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using GameEventScript.Syntax;
@@ -33,7 +34,12 @@ public enum GesSchemaDefaultKind : byte
     Field,
     /// <summary>A record literal of a field whose type is a schema: the fields it names, each other field taking its own
     /// default.</summary>
-    Record
+    Record,
+    /// <summary>The empty value of a Map field, written <c>[:]</c>, or of a List field, written <c>[]</c>.</summary>
+    Empty,
+    /// <summary>A text literal of a Text field, such as <c>"17:00"</c> or <c>""</c>, or of a date and time field, kept as its
+    /// canonical text, such as <c>17:00</c> for <c>'1700'</c>.</summary>
+    Text
 }
 
 /// <summary>The value a field takes when a value or document leaves it out, declared with <c>default</c>; the wire always
@@ -61,7 +67,8 @@ public sealed class GesSchemaDefaultInfo
     public bool Boolean { get; }
 
     /// <summary>Gets the tag without <c>#</c> of a <see cref="GesSchemaDefaultKind.Tag"/> default, the sibling field of a
-    /// <see cref="GesSchemaDefaultKind.Field"/> default, or an empty string.</summary>
+    /// <see cref="GesSchemaDefaultKind.Field"/> default, the text of a <see cref="GesSchemaDefaultKind.Text"/> default, or an
+    /// empty string.</summary>
     public string Name { get; }
 
     /// <summary>Gets the fields a <see cref="GesSchemaDefaultKind.Record"/> default names, in the field order of its schema;
@@ -82,7 +89,8 @@ public sealed class GesSchemaDefaultEntryInfo
     public string Name { get; }
 
     /// <summary>Gets the value: a <see cref="GesSchemaDefaultKind.Number"/>, <see cref="GesSchemaDefaultKind.Boolean"/>,
-    /// <see cref="GesSchemaDefaultKind.Tag"/> or nested <see cref="GesSchemaDefaultKind.Record"/> default.</summary>
+    /// <see cref="GesSchemaDefaultKind.Tag"/>, <see cref="GesSchemaDefaultKind.Text"/> or nested
+    /// <see cref="GesSchemaDefaultKind.Record"/> default.</summary>
     public GesSchemaDefaultInfo Value { get; }
 }
 
@@ -148,10 +156,10 @@ public sealed class GesSchemaAxisInfo
         var constraints = axis.Constraints;
         IsInteger = constraints.Integer;
         IsWrapping = constraints.Wrapping;
-        Lower = GesSchemaType.Bound(constraints.Lower);
-        Upper = GesSchemaType.Bound(constraints.Upper);
-        Step = GesSchemaType.Bound(constraints.Step);
-        Delta = GesSchemaType.Bound(constraints.Delta);
+        Lower = GesSchemaType.BoundOf(constraints.Lower);
+        Upper = GesSchemaType.BoundOf(constraints.Upper);
+        Step = GesSchemaType.BoundOf(constraints.Step);
+        Delta = GesSchemaType.BoundOf(constraints.Delta);
     }
 
     /// <summary>Gets the axis: <c>x</c>, <c>y</c> or <c>z</c>, or <c>radius</c> for the radius of a Disc.</summary>
@@ -186,23 +194,84 @@ public sealed class GesSchemaType
         var constraints = type.Constraints;
         IsInteger = constraints.Integer;
         IsWrapping = constraints.Wrapping;
-        Lower = Bound(constraints.Lower);
-        Upper = Bound(constraints.Upper);
-        Step = Bound(constraints.Step);
-        Delta = Bound(constraints.Delta);
+        Lower = BoundOf(constraints.Lower);
+        Upper = BoundOf(constraints.Upper);
+        Step = BoundOf(constraints.Step);
+        Delta = BoundOf(constraints.Delta);
+        DurationForm = type.DurationForm;
         Tags = new GesReadOnlyArray<string>(type.Tags);
         TagSet = type.TagSet;
+        Union = type.Union;
+        Named = type.Named;
         Label = type.Label;
         Max = type.Max;
+        IsUntrimmed = type.Untrimmed;
+        IsExact = type.Exact;
         Element = GesSchema.Types(type.Element ?? []);
         Depth = type.Depth;
         var axes = new List<GesSchemaAxisInfo>();
         foreach (var axis in type.Axes ?? []) axes.Add(new GesSchemaAxisInfo(axis));
         Axes = new GesReadOnlyArray<GesSchemaAxisInfo>(axes);
         Schema = type.Reference?.Public;
+        HandleType = type.Handle?.Public;
+        IsVersioned = type.Versioned;
+        Projection = type.Projection?.Public;
+        Within = type.Within?.Public;
+        Bound = type.Bound;
+        if (type.BoundHandle is { } boundHandle) HandleType = boundHandle.Public;
+        if (type.BoundSchema is { } boundSchema) Schema = boundSchema.Public;
+        BoundType = type.BoundNamed;
+        AnchorKind = type.Anchor;
+        Anchor = type.AnchorName;
+        AnchorList = type.EntryList?.List ?? "";
+        Roots = new GesReadOnlyArray<string>(type.Roots);
+        IsRelative = type.Relative;
+        RelativeTo = type.RelativeTo;
+        RelativeToEnclosing = type.Enclosing;
+        EnclosingTagClause = TagClause(type);
+        ConditionClause = Conditions(type);
     }
 
-    internal static GesSchemaBound? Bound(GesResolvedValue? value) => value is null ? null : new GesSchemaBound(value);
+    // The clauses after an anchor's name as a reader writes them, such as `.slots by kind (#fill: slot) or first unless optional
+    // when kind (#view)`, or an empty string.
+    private static string Conditions(GesResolvedType type)
+    {
+        var builder = new System.Text.StringBuilder();
+        if (type.EntryList is { } list)
+        {
+            builder.Append('.').Append(list.List);
+            list.WriteBy(builder, type.OrFirst, ": ", ", ");
+        }
+        else if (type.OrFirst) builder.Append(" or first");
+
+        if (type.When.Length > 0)
+            builder.Append(" when ").Append(type.When).Append(" (").Append(string.Join(", ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))).Append(')');
+        return builder.ToString();
+    }
+
+    // The enclosing tag clause as a reader writes it, ` or t (#a: :A, #b: :List(:B) max 4)`, or an empty string.
+    private static string TagClause(GesResolvedType type)
+    {
+        if (type.EnclosingTag.Length == 0) return "";
+        var builder = new System.Text.StringBuilder(" or ").Append(type.EnclosingTag).Append(" (");
+        for (var index = 0; index < type.TagStarts.Length; index++)
+        {
+            var start = type.TagStarts[index];
+            if (index > 0) builder.Append(", ");
+            builder.Append('#').Append(start.Tag).Append(": ");
+            if (start.Type.Named.Length > 0) builder.Append(':').Append(start.Type.Named);
+            else if (start.Type.Kind == GesSchemaTypeKind.Reference) builder.Append(':').Append(start.Start.Name);
+            else
+            {
+                builder.Append(":List(:").Append(start.Start.Name).Append(')');
+                if (start.Type.Max is { } max) builder.Append(start.Type.Exact ? " exactly " : " max ").Append(max);
+            }
+        }
+
+        return builder.Append(')').ToString();
+    }
+
+    internal static GesSchemaBound? BoundOf(GesResolvedValue? value) => value is null ? null : new GesSchemaBound(value);
 
     /// <summary>Gets the kind of type.</summary>
     public GesSchemaTypeKind Kind { get; }
@@ -216,11 +285,16 @@ public sealed class GesSchemaType
     /// <summary>Gets whether the range wraps around.</summary>
     public bool IsWrapping { get; }
 
-    /// <summary>Gets the lower bound, if there is a range.</summary>
+    /// <summary>Gets the lower bound, if there is a range; for a date and time type the count of its text, such as days since
+    /// 1970-01-01 for a Date or the milliseconds of an exact Duration (specs/Schemas.md#date-and-time).</summary>
     public GesSchemaBound? Lower { get; }
 
-    /// <summary>Gets the upper bound, if there is a range.</summary>
+    /// <summary>Gets the upper bound, if there is a range; for a date and time type the count of its text.</summary>
     public GesSchemaBound? Upper { get; }
+
+    /// <summary>Gets the parts a <see cref="GesSchemaTypeKind.Duration"/> holds; <see cref="GesSchemaDurationForm.Full"/> for
+    /// every other type.</summary>
+    public GesSchemaDurationForm DurationForm { get; }
 
     /// <summary>Gets the step, if the number is quantized.</summary>
     public GesSchemaBound? Step { get; }
@@ -235,12 +309,47 @@ public sealed class GesSchemaType
     /// hash and does not change the encoding.</summary>
     public string TagSet { get; }
 
+    /// <summary>Gets the name of the declared union, <c>type :Name as ...</c> with several alternatives, when the field, List
+    /// element or Map value this alternative belongs to is that union written by name, or an empty string; every alternative
+    /// of it carries the name. A named union flattened into another union, and a named type of one alternative, leave it
+    /// empty; the name belongs to no hash and does not change the encoding.</summary>
+    public string Union { get; }
+
+    /// <summary>Gets the name of the named type of one alternative, <c>type :Name as ...</c>, that the field, List element, Map
+    /// value or union alternative was written as, or an empty string; where one named type names another, the name written at
+    /// the use wins. A type written in place leaves it empty, and so does a named union of several alternatives, which
+    /// <see cref="Union"/> names; the name belongs to no hash and does not change the encoding.</summary>
+    public string Named { get; }
+
     /// <summary>Gets the label of a union alternative, as in <c>bind: :Loadout_UnitBind</c>, or an empty string; generated code
     /// names the alternative after it, and it belongs to no hash.</summary>
     public string Label { get; }
 
+    // The type name of a union alternative in its path, such as `facing:Tag`. Several Quantity alternatives differ by unit,
+    // so each then names its unit as the canonical form does: `size:Quantity(displayPoint)` (specs/Schemas.md#rules).
+    internal static string AlternativeTypeName(GesSchemaTypeKind kind, string referenceName, GesQuantityUnit unit, bool byUnit) => kind switch
+    {
+        GesSchemaTypeKind.Reference => referenceName,
+        GesSchemaTypeKind.Handle => "@" + referenceName,
+        GesSchemaTypeKind.Quantity when byUnit => "Quantity(" + unit.ToTypeName() + ")",
+        _ => kind.ToString()
+    };
+
+    // The label that names a union alternative in generated code: its own, or for a Quantity beside another its unit's
+    // type name, such as `displayPoint`; empty when the alternative is named after its type.
+    internal static string AlternativeLabel(string label, GesSchemaTypeKind kind, GesQuantityUnit unit, bool byUnit)
+        => label.Length == 0 && byUnit && kind == GesSchemaTypeKind.Quantity ? unit.ToTypeName() : label;
+
     /// <summary>Gets the maximum of a Text in UTF-8 bytes, of a List in elements or of a Poly in points, if there is one.</summary>
     public long? Max { get; }
+
+    /// <summary>Gets whether a Text is written <c>untrimmed</c>: white space at its ends counts, so a network that trims its
+    /// client's Texts leaves it as it is (specs/Schemas.md#untrimmed-text).</summary>
+    public bool IsUntrimmed { get; }
+
+    /// <summary>Gets whether a List is fixed, written <c>exactly n</c>: it always holds <see cref="Max"/> elements, which the
+    /// wire writes without a count.</summary>
+    public bool IsExact { get; }
 
     /// <summary>Gets the alternatives of a List's element; empty when any element is allowed.</summary>
     public GesReadOnlyArray<GesSchemaType> Element { get; }
@@ -253,8 +362,67 @@ public sealed class GesSchemaType
     /// full: x, y and z, x and y of a Poly, or x, y and the radius of a Disc.</summary>
     public GesReadOnlyArray<GesSchemaAxisInfo> Axes { get; }
 
-    /// <summary>Gets the schema a <see cref="GesSchemaTypeKind.Reference"/> refers to.</summary>
+    /// <summary>Gets the schema a <see cref="GesSchemaTypeKind.Reference"/> refers to, or that a <see cref="GesSchemaTypeKind.Type"/>
+    /// written <c>:Type of :Name</c> names.</summary>
     public GesSchema? Schema { get; }
+
+    /// <summary>Gets the handle type of a <see cref="GesSchemaTypeKind.Handle"/>, the key type of a handle Map, or the handle type
+    /// a <see cref="GesSchemaTypeKind.Type"/> written <c>:Type of @Name</c> names; null for every other type.</summary>
+    public GesHandleType? HandleType { get; }
+
+    /// <summary>Gets the kind of type a <see cref="GesSchemaTypeKind.Type"/> holds; <see cref="GesSchemaTypeBound.Any"/> for every
+    /// other type (specs/Schemas.md#dependent-fields).</summary>
+    public GesSchemaTypeBound Bound { get; }
+
+    /// <summary>Gets the named type a <see cref="GesSchemaTypeKind.Type"/> written <c>:Type of :Name</c> names, <c>type :Name as
+    /// ...</c>, or an empty string; a schema it names is <see cref="Schema"/>.</summary>
+    public string BoundType { get; }
+
+    /// <summary>Gets how a dependent field relates to its anchor: a <see cref="GesSchemaTypeKind.Text"/> path, name or argument,
+    /// a <see cref="GesSchemaTypeKind.Handler"/> in a set, a <see cref="GesSchemaTypeKind.Dependent"/> value or a covering
+    /// <see cref="GesSchemaTypeKind.List"/>; <see cref="GesSchemaAnchorKind.None"/> without one.</summary>
+    public GesSchemaAnchorKind AnchorKind { get; }
+
+    /// <summary>Gets the field the constraint names, looked up in the own record and then outward, or an empty string.</summary>
+    public string Anchor { get; }
+
+    /// <summary>Gets the List <c>l</c> of a name written <c>name in h.l</c> or a List written <c>covering h.l by ...</c>: a keyed
+    /// List in the state of the entry that the handle field <see cref="Anchor"/> names (specs/Schemas.md#names-in-another-entry), or
+    /// an empty string for an anchor of the own entry.</summary>
+    public string AnchorList { get; }
+
+    /// <summary>Gets the root lists of a path written <c>with roots r, s</c>, in written order; empty for every other type.</summary>
+    public GesReadOnlyArray<string> Roots { get; }
+
+    /// <summary>Gets whether a path is written <c>relative</c>, with or without <c>to</c>.</summary>
+    public bool IsRelative { get; }
+
+    /// <summary>Gets the sibling of a path written <c>relative to g</c>, or an empty string.</summary>
+    public string RelativeTo { get; }
+
+    /// <summary>Gets the enclosing field of a path written <c>relative to enclosing g</c>, or an empty string; a path
+    /// written plain <c>relative</c> continues the enclosing field of its own name.</summary>
+    public string RelativeToEnclosing { get; }
+
+    // The clause `or t (#a: :A, ...)` after `relative to enclosing g` as a reader writes it, or an empty string; generated
+    // model comments describe the field with it.
+    internal string EnclosingTagClause { get; }
+
+    // The List `.l` in another entry and the clauses `by`, `or first`, `unless b` and `when t (#a, ...)` after an anchor as a reader
+    // writes them, or an empty string; for the same comments.
+    internal string ConditionClause { get; }
+
+    /// <summary>Gets whether a handle is written <c>@Name~</c> and carries its version.</summary>
+    public bool IsVersioned { get; }
+
+    /// <summary>Gets the projection a handle written <c>@Name(:P)</c> reads through; null for every other type
+    /// (specs/Schemas.md#projections).</summary>
+    public GesSchema? Projection { get; }
+
+    /// <summary>Gets the filtered projection of a handle written <c>@Name in :P</c>, whose rule the entry a document names
+    /// passes when a store is read; the handle itself keeps its full view. Null for every other type
+    /// (specs/Schemas.md#restricted-handles).</summary>
+    public GesSchema? Within { get; }
 }
 
 /// <summary>A field of a schema or an argument of a message.</summary>
@@ -266,6 +434,7 @@ public sealed class GesSchemaFieldInfo
         IsUnlabeled = field.Unlabeled;
         IsOptional = field.Marker == GesSchemaFieldMarker.Optional;
         IsKey = field.Marker == GesSchemaFieldMarker.Key;
+        Block = field.Block;
         Alternatives = GesSchema.Types(field.Alternatives);
         Default = field.Default is { } fallback ? new GesSchemaDefaultInfo(fallback) : null;
     }
@@ -281,6 +450,11 @@ public sealed class GesSchemaFieldInfo
 
     /// <summary>Gets whether the field is the key of its schema.</summary>
     public bool IsKey { get; }
+
+    /// <summary>Gets the part of a block the field fills, as its <c>block</c> marker names it, or
+    /// <see cref="GesSchemaBlockPart.None"/>. Markers only choose how a document may spell the record: they are not part of
+    /// the canonical form or any hash, and a projection's fields carry none.</summary>
+    public GesSchemaBlockPart Block { get; }
 
     /// <summary>Gets the types of the field: one, or the alternatives of a union in source order.</summary>
     public GesReadOnlyArray<GesSchemaType> Alternatives { get; }
@@ -299,6 +473,7 @@ public sealed class GesSchemaComputedFieldInfo
         Name = field.Name;
         Kind = field.Kind;
         Unit = field.Unit;
+        IsInteger = field.Integer;
         IsOptional = field.Optional;
         var builder = new System.Text.StringBuilder();
         GesComputedCanonical.Write(field.Expression, builder);
@@ -316,6 +491,9 @@ public sealed class GesSchemaComputedFieldInfo
 
     /// <summary>Gets the unit of a Quantity or a spatial value.</summary>
     public GesQuantityUnit Unit { get; }
+
+    /// <summary>Gets whether the field is written <c>integer</c>: its value is whole and lies within Int64, as binding proved.</summary>
+    public bool IsInteger { get; }
 
     /// <summary>Gets whether the value may be absent, which generated code then gives an optional type.</summary>
     public bool IsOptional { get; }
@@ -422,6 +600,10 @@ public sealed class GesSchema
     /// that is not packed.</summary>
     public int PackedBits { get; }
 
+    /// <summary>Gets the source of a projection, the schema or projection it selects its fields from; null for any other
+    /// declaration (specs/Schemas.md#projections).</summary>
+    public GesSchema? Source => _declaration.Source?.Public;
+
     /// <summary>Gets the schemas whose fields this schema takes with <c>with</c>, in declared order. Their fields are part of
     /// <see cref="Fields"/>, as if written in place.</summary>
     public GesReadOnlyArray<GesSchemaTakeInfo> Takes { get; private set; }
@@ -435,7 +617,8 @@ public sealed class GesSchema
     /// <summary>Gets the parameters it reaches, in ascending name order.</summary>
     public GesReadOnlyArray<GesSchemaParameterInfo> Parameters { get; private set; }
 
-    /// <summary>Gets the fields of a schema or the arguments of a message, in declared order.</summary>
+    /// <summary>Gets the fields of a schema, the arguments of a message or the parameters of a message set, in declared
+    /// order.</summary>
     public GesReadOnlyArray<GesSchemaFieldInfo> Fields { get; private set; }
 
     /// <summary>Gets the fields of a schema written <c>computed by</c>, own and taken, in the order their expressions may read
@@ -458,6 +641,20 @@ public sealed class GesSchema
     /// or a value of another kind, or a value breaks a rule.</exception>
     public GesBoundSchema Bind(GesSchemaParameters? parameters = null) => GesSchemaBinder.Bind(_declaration, parameters ?? new GesSchemaParameters());
 
+    /// <summary>Binds the declaration as a type that a root reaches, as the generation layout and generated code bind each
+    /// type on its own. It binds as <see cref="Bind"/> does, except that the anchors and root lists its dependent fields look
+    /// up in the records that enclose it are not checked: a root that reaches it checks them. The bytes, hashes and values are
+    /// those of <see cref="Bind"/>, since a dependent field encodes as its base type.</summary>
+    /// <param name="parameters">The values of the parameters it reaches, if it has any.</param>
+    /// <returns>The immutable bound schema.</returns>
+    /// <exception cref="GesSchemaException">As <see cref="Bind"/>, except for an anchor or root list that only an enclosing
+    /// record holds.</exception>
+    public GesBoundSchema BindReached(GesSchemaParameters? parameters = null) => GesSchemaBinder.Bind(_declaration, parameters ?? new GesSchemaParameters(), asRoot: false);
+
+    // Whether a dependent field of the declaration looks up an anchor or root list that only an enclosing record can hold,
+    // so that the declaration cannot be a root (specs/Schemas.md#dependent-fields).
+    internal bool NeedsEnclosingRecord => GesSchemaAnchors.NeedsEnclosingRecord(_declaration);
+
     /// <summary>Checks a GES document against this schema, whatever its header says.</summary>
     /// <param name="text">The document text.</param>
     /// <param name="parameters">Parameter values; a bound whose parameter has no value is not checked.</param>
@@ -471,7 +668,7 @@ public sealed class GesSchema
     // Declarations can refer to each other, so the sets are filled once every declaration has its object.
     internal void Complete()
     {
-        var parameters = new SortedDictionary<string, GesSchemaTypeSyntax>(System.StringComparer.Ordinal);
+        var parameters = new SortedDictionary<string, GesSchemaTypeSyntax>(GesText.ScalarComparer);
         GesSchemaCanonical.Reach(_declaration, [], parameters);
         var infos = new List<GesSchemaParameterInfo>();
         foreach (var parameter in parameters) infos.Add(new GesSchemaParameterInfo(parameter.Key, parameter.Value.Kind, parameter.Value.Unit));

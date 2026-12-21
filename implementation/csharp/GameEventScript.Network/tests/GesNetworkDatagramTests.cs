@@ -13,11 +13,11 @@ public sealed class GesNetworkDatagramTests
         wire schema :World as { tick: :Number integer between 0 and 65535 }
         wire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }
         wire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }
-        wire messages :Commands as (Move)
+        wire messages Commands as (Move)
         message Move(x: :Number integer between 0 and 255)
 
         network :Game as {
-          client sends :Commands reliable
+          client sends Commands reliable
           server sends :Blob reliable
           server publishes :World latest at most every 50ms
           server sends :Pack bulk
@@ -291,9 +291,10 @@ public sealed class GesNetworkDatagramTests
         // Random loss reaches rare new peaks of held messages, and the buffers grow to each. With this seed the last
         // growth before the measured rounds happens in round 2467 and the next one after them.
         for (var round = 0; round < 2500; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 2500; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 2500; round++) Round();
+        }));
         Assert.AreEqual(GesNetworkState.Connected, simulator.Client.State);
     }
 

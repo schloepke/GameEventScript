@@ -26,18 +26,105 @@
   `implementation/swift/GameEventScriptNetworkSockets`. Contract: `specs/Network.md`.
 - Swift native adapters: `implementation/swift/GameEventScriptSwiftBridge`.
 - Swift CLI package and `ges` executable: `implementation/swift/GameEventScriptTool`.
+- TypeScript client port (npm workspaces `@gameeventscript/runtime`, `@gameeventscript/network`,
+  conformance adapter): `implementation/typescript`.
 - Swift Conformance package and adapter: `implementation/swift/GameEventScriptConformance`.
 - Shared executable corpus and fixtures: `conformance`.
 - Normative language-neutral specifications: `specs`.
 - Documentation entry point: `docs/README.md`.
 - Deferred work: `BACKLOG.md`.
 
-Standard verification:
+Standard verification runs in tiers through one entry point; each tier contains
+the one before. Times are incremental (M3 Max); the first run in a fresh checkout
+compiles everything: `test-swift.sh` alone takes about 11 min, `full` an estimated 20 min.
 
 ```bash
-dotnet test GameEventScript.sln --filter "TestCategory!=Performance"
-sh scripts/test-csharp-conformance.sh
+scripts/verify.sh fast   # while working: docs only ~20 s, one port's module ~20–50 s, Runtime or everything ~2 min
+scripts/verify.sh full   # once per phase or change before its commit, 44 checks, about 10–11 min
+scripts/verify.sh pr     # before opening or updating a pull request: full plus the Website workflow, about 12–13 min
+scripts/verify.sh ci     # release, packaging, Linux or Docker changes and before a release
 ```
+
+- Run `fast` as often as useful; it selects its checks by the changed files and
+  builds incrementally.
+- Run `full` exactly once per phase or change, before its commit; never repeat it
+  for review follow-ups. After review fixes run `fast` plus the checks it skips
+  that the fixes touch (for example `./scripts/test-swift.sh packages`,
+  `./scripts/format-swift.sh`, `verify-swift-api.py --reuse-local-builds` or a
+  changed script's controls), then commit; only when the fixes together touch more
+  than one port or module, run `full` once more after the last fix.
+- Run `pr` before opening or updating a pull request.
+- Run `ci` only when release, packaging, Linux or Docker paths change, or before a
+  release. It adds about 5 GB of Linux, Wasm/Android and release trees, so the
+  10 GB budget warning follows; `clean.sh --stale` keeps these listed caches, so remove
+  `artifacts/swift/{linux,linux-build,wasm,android}` by hand when the space is needed.
+
+What each tier runs:
+
+- `full` runs everything C# CI, the native Swift CI jobs and TypeScript CI run,
+  and the cheap controls of the other workflows, one check at a time (dotnet test
+  never beside another build; `test-swift.sh` runs its two parts in parallel
+  itself). Its core:
+
+  ```bash
+  dotnet format GameEventScript.sln --verify-no-changes
+  dotnet test GameEventScript.sln --configuration Release --no-build --filter "TestCategory!=Performance|TestCategory=Allocation"
+  sh scripts/test-csharp-conformance.sh
+  python3 -m unittest discover -s conformance/runner -p 'test_*.py'
+  GES_CSHARP_ADAPTER="$PWD/artifacts/csharp/conformance-adapter/bin/Release/net10.0/GameEventScript.ConformanceAdapter.dll" python3 -m unittest discover -s implementation/csharp/GameEventScript.Conformance/adapter/tests -p 'test_*.py'
+  ./scripts/test-swift.sh
+  sh scripts/test-typescript.sh
+  ./scripts/format-swift.sh
+  python3 scripts/verify-swift-api.py --reuse-local-builds
+  ```
+
+  plus the gates (license headers, port names, runtime codes, Swift dependencies,
+  editor bundles, the `--self-test` and control scripts), the C# adapter format,
+  performance-scenario and CLI process checks, and both guide examples.
+- `fast` keeps the C# Release build, tests and corpus, the Swift Debug packages
+  with their unit tests, the Swift corpus through a Debug adapter
+  (`artifacts/swift/conformance-debug`), TypeScript and the cheap gates. It skips
+  `test-swift.sh` (Release Conformance, mutants, fuzzing, cross-port generation and
+  roundtrips), formatting, the API gate, the runner, adapter and CLI process tests,
+  the guide examples and the controls, and names every skipped check. It runs
+  only the checks its changed files select: those differing between the merge
+  base of HEAD with its upstream branch, that is the work not yet pushed (without
+  an upstream `origin/main`; or `--changed-since REV`), and the working tree,
+  plus untracked files; `--all` disables the selection, `GES_VERIFY_CHANGED_FILES`
+  (one path per line) replaces the files. It prints which files drove the selection and the checks it skipped. Specs, corpus, scripts,
+  workflows, build files, unknown paths and an empty change set select everything;
+  `full`, `pr` and `ci` always run everything.
+- `pr` adds the Website workflow: both API references, the card game (native
+  tests, Wasm build with the installed Swift.org Wasm SDK, browser tests), the
+  website controls and `npm ci` + `npm run build` in `website`. Nothing is published.
+- `ci` adds the C# release dry run and reproducibility, the C# tool packages
+  (portable and this machine's RID), the Swift CLI archive of this machine, the
+  tagged SwiftPM consumers, the release upgrade checks, the Wasm and Android
+  library builds with the installed SDKs, and the Linux jobs through
+  `docker run --rm --pull never` with the locally present `swift:6.4.0-jammy`,
+  `swift:6.1` and `swift:6.2` images (tags in place of CI's digests). CI-only:
+  the other platforms' CLI archives and tool packages (Windows, Intel macOS, static
+  Linux), `publish-csharp-tools.py`, `collect-cli-release.py`, the publication
+  scripts (`publish-website.py`, `publish-csharp-packages.sh`),
+  `require-verified-release.py`, the CI scope and result jobs (`ci-swift-scope.py`,
+  `ci-swift-result.py`; their controls run in `full`), the Wasm/Android SDK
+  installation inside the Linux image, TypeScript on a second Node version, and
+  the profile-matched performance gates (`test-csharp-performance.sh`,
+  `test-swift-performance.sh`, `test-release-performance.py`).
+
+A tier stops at the first failing check (`--keep-going` runs the rest), exits 1
+when a check failed, prints one timing table of every step (also in
+`artifacts/verify/latest-logs/verify-<tier>-timing.txt`) and then a summary of each
+check, the failures and the skipped checks (`verify-<tier>-summary.txt`).
+`--list` prints a tier's plan without running it; `python3 scripts/test-verify.py`
+checks from these plans that each tier contains the one before, that `full` runs
+the commands above and that every workflow script runs in its tier or is CI-only.
+`scripts/verification_scope.py` is the one map from repository paths to the fast
+checks they affect and to the Swift CI scope; implementation modules select their
+own checks and those of their dependents in the same port.
+`python3 scripts/test-verification-scope.py` requires every tracked file to match a
+rule, the map's checks to equal the fast plan, the module dependencies to contain
+the Package.swift and C# project references, and pins typical selections.
 
 ## Working rules
 
@@ -95,7 +182,9 @@ sh scripts/test-csharp-conformance.sh
 - `python3 scripts/verify-port-names.py` enforces the prefix, abbreviation,
   parity and opcode-handler rules against the ratchet baseline
   `scripts/port-names-baseline.txt`; a new or resolved difference fails until
-  the baseline is regenerated with `--update-baseline`. Its controls are
+  the baseline is regenerated with `--update-baseline`. It also checks the
+  explicit exports of both TypeScript package indexes against C# type names,
+  apart from its rationale-bearing `TYPESCRIPT_ONLY` list. Its controls are
   `python3 scripts/test-port-names.py`; C# CI runs both.
 - Preserve unrelated user changes and never revert them without an explicit
   request.
@@ -123,6 +212,15 @@ test checks C#, Markdown, project and workflow headers; `python3 scripts/verify-
 `--artifacts-only` limits it to `artifacts`. It retains tracked files, skips
 symlinked output directories and never traverses symlinks. Safety tests use
 `python3 scripts/test-clean.py` with disposable workspaces.
+`scripts/artifacts_layout.py` is the owner list of `artifacts`: every folder a current
+script, build, test or workflow writes, its owners, kind and cleanup. A script that
+writes a new folder adds it there; `python3 scripts/test-artifacts-layout.py` scans
+scripts, workflows, projects and tests for `artifacts/...` paths and fails on unlisted
+or ownerless folders (C# CI and `verify.sh full`). `clean.sh --stale [--dry-run]`
+removes unlisted items (those changed within 24 h are only listed) and retained
+workspaces older than seven days; it never touches `artifacts/design` or release
+outputs. `verify.sh full|pr|ci` runs it first, `fast` only warns; every tier ends
+with `clean.sh --budget`, a warning above `GES_ARTIFACTS_BUDGET_GB` (default 10).
 
 Successful isolated Swift package, incremental-build and CLI process checks remove
 their temporary build trees and overwrite their top-level logs in `latest-logs`
@@ -246,10 +344,23 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   a base name.
 - Lexical bindings cannot shadow visible ancestor bindings. Sibling scopes may
   independently reuse a name.
-- Script state is immutable. Mutable Tables are not a planned language feature.
-  The embedding owns mutation and persistence, including effects performed by
-  native handlers and extensions; no automatic rollback of external effects is
-  promised. See `specs/Language.md#state-ownership`.
+- Values and bindings are immutable. The only script-changeable state is the
+  internal stores a Program declares with `handle @X of :R with id ...` or
+  `keyed by @Root [with part ...]`, which the host keeps and only a `transaction`
+  block changes (`specs/Language.md#internal-stores`). The embedding owns all
+  other mutation and persistence, including effects performed by native handlers
+  and extensions; no automatic rollback of external effects is promised. See
+  `specs/Language.md#state-ownership`.
+- `transaction` is a keyword; `handle` and the verbs `set`, `add`, `subtract`,
+  `scale`, `raise`, `lower`, `append`, `remove` are contextual (a verb starts a
+  statement only when an operand follows on its line). A block stages its verbs,
+  reads the pre-block state, cannot send, cancel or nest, and commits all or
+  nothing; `let t be transaction { ... }` binds its `@Transaction` log entry.
+  The Syntax validator owns verb/block placement, the Compiler validator paths
+  and handle use. Opcodes `0xE4..0xED` and `0xF3` (`TransactionPath`, a verb at a
+  place inside a field), the StoreType binding (0x23) and
+  `[:argmax]`, `[:argmin]`, `@X[:bytes]`, `@X[:entryBytes]` belong to it; see
+  `specs/Language.md#transactions` and `specs/Bytecode.md#transactions`.
 - Series are limited to the built-in Fibonacci and factorial sequences. Custom
   native Series bindings are not planned; do not add a registry or callback API
   for them.
@@ -302,6 +413,8 @@ computes the canonical form and FNV-1a 64 hash, and holds the allocation-free
 immutable description of one declaration with its fields; binding turns it into the flat layout of `GesBoundSchema`. Apart from `GesSchemaValues`, which converts
 Records and Messages and builds the value of each record default once while a set loads (`GesResolvedRecord`), that
 folder uses neither `GesValue` nor the VM, which a repository test enforces;
+the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-several-values) checks texts there without a value, while its conversion of
+values stands outside (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
 the document check leaves the construction of explicit forms to Runtime's document reading.
 Unity receives it as a precompiled assembly, so it stays within the `netstandard2.1` API: no
 `BitOperations`, `Unsafe`, `UInt128` or runtime code generation, and the hot path has no
@@ -320,7 +433,9 @@ ports hold the C# and the Swift emitter behind `ges schema generate`, so every C
 `python3 scripts/compare-schema-generation.py` requires identical layouts and generated code from both CLIs for
 every corpus schema, and `python3 scripts/test-generated-schemas.py` compiles the generated code of the corpus
 schemas as C# 9 and Swift 6 with warnings as errors and checks the corpus bytes, codes and paths; `--self-test`
-qualifies each, and `test-swift.sh` runs them. Checked-in goldens of
+qualifies each, and `test-swift.sh` runs them. It and `schema_generated_parties.py` regenerate every source each run
+and build in a reusable cache beside it (`artifacts/generated-schemas-build`, `<work>-build`) that receives only the
+generated files whose bytes changed (`verification_workspace.sync_build_inputs`). Checked-in goldens of
 `conformance/fixtures/SchemaGeneration/fleet.gess` (C# `Generator/tests/Generated`, Swift Conformance tests) feed
 both allocation gates; the C# test and `compare-schema-generation.py` require them current. Generated Swift classes
 mark stored properties `@exclusivity(unchecked)` unless `--checked-exclusivity`; `scripts/schema_generated_parties.py`
@@ -345,6 +460,24 @@ in both ports. `:Box` binds as two Point corners, `:Poly` as a List of Points an
 view, models `GesBox`, `GesPoly` and `GesDisc`, and
 `conformance/fixtures/SchemaGeneration/geometry.gess` has goldens (`GeometryWire`, `GeometryModel`) and native tests in both
 ports.
+
+`trim text from client` of a network and `untrimmed` of a Text (specs/Network.md#trimmed-text, specs/Schemas.md#untrimmed-text) are
+contextual words in hashes and layouts only; they change no encoding. White space is the one list of specs/Semantics/Text.md#white-space
+(C# `GesDataConstruction.IsWhitespace`, Swift `GesTextSplit.whitespace`, TypeScript in `encode.ts`), never a platform's trim.
+The server's connection trims client messages after the protocol is done with their bytes (`AddMessage`, `TrimTransfer`) and change
+operands when it reads them, over `GesSchemaTrim` for bytes and `GesChangeTrim` for values: a scan without allocation or exceptions looks for white
+space, and only a hit is written again by validated copies; an invalid payload stays unchanged. The scan skips nodes by the binder's
+`Trimmed` marks, so a new node kind has to set them.
+
+Names that begin with `Ges` and an uppercase letter belong to GES's own schemas (`schema.reservedName` elsewhere,
+specs/Schemas.md#reserved-names); only the internal C# `GesSchemaSet.ParseBuiltin` and Swift `@_spi(Builtin)
+init(builtinSources:)` read such sets, and the generators reject only the runtime names of their explicit list, which
+`TheRuntimeNamesCoverTheCheckedInGeneratedCode` in both Generator test projects keeps complete. The build schema
+(specs/Build.md) lives in `implementation/schemas/build/GesBuild.gess`; both CLIs embed its generated models under
+`Generated/Build` and resolve built-in schemas through `ToolBuiltinSchemas` (`--schema` first, then the providers) in `document check`,
+`document format` and `:show`; `ges schema builtin` lists or prints them.
+The Tool tests `TheEmbeddedBuildModelsAreCurrent` require them current and regenerate them with
+`GES_UPDATE_BUILTIN_SCHEMAS=1`; `compare-schema-generation.py` checks both CLIs.
 
 ## Host and runtime
 
@@ -397,6 +530,27 @@ only native handlers or any number of additively loaded Programs.
 - Core is threadless and unsynchronized. A host is serial but not thread-affine:
   one caller at a time is required, while a paused handler may resume on another
   thread after an embedding-provided happens-before handoff.
+- Internal stores live in the host, shared by name between its Programs; a
+  differing redeclaration or a resolver of the same name is
+  `link.mismatchedStoreType`, and a failed Load forgets the stores it
+  created. A commit checks the record rules and the logical-byte limit
+  (`WithStorageLimit`, `StorageLimit`) and rejects the whole block with a
+  `GesTransactionReason`; the bounded transaction log (`MaxTransactionLog`)
+  backs `@Transaction`. Internal handles never leave the host
+  (`runtime.internalHandleOutbound`). `Reset(keepStorage)` chooses whether
+  stores survive. See `specs/HostRuntime.md#storage`.
+- Entries of attached types and of `keyed by` types with `on remove cascade`/`restrict` are tied to their root where the host's own
+  storage keeps both (`GesStorage.LinkRoot`, `RootStore`/`Dependents`): checked and cascaded at the end of a commit, never by a load;
+  the clause is owner policy outside every hash. See `specs/HostRuntime.md#entries-and-their-root`.
+- `GesLeases` keeps the leases of one lease type (`leases @Root`) for its owner, without host or network: sessions, requests,
+  deadlines on an injected clock, the application's `IGesLeasePolicy`, readers through a resolver and store listeners, and the check
+  behind `#leased`. Every member applies due deadlines first; the policy and listeners may call back with everything but a request.
+  See `specs/HostRuntime.md#leases`; the native tests of both ports compare it with the same random model. Connections enforce them
+  (`GesNetworkConnectionLeases.cs`, Swift `ConnectionLeases.swift`; `specs/Network.md#leases`): a `GesNetworkLeaseFeed` per end or lone
+  connection is the store's source and listener, and holds changes back while a connection resolves. The client's `GesLeaseView`
+  stands in Network (Swift `LeaseView.swift`; TypeScript in its own entry point `@gameeventscript/network/lease`, outside the size gates).
+  A host with `WithLeases` (`GameEventScriptHostLeases.cs`, Swift `HostLeases.swift`) reads them without advancing, ends due ones at
+  frame starts and message boundaries only, queues their changes as reports and checks each request between route and validators.
 - Optional C# synchronization and automatic pumping live in
   `CSharpBridge/src/GesBridgeHostRunner.cs`.
 
@@ -435,6 +589,10 @@ signatures may name them, but no Message can be constructed with those names and
 Program validator rejects outbound bindings and message shapes with them, so sending
 needs no check.
 Lowercase names in source are variables or calls of functions and predicates.
+`GesMessageTags` holds delivery tags checked once; `WithTags(GesMessageTags)`, `WithLeadingArgument` and
+`GesMessageSignature.CreateMessage(values, tags)` (Swift `makeMessage(_:tags:)`) derive messages without checking
+again what is already checked, and give exactly the ordinary message (specs/PublicApi.md#message-derivation;
+`conformance/suites/api/message-derivation.md`, capability `message-derivation`, which the TypeScript client omits).
 
 Portable native handlers implement `IGesNativeMessageHandler`.
 Extensions receive the host's `GesContext`. External types use a
@@ -443,6 +601,37 @@ declarative compiler catalog, a separate host runtime registry, and portable
 implementations remain in `CSharpBridge`.
 The runtime keeps no external field values, because they may change between handlers: a
 field read runs one getter, materializing runs all of them, and `AsMap` runs none.
+An external value never passes `as`, `is` or a parameter hint of a Record type the Program
+knows (script record, internal store record, schema type of its handle types).
+
+Lazy Records (`GesValue.GesRecord(IGesRecordSource)`, Swift `GesValue.record(_:)`) wrap an
+immutable source snapshot behind a shared `GesRecordShape` and are otherwise ordinary Records
+(specs/PublicApi.md#lazy-records). A script member read uses the field index that
+`GesLinkedProgram` caches per string constant and shape, without bytecode changes; a
+whole-record use builds and keeps the full map, and when a script handler builds it the host's
+budget charges one step per declared field through the VM loop's single per-instruction check
+(C# `Interrupted`, Swift `interrupted`; specs/HostRuntime.md#lazy-records). Handle scans read
+only Handle and Nested fields.
+
+A lazy Record a model answer gives stays lazy as a handle state: the VM targets it at its host's budget when it enters the
+invocation cache, reads constant handle members by the same index cache, and suspends charging
+(`SuspendCharges`/`suspendCharges`) around the host's own checks, hashes and projections. Unfiltered projections of a lazy
+state are lazy Records over it (`GesProjectedRecordPlan`, Swift `ProjectedRecord.swift`), planned per host in the VM's
+`GesProjectedRecordPlans`, which its resolve calls carry, because schema declarations are shared between hosts on other
+threads. Scripted conformance resolvers answer `model` literals as lazy Records (`runtime/lazy-handle-states.md`).
+
+Generated models give their values as lazy Records (specs/Schemas.md#lazy-model-values): every model schema of a `--values`
+generation has a `<Schema>__Source` snapshot, `ToGesValue()`/`toGesValue()` calls the values code's `LazyValue`/`lazyValue`,
+which evaluates computed fields once and gives the eager `Value(record, false)` when a computed field or a kept `:Nothing`
+entry gives nothing (`GesModelPlanner.ChecksLazy`); nested records and `ToStoredValue()` stay eager. Both generator ports emit
+it for both languages; `GesLazyModelValueTests`/`GeneratedLazyModelValueTests` compare lazy with eager.
+
+Message models and sets with parameters adopt `IGesMessageModel` (Swift `GesMessageModel`) under their declared name, schema
+models with values `IGesModel`/`GesModel` (specs/Schemas.md#generic-code-over-models). Generic C# takes the generated static
+`ModelReader` (`GesMessageModelReader<T>`, `GesModelReader<T>`), since static interface members need .NET 7; Swift requires the
+initializers. `GesModelReaderTests`/`GeneratedModelProtocolTests` run generic code over every checked-in message model.
+Generated Swift tag enums and model set `Member` enums hash their `ordinal`, not their text, and adopt `GesTag` up to 64 cases, so
+`GesTagSet` holds a set of them in one word (Swift only; `GeneratedTagEnumTests`, `TagSetTests`).
 
 ## Conformance and verification
 
@@ -467,11 +656,8 @@ package reproduction. Performance references are regression gates for the
 current C# implementation, not cross-platform benchmark claims.
 
 Every non-performance test, including the independent zero-allocation hot path,
-must pass in Release:
-
-```bash
-dotnet test GameEventScript.sln --configuration Release --filter "TestCategory!=Performance|TestCategory=Allocation"
-```
+must pass in Release (`--filter "TestCategory!=Performance|TestCategory=Allocation"`;
+`fast` and `full` run it).
 
 Elapsed-time benchmarks are a separate, profile-matched performance gate. Test
 and case counts are not recorded here; the runner's own tests pin the corpus
@@ -499,7 +685,8 @@ GameEventScriptNetwork and GameEventScriptNetworkSockets. Only NetworkSockets de
 SwiftNIO (swift-nio, swift-nio-ssl). They use existing sources and share a Git tag/version;
 local development packages remain separate. CLI and TerminalSupport belong only to the
 separate GameEventScriptTool package; Conformance remains internal.
-The root package requires macOS 10.15 for the SwiftSyntax macro dependency. Three root test targets reuse the existing SwiftBridge,
+The root package requires macOS 10.15 for the SwiftSyntax macro dependency and iOS 13, tvOS 13 and watchOS 6 for
+the Swift Concurrency of NetworkSockets; `test-swift-package.py` requires exactly this set. Three root test targets reuse the existing SwiftBridge,
 bridge-macro and Syntax test directories; never duplicate their sources
 or add test products. `python3 scripts/test-swift-package.py` checks tagged Git
 consumption, the product/dependency graph, the root tests and Runtime-only builds in disposable
@@ -560,8 +747,8 @@ binding of a function on each call. Their few `@inline(never)` attributes carry
 measured rationales. `CompilerStackDepthTests` compiles sources at the nesting
 limits on a 512 KB thread, the stack of Swift concurrency tasks.
 
-`./scripts/build-swift.sh` builds all SwiftPM packages independently in Release
-without .NET; `--configuration debug` selects Debug. `./scripts/format-swift.sh`
+`./scripts/build-swift.sh` builds all SwiftPM packages in Release in one shared scratch
+path (`artifacts/swift/release`) without .NET; `--configuration debug` selects Debug. `./scripts/format-swift.sh`
 checks the formatter configuration; `--fix` applies formatting. Swift uses a
 250-character target width and respects existing line breaks, including deliberately
 multiline function bodies. Parameter/argument lists
@@ -576,18 +763,25 @@ SwiftPM commands use the toolchain’s default build system; do not force the
 deprecated `native` backend. Public package minimum tool versions remain independent
 of the repository build toolchain. Build/test commands use `--disable-build-manifest-caching` to
 rediscover added, renamed and removed sources in local dependency packages.
-This regenerates build planning, not compiled objects. Keep the same option in
+This regenerates build planning, not compiled objects. Swift Build (6.4) needs it
+not, but the native build system (Swift 6.1/6.2) does, and it costs no measurable time. Keep the same option in
 new native SwiftPM entry points. `python3 scripts/test-swift-incremental.py`
 verifies source discovery and unchanged-build object reuse through the build script.
-Run `./scripts/test-swift.sh` and `python3 scripts/verify-swift-api.py`.
+`verify.sh full` runs `./scripts/test-swift.sh` and `python3 scripts/verify-swift-api.py --reuse-local-builds`;
+run them directly to check only the Swift port.
 `./scripts/test-swift-linux.sh` runs the Swift port on Linux without .NET (package tests, the supported corpus,
-CLI process checks); Swift CI runs it in the digest-pinned `swift:6.4.0-jammy` release image and builds Runtime,
-Compiler, Generator, Network and Network Sockets with the declared minimum Swift 6.1. Docker reproduces both locally.
+CLI process checks); Swift CI runs it in the digest-pinned `swift:6.4.0-jammy` release image.
+`./scripts/build-swift-linux.sh` builds every library package and a disposable consumer of the root package with
+the running toolchain; Swift CI runs it with the declared minimum Swift 6.1 and with `swift:6.2`, whose type checker
+rejects long expressions earlier (split such expressions into typed locals). Docker reproduces each locally, e.g.
+`docker run --rm -v "$PWD":/ges -w /ges swift:6.2 ./scripts/build-swift-linux.sh`.
 The API snapshot gate invokes the official symbol-graph extractor directly with
-explicit options; Swift Build’s intermediate graphs are not snapshot inputs.
+explicit options, taken from the toolchain of the building `swift` (swiftly or Xcode;
+`swift_toolchains.toolchain_tool`), never from `xcrun` first; Swift Build’s intermediate graphs are not snapshot inputs.
 DocC consumes only explicit `dump-symbol-graph` exports, including extension blocks.
 Swift CI uses `scripts/ci-swift-scope.py` to skip native checks only for known
-website/guide-only changes; specs, corpus, scripts and unknown paths run all gates.
+website/guide-only changes (the `swift_ci=False` rules of `scripts/verification_scope.py`);
+specs, corpus, scripts and unknown paths run all gates.
 The required `verify` check must remain present and fail on scope-selection errors.
 Manual runs always verify everything. Stable local/API SwiftPM build directories
 may be cached by toolchain and build configuration, but tests must still execute;
@@ -619,10 +813,18 @@ native Swift compilation, checks the performance scenarios for correctness witho
 measuring them, and runs the native Conformance, SwiftBridge and CLI tests. The
 Syntax, SwiftBridge, Generator and CLI packages build and test in Debug, which
 compiles several times faster; the Conformance package and its adapter stay in
-Release, and the comparison scripts use the Debug `ges`. Its `packages` part (Debug
+Release (only `CompilerStackDepthTests` also runs in Debug, whose frames are larger),
+and the comparison scripts use the Debug `ges`. Its `packages` part (Debug
 packages, CLI and the cross-port checks of both CLIs) and `conformance` part (Release
 adapter, corpus and adapter-based cross-port checks) run as the parallel Swift CI jobs
-`native-packages` and `native-conformance`; without an argument both run. Runtime
+`native-packages` and `native-conformance`; without an argument both run in parallel after shared steps
+build both CLIs and install the TypeScript tools (`npm ci` when missing), with a log each in
+`artifacts/swift/latest-logs`, and neither part writes a build directory the other uses. The Debug packages share
+the scratch path `artifacts/swift/packages` and resolve only from their `Package.resolved`
+(`--disable-automatic-resolution`, which keeps the other packages' checkouts; a package that reaches a remote
+dependency resolves once while its ignored `Package.resolved` is missing, and after a dependency change
+`swift package resolve` updates it); the Debug stack-depth test of
+Conformance builds in `artifacts/swift/conformance-debug`, apart from the Release build. Runtime
 verification with C#-compiled Programs is a separate report; calibrated performance
 measurement is opt-in.
 
@@ -682,7 +884,8 @@ dependency to it. Its internal `GameEventScriptSwiftBridgeMacros` target depends
 SwiftSyntax at build time and generates the existing descriptors for `@GesType`,
 `@GesField` and `@GesConstruct`; it is not a separate public library product.
 Keep the root distribution and local Bridge manifests aligned, including the
-explicit macOS 10.15 minimum required by SwiftSyntax. Macro diagnostics
+explicit macOS 10.15 minimum required by SwiftSyntax and the iOS 13, tvOS 13 and watchOS 6 minimums
+(NetworkSockets declares the same set). Macro diagnostics
 and native conversion tests belong in the Bridge package. Compiler integration tests live in Conformance's native test
 target; native Bridge tests live in the Bridge package. Run
 `scripts/test-swift-bridge.sh` without .NET, or the full `scripts/test-swift.sh`.
@@ -697,6 +900,29 @@ declarative data. The optional Swift Host runner takes exclusive ownership via
 loading host, then schedule ordinary work on a shared background dispatcher.
 Wrapping an already ready host schedules its pending work immediately. Runner lifecycle handles use its gate; raw Host
 or callback state must not be accessed outside the transferred ownership domain.
+
+## TypeScript client
+
+`implementation/typescript` is a client-only port (no Compiler, VM or host): the value
+model and V1 value/message JSON, bit reader/writer, wire rules, schema deltas and the schema value
+codec (`GesSchemaValues.decode` of records, messages and message sets, deriving computed fields from the layout's
+expressions in `computed.ts`; the encoder `GesSchemaEncoder`
+in the entry point `@gameeventscript/runtime/encode`, byte-identical to C#, beside `GesChangeBase.of`) (`@gameeventscript/runtime`), and the client end of a network session over the message
+transport/WebSocket with security none, reconnecting and resuming, client stores (`GesNetworkCache`) and the
+read-only `GesStaticStore` over `ges store export` output (`@gameeventscript/network`).
+ESM, strict, ES2022, no runtime dependencies; dev dependencies are pinned in the lockfile.
+Int64 is `bigint`, binary64 `number`. Deflate is a port of the C# codec for byte identity.
+Both generators write TypeScript (`ges schema generate --language typescript`) byte-identical,
+compared by `compare-schema-generation.py`; goldens live in `implementation/typescript/Generated`.
+Network conformance replays server recordings from the C# fixture exporter
+(`scripts/prepare-network-fixtures.py`) against the real client; the `schemaApi` codec cases
+(optional capabilities `schema-values` and `schema-computed`) and change bases (`change-bases`) bind generation layouts the exporter writes
+(`scripts/prepare-schema-fixtures.py`); Markdown stays the oracle.
+`bash scripts/test-typescript.sh` builds, tests, runs the corpus, stages the npm packages
+(`scripts/stage-typescript-packages.py`, never publishes; manifests stay `private`) and gates
+bundle sizes min+gzip (runtime ≤ 32 KiB, runtime + network client ≤ 61 KiB, runtime + network client + encoder ≤ 64 KiB;
+runtime + encoder and runtime + time are printed; the client gates grew by 2 KiB for reconnecting and resuming, which the client end drives,
+the client's by 1 KiB for several views of a handle type and all three by 2 KiB for date and time values, the client's another 2 KiB of headroom for fixes after 0.7.0). TypeScript CI runs it on Node 20 and 22. Public API: `specs/PublicApi.md#typescript`.
 
 ## CLI
 
@@ -722,9 +948,26 @@ in both CLIs (contract: the C# CLI README, In-process benchmark); `python3 scrip
 contract and equal checksums, and `python3 scripts/bench-compare.py` compares the Swift CLI with four .NET
 configurations (JIT, JIT without tiering, ReadyToRun, NativeAOT) in one table. The C# NuGet package remains `GameEventScript.Tool`; the installed command is
 `dotnet-ges`, resolved by `dotnet ges` when the tool directory is on `PATH`.
-`check` uses the complete compiler pipeline without writing a binary or executing
+`build` runs the steps of a `build.gesd` (specs/Build.md#running-a-build) in dependency order: the CLI steps in
+process, `run` steps as child processes (C# `Process`, Swift `posix_spawn` in TerminalSupport's `BuildProcess.c`, own
+process group, killed on SIGINT with exit 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--param`,
+`--set` and `{variables}` (`build.local.gesd`); a step whose SHA-256 key (CLI version, resolved arguments, input and
+output file hashes) is unchanged prints `up to date`, keys in canonical `.ges-build/state.json` beside the build file
+(C# `BuildState`, Swift `BuildState.swift` over the Runtime's SHA-256), `--force` runs everything, `--check`/`--plan`
+ignore the state; processes, signals and file I/O stay in the CLIs. Both CLIs print identical text, checked by
+`python3 scripts/test-cli-build.py` (`--self-test`) against shared expectations and the fixture project under
+`implementation/schemas/build/fixtures/projects`. `launch` builds a launch's target, then runs its processes together
+in process groups of their own (C# `LaunchProcess` over libc `posix_spawn`, Swift `BuildProcess.c`) and stops them all
+when one ends or on SIGINT/SIGTERM (SIGINT, SIGTERM after 5 s, SIGKILL after another 5 s); the same script checks it. `--watch`
+(specs/Build.md#watching) polls the selected steps' inputs and the build file every 250 ms (C# `BuildWatch.cs`, Swift
+`BuildWatch.swift`; no file-system events), rebuilds the affected steps 200 ms after the last change, reloads a changed
+build file (keeping the previous one while it has errors) and, for a launch, restarts the processes whose `restart`
+steps changed their output; the same script checks it with timed file edits. `check` uses the complete compiler pipeline without writing a binary or executing
 handlers. `document check` reads `.gesd` files and reports the first error of each
-as `path(line,column): error document.code: message`; `document format` prints the
+as `path(line,column): error document.code: message`, with `--schema` also against
+the schema each header names (`--param name=literal` binds its parameters, checked like `build --param`); a document
+of the state of a type the check reads as a store is read after the stores with `GesStore.ReadState`, its references
+naming their entries; `document format` prints the
 recommended layout (`--color`, `-o`).
 `run` accepts jointly compiled sources or multiple `.gesb` files loaded in input
 order. All Programs are loaded into one host before execution. By default it
@@ -843,11 +1086,16 @@ Use `> **Since: 0.1.0**` or `> **Since: Unreleased**` as informative availabilit
 notes in owning specs and relevant explanations. Document-level notes establish
 a baseline; specific feature notes override it. Qualify mixed sections with
 ` — feature name`. Mark the version of the currently described behavior, without
-preserving obsolete contracts or building a compatibility matrix. Verify release
+preserving obsolete contracts or building a compatibility matrix. A note gives the
+version in which the feature arrived, also where the section uses later names; a
+rename is a CHANGELOG matter and appears in the note only when the old name was
+public in a release, briefly: `> **Since: 0.2.0** (renamed in 0.5.0)`. Verify release
 claims against tags; update applicable Unreleased notes during release preparation.
 
 Maintain `CHANGELOG.md` under `Unreleased` for user-visible features, fixes and
-breaking changes. At release preparation, move those entries into a versioned,
+breaking changes. `Fixed` and `Changed` list only changes to behavior a release
+shipped (verify against the tags); a change to an unreleased feature updates that
+feature's `Added` entry to the final behavior instead. At release preparation, move those entries into a versioned,
 dated section and use them as the basis for GitHub release notes. Deferred ideas
 remain in `BACKLOG.md`, not the changelog.
 

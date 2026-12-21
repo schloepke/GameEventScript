@@ -6,6 +6,12 @@ final class GesRuntimeBudget {
     var executionSteps = 0
     var loopIterations = 0
     private(set) var isExhausted = false
+    // Exhausted, or charged steps wait: the one field the VM loop tests before each instruction.
+    private(set) var interrupted = false
+    // Set while a script handler executes a slice: only then does building a lazy Record's map charge steps.
+    private var running = false
+    // Steps charged for lazy Record maps since the last instruction (specs/HostRuntime.md#lazy-records).
+    private var pendingSteps = 0
     // Immutable host limits copied once; checks must not retain the unowned context per loop step.
     let limits: GesRuntimeLimits
 
@@ -18,9 +24,49 @@ final class GesRuntimeBudget {
         executionSteps = 0
         loopIterations = 0
         isExhausted = false
+        interrupted = false
+        pendingSteps = 0
+    }
+
+    // Building the full map of a lazy Record during a slice charges one step per declared field; the VM applies the charge
+    // after the current instruction. False when no script handler of this host runs, so the map costs this host nothing.
+    @discardableResult
+    func chargeRecordFields(_ fields: Int) -> Bool {
+        if !running { return false }
+        if fields <= 0 { return true }
+        pendingSteps += fields
+        interrupted = true
+        return true
+    }
+
+    // Maps the host builds for itself (checks, hashes, projections, a filter rule) never charge: the host suspends charging
+    // around them and resumes it with the returned state (specs/HostRuntime.md#lazy-records).
+    func suspendCharges() -> Bool {
+        let wasRunning = running
+        running = false
+        return wasRunning
+    }
+
+    func resumeCharges(_ wasRunning: Bool) { running = wasRunning }
+
+    // Applies the pending charge as executed steps of the slice; false when the handler must stop, because the budget is
+    // exhausted or the charge exceeds MaxExecutionSteps.
+    func applyCharge(executed: inout Int, reserved: Int) -> Bool {
+        if isExhausted { return false }
+        let charge = pendingSteps
+        pendingSteps = 0
+        interrupted = false
+        executed += charge
+        let limit = limits.maxExecutionSteps
+        if limit > 0 && executionSteps - reserved + executed > limit {
+            exhaust("MaxExecutionSteps", limit)
+            return false
+        }
+        return true
     }
 
     func reserve(_ requested: Int) -> Int {
+        running = true
         if isExhausted || requested <= 0 { return 0 }
         if limits.maxExecutionSteps <= 0 { return requested }
         let remaining = limits.maxExecutionSteps - executionSteps
@@ -34,8 +80,12 @@ final class GesRuntimeBudget {
     }
 
     func complete(executed: Int, reserved: Int, processing: Bool) {
+        running = false
+        pendingSteps = 0
+        if !isExhausted { interrupted = false }
         if limits.maxExecutionSteps <= 0 || isExhausted { return }
-        executionSteps -= reserved - executed
+        // A charge may take the slice beyond its reservation.
+        executionSteps += executed - reserved
         if processing && executionSteps >= limits.maxExecutionSteps { exhaust("MaxExecutionSteps", limits.maxExecutionSteps) }
     }
 
@@ -81,6 +131,7 @@ final class GesRuntimeBudget {
     func exhaust(_ name: String, _ limit: Int) {
         if isExhausted { return }
         isExhausted = true
+        interrupted = true
         context.reportLimit(name, limit)
     }
 }

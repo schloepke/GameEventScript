@@ -6,6 +6,7 @@ using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
 
@@ -153,7 +154,7 @@ internal sealed class RunProfiler : IGesProfiler
 
         void Table(string title, IEnumerable<Row> rows, int? limit)
         {
-            var sorted = rows.OrderByDescending(row => row.Nanoseconds).ThenBy(row => row.Name, StringComparer.Ordinal).ToArray();
+            var sorted = rows.OrderByDescending(row => row.Nanoseconds).ThenBy(row => row.Name, GesText.ScalarComparer).ToArray();
             output.AppendLine($"\n## {title}\n");
             if (limit is { } max) output.AppendLine($"Top {Math.Min(max, sorted.Length)} of {sorted.Length}, sorted by measured time. Counts are instruction starts.\n");
             output.AppendLine("| Location | Executions | Total ms | Share | Mean ns | State ns | Budget ns | Slice ns | Fetch ns | Execute ns | Advance ns |\n| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |");

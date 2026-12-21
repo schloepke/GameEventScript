@@ -90,19 +90,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.03025
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
-          reference: 0.008458
+          reference: 0.006875
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -197,19 +197,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.029834
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
-          reference: 0.008291
+          reference: 0.006375
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -304,19 +304,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.029583
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
-          reference: 0.008208
+          reference: 0.006417
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -411,19 +411,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 21323
-          maximum: 22390
+          reference: 23177
+          maximum: 24336
           unit: B
         compile.elapsed:
           reference: 0.029208
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10052
-          maximum: 10555
+          reference: 14368
+          maximum: 15087
           unit: B
         program-load.elapsed:
-          reference: 0.008084
+          reference: 0.006416
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -518,19 +518,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.046125
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
-          reference: 0.009792
+          reference: 0.007166
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -625,19 +625,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.045541
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
-          reference: 0.009709
+          reference: 0.007083
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -649,16 +649,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 0.950208
-          toleranceAbsolute: 0.237552
+          reference: 0.9395
+          toleranceAbsolute: 0.234875
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.000475104
-          toleranceAbsolute: 0.000118776
+          reference: 0.00046975
+          toleranceAbsolute: 0.0001174375
           unit: ms/iteration
 ```
 
@@ -732,19 +732,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.045333
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
-          reference: 0.009458
+          reference: 0.007125
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -756,16 +756,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 0.488375
-          toleranceAbsolute: 0.12209375
+          reference: 0.485708
+          toleranceAbsolute: 0.121427
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.000488375
-          toleranceAbsolute: 0.00012209375
+          reference: 0.000485708
+          toleranceAbsolute: 0.000121427
           unit: ms/iteration
 ```
 
@@ -839,19 +839,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 27671
-          maximum: 29055
+          reference: 32862
+          maximum: 34506
           unit: B
         compile.elapsed:
           reference: 0.045458
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 10702
-          maximum: 11238
+          reference: 14600
+          maximum: 15330
           unit: B
         program-load.elapsed:
-          reference: 0.009417
+          reference: 0.007
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -863,16 +863,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 0.979291
-          toleranceAbsolute: 0.24482275
+          reference: 0.973542
+          toleranceAbsolute: 0.2433855
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.0004896455
-          toleranceAbsolute: 0.000122411375
+          reference: 0.000486771
+          toleranceAbsolute: 0.00012169275
           unit: ms/iteration
 ```
 
@@ -963,11 +963,11 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
-          reference: 0.009416
+          reference: 0.007208
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -979,16 +979,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 0.95475
-          toleranceAbsolute: 0.2386875
+          reference: 0.881625
+          toleranceAbsolute: 0.22040625
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.00095475
-          toleranceAbsolute: 0.0002386875
+          reference: 0.000881625
+          toleranceAbsolute: 0.00022040625
           unit: ms/iteration
 ```
 
@@ -1079,11 +1079,11 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
-          reference: 0.009375
+          reference: 0.007125
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -1095,16 +1095,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 1.893542
-          toleranceAbsolute: 0.4733855
+          reference: 1.752375
+          toleranceAbsolute: 0.43809375
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.000946771
-          toleranceAbsolute: 0.00023669275
+          reference: 0.0008761875
+          toleranceAbsolute: 0.000219046875
           unit: ms/iteration
 ```
 
@@ -1195,11 +1195,11 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
-          reference: 0.009334
+          reference: 0.007041
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -1211,16 +1211,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 0.974667
-          toleranceAbsolute: 0.24366675
+          reference: 0.902125
+          toleranceAbsolute: 0.22553125
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.000974667
-          toleranceAbsolute: 0.00024366675
+          reference: 0.000902125
+          toleranceAbsolute: 0.00022553125
           unit: ms/iteration
 ```
 
@@ -1311,11 +1311,11 @@ performance:
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 11044
-          maximum: 11597
+          reference: 14873
+          maximum: 15617
           unit: B
         program-load.elapsed:
-          reference: 0.00925
+          reference: 0.007
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -1327,16 +1327,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 1.955792
-          toleranceAbsolute: 0.488948
+          reference: 1.802417
+          toleranceAbsolute: 0.45060425
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.000977896
-          toleranceAbsolute: 0.000244474
+          reference: 0.0009012085
+          toleranceAbsolute: 0.000225302125
           unit: ms/iteration
 ```
 
@@ -1419,19 +1419,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.073709
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
-          reference: 0.01225
+          reference: 0.007833
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -1443,16 +1443,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 1.173042
-          toleranceAbsolute: 0.2932605
+          reference: 1.06425
+          toleranceAbsolute: 0.2660625
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.001173042
-          toleranceAbsolute: 0.0002932605
+          reference: 0.00106425
+          toleranceAbsolute: 0.0002660625
           unit: ms/iteration
 ```
 
@@ -1535,19 +1535,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.073084
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
-          reference: 0.012333
+          reference: 0.007625
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -1559,16 +1559,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 2.341208
-          toleranceAbsolute: 0.585302
+          reference: 2.120458
+          toleranceAbsolute: 0.5301145
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.001170604
-          toleranceAbsolute: 0.000292651
+          reference: 0.001060229
+          toleranceAbsolute: 0.00026505725
           unit: ms/iteration
 ```
 
@@ -1651,19 +1651,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.072959
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
-          reference: 0.01225
+          reference: 0.007584
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -1675,16 +1675,16 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 1.199167
-          toleranceAbsolute: 0.29979175
+          reference: 1.081083
+          toleranceAbsolute: 0.27027075
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.001199167
-          toleranceAbsolute: 0.00029979175
+          reference: 0.001081083
+          toleranceAbsolute: 0.00027027075
           unit: ms/iteration
 ```
 
@@ -1767,19 +1767,19 @@ performance:
     swift-6.4-release-macos27-arm64-m3max:
       metrics:
         compile.allocated:
-          reference: 44754
-          maximum: 46992
+          reference: 51854
+          maximum: 54447
           unit: B
         compile.elapsed:
           reference: 0.072542
           toleranceAbsolute: 0.05
           unit: ms
         program-load.allocated:
-          reference: 12272
-          maximum: 12886
+          reference: 15265
+          maximum: 16029
           unit: B
         program-load.elapsed:
-          reference: 0.012083
+          reference: 0.007792
           toleranceAbsolute: 0.05
           unit: ms
         run.allocated:
@@ -1791,15 +1791,15 @@ performance:
           maximum: 0
           unit: count
         run.elapsed:
-          reference: 2.402
-          toleranceAbsolute: 0.6005
+          reference: 2.167708
+          toleranceAbsolute: 0.541927
           unit: ms
         run.per-invoke-allocated:
           reference: 0
           maximum: 0
           unit: B/iteration
         run.per-invoke-elapsed:
-          reference: 0.001201
-          toleranceAbsolute: 0.00030025
+          reference: 0.001083854
+          toleranceAbsolute: 0.0002709635
           unit: ms/iteration
 ```

@@ -9,6 +9,32 @@ public struct GesRuntimeLimits: Sendable {
     /// queue drops the message of an Emit or Publish statement and continues, stops a result-bearing or delayed send's
     /// handler, and fails `load` of an initialization with `link.initializationQueueFull`.
     public var maxQueuedMessages = 0
+    /// Maximum named timers a host may hold across all instances; nonpositive disables the bound. A named send that would
+    /// register one more name stops its handler with this limit; replacing an existing name of the same instance does
+    /// not count again.
+    public var maxNamedTimers = 0
+    /// How many of the latest transactions the host's transaction log keeps for `@Transaction` reads; nonpositive selects
+    /// the default 64. An older transaction reads as missing (specs/HostRuntime.md#transaction-log).
+    public var maxTransactionLog = 64
+    /// How many change requests may wait at once for the later answer of a native participant; nonpositive disables the
+    /// bound. A pending transaction stays in the transaction log until it is answered, beyond `maxTransactionLog`. A request
+    /// that would wait beyond the limit is rejected with `GesTransactionReason.pendingLimit`
+    /// (specs/HostRuntime.md#change-requests).
+    public var maxPendingTransactions = 64
+    /// How many idempotency keys the host keeps at once (specs/HostRuntime.md#idempotency-keys); nonpositive disables the
+    /// bound. A new key beyond the limit rejects its transaction with `GesTransactionReason.ownerLimit` without dropping a
+    /// live key.
+    public var maxIdempotencyKeys = 1024
+    /// How many idempotency keys one party's change requests may hold at once in the host
+    /// (specs/HostRuntime.md#idempotency-keys); nonpositive disables the bound. A new key beyond the limit rejects only that
+    /// party's request with `GesTransactionReason.ownerLimit`. The host's own blocks count only against
+    /// `maxIdempotencyKeys`.
+    public var maxIdempotencyKeysPerParty = 256
+    /// How many before-images an owner keeps for compensations within its compensation window
+    /// (specs/HostRuntime.md#compensation); nonpositive disables the bound. Each applied change request holds one image per
+    /// entry it wrote, and at least one. At the limit the oldest requests drop their images, and a compensation of them is
+    /// answered with `GesTransactionReason.expired`. The images do not count against the storage limit.
+    public var maxCompensationImages = 4096
     /// Maximum script execution steps per handler; nonpositive disables this bound.
     public var maxExecutionSteps = 100_000
     /// Register limit used while linking and executing; nonpositive selects the runtime fallback capacity.

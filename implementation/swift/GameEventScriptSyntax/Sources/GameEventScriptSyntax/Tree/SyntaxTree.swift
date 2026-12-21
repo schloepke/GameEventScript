@@ -6,13 +6,13 @@
     case compilationUnit, moduleDeclaration, constantDefinition, recordDefinition, recordField, predicateDefinition, functionDefinition
     case parameterList, parameter, typeReference, eventHandler, handlerTagFilter, block
     case emitStatement, publishStatement, letStatement, ifStatement, ifCondition, elseClause, forStatement, seededRandomStatement, expressionStatement
-    case assemblyBlock, tagClause, sendExpression, argumentList, argument
+    case assemblyBlock, tagClause, sendExpression, cancelExpression, subscribeExpression, argumentList, argument
     case guardedChoiceExpression, choiceBranch, binaryExpression, unaryExpression, betweenExpression, membershipExpression, typeOperationExpression
     case dicePattern, powerExpression, seriesExpression, intrinsicCallExpression, memberAccessExpression, collectionAccessExpression, collectionSelector
-    case objectPattern, objectPatternEntry, parenthesizedExpression, literalExpression, nameExpression, messageExpression, callExpression
+    case objectPattern, objectPatternEntry, parenthesizedExpression, storeExpression, literalExpression, nameExpression, messageExpression, callExpression
     case handlerLiteralExpression, listLiteralExpression, diceLiteralExpression, bytesLiteralExpression, collectionFactoryExpression, generatedCollectionExpression
     case mapLiteralExpression, mapEntry, randomExpression, rangeExpression, seededRandomExpression, diceExpression, extensionCallExpression
-    case typeConstructorExpression, clampExpression, variadicExpression, error
+    case typeConstructorExpression, clampExpression, variadicExpression, handleDefinition, transactionBlock, verbStatement, changeRequestHandler, decisionStatement, refusalStatement, error
 }
 
 /// The role a name token plays, recorded while parsing for validation and highlighting.
@@ -35,6 +35,8 @@
     case foldAccumulator
     /// The element of a generated collection.
     case generatedBinding
+    /// The entry a deferred send binds with `as`, which only its message's arguments see.
+    case watchBinding
     /// A register an assembly block declares.
     case assemblyDeclaration
     /// A parameter whose name is also its label.

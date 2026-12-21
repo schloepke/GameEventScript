@@ -1,0 +1,30 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the checked-in integer code: integers at the bounds of Int32 and beyond, without bounds, as fields, list
+// elements, handle Map values, message arguments, packed fields and lets, whose generated Swift type is an Int where both
+// bounds lie within Int32 and an Int64 otherwise (specs/Schemas.md#integer-types).
+handle @Slot with id :Number integer between 0 and 15
+
+wire(integers) model(integers) schema :Counts as {
+  let most be 2147483647
+  let beyond be 2147483648
+  let negative be -2147483649
+  full: :Number integer between -2147483648 and 2147483647
+  above: :Number integer between 0 and 2147483648
+  below: :Number integer between -2147483649 and 0
+  unbounded: :Number integer
+  maybe: :Number integer between 0 and 2147483648 optional
+  small: :List(:Number integer between -2147483648 and 2147483647) max 4
+  large: :List(:Number integer between 0 and 4294967295) max 4
+  narrow: :Map(@Slot → :Number integer between 0 and 2147483647) max 4
+  wide: :Map(@Slot → :Number integer) max 4
+}
+
+wire(integers) model(integers) packed schema :Word as {
+  narrow: :Number integer between -2147483648 and 2147483647
+  wide: :Number integer between 0 and 4294967295
+}
+
+message Tally(narrow: :Number integer between -2147483648 and 2147483647, wide: :Number integer between -2147483649 and 2147483647)
+
+wire(integers) model(integers) messages Tallies(round: :Number integer between 1 and 2147483648) as (Tally)

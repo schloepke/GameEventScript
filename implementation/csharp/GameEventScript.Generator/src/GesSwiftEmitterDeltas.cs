@@ -16,7 +16,8 @@ internal static partial class GesSwiftEmitter
     // The level argument that a recursive List's own helpers take.
     private static string Level(GesPlanValue value) => value.Depth > 0 ? ", level" : "";
 
-    private static bool Scalar(GesPlanValue value) => value.Encoding.Kind is GesLayoutKind.Boolean or GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags;
+    private static bool Scalar(GesPlanValue value) => value.Encoding.Kind is GesLayoutKind.Boolean or GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags
+        || GesTemporalPlan.IsScalar(value);
 
     private static IEnumerable<GesPlanValue> Scalars(GesPlanValue value)
     {
@@ -105,7 +106,8 @@ internal static partial class GesSwiftEmitter
         code.Open($"{access}{mutating}func quantize() throws(GesWireError) {{");
         code.Line("try __quantize(Self.__paths, 0)");
         code.Close();
-        if (element) KeyOrder(code, type);
+        if (GesSchemaPlanner.TextKey(type)) TextKeyHelpers(code, type);
+        else if (element) KeyOrder(code, type);
         if (deltas) Deltas(code, type, access, mutating);
     }
 
@@ -119,6 +121,13 @@ internal static partial class GesSwiftEmitter
         code.Open($"private static func __wire{node}(_ value: {type}, _ paths: [String], _ at: Int) throws(GesWireError) -> UInt64 {{");
         switch (encoding.Kind)
         {
+            case GesLayoutKind.Temporal:
+                // The index of the count, as an integer with a range.
+                var start = Unsigned(unchecked((ulong)encoding.Lower));
+                code.Line($"let count = value.{GesTemporalPlan.CountMember(encoding.TemporalKind, true)}");
+                code.Line($"if count < {Long(encoding.Lower)} || UInt64(bitPattern: count) &- {start} > {Unsigned(encoding.MaxIndex)} {{ {Throw("outOfRange", value)} }}");
+                code.Line($"return UInt64(bitPattern: count) &- {start}");
+                break;
             case GesLayoutKind.Boolean:
                 code.Line("value ? 1 : 0");
                 break;
@@ -134,10 +143,12 @@ internal static partial class GesSwiftEmitter
                 code.Line($"return UInt64(bitPattern: value) &- {lower}");
                 break;
             case GesLayoutKind.Quantized when encoding.Wrapping:
-                code.Line($"try GesWireRules.wrappedQuantizedIndex(value, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: {Path(value)})");
+                code.Line($"try GesWireRules.wrappedQuantizedIndex(value, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, "
+                    + $"lower: {Long(encoding.Lower)}, period: {Unsigned(encoding.MaxIndex + 1)}, path: {Path(value)})");
                 break;
             case GesLayoutKind.Quantized:
-                code.Line($"try GesWireRules.quantizedIndex(value, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: {Path(value)})");
+                code.Line($"try GesWireRules.quantizedIndex(value, lowerValue: {Bits(encoding.LowerValue)}, upperValue: {Bits(encoding.UpperValue)}, "
+                    + $"tenPower: {Double(encoding.TenPower)}, numerator: {Double(encoding.Numerator)}, lower: {Long(encoding.Lower)}, path: {Path(value)})");
                 break;
             case GesLayoutKind.Float:
                 code.Line($"if value.isNaN {{ {Throw("notRepresentable", value)} }}");
@@ -182,8 +193,10 @@ internal static partial class GesSwiftEmitter
             GesLayoutKind.Boolean => $"private static func __value{node}(_ wire: UInt64) -> Bool {{ wire != 0 }}",
             GesLayoutKind.Integer when !encoding.Range => $"private static func __value{node}(_ wire: UInt64) -> Int64 {{ Int64(bitPattern: wire) }}",
             GesLayoutKind.Integer => $"private static func __value{node}(_ wire: UInt64) -> Int64 {{ Int64(bitPattern: {Unsigned(unchecked((ulong)encoding.Lower))} &+ wire) }}",
-            GesLayoutKind.Quantized => $"private static func __value{node}(_ wire: UInt64) -> Double {{ GesWireRules.quantizedValue(wire, lower: {Long(encoding.Lower)}, numerator: {Long(encoding.Numerator)}, tenPower: {Double(encoding.TenPower)}) }}",
+            GesLayoutKind.Quantized => $"private static func __value{node}(_ wire: UInt64) -> Double {{ GesWireRules.quantizedValue(wire, lower: {Long(encoding.Lower)}, "
+                + $"numerator: {Long(encoding.Numerator)}, tenPower: {Double(encoding.TenPower)}) }}",
             GesLayoutKind.Float => $"private static func __value{node}(_ wire: UInt64) -> Double {{ Double(bitPattern: wire) }}",
+            GesLayoutKind.Temporal => $"private static func __value{node}(_ wire: UInt64) -> {type} {{ {GesTemporalPlan.SwiftValue(encoding.TemporalKind, $"Int64(bitPattern: {Unsigned(unchecked((ulong)encoding.Lower))} &+ wire)")} }}",
             GesLayoutKind.Flags => $"private static func __value{node}(_ wire: UInt64) -> {type} {{ {type}(rawValue: wire) }}",
             _ => $"private static func __value{node}(_ wire: UInt64) -> {type} {{ {type}(rawValue: {Underlying(encoding.Tags.Count)}(wire))! }}"
         });
@@ -191,6 +204,96 @@ internal static partial class GesSwiftEmitter
 
     // The UTF-8 storage of a Text in `owner`, "self" or another record.
     private static string Bytes(GesPlanValue value, string owner) => Storage(value, owner);
+
+    // The wire parts of a handle in node order, with their members in a and b: the id of a type with a part is its root's, and a field
+    // without a version transmits none. A text id compares by its UTF-8 bytes, which String's equality would not.
+    private static List<(GesPlanValue Part, string A, string B)> HandleMembers(GesPlanValue value, string a, string b)
+    {
+        var (id, version, part) = GesCSharpEmitter.HandleParts(value);
+        var members = new List<(GesPlanValue, string, string)> { (id, a + GesCSharpEmitter.IdMember(value, true), b + GesCSharpEmitter.IdMember(value, true)) };
+        if (version is not null) members.Add((version, $"{a}.version", $"{b}.version"));
+        if (part is not null) members.Add((part, $"{a}.part", $"{b}.part"));
+        return members;
+    }
+
+    // A handle changes as a group: one change bit per part, then each changed part whole.
+    private static void HandleDelta(GesSchemaPlanner.Code code, GesPlanValue value, string a, string b, string set)
+    {
+        var node = N(value.Node);
+        var members = HandleMembers(value, a, b);
+        code.Open("do {");
+        code.Line($"let first{node} = writer.bitPosition");
+        code.Line($"try writer.write(0, width: {N(members.Count)})");
+        for (var index = 0; index < members.Count; index++)
+        {
+            var (part, first, second) = members[index];
+            var partNode = N(part.Node);
+            if (part.Base == "Version")
+            {
+                code.Line($"guard let version{partNode} = {first} else {{ {Throw("missingVersion", part)} }}");
+                code.Open($"if version{partNode} != {second} {{");
+                if (part.Encoding.Kind == GesLayoutKind.Bytes) code.Line($"try writer.writeBytes(version{partNode}.bytes)");
+                else Write(code, part, "version" + partNode);
+            }
+            else
+            {
+                code.Open(part.Encoding.Kind == GesLayoutKind.Text ? $"if !{first}.utf8.elementsEqual({second}.utf8) {{" : $"if {first} != {second} {{");
+                if (part.Encoding.Kind == GesLayoutKind.Text)
+                    code.Line($"try GesWireRules.writeText(&writer, {first}, width: {part.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, maxCount: {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, path: {Path(part)})");
+                else Write(code, part, first);
+            }
+
+            code.Line($"writer.setBit(first{node} + {N(index)})");
+            code.Line($"{set} = true");
+            code.Close();
+        }
+
+        code.Line($"if !{set} {{ writer.rewind(to: first{node}) }}");
+        code.Close();
+    }
+
+    // Reads the changed parts of a handle, each different from the baseline's, and builds it from them and the baseline's.
+    private static void ReadHandleDelta(GesSchemaPlanner.Code code, GesPlanValue value, string a, string b)
+    {
+        var members = HandleMembers(value, a, b);
+        code.Open("do {");
+        // The change bits precede the payloads.
+        foreach (var member in members) code.Line($"let set{N(member.Part.Node)} = try reader.read(1, path: {Path(value)}) == 1");
+        code.Line($"if {string.Join(" && ", members.ConvertAll(member => "!set" + N(member.Part.Node)))} {{ {Throw("invalidDelta", value)} }}");
+        foreach (var (part, _, second) in members)
+        {
+            var partNode = N(part.Node);
+            var local = part.Base.ToLowerInvariant();
+            code.Line($"var {local} = {second}");
+            code.Open($"if set{partNode} {{");
+            if (part.Base == "Version" && part.Encoding.Kind == GesLayoutKind.Bytes)
+            {
+                var type = GesCSharpEmitter.HashType(part);
+                code.Line($"var hash{partNode}: [UInt8] = []");
+                code.Line($"try reader.readBytes({type}.length, into: &hash{partNode}, path: {Path(part)})");
+                code.Line($"{local} = {type}(bytes: hash{partNode})!");
+            }
+            else if (part.Encoding.Kind == GesLayoutKind.Text)
+            {
+                code.Line(
+                    $"{local} = try GesWireRules.readText(&reader, width: {part.Encoding.Width.ToString(CultureInfo.InvariantCulture)}, "
+                    + $"maxCount: {part.Encoding.MaxCount.ToString(CultureInfo.InvariantCulture)}, current: nil, path: {Path(part)})");
+                if (part.Base == "Id" && GesCSharpEmitter.HoldsIdValues(value)) code.Line($"guard {GesCSharpEmitter.IdType(value)}.isIdText({local}) else {{ {Throw("invalidText", part)} }}");
+            }
+            else if (part.Base == "Version")
+            {
+                code.Line($"let read{partNode}: Int64");
+                Read(code, part, "read" + partNode);
+                code.Line($"{local} = read{partNode}");
+            }
+            else Read(code, part, local);
+            code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if {local}.utf8.elementsEqual({second}.utf8) {{ {Throw("invalidDelta", part)} }}" : $"if {local} == {second} {{ {Throw("invalidDelta", part)} }}");
+            code.Close();
+        }
+
+        code.Line($"{a} = {GesCSharpEmitter.HandleConstruction(value, members.Exists(member => member.Part.Base == "Version"), swift: true)}");
+        code.Close();
+    }
 
     // Returns false from the enclosing function when the wire values of a and b differ.
     private static void Same(GesSchemaPlanner.Code code, GesPlanValue value, string a, string b, string ownerA, string ownerB)
@@ -201,7 +304,12 @@ internal static partial class GesSwiftEmitter
             case GesLayoutKind.Boolean:
                 code.Line($"if {a} != {b} {{ return false }}");
                 break;
+            case GesLayoutKind.Handle:
+                foreach (var (part, first, second) in HandleMembers(value, a, b))
+                    code.Line(part.Encoding.Kind == GesLayoutKind.Text ? $"if !{first}.utf8.elementsEqual({second}.utf8) {{ return false }}" : $"if {first} != {second} {{ return false }}");
+                break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Line($"if try Self.__wire{node}({a}, paths, at) != Self.__wire{node}({b}, paths, at) {{ return false }}");
                 break;
             case GesLayoutKind.Text or GesLayoutKind.Bytes:
@@ -210,7 +318,7 @@ internal static partial class GesSwiftEmitter
             case GesLayoutKind.Point or GesLayoutKind.Vector:
                 foreach (var axis in value.Axes) Same(code, axis, a + "." + Member(axis.Base), b + "." + Member(axis.Base), ownerA, ownerB);
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
                 foreach (var corner in value.Corners) Same(code, corner, a + "." + Member(corner.Base), b + "." + Member(corner.Base), ownerA, ownerB);
                 break;
             case GesLayoutKind.Schema when value.Packed is not null:
@@ -288,7 +396,7 @@ internal static partial class GesSwiftEmitter
                 code.Line($"{Target(value.Base)}.__mark(busy)");
                 break;
             case GesLayoutKind.List when value.Element!.IsClass:
-                code.Line($"for item in self.__{GesSchemaPlanner.Camel(value.Base)}Pool {{ item.__mark(busy) }}");
+                code.Line($"for item in self.{GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool")} {{ item.__mark(busy) }}");
                 break;
             case GesLayoutKind.Union:
                 foreach (var alternative in value.Alternatives) Mark(code, alternative);
@@ -326,7 +434,7 @@ internal static partial class GesSwiftEmitter
                 code.Line($"{a}.copy(from: {b})");
                 break;
             case GesLayoutKind.List when value.Element!.IsClass:
-                var pool = $"self.__{GesSchemaPlanner.Camel(value.Base)}Pool";
+                var pool = "self." + GesSchemaPlanner.Private(GesSchemaPlanner.Camel(value.Base), "Pool");
                 code.Line($"{a}.removeAll(keepingCapacity: true)");
                 code.Open($"for index{node} in 0..<{b}.count {{");
                 code.Line($"if index{node} == {pool}.count {{ {pool}.append({ElementName(value)}()) }}");
@@ -448,7 +556,16 @@ internal static partial class GesSwiftEmitter
         code.Open($"{access}func writeDelta(against baseline: {type.Name}, into buffer: UnsafeMutableRawBufferPointer) throws(GesWireError) -> Int {{");
         code.Line("var writer = GesBitWriter(into: buffer)");
         var body = new List<string>();
-        if (key is not null)
+        if (key is not null && GesSchemaPlanner.TextKey(type))
+        {
+            // A Text key compares and is written as its UTF-8 bytes.
+            body.Add("let paths = Self.__paths");
+            body.Add("let key = try self.__key(paths, 0)");
+            body.Add("if try key != baseline.__key(paths, 0) { throw GesWireError(code: GesWireError.keyMismatch, path: paths[0]) }");
+            body.Add($"try writer.write(UInt64(key.count), width: {key.Value.Encoding.Width.ToString(CultureInfo.InvariantCulture)})");
+            body.Add("try writer.writeBytes(key)");
+        }
+        else if (key is not null)
         {
             body.Add("let paths = Self.__paths");
             body.Add($"let key = try Self.__wire0({Target(key.Base)}, paths, 0)");
@@ -503,7 +620,14 @@ internal static partial class GesSwiftEmitter
         }
 
         code.Line("var reader = GesBitReader(data: data, byteLimit: byteLimit)");
-        if (key is not null)
+        if (key is not null && GesSchemaPlanner.TextKey(type))
+        {
+            var bytes = Storage(key.Value, "self");
+            code.Line("let paths = Self.__paths");
+            code.Line($"try Self.__readKey(&reader, &{bytes}, paths, 0)");
+            code.Line($"if try {bytes} != baseline.__key(paths, 0) {{ throw GesWireError(code: GesWireError.invalidDelta, path: paths[0]) }}");
+        }
+        else if (key is not null)
         {
             code.Line("let paths = Self.__paths");
             code.Line("let key = try Self.__read0(&reader, paths, 0)");
@@ -598,7 +722,13 @@ internal static partial class GesSwiftEmitter
 
             // Without a change bit the key equals the baseline's: the caller has compared it, or it identifies a list element.
             code.Close("} else {");
-            code.Line($"    {Target(field.Base)} = Self.__value0(try Self.__wire0({Other("baseline", field.Base)}, paths, at))");
+            if (field.Value.Encoding.Kind == GesLayoutKind.Text)
+            {
+                var bytes = Storage(field.Value, "self");
+                code.Line($"    {bytes}.removeAll(keepingCapacity: true)");
+                code.Line($"    try {bytes}.append(contentsOf: baseline.__key(paths, at))");
+            }
+            else code.Line($"    {Target(field.Base)} = Self.__value0(try Self.__wire0({Other("baseline", field.Base)}, paths, at))");
             code.Line("}");
         }
 
@@ -641,19 +771,24 @@ internal static partial class GesSwiftEmitter
                 code.Line($"if {a} != {b} {{ {set} = true }}");
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Open("do {");
                 code.Line($"let value{node} = try Self.__wire{node}({a}, paths, at)");
                 code.Line($"let held{node} = try Self.__wire{node}({b}, paths, at)");
                 code.Open($"if value{node} != held{node} {{");
                 code.Line(encoding.DeltaRange == 0
                     ? $"try writer.write(value{node}, width: {width})"
-                    : $"try GesWireRules.writeDeltaRange(&writer, index: value{node}, held: held{node}, maxIndex: {Unsigned(encoding.MaxIndex)}, wrapping: {(encoding.Wrapping ? "true" : "false")}, deltaRange: {Unsigned(encoding.DeltaRange)}, deltaWidth: {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, width: {width})");
+                    : $"try GesWireRules.writeDeltaRange(&writer, index: value{node}, held: held{node}, maxIndex: {Unsigned(encoding.MaxIndex)}, wrapping: {(encoding.Wrapping ? "true" : "false")}, "
+                        + $"deltaRange: {Unsigned(encoding.DeltaRange)}, deltaWidth: {encoding.DeltaWidth.ToString(CultureInfo.InvariantCulture)}, width: {width})");
                 code.Line($"{set} = true");
                 code.Close();
                 code.Close();
                 break;
             case GesLayoutKind.List when encoding.Keyed:
                 code.Line($"if try __writeKeyed{node}(baseline, &writer, paths, at{Level(value)}) {{ {set} = true }}");
+                break;
+            case GesLayoutKind.Handle:
+                HandleDelta(code, value, a, b, set);
                 break;
             case GesLayoutKind.Text or GesLayoutKind.Bytes or GesLayoutKind.List:
                 code.Open($"if !(try __same{node}(baseline, paths, at{Level(value)})) {{");
@@ -682,9 +817,10 @@ internal static partial class GesSwiftEmitter
                 code.Line($"if !{set} {{ writer.rewind(to: first{node}) }}");
                 code.Close();
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
-                // A nested delta of the corners, each one of a Point, or of a disc's centre and radius.
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
+                // A nested delta of the corners, each one of a Point, of a disc's centre and radius, or of a Duration's parts.
                 code.Open("do {");
+                foreach (var excluded in GesTemporalPlan.IsDuration(value) ? GesTemporalPlan.Excluded(value) : []) code.Line($"if {a}.{Member(excluded)} != 0 {{ {Throw("outOfRange", value)} }}");
                 code.Line($"let first{node} = writer.bitPosition");
                 code.Line($"try writer.write(0, width: {N(value.Corners.Count)})");
                 for (var index = 0; index < value.Corners.Count; index++)
@@ -788,7 +924,11 @@ internal static partial class GesSwiftEmitter
             case GesLayoutKind.Boolean:
                 code.Line($"{a} = !{b}");
                 break;
+            case GesLayoutKind.Handle:
+                ReadHandleDelta(code, value, a, b);
+                break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags when encoding.DeltaRange == 0:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Open("do {");
                 code.Line($"let held{node} = try Self.__wire{node}({b}, paths, at)");
                 code.Line($"let value{node} = try Self.__read{node}(&reader, paths, at)");
@@ -839,9 +979,9 @@ internal static partial class GesSwiftEmitter
                 code.Line($"if !changed{node} {{ {Throw("invalidDelta", value)} }}");
                 code.Close();
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
                 // The corners start as the baseline's; the box orders what the delta changes. A disc takes its centre and radius
-                // likewise.
+                // likewise, and a Duration its parts, which must have one sign.
                 code.Open("do {");
                 code.Line($"try reader.require({N(value.Corners.Count)}, path: {Path(value)})");
                 code.Line($"let bits{node} = reader.bitPosition");
@@ -878,7 +1018,13 @@ internal static partial class GesSwiftEmitter
 
                 code.Line($"if !changed{node} {{ {Throw("invalidDelta", value)} }}");
                 if (value.Encoding.Kind == GesLayoutKind.Disc && value.Corners.Count == 1) code.Line($"let radius{node} = 0.0");
-                code.Line(value.Encoding.Kind == GesLayoutKind.Disc ? $"{a} = GesDisc(center: center{node}, radius: radius{node})" : $"{a} = GesBox(lower{node}, upper{node})");
+                if (GesTemporalPlan.MixedSigns(value, node) is { } mixed) code.Line($"if {mixed} {{ {Throw("outOfRange", value)} }}");
+                code.Line(value.Encoding.Kind switch
+                {
+                    GesLayoutKind.Disc => $"{a} = GesDisc(center: center{node}, radius: radius{node})",
+                    GesLayoutKind.Temporal => $"{a} = try! GesDuration({GesTemporalPlan.Parts(value, node, labels: true)})",
+                    _ => $"{a} = GesBox(lower{node}, upper{node})"
+                });
                 code.Close();
                 break;
             case GesLayoutKind.Schema when value.Packed is not null:
@@ -918,10 +1064,10 @@ internal static partial class GesSwiftEmitter
         }
     }
 
-    private static void SameHelpers(GesSchemaPlanner.Code code, GesPlanType type)
+    private static void SameHelpers(GesSchemaPlanner.Code code, GesPlanType type, string stored)
     {
         foreach (var field in type.Fields) SameHelper(code, field.Value, type.Name);
-        foreach (var field in type.Fields) KeyedHelpers(code, field.Value, type.Name);
+        foreach (var field in type.Fields) KeyedHelpers(code, field.Value, type.Name, stored);
         if (type.Fields.Exists(field => GesSchemaPlanner.HasKeyed(field.Value))) KeyedStatics(code);
     }
 

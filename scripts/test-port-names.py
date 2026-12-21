@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 
@@ -26,6 +27,9 @@ public enum GesBytecodeOpCode : byte
 }
 """
 
+HANDLERS_CS = "implementation/csharp/GameEventScript.Runtime/src/Runtime/GesVirtualMachineFixture.cs"
+HANDLERS_SWIFT = "implementation/swift/GameEventScriptRuntime/Sources/GameEventScriptRuntime/Runtime/Opcodes/Fixture.swift"
+
 
 class Workspace:
     """A minimal repository layout with all four module roots."""
@@ -39,6 +43,12 @@ class Workspace:
         self.write("implementation/csharp/GameEventScript.Runtime/src/Api/OpCodes.cs", OPCODES)
         self.write("implementation/swift/GameEventScriptRuntime/Sources/GameEventScriptRuntime/OpCodes.swift",
                    "public enum GesBytecodeOpCode: UInt8 { case add = 1 }\n")
+        # Every fixture opcode has a handler in both ports, so only a test that removes one sees handler-missing.
+        self.write(HANDLERS_CS, "namespace GameEventScript.Runtime.Vm;\n\ninternal partial class GesVirtualMachine\n{\n"
+                   "    private void ExecuteAdd(ushort d) { }\n    private void ExecuteIntegerDivide(ushort d) { }\n"
+                   "    private void ExecuteLogN(ushort d) { }\n}\n")
+        self.write(HANDLERS_SWIFT, "final class GesVirtualMachine {\n    func executeAdd(_ d: Int) {}\n"
+                   "    func executeIntegerDivide(_ d: Int) {}\n    func executeLogN(_ d: Int) {}\n}\n")
 
     def write(self, relative, text):
         path = self.root / relative
@@ -148,6 +158,9 @@ class PortNameTests(unittest.TestCase):
                               "    internal void ExecuteLogN(ushort d) { }\n"
                               "    private void ExecuteFloorDivide(ushort d) { }\n"
                               "    private void ExecuteAddition(ushort d) { }\n"
+                              "    internal bool ExecuteCompare(ushort d) { return ExecuteAdd(d); }\n"
+                              "    internal Dictionary<string, List<int>> ExecuteLookup(ushort d) => new();\n"
+                              "    internal (bool, int) ExecutePair(ushort d) => default;\n"
                               "}\n"
                               "internal static class GesVmRegisterMath\n{\n"
                               "    internal static void AddRegisters(this GesVirtualMachine vm, ushort d) { }\n"
@@ -157,6 +170,12 @@ class PortNameTests(unittest.TestCase):
             ("handler", "csharp", "Runtime", "ExecuteLogN (not private)"),
             ("handler", "csharp", "Runtime", "ExecuteFloorDivide"),
             ("handler", "csharp", "Runtime", "ExecuteAddition"),
+            ("handler", "csharp", "Runtime", "ExecuteCompare"),
+            ("handler", "csharp", "Runtime", "ExecuteCompare (not private)"),
+            ("handler", "csharp", "Runtime", "ExecuteLookup"),
+            ("handler", "csharp", "Runtime", "ExecuteLookup (not private)"),
+            ("handler", "csharp", "Runtime", "ExecutePair"),
+            ("handler", "csharp", "Runtime", "ExecutePair (not private)"),
             ("handler", "csharp", "Runtime", "AddRegisters (extension method)"),
         }, handlers)
 
@@ -172,6 +191,25 @@ class PortNameTests(unittest.TestCase):
             ("handler", "swift", "Runtime", "executeFrame"),
             ("handler-call", "swift", "Runtime", "executeAdd in Host.swift"),
         }, findings)
+
+    def test_opcode_without_handler_is_reported_per_port(self):
+        self.workspace.write(HANDLERS_CS, "namespace GameEventScript.Runtime.Vm;\n\ninternal partial class GesVirtualMachine\n{\n"
+                             "    private void ExecuteAdd(ushort d) { }\n    private void ExecuteAddGeneral(ushort d) { }\n"
+                             "    // private void ExecuteLogN(ushort d) { }\n}\n")
+        self.workspace.write(HANDLERS_SWIFT, "final class GesVirtualMachine {\n    func executeIntegerDivideFast(_ d: Int) {}\n"
+                             "    func executeLogN(_ d: Int) {}\n}\n")
+        findings = {f for f in self.workspace.findings() if f[0] == "handler-missing"}
+        self.assertEqual({
+            ("handler-missing", "csharp", "Runtime", "IntegerDivide"),
+            ("handler-missing", "csharp", "Runtime", "LogN"),
+            ("handler-missing", "swift", "Runtime", "Add"),
+        }, findings)
+
+    def test_dispatch_inline_opcodes_need_no_handler(self):
+        self.workspace.write("implementation/csharp/GameEventScript.Runtime/src/Api/OpCodes.cs",
+                             OPCODES.replace("LogN = 0x03,", "LogN = 0x03,\n    Nop = 0x04,"))
+        self.assertEqual(set(), {f for f in self.workspace.findings() if f[0] == "handler-missing"})
+        self.assertIn("Nop", port_names.DISPATCH_INLINE)
 
     def test_baseline_is_a_ratchet(self):
         self.workspace.csharp("Runtime", "Only.cs", "namespace GameEventScript.Runtime;\n\ninternal sealed class GesOnlyCSharp { }\n")
@@ -203,6 +241,52 @@ class PortNameTests(unittest.TestCase):
         baseline.write_text("only\tcsharp\tRuntime\n", encoding="utf-8")
         with self.assertRaises(RuntimeError):
             port_names.read_baseline(baseline)
+
+    def typescript(self, package, text):
+        self.workspace.write(dict(port_names.TYPESCRIPT_PACKAGES)[package], text)
+
+    def test_typescript_exports_match_csharp_types(self):
+        self.workspace.csharp("Runtime", "Api.cs", "namespace GameEventScript.Api;\n\npublic interface IGesClock { }\n"
+                              "public sealed class GesWireException : System.Exception { }\npublic sealed class GameEventScriptMessage { }\n")
+        self.workspace.csharp("Network", "End.cs", "namespace GameEventScript.Network;\n\npublic sealed class GesNetworkClientEnd { }\n")
+        self.workspace.swift("Runtime", "Api.swift", "public protocol GesClock {}\npublic struct GesWireError: Error {}\n"
+                             "public final class GameEventScriptMessage {}\n")
+        self.workspace.swift("Network", "End.swift", "public final class GesNetworkClientEnd {}\n")
+        self.typescript("runtime", "// export { Hidden } from \"./hidden.js\";\n"
+                        "export { GameEventScriptMessage, type GesClock } from \"./a.js\";\n"
+                        "export type { GesWireError as GesWireError } from \"./b.js\";\n")
+        # The network package may name types of any C# module, as its store types live in the C# Runtime.
+        self.typescript("network", "export {\n    GesNetworkClientEnd,\n    GesClock,\n} from \"./c.js\";\n")
+        with mock.patch.dict(port_names.TYPESCRIPT_ONLY, clear=True):
+            self.assertEqual(set(), self.workspace.findings())
+
+    def test_typescript_rules_and_allowlist(self):
+        self.typescript("runtime", "export { GesOnlyScript, Helper, GesJSONCodec, GesListed } from \"./a.js\";\n")
+        self.typescript("network", "export * from \"./b.js\";\n")
+        listed = {("runtime", "GesListed"): "control", ("runtime", "GesGone"): "control", ("network", "GesNothing"): "control"}
+        with mock.patch.dict(port_names.TYPESCRIPT_ONLY, listed, clear=True):
+            findings = {f for f in self.workspace.findings() if f[1] == "typescript"}
+        self.assertEqual({
+            ("only", "typescript", "runtime", "GesOnlyScript"),
+            ("only", "typescript", "runtime", "Helper"),
+            ("prefix", "typescript", "runtime", "Helper"),
+            ("only", "typescript", "runtime", "GesJSONCodec"),
+            ("abbreviation", "typescript", "runtime", "GesJSONCodec"),
+            ("allowlist", "typescript", "runtime", "GesGone"),
+            ("allowlist", "typescript", "network", "GesNothing"),
+            ("export-star", "typescript", "network", dict(port_names.TYPESCRIPT_PACKAGES)["network"]),
+        }, findings)
+
+    def test_typescript_allowlist_entry_matching_csharp_is_stale(self):
+        self.workspace.csharp("Runtime", "Value.cs", "namespace GameEventScript.Runtime;\n\ninternal struct GesListed { }\n")
+        self.workspace.swift("Runtime", "Value.swift", "struct GesListed {}\n")
+        self.typescript("runtime", "export { GesListed } from \"./a.js\";\n")
+        with mock.patch.dict(port_names.TYPESCRIPT_ONLY, {("runtime", "GesListed"): "control"}, clear=True):
+            self.assertEqual({("allowlist", "typescript", "runtime", "GesListed")}, self.workspace.findings())
+
+    def test_repository_typescript_entry_points_exist(self):
+        for _, entry in port_names.TYPESCRIPT_PACKAGES:
+            self.assertTrue((port_names.ROOT / entry).is_file(), entry)
 
     def test_repository_baseline_matches_sources(self):
         self.assertEqual(([], []), port_names.verify(port_names.ROOT, port_names.BASELINE))

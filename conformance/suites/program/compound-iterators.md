@@ -829,7 +829,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 91, UnitAndFlags 64, payload 0; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 91, Modifiers 64, payload 0; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -869,7 +869,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 92, UnitAndFlags 64, payload 0; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 92, Modifiers 64, payload 0; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -909,7 +909,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 93, UnitAndFlags 64, payload 0; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 93, Modifiers 64, payload 0; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -949,7 +949,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 94, UnitAndFlags 64, payload 0; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 94, Modifiers 64, payload 0; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -989,7 +989,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 91, UnitAndFlags 32, payload 0; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 91, Modifiers 32, payload 0; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -1028,7 +1028,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 92, UnitAndFlags 65, payload 0; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 92, Modifiers 65, payload 0; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -1067,7 +1067,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 93, UnitAndFlags 64, payload 1; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 93, Modifiers 64, payload 1; all remaining bytes are unchanged."
 ```
 
 ### Source code under test
@@ -1106,7 +1106,7 @@ binaryFixture:
   compilerVersion: 0.1.0
   programVersion: 42
   compareCompiledRuntime: false
-  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 94, UnitAndFlags 128, payload 0; all remaining bytes are unchanged."
+  derivation: "Replace instruction 2 of valid-runtime.gesb with opcode 94, Modifiers 128, payload 0; all remaining bytes are unchanged."
 ```
 
 ### Source code under test

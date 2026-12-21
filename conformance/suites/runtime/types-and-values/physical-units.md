@@ -2417,7 +2417,7 @@ error: { phase: compile, code: compile.unsupportedConstruct }
 
 ## Test: information units are not quantity type names
 
-Bits, bytes and bit rates are not units, so `:Quantity(bit)` is rejected.
+`bit` is a prefixed spelling of the byte unit `B`, not a type name, so `:Quantity(bit)` is rejected.
 
 ### Case description
 
@@ -2442,6 +2442,1653 @@ on Start { let value be 5 as :Quantity(bit) }
 ```yaml
 gesBlock: expect
 error: { phase: compile, code: compile.unsupportedConstruct }
+```
+
+---
+
+## Test: data, interface, mechanical and field units form one literal each
+
+> **Since: 0.7.0**
+
+Every new unit symbol and ASCII spelling forms one quantity literal; the dot operator U+22C5 reads as `·`, and case decides between `T` and `t` and between `B` and `dB`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: new-unit-literals
+sources:
+  - name: new-unit-literals.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Data(byte: 5B, rate: 8B/s, point: 12dp, em: 2em, impulse: 3N·s, impulseAscii: 3N*s, impulseShort: 3Ns, impulseDot: 3N⋅s, stiffness: 200N/m, damping: 15N·s/m, dampingAscii: 15N*s/m, dampingShort: 15Ns/m, flow: 2m³/s, flowAscii: 2m^3/s)
+  emit Fields(areaDensity: 40kg/m², areaDensityAscii: 40kg/m^2, attenuation: 3dB/m, capacitance: 2F, illuminance: 500lx, flux: 800lm, tesla: 2T, tonne: 2t, conductivity: 1W/(m·K), conductivityAscii: 1W/(m*K), conductivityDot: 1W/(m⋅K), fluence: 4J/m², fluenceAscii: 4J/m^2, henry: 3H, sievert: 2Sv, decibel: 5dB)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Data
+        args:
+          - name: byte
+            value: { type: ":Quantity.int64", value: "5", unit: ":byte" }
+          - name: rate
+            value: { type: ":Quantity.int64", value: "8", unit: ":bytePerSecond" }
+          - name: point
+            value: { type: ":Quantity.int64", value: "12", unit: ":displayPoint" }
+          - name: em
+            value: { type: ":Quantity.int64", value: "2", unit: ":em" }
+          - name: impulse
+            value: { type: ":Quantity.int64", value: "3", unit: ":newtonSecond" }
+          - name: impulseAscii
+            value: { type: ":Quantity.int64", value: "3", unit: ":newtonSecond" }
+          - name: impulseShort
+            value: { type: ":Quantity.int64", value: "3", unit: ":newtonSecond" }
+          - name: impulseDot
+            value: { type: ":Quantity.int64", value: "3", unit: ":newtonSecond" }
+          - name: stiffness
+            value: { type: ":Quantity.int64", value: "200", unit: ":newtonPerMeter" }
+          - name: damping
+            value: { type: ":Quantity.int64", value: "15", unit: ":newtonSecondPerMeter" }
+          - name: dampingAscii
+            value: { type: ":Quantity.int64", value: "15", unit: ":newtonSecondPerMeter" }
+          - name: dampingShort
+            value: { type: ":Quantity.int64", value: "15", unit: ":newtonSecondPerMeter" }
+          - name: flow
+            value: { type: ":Quantity.int64", value: "2", unit: ":cubicMeterPerSecond" }
+          - name: flowAscii
+            value: { type: ":Quantity.int64", value: "2", unit: ":cubicMeterPerSecond" }
+      - name: Fields
+        args:
+          - name: areaDensity
+            value: { type: ":Quantity.int64", value: "40", unit: ":kilogramPerSquareMeter" }
+          - name: areaDensityAscii
+            value: { type: ":Quantity.int64", value: "40", unit: ":kilogramPerSquareMeter" }
+          - name: attenuation
+            value: { type: ":Quantity.int64", value: "3", unit: ":decibelPerMeter" }
+          - name: capacitance
+            value: { type: ":Quantity.int64", value: "2", unit: ":farad" }
+          - name: illuminance
+            value: { type: ":Quantity.int64", value: "500", unit: ":lux" }
+          - name: flux
+            value: { type: ":Quantity.int64", value: "800", unit: ":lumen" }
+          - name: tesla
+            value: { type: ":Quantity.int64", value: "2", unit: ":tesla" }
+          - name: tonne
+            value: { type: ":Quantity.int64", value: "2000", unit: ":kilogram" }
+          - name: conductivity
+            value: { type: ":Quantity.int64", value: "1", unit: ":wattPerMeterKelvin" }
+          - name: conductivityAscii
+            value: { type: ":Quantity.int64", value: "1", unit: ":wattPerMeterKelvin" }
+          - name: conductivityDot
+            value: { type: ":Quantity.int64", value: "1", unit: ":wattPerMeterKelvin" }
+          - name: fluence
+            value: { type: ":Quantity.int64", value: "4", unit: ":joulePerSquareMeter" }
+          - name: fluenceAscii
+            value: { type: ":Quantity.int64", value: "4", unit: ":joulePerSquareMeter" }
+          - name: henry
+            value: { type: ":Quantity.int64", value: "3", unit: ":henry" }
+          - name: sievert
+            value: { type: ":Quantity.int64", value: "2", unit: ":sievert" }
+          - name: decibel
+            value: { type: ":Quantity.int64", value: "5", unit: ":decibel" }
+```
+
+---
+
+## Test: the new prefixed spellings scale by exact factors
+
+> **Since: 0.7.0**
+
+Prefixed spellings multiply the exact decimal by an integer times a power of ten before one rounding: `1KiB` is `1024B`, `1bit` is `0.125B`, `3rpm` is `18°/s` and `1L` is `0.001m³`; `µ` is also written as U+03BC or `u`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: exact-factor-spellings
+sources:
+  - name: exact-factor-spellings.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Data(kB: 1kB, megabyte: 1MB, gigabyte: 1GB, terabyte: 1TB, kibibyte: 1KiB, mebibyte: 1MiB, gibibyte: 1GiB, tebibyte: 1TiB, halfKiB: 1.5KiB, bit: 1bit, bits: 8bit)
+  emit Rates(kB: 2kB/s, megabyte: 1MB/s, gigabyte: 1GB/s, kibibyte: 1KiB/s, mebibyte: 1MiB/s, gibibyte: 1GiB/s, bit: 8bit/s, kbit: 1kbit/s, megabit: 1Mbit/s, gigabit: 1Gbit/s)
+  emit Small(micro: 1µs, microGreek: 1μs, microAscii: 1us, nano: 1ns, micrometer: 1µm, micrometerAscii: 1um, rpm: 3rpm, megahertz: 2MHz, gigahertz: 1GHz, liter: 1L, milliliter: 1mL, cubicCm: 1cm³, cubicCmAscii: 1cm^3, mV: 5mV, mA: 5mA)
+  emit Mechanical(kNs: 2kN·s, kNsAscii: 2kN*s, kNsShort: 2kNs, kNPerM: 2kN/m, newtonPerMm: 2N/mm, kNsPerM: 2kN·s/m, kNsPerMShort: 2kNs/m, litersPerS: 2L/s, mLs: 2mL/s, dBkm: 3dB/km)
+  emit Electric(mF: 2mF, uF: 100µF, uFAscii: 100uF, nF: 4nF, pF: 22pF, klx: 2klx, klm: 2klm, mT: 5mT, uT: 50µT, uTAscii: 50uT, nT: 7nT, kJm: 2kJ/m², megaJoulePerM: 1MJ/m^2, joulePerCm: 2J/cm², joulePerCmAscii: 2J/cm^2, mH: 10mH, uH: 3µH, uHAscii: 3uH, mSv: 2mSv, uSv: 5µSv, uSvAscii: 5uSv)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Data
+        args:
+          - name: kB
+            value: { type: ":Quantity.int64", value: "1000", unit: ":byte" }
+          - name: megabyte
+            value: { type: ":Quantity.int64", value: "1000000", unit: ":byte" }
+          - name: gigabyte
+            value: { type: ":Quantity.int64", value: "1000000000", unit: ":byte" }
+          - name: terabyte
+            value: { type: ":Quantity.int64", value: "1000000000000", unit: ":byte" }
+          - name: kibibyte
+            value: { type: ":Quantity.int64", value: "1024", unit: ":byte" }
+          - name: mebibyte
+            value: { type: ":Quantity.int64", value: "1048576", unit: ":byte" }
+          - name: gibibyte
+            value: { type: ":Quantity.int64", value: "1073741824", unit: ":byte" }
+          - name: tebibyte
+            value: { type: ":Quantity.int64", value: "1099511627776", unit: ":byte" }
+          - name: halfKiB
+            value: { type: ":Quantity.int64", value: "1536", unit: ":byte" }
+          - name: bit
+            value: { type: ":Quantity.binary64", value: "0.125", unit: ":byte" }
+          - name: bits
+            value: { type: ":Quantity.int64", value: "1", unit: ":byte" }
+      - name: Rates
+        args:
+          - name: kB
+            value: { type: ":Quantity.int64", value: "2000", unit: ":bytePerSecond" }
+          - name: megabyte
+            value: { type: ":Quantity.int64", value: "1000000", unit: ":bytePerSecond" }
+          - name: gigabyte
+            value: { type: ":Quantity.int64", value: "1000000000", unit: ":bytePerSecond" }
+          - name: kibibyte
+            value: { type: ":Quantity.int64", value: "1024", unit: ":bytePerSecond" }
+          - name: mebibyte
+            value: { type: ":Quantity.int64", value: "1048576", unit: ":bytePerSecond" }
+          - name: gibibyte
+            value: { type: ":Quantity.int64", value: "1073741824", unit: ":bytePerSecond" }
+          - name: bit
+            value: { type: ":Quantity.int64", value: "1", unit: ":bytePerSecond" }
+          - name: kbit
+            value: { type: ":Quantity.int64", value: "125", unit: ":bytePerSecond" }
+          - name: megabit
+            value: { type: ":Quantity.int64", value: "125000", unit: ":bytePerSecond" }
+          - name: gigabit
+            value: { type: ":Quantity.int64", value: "125000000", unit: ":bytePerSecond" }
+      - name: Small
+        args:
+          - name: micro
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":second" }
+          - name: microGreek
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":second" }
+          - name: microAscii
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":second" }
+          - name: nano
+            value: { type: ":Quantity.binary64", value: "1e-9", unit: ":second" }
+          - name: micrometer
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":meter" }
+          - name: micrometerAscii
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":meter" }
+          - name: rpm
+            value: { type: ":Quantity.int64", value: "18", unit: ":degreePerSecond" }
+          - name: megahertz
+            value: { type: ":Quantity.int64", value: "2000000", unit: ":hertz" }
+          - name: gigahertz
+            value: { type: ":Quantity.int64", value: "1000000000", unit: ":hertz" }
+          - name: liter
+            value: { type: ":Quantity.binary64", value: "0.001", unit: ":cubicMeter" }
+          - name: milliliter
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":cubicMeter" }
+          - name: cubicCm
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":cubicMeter" }
+          - name: cubicCmAscii
+            value: { type: ":Quantity.binary64", value: "1e-6", unit: ":cubicMeter" }
+          - name: mV
+            value: { type: ":Quantity.binary64", value: "0.005", unit: ":volt" }
+          - name: mA
+            value: { type: ":Quantity.binary64", value: "0.005", unit: ":ampere" }
+      - name: Mechanical
+        args:
+          - name: kNs
+            value: { type: ":Quantity.int64", value: "2000", unit: ":newtonSecond" }
+          - name: kNsAscii
+            value: { type: ":Quantity.int64", value: "2000", unit: ":newtonSecond" }
+          - name: kNsShort
+            value: { type: ":Quantity.int64", value: "2000", unit: ":newtonSecond" }
+          - name: kNPerM
+            value: { type: ":Quantity.int64", value: "2000", unit: ":newtonPerMeter" }
+          - name: newtonPerMm
+            value: { type: ":Quantity.int64", value: "2000", unit: ":newtonPerMeter" }
+          - name: kNsPerM
+            value: { type: ":Quantity.int64", value: "2000", unit: ":newtonSecondPerMeter" }
+          - name: kNsPerMShort
+            value: { type: ":Quantity.int64", value: "2000", unit: ":newtonSecondPerMeter" }
+          - name: litersPerS
+            value: { type: ":Quantity.binary64", value: "0.002", unit: ":cubicMeterPerSecond" }
+          - name: mLs
+            value: { type: ":Quantity.binary64", value: "2e-6", unit: ":cubicMeterPerSecond" }
+          - name: dBkm
+            value: { type: ":Quantity.binary64", value: "0.003", unit: ":decibelPerMeter" }
+      - name: Electric
+        args:
+          - name: mF
+            value: { type: ":Quantity.binary64", value: "0.002", unit: ":farad" }
+          - name: uF
+            value: { type: ":Quantity.binary64", value: "0.0001", unit: ":farad" }
+          - name: uFAscii
+            value: { type: ":Quantity.binary64", value: "0.0001", unit: ":farad" }
+          - name: nF
+            value: { type: ":Quantity.binary64", value: "4e-9", unit: ":farad" }
+          - name: pF
+            value: { type: ":Quantity.binary64", value: "2.2e-11", unit: ":farad" }
+          - name: klx
+            value: { type: ":Quantity.int64", value: "2000", unit: ":lux" }
+          - name: klm
+            value: { type: ":Quantity.int64", value: "2000", unit: ":lumen" }
+          - name: mT
+            value: { type: ":Quantity.binary64", value: "0.005", unit: ":tesla" }
+          - name: uT
+            value: { type: ":Quantity.binary64", value: "5e-5", unit: ":tesla" }
+          - name: uTAscii
+            value: { type: ":Quantity.binary64", value: "5e-5", unit: ":tesla" }
+          - name: nT
+            value: { type: ":Quantity.binary64", value: "7e-9", unit: ":tesla" }
+          - name: kJm
+            value: { type: ":Quantity.int64", value: "2000", unit: ":joulePerSquareMeter" }
+          - name: megaJoulePerM
+            value: { type: ":Quantity.int64", value: "1000000", unit: ":joulePerSquareMeter" }
+          - name: joulePerCm
+            value: { type: ":Quantity.int64", value: "20000", unit: ":joulePerSquareMeter" }
+          - name: joulePerCmAscii
+            value: { type: ":Quantity.int64", value: "20000", unit: ":joulePerSquareMeter" }
+          - name: mH
+            value: { type: ":Quantity.binary64", value: "0.01", unit: ":henry" }
+          - name: uH
+            value: { type: ":Quantity.binary64", value: "3e-6", unit: ":henry" }
+          - name: uHAscii
+            value: { type: ":Quantity.binary64", value: "3e-6", unit: ":henry" }
+          - name: mSv
+            value: { type: ":Quantity.binary64", value: "0.002", unit: ":sievert" }
+          - name: uSv
+            value: { type: ":Quantity.binary64", value: "5e-6", unit: ":sievert" }
+          - name: uSvAscii
+            value: { type: ":Quantity.binary64", value: "5e-6", unit: ":sievert" }
+```
+
+---
+
+## Test: the new derivations match for folded and runtime operands
+
+> **Since: 0.7.0**
+
+Data rates, impulse, spring stiffness, damping, volume flow, area density, attenuation, capacitance, illuminance, energy per area and thermal conductivity follow the derivation table, identically for constant-folded literals and runtime arguments.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: new-unit-derivations
+sources:
+  - name: new-unit-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Derive(bytes, rate, s, force, kg, speed, impulse, stiffness, m, damping, flow, volume, area, areaDensity, mass, attenuation, farad, volt, charge, lux, lumen, fluence, energy, conductivity, conductance) {
+  emit Runtime(rate: bytes / s, bytes: rate * s, bytesSwapped: s * rate, time: bytes / rate, impulse: force * s, impulseSwapped: s * force, momentum: kg * speed, momentumSwapped: speed * kg, speed: impulse / kg, force: impulse / s, spring: stiffness * m, springSwapped: m * stiffness, stiffness: force / m, damper: damping * speed, damperSwapped: speed * damping, volume: flow * s, volumeSwapped: s * flow, flow: volume / s, mass: areaDensity * area, massSwapped: area * areaDensity, areaDensity: mass / area, level: attenuation * m, levelSwapped: m * attenuation, charge: farad * volt, chargeSwapped: volt * farad, capacitance: charge / volt, lux: lumen / area, lumen: lux * area, lumenSwapped: area * lux, fluence: energy / area, energy: fluence * area, energySwapped: area * fluence, conductance: conductivity * m, conductanceSwapped: m * conductivity, conductivity: conductance / m, length: conductance / conductivity)
+  emit Folded(rate: 8B / 2s, bytes: 4B/s * 2s, bytesSwapped: 2s * 4B/s, time: 8B / 4B/s, impulse: 6N * 2s, impulseSwapped: 2s * 6N, momentum: 3kg * 2m/s, momentumSwapped: 2m/s * 3kg, speed: 12N·s / 3kg, force: 12N·s / 2s, spring: 5N/m * 2m, springSwapped: 2m * 5N/m, stiffness: 6N / 2m, damper: 3N·s/m * 2m/s, damperSwapped: 2m/s * 3N·s/m, volume: 3m³/s * 2s, volumeSwapped: 2s * 3m³/s, flow: 6m³ / 2s, mass: 4kg/m² * 2m², massSwapped: 2m² * 4kg/m², areaDensity: 8kg / 2m², level: 3dB/m * 2m, levelSwapped: 2m * 3dB/m, charge: 2F * 3V, chargeSwapped: 3V * 2F, capacitance: 6C / 3V, lux: 10lm / 2m², lumen: 5lx * 2m², lumenSwapped: 2m² * 5lx, fluence: 14J / 2m², energy: 7J/m² * 2m², energySwapped: 2m² * 7J/m², conductance: 3W/(m·K) * 2m, conductanceSwapped: 2m * 3W/(m·K), conductivity: 6W/K / 2m, length: 6W/K / 3W/(m·K))
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| derive | Derive | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  derive:
+    input:
+      args:
+        - name: bytes
+          value: { type: ":Quantity.int64", value: "8", unit: ":byte" }
+        - name: rate
+          value: { type: ":Quantity.int64", value: "4", unit: ":bytePerSecond" }
+        - name: s
+          value: { type: ":Quantity.int64", value: "2", unit: ":second" }
+        - name: force
+          value: { type: ":Quantity.int64", value: "6", unit: ":newton" }
+        - name: kg
+          value: { type: ":Quantity.int64", value: "3", unit: ":kilogram" }
+        - name: speed
+          value: { type: ":Quantity.int64", value: "2", unit: ":meterPerSecond" }
+        - name: impulse
+          value: { type: ":Quantity.int64", value: "12", unit: ":newtonSecond" }
+        - name: stiffness
+          value: { type: ":Quantity.int64", value: "5", unit: ":newtonPerMeter" }
+        - name: m
+          value: { type: ":Quantity.int64", value: "2", unit: ":meter" }
+        - name: damping
+          value: { type: ":Quantity.int64", value: "3", unit: ":newtonSecondPerMeter" }
+        - name: flow
+          value: { type: ":Quantity.int64", value: "3", unit: ":cubicMeterPerSecond" }
+        - name: volume
+          value: { type: ":Quantity.int64", value: "6", unit: ":cubicMeter" }
+        - name: area
+          value: { type: ":Quantity.int64", value: "2", unit: ":squareMeter" }
+        - name: areaDensity
+          value: { type: ":Quantity.int64", value: "4", unit: ":kilogramPerSquareMeter" }
+        - name: mass
+          value: { type: ":Quantity.int64", value: "8", unit: ":kilogram" }
+        - name: attenuation
+          value: { type: ":Quantity.int64", value: "3", unit: ":decibelPerMeter" }
+        - name: farad
+          value: { type: ":Quantity.int64", value: "2", unit: ":farad" }
+        - name: volt
+          value: { type: ":Quantity.int64", value: "3", unit: ":volt" }
+        - name: charge
+          value: { type: ":Quantity.int64", value: "6", unit: ":coulomb" }
+        - name: lux
+          value: { type: ":Quantity.int64", value: "5", unit: ":lux" }
+        - name: lumen
+          value: { type: ":Quantity.int64", value: "10", unit: ":lumen" }
+        - name: fluence
+          value: { type: ":Quantity.int64", value: "7", unit: ":joulePerSquareMeter" }
+        - name: energy
+          value: { type: ":Quantity.int64", value: "14", unit: ":joule" }
+        - name: conductivity
+          value: { type: ":Quantity.int64", value: "3", unit: ":wattPerMeterKelvin" }
+        - name: conductance
+          value: { type: ":Quantity.int64", value: "6", unit: ":wattPerKelvin" }
+    local:
+      - name: Runtime
+        args:
+          - name: rate
+            value: { type: ":Quantity.int64", value: "4", unit: ":bytePerSecond" }
+          - name: bytes
+            value: { type: ":Quantity.int64", value: "8", unit: ":byte" }
+          - name: bytesSwapped
+            value: { type: ":Quantity.int64", value: "8", unit: ":byte" }
+          - name: time
+            value: { type: ":Quantity.int64", value: "2", unit: ":second" }
+          - name: impulse
+            value: { type: ":Quantity.int64", value: "12", unit: ":newtonSecond" }
+          - name: impulseSwapped
+            value: { type: ":Quantity.int64", value: "12", unit: ":newtonSecond" }
+          - name: momentum
+            value: { type: ":Quantity.int64", value: "6", unit: ":newtonSecond" }
+          - name: momentumSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":newtonSecond" }
+          - name: speed
+            value: { type: ":Quantity.int64", value: "4", unit: ":meterPerSecond" }
+          - name: force
+            value: { type: ":Quantity.int64", value: "6", unit: ":newton" }
+          - name: spring
+            value: { type: ":Quantity.int64", value: "10", unit: ":newton" }
+          - name: springSwapped
+            value: { type: ":Quantity.int64", value: "10", unit: ":newton" }
+          - name: stiffness
+            value: { type: ":Quantity.int64", value: "3", unit: ":newtonPerMeter" }
+          - name: damper
+            value: { type: ":Quantity.int64", value: "6", unit: ":newton" }
+          - name: damperSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":newton" }
+          - name: volume
+            value: { type: ":Quantity.int64", value: "6", unit: ":cubicMeter" }
+          - name: volumeSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":cubicMeter" }
+          - name: flow
+            value: { type: ":Quantity.int64", value: "3", unit: ":cubicMeterPerSecond" }
+          - name: mass
+            value: { type: ":Quantity.int64", value: "8", unit: ":kilogram" }
+          - name: massSwapped
+            value: { type: ":Quantity.int64", value: "8", unit: ":kilogram" }
+          - name: areaDensity
+            value: { type: ":Quantity.int64", value: "4", unit: ":kilogramPerSquareMeter" }
+          - name: level
+            value: { type: ":Quantity.int64", value: "6", unit: ":decibel" }
+          - name: levelSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":decibel" }
+          - name: charge
+            value: { type: ":Quantity.int64", value: "6", unit: ":coulomb" }
+          - name: chargeSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":coulomb" }
+          - name: capacitance
+            value: { type: ":Quantity.int64", value: "2", unit: ":farad" }
+          - name: lux
+            value: { type: ":Quantity.int64", value: "5", unit: ":lux" }
+          - name: lumen
+            value: { type: ":Quantity.int64", value: "10", unit: ":lumen" }
+          - name: lumenSwapped
+            value: { type: ":Quantity.int64", value: "10", unit: ":lumen" }
+          - name: fluence
+            value: { type: ":Quantity.int64", value: "7", unit: ":joulePerSquareMeter" }
+          - name: energy
+            value: { type: ":Quantity.int64", value: "14", unit: ":joule" }
+          - name: energySwapped
+            value: { type: ":Quantity.int64", value: "14", unit: ":joule" }
+          - name: conductance
+            value: { type: ":Quantity.int64", value: "6", unit: ":wattPerKelvin" }
+          - name: conductanceSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":wattPerKelvin" }
+          - name: conductivity
+            value: { type: ":Quantity.int64", value: "3", unit: ":wattPerMeterKelvin" }
+          - name: length
+            value: { type: ":Quantity.int64", value: "2", unit: ":meter" }
+      - name: Folded
+        args:
+          - name: rate
+            value: { type: ":Quantity.int64", value: "4", unit: ":bytePerSecond" }
+          - name: bytes
+            value: { type: ":Quantity.int64", value: "8", unit: ":byte" }
+          - name: bytesSwapped
+            value: { type: ":Quantity.int64", value: "8", unit: ":byte" }
+          - name: time
+            value: { type: ":Quantity.int64", value: "2", unit: ":second" }
+          - name: impulse
+            value: { type: ":Quantity.int64", value: "12", unit: ":newtonSecond" }
+          - name: impulseSwapped
+            value: { type: ":Quantity.int64", value: "12", unit: ":newtonSecond" }
+          - name: momentum
+            value: { type: ":Quantity.int64", value: "6", unit: ":newtonSecond" }
+          - name: momentumSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":newtonSecond" }
+          - name: speed
+            value: { type: ":Quantity.int64", value: "4", unit: ":meterPerSecond" }
+          - name: force
+            value: { type: ":Quantity.int64", value: "6", unit: ":newton" }
+          - name: spring
+            value: { type: ":Quantity.int64", value: "10", unit: ":newton" }
+          - name: springSwapped
+            value: { type: ":Quantity.int64", value: "10", unit: ":newton" }
+          - name: stiffness
+            value: { type: ":Quantity.int64", value: "3", unit: ":newtonPerMeter" }
+          - name: damper
+            value: { type: ":Quantity.int64", value: "6", unit: ":newton" }
+          - name: damperSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":newton" }
+          - name: volume
+            value: { type: ":Quantity.int64", value: "6", unit: ":cubicMeter" }
+          - name: volumeSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":cubicMeter" }
+          - name: flow
+            value: { type: ":Quantity.int64", value: "3", unit: ":cubicMeterPerSecond" }
+          - name: mass
+            value: { type: ":Quantity.int64", value: "8", unit: ":kilogram" }
+          - name: massSwapped
+            value: { type: ":Quantity.int64", value: "8", unit: ":kilogram" }
+          - name: areaDensity
+            value: { type: ":Quantity.int64", value: "4", unit: ":kilogramPerSquareMeter" }
+          - name: level
+            value: { type: ":Quantity.int64", value: "6", unit: ":decibel" }
+          - name: levelSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":decibel" }
+          - name: charge
+            value: { type: ":Quantity.int64", value: "6", unit: ":coulomb" }
+          - name: chargeSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":coulomb" }
+          - name: capacitance
+            value: { type: ":Quantity.int64", value: "2", unit: ":farad" }
+          - name: lux
+            value: { type: ":Quantity.int64", value: "5", unit: ":lux" }
+          - name: lumen
+            value: { type: ":Quantity.int64", value: "10", unit: ":lumen" }
+          - name: lumenSwapped
+            value: { type: ":Quantity.int64", value: "10", unit: ":lumen" }
+          - name: fluence
+            value: { type: ":Quantity.int64", value: "7", unit: ":joulePerSquareMeter" }
+          - name: energy
+            value: { type: ":Quantity.int64", value: "14", unit: ":joule" }
+          - name: energySwapped
+            value: { type: ":Quantity.int64", value: "14", unit: ":joule" }
+          - name: conductance
+            value: { type: ":Quantity.int64", value: "6", unit: ":wattPerKelvin" }
+          - name: conductanceSwapped
+            value: { type: ":Quantity.int64", value: "6", unit: ":wattPerKelvin" }
+          - name: conductivity
+            value: { type: ":Quantity.int64", value: "3", unit: ":wattPerMeterKelvin" }
+          - name: length
+            value: { type: ":Quantity.int64", value: "2", unit: ":meter" }
+```
+
+---
+
+## Test: the new units derive nothing beyond their table
+
+> **Since: 0.7.0**
+
+A tesla, henry, sievert, em or display point has no derivation, the new quotients exist only as listed, and different units never add; the same-unit rules, scaling and percentages still apply.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: new-unit-non-derivations
+sources:
+  - name: new-unit-non-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Rejected(teslaArea: 2T * 3m², henryCurrent: 2H * 3A, sievertMass: 2Sv * 3kg, sievertEnergy: 6J / 2kg, emPoint: 2em * 3dp, emOverPoint: 6em / 2dp, pointMeter: 2dp * 3m, emPlusPoint: 2em + 1dp, impulseOverForce: 12N·s / 6N, forceOverStiffness: 6N / 3N/m, volumeOverFlow: 6m³ / 3m³/s, energyOverFluence: 14J / 7J/m², torqueVsStiffness: 2N/m * 3m², stiffnessVsFluence: 2N/m + 3J/m², byteTimesHertz: 2B * 3Hz)
+  emit Kept(emSum: 2em + 1em, pointRatio: 4dp / 2dp, teslaScaled: 2T * 3, sievertSum: 1mSv + 2mSv, henryHalf: 6H / 2, attenuationPercent: 2dB/m * 50%, bytesPercent: 200B + 50%)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Rejected
+        args:
+          - name: teslaArea
+            value: { type: ":Nothing" }
+          - name: henryCurrent
+            value: { type: ":Nothing" }
+          - name: sievertMass
+            value: { type: ":Nothing" }
+          - name: sievertEnergy
+            value: { type: ":Quantity.int64", value: "3", unit: ":joulePerKilogram" }
+          - name: emPoint
+            value: { type: ":Nothing" }
+          - name: emOverPoint
+            value: { type: ":Nothing" }
+          - name: pointMeter
+            value: { type: ":Nothing" }
+          - name: emPlusPoint
+            value: { type: ":Nothing" }
+          - name: impulseOverForce
+            value: { type: ":Nothing" }
+          - name: forceOverStiffness
+            value: { type: ":Nothing" }
+          - name: volumeOverFlow
+            value: { type: ":Nothing" }
+          - name: energyOverFluence
+            value: { type: ":Nothing" }
+          - name: torqueVsStiffness
+            value: { type: ":Nothing" }
+          - name: stiffnessVsFluence
+            value: { type: ":Nothing" }
+          - name: byteTimesHertz
+            value: { type: ":Nothing" }
+      - name: Kept
+        args:
+          - name: emSum
+            value: { type: ":Quantity.int64", value: "3", unit: ":em" }
+          - name: pointRatio
+            value: { type: ":Number.int64", value: "2" }
+          - name: teslaScaled
+            value: { type: ":Quantity.int64", value: "6", unit: ":tesla" }
+          - name: sievertSum
+            value: { type: ":Quantity.binary64", value: "0.003", unit: ":sievert" }
+          - name: henryHalf
+            value: { type: ":Quantity.int64", value: "3", unit: ":henry" }
+          - name: attenuationPercent
+            value: { type: ":Quantity.int64", value: "1", unit: ":decibelPerMeter" }
+          - name: bytesPercent
+            value: { type: ":Quantity.int64", value: "300", unit: ":byte" }
+```
+
+---
+
+## Test: an `e` after the digits starts an exponent only before digits, and spellings are case-sensitive
+
+> **Since: 0.7.0**
+
+`2em` is two em, `1e2em` is `100em` and `2e3` is `2000`; `5dB` is a level and `5B` bytes, `2T` tesla and `2t` tonnes; a hexadecimal literal never takes a unit, so `0x1B` is 27; the ambiguous `5KB` stays Text for `parse`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: exponent-and-case
+sources:
+  - name: exponent-and-case.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Read(em: 2em, parsedEm: parse '2em', exponentEm: parse '1e2em', exponent: parse '2e3', upperExponent: parse '2E3', negativeExponentEm: parse '5e-1em', spaced: '2 em' as :Number, decibel: parse '5dB', byte: parse '5B', tesla: parse '2T', tonne: parse '2t', hex: 0x1B, parsedHex: parse '0x1B', point: parse '2dp', kibibyte: '1.5KiB' as :Number, greekMicro: '3μF' as :Number, dotOperator: '2N⋅s/m' as :Number, ambiguous: parse '5KB', ambiguousStrict: parse strict '5KB')
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Read
+        args:
+          - name: em
+            value: { type: ":Quantity.int64", value: "2", unit: ":em" }
+          - name: parsedEm
+            value: { type: ":Quantity.int64", value: "2", unit: ":em" }
+          - name: exponentEm
+            value: { type: ":Quantity.int64", value: "100", unit: ":em" }
+          - name: exponent
+            value: { type: ":Number.int64", value: "2000" }
+          - name: upperExponent
+            value: { type: ":Number.int64", value: "2000" }
+          - name: negativeExponentEm
+            value: { type: ":Quantity.binary64", value: "0.5", unit: ":em" }
+          - name: spaced
+            value: { type: ":Nothing" }
+          - name: decibel
+            value: { type: ":Quantity.int64", value: "5", unit: ":decibel" }
+          - name: byte
+            value: { type: ":Quantity.int64", value: "5", unit: ":byte" }
+          - name: tesla
+            value: { type: ":Quantity.int64", value: "2", unit: ":tesla" }
+          - name: tonne
+            value: { type: ":Quantity.int64", value: "2000", unit: ":kilogram" }
+          - name: hex
+            value: { type: ":Number.int64", value: "27" }
+          - name: parsedHex
+            value: { type: ":Number.int64", value: "27" }
+          - name: point
+            value: { type: ":Quantity.int64", value: "2", unit: ":displayPoint" }
+          - name: kibibyte
+            value: { type: ":Quantity.int64", value: "1536", unit: ":byte" }
+          - name: greekMicro
+            value: { type: ":Quantity.binary64", value: "3e-6", unit: ":farad" }
+          - name: dotOperator
+            value: { type: ":Quantity.int64", value: "2", unit: ":newtonSecondPerMeter" }
+          - name: ambiguous
+            value: { type: ":Text", value: "5KB" }
+          - name: ambiguousStrict
+            value: { type: ":Nothing" }
+```
+
+---
+
+## Test: the new units are quantity types and format with their base symbol
+
+> **Since: 0.7.0**
+
+`:Quantity(...)` accepts every new symbol and ASCII spelling, a check matches the exact unit, and `as :Text` writes the canonical base symbol, also for prefixed literals.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: new-unit-types-and-text
+sources:
+  - name: new-unit-types-and-text.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Cast(byte: 5 as :Quantity(B), rate: 5 as :Quantity(B/s), point: 5 as :Quantity(dp), em: 5 as :Quantity(em), impulse: 5 as :Quantity(N·s), impulseAscii: 5 as :Quantity(N*s), impulseShort: 5 as :Quantity(Ns), stiffness: 5 as :Quantity(N/m), damping: 5 as :Quantity(N·s/m), dampingShort: 5 as :Quantity(Ns/m), flow: 5 as :Quantity(m³/s), flowAscii: 5 as :Quantity(m^3/s), areaDensity: 5 as :Quantity(kg/m²), areaDensityAscii: 5 as :Quantity(kg/m^2), attenuation: 5 as :Quantity(dB/m), farad: 5 as :Quantity(F), lux: 5 as :Quantity(lx), lumen: 5 as :Quantity(lm), tesla: 5 as :Quantity(T), conductivity: 5 as :Quantity(W/(m·K)), conductivityAscii: 5 as :Quantity(W/(m*K)), fluence: 5 as :Quantity(J/m²), fluenceAscii: 5 as :Quantity(J/m^2), henry: 5 as :Quantity(H), sievert: 5 as :Quantity(Sv))
+  emit Check(byte: 5B is :Quantity(B), decibel: 5B is :Quantity(dB), em: 2em is :Quantity(em), point: 2em is :Quantity(dp), tesla: 2T is :Quantity(T), tonne: 2t is :Quantity(T))
+  emit Formatted(byte: 5B as :Text, rate: 8B/s as :Text, point: 12dp as :Text, em: 2em as :Text, impulse: 3N·s as :Text, stiffness: 200N/m as :Text, damping: 15N·s/m as :Text, flow: 2m³/s as :Text, areaDensity: 40kg/m² as :Text, attenuation: 3dB/m as :Text, farad: 2F as :Text, lux: 500lx as :Text, lumen: 800lm as :Text, tesla: 2T as :Text, conductivity: 1W/(m·K) as :Text, fluence: 4J/m² as :Text, henry: 3H as :Text, sievert: 2Sv as :Text, kibibyte: 1KiB as :Text, gigabit: 1Gbit/s as :Text, rpm: 3rpm as :Text, liter: 250L as :Text, ascii: 3Ns/m as :Text)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Cast
+        args:
+          - name: byte
+            value: { type: ":Quantity.int64", value: "5", unit: ":byte" }
+          - name: rate
+            value: { type: ":Quantity.int64", value: "5", unit: ":bytePerSecond" }
+          - name: point
+            value: { type: ":Quantity.int64", value: "5", unit: ":displayPoint" }
+          - name: em
+            value: { type: ":Quantity.int64", value: "5", unit: ":em" }
+          - name: impulse
+            value: { type: ":Quantity.int64", value: "5", unit: ":newtonSecond" }
+          - name: impulseAscii
+            value: { type: ":Quantity.int64", value: "5", unit: ":newtonSecond" }
+          - name: impulseShort
+            value: { type: ":Quantity.int64", value: "5", unit: ":newtonSecond" }
+          - name: stiffness
+            value: { type: ":Quantity.int64", value: "5", unit: ":newtonPerMeter" }
+          - name: damping
+            value: { type: ":Quantity.int64", value: "5", unit: ":newtonSecondPerMeter" }
+          - name: dampingShort
+            value: { type: ":Quantity.int64", value: "5", unit: ":newtonSecondPerMeter" }
+          - name: flow
+            value: { type: ":Quantity.int64", value: "5", unit: ":cubicMeterPerSecond" }
+          - name: flowAscii
+            value: { type: ":Quantity.int64", value: "5", unit: ":cubicMeterPerSecond" }
+          - name: areaDensity
+            value: { type: ":Quantity.int64", value: "5", unit: ":kilogramPerSquareMeter" }
+          - name: areaDensityAscii
+            value: { type: ":Quantity.int64", value: "5", unit: ":kilogramPerSquareMeter" }
+          - name: attenuation
+            value: { type: ":Quantity.int64", value: "5", unit: ":decibelPerMeter" }
+          - name: farad
+            value: { type: ":Quantity.int64", value: "5", unit: ":farad" }
+          - name: lux
+            value: { type: ":Quantity.int64", value: "5", unit: ":lux" }
+          - name: lumen
+            value: { type: ":Quantity.int64", value: "5", unit: ":lumen" }
+          - name: tesla
+            value: { type: ":Quantity.int64", value: "5", unit: ":tesla" }
+          - name: conductivity
+            value: { type: ":Quantity.int64", value: "5", unit: ":wattPerMeterKelvin" }
+          - name: conductivityAscii
+            value: { type: ":Quantity.int64", value: "5", unit: ":wattPerMeterKelvin" }
+          - name: fluence
+            value: { type: ":Quantity.int64", value: "5", unit: ":joulePerSquareMeter" }
+          - name: fluenceAscii
+            value: { type: ":Quantity.int64", value: "5", unit: ":joulePerSquareMeter" }
+          - name: henry
+            value: { type: ":Quantity.int64", value: "5", unit: ":henry" }
+          - name: sievert
+            value: { type: ":Quantity.int64", value: "5", unit: ":sievert" }
+      - name: Check
+        args:
+          - name: byte
+            value: { type: ":Boolean", value: true }
+          - name: decibel
+            value: { type: ":Boolean", value: false }
+          - name: em
+            value: { type: ":Boolean", value: true }
+          - name: point
+            value: { type: ":Boolean", value: false }
+          - name: tesla
+            value: { type: ":Boolean", value: true }
+          - name: tonne
+            value: { type: ":Boolean", value: false }
+      - name: Formatted
+        args:
+          - name: byte
+            value: { type: ":Text", value: "5B" }
+          - name: rate
+            value: { type: ":Text", value: "8B/s" }
+          - name: point
+            value: { type: ":Text", value: "12dp" }
+          - name: em
+            value: { type: ":Text", value: "2em" }
+          - name: impulse
+            value: { type: ":Text", value: "3N·s" }
+          - name: stiffness
+            value: { type: ":Text", value: "200N/m" }
+          - name: damping
+            value: { type: ":Text", value: "15N·s/m" }
+          - name: flow
+            value: { type: ":Text", value: "2m³/s" }
+          - name: areaDensity
+            value: { type: ":Text", value: "40kg/m²" }
+          - name: attenuation
+            value: { type: ":Text", value: "3dB/m" }
+          - name: farad
+            value: { type: ":Text", value: "2F" }
+          - name: lux
+            value: { type: ":Text", value: "500lx" }
+          - name: lumen
+            value: { type: ":Text", value: "800lm" }
+          - name: tesla
+            value: { type: ":Text", value: "2T" }
+          - name: conductivity
+            value: { type: ":Text", value: "1W/(m·K)" }
+          - name: fluence
+            value: { type: ":Text", value: "4J/m²" }
+          - name: henry
+            value: { type: ":Text", value: "3H" }
+          - name: sievert
+            value: { type: ":Text", value: "2Sv" }
+          - name: kibibyte
+            value: { type: ":Text", value: "1024B" }
+          - name: gigabit
+            value: { type: ":Text", value: "125000000B/s" }
+          - name: rpm
+            value: { type: ":Text", value: "18°/s" }
+          - name: liter
+            value: { type: ":Text", value: "0.25m³" }
+          - name: ascii
+            value: { type: ":Text", value: "3N·s/m" }
+```
+
+---
+
+## Test: `KB` after a number is ambiguous
+
+> **Since: 0.7.0**
+
+`KB` could mean `kB` or `KiB`, so it is no unit: directly after a number it is `parse.ambiguousUnit` with the spelling as its symbol, not an implicit product.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: ambiguous-kilobyte
+kind: compileError
+sources:
+  - name: ambiguous-kilobyte.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { let size be 5KB }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: parse
+  code: parse.ambiguousUnit
+  symbol: "KB"
+  line: 2
+  column: 24
+```
+
+---
+
+## Test: `kb/s` after a number is ambiguous
+
+> **Since: 0.7.0**
+
+The rate spellings `KB/s`, `Kb/s` and `kb/s` are ambiguous like `KB`, and a lowercase `kb` is no implicit product with a binding `kb`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: ambiguous-kilobyte-rate
+kind: compileError
+sources:
+  - name: ambiguous-kilobyte-rate.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  let kb be 2
+  let rate be 3kb/s
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: parse
+  code: parse.ambiguousUnit
+  symbol: "kb/s"
+  line: 4
+  column: 15
+```
+
+---
+
+## Test: `KiB` is not a quantity type name
+
+> **Since: 0.7.0**
+
+Binary prefixes are literal sugar like every prefix, so the type names the base unit `B`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: kibibyte-not-a-type
+kind: compileError
+sources:
+  - name: kibibyte-not-a-type.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { let value be 5 as :Quantity(KiB) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: compile, code: compile.unsupportedConstruct }
+```
+
+---
+
+
+## Test: the character unit `ch` reads, converts and formats as its own unit
+
+> **Since: 0.7.0**
+
+`ch` is the character unit (UnitId 49): `40ch` is a literal of it, `parse` reads it also after an exponent, `:Quantity(ch)` is its type and `as :Text` writes `ch`; the spelling is case-sensitive and written directly after the number, and `ch` alone stays an ordinary name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-unit
+sources:
+  - name: character-unit.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  let ch be 3
+  emit Read(width: 40ch, half: 2.5ch, negative: -2ch, parsed: parse '3ch', exponent: parse '1e2ch', negativeExponent: parse '5e-1ch', spaced: '2 ch' as :Number, upper: parse '2CH', upperStrict: parse strict '2CH', name: ch)
+  emit Types(cast: 5 as :Quantity(ch), check: 2ch is :Quantity(ch), notEm: 2ch is :Quantity(em), notPoint: 2ch is :Quantity(dp), text: 40ch as :Text, fraction: 2.5ch as :Text)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Read
+        args:
+          - name: width
+            value: { type: ":Quantity.int64", value: "40", unit: ":character" }
+          - name: half
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":character" }
+          - name: negative
+            value: { type: ":Quantity.int64", value: "-2", unit: ":character" }
+          - name: parsed
+            value: { type: ":Quantity.int64", value: "3", unit: ":character" }
+          - name: exponent
+            value: { type: ":Quantity.int64", value: "100", unit: ":character" }
+          - name: negativeExponent
+            value: { type: ":Quantity.binary64", value: "0.5", unit: ":character" }
+          - name: spaced
+            value: { type: ":Nothing" }
+          - name: upper
+            value: { type: ":Text", value: "2CH" }
+          - name: upperStrict
+            value: { type: ":Nothing" }
+          - name: name
+            value: { type: ":Number.int64", value: "3" }
+      - name: Types
+        args:
+          - name: cast
+            value: { type: ":Quantity.int64", value: "5", unit: ":character" }
+          - name: check
+            value: { type: ":Boolean", value: true }
+          - name: notEm
+            value: { type: ":Boolean", value: false }
+          - name: notPoint
+            value: { type: ":Boolean", value: false }
+          - name: text
+            value: { type: ":Text", value: "40ch" }
+          - name: fraction
+            value: { type: ":Text", value: "2.5ch" }
+```
+
+---
+
+## Test: the character unit derives nothing
+
+> **Since: 0.7.0**
+
+Like the em and the display point, the character converts into no other unit and has no derivations: products and quotients with another unit and sums of different units are `nothing`, while the same-unit rules, scaling by a unitless number and percentages apply.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-unit-non-derivations
+sources:
+  - name: character-unit-non-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Rejected(charEm: 2ch * 3em, charOverEm: 6ch / 2em, charPlusEm: 2ch + 1em, charPlusPoint: 2ch + 1dp, charMeter: 2ch * 3m, charOverSecond: 6ch / 2s, charSquared: 2ch * 3ch)
+  emit Kept(sum: 2ch + 1ch, difference: 5ch - 2ch, ratio: 4ch / 2ch, scaled: 2ch * 3, divided: 6ch / 4, percent: 200ch * 50%, offset: 200ch + 50%, larger: 3ch > 2ch)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Rejected
+        args:
+          - name: charEm
+            value: { type: ":Nothing" }
+          - name: charOverEm
+            value: { type: ":Nothing" }
+          - name: charPlusEm
+            value: { type: ":Nothing" }
+          - name: charPlusPoint
+            value: { type: ":Nothing" }
+          - name: charMeter
+            value: { type: ":Nothing" }
+          - name: charOverSecond
+            value: { type: ":Nothing" }
+          - name: charSquared
+            value: { type: ":Nothing" }
+      - name: Kept
+        args:
+          - name: sum
+            value: { type: ":Quantity.int64", value: "3", unit: ":character" }
+          - name: difference
+            value: { type: ":Quantity.int64", value: "3", unit: ":character" }
+          - name: ratio
+            value: { type: ":Number.int64", value: "2" }
+          - name: scaled
+            value: { type: ":Quantity.int64", value: "6", unit: ":character" }
+          - name: divided
+            value: { type: ":Quantity.binary64", value: "1.5", unit: ":character" }
+          - name: percent
+            value: { type: ":Quantity.int64", value: "100", unit: ":character" }
+          - name: offset
+            value: { type: ":Quantity.int64", value: "300", unit: ":character" }
+          - name: larger
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
+## Test: `CH` after a number is no unit
+
+> **Since: 0.7.0**
+
+Unit spellings are case-sensitive, so `5CH` is the number `5` followed by the message name `CH`, a syntax error in an argument list.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-unit-upper-case
+kind: compileError
+sources:
+  - name: character-unit-upper-case.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { emit Done(width: 5CH) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.syntax }
+```
+
+---
+
+## Test: the portable name `character` is not a quantity type name
+
+> **Since: 0.7.0**
+
+`:Quantity(...)` takes the symbol `ch`; the portable name `character`, like `displayPoint`, names no quantity type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: character-portable-name-not-a-type
+kind: compileError
+sources:
+  - name: character-portable-name-not-a-type.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { let value be 5 as :Quantity(character) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: compile, code: compile.unsupportedConstruct }
+```
+
+---
+
+## Test: the meter per watt `m/W` reads, converts and formats as its own unit
+
+> **Since: 0.7.0**
+
+`m/W` is the meter per watt (UnitId 50) and `m/kW`, 0.001 m/W, its only prefixed spelling: source and `parse` read both, `:Quantity(m/W)` is the type and `as :Text` writes `m/W`; no other prefix is read.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-unit
+sources:
+  - name: meter-per-watt-unit.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  let assembled be asm { LoadFloat assembled, 0.05, #meterPerWatt }
+  emit Read(symbol: 3m/W, prefixed: 50m/kW, whole: 2000m/kW, negative: -5m/W, parsed: parse '50m/kW', exponent: parse '1e2m/W', converted: '50m/kW' as :Number, spaced: '5 m/W' as :Number)
+  emit Unread(kiloPerKilo: parse strict '5km/kW', kilometer: parse strict '5km/W', mega: parse strict '5m/MW', milli: parse strict '5m/mW', hour: parse strict '5m/kWh', lower: parse '5m/w')
+  emit Types(cast: 5 as :Quantity(m/W), castSpaced: 5 as :Quantity(m / W), check: 2m/W is :Quantity(m/W), notSpeed: 2m/W is :Quantity(m/s), notMeter: 2m/W is :Quantity(m), text: 3m/W as :Text, prefixedText: 50m/kW as :Text, assembled: assembled)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Read
+        args:
+          - name: symbol
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerWatt" }
+          - name: prefixed
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: whole
+            value: { type: ":Quantity.int64", value: "2", unit: ":meterPerWatt" }
+          - name: negative
+            value: { type: ":Quantity.int64", value: "-5", unit: ":meterPerWatt" }
+          - name: parsed
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: exponent
+            value: { type: ":Quantity.int64", value: "100", unit: ":meterPerWatt" }
+          - name: converted
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: spaced
+            value: { type: ":Nothing" }
+      - name: Unread
+        args:
+          - name: kiloPerKilo
+            value: { type: ":Nothing" }
+          - name: kilometer
+            value: { type: ":Nothing" }
+          - name: mega
+            value: { type: ":Nothing" }
+          - name: milli
+            value: { type: ":Nothing" }
+          - name: hour
+            value: { type: ":Nothing" }
+          - name: lower
+            value: { type: ":Text", value: "5m/w" }
+      - name: Types
+        args:
+          - name: cast
+            value: { type: ":Quantity.int64", value: "5", unit: ":meterPerWatt" }
+          - name: castSpaced
+            value: { type: ":Quantity.int64", value: "5", unit: ":meterPerWatt" }
+          - name: check
+            value: { type: ":Boolean", value: true }
+          - name: notSpeed
+            value: { type: ":Boolean", value: false }
+          - name: notMeter
+            value: { type: ":Boolean", value: false }
+          - name: text
+            value: { type: ":Text", value: "3m/W" }
+          - name: prefixedText
+            value: { type: ":Text", value: "0.05m/W" }
+          - name: assembled
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+```
+
+---
+
+## Test: `5m/kW` is one literal, also beside a binding `kW`
+
+> **Since: 0.7.0**
+
+Directly attached, `5m/kW` is the literal 0.005 m/W although a binding `kW` is visible. With a space it divides by the binding, and every attached text that no spelling matches up to a boundary, such as `5m/kWh`, `5m/mW`, `5km/kW` or `50m/2kW`, divides as well.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-boundaries
+sources:
+  - name: meter-per-watt-boundaries.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  let kW be 2
+  let kWh be 4
+  let mW be 5
+  emit Attached(literal: 5m/kW, halved: 5m/kW/2, times: 5m/kW*2kW, speed: 3m/s)
+  emit Divided(spaced: 5m / kW, spaceAfter: 5m/ kW, spaceBefore: 5m /kW, grouped: (5m)/kW, kilometers: 5km/kW, milli: 5m/mW, longer: 5m/kWh, quantity: 50m / 2kW, quantityAttached: 50m/2kW)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Attached
+        args:
+          - name: literal
+            value: { type: ":Quantity.binary64", value: "0.005", unit: ":meterPerWatt" }
+          - name: halved
+            value: { type: ":Quantity.binary64", value: "0.0025", unit: ":meterPerWatt" }
+          - name: times
+            value: { type: ":Quantity.int64", value: "10", unit: ":meter" }
+          - name: speed
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerSecond" }
+      - name: Divided
+        args:
+          - name: spaced
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: spaceAfter
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: spaceBefore
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: grouped
+            value: { type: ":Quantity.binary64", value: "2.5", unit: ":meter" }
+          - name: kilometers
+            value: { type: ":Quantity.int64", value: "2500", unit: ":meter" }
+          - name: milli
+            value: { type: ":Quantity.int64", value: "1", unit: ":meter" }
+          - name: longer
+            value: { type: ":Quantity.binary64", value: "1.25", unit: ":meter" }
+          - name: quantity
+            value: { type: ":Quantity.binary64", value: "0.025", unit: ":meterPerWatt" }
+          - name: quantityAttached
+            value: { type: ":Quantity.binary64", value: "0.025", unit: ":meterPerWatt" }
+```
+
+---
+
+## Test: the meter per watt derives from meters and watts
+
+> **Since: 0.7.0**
+
+A range per power follows three derivations, identically for constant-folded literals and runtime arguments: `m / W`, `m/W × W` in both orders and `m / (m/W)`, also for a vector in place of the meters. A range between two sectors, `power * (full + (focus - full) * share)`, is in meters, in a handler and as a computed field.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-derivations
+sources:
+  - name: meter-per-watt-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Radar as {
+  power: :Quantity(W),
+  share: :Percentage,
+  focus: :Quantity(m/W),
+  full: :Quantity(m/W),
+  range: :Quantity(m) computed by power * (full + (focus - full) * share)
+}
+on Derive(power, range, perPower, focus, full, share, reach, ratio) {
+  emit Runtime(perPower: range / power, range: perPower * power, rangeSwapped: power * perPower, power: range / perPower, vectorPerPower: reach / power, vector: ratio * power, vectorSwapped: power * ratio, sector: power * (full + (focus - full) * share), computed: :Radar(power: power, share: share, focus: focus, full: full).range)
+  emit Folded(perPower: 100m / 2kW, range: 50m/kW * 2kW, rangeSwapped: 2kW * 50m/kW, power: 100m / 50m/kW, powerGrouped: 100m / (50m/kW), vectorPerPower: :Vector(x: 1000m, y: 2000m) / 2kW, vector: :Vector(x: 0.5m/W, y: 1m/W) * 2kW, vectorSwapped: 2kW * :Vector(x: 0.5m/W, y: 1m/W), sector: 2kW * (50m/kW + (100m/kW - 50m/kW) * 25%), equal: 100m / 2kW = 50m/kW, back: 50m/kW * 2kW = 100m)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Derive | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    input:
+      args:
+        - name: power
+          value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+        - name: range
+          value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+        - name: perPower
+          value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+        - name: focus
+          value: { type: ":Quantity.binary64", value: "0.1", unit: ":meterPerWatt" }
+        - name: full
+          value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+        - name: share
+          value: { type: ":Percentage", value: "0.25" }
+        - name: reach
+          value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+        - name: ratio
+          value: { type: ":Vector", x: "0.5", y: "1", z: "0", unit: ":meterPerWatt" }
+    local:
+      - name: Runtime
+        args:
+          - name: perPower
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: range
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: rangeSwapped
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: power
+            value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+          - name: vectorPerPower
+            value: { type: ":Vector", x: "0.5", y: "1", z: "0", unit: ":meterPerWatt" }
+          - name: vector
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: vectorSwapped
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: sector
+            value: { type: ":Quantity.int64", value: "125", unit: ":meter" }
+          - name: computed
+            value: { type: ":Quantity.int64", value: "125", unit: ":meter" }
+      - name: Folded
+        args:
+          - name: perPower
+            value: { type: ":Quantity.binary64", value: "0.05", unit: ":meterPerWatt" }
+          - name: range
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: rangeSwapped
+            value: { type: ":Quantity.int64", value: "100", unit: ":meter" }
+          - name: power
+            value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+          - name: powerGrouped
+            value: { type: ":Quantity.int64", value: "2000", unit: ":watt" }
+          - name: vectorPerPower
+            value: { type: ":Vector", x: "0.5", y: "1", z: "0", unit: ":meterPerWatt" }
+          - name: vector
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: vectorSwapped
+            value: { type: ":Vector", x: "1000", y: "2000", z: "0", unit: ":meter" }
+          - name: sector
+            value: { type: ":Quantity.int64", value: "125", unit: ":meter" }
+          - name: equal
+            value: { type: ":Boolean", value: true }
+          - name: back
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
+## Test: the meter per watt derives nothing beyond its table
+
+> **Since: 0.7.0**
+
+The three derivations are the only ones: every other product or quotient of a meter per watt, also a physically meaningful one such as `m/W × N`, and a sum with another unit are `nothing`, while the same-unit rules, scaling by a unitless number and percentages apply.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-watt-non-derivations
+sources:
+  - name: meter-per-watt-non-derivations.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Rejected(energy: 5m/W * 2J, intensity: 5m/W * 2W/m², speed: 6m/s / 3m/W, overMeter: 6m/W / 2m, force: 5m/W * 2N, time: 5m/W * 2s, squared: 2m/W * 3m/W, overPower: 6m/W / 2W, inverse: 6W / 2m, meterOverEnergy: 6m / 2J, meterTimesPower: 2m * 3W, area: 2m² / 1W, sum: 2m/W + 1m, integer: 10m div 2W)
+  emit Kept(sum: 2m/W + 1m/W, difference: 5m/W - 2m/W, ratio: 4m/W / 2m/W, scaled: 2m/W * 3, divided: 6m/W / 4, percent: 200m/W * 50%, offset: 200m/W + 50%, larger: 3m/W > 2m/W)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    local:
+      - name: Rejected
+        args:
+          - name: energy
+            value: { type: ":Nothing" }
+          - name: intensity
+            value: { type: ":Nothing" }
+          - name: speed
+            value: { type: ":Nothing" }
+          - name: overMeter
+            value: { type: ":Nothing" }
+          - name: force
+            value: { type: ":Nothing" }
+          - name: time
+            value: { type: ":Nothing" }
+          - name: squared
+            value: { type: ":Nothing" }
+          - name: overPower
+            value: { type: ":Nothing" }
+          - name: inverse
+            value: { type: ":Nothing" }
+          - name: meterOverEnergy
+            value: { type: ":Nothing" }
+          - name: meterTimesPower
+            value: { type: ":Nothing" }
+          - name: area
+            value: { type: ":Nothing" }
+          - name: sum
+            value: { type: ":Nothing" }
+          - name: integer
+            value: { type: ":Nothing" }
+      - name: Kept
+        args:
+          - name: sum
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerWatt" }
+          - name: difference
+            value: { type: ":Quantity.int64", value: "3", unit: ":meterPerWatt" }
+          - name: ratio
+            value: { type: ":Number.int64", value: "2" }
+          - name: scaled
+            value: { type: ":Quantity.int64", value: "6", unit: ":meterPerWatt" }
+          - name: divided
+            value: { type: ":Quantity.binary64", value: "1.5", unit: ":meterPerWatt" }
+          - name: percent
+            value: { type: ":Quantity.int64", value: "100", unit: ":meterPerWatt" }
+          - name: offset
+            value: { type: ":Quantity.int64", value: "300", unit: ":meterPerWatt" }
+          - name: larger
+            value: { type: ":Boolean", value: true }
+```
+
+---
+
+## Test: `m/kW` is not a quantity type name
+
+> **Since: 0.7.0**
+
+Like every prefixed spelling, `m/kW` names no quantity type.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-kilowatt-type-name-rejected
+kind: compileError
+sources:
+  - name: meter-per-kilowatt-type-name-rejected.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start(value) { emit Done(value: value as :Quantity(m/kW)) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: compile, code: compile.unsupportedConstruct }
+```
+
+---
+
+## Test: `5m/MW` is no literal
+
+> **Since: 0.7.0**
+
+`m/kW` is the only prefixed spelling, so `5m/MW` is `5m` divided by the message name `MW`, a syntax error.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: meter-per-megawatt-rejected
+kind: compileError
+sources:
+  - name: meter-per-megawatt-rejected.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start { emit Done(value: 5m/MW) }
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: parse, code: parse.syntax }
 ```
 
 ---

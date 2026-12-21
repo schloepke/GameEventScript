@@ -111,6 +111,13 @@ internal sealed partial class GesBinaryBuilder
 
     public GesBinaryBuilder LoadHandler(GesRegisterRef destination, IReadOnlyList<string> shape) => AddOpcode(GesBytecodeOpCode.LoadHandler, dst: GesOperand.Register(destination), y: GesOperand.TextList(shape));
 
+    public GesBinaryBuilder LoadType(GesRegisterRef destination, string reference) => AddOpcode(GesBytecodeOpCode.LoadType, dst: GesOperand.Register(destination), x: GesOperand.Text(reference));
+
+    public GesBinaryBuilder TypeOf(GesRegisterRef destination, GesRegisterRef source) => AddOpcode(GesBytecodeOpCode.TypeOf, dst: GesOperand.Register(destination), x: GesOperand.Register(source));
+
+    public GesBinaryBuilder CheckSignature(GesRegisterRef destination, GesRegisterRef source, IReadOnlyList<string> shape)
+        => AddOpcode(GesBytecodeOpCode.CheckSignature, dst: GesOperand.Register(destination), x: GesOperand.Register(source), y: GesOperand.TextList(shape));
+
     public GesBinaryBuilder LoadMessage(GesRegisterRef destination, IReadOnlyList<string> shape, IReadOnlyList<GesRegisterRef> arguments)
         => AddOpcode(GesBytecodeOpCode.LoadMessage, dst: GesOperand.Register(destination), x: GesOperand.TextList(shape), y: GesOperand.RegisterList(arguments));
 
@@ -163,6 +170,28 @@ internal sealed partial class GesBinaryBuilder
     public GesBinaryBuilder HasValue(GesRegisterRef destination, GesRegisterRef operand) => UnaryOpcode(GesBytecodeOpCode.HasValue, destination, operand);
 
     public GesBinaryBuilder IsEmpty(GesRegisterRef destination, GesRegisterRef operand) => UnaryOpcode(GesBytecodeOpCode.IsEmpty, destination, operand);
+
+    // `@Name[:count]` and the other store selectors (specs/Bytecode.md#canonical-opcode-field-map); `parts` reads the parts of a root.
+    // Reads of values or entries read states, so the type's binding needs a resolver at the first of them.
+    // `iterate` writes an iterator that reads the store lazily, or Nothing, instead of a List.
+    public GesBinaryBuilder ReadStore(GesBytecodeOpCode opcode, GesRegisterRef destination, string typeName, bool iterate = false)
+        => AddStoreRead(opcode, GesOperand.Register(destination), default, typeName, iterate);
+
+    public GesBinaryBuilder ReadStoreParts(GesBytecodeOpCode opcode, GesRegisterRef destination, GesRegisterRef root, string typeName, bool iterate = false)
+        => AddStoreRead(opcode, GesOperand.Register(destination), GesOperand.Register(root), typeName, iterate);
+
+    private GesBinaryBuilder AddStoreRead(GesBytecodeOpCode opcode, GesOperand destination, GesOperand root, string typeName, bool iterate)
+    {
+        var flags = iterate ? GesInstructionFlag.Iterate : GesInstructionFlag.None;
+        AppendPlanItem(PlanItem.ForInstruction(new InstructionPlan(CurrentRoutineId, opcode, GesQuantityUnit.UnitNone, flags, destination,
+            root, GesOperand.Text(typeName), default, default, default, default, default, null, null, null)
+        {
+            HandleStateTypes = opcode is GesBytecodeOpCode.ValuesOfStore or GesBytecodeOpCode.EntriesOfStore or GesBytecodeOpCode.ValuesOfParts or GesBytecodeOpCode.EntriesOfParts
+                ? [typeName.Substring(1)]
+                : null,
+        }, CurrentSourceRange));
+        return this;
+    }
 
     public GesBinaryBuilder Default(GesRegisterRef destination, GesRegisterRef value, GesRegisterRef defaultValue) => BinaryOpcode(GesBytecodeOpCode.Default, destination, value, defaultValue);
 

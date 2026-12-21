@@ -18,6 +18,7 @@ public sealed partial class GesNetworkConnection
     private GesNetworkDeflater? _deflater;
     private GesNetworkInflater? _inflater;
     private readonly byte[] _hash = new byte[Wire.HashBytes];
+    // One-shot SHA-256 of transfers and store entry hashes; netstandard2.1 has no static one-shot hash.
     private SHA256? _sha256;
 
     // Cancel frames to send: the route, the id, the code and whether it is sent and unconfirmed or confirmed.
@@ -58,8 +59,8 @@ public sealed partial class GesNetworkConnection
             throw new ArgumentException("The route is no bulk route this side sends.", nameof(route));
         code ??= GesNetworkCodes.TransferCancelled;
         if (!IsValidCode(code)) throw new ArgumentException("A code holds 1 to 64 characters from '!' to '~'.", nameof(code));
-        if (State != GesNetworkState.Connected || (uint)transferId > ushort.MaxValue) return false;
-        if (!_sendBulk.FindTransfer(route, (ushort)transferId, out var index) || (_datagram && index < _sendBulk.Cursor)) return false;
+        if (!Live || (uint)transferId > ushort.MaxValue) return false;
+        if (!_sendBulk.FindTransfer(route, (ushort)transferId, out var index) || index < (_datagram ? _sendBulk.Cursor : _sendBulk.Written)) return false;
         CancelAt(route, (ushort)transferId, index, code);
         return true;
     }
@@ -67,9 +68,10 @@ public sealed partial class GesNetworkConnection
     // Cancels the queued transfer at the index of the send queue: the caller checked the connection, the id and the code.
     private void CancelAt(int route, ushort transferId, int index, string code)
     {
-        // On a stream the started transfer is the head; its written bytes are no longer reported. The stream writes the
-        // cancel frame when the placeholder reaches the head; a datagram transport sends it at once.
-        if (!_datagram && index == 0 && _sendBulk.Started) _written.CancelNewest();
+        // On a stream the started transfer is the first one not yet written; its written bytes are no longer reported.
+        // The stream writes the cancel frame when the placeholder is next to be written; a datagram transport sends it
+        // at once.
+        if (!_datagram && index == _sendBulk.Written && _sendBulk.Started) _written.CancelNewest();
         CancelQueued(index, code);
         if (_datagram && !QueueCancel(route, transferId, code)) return;
         if (!AddEvent(GesNetworkEventKind.TransferCancelled, route, default, Counter.None, code, string.Empty, false, transferId)) Fail(GesNetworkCodes.QueueFull);
@@ -195,7 +197,8 @@ public sealed partial class GesNetworkConnection
         return position;
     }
 
-    // Writes the pending cancel frames of a stream or message transport; they need no confirmation.
+    // Writes the pending cancel frames of a stream or message transport; each is kept until the peer acknowledges its
+    // packet, so that a resumed session sends it again (specs/Network.md#resuming).
     private int WriteCancels(Span<byte> packet, int position, int limit)
     {
         while (_cancels.PendingCount > 0)
@@ -205,8 +208,7 @@ public sealed partial class GesNetworkConnection
             var code = _cancels.Code(serial);
             if (limit - position < CancelFrameSize(route, code)) break;
             position = WriteCancelFrame(packet, position, route, _cancels.Id(serial), code);
-            _cancels.MarkSent(serial);
-            _cancels.Confirm(serial);
+            _cancels.MarkSent(serial, _sentCount);
         }
 
         return position;
@@ -292,6 +294,7 @@ public sealed partial class GesNetworkConnection
             return Fail(GesNetworkCodes.Malformed);
         }
 
+        ReceivedTransferCount++;
         return AddCancelled(route, id, characters);
     }
 
@@ -331,7 +334,22 @@ public sealed partial class GesNetworkConnection
         }
 
         Hash(target, _hash);
-        return hash.SequenceEqual(_hash) || (DropEvent((int)size) && RefuseTransfer(route, id, code));
+        if (!hash.SequenceEqual(_hash)) return DropEvent((int)size) && RefuseTransfer(route, id, code);
+        if (Network.Trims(route)) TrimTransfer(route, target);
+        return true;
+    }
+
+    // Trims the data of the newest event, a transfer that passed its checks; the event, the arena and the pending bytes then
+    // count the shorter data.
+    private void TrimTransfer(int route, Span<byte> data)
+    {
+        var trimmed = GesSchemaTrim.Payload(Network.Roots[route], data, ref _trimmed);
+        if (trimmed.Length == data.Length) return;
+        trimmed.CopyTo(data);
+        ref var last = ref _events[_eventCount - 1];
+        last = new EventEntry(last.Kind, route, last.Offset, trimmed.Length, last.Counter, string.Empty, string.Empty, false, last.TransferId, 0, 0);
+        _arenaLength -= data.Length - trimmed.Length;
+        _pendingBulk -= data.Length - trimmed.Length;
     }
 
     // Removes the newest event, a delivered transfer whose data failed a check.
@@ -394,6 +412,8 @@ internal sealed class GesNetworkCancels
     private ushort[] _ids = new ushort[8];
     private string[] _codes = new string[8];
     private byte[] _states = new byte[8];
+    // On a stream or message transport: the packet that carried a sent frame.
+    private long[] _packets = new long[8];
     private int _first;
     private long _firstSerial;
     private long _pendingSerial;
@@ -435,10 +455,29 @@ internal sealed class GesNetworkCancels
         PendingCount++;
     }
 
-    internal void MarkSent(long serial)
+    internal void MarkSent(long serial, long packet = -1)
     {
         _states[Slot(serial)] = Sent;
+        _packets[Slot(serial)] = packet;
         PendingCount--;
+    }
+
+    // On a stream or message transport: confirms the sent frames whose packet the peer acknowledged with the packet at the
+    // index.
+    internal void ConfirmWritten(long acknowledged)
+    {
+        for (var serial = _firstSerial; serial < _firstSerial + Count; serial++)
+        {
+            var slot = Slot(serial);
+            if (_states[slot] == Pending || (_states[slot] == Sent && _packets[slot] > acknowledged)) return;
+            if (_states[slot] == Sent) Confirm(serial);
+        }
+    }
+
+    // A resumed session sends every frame not yet confirmed again (specs/Network.md#resuming).
+    internal void LoseAll()
+    {
+        for (var index = 0; index < Count; index++) Lose(_firstSerial + index);
     }
 
     // Confirms a sent frame and removes the confirmed frames at the head.
@@ -486,6 +525,7 @@ internal sealed class GesNetworkCancels
         var ids = new ushort[size];
         var codes = new string[size];
         var states = new byte[size];
+        var packets = new long[size];
         for (var index = 0; index < Count; index++)
         {
             var slot = (_first + index) & (_routes.Length - 1);
@@ -493,12 +533,14 @@ internal sealed class GesNetworkCancels
             ids[index] = _ids[slot];
             codes[index] = _codes[slot];
             states[index] = _states[slot];
+            packets[index] = _packets[slot];
         }
 
         _routes = routes;
         _ids = ids;
         _codes = codes;
         _states = states;
+        _packets = packets;
         _first = 0;
     }
 

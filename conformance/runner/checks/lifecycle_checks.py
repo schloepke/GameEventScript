@@ -25,8 +25,39 @@ def validate(case, raw, observation=False):
     for state in starts.values():
         if not isinstance(state, str) or state not in STATES:
             raise InvalidDocument('Invalid Program start state')
-    if observation and not {'hostReady', 'idleDurationMicroseconds', 'programStarts'} <= raw.keys():
+    if 'pendingTimers' in raw:
+        timers(raw['pendingTimers'], programs)
+    if observation and not {'hostReady', 'idleDurationMicroseconds', 'programStarts', 'pendingTimers'} <= raw.keys():
         raise InvalidDocument('Incomplete lifecycle observations')
+
+
+# The host's pending named timers in its own order (deadline, then send order); deadline and period are exact
+# microseconds as decimal text, and period 0 marks a one-shot timer.
+TIMER_FIELDS = {'name', 'deadline', 'period', 'message', 'program', 'publish'}
+# A timer name is a handle's text form (`@Target:3`) or a nonempty Text as a single-quoted GES text literal with
+# doubled quotes (`'a'`, `'it''s'`), so a handle and a Text of the same spelling stay distinct.
+TIMER_NAME = re.compile(r"@.+|'(?:[^']|'')+'", re.DOTALL)
+
+
+def timer_name(value):
+    return isinstance(value, str) and TIMER_NAME.fullmatch(value) is not None
+
+
+def timers(raw, programs):
+    if not isinstance(raw, list):
+        raise InvalidDocument('Expected pending timer sequence')
+    for item in raw:
+        closed(item, TIMER_FIELDS, 'pending timer')
+        if item.keys() != TIMER_FIELDS:
+            raise InvalidDocument('Incomplete pending timer')
+        if not timer_name(item['name']) or not isinstance(item['message'], str) or not item['message']:
+            raise InvalidDocument('Invalid pending timer name')
+        duration(item['deadline'])
+        duration(item['period'])
+        if item['program'] not in programs:
+            raise InvalidDocument('Unknown pending timer Program')
+        if type(item['publish']) is not bool:
+            raise InvalidDocument('Invalid pending timer publish flag')
 
 
 def compare(case, expected, actual, check):
@@ -34,5 +65,7 @@ def compare(case, expected, actual, check):
     for key in ('hostReady', 'idleDurationMicroseconds'):
         if key in expected:
             check('/' + key, expected[key], actual[key])
+    if 'pendingTimers' in expected:
+        check('/pendingTimers', expected['pendingTimers'], actual['pendingTimers'])
     for program, state in expected.get('programStarts', {}).items():
         check('/programStarts/' + program, state, actual['programStarts'].get(program))

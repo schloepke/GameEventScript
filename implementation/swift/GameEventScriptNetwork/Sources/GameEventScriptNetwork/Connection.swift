@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 /// One side of a network connection: a synchronous state machine without threads, clocks or I/O.
 ///
@@ -26,8 +26,10 @@ public final class GesNetworkConnection {
     public let transport: GesNetworkTransport
     /// The largest packet this side sends or receives.
     public let maxPacketBytes: Int
-    /// The state of the connection.
-    public internal(set) var state: GesNetworkState
+    /// The state of the connection. A server connection whose client resumed an earlier session reports the state of that
+    /// session, which its transport now carries (specs/Network.md#resuming).
+    public var state: GesNetworkState { forward == nil ? ownState : resumeTarget?.ownState ?? .closed }
+    var ownState: GesNetworkState
     /// The current time in microseconds.
     public internal(set) var now: Int64
     /// The smoothed round-trip time in microseconds; -1 before the first sample.
@@ -47,19 +49,143 @@ public final class GesNetworkConnection {
     var peerDeflate = false
 
     let routeCount: Int
+    // Routes and store channels: a store's channel follows the routes (specs/Network.md#store-frames).
+    let channelCount: Int
     let classes: [GesNetworkClass]
     let localSends: [Bool]
+    // Whether this is the server of a network with `trim text from client`, which trims the client's change requests, and the
+    // payload of the last message a Text was trimmed in.
+    let trimsChanges: Bool
+    private var trimmed = UnsafeMutableRawBufferPointer(start: nil, count: 0)
     let maxBytes: [Int64]
     let topics: [GesNetworkTopic?]
 
-    let token: [UInt8]
+    // Stores, see ConnectionStore.swift.
+    let storeLinks: [GesNetworkStoreLink]
+    let maxStoreBytes: Int64
+    // Store subscriptions, see ConnectionSubscriptions.swift: the owner's limits, the accepted subscriptions of the other
+    // side on every store and the bytes of their initial states, and the receiver's number of the last subscribe frame.
+    let maxSubscriptions: Int
+    let maxSubscribedBytes: Int64
+    var subscriberCount = 0
+    var subscribedBytes: Int64 = 0
+    // The owner's subscriptions on every store that wait for own; they count against the subscription limit.
+    var pendingSubscriberCount = 0
+    var subscriptionNumber: UInt64 = 0
+    // The reliable serial behind the last queued store frame: a latest message set now waits until it is written.
+    var storeBarrier: Int64 = 0
+    // The bytes of deferred owner requests and the encoded bytes all receiver caches hold.
+    var storeDeferredBytes: Int64 = 0
+    var storeBytes: Int64 = 0
+    // The bytes of every unfinished index; together with the cache bytes they make the account the store limit bounds.
+    var storeIndexBytes: Int64 = 0
+    // The use clock of the receiver caches: each read or receipt of an entry takes the next stamp.
+    var storeClock: Int64 = 0
+    // The change route and answer sink, made on first use; it holds the connection unowned.
+    var changeEndStorage: ChangeEnd?
+    // The lease views, made with the first one.
+    var leaseViewsStorage: GesNetworkLeaseViews?
+
+    /// The host that registered `changeRoute` for the stores this side receives, or nil; held weakly, since the host holds
+    /// the route. When the owner refuses a store subscription, or this side refuses its newest one because its cache cannot
+    /// free enough bytes, the connection ends it in this host itself with `GameEventScriptHost.refuseSubscription(_:reason:)`,
+    /// so that every instance gives it up and the host's observer hears it, static subscriptions included
+    /// (specs/Network.md#store-subscriptions). The `GesNetworkEventKind.subscriptionRefused` event that follows only informs
+    /// the embedding, which does not pass it on.
+    public weak var receivingHost: GameEventScriptHost?
+    let storeFrame = GesWireBuffer()
+    let storeBody = GesWireBuffer()
+    let storeEntry = GesWireBuffer()
+    let storeBatch = GesHandleResolveBatch()
+    var storeStates: [GesHandleState] = []
+    // The party values the embedding set (specs/Network.md#party-values) as a Map from name to value, and that Map, which the
+    // visibility rules read through one reusable scope, so that a test allocates nothing.
+    var partyValues = GesNetworkConnection.noPartyValues
+    var partyMap = GesNetworkConnection.noPartyValues.asMap!
+    let ruleScope = GesSchemaValues.StateScope()
+    // How deep resolvers of this connection's stores are running: a party change from inside one is a usage error.
+    var resolverDepth = 0
+    // Whether a party change re-tests what the other side holds: an entry held at the same content hash takes the version
+    // the resolver now answered.
+    var retesting = false
+    // Per entry of storeStates, whether the resolver answered it unchanged, and the owner entry table's entry of a state.
+    var storeUnchanged: [Bool] = []
+    var storeOwned: [GesNetworkOwnedState?] = []
+    // The owner work this connection shares with the other connections of its server end; a lone connection owns its own.
+    var ownerShare: GesNetworkOwnerShare?
+    // The leases this side enforces, each with the other side's session (specs/Network.md#leases).
+    var leases: [GesNetworkLeaseSession] = []
+
+    // The leases whose entry must show, with their positions in the answers they belong to, and whether it does.
+    var sightPositions: [Int] = []
+    var sightLeases: [GesHandle] = []
+    var rootsShown: [Bool] = []
+    // The hash of the party values, which groups the connections of a push round (specs/Network.md#push-work).
+    var partyHash = GesNetworkConnection.noPartyValues.asMap!.hashValue
+    var storeChanges: [GesEntryChange] = []
+    var storeIdentities: [GesHandle] = []
+    // The entries of the applied store that the last apply evicted, in identity order, for its update event.
+    var storeEvicted: [GesStoreRemoval] = []
+    var storeCount = 0
+    // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
+    // frames do not fit the send queue can take them back (sendState).
+    var stateUndo: [(link: GesNetworkStoreLink, holding: GesNetworkHeld, held: Bool, encoding: GesNetworkEncoding, answer: GesValue)] = []
+    var sendingState = false
+
+    var token: [UInt8]
     var helloSent = false
+
+    // Reconnecting (specs/Network.md#reconnecting): whether the client end reconnects this connection, set once before the
+    // first transmission; whether the suspended connection has no transport, so it sends nothing, times nothing out and
+    // ignores the end of the transport until the end attaches the next one; and the drop that suspended it.
+    var reconnects = false
+    var detached = false
+    var dropCode = ""
+    var dropDetail = ""
+    var dropByPeer = false
+
+    // Resuming (specs/Network.md#resuming). A server's resume window in microseconds; 0 for none and on a client.
+    let resumeWindow: Int64
+    // Client: the key of the last welcome, presented by the next resume hello. Server: the valid key of the session, and the
+    // key of a resuming welcome until the client's first data packet commits the resumption; both stay valid until then.
+    var resumeKey: [UInt8]?
+    var pendingKey: [UInt8]?
+    var resumePending = false
+    // Server: the resume field of the welcome: none, a new session or a resumed one, with its key and received counts.
+    var welcomeResume: UInt8 = 0
+    var welcomeKey: [UInt8] = []
+    var welcomeReliable: Int64 = 0
+    var welcomeTransfer: Int64 = 0
+    // Client: whether the last hello presented a key; a welcome that resumes answers only such a hello.
+    var helloResumes = false
+    // The queue serials of the first reliable message and transfer of the session: the counts of the peer start there.
+    var reliableBase: Int64 = 0
+    var transferBase: Int64 = 0
+    // Server: the connection the transport of this connection now carries after a resumption (this one then forwards every
+    // call of its link), and the connection whose transport this one uses; nil for its own.
+    var forward: GesNetworkConnection?
+    weak var carrier: GesNetworkConnection?
+    var keyDraws: UInt64 = 0
+    // Client: whether a reconnect attempt presents the resume key; set by the client end from its policy.
+    var resumeAttempts = false
+    // Client: whether the last welcome resumed the session.
+    var lastResumed = false
+    // Server: the draws of the test resume keys, shared by the connections of a server end so that no two keys repeat.
+    var keySource: GesNetworkResumeKeys?
+    // Server: the key and counts a resume hello presented; nil without one.
+    var presentedKey: [UInt8]?
+    var presentedReliable: Int64 = 0
+    var presentedTransfer: Int64 = 0
+    // Receiver: the change requests sent and not yet answered, by the store index of their first operation, in send order.
+    // A new session after a reconnect answers them #unreachable.
+    var openChanges: [(store: Int, transaction: Int64)] = []
     var welcomePending = false
     var peerPacketLimit = GesNetworkWire.minimumPacketBytes
 
     var closePending = false
     var closeCode = ""
     var closeDetail: [UInt8] = []
+    var closeCause = ""
 
     var lastReceive: Int64
     var lastSend: Int64
@@ -181,7 +307,7 @@ public final class GesNetworkConnection {
     var deflater: GesNetworkDeflater?
     var inflater: GesNetworkInflater?
     let hash = UnsafeMutableRawBufferPointer.allocate(byteCount: GesNetworkWire.hashBytes, alignment: 1)
-    var sha256: GesNetworkSha256?
+    var sha256: GesSha256?
 
     // Cancel frames to send: the route, the id, the code and whether it is sent and unconfirmed or confirmed.
     let cancels = GesNetworkCancels()
@@ -269,14 +395,17 @@ public final class GesNetworkConnection {
             minimumSecurity = key == nil ? .none : .encrypted
             pinned = false
         }
+        resumeWindow = client ? 0 : options.resumeWindowMicroseconds
         testKeys = options.insecureTestKeySeed != nil
         testKeySeed = options.insecureTestKeySeed ?? 0
 
         let routes = network.network.routes
         routeCount = routes.count
+        // Both sides send and receive store frames.
+        let storeFrames = GesNetworkStoreLink.frameLimit(of: network)
         // Unset limits grow to the largest message of the network they bound.
-        var received: Int64 = 0
-        var sent: Int64 = 0
+        var received = storeFrames
+        var sent = storeFrames
         var baseline: Int64 = 0
         var transfer: Int64 = 0
         for (index, route) in routes.enumerated() {
@@ -288,8 +417,10 @@ public final class GesNetworkConnection {
                 transfer = max(transfer, bytes)
             } else if !local {
                 received = max(received, publishes ? bytes + 1 : bytes)
-            } else if route.deliveryClass == .reliable {
-                sent = max(sent, publishes ? bytes + 1 : bytes)
+            } else {
+                // A send that carries state queues its message after the store frames, so both must fit together.
+                let reliable = route.deliveryClass == .reliable ? (publishes ? bytes + 1 : bytes) : 0
+                sent = max(sent, network.carriesState(index) && !network.stores.isEmpty ? reliable + storeFrames : reliable)
             }
         }
         maxPending = Self.derived(options.maxPendingReceiveBytes, GesNetworkOptions.defaultPendingReceiveBytes, received, GesNetworkOptions.maximumBytes)
@@ -321,8 +452,26 @@ public final class GesNetworkConnection {
             receiveLatest.append(latest && !local && !datagram ? GesNetworkReassembly() : nil)
             if datagram { partialLatest.append(latest && !local ? GesNetworkPartial() : nil) }
         }
+        // A store channel is reliable, and both sides send on it.
+        var storeLinks: [GesNetworkStoreLink] = []
+        for store in network.stores {
+            classes.append(.reliable)
+            localSends.append(false)
+            maxBytes.append(storeFrames)
+            topics.append(nil)
+            storeLinks.append(GesNetworkStoreLink(store, views: network.views(store.type.name), owner: (store.side == .client) == client, frameLimit: storeFrames))
+        }
+        if network.hasLeaseStores {
+            for link in storeLinks where link.owner && link.type.isLease { link.leaseRoot = storeLinks[network.views(link.type.root!.name)[0].index] }
+        }
+        channelCount = routeCount + network.stores.count
+        self.storeLinks = storeLinks
+        maxStoreBytes = options.maxStoreBytes
+        maxSubscriptions = options.maxSubscriptions
+        maxSubscribedBytes = options.maxSubscribedBytes
         self.classes = classes
         self.localSends = localSends
+        trimsChanges = !client && network.network.trimsText
         self.maxBytes = maxBytes
         self.topics = topics
         self.sendLatest = sendLatest
@@ -367,7 +516,7 @@ public final class GesNetworkConnection {
         lastReceive = now
         lastSend = now
         frameUnits = framesPerSecond * Self.microsecondsPerSecond
-        state = client ? .hello : .awaitHello
+        ownState = client ? .hello : .awaitHello
         budgetUnits = budgetCapacity
     }
 
@@ -376,6 +525,7 @@ public final class GesNetworkConnection {
         retiredArena?.deallocate()
         stream?.deallocate()
         hash.deallocate()
+        trimmed.deallocate()
     }
 
     /// Creates the client side of a connection.
@@ -404,13 +554,22 @@ public final class GesNetworkConnection {
     /// The received bytes of incomplete messages and transfers and of events not yet taken.
     public var pendingReceiveBytes: Int64 { pending + pendingBulk }
 
-    /// The reliable and bulk bytes not yet completely sent, on a datagram transport not yet completely acknowledged.
+    /// The queued reliable and bulk bytes the peer has not yet completely acknowledged, on every transport: sent messages
+    /// and transfers stay queued until then.
     public var queuedSendBytes: Int64 { sendReliable.byteCount + sendBulk.byteCount }
+
+    // The reliable messages (store frames included) and the bulk transfers (cancelled ones included) completely
+    // received from the peer, in order: the next id of each is its count modulo 65536 (specs/Network.md#retention).
+    var receivedReliableCount: Int64 = 0
+    var receivedTransferCount: Int64 = 0
 
     /// Whether `receive(_:now:)` takes further bytes. On a stream or message transport it is false while the frame
     /// bucket holds less than one frame, after the frames received drew it down; leave the bytes unread until
     /// `advance(_:)` refilled the bucket, which `nextDeadline` includes. Always true on a datagram transport.
-    public var canReceive: Bool { datagram || state == .closed || frameUnits >= Self.microsecondsPerSecond }
+    public var canReceive: Bool {
+        if forward != nil { return resumeTarget?.canReceive ?? true }
+        return datagram || state == .closed || frameUnits >= Self.microsecondsPerSecond
+    }
 
     // The time at which the frame bucket of a stream or message connection holds a frame again.
     var frameRefill: Int64 {
@@ -435,7 +594,8 @@ public final class GesNetworkConnection {
     /// transport also the repetition of the hello, loss
     /// detection or probe timeout; `Int64.max` once closed.
     public var nextDeadline: Int64 {
-        if state == .closed { return .max }
+        if forward != nil { return resumeTarget?.nextDeadline ?? .max }
+        if state == .closed || detached { return .max }
         var deadline = timeout != 0 ? lastReceive + timeout : Int64.max
         if state == .connected && keepalive != 0 { deadline = min(deadline, lastSend + keepalive) }
         if ackDue { deadline = min(deadline, ackDeadline) }
@@ -458,11 +618,16 @@ public final class GesNetworkConnection {
     /// - Throws: `GesApiError.invalidArgument` when the time goes back.
     public func advance(_ now: Int64) throws {
         if now < self.now { throw GesApiError.invalidArgument("Time does not go back.") }
+        if forward != nil {
+            self.now = now
+            if let target = resumeTarget { try target.advance(max(now, target.now)) }
+            return
+        }
         let elapsed = now - self.now
         self.now = now
         frameUnits = Self.refill(frameUnits, framesPerSecond * Self.microsecondsPerSecond, elapsed, framesPerSecond)
         budgetUnits = budget == 0 ? budgetCapacity : Self.refill(budgetUnits, budgetCapacity, elapsed, budget)
-        if state != .closed && timeout != 0 && now - lastReceive >= timeout {
+        if state != .closed && !detached && timeout != 0 && now - lastReceive >= timeout {
             closeLocal(GesNetworkCodes.timeout, "", true)
         } else if datagram {
             advanceDatagram()
@@ -477,14 +642,19 @@ public final class GesNetworkConnection {
     /// - Returns: Whether the message is queued, and why not.
     public func send(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
         if route < 0 || route >= routeCount || !localSends[route] || topics[route] != nil { return .invalidRoute }
-        if state != .connected { return .notConnected }
+        if !live { return .notConnected }
+        // Bulk routes carry no state; on the others every refusal comes before the companion state is queued.
         if classes[route] == .bulk { return sendTransfer(route, payload) }
         if Int64(payload.count) > maxBytes[route] { return .messageTooLarge }
         if let slot = sendLatest[route] {
-            slot.set(payload)
+            let status = sendState(route, payload, 0, 0)
+            if status != .queued { return status }
+            slot.set(payload, barrier: storeBarrier)
             return .queued
         }
         if sendReliable.count >= GesNetworkSendQueue.maximumReliable || sendReliable.byteCount + Int64(payload.count) > maxSendQueue { return .queueFull }
+        let status = sendState(route, payload, 1, Int64(payload.count))
+        if status != .queued { return status }
         sendReliable.enqueue(route, payload)
         return .queued
     }
@@ -509,16 +679,20 @@ public final class GesNetworkConnection {
     public func publish(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
         if route < 0 || route >= routeCount || !localSends[route] { return .invalidRoute }
         guard let topic = topics[route] else { return .invalidRoute }
-        if state != .connected { return .notConnected }
+        if !live { return .notConnected }
         if !topic.subscribed { return .notSubscribed }
         if Int64(payload.count) >= maxBytes[route] { return .messageTooLarge }
         if let slot = sendLatest[route] {
+            let status = sendState(route, payload, 0, 0)
+            if status != .queued { return status }
             keepLast(route, payload)
-            if tickOpen { stageState(route, payload) } else { slot.set(payload) }
+            if tickOpen { stageState(route, payload) } else { slot.set(payload, barrier: storeBarrier) }
             return .queued
         }
         let length = encodeState(topic, payload, topic.next)
         if sendReliable.count >= GesNetworkSendQueue.maximumReliable || sendReliable.byteCount + Int64(length) > maxSendQueue { return .queueFull }
+        let status = sendState(route, payload, 1, Int64(length))
+        if status != .queued { return status }
         sendReliable.enqueue(route, UnsafeRawBufferPointer(rebasing: topic.scratch[0..<length]), Int(topic.next))
         topic.add(payload, baselineLimit, topic.next)
         topic.next &+= 1
@@ -590,10 +764,13 @@ public final class GesNetworkConnection {
     /// - Throws: `GesApiError.invalidOperation` unless the state is `awaitAccept`.
     public func accept() throws {
         if state != .awaitAccept { throw GesApiError.invalidOperation("Only a connecting client can be accepted.") }
-        state = .connected
+        ownState = .connected
         security = encrypted ? .encrypted : .none
         welcomePending = true
+        issueResumeKey()
+        openLeases()
         _ = addEvent(.connected, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, "", "", false)
+        startStaticSubscriptions()
     }
 
     /// Refuses a connecting client with `network.refused`.
@@ -610,8 +787,25 @@ public final class GesNetworkConnection {
         if state != .closed { closeLocal(GesNetworkCodes.closed, detail, true) }
     }
 
+    /// Closes the connection as `close(_:)` does; with `reconnect` a server closes it with `network.restarting` instead,
+    /// which a client end with a reconnect policy answers by connecting again (specs/Network.md#reconnecting). Does
+    /// nothing once closed.
+    /// - Parameters:
+    ///   - detail: The reason the peer receives, shortened to 512 UTF-8 bytes.
+    ///   - reconnect: Whether the client should connect again; only a server asks for it.
+    /// - Throws: `GesApiError.invalidOperation` when `reconnect` is true on a client.
+    public func close(_ detail: String, reconnect: Bool) throws {
+        if reconnect && isClient { throw GesApiError.invalidOperation("Only a server asks its client to reconnect.") }
+        if state != .closed { closeLocal(reconnect ? GesNetworkCodes.restarting : GesNetworkCodes.closed, detail, true) }
+    }
+
     /// Reports that the transport ended; closes with `network.transportClosed` without sending anything.
     public func transportClosed() {
+        if forward != nil {
+            resumeTarget?.transportClosed()
+            return
+        }
+        if detached { return }
         closePending = false
         if state != .closed { closeLocal(GesNetworkCodes.transportClosed, "", false) }
     }
@@ -624,10 +818,23 @@ public final class GesNetworkConnection {
             retired.deallocate()
             retiredArena = nil
         }
+        // A waiting acceptance yields no event: it is reported to the receiving host and the next entry is taken.
+        while eventHead < events.count, events[eventHead].kind == .none, let accepted = events[eventHead].subscription {
+            let route = events[eventHead].route
+            let number = UInt64(bitPattern: events[eventHead].total)
+            events[eventHead].subscription = nil
+            eventHead += 1
+            takeAcceptedSubscription(route, number, accepted)
+        }
         if eventHead == events.count {
             eventHead = 0
             events.removeAll(keepingCapacity: true)
             arenaLength = 0
+            if let leaseViewsStorage {
+                leaseViewsStorage.settle()
+                // A request of a view that heard of a change may have closed the connection.
+                if !events.isEmpty { return nextEvent() }
+            }
             return GesNetworkEvent(
                 kind: .none,
                 route: -1,
@@ -650,6 +857,20 @@ public final class GesNetworkConnection {
             pendingBulk -= Int64(entry.length)
         }
         let payload = UnsafeRawBufferPointer(start: entry.length == 0 ? nil : arena! + entry.offset, count: entry.length)
+        let answer = entry.kind == .changeAnswered || entry.kind == .compensationAnswered
+        if let leaseViewsStorage {
+            if let update = entry.update {
+                leaseViewsStorage.storeUpdated(entry.route, update)
+            } else if entry.kind == .changeAnswered {
+                leaseViewsStorage.changeAnswered(entry.bytes, GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none, entry.detail)
+            }
+        }
+        // A taken event keeps no request alive.
+        if entry.item != nil { events[eventHead - 1].item = nil }
+        if entry.compensation != nil { events[eventHead - 1].compensation = nil }
+        if entry.subscription != nil { events[eventHead - 1].subscription = nil }
+        if entry.update != nil { events[eventHead - 1].update = nil }
+        if !entry.issues.isEmpty { events[eventHead - 1].issues = [] }
         return GesNetworkEvent(
             kind: entry.kind,
             route: entry.route,
@@ -657,10 +878,24 @@ public final class GesNetworkConnection {
             code: entry.code,
             detail: entry.detail,
             byPeer: entry.byPeer,
-            transferId: entry.kind == .tick ? -1 : entry.transferId,
-            bytes: entry.bytes,
-            total: entry.total,
-            tickNumber: entry.kind == .tick ? entry.transferId : -1
+            transferId: entry.kind == .tick || answer ? -1 : entry.transferId,
+            bytes: answer ? 0 : entry.bytes,
+            total: answer || entry.kind == .subscriptionRefused ? 0 : entry.total,
+            tickNumber: entry.kind == .tick ? entry.transferId : -1,
+            changeRequest: entry.item,
+            transaction: answer ? entry.bytes : 0,
+            reason: answer ? GesTransactionReason(rawValue: UInt16(entry.total)) ?? .none : .none,
+            conflicts: entry.kind == .changeAnswered ? entry.transferId : 0,
+            issues: entry.issues,
+            compensationRequest: entry.compensation,
+            subscription: entry.subscription,
+            refusal: entry.kind == .subscriptionRefused ? Self.refusal(entry.total) : .limit,
+            changes: entry.update?.changes ?? [],
+            added: entry.update?.added ?? [],
+            changed: entry.update?.changed ?? [],
+            removed: entry.update?.removed ?? [],
+            evicted: entry.update?.evicted ?? [],
+            cause: entry.kind == .closed ? closeCause : ""
         )
     }
 
@@ -685,7 +920,11 @@ public final class GesNetworkConnection {
                 byPeer: entry.byPeer,
                 transferId: entry.transferId,
                 bytes: entry.bytes,
-                total: entry.total
+                total: entry.total,
+                item: entry.item,
+                compensation: entry.compensation,
+                subscription: entry.subscription,
+                update: entry.update
             )
         }
         events.removeLast(eventHead)
@@ -693,16 +932,33 @@ public final class GesNetworkConnection {
     }
 
     func closeLocal(_ code: String, _ detail: String, _ sendPacket: Bool) {
-        state = .closed
-        dropSending()
+        if suspends(code) {
+            suspend(code, "", false)
+            return
+        }
+        // A connection without a transport closes without a packet.
+        let wasDetached = detached
+        endSession()
         var reported = ""
         if sendPacket {
-            closePending = true
+            closePending = !wasDetached
             closeCode = code
             closeDetail = GesNetworkWire.detailBytes(detail)
             reported = closeDetail.isEmpty ? "" : String(decoding: closeDetail, as: UTF8.self)
         }
         _ = addEvent(.closed, -1, UnsafeRawBufferPointer(start: nil, count: 0), .none, code, reported, false)
+        closeLeases()
+    }
+
+    // Closes the session, whoever ended it: its queues, party values, waits and store subscriptions are gone. The caller then
+    // reports the closed event and closes the leases.
+    func endSession() {
+        ownState = .closed
+        detached = false
+        dropSending()
+        forgetParty()
+        notifyStoreWaiters()
+        endStoreSubscriptions()
     }
 
     func dropSending() {
@@ -719,8 +975,8 @@ public final class GesNetworkConnection {
 
     func hasPendingFrames() -> Bool {
         if datagram { return hasPendingDatagramFrames() }
-        if sendReliable.count > 0 || sendBulk.count > 0 || cancels.pendingCount > 0 || tickFrameDue { return true }
-        for slot in sendLatest where slot?.hasCurrent == true { return true }
+        if sendReliable.hasUnwritten || sendBulk.hasUnwritten || cancels.pendingCount > 0 || tickFrameDue { return true }
+        for case let slot? in sendLatest where slot.hasCurrent && !barred(slot) { return true }
         return false
     }
 
@@ -741,6 +997,17 @@ public final class GesNetworkConnection {
         return true
     }
 
+    // Adds the event of a received message, whose payload the server of a network with `trim text from client` trims first
+    // (specs/Network.md#trimmed-text). Everything the session keeps of the message stays as it arrived.
+    func addMessage(_ route: Int, _ payload: UnsafeRawBufferPointer) -> Bool {
+        addEvent(.message, route, trimmedPayload(route, payload) ?? payload, .pending, "", "", false)
+    }
+
+    // The payload with its Texts trimmed, valid until the next one; nil when it stays as it is.
+    func trimmedPayload(_ route: Int, _ payload: UnsafeRawBufferPointer) -> UnsafeRawBufferPointer? {
+        network.trims(route) ? GesSchemaTrim.payload(network.roots[route], payload, into: &trimmed) : nil
+    }
+
     // Adds an event with a payload of the length and returns its bytes to fill; nil when the counted bytes exceed their
     // limit.
     func reserveEvent(
@@ -753,7 +1020,12 @@ public final class GesNetworkConnection {
         _ byPeer: Bool,
         _ transferId: Int,
         _ bytes: Int64,
-        _ total: Int64
+        _ total: Int64,
+        _ item: GesChangeRequest? = nil,
+        _ compensation: GesCompensationRequest? = nil,
+        subscription: GesSubscriptionTarget? = nil,
+        update: GesNetworkStoreUpdate? = nil,
+        issues: [GesChangeIssue] = []
     ) -> UnsafeMutableRawBufferPointer? {
         if events.count - eventHead >= GesNetworkConnection.maxPendingEvents && kind != .closed { return nil }
         if counter == .pending {
@@ -785,7 +1057,12 @@ public final class GesNetworkConnection {
                 byPeer: byPeer,
                 transferId: transferId,
                 bytes: bytes,
-                total: total
+                total: total,
+                item: item,
+                compensation: compensation,
+                subscription: subscription,
+                update: update,
+                issues: issues
             )
         )
         let reserved = UnsafeMutableRawBufferPointer(start: length == 0 ? nil : arena! + arenaLength, count: length)
@@ -837,7 +1114,7 @@ public final class GesNetworkConnection {
         let kind: GesNetworkEventKind
         let route: Int
         let offset: Int
-        let length: Int
+        var length: Int
         let counter: Counter
         let code: String
         let detail: String
@@ -845,5 +1122,32 @@ public final class GesNetworkConnection {
         let transferId: Int
         let bytes: Int64
         let total: Int64
+        // The change request of a change requested event.
+        var item: GesChangeRequest? = nil
+        // The compensation request of a compensation requested event.
+        var compensation: GesCompensationRequest? = nil
+        // The target of a subscription refused event.
+        var subscription: GesSubscriptionTarget? = nil
+        // The changes of a store updated event.
+        var update: GesNetworkStoreUpdate? = nil
+        // The issues of a received change answer.
+        var issues: [GesChangeIssue] = []
+    }
+}
+
+// The changes of a store updated event: the watchers' changes and the cache view.
+final class GesNetworkStoreUpdate {
+    let changes: [GesHandleChange]
+    let added: [GesHandle]
+    let changed: [GesHandle]
+    let removed: [GesStoreRemoval]
+    let evicted: [GesStoreRemoval]
+
+    init(_ changes: [GesHandleChange], _ added: [GesHandle], _ changed: [GesHandle], _ removed: [GesStoreRemoval], _ evicted: [GesStoreRemoval]) {
+        self.changes = changes
+        self.added = added
+        self.changed = changed
+        self.removed = removed
+        self.evicted = evicted
     }
 }

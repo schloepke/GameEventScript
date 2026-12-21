@@ -1654,12 +1654,12 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas637c319426c2d27b.Bind("Reach", BindingHash), ToBytes()).Value;
+        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas637c319426c2d27b.Bind("Reach", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemas637c319426c2d27b.Bind("Reach", BindingHash);
             var buffer = new byte[MaxByteCount];
@@ -1785,8 +1785,8 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
             Rings.Clear();
             for (var position = 0; position < count; position++)
             {
-                if (position == __RingsPool.Count) __RingsPool.Add(new RingsItem());
-                Rings.Add(__RingsPool[position]);
+                if (position == __Rings_Pool.Count) __Rings_Pool.Add(new RingsItem());
+                Rings.Add(__Rings_Pool[position]);
             }
         }
 
@@ -2110,8 +2110,8 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
                 Rings.Clear();
                 for (var position = 0; position < count; position++)
                 {
-                    if (position == __RingsPool.Count) __RingsPool.Add(new RingsItem());
-                    var item = __RingsPool[position];
+                    if (position == __Rings_Pool.Count) __Rings_Pool.Add(new RingsItem());
+                    var item = __Rings_Pool[position];
                     item.__ReadFields(ref reader, paths, at + 37);
                     Rings.Add(item);
                 }
@@ -2128,7 +2128,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
             lists?.Add(Outline);
             lists?.Add(Free);
             lists?.Add(Rings);
-            for (var index36 = 0; index36 < __RingsPool.Count; index36++) __RingsPool[index36].__Mark(busy, lists);
+            for (var index36 = 0; index36 < __Rings_Pool.Count; index36++) __Rings_Pool[index36].__Mark(busy, lists);
         }
 
         internal bool __Holds(HashSet<object> lists)
@@ -2578,8 +2578,8 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
                 Rings.Clear();
                 for (var index36 = 0; index36 < other.Rings.Count; index36++)
                 {
-                    if (index36 == __RingsPool.Count) __RingsPool.Add(new RingsItem());
-                    var item36 = __RingsPool[index36];
+                    if (index36 == __Rings_Pool.Count) __Rings_Pool.Add(new RingsItem());
+                    var item36 = __Rings_Pool[index36];
                     item36.CopyFrom(other.Rings[index36]);
                     Rings.Add(item36);
                 }
@@ -3959,8 +3959,8 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
                         Rings.Clear();
                         for (var position = 0; position < count; position++)
                         {
-                            if (position == __RingsPool.Count) __RingsPool.Add(new RingsItem());
-                            var item = __RingsPool[position];
+                            if (position == __Rings_Pool.Count) __Rings_Pool.Add(new RingsItem());
+                            var item = __Rings_Pool[position];
                             item.__ReadFields(ref reader, paths, at + 37);
                             Rings.Add(item);
                         }
@@ -3975,8 +3975,8 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
                         Rings.Clear();
                         for (var index36 = 0; index36 < baseline.Rings.Count; index36++)
                         {
-                            if (index36 == __RingsPool.Count) __RingsPool.Add(new RingsItem());
-                            var item36 = __RingsPool[index36];
+                            if (index36 == __Rings_Pool.Count) __Rings_Pool.Add(new RingsItem());
+                            var item36 = __Rings_Pool[index36];
                             item36.CopyFrom(baseline.Rings[index36]);
                             Rings.Add(item36);
                         }
@@ -3992,12 +3992,12 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
         /// <summary>Converts this record into a GES Record value, as <see cref="GesSchemaValues"/> decodes its bytes; this allocates.</summary>
         /// <returns>The Record.</returns>
         /// <exception cref="GesWireException">A value does not fit its field.</exception>
-        public global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas637c319426c2d27b.Bind("Zone", BindingHash), ToBytes()).Value;
+        public global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(__valueSchema ??= __GesSchemas637c319426c2d27b.Bind("Zone", BindingHash), ToBytes()).Value;
 
         /// <summary>Reads a Record or Map into this instance, as <see cref="GesSchemaValues"/> encodes it; this allocates.</summary>
         /// <param name="value">The value.</param>
         /// <exception cref="GesWireException">The value does not fit the schema.</exception>
-        public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)
+        public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)
         {
             var schema = __valueSchema ??= __GesSchemas637c319426c2d27b.Bind("Zone", BindingHash);
             var buffer = new byte[MaxByteCount];
@@ -4013,7 +4013,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
             Nothing,
         }
 
-        private readonly List<RingsItem> __RingsPool = new List<RingsItem>();
+        private readonly List<RingsItem> __Rings_Pool = new List<RingsItem>();
 
         /// <summary>An element of the list.</summary>
         public sealed partial class RingsItem
@@ -4194,7 +4194,7 @@ namespace GameEventScript.Tests.Generator.Geometry.Wire
                     "}",
                     "",
                 })));
-            var bound = set.Schema(root).Bind(new GesSchemaParameters());
+            var bound = set.Schema(root).BindReached(new GesSchemaParameters());
             if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException("The embedded schema sources no longer bind like the generated code.");
             return bound;
         }

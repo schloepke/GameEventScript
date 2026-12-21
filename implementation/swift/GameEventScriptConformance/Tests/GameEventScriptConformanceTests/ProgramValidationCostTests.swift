@@ -15,11 +15,11 @@ final class ProgramValidationCostTests: XCTestCase {
         builder.addScript("module longlist\non Start(values) { for key, value in values { emit Pair(key: key, value: value) } }", sourceName: "longlist.ges")
         builder.withDebugInfo(.none)
         let program = try builder.compile()
-        let next = try XCTUnwrap(program.code.instructions.first { $0.opcode == .iteratorNext && $0.unitAndFlags & 0x20 != 0 })
+        let next = try XCTUnwrap(program.code.instructions.first { $0.opcode == .iteratorNext && $0.modifiers & 0x20 != 0 })
         var lists = program.uint16IndexLists.map { Array($0) }
         // Distinct registers beyond every frame: each reference is invalid, but only the frame check can tell.
         lists.append((0..<20_000).map { UInt16($0 + 64) })
-        let reference = GesBytecodeInstruction(opcode: next.opcode, unitAndFlags: next.unitAndFlags, word0: UInt16(lists.count - 1), word1: next.word1, word2: next.word2, payload: next.payload)
+        let reference = GesBytecodeInstruction(opcode: next.opcode, modifiers: next.modifiers, word0: UInt16(lists.count - 1), word1: next.word1, word2: next.word2, payload: next.payload)
         let crafted = GameEventScriptProgram(
             formatVersion: program.formatVersion,
             moduleName: program.moduleName,

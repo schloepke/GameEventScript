@@ -41,6 +41,16 @@ public sealed class GesBridgeExtensionAttributeTests
         public static double Fail() => throw new InvalidOperationException("deliberate");
     }
 
+    [GesExtension("calendar")]
+    private static class CalendarExtensions
+    {
+        [GesFunction("dayAfter")]
+        public static GesDate? DayAfter([GesParam("_", "Date")] GesDate date) => GesDate.FromDayCount(date.DayCount + 1);
+
+        [GesFunction("length")]
+        public static GesDuration Length([GesParam("_", "Duration")] GesDuration duration) => duration;
+    }
+
     [GesExtension("game")]
     private sealed class GameExtensions
     {
@@ -92,7 +102,13 @@ public sealed class GesBridgeExtensionAttributeTests
         public static long Only(GesRandomGenerator random) => random.NextInclusiveInteger(1, 1000);
 
         [GesFunction("withCall")]
-        public static bool WithCall(GesExtensionCall call, [GesParam("_", GesBytecodeTypeKind.Float)] int a, [GesParam("_", GesBytecodeTypeKind.Float)] int b, [GesParam("_", GesBytecodeTypeKind.Float)] int c, GesRandomGenerator random, [GesParam("_", GesBytecodeTypeKind.Float)] int d)
+        public static bool WithCall(
+            GesExtensionCall call,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int a,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int b,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int c,
+            GesRandomGenerator random,
+            [GesParam("_", GesBytecodeTypeKind.Float)] int d)
             => ReferenceEquals(call.Random, random) && a + b + c + d == 10;
 
         public static string Draw(GesRandomGenerator random, int count, double offset)
@@ -118,6 +134,13 @@ public sealed class GesBridgeExtensionAttributeTests
     {
         [GesPredicate("lucky")]
         public static bool Lucky([GesParam("_", GesBytecodeTypeKind.Float)] double value, GesRandomGenerator random) => random.NextFloat(0, 1) < value;
+    }
+
+    [GesExtension("host")]
+    private static class HostNamespaceExtensions
+    {
+        [GesFunction("storage")]
+        public static long Storage() => 0;
     }
 
     [GesExtension("wide")]
@@ -147,11 +170,25 @@ public sealed class GesBridgeExtensionAttributeTests
     }
 
     [TestMethod]
+    public void DateAndTimeArgumentsAndResultsConvertExactly()
+    {
+        var registry = GesBridgeExtensionRegistry.Create(typeof(CalendarExtensions));
+        var (seen, result) = Run(
+            "emit Seen(a: :calendar.dayAfter(:Date(\"2026-12-31\")), b: :calendar.length(:Duration(\"P1DT2H\")), c: :calendar.dayAfter(:Time(\"10:00\")), d: 0)",
+            registry);
+        Assert.AreEqual(GesExecutionState.Completed, result.State);
+        Assert.AreEqual(GesDate.Parse("2027-01-01"), seen!.Arguments[0].AsDate());
+        Assert.AreEqual(GesDuration.Parse("P1DT2H"), seen.Arguments[1].AsDuration());
+        Assert.IsTrue(seen.Arguments[2].IsNothing, "A Time is no Date.");
+    }
+
+    [TestMethod]
     public void SignaturesConversionsAndUnits()
     {
         var registry = GesBridgeExtensionRegistry.Create(typeof(NavigationExtensions));
         var (seen, result) = Run(
-            "emit Seen(a: :navigation.destination(from: :Point(1m, 2m), bearing: 90, distance: 10m), b: :navigation.gap(:Point(0m, 0m), :Point(3m, 4m)), c: :navigation.destination(from: :Point(1, 2), bearing: 90, distance: 10m), d: 150m is :navigation.isFar)",
+            "emit Seen(a: :navigation.destination(from: :Point(1m, 2m), bearing: 90, distance: 10m), b: :navigation.gap(:Point(0m, 0m), :Point(3m, 4m)), "
+                + "c: :navigation.destination(from: :Point(1, 2), bearing: 90, distance: 10m), d: 150m is :navigation.isFar)",
             registry);
         Assert.AreEqual(GesExecutionState.Completed, result.State);
         var arguments = seen!.Arguments;
@@ -268,5 +305,12 @@ public sealed class GesBridgeExtensionAttributeTests
         StringAssert.Contains(described.Message, "receives the call's random generator and must not declare GesParamAttribute");
         var predicate = Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(RandomPredicateExtensions)));
         StringAssert.Contains(predicate.Message, "requires one parameter and a bool or bool? result");
+    }
+
+    [TestMethod]
+    public void TheHostNamespaceFailsRegistration()
+    {
+        var error = Assert.ThrowsExactly<ArgumentException>(() => GesBridgeExtensionRegistry.Create(typeof(HostNamespaceExtensions)));
+        StringAssert.Contains(error.Message, "cannot use the namespace 'host'");
     }
 }

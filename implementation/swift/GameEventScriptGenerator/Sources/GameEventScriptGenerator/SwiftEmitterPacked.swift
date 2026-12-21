@@ -42,7 +42,8 @@ extension GesSwiftEmitter {
         case .boolean:
             code.line("(UInt64(rawValue) >> \(shift)) & 1 != 0")
         case .integer:
-            code.line("Int(Int64(bitPattern: \(UInt64(bitPattern: encoding.lower)) &+ (\(index))))")
+            let integer = "Int64(bitPattern: \(UInt64(bitPattern: encoding.lower)) &+ (\(index)))"
+            code.line(packed.type == "Int64" ? integer : "Int(\(integer))")
         case .quantized:
             code.line("GesWireRules.quantizedValue(\(index), lower: \(long(encoding.lower)), numerator: \(long(encoding.numerator)), tenPower: \(double(encoding.tenPower)))")
         case .schema:
@@ -81,7 +82,7 @@ extension GesSwiftEmitter {
         default:
             wire = "newValue.rawValue"
         }
-        if packedFits(packed) != nil { code.line("precondition(Self.fits\(GesSchemaPlanner.pascal(member))(newValue), \"Outside the range of \(packed.field.name).\")") }
+        if packedFits(packed) != nil { code.line("Swift.precondition(Self.fits\(GesSchemaPlanner.pascal(member))(newValue), \"Outside the range of \(packed.field.name).\")") }
         code.line(packed.width == 0 ? "_ = newValue" : "rawValue = \(raw)(truncatingIfNeeded: (UInt64(rawValue) & ~(\(mask) << \(shift))) | ((\(wire)) << \(shift)))")
         code.close()
     }

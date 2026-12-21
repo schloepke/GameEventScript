@@ -5,10 +5,12 @@ using System.Globalization;
 using System.Text.Json;
 using GameEventScript.Api;
 
-internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary<string, GameEventScriptProgram> programs, JsonElement request, VirtualClock clock)
+internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary<string, GameEventScriptProgram> programs, JsonElement request, VirtualClock clock, AdapterHandles? handles, AdapterChanges changes)
 {
     private readonly Dictionary<string, GesProgramInstance> _instances = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GesSubscription> _subscriptions = new(StringComparer.Ordinal);
+    private string _printed = "";
+    private long _revision = host.HandlerRevision;
     internal List<object> Actions { get; } = new();
 
     internal void Configure()
@@ -26,16 +28,36 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         Actions.Add(new { origin, results });
         foreach (var action in actions.EnumerateArray())
         {
-            var target = action.GetProperty("target").GetString()!;
+            var operation = action.GetProperty("operation").GetString();
+            var target = operation is "reportChanges" or "acceptSubscription" or "loadStores" or "printStores" or "submitChangeRequest" or "checkChangeRequest" or "answerChangeRequest"
+                or "receiveChangeAnswer" or "compensateChangeRequest" or "receiveCompensationAnswer" or "wantsMessage" or "lease"
+                ? ""
+                : action.GetProperty("target").GetString()!;
             try
             {
-                var result = action.GetProperty("operation").GetString() switch
+                var result = operation switch
                 {
+                    "reportChanges" => handles is not null && handles.Report(host, action.GetProperty("target")),
+                    "acceptSubscription" => handles is not null && handles.Accept(host, action.GetProperty("target")),
                     "advanceMicroseconds" => clock.Advance(target),
                     "loadProgram" => Load(target),
                     "detachProgram" => _instances.TryGetValue(target, out var instance) && instance.Detach(),
                     "subscribeHandler" => Subscribe(target),
                     "unsubscribeHandler" => _subscriptions.TryGetValue(target, out var subscription) && subscription.Unsubscribe(),
+                    "resetHost" => Reset(),
+                    "startHost" => StartHost(),
+                    "wantsMessage" => Wants(action.GetProperty("target")),
+                    "handlerRevisionChanged" => HandlerRevisionChanged(),
+                    "setStorageLimit" => SetStorageLimit(target),
+                    "loadStores" => LoadStores(action.GetProperty("target")),
+                    "printStores" => PrintStores(action.GetProperty("target")),
+                    "submitChangeRequest" => changes.Submit(host, action.GetProperty("target")),
+                    "checkChangeRequest" => changes.Check(action.GetProperty("target")),
+                    "answerChangeRequest" => changes.Answer(host, action.GetProperty("target")),
+                    "receiveChangeAnswer" => AdapterChanges.Receive(host, action.GetProperty("target")),
+                    "compensateChangeRequest" => changes.Compensate(host, action.GetProperty("target")),
+                    "lease" => handles is not null && handles.StepLeases(action.GetProperty("target")),
+                    "receiveCompensationAnswer" => AdapterChanges.ReceiveCompensation(host, action.GetProperty("target")),
                     _ => throw new ArgumentException("Unknown host action.")
                 };
                 results.Add(new { result = (bool?)result, errors = Array.Empty<object>() });
@@ -44,11 +66,103 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
             {
                 results.Add(new { result = (bool?)null, errors = exception.Diagnostics.Select(CompilerObservations.Diagnostic).ToArray<object>() });
             }
+            catch (GesStoreException exception)
+            {
+                results.Add(new { result = (bool?)null, errors = exception.Diagnostics.Select(StoreDiagnostic).ToArray<object>() });
+            }
+        }
+    }
+
+    // A rejected reset or start (while the host starts, pumps or runs script) reports false; a start on a ready host returns its original result.
+    private bool Reset()
+    {
+        try
+        {
+            host.Reset();
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // Asks Wants with the tags as given, with or without `#`.
+    private bool Wants(JsonElement target) =>
+        host.Wants(target.GetProperty("name").GetString()!, target.GetProperty("tags").EnumerateArray().Select(tag => tag.GetString()!).ToArray());
+
+    // Reports whether HandlerRevision changed since the previous check, or since the host was built.
+    private bool HandlerRevisionChanged()
+    {
+        var changed = host.HandlerRevision != _revision;
+        _revision = host.HandlerRevision;
+        return changed;
+    }
+
+    // Sets the host's storage limit in logical bytes; 0 removes it.
+    private bool SetStorageLimit(string? target)
+    {
+        host.StorageLimit = long.Parse(target!, NumberStyles.None, CultureInfo.InvariantCulture);
+        return true;
+    }
+
+    // Loads a store document or the last printed text; a rejected transaction or a refused call reports false.
+    private bool LoadStores(JsonElement target)
+    {
+        var document = target.TryGetProperty("document", out var text) ? text.GetString()! : _printed;
+        try
+        {
+            var result = host.LoadStores(document, StoreTypes(target));
+            changes.Orphaned(result);
+            return result.IsCommitted;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    // Prints the owned stores and keeps the text for a later load; a type the host does not own or a refused call
+    // reports false.
+    private bool PrintStores(JsonElement target)
+    {
+        try
+        {
+            _printed = host.PrintStores(StoreTypes(target), new GesDocumentFormat { Blocks = target.TryGetProperty("blocks", out var blocks) && blocks.GetBoolean() });
+            return true;
+        }
+        catch (Exception exception) when (exception is ArgumentException or InvalidOperationException)
+        {
+            return false;
+        }
+    }
+
+    private static string[]? StoreTypes(JsonElement target) =>
+        target.TryGetProperty("types", out var names) ? names.EnumerateArray().Select(name => name.GetString()!).ToArray() : null;
+
+    private static object StoreDiagnostic(GesStoreDiagnostic diagnostic) => new
+    {
+        phase = "store",
+        code = diagnostic.Code,
+        line = diagnostic.Location.Line,
+        column = diagnostic.Location.Column,
+    };
+
+    private bool StartHost()
+    {
+        try
+        {
+            return host.Start().State == GesStartState.Ready;
+        }
+        catch (InvalidOperationException)
+        {
+            return false;
         }
     }
 
     internal void CaptureState(Dictionary<string, object> observation)
     {
+        changes.Capture(observation);
         observation["hostReady"] = host.IsReady;
         observation["idleDurationMicroseconds"] = host.IdleDurationMicroseconds?.ToString(CultureInfo.InvariantCulture) ?? "none";
         observation["programStarts"] = _instances.ToDictionary(pair => pair.Key, pair => pair.Value.StartResult?.State switch
@@ -58,6 +172,15 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
             GesStartState.RuntimeLimitReached => "runtimeLimitReached",
             _ => "pending"
         }, StringComparer.Ordinal);
+        observation["pendingTimers"] = host.PendingTimers.Select(timer => new Dictionary<string, object>
+        {
+            ["name"] = RuntimeObservations.TimerName(timer.Name),
+            ["deadline"] = timer.Deadline.ToString(CultureInfo.InvariantCulture),
+            ["period"] = timer.Period.ToString(CultureInfo.InvariantCulture),
+            ["message"] = timer.MessageName,
+            ["program"] = _instances.First(pair => ReferenceEquals(pair.Value, timer.Instance)).Key,
+            ["publish"] = timer.Publish
+        }).ToArray();
     }
 
     private bool Load(string id)
@@ -74,10 +197,29 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
         var handler = NativeHandlers.Create(definition, this);
         var name = definition.GetProperty("message").GetString()!;
         var priority = definition.GetProperty("priority").GetInt32();
+        var matching = definition.GetProperty("matchingTags").EnumerateArray().Select(tag => tag.GetString()!).ToArray();
+        var without = definition.GetProperty("withoutTags").EnumerateArray().Select(tag => tag.GetString()!).ToArray();
         _subscriptions[id] = definition.GetProperty("messageName").GetBoolean()
-            ? host.SubscribeMessageName(name, handler, priority: priority)
-            : host.Subscribe(name, definition.GetProperty("parameters").EnumerateArray().Select(p => p.GetString()!).ToArray(), handler, priority);
+            ? host.SubscribeMessageName(name, handler, matching, without, priority)
+            : host.Subscribe(GesMessageSignature.Create(name, definition.GetProperty("parameters").EnumerateArray().Select(p => p.GetString()!).ToArray()), handler, matching, without, priority);
         return true;
+    }
+
+    // A store load names its document or the printed text; both store actions may name distinct types, and a print may
+    // write blocks.
+    private static void ValidateStoreAction(JsonElement target, bool load)
+    {
+        if (target.ValueKind != JsonValueKind.Object || target.EnumerateObject().Any(p => p.Name is not ("document" or "printed" or "types" or "blocks")
+                || (load ? p.Name == "blocks" : p.Name is not ("types" or "blocks") || p.Name == "blocks" && p.Value.ValueKind != JsonValueKind.True)))
+            throw new ArgumentException("Invalid store action.");
+        var document = target.TryGetProperty("document", out var text);
+        var printed = target.TryGetProperty("printed", out var flag);
+        if (load && (document == printed || (document && text.ValueKind != JsonValueKind.String) || (printed && flag.ValueKind != JsonValueKind.True)))
+            throw new ArgumentException("Invalid store load.");
+        if (!target.TryGetProperty("types", out var types)) return;
+        if (types.ValueKind != JsonValueKind.Array || types.EnumerateArray().Any(t => t.ValueKind != JsonValueKind.String || t.GetString()!.Length == 0)
+            || types.EnumerateArray().Select(t => t.GetString()).Distinct(StringComparer.Ordinal).Count() != types.GetArrayLength())
+            throw new ArgumentException("Invalid store action types.");
     }
 
     internal static void Validate(JsonElement request, IReadOnlySet<string> programs)
@@ -90,13 +232,78 @@ internal sealed class HostScenario(GameEventScriptHost host, IReadOnlyDictionary
             foreach (var action in actions.EnumerateArray())
             {
                 RuntimeValues.Fields(action, "operation", "target");
-                var target = action.GetProperty("target").GetString();
-                var valid = action.GetProperty("operation").GetString() switch
+                var operation = action.GetProperty("operation").GetString();
+                if (operation == "reportChanges")
                 {
-                    "advanceMicroseconds" => VirtualClock.ValidDuration(target),
+                    AdapterHandles.ValidateReport(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "acceptSubscription")
+                {
+                    AdapterHandles.ValidateAccept(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation is "submitChangeRequest" or "checkChangeRequest")
+                {
+                    AdapterChanges.ValidateSubmit(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "lease")
+                {
+                    RuntimeValues.Fields(action.GetProperty("target"), "action", "target");
+                    continue;
+                }
+
+                if (operation == "answerChangeRequest")
+                {
+                    AdapterChanges.ValidateAnswer(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "receiveChangeAnswer")
+                {
+                    AdapterChanges.ValidateReceive(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "compensateChangeRequest")
+                {
+                    AdapterChanges.ValidateCompensate(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "receiveCompensationAnswer")
+                {
+                    AdapterChanges.ValidateReceiveCompensation(action.GetProperty("target"));
+                    continue;
+                }
+
+                if (operation == "wantsMessage")
+                {
+                    var wanted = action.GetProperty("target");
+                    RuntimeValues.Fields(wanted, "name", "tags");
+                    if (string.IsNullOrEmpty(wanted.GetProperty("name").GetString()) || wanted.GetProperty("tags").EnumerateArray().Any(tag => tag.ValueKind != JsonValueKind.String))
+                        throw new ArgumentException("Invalid wanted message.");
+                    continue;
+                }
+
+                if (operation is "loadStores" or "printStores")
+                {
+                    ValidateStoreAction(action.GetProperty("target"), operation == "loadStores");
+                    continue;
+                }
+
+                var target = action.GetProperty("target").GetString();
+                var valid = operation switch
+                {
+                    "advanceMicroseconds" or "setStorageLimit" => VirtualClock.ValidDuration(target),
                     "loadProgram" => deferred.Contains(target, StringComparer.Ordinal),
                     "detachProgram" => target is not null && programs.Contains(target),
                     "subscribeHandler" or "unsubscribeHandler" => target is not null && handlers.Contains(target),
+                    "resetHost" or "startHost" or "handlerRevisionChanged" => target == "host",
                     _ => false
                 };
                 if (!valid) throw new ArgumentException("Invalid host action target.");

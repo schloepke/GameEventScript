@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System.Collections.Generic;
+using GameEventScript.Api;
 
 namespace GameEventScript.Generator;
 
@@ -15,7 +16,8 @@ internal static partial class GesCSharpEmitter
     {
         internal string Qualifier { get; } = qualifier;
 
-        internal GesModelType? Type(string name) => layout.Types.Find(type => type.Name == name);
+        // The model of a wire type, found by its schema: a wire message's name may carry the message suffix, a model's never.
+        internal GesModelType? Type(GesPlanType wire) => layout.Types.Find(type => type.Lookup == wire.Layout.Lookup);
 
         private int _local;
 
@@ -26,6 +28,12 @@ internal static partial class GesCSharpEmitter
 
     private static void ModelMembers(GesSchemaPlanner.Code code, GesPlanType type, GesModelType model, ModelConversion conversion)
     {
+        if (type.Kind == GesSchemaKind.Messages)
+        {
+            SetModelMembers(code, type, model, conversion);
+            return;
+        }
+
         var name = conversion.Qualifier + model.Name;
         var fields = GesModelPlanner.Fields(model);
         code.Blank();
@@ -46,6 +54,7 @@ internal static partial class GesCSharpEmitter
             ToModelField(code, field, match, model.Name, "this", "", $"model.{match.Base}", conversion);
         }
 
+        foreach (var (tag, member, _) in type.Tags) code.Line($"model.{TagField(type, fields, tag).Base} = {member};");
         code.Line("return model;");
         code.Close();
         code.Blank();
@@ -56,6 +65,84 @@ internal static partial class GesCSharpEmitter
         code.Open("{");
         code.Line("if (model is null) throw new global::System.ArgumentNullException(nameof(model));");
         code.Line($"if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type {model.Name} was generated from another state of the schema than this wire record.\");");
+        conversion.Reset();
+        foreach (var field in type.Fields)
+        {
+            var match = fields.Find(candidate => candidate.Field.Name == field.Layout.Name)!;
+            FromModelField(code, field, match, model.Name, "this", "", $"model.{match.Base}", conversion);
+        }
+
+        foreach (var (tag, member, _) in type.Tags) code.Line($"{member} = model.{TagField(type, fields, tag).Base};");
+        code.Close();
+    }
+
+    // The model's Boolean of a message's tag.
+    private static GesModelPlanField TagField(GesPlanType type, List<GesModelPlanField> fields, string tag)
+        => fields.Find(candidate => candidate.Tag && candidate.Field.Name == tag) ?? throw Unconvertible(type, "#" + tag);
+
+    // A wire message set that is also a model set converts its parameters as fields and its selected member as the case.
+    private static void SetModelMembers(GesSchemaPlanner.Code code, GesPlanType type, GesModelType model, ModelConversion conversion)
+    {
+        var name = conversion.Qualifier + model.Name;
+        var fields = GesModelPlanner.Fields(model);
+        code.Blank();
+        code.Line("// Whether the model type was generated from the same schema; generated code of another schema state never converts.");
+        code.Line($"private static readonly bool __modelMatches = {name}.SchemaHash == SchemaHash;");
+        code.Blank();
+        code.Line($"/// <summary>Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.</summary>");
+        code.Line("/// <returns>The model.</returns>");
+        code.Line("/// <exception cref=\"global::System.InvalidOperationException\">The model type was generated from another state of the schema.</exception>");
+        code.Line("/// <exception cref=\"GesWireException\"><see cref=\"Selected\"/> names no message of the set.</exception>");
+        code.Line($"public {(type.MembersAreClasses ? "" : "readonly ")}{name} ToModel()");
+        code.Open("{");
+        code.Line($"if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type {model.Name} was generated from another state of the schema than this wire record.\");");
+        code.Line($"{name}.Case message = Selected switch");
+        code.Open("{");
+        foreach (var (member, _) in type.MemberPairs) code.Line($"Member.{member} => new {name}.Case.{member}({member}.ToModel()),");
+        code.Line("_ => throw new GesWireException(GesWireException.OutOfRange, \"\"),");
+        code.Close("};");
+        // The parameters pass through the constructor, which requires those without a default. A parameter that is optional
+        // takes no default, so the constructor keeps what the set holds.
+        conversion.Reset();
+        var arguments = new List<string> { "message" };
+        foreach (var field in fields)
+        {
+            var wire = type.Fields.Find(candidate => candidate.Layout.Name == field.Field.Name) ?? throw Unconvertible(type, field.Field.Name);
+            var local = conversion.Local("field");
+            code.Line($"{GesCSharpModelEmitter.Type(field.Value, conversion.Qualifier, model.Name)} {local};");
+            ToModelField(code, wire, field, model.Name, "this", "", local, conversion);
+            arguments.Add(local);
+        }
+
+        code.Line($"return new {name}({string.Join(", ", arguments)});");
+        code.Close();
+        code.Blank();
+        code.Line($"/// <summary>Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.</summary>");
+        code.Line("/// <param name=\"model\">The model.</param>");
+        code.Line("/// <exception cref=\"global::System.InvalidOperationException\">The model type was generated from another state of the schema.</exception>");
+        code.Line($"public void CopyFrom({name} model)");
+        code.Open("{");
+        code.Line("if (model is null) throw new global::System.ArgumentNullException(nameof(model));");
+        code.Line($"if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type {model.Name} was generated from another state of the schema than this wire record.\");");
+        code.Line("switch (model.Message)");
+        code.Open("{");
+        var cases = 0;
+        foreach (var (member, _) in type.MemberPairs)
+        {
+            var local = "case" + N(cases++);
+            code.Line($"case {name}.Case.{member} {local}:");
+            code.Indent();
+            code.Line($"Selected = Member.{member};");
+            code.Line($"{member}.CopyFrom({local}.Value);");
+            code.Line("break;");
+            code.Dedent();
+        }
+
+        code.Line("default:");
+        code.Indent();
+        code.Line("throw new global::System.ArgumentNullException(nameof(model));");
+        code.Dedent();
+        code.Close();
         conversion.Reset();
         foreach (var field in type.Fields)
         {
@@ -74,7 +161,7 @@ internal static partial class GesCSharpEmitter
     }
 
     private static GesGeneratorException Unconvertible(GesPlanType type, string field)
-        => new(GesGeneratorException.Usage, $"The field {field} of :{type.Name} has no counterpart in the model; generate the model from the same schema.");
+        => new(GesGeneratorException.Usage, $"The field {field} of the {Kind(type)} {Written(type)} has no counterpart in the model; generate the model from the same schema.");
 
     // Converts a field of `owner`, whose nested wire types `wired` qualifies, into the model member `target`.
     private static void ToModelField(GesSchemaPlanner.Code code, GesPlanField field, GesModelPlanField model, string modelOwner, string owner, string wired, string target, ModelConversion conversion)
@@ -112,6 +199,9 @@ internal static partial class GesCSharpEmitter
                 code.Line($"var {dice} = new List<int>({source}.Count);");
                 code.Line($"foreach (var {face} in {source}) {dice}.Add(checked((int){face}));");
                 code.Line($"{target} = {dice};");
+                return;
+            case GesLayoutKind.List when value.HandleMap:
+                ToModelHandleMap(code, value, model, modelOwner, wired, source, target, conversion);
                 return;
             case GesLayoutKind.List:
                 ToModelList(code, value, model, modelOwner, wired, source, target, conversion);
@@ -170,10 +260,27 @@ internal static partial class GesCSharpEmitter
         code.Line($"{target} = {list};");
     }
 
+    // A handle Map: the wire entries, in key order, become a Dictionary of the same handle keys.
+    private static void ToModelHandleMap(GesSchemaPlanner.Code code, GesPlanValue value, GesModelPlanValue model, string modelOwner, string wired, string source, string target, ModelConversion conversion)
+    {
+        var holder = value.Item!;
+        var element = model.Element!;
+        var map = conversion.Local("map");
+        var item = conversion.Local("item");
+        var converted = conversion.Local("element");
+        code.Line($"var {map} = new {GesCSharpModelEmitter.Type(model, conversion.Qualifier, modelOwner).TrimEnd('?')}({source}.Count);");
+        Block(code, $"foreach (var {item} in {source})");
+        code.Line($"{GesCSharpModelEmitter.Type(element, conversion.Qualifier, modelOwner)} {converted};");
+        ToModel(code, holder.Fields[1].Value, element, modelOwner, item, wired + holder.Name + ".", $"{item}.{holder.Fields[1].Value.Base}", converted, conversion);
+        code.Line($"{map}.Add({item}.Key, {converted});");
+        code.Close();
+        code.Line($"{target} = {map};");
+    }
+
     // Whether a wire element and a model element have the same type, so that a List of them copies as a block.
     private static bool Same(GesPlanValue value, GesModelPlanValue model) => value.Encoding.Kind switch
     {
-        GesLayoutKind.Boolean or GesLayoutKind.Point or GesLayoutKind.Vector or GesLayoutKind.Box or GesLayoutKind.Disc => true,
+        GesLayoutKind.Boolean or GesLayoutKind.Point or GesLayoutKind.Vector or GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal => true,
         GesLayoutKind.Integer => model.Kind == GesModelKind.Number && model.Model.Integer,
         GesLayoutKind.Quantized or GesLayoutKind.Float => model.Kind == GesModelKind.Number && !model.Model.Integer,
         GesLayoutKind.Schema => value.Packed is not null,
@@ -245,6 +352,9 @@ internal static partial class GesCSharpEmitter
                 code.Line($"{member}.Clear();");
                 code.Line($"foreach (var {face} in {source}) {member}.Add({face});");
                 return;
+            case GesLayoutKind.List when value.HandleMap:
+                FromModelHandleMap(code, value, model, modelOwner, owner, wired, source, pooled, conversion);
+                return;
             case GesLayoutKind.List:
                 FromModelList(code, value, model, modelOwner, owner, wired, source, pooled, conversion);
                 return;
@@ -301,6 +411,27 @@ internal static partial class GesCSharpEmitter
         }
         else code.Line($"{member}.Add({Converted(value.Element!, element, modelOwner, from, toModel: false, wired, conversion)});");
 
+        code.Close();
+    }
+
+    // A handle Map: the Dictionary's entries, sorted by key as the wire requires.
+    private static void FromModelHandleMap(GesSchemaPlanner.Code code, GesPlanValue value, GesModelPlanValue model, string modelOwner, string owner, string wired, string source, bool pooled, ModelConversion conversion)
+    {
+        var member = $"{owner}.{value.Base}";
+        var holder = value.Item!;
+        var keys = conversion.Local("keys");
+        var index = conversion.Local("index");
+        var target = conversion.Local("target");
+        code.Line($"var {keys} = new List<{GesCSharpModelEmitter.Type(model.Key!, conversion.Qualifier, modelOwner)}>({source}.Keys);");
+        code.Line($"{keys}.Sort();");
+        if (pooled) code.Line($"{owner}.Set{value.Base}Count({keys}.Count);");
+        else code.Line($"{member}.Clear();");
+        Block(code, $"for (var {index} = 0; {index} < {keys}.Count; {index}++)");
+        code.Line(pooled ? $"var {target} = {member}[{index}];" : $"var {target} = new {wired + holder.Name}();");
+        code.Line($"{target}.Key = {keys}[{index}];");
+        var inner = holder.Fields[1];
+        FromModel(code, inner.Value, model.Element!, modelOwner, target, wired + holder.Name + ".", $"{source}[{keys}[{index}]]", pooled: IsPooledList(inner), conversion);
+        if (!pooled) code.Line($"{member}.Add({target});");
         code.Close();
     }
 

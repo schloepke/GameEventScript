@@ -33,13 +33,24 @@ const SECTION_NAMES = new Map([
     [0xFFFE, 'NamedCustomSection'],
 ]);
 
+// A HandleType entry's list holds its 64-bit schema hash as four words, least
+// significant first, and its entry address locates state reads instead of a routine.
+const HANDLE_TYPE = 0x22;
+// A StoreType entry's list holds raw words (specs/BinaryFormat.md#required-payloads): the
+// hash in words 0-3, the state record name in word 4 and the root name in word 6.
+const STORE_TYPE = 0x23;
+const STORE_TYPE_WORDS = 31;
+
 const BINDING_KINDS = new Map([
     [0x10, 'MessageHandler'],
     [0x11, 'MessageNameHandler'],
     [0x12, 'Function'],
     [0x13, 'Predicate'],
+    [0x14, 'ChangeRequestHandler'],
     [0x20, 'ExtensionCall'],
     [0x21, 'OutboundMessage'],
+    [0x22, 'HandleType'],
+    [0x23, 'StoreType'],
     [0x30, 'Record'],
     [0x31, 'ExternalType'],
 ]);
@@ -122,7 +133,7 @@ const segmentReaders = new Map([
         return {
             kind, flags, id: payload.u16(), nameIndex: payload.u16(), argumentsList: payload.u16(), requiredList: payload.u16(),
             excludedList: payload.u16(), entry: payload.u16(), registers: payload.u16(), callDepth: payload.u16(),
-            alternativesList: payload.u16(),
+            handlerList: payload.u16(),
         };
     })],
     [0x0010, payload => {
@@ -287,26 +298,68 @@ function readGesb(bytes) {
         }
         return textLists.get(index);
     };
-    // Flags bit 0x01 marks tag alternatives: one list of groups, each its tag count
-    // followed by that many text indexes.
-    const alternatives = entry => {
-        if ((entry.flags & 1) === 0) return [];
-        if (entry.alternativesList >= lists.length) {
-            problem(`A reference names list ${entry.alternativesList}, which does not exist.`);
-            return [];
+    // The handler list: with Flags bit 0x02 first the count of resolved argument
+    // positions and the positions, then with bit 0x01 the tag alternative groups,
+    // each its tag count followed by that many text indexes.
+    const handlerList = entry => {
+        const none = { resolved: [], groups: [] };
+        if ((entry.flags & 3) === 0) return none;
+        if (entry.handlerList >= lists.length) {
+            problem(`A reference names list ${entry.handlerList}, which does not exist.`);
+            return none;
         }
-        const flat = lists[entry.alternativesList];
+        const flat = lists[entry.handlerList];
+        const malformed = () => problem(`Handler list ${entry.handlerList} is malformed.`);
+        let offset = 0;
+        let resolved = [];
+        if ((entry.flags & 2) !== 0) {
+            const count = flat[0] ?? 0;
+            if (count === 0 || 1 + count > flat.length) {
+                malformed();
+                return none;
+            }
+            resolved = flat.slice(1, 1 + count).slice(0, MAX_SHOWN_LIST_ENTRIES);
+            offset = 1 + count;
+        }
         const groups = [];
-        for (let offset = 0; offset < flat.length && groups.length < MAX_SHOWN_LIST_ENTRIES;) {
+        if ((entry.flags & 1) === 0) {
+            if (offset < flat.length) malformed();
+            return { resolved, groups };
+        }
+        if (offset >= flat.length) malformed();
+        while (offset < flat.length && groups.length < MAX_SHOWN_LIST_ENTRIES) {
             const count = flat[offset];
             if (count === 0 || offset + 1 + count > flat.length) {
-                problem(`Tag alternatives list ${entry.alternativesList} is malformed.`);
+                malformed();
                 break;
             }
             groups.push(flat.slice(offset + 1, offset + 1 + count).slice(0, MAX_SHOWN_LIST_ENTRIES).map(text));
             offset += 1 + count;
         }
-        return groups;
+        return { resolved, groups };
+    };
+    const hashOf = words => '0x' + words.slice(0, 4).map(word => word.toString(16).padStart(4, '0')).reverse().join('');
+    // The bytes of one full entry, a signed 64-bit integer in words 27..30, least significant first.
+    const entryBytesOf = words => Number(BigInt.asIntN(64, words.slice(27, 31).reduce((value, word, index) => value | BigInt(word) << BigInt(16 * index), 0n)));
+    const handleTypeHash = entry => {
+        if (entry.argumentsList >= lists.length) {
+            problem(`A reference names list ${entry.argumentsList}, which does not exist.`);
+            return null;
+        }
+        const words = lists[entry.argumentsList];
+        if (words.length !== 4) {
+            problem(`Handle type hash list ${entry.argumentsList} does not hold four words.`);
+            return null;
+        }
+        return hashOf(words);
+    };
+    const storeTypeWords = entry => {
+        const words = entry.argumentsList < lists.length ? lists[entry.argumentsList] : null;
+        if (words === null || words.length !== STORE_TYPE_WORDS) {
+            problem(`Store type list ${entry.argumentsList} does not hold ${STORE_TYPE_WORDS} words.`);
+            return null;
+        }
+        return words;
     };
     const metadata = contents.get(0x0001);
     if (metadata) {
@@ -321,17 +374,42 @@ function readGesb(bytes) {
     const sourceMap = contents.get(0x0021) ?? null;
 
     const entries = contents.get(0x0004) ?? [];
-    const addresses = [...new Set(entries.map(entry => entry.entry).filter(address => address !== NO_INDEX))].sort((a, b) => a - b);
+    const routines = entries.filter(entry => entry.kind !== HANDLE_TYPE && entry.kind !== STORE_TYPE);
+    const addresses = [...new Set(routines.map(entry => entry.entry).filter(address => address !== NO_INDEX))].sort((a, b) => a - b);
     const nextAddresses = new Map(addresses.map((address, index) => [address, addresses[index + 1] ?? Infinity]));
-    program.bindings = entries.map(entry => ({
-        kind: BINDING_KINDS.get(entry.kind) ?? `0x${entry.kind.toString(16).padStart(2, '0')}`,
-        id: entry.id === NO_INDEX ? null : entry.id,
-        name: text(entry.nameIndex), arguments: textList(entry.argumentsList),
-        requiredTags: textList(entry.requiredList), tagAlternatives: alternatives(entry),
-        excludedTags: textList(entry.excludedList), entry: entry.entry === NO_INDEX ? null : entry.entry,
-        registers: entry.registers, callDepth: entry.callDepth,
-        location: locate(entry.entry, nextAddresses.get(entry.entry), sourceMap),
-    }));
+    program.bindings = entries.map(entry => {
+        if (entry.kind === HANDLE_TYPE) {
+            return {
+                kind: BINDING_KINDS.get(entry.kind), id: entry.id === NO_INDEX ? null : entry.id,
+                name: text(entry.nameIndex), arguments: [], hash: handleTypeHash(entry),
+                requiredTags: textList(entry.requiredList), tagAlternatives: handlerList(entry).groups,
+                resolvedArguments: handlerList(entry).resolved, excludedTags: textList(entry.excludedList), entry: null,
+                stateAddress: entry.entry === NO_INDEX ? null : entry.entry,
+                registers: entry.registers, callDepth: entry.callDepth, location: null,
+            };
+        }
+        if (entry.kind === STORE_TYPE) {
+            const words = storeTypeWords(entry);
+            return {
+                kind: BINDING_KINDS.get(entry.kind), id: entry.id === NO_INDEX ? null : entry.id,
+                name: text(entry.nameIndex), arguments: [], hash: words ? hashOf(words) : null,
+                stateRecord: words ? text(words[4]) : null, root: words && words[6] !== NO_INDEX ? text(words[6]) : null,
+                entryBytes: words ? entryBytesOf(words) : null,
+                requiredTags: [], tagAlternatives: [], resolvedArguments: [], excludedTags: [], entry: null,
+                registers: entry.registers, callDepth: entry.callDepth, location: null,
+            };
+        }
+        return {
+            kind: BINDING_KINDS.get(entry.kind) ?? `0x${entry.kind.toString(16).padStart(2, '0')}`,
+            id: entry.id === NO_INDEX ? null : entry.id,
+            name: text(entry.nameIndex), arguments: textList(entry.argumentsList),
+            ...(list => ({ tagAlternatives: list.groups, resolvedArguments: list.resolved }))(handlerList(entry)),
+            requiredTags: textList(entry.requiredList),
+            excludedTags: textList(entry.excludedList), entry: entry.entry === NO_INDEX ? null : entry.entry,
+            registers: entry.registers, callDepth: entry.callDepth,
+            location: locate(entry.entry, nextAddresses.get(entry.entry), sourceMap),
+        };
+    });
 
     // A file without an archive can still name its sources through the map, whose
     // table index is the SourceId.

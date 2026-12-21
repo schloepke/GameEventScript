@@ -111,7 +111,13 @@ final class ConformancePerformanceExecution {
     init(_ workload: ConformancePerformanceWorkload, _ program: GameEventScriptProgram) throws {
         self.workload = workload
         observer = PerformanceObserver(accept: workload.test["runtime"]?["publishSink"]?.stringValue != "reject")
-        host = try HostScenario.makeHost(workload.test["runtime"]!, observer: workload.observeRuntime ? observer : nil, publishSink: workload.test["runtime"]?["publishSink"]?.stringValue == "absent" ? nil : observer)
+        let runtime = workload.test["runtime"]!
+        host = try HostScenario.makeHost(
+            runtime,
+            observer: workload.observeRuntime ? observer : nil,
+            publishSink: runtime["publishSink"]?.stringValue == "absent" ? nil : observer,
+            handles: AdapterHandles.from(workload.test)
+        )
         _ = try host.load(program)
         guard try host.start().state == .ready, try host.runToCompletion().state == .completed else { throw ConformanceExecutionError.invalidInput("Performance initialization failed") }
     }
@@ -125,7 +131,7 @@ final class ConformancePerformanceExecution {
         var counts = ConformanceWorkCounters()
         for _ in 0..<iterations {
             for index in workload.inputs.indices {
-                guard host.receive(workload.inputs[index]) else { throw ConformanceExecutionError.invalidInput("Rejected measured input") }
+                guard try host.receive(workload.inputs[index]) else { throw ConformanceExecutionError.invalidInput("Rejected measured input") }
                 var frames = 0
                 while true {
                     let result = try workload.budgets[index].map { try host.executeFrame(opcodeBudget: $0) } ?? host.runToCompletion()

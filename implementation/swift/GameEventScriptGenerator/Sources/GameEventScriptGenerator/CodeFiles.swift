@@ -1,12 +1,18 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+@_spi(Syntax) import GameEventScriptSyntax
+
 // One top-level declaration of generated code and the declaration it belongs to. An empty owner is the shared part, such
-// as the embedded schema sources; an outside unit stands after the namespace, at file level.
+// as the embedded schema sources; an outside unit stands after the namespace, at file level. The types `<Name>Handle` and
+// `<Name>Store` of a handle type are owned by their own names and name the handle type, whose source places them in a
+// split by file.
 struct GesCodeUnit {
     var owner: String
     var write: (inout GesSchemaPlanner.Code) throws -> Void
     var outside = false
+    // The handle type, without `@`, whose type `<Name>Handle` or `<Name>Store` the unit declares; nil for any other unit.
+    var handle: String? = nil
 }
 
 // The declarations of generated code with what surrounds them: the header of the single file, the lines before the
@@ -16,6 +22,8 @@ struct GesCodeDocument {
     var prologue = ""
     var space: [String] = []
     var swift = false
+    // Whether the code is TypeScript: ES modules without namespaces, whose imports each file computes from what it names.
+    var typeScript = false
     // How many leading Swift namespace components another generation of the module declares, which this one extends.
     var extended = 0
     // The Swift access keyword with its space, which declares the namespace enums.
@@ -33,6 +41,7 @@ enum GesCodeFiles {
     static let manifest = ".ges-generated.json"
 
     static func single(_ document: GesCodeDocument) throws -> String {
+        if document.typeScript { return try typeScriptSingle(document) }
         var code = GesSchemaPlanner.Code()
         code.raw(document.header)
         code.raw(document.prologue)
@@ -48,7 +57,7 @@ enum GesCodeFiles {
             if !document.space.isEmpty { code.close() }
         }
         try outside(&code, document.units)
-        return code.text
+        return hiding(document, code.text)
     }
 
     // The Swift namespace and the units in it. Its components are declared as enums, an extension of those that another
@@ -86,17 +95,24 @@ enum GesCodeFiles {
     }
 
     // Units separated by one blank line, at the depth of their place.
-    private static func units(_ code: inout GesSchemaPlanner.Code, _ units: [GesCodeUnit]) throws {
+    static func units(_ code: inout GesSchemaPlanner.Code, _ units: [GesCodeUnit]) throws {
         for (index, unit) in units.enumerated() {
             if index > 0 { code.blank() }
             code.raw(try render(unit, code.depth))
         }
     }
 
-    // The files of split code, ordered by name, and the manifest last.
-    static func split(_ document: GesCodeDocument, _ split: GesSchemaSplit, sourceOf: (String) -> String, manifest: ([String]) -> String) throws -> [GesGeneratedFile] {
+    // The files of split code, ordered by name, and the manifest last. A handle type's unit goes into the file of the source
+    // that declares the handle type, which handleSourceOf names.
+    static func split(
+        _ document: GesCodeDocument,
+        _ split: GesSchemaSplit,
+        sourceOf: (String) -> String,
+        handleSourceOf: (String) -> String,
+        manifest: ([String]) -> String
+    ) throws -> [GesGeneratedFile] {
         if split == .none { throw GesGeneratorError(GesGeneratorError.usage, "Split output needs a split by schema or by file.") }
-        let fileExtension = document.swift ? ".swift" : ".g.cs"
+        let fileExtension = document.typeScript ? ".ts" : document.swift ? ".swift" : ".g.cs"
         // Swift requires distinct file names within a module, so names carry the namespace: wire and model code of one target
         // live in different namespaces.
         let space = document.space.joined(separator: ".")
@@ -112,7 +128,7 @@ enum GesCodeFiles {
                 sharedUnits.append(unit)
                 continue
             }
-            let key = split == .schema ? unit.owner : sourceOf(unit.owner)
+            let key = split == .schema ? unit.owner : unit.handle.map(handleSourceOf) ?? sourceOf(unit.owner)
             let index: Int
             if let found = keys[key] {
                 index = found
@@ -125,8 +141,12 @@ enum GesCodeFiles {
         }
 
         var files: [GesGeneratedFile] = []
-        if let sharedText = try sharedText(document, sharedUnits) { files.append(GesGeneratedFile(shared, sharedText)) }
-        for group in groups { files.append(GesGeneratedFile(group.name, try fileText(document, group.units))) }
+        if document.typeScript {
+            files = try typeScriptFiles(document, shared, sharedUnits, groups)
+        } else {
+            if let sharedText = try sharedText(document, sharedUnits) { files.append(GesGeneratedFile(shared, sharedText)) }
+            for group in groups { files.append(GesGeneratedFile(group.name, try fileText(document, group.units))) }
+        }
         var folded: [String: String] = [:]
         for file in files {
             if let other = folded[fold(file.path)] {
@@ -134,14 +154,14 @@ enum GesCodeFiles {
             }
             folded[fold(file.path)] = file.path
         }
-        files.sort { $0.path.utf16.lexicographicallyPrecedes($1.path.utf16) }
+        files.sort { GesText.scalarLess($0.path, $1.path) }
         files.append(GesGeneratedFile(Self.manifest, manifest(files.map(\.path))))
         return files
     }
 
     // The header of a split file, which leaves the roots, parameters and hashes to the manifest so that a change touches
     // only the files of the declarations it changes.
-    private static func header(_ document: GesCodeDocument) -> String {
+    static func header(_ document: GesCodeDocument) -> String {
         "// <auto-generated>\n"
             + "//     Generated by `ges schema generate`; \(manifest) in this directory names the roots, parameters and hashes.\n"
             + "//     Do not edit it; generate it again when a schema\(document.parameters ? " or a parameter" : "") changes.\n"
@@ -169,7 +189,7 @@ enum GesCodeFiles {
         }
         if space { code.close() }
         try outside(&code, units)
-        return code.text
+        return hiding(document, code.text)
     }
 
     // The namespace and the shared declarations; nil when there is neither.
@@ -193,7 +213,41 @@ enum GesCodeFiles {
             if space { code.close() }
         }
         try self.outside(&code, outside)
-        return code.text
+        return hiding(document, code.text)
+    }
+
+    // The members that every C# object has and a declared name may take without a conflict: a public member of such a name hides
+    // the inherited one, which C# only warns about.
+    private static let inherited = ["Equals", "GetHashCode", "GetType", "MemberwiseClone", "ReferenceEquals", "ToString"]
+
+    // The text of a file, in C# with the warning about hidden members disabled where a member of it hides one.
+    private static func hiding(_ document: GesCodeDocument, _ text: String) -> String {
+        if document.swift || document.typeScript { return text }
+        for line in text.utf8.split(separator: UInt8(ascii: "\n")) {
+            let start = Substring(line).drop { $0 == " " }
+            if !start.hasPrefix("public ") && !start.hasPrefix("internal ") { continue }
+            for name in inherited where declares(start.utf8, Array((" " + name).utf8)) {
+                return GesComputedEmitter.replace(
+                    text,
+                    "#nullable enable\n",
+                    "#pragma warning disable CS0108 // A member hides one that every object has.\n#nullable enable\n"
+                )
+            }
+        }
+        return text
+    }
+
+    // Whether a line holds a member's name, which a space, a semicolon or the end of the line follows.
+    private static func declares(_ line: Substring.UTF8View, _ name: [UInt8]) -> Bool {
+        var rest = line[...]
+        while rest.count >= name.count {
+            if rest.starts(with: name) {
+                guard let next = rest.dropFirst(name.count).first else { return true }
+                if next == UInt8(ascii: " ") || next == UInt8(ascii: ";") { return true }
+            }
+            rest = rest.dropFirst()
+        }
+        return false
     }
 
     private static func outside(_ code: inout GesSchemaPlanner.Code, _ units: [GesCodeUnit]) throws {

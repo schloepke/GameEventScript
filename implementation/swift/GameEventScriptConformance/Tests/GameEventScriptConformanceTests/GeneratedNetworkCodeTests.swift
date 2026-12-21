@@ -27,6 +27,7 @@ final class GeneratedNetworkCodeTests: XCTestCase {
         XCTAssertEqual(network.routes[0].index, NetworkWire.Game.clientSendsCommands)
         XCTAssertEqual(network.routes[1].index, NetworkWire.Game.serverPublishesWorld)
         XCTAssertEqual(network.routes[2].index, NetworkWire.Game.serverSendsChunk)
+        XCTAssertEqual(network.routes[3].index, NetworkWire.Game.serverPublishesLobby)
         XCTAssertEqual(network.routes[1].rateMicroseconds, NetworkWire.Game.serverPublishesWorldEveryMicroseconds)
         XCTAssertEqual(50_000, NetworkWire.Game.serverPublishesWorldEveryMicroseconds)
     }
@@ -94,8 +95,11 @@ final class GeneratedNetworkCodeTests: XCTestCase {
         switch event {
         case .connected: "connected"
         case .disconnected(let code, let detail, let byPeer): "disconnected \(code) \(detail) \(byPeer)"
+        case .reconnecting(let attempt, let delay, let code, _, let byPeer): "reconnecting \(attempt) \(delay) \(code) \(byPeer)"
+        case .reconnected(_, let resumed): "reconnected \(resumed)"
         case .world(let world): "world \(world.tick) \(world.x)"
         case .chunk(let chunk): "chunk \(chunk.index)"
+        case .lobby(let lobby): "lobby \(lobby.players)"
         case .tick(let number): "tick \(number)"
         case .transferProgress, .transferCancelled: "transfer"
         case .received: "received"
@@ -104,9 +108,11 @@ final class GeneratedNetworkCodeTests: XCTestCase {
 
     private static func describe(_ event: NetworkWire.Game.ServerEvent) -> String {
         switch event {
-        case .connecting(let client, let token): "connecting \(client) \(token.count)"
+        case .connecting(let client, let token, let previous): "connecting \(client) \(token.count) previous \(previous)"
         case .clientConnected(let client, _): "connected \(client)"
         case .clientDisconnected(let client, let code, _, _): "disconnected \(client) \(code)"
+        case .clientSuspended(let client, let code, _, _): "suspended \(client) \(code)"
+        case .clientResumed(let client, _): "resumed \(client)"
         case .commands(let client, .move(let move)): "move \(client) \(move.x)"
         case .commands(let client, .fire): "fire \(client)"
         case .tick(let client, let number): "tick \(client) \(number)"
@@ -153,12 +159,101 @@ final class GeneratedNetworkCodeTests: XCTestCase {
         XCTAssertEqual(clientEvents, ["chunk 3", "world 7 12.0", "tick 0", "received"])
         XCTAssertEqual(serverEvents, ["move 0 5.0", "fire 0", "received"])
         XCTAssertEqual(server.clientCount, 1)
+        XCTAssertNil(try server.remoteAddress(client: 0), "An in-process pair has no address.")
         XCTAssertThrowsError(try server.send(chunk, client: 9))
 
         struct Failure: Error {}
 
         XCTAssertThrowsError(try server.publishTick { _ in throw Failure() })
         XCTAssertEqual(try server.publishTick { _ in }, .queued, "A throwing body closes its tick.")
+    }
+
+    // A pair whose client reconnects after 1 ms and whose server keeps a dropped session for 10 s; the client sets a new
+    // token while reconnecting, and the server resumes a presented previous client when asked to.
+    private func reconnecting(resume: Bool) throws -> (GesNetworkPair, NetworkWire.Game.Server, [String], [String]) {
+        var options = GesNetworkOptions.inProcess()
+        options.resumeWindowMicroseconds = 10_000_000
+        options.insecureTestKeySeed = 3
+        let policy = try GesNetworkReconnect(firstDelayMicroseconds: 1000, jitterPercent: 0)
+        let pair = try GesNetworkPair.synchronous(network: try bound(), token: Array("t".utf8), options: options, reconnect: policy)
+        let client = try NetworkWire.Game.Client(pair.client)
+        let server = try NetworkWire.Game.Server(pair.server)
+        var clientEvents: [String] = []
+        var serverEvents: [String] = []
+
+        func poll() throws {
+            try client.poll { event in
+                clientEvents.append(Self.describe(event))
+                if case .reconnecting = event { try client.setToken(Array("uv".utf8)) }
+            }
+            try server.poll { event in
+                serverEvents.append(Self.describe(event))
+                if resume, case .connecting(let connecting, _, let previous) = event, previous >= 0 { try server.resume(client: connecting, previous: previous) }
+            }
+        }
+
+        try poll()
+        clientEvents.removeAll()
+        serverEvents.removeAll()
+        try pair.dropTransport()
+        try poll()
+        XCTAssertEqual(clientEvents, ["reconnecting 1 1000 network.transportClosed false"])
+        XCTAssertEqual(serverEvents, ["suspended 0 network.transportClosed"])
+        clientEvents.removeAll()
+        serverEvents.removeAll()
+        try pair.advance(by: 1000)
+        for _ in 0..<4 { try poll() }
+        return (pair, server, clientEvents, serverEvents)
+    }
+
+    func testTypedEndsReconnectAndResume() throws {
+        let (pair, server, clientEvents, serverEvents) = try reconnecting(resume: true)
+        defer { pair.release() }
+        XCTAssertEqual(clientEvents, ["reconnected true"])
+        XCTAssertEqual(serverEvents, ["connecting 1 2 previous 0", "resumed 0"], "The token set while reconnecting reaches the server.")
+        XCTAssertEqual(server.clientCount, 1)
+        XCTAssertEqual(try server.connection(client: 0).state, .connected)
+        XCTAssertThrowsError(try server.resume(client: 0, previous: 0), "Client 0 is not connecting.")
+    }
+
+    func testTypedServerEndAcceptsANewSessionInsteadOfResuming() throws {
+        let (pair, server, clientEvents, serverEvents) = try reconnecting(resume: false)
+        defer { pair.release() }
+        XCTAssertEqual(clientEvents, ["reconnected false"])
+        XCTAssertEqual(serverEvents, ["connecting 1 2 previous 0", "connected 1", "disconnected 0 network.notResumed"])
+        XCTAssertEqual(server.clientCount, 1)
+    }
+
+    func testTypedServerEndUnpublishesAReliableTopic() throws {
+        let pair = try GesNetworkPair.synchronous(network: try bound(), token: Array("t".utf8))
+        defer { pair.release() }
+        let client = try NetworkWire.Game.Client(pair.client)
+        let server = try NetworkWire.Game.Server(pair.server)
+        var events: [String] = []
+        try client.poll { _ in }
+
+        var lobby = NetworkWire.Lobby()
+        lobby.players = 2
+        XCTAssertEqual(try server.publish(lobby), .queued)
+        try client.poll { events.append(Self.describe($0)) }
+        XCTAssertEqual(events, ["lobby 2", "received"])
+        events.removeAll()
+
+        // A subscription that starts again receives the kept state until the topic is unpublished.
+        try server.unsubscribe(client: 0, topic: .lobby)
+        try server.subscribe(client: 0, topic: .lobby)
+        try client.poll { events.append(Self.describe($0)) }
+        XCTAssertEqual(events, ["lobby 2", "received"])
+        events.removeAll()
+        try server.unsubscribe(client: 0, topic: .lobby)
+        try server.unpublish(.lobby)
+        try server.unpublish(.lobby)
+        try server.subscribe(client: 0, topic: .lobby)
+        try client.poll { events.append(Self.describe($0)) }
+        XCTAssertEqual(events, [])
+
+        // A latest topic keeps no state for later subscriptions to forget.
+        XCTAssertThrowsError(try server.unpublish(.world))
     }
 
     func testTypedEndRejectsAnotherNetworkAndClosesOnAnUndecodablePayload() throws {

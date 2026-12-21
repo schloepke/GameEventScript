@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Compiler) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 struct GesSource {
@@ -37,6 +37,8 @@ enum GesUnaryOperator {
     case asin
     case acos
     case atan
+    // `type of x`.
+    case typeOf
     case predicate
 
     // Function-style prefix operator after multi-word forms such as `wrap degree` are resolved.
@@ -132,6 +134,8 @@ struct GesParameter {
     let name: String
     let type: String?
     let location: GesSourceLocation
+    // Marked `resolved`: the host makes the handle's state current before the handler runs.
+    var resolved = false
 }
 
 struct GesArgument {
@@ -161,16 +165,34 @@ final class GesExpression {
         case call(String, [GesArgument])
         case extensionCall(String, String, [GesArgument])
         case constructor(String, [GesArgument])
-        case send(Bool, GesExpression, [GesExpression], GesExpression?)
+        // Publish flag, message, tags, delay, timer name and whether the timer repeats.
+        case send(Bool, GesExpression, [GesExpression], GesExpression?, GesExpression?, Bool)
+        // A deferred send `emit|publish on [every] CONDITION of X ...`, boxed like the assembly payload.
+        indirect case watch(GesWatch)
+        // Timer cancellation: mode 0 cancels the named key, 1 all named timers, 2 all timers.
+        case cancel(Int, GesExpression?)
+        // `subscribe` or `unsubscribe` (the flag) of a store, a root's parts or an entry; it yields whether the host holds the subscription.
+        case subscribe(Bool, GesExpression)
         case message(String, [GesArgument])
         case handler(String, [GesParameter])
         case list([GesExpression])
         case map([(String, GesExpression)])
         case member(GesExpression, String)
+        // `@X`, `@X(root)` and `@X(root, part)` before their selector; only a store read may hold one, and with a root of
+        // an internal type it constructs that handle (specs/Language.md#stores). The type name keeps its `@`.
+        case store(String, GesExpression?, GesExpression?)
+        // `@X[:count]`, `@X[:keys]`, `@X[:values]` and `@X[:entries]`, with a root the same of that root's parts;
+        // `@X[:bytes]` and `@X[:entryBytes]` of an internal type.
+        case storeRead(String, GesExpression?, GesStoreSelector)
         indirect case selector(GesExpression, GesSelector)
         case combined(String, [GesExpression])
         case cast(GesExpression, String)
         case check(GesExpression, String)
+        // `x is Hit(target, _)`: true for a Message or Handler of exactly this signature; the labels hold `_` for an
+        // unlabeled position.
+        case signatureCheck(GesExpression, String, [String])
+        // `:Type(reference)` with the bound type name, such as `quantity:m/s`, `number`, `@Unit` or `Unit`.
+        case typeValue(String)
         case predicate(GesExpression?, String)
         case intrinsic(String, [GesExpression])
         case range(GesExpression, GesExpression, GesExpression?)
@@ -192,6 +214,28 @@ final class GesExpression {
     }
 }
 
+// A deferred send (specs/Language.md#deferred-sends): `watched` is the operand after `of`, `boundIndex` the message
+// argument the watched entry fills in, or -1.
+struct GesWatch {
+    var publish: Bool
+    var condition: GesWatchCondition
+    var every: Bool
+    var watched: GesExpression
+    var name: GesExpression?
+    var message: GesExpression
+    var tags: [GesExpression]
+    var boundIndex: Int
+}
+
+enum GesStoreSelector {
+    case count
+    case keys
+    case values
+    case entries
+    case bytes
+    case entryBytes
+}
+
 struct GesSelector {
     var operation: String
     var name = "value"
@@ -202,8 +246,16 @@ struct GesSelector {
     var mode = ""
     var weightName = ""
     var accumulator = ""
+    // `[:argmax]` and `[:argmin]` over a store: the read of its handles in the order of its values.
+    var keys: GesExpression?
     // The selector keyword through its last clause; diagnostics about its bindings point here.
     var location: GesSourceLocation?
+}
+
+// One step of a refusal's place: a field of the state and, with an index expression, one element of its List.
+struct GesRefusalStep {
+    let name: String
+    var index: GesExpression?
 }
 
 struct GesStatement {
@@ -215,6 +267,15 @@ struct GesStatement {
         case condition([(binding: String?, value: GesExpression, location: GesSourceLocation)], [GesStatement], [GesStatement])
         case loop([String], GesExpression, Bool, [GesStatement])
         case seeded(GesExpression, [GesStatement])
+        // `transaction [overwrite] [keyed by key] { … }`, or `let binding be transaction …` (specs/Language.md#transactions).
+        case transaction(Bool, GesExpression?, [GesStatement], String?)
+        // One store verb: its path and, except for `remove` and `remove first`, its value.
+        case verb(GesVerbKind, GesExpression, GesExpression?)
+        // `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
+        case decision(Bool, String?)
+        // `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#refusing-at-places), which
+        // collects one issue; the place is nil for the whole entry.
+        case refusal(GesExpression, [GesRefusalStep]?, String?)
     }
 
     let kind: Kind
@@ -236,11 +297,11 @@ struct GesDefinition {
 
     // Name of an argument register in bindings and debug symbols: a message-name handler names its single
     // argument after the local binding, every other routine after the argument label, as in C#.
-    func argumentName(_ parameter: GesParameter) -> String { kind == "messageNameHandler" ? parameter.name : parameter.label }
+    func argumentName(_ parameter: GesParameter) -> String { kind == "messageNameHandler" || kind == "changeRequestHandler" ? parameter.name : parameter.label }
 
-    // The binding records the fixed label `message` for a message-name handler; the source name stays a local
-    // (specs/Bytecode.md#bindings).
-    func bindingLabel(_ parameter: GesParameter) -> String { kind == "messageNameHandler" ? "message" : parameter.label }
+    // The binding records the fixed label `message` for a message-name handler and `request` for a change request
+    // handler; the source name stays a local (specs/Bytecode.md#entry-tables).
+    func bindingLabel(_ parameter: GesParameter) -> String { kind == "messageNameHandler" ? "message" : kind == "changeRequestHandler" ? "request" : parameter.label }
 }
 
 struct GesField {
@@ -250,6 +311,45 @@ struct GesField {
     let minimum: GesExpression?
     let maximum: GesExpression?
     let computed: GesExpression?
+    // The value of a constructor parameter whose argument is left out or gives nothing.
+    let fallback: GesExpression?
+    // The element type of a `:List(T)` field, its bound (0 for none) and whether the bound is exact.
+    var elementType: String? = nil
+    var listBound: Int64 = 0
+    var listExact = false
+    let location: GesSourceLocation
+
+    var isTypedList: Bool { elementType != nil }
+}
+
+enum GesVerbKind {
+    case set
+    case add
+    case subtract
+    case scale
+    case raise
+    case lower
+    case append
+    case removeFirst
+    case remove
+}
+
+// `handle @X of :R with id <key>` or `handle @X of :R keyed by @Root [with part <key>]`: an internal handle type of the
+// script.
+struct GesHandleDefinition {
+    let name: String
+    let record: String
+    let root: String?
+    let key: GesHandleKeyDefinition?
+    let location: GesSourceLocation
+}
+
+// A handle key: `:Text max n` or `:Number integer between a and b`.
+struct GesHandleKeyDefinition {
+    let isText: Bool
+    let minimum: Int64
+    let maximum: Int64
+    let maximumLength: Int64
     let location: GesSourceLocation
 }
 
@@ -264,6 +364,8 @@ struct GesModule {
     let definitions: [GesDefinition]
     let constants: [(name: String, value: GesExpression, location: GesSourceLocation)]
     let records: [GesRecord]
+    // The internal handle types the script declares, in source order.
+    var handleDefinitions: [GesHandleDefinition] = []
     let location: GesSourceLocation
 }
 

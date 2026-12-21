@@ -9,6 +9,10 @@ public protocol GesNetworkLink: AnyObject {
     /// The connection this link carries.
     var connection: GesNetworkConnection { get }
 
+    /// The address of the client whose transport an acceptor accepted (specs/Network.md#client-addresses), or nil, the
+    /// default, when the transport has none or does not know it. A server end reads it once, when it takes the link.
+    var remoteAddress: GesNetworkAddress? { get }
+
     /// Passes every received packet to the connection, advances it to `now` and reports the end of the transport with
     /// `GesNetworkConnection.transportClosed()`.
     /// - Parameter now: The current time in microseconds.
@@ -21,6 +25,11 @@ public protocol GesNetworkLink: AnyObject {
 
     /// Releases the transport once the packets already handed to it have left. Does nothing when called again.
     func close()
+}
+
+extension GesNetworkLink {
+    /// No address, the default of a transport that has none or does not know it.
+    public var remoteAddress: GesNetworkAddress? { nil }
 }
 
 /// Opens the transport of a client end.
@@ -73,8 +82,43 @@ public enum GesNetworkEndEventKind: Sendable, Equatable {
     case transferProgress
     /// A transfer was cancelled; the session continues.
     case transferCancelled
+    /// A receiver store changed; `GesNetworkEndEvent.route` tells the store's index.
+    case storeUpdated
+    /// The other side sent a change request to stores this side owns; `GesNetworkEndEvent.changeRequest` holds it and
+    /// `GesNetworkEndEvent.route` tells the store index of its first operation.
+    case changeRequested
+    /// The owner answered a change request this side sent: `GesNetworkEndEvent.transaction`, `GesNetworkEndEvent.reason`
+    /// and `GesNetworkEndEvent.detail` tell the answer.
+    case changeAnswered
+    /// The other side asked this owner to compensate a change request; `GesNetworkEndEvent.compensationRequest` holds it
+    /// and `GesNetworkEndEvent.route` tells the store index of the request's first operation.
+    case compensationRequested
+    /// The owner answered a compensation this side sent: `GesNetworkEndEvent.transaction` and `GesNetworkEndEvent.reason`
+    /// tell the answer.
+    case compensationAnswered
+    /// The owner or this side's cache refused a store subscription this side sent, which has ended
+    /// (specs/Network.md#store-subscriptions): `GesNetworkEndEvent.subscription` and `GesNetworkEndEvent.refusal` tell which
+    /// and why. The connection has already ended it in its `GesNetworkConnection.receivingHost`; the event only informs the
+    /// embedding, which does not pass it on.
+    case subscriptionRefused
     /// The last event of a poll that reported at least one message or tick.
     case received
+    /// The client's session lost its transport and the end connects again (specs/Network.md#reconnecting):
+    /// `GesNetworkEndEvent.attempt` and `GesNetworkEndEvent.delayMicroseconds` tell the next attempt, `GesNetworkEndEvent.code`,
+    /// `GesNetworkEndEvent.detail` and `GesNetworkEndEvent.byPeer` the drop. The handler may set the token of the attempt
+    /// with `GesNetworkClientEnd.setToken(_:)`. Client only.
+    case reconnecting
+    /// The client's end connected again, with the reached security; `GesNetworkEndEvent.resumed` tells whether the session
+    /// resumed or is new. A new session dropped the sends that waited and emptied the caches. Client only.
+    case reconnected
+    /// A client's transport ended and the server keeps its session for its resume window (specs/Network.md#resuming):
+    /// `GesNetworkEndEvent.code`, `GesNetworkEndEvent.detail` and `GesNetworkEndEvent.byPeer` tell the drop. The client
+    /// stays in the end and receives what the host sends while it is suspended; it ends with `clientDisconnected` and
+    /// `network.notResumed` when it does not resume. Server only.
+    case clientSuspended
+    /// A suspended client resumed its session over a new transport, with the reached security, after the host's
+    /// `GesNetworkServerEnd.resume(client:previous:)` and the client's first data packet. Server only.
+    case clientResumed
 }
 
 /// One end event. The payload is borrowed and valid only until the handler returns.
@@ -83,19 +127,42 @@ public struct GesNetworkEndEvent {
     public let kind: GesNetworkEndEventKind
     /// The end-local id of the client on a server end; -1 on a client end and for `GesNetworkEndEventKind.received`.
     public let client: Int
+    /// The end-local id of the suspended or connected client whose resume key a `GesNetworkEndEventKind.connecting` event's
+    /// hello presented, which the handler may resume with `GesNetworkServerEnd.resume(client:previous:)`
+    /// (specs/Network.md#resuming); -1 without one and for other events.
+    public let previous: Int
+    /// The address of the client's transport on a `GesNetworkEndEventKind.connecting`, `GesNetworkEndEventKind.clientConnected`
+    /// or `GesNetworkEndEventKind.clientResumed` event, after a resumption that of the new transport
+    /// (specs/Network.md#client-addresses); nil for other events and when the transport has none.
+    /// `GesNetworkServerEnd.remoteAddress(client:)` gives it at any time.
+    public let remoteAddress: GesNetworkAddress?
     /// The route index of a message or transfer event; -1 for other events.
     public let route: Int
     /// The message payload or the client's token; empty for other events. The bytes stay valid until the handler
     /// returns; copy them to keep them.
     public let payload: UnsafeRawBufferPointer
-    /// The close code of a disconnect or the code of a cancelled transfer; empty for other events.
+    /// The close code of a disconnect, reconnecting or suspended event or the code of a cancelled transfer; empty for other events.
     public let code: String
-    /// The close detail of a disconnect; empty for other events.
+    /// The close detail of a disconnect, reconnecting or suspended event or the detail tag name of a change answer; empty for other
+    /// events.
     public let detail: String
-    /// Whether the peer closed the connection of a disconnect or cancelled the transfer of a cancelled event.
+    /// Why this side closed the connection of a disconnect when an error caused the close, such as the description of the
+    /// error an owner's store resolver threw (specs/Network.md#stores). It stays on this side: the peer receives only
+    /// `detail`. Empty for other disconnects and events.
+    public let cause: String
+    /// Whether the peer closed the connection of a disconnect, reconnecting or suspended event or cancelled the transfer of a
+    /// cancelled event.
     public let byPeer: Bool
-    /// The reached security of a connect event; `GesNetworkSecurity.none` for other events.
+    /// The reached security of a connect, reconnect or resumed event; `GesNetworkSecurity.none` for other events.
     public let security: GesNetworkSecurity
+    /// The number of the next attempt of a `GesNetworkEndEventKind.reconnecting` event, from 1; 0 for other events.
+    public let attempt: Int
+    /// The delay in microseconds before the next attempt of a `GesNetworkEndEventKind.reconnecting` event, its jitter
+    /// included; 0 for other events.
+    public let delayMicroseconds: Int64
+    /// Whether the session of a `GesNetworkEndEventKind.reconnected` event resumed; false for a new session and other
+    /// events.
+    public let resumed: Bool
     /// The number, 0 to 65535, of a tick event; -1 for other events.
     public let tickNumber: Int
     /// The transfer id of a transfer event or of a message on a bulk route; -1 for other events.
@@ -104,35 +171,133 @@ public struct GesNetworkEndEvent {
     public let bytes: Int64
     /// The encoded length of a progress event's transfer; 0 for other events.
     public let total: Int64
+    /// The request of a `GesNetworkEndEventKind.changeRequested` event; nil for other events.
+    public let changeRequest: GesChangeRequest?
+    /// The request of a `GesNetworkEndEventKind.compensationRequested` event; nil for other events.
+    public let compensationRequest: GesCompensationRequest?
+    /// This side's transaction id that a `GesNetworkEndEventKind.changeAnswered` or
+    /// `GesNetworkEndEventKind.compensationAnswered` event answers; 0 for other events.
+    public let transaction: Int64
+    /// The reason of a `GesNetworkEndEventKind.changeAnswered` event: `GesTransactionReason.none` when the owner applied the
+    /// request; of a `GesNetworkEndEventKind.compensationAnswered` event: `GesTransactionReason.none` when the owner
+    /// compensated it; `GesTransactionReason.none` for other events.
+    public let reason: GesTransactionReason
+    /// The number of conflicts the owner parked a `GesNetworkEndEventKind.changeAnswered` event's request with, whose
+    /// reason is then `GesTransactionReason.conflict`; 0 for other answers and events.
+    public let conflicts: Int
+    /// The issues of a `GesNetworkEndEventKind.changeAnswered` event's rejection in strictly ascending operation order
+    /// (specs/HostRuntime.md#answer-issues); empty for other answers and events.
+    public let issues: [GesChangeIssue]
+    /// The target of a `GesNetworkEndEventKind.subscriptionRefused` event; nil for other events.
+    public let subscription: GesSubscriptionTarget?
+    /// Why a `GesNetworkEndEventKind.subscriptionRefused` event's subscription was refused; `GesSubscriptionRefusal.limit`
+    /// for other events.
+    public let refusal: GesSubscriptionRefusal
+    /// The changes of a `GesNetworkEndEventKind.storeUpdated` event's cache in handle order, for the cache watchers of the
+    /// receiving host (specs/Network.md#store-subscriptions); empty for other events.
+    public let changes: [GesHandleChange]
+    /// The identities a `GesNetworkEndEventKind.storeUpdated` event's cache gained, in handle order, whatever brought them
+    /// (specs/Network.md#cache-updates); empty for other events.
+    public let added: [GesHandle]
+    /// The identities a `GesNetworkEndEventKind.storeUpdated` event's cache now holds at another content hash, in handle
+    /// order; empty for other events.
+    public let changed: [GesHandle]
+    /// The entries the owner removed from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order, each with
+    /// its reason (`GesNetworkEvent.removed`); empty for other events.
+    public let removed: [GesStoreRemoval]
+    /// The entries this side evicted from a `GesNetworkEndEventKind.storeUpdated` event's cache, in handle order, each with
+    /// the reason `GesStoreRemovalReason.evicted`; empty for other events.
+    public let evicted: [GesStoreRemoval]
 
-    init(_ kind: GesNetworkEndEventKind, client: Int, source: GesNetworkEvent, security: GesNetworkSecurity) {
+    init(
+        _ kind: GesNetworkEndEventKind,
+        client: Int,
+        source: GesNetworkEvent,
+        security: GesNetworkSecurity,
+        resumed: Bool = false,
+        previous: Int = -1,
+        remoteAddress: GesNetworkAddress? = nil
+    ) {
         self.kind = kind
         self.client = client
+        self.previous = previous
+        self.remoteAddress = remoteAddress
         route = source.route
         payload = source.payload
         code = source.code
         detail = source.detail
+        cause = source.cause
         byPeer = source.byPeer
         self.security = security
+        attempt = 0
+        delayMicroseconds = 0
+        self.resumed = resumed
         tickNumber = source.tickNumber
         transferId = source.transferId
         bytes = source.bytes
         total = source.total
+        changeRequest = source.changeRequest
+        compensationRequest = source.compensationRequest
+        transaction = source.transaction
+        reason = source.reason
+        conflicts = source.conflicts
+        issues = source.issues
+        subscription = source.subscription
+        refusal = source.refusal
+        changes = source.changes
+        added = source.added
+        changed = source.changed
+        removed = source.removed
+        evicted = source.evicted
     }
 
-    init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity) {
+    init(_ kind: GesNetworkEndEventKind, client: Int, security: GesNetworkSecurity, remoteAddress: GesNetworkAddress? = nil) {
+        self.init(kind, client: client, security: security, code: "", detail: "", byPeer: false, attempt: 0, delay: 0, resumed: false, remoteAddress: remoteAddress)
+    }
+
+    init(
+        _ kind: GesNetworkEndEventKind,
+        client: Int = -1,
+        security: GesNetworkSecurity,
+        code: String,
+        detail: String,
+        byPeer: Bool,
+        attempt: Int,
+        delay: Int64,
+        resumed: Bool,
+        remoteAddress: GesNetworkAddress? = nil
+    ) {
         self.kind = kind
         self.client = client
+        previous = -1
+        self.remoteAddress = remoteAddress
         route = -1
         payload = UnsafeRawBufferPointer(start: nil, count: 0)
-        code = ""
-        detail = ""
-        byPeer = false
+        self.code = code
+        self.detail = detail
+        cause = ""
+        self.byPeer = byPeer
         self.security = security
+        self.attempt = attempt
+        delayMicroseconds = delay
+        self.resumed = resumed
         tickNumber = -1
         transferId = -1
         bytes = 0
         total = 0
+        changeRequest = nil
+        compensationRequest = nil
+        transaction = 0
+        reason = .none
+        conflicts = 0
+        issues = []
+        subscription = nil
+        refusal = .limit
+        changes = []
+        added = []
+        changed = []
+        removed = []
+        evicted = []
     }
 
     // Translates a connection event kind into an end event kind.
@@ -144,6 +309,12 @@ public struct GesNetworkEndEvent {
         case .message: .message
         case .tick: .tick
         case .transferProgress: .transferProgress
+        case .storeUpdated: .storeUpdated
+        case .changeRequested: .changeRequested
+        case .changeAnswered: .changeAnswered
+        case .compensationRequested: .compensationRequested
+        case .compensationAnswered: .compensationAnswered
+        case .subscriptionRefused: .subscriptionRefused
         case .none, .transferCancelled: .transferCancelled
         }
     }
@@ -184,6 +355,9 @@ extension GesNetworkConnection {
     }
 
     func isSubscribed(_ route: Int) -> Bool { topics[route]?.subscribed == true }
+
+    // Closes the connection with a code of this side, as an error found in its own sending does.
+    func closeWith(_ code: String) { closeLocal(code, "", true) }
 }
 
 // Keeps a copy of a payload in a reusable buffer, which grows at least to double its size.

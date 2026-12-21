@@ -25,6 +25,97 @@ class HostActionTests(unittest.TestCase):
         with self.assertRaises(InvalidDocument):
             prepare(case, [])
 
+    def test_report_changes_takes_one_batch(self):
+        batch = [{'handle': '@Target:3', 'kind': 'changed', 'record': ":Record('Contact', [strength: 9])"},
+                 {'handle': '@Target:4', 'kind': 'removed'}, {'handle': '@Target:4', 'kind': 'removed', 'projection': 'Named'}]
+        self.assertEqual([{'operation': 'reportChanges', 'target': batch}],
+                         actions([{'reportChanges': batch, 'expectResult': True}], {'main'}, [], set()))
+        for broken in ([], 'batch', [{'handle': '@Target:3', 'kind': 'changed'}],
+                       [{'handle': '@Target:3', 'kind': 'removed', 'record': ':Record()'}],
+                       [{'handle': 'Target:3', 'kind': 'created', 'record': 'x'}],
+                       [{'handle': '@Target:3', 'kind': 'moved', 'record': 'x'}],
+                       [{'handle': '@Target:3', 'kind': 'created', 'record': 1}],
+                       [{'handle': '@Target:3', 'kind': 'created', 'record': 'x', 'extra': 1}],
+                       [{'handle': '@Target:3', 'kind': 'removed', 'projection': ':Named'}]):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'reportChanges': broken}], {'main'}, [], set())
+
+    def test_accept_subscription_takes_a_target_and_its_initial_state(self):
+        for accepted in ({'target': '@Target', 'fill': []}, {'target': '@Target', 'fill': [], 'projection': 'Named'},
+                         {'target': '@Target:4', 'fill': [{'handle': '@Target:4', 'record': ":Record('Contact', [strength: 9])"}]}):
+            self.assertEqual([{'operation': 'acceptSubscription', 'target': accepted}],
+                             actions([{'acceptSubscription': accepted, 'expectResult': True}], {'main'}, [], set()))
+        for broken in ('@Target', {'target': '@Target'}, {'fill': []}, {'target': 'Target', 'fill': []},
+                       {'target': '@target', 'fill': []}, {'target': '@Target', 'fill': {}},
+                       {'target': '@Target', 'fill': [{'handle': '@Target:4'}]},
+                       {'target': '@Target', 'fill': [{'handle': 'Target:4', 'record': 'x'}]},
+                       {'target': '@Target', 'fill': [{'handle': '@Target:4', 'record': 1}]},
+                       {'target': '@Target', 'fill': [], 'extra': 1}, {'target': '@Target', 'fill': [], 'projection': ''}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'acceptSubscription': broken}], {'main'}, [], set())
+
+    def test_lease_takes_one_step_without_a_clock(self):
+        self.assertEqual([{'operation': 'lease', 'target': {'action': 'open', 'target': True}}],
+                         actions([{'lease': {'open': True}, 'expectResult': True}], {'main'}, [], set()))
+        self.assertEqual({'action': 'advance', 'target': 0}, actions([{'lease': {'advance': 0}}], {'main'}, [], set())[0]['target'])
+        for broken in ('open', {}, {'open': True, 'close': 1}, {'clock': 5}, {'advance': 5}, {'advanceMicroseconds': 5}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([{'lease': broken}], {'main'}, [], set())
+
+    def test_only_a_submitted_request_names_a_session(self):
+        request = {'author': 2, 'transaction': 1, 'session': 3, 'operations': [{'verb': 'remove', 'type': 'Target', 'entry': '@Target:1'}]}
+        self.assertEqual(request, actions([{'submitChangeRequest': request}], {'main'}, [], set())[0]['target'])
+        for operation, broken in (('checkChangeRequest', request), ('submitChangeRequest', {**request, 'session': -1}), ('submitChangeRequest', {**request, 'session': '3'})):
+            with self.subTest(operation=operation, broken=broken), self.assertRaises(InvalidDocument):
+                actions([{operation: broken}], {'main'}, [], set())
+
+    def test_load_stores_takes_a_document_and_types(self):
+        load = {'document': ':Store of @Unit\n', 'types': ['Unit']}
+        self.assertEqual([{'operation': 'loadStores', 'target': load}],
+                         actions([{'loadStores': load, 'expectResult': True}], {'main'}, [], set()))
+        failing = {'loadStores': {'document': 'x'}, 'expectError': {'phase': 'store', 'code': 'store.typeNotInHeader'}}
+        self.assertEqual(1, len(actions([failing], {'main'}, [], set())))
+        for broken in ({'loadStores': 'text'}, {'loadStores': {}}, {'loadStores': {'document': 1}},
+                       {'loadStores': {'document': 'x', 'types': 'Unit'}},
+                       {'loadStores': {'document': 'x', 'types': ['Unit', 'Unit']}},
+                       {'loadStores': {'document': 'x', 'types': ['']}},
+                       {'loadStores': {'document': 'x', 'extra': 1}},
+                       {'loadStores': {'document': 'x'}, 'expectError': {'phase': 'link', 'code': 'link.test'}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([broken], {'main'}, [], set())
+
+    def test_print_stores_takes_types_and_a_load_the_printed_text(self):
+        for target in ({}, {'types': ['Unit', 'Part']}, {'blocks': True}):
+            self.assertEqual([{'operation': 'printStores', 'target': target}],
+                             actions([{'printStores': target, 'expectResult': True}], {'main'}, [], set()))
+        load = {'printed': True, 'types': ['Unit']}
+        self.assertEqual([{'operation': 'loadStores', 'target': load}], actions([{'loadStores': load}], {'main'}, [], set()))
+        for broken in ({'printStores': 'host'}, {'printStores': {'types': ['Unit', 'Unit']}}, {'printStores': {'extra': 1}}, {'printStores': {'blocks': False}},
+                       {'loadStores': {'printed': True, 'blocks': True}},
+                       {'printStores': {}, 'expectError': {'phase': 'store', 'code': 'store.typeNotInHeader'}},
+                       {'loadStores': {'printed': False}}, {'loadStores': {'printed': True, 'document': 'x'}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([broken], {'main'}, [], set())
+
+    def test_wants_message_and_handler_revision_take_a_message_and_the_host(self):
+        raw = [{'wantsMessage': {'name': 'Sensed', 'tags': ['#radar', 'sonar']}, 'expectResult': True},
+               {'wantsMessage': {'name': 'initialization'}, 'expectResult': False},
+               {'handlerRevisionChanged': 'host', 'expectResult': False}]
+        self.assertEqual([{'operation': 'wantsMessage', 'target': {'name': 'Sensed', 'tags': ['#radar', 'sonar']}},
+                          {'operation': 'wantsMessage', 'target': {'name': 'initialization', 'tags': []}},
+                          {'operation': 'handlerRevisionChanged', 'target': 'host'}], actions(raw, {'main'}, [], set()))
+        for broken in ({'wantsMessage': 'Sensed'}, {'wantsMessage': {}}, {'wantsMessage': {'name': ''}},
+                       {'wantsMessage': {'name': ' Sensed'}}, {'wantsMessage': {'name': 'sensed'}},
+                       {'wantsMessage': {'name': 'Sensed_x'}}, {'wantsMessage': {'name': 'Sensed', 'tags': '#radar'}},
+                       {'wantsMessage': {'name': 'Sensed', 'tags': ['#Radar']}}, {'wantsMessage': {'name': 'Sensed', 'tags': ['##radar']}},
+                       {'wantsMessage': {'name': 'Sensed', 'tags': [1]}}, {'wantsMessage': {'name': 'Sensed', 'extra': 1}},
+                       {'wantsMessage': {'name': 'Sensed'}, 'expectResult': 'yes'},
+                       {'wantsMessage': {'name': 'Sensed'}, 'expectError': {'phase': 'link', 'code': 'link.test'}},
+                       {'handlerRevisionChanged': 'main'}, {'handlerRevisionChanged': {}},
+                       {'handlerRevisionChanged': 'host', 'expectError': {'phase': 'link', 'code': 'link.test'}}):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                actions([broken], {'main'}, [], set())
+
     def test_expect_errors_lists_every_diagnostic_in_order(self):
         first = {'phase': 'link', 'code': 'link.test', 'line': 1}
         second = {'phase': 'link', 'code': 'link.test', 'line': 2}

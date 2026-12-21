@@ -70,6 +70,9 @@ internal partial class GesVirtualMachine
                 return dst;
         }
 
+        // Date and time values take part only within one ordered type (specs/Semantics/Time.md#comparison).
+        if (a.IsTemporalValue || b.IsTemporalValue) return GesTemporalOperations.Compare(in a, in b) is { } order ? order < 0 ? b : a : default;
+
         if (b.Kind is Nothing)
         {
             dst.SetNothing();
@@ -243,6 +246,12 @@ internal partial class GesVirtualMachine
                     if (comparison == 0) comparison = rightTriplet.Z.CompareTo(leftTriplet.Z);
                 }
 
+                break;
+            case GesBytecodeTypeKind.Type when a.ObjectValue is GesTypeReference leftType && b.ObjectValue is GesTypeReference rightType:
+                comparison = GesText.CompareScalarOrdinal(rightType.Text, leftType.Text);
+                break;
+            case GesBytecodeTypeKind.HandlerSet when a.ObjectValue is GesHandlerSetValue leftSet && b.ObjectValue is GesHandlerSetValue rightSet:
+                comparison = GesHandlerSetValue.Compare(rightSet, leftSet);
                 break;
             case GesBytecodeTypeKind.Boolean when b.Kind is GesBytecodeTypeKind.Boolean:
                 comparison = b.IsTrue.CompareTo(a.IsTrue);

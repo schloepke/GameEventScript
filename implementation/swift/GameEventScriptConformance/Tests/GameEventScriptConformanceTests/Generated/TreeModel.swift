@@ -12,9 +12,11 @@ enum TreeModel {}
 
 extension TreeModel {
     /// The model of the schema `:Bind`: a plain value that is never encoded.
-    struct Bind: Hashable, Sendable, Codable {
+    struct Bind: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Bind`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xd218ca059d5e37f3
+        /// The name of the schema `:Bind`, which a resolver that answers this model names.
+        static let schemaName = "Bind"
 
         /// `name: :Text max 8`.
         var name: String
@@ -28,18 +30,25 @@ extension TreeModel {
             self.units = units
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readBind(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readBind(value, "") }
     }
 
     /// The model of the schema `:Crew`: a plain value that is never encoded.
-    struct Crew: Hashable, Sendable, Codable {
+    struct Crew: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Crew`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xa81b815cab45cb8a
+        /// The name of the schema `:Crew`, which a resolver that answers this model names.
+        static let schemaName = "Crew"
 
         /// `name: :Text max 8`.
         var name: String
@@ -53,12 +62,17 @@ extension TreeModel {
             self.units = units
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readCrew(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readCrew(value, "") }
 
         /// The alternatives, in declared order.
         enum UnitsItemAlternative: Hashable, Sendable, Codable {
@@ -70,9 +84,11 @@ extension TreeModel {
     }
 
     /// The model of the schema `:Leaf`: a plain value that is never encoded.
-    struct Leaf: Hashable, Sendable, Codable, NodeFields {
+    struct Leaf: Hashable, Sendable, Codable, NodeFields, GesModel {
         /// The hash of the schema `:Leaf`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xffa29cdbe1e2d0ee
+        /// The name of the schema `:Leaf`, which a resolver that answers this model names.
+        static let schemaName = "Leaf"
 
         /// `tag: :Text max 4`.
         var tag: String
@@ -90,18 +106,25 @@ extension TreeModel {
             self.name = name
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLeaf(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLeaf(value, "") }
     }
 
     /// The model of the schema `:Loadout`: a plain value that is never encoded.
-    struct Loadout: Hashable, Sendable, Codable {
+    struct Loadout: Hashable, Sendable, Codable, GesModel {
         /// The hash of the schema `:Loadout`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xce89e72efc00f9f4
+        /// The name of the schema `:Loadout`, which a resolver that answers this model names.
+        static let schemaName = "Loadout"
 
         /// `root: :Bind`.
         var root: Bind
@@ -123,18 +146,25 @@ extension TreeModel {
             self.crew = crew
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLoadout(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readLoadout(value, "") }
     }
 
     /// The model of the schema `:Node`: a plain value that is never encoded.
-    struct Node: Hashable, Sendable, Codable, NodeFields {
+    struct Node: Hashable, Sendable, Codable, NodeFields, GesModel {
         /// The hash of the schema `:Node`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0x3e5eaf94ea889784
+        /// The name of the schema `:Node`, which a resolver that answers this model names.
+        static let schemaName = "Node"
 
         /// `tag: :Text max 4`.
         var tag: String
@@ -148,18 +178,25 @@ extension TreeModel {
             self.kids = kids
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readNode(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readNode(value, "") }
     }
 
     /// The model of the schema `:Unit`: a plain value that is never encoded.
-    struct Unit: Hashable, Sendable, Codable, Identifiable {
+    struct Unit: Hashable, Sendable, Codable, Identifiable, GesModel {
         /// The hash of the schema `:Unit`, which wire records of it carry too; a test that compares it notices stale generated code.
         static let schemaHash: UInt64 = 0xb9d68907340594ee
+        /// The name of the schema `:Unit`, which a resolver that answers this model names.
+        static let schemaName = "Unit"
 
         /// `id: :Number integer between 0 and 15 key`.
         var id: Int
@@ -173,12 +210,17 @@ extension TreeModel {
             self.units = units
         }
 
-        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record.
-        func toValue() -> GesValue { __GesModelValues11c860af28a25901.value(self) }
+        /// The record as a plain GES Record of its fields, as `GesSchemaValues` decodes the bytes of the record, with the
+        /// computed fields at every depth: a lazy Record over a copy of the record taken now.
+        func toGesValue() -> GesValue { __GesModelValues11c860af28a25901.lazyValue(self) }
+
+        /// The record as a plain GES Record of only its stored fields, at every depth, as an internal store keeps it: the value
+        /// a resolver answers, a writable source commits or a store puts. The host computes the computed fields.
+        func toStoredValue() -> GesValue { __GesModelValues11c860af28a25901.value(self, stored: true) }
 
         /// Reads a Record of this schema, or a Map of only its fields, as `GesSchemaValues` encodes it.
         /// - Throws: `GesWireError` with `wire.typeMismatch` at the path of a field that does not convert.
-        init(value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readUnit(value, "") }
+        init(gesValue value: GesValue) throws(GesWireError) { self = try __GesModelValues11c860af28a25901.readUnit(value, "") }
     }
 
     /// The fields of the schema `:Node`, which every model type that takes them unchanged with `with` has.
@@ -192,17 +234,53 @@ extension TreeModel {
 
     /// The plain GES values of the models of this file, as `GesSchemaValues` reads and writes them.
     enum __GesModelValues11c860af28a25901 {
-        static let BindFields = ["name", "units"]
+        static let Bind__Fields = ["name", "units"]
 
-        static func value(_ record: Bind) -> GesValue {
-            .record(typeName: "Bind", keys: BindFields, values: [
+        static func value(_ record: Bind, stored: Bool) -> GesValue {
+            .record(typeName: "Bind", keys: Bind__Fields, values: [
                 .text(record.name),
-                .list(record.units.map { $0.toValue() }),
+                .list(record.units.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
             ])
         }
 
+        static func lazyValue(_ record: Bind) -> GesValue {
+            try! .record(Bind__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Bind__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Bind", fieldNames: __GesModelValues11c860af28a25901.Bind__Fields, fieldKinds: [.plain, .nested])
+
+            let record: Bind
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+
+            init(_ record: Bind) {
+                self.record = record
+                value0 = .text(record.name)
+                value1 = .list(record.units.map { try! .record(__GesModelValues11c860af28a25901.Bind__Source($0)) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                default: .nothing
+                }
+            }
+        }
+
         static func readBind(_ value: GesValue, _ path: String) throws(GesWireError) -> Bind {
-            guard let fields = recordFields(value, "Bind", BindFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Bind__Source { return source.record }
+            guard let fields = recordFields(value, "Bind", Bind__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels11c860af28a25901.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "units", path)
@@ -211,25 +289,62 @@ extension TreeModel {
         }
 
         static func decodeBind(_ value: GesValue) -> Bind? {
+            if let source = value.recordSource as? Bind__Source { return source.record }
             guard
-                let fields = recordFields(value, "Bind", BindFields),
+                let fields = recordFields(value, "Bind", Bind__Fields),
                 let field0 = __GesModels11c860af28a25901.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModels11c860af28a25901.list(fields.get("units") ?? .nothing, { __GesModelValues11c860af28a25901.decodeBind($0) })
             else { return nil }
             return Bind(name: field0, units: field1)
         }
 
-        static let CrewFields = ["name", "units"]
+        static let Crew__Fields = ["name", "units"]
 
-        static func value(_ record: Crew) -> GesValue {
-            .record(typeName: "Crew", keys: CrewFields, values: [
+        static func value(_ record: Crew, stored: Bool) -> GesValue {
+            .record(typeName: "Crew", keys: Crew__Fields, values: [
                 .text(record.name),
-                .list(record.units.map { __GesModelValues11c860af28a25901.value($0) }),
+                .list(record.units.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
             ])
         }
 
+        static func lazyValue(_ record: Crew) -> GesValue {
+            try! .record(Crew__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Crew__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Crew", fieldNames: __GesModelValues11c860af28a25901.Crew__Fields, fieldKinds: [.plain, .nested])
+
+            let record: Crew
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+
+            init(_ record: Crew) {
+                self.record = record
+                value0 = .text(record.name)
+                value1 = .list(record.units.map { __GesModelValues11c860af28a25901.value($0, stored: false) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                default: .nothing
+                }
+            }
+        }
+
         static func readCrew(_ value: GesValue, _ path: String) throws(GesWireError) -> Crew {
-            guard let fields = recordFields(value, "Crew", CrewFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Crew__Source { return source.record }
+            guard let fields = recordFields(value, "Crew", Crew__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "name", path)
             guard let field0 = __GesModels11c860af28a25901.text(value0) else { throw failure(value0, fieldPath(path, "name")) }
             let value1 = try required(fields, "units", path)
@@ -238,18 +353,19 @@ extension TreeModel {
         }
 
         static func decodeCrew(_ value: GesValue) -> Crew? {
+            if let source = value.recordSource as? Crew__Source { return source.record }
             guard
-                let fields = recordFields(value, "Crew", CrewFields),
+                let fields = recordFields(value, "Crew", Crew__Fields),
                 let field0 = __GesModels11c860af28a25901.text(fields.get("name") ?? .nothing),
                 let field1 = __GesModels11c860af28a25901.list(fields.get("units") ?? .nothing, { __GesModelValues11c860af28a25901.decodeCrewUnitsItemAlternative($0) })
             else { return nil }
             return Crew(name: field0, units: field1)
         }
 
-        static func value(_ value: Crew.UnitsItemAlternative) -> GesValue {
+        static func value(_ value: Crew.UnitsItemAlternative, stored: Bool = false) -> GesValue {
             switch value {
             case .id(let alternative): .text(alternative)
-            case .crew(let alternative): alternative.toValue()
+            case .crew(let alternative): __GesModelValues11c860af28a25901.value(alternative, stored: stored)
             }
         }
 
@@ -259,18 +375,60 @@ extension TreeModel {
             return nil
         }
 
-        static let LeafFields = ["tag", "kids", "name"]
+        static let Leaf__Fields = ["tag", "kids", "name"]
 
-        static func value(_ record: Leaf) -> GesValue {
-            .record(typeName: "Leaf", keys: LeafFields, values: [
-                .text(record.tag),
-                .list(record.kids.map { $0.toValue() }),
+        static let Leaf__Canonical = ["kids", "name", "tag"]
+
+        static func value(_ record: Leaf, stored: Bool) -> GesValue {
+            .record(typeName: "Leaf", keys: Leaf__Canonical, values: [
+                .list(record.kids.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
                 .text(record.name),
+                .text(record.tag),
             ])
         }
 
+        static func lazyValue(_ record: Leaf) -> GesValue {
+            try! .record(Leaf__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Leaf__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Leaf", fieldNames: __GesModelValues11c860af28a25901.Leaf__Fields, fieldKinds: [.plain, .nested, .plain])
+
+            let record: Leaf
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+
+            init(_ record: Leaf) {
+                self.record = record
+                value0 = .text(record.tag)
+                value1 = .list(record.kids.map { try! .record(__GesModelValues11c860af28a25901.Node__Source($0)) })
+                value2 = .text(record.name)
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                default: .nothing
+                }
+            }
+        }
+
         static func readLeaf(_ value: GesValue, _ path: String) throws(GesWireError) -> Leaf {
-            guard let fields = recordFields(value, "Leaf", LeafFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Leaf__Source { return source.record }
+            guard let fields = recordFields(value, "Leaf", Leaf__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "tag", path)
             guard let field0 = __GesModels11c860af28a25901.text(value0) else { throw failure(value0, fieldPath(path, "tag")) }
             let value1 = try required(fields, "kids", path)
@@ -281,8 +439,9 @@ extension TreeModel {
         }
 
         static func decodeLeaf(_ value: GesValue) -> Leaf? {
+            if let source = value.recordSource as? Leaf__Source { return source.record }
             guard
-                let fields = recordFields(value, "Leaf", LeafFields),
+                let fields = recordFields(value, "Leaf", Leaf__Fields),
                 let field0 = __GesModels11c860af28a25901.text(fields.get("tag") ?? .nothing),
                 let field1 = __GesModels11c860af28a25901.list(fields.get("kids") ?? .nothing, { __GesModelValues11c860af28a25901.decodeNode($0) }),
                 let field2 = __GesModels11c860af28a25901.text(fields.get("name") ?? .nothing)
@@ -290,19 +449,65 @@ extension TreeModel {
             return Leaf(tag: field0, kids: field1, name: field2)
         }
 
-        static let LoadoutFields = ["root", "team", "leaf", "crew"]
+        static let Loadout__Fields = ["root", "team", "leaf", "crew"]
 
-        static func value(_ record: Loadout) -> GesValue {
-            .record(typeName: "Loadout", keys: LoadoutFields, values: [
-                record.root.toValue(),
-                record.team.toValue(),
-                record.leaf.toValue(),
-                record.crew.toValue(),
+        static let Loadout__Canonical = ["crew", "leaf", "root", "team"]
+
+        static func value(_ record: Loadout, stored: Bool) -> GesValue {
+            .record(typeName: "Loadout", keys: Loadout__Canonical, values: [
+                __GesModelValues11c860af28a25901.value(record.crew, stored: stored),
+                __GesModelValues11c860af28a25901.value(record.leaf, stored: stored),
+                __GesModelValues11c860af28a25901.value(record.root, stored: stored),
+                __GesModelValues11c860af28a25901.value(record.team, stored: stored),
             ])
         }
 
+        static func lazyValue(_ record: Loadout) -> GesValue {
+            try! .record(Loadout__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Loadout__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Loadout", fieldNames: __GesModelValues11c860af28a25901.Loadout__Fields, fieldKinds: [.nested, .nested, .nested, .nested])
+
+            let record: Loadout
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+            let value2: GesValue
+            let value3: GesValue
+
+            init(_ record: Loadout) {
+                self.record = record
+                value0 = try! .record(__GesModelValues11c860af28a25901.Bind__Source(record.root))
+                value1 = try! .record(__GesModelValues11c860af28a25901.Unit__Source(record.team))
+                value2 = try! .record(__GesModelValues11c860af28a25901.Leaf__Source(record.leaf))
+                value3 = try! .record(__GesModelValues11c860af28a25901.Crew__Source(record.crew))
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                if !value2.isNothing { count += 1 }
+                if !value3.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                case 2: value2
+                case 3: value3
+                default: .nothing
+                }
+            }
+        }
+
         static func readLoadout(_ value: GesValue, _ path: String) throws(GesWireError) -> Loadout {
-            guard let fields = recordFields(value, "Loadout", LoadoutFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Loadout__Source { return source.record }
+            guard let fields = recordFields(value, "Loadout", Loadout__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "root", path)
             let field0 = try readBind(value0, fieldPath(path, "root"))
             let value1 = try required(fields, "team", path)
@@ -315,8 +520,9 @@ extension TreeModel {
         }
 
         static func decodeLoadout(_ value: GesValue) -> Loadout? {
+            if let source = value.recordSource as? Loadout__Source { return source.record }
             guard
-                let fields = recordFields(value, "Loadout", LoadoutFields),
+                let fields = recordFields(value, "Loadout", Loadout__Fields),
                 let field0 = __GesModelValues11c860af28a25901.decodeBind(fields.get("root") ?? .nothing),
                 let field1 = __GesModelValues11c860af28a25901.decodeUnit(fields.get("team") ?? .nothing),
                 let field2 = __GesModelValues11c860af28a25901.decodeLeaf(fields.get("leaf") ?? .nothing),
@@ -325,17 +531,55 @@ extension TreeModel {
             return Loadout(root: field0, team: field1, leaf: field2, crew: field3)
         }
 
-        static let NodeFields = ["tag", "kids"]
+        static let Node__Fields = ["tag", "kids"]
 
-        static func value(_ record: Node) -> GesValue {
-            .record(typeName: "Node", keys: NodeFields, values: [
+        static let Node__Canonical = ["kids", "tag"]
+
+        static func value(_ record: Node, stored: Bool) -> GesValue {
+            .record(typeName: "Node", keys: Node__Canonical, values: [
+                .list(record.kids.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
                 .text(record.tag),
-                .list(record.kids.map { $0.toValue() }),
             ])
         }
 
+        static func lazyValue(_ record: Node) -> GesValue {
+            try! .record(Node__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Node__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Node", fieldNames: __GesModelValues11c860af28a25901.Node__Fields, fieldKinds: [.plain, .nested])
+
+            let record: Node
+            let presentFieldCount: Int
+            let value0: GesValue
+            let value1: GesValue
+
+            init(_ record: Node) {
+                self.record = record
+                value0 = .text(record.tag)
+                value1 = .list(record.kids.map { try! .record(__GesModelValues11c860af28a25901.Node__Source($0)) })
+                var count = 0
+                if !value0.isNothing { count += 1 }
+                if !value1.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: value0
+                case 1: value1
+                default: .nothing
+                }
+            }
+        }
+
         static func readNode(_ value: GesValue, _ path: String) throws(GesWireError) -> Node {
-            guard let fields = recordFields(value, "Node", NodeFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Node__Source { return source.record }
+            guard let fields = recordFields(value, "Node", Node__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "tag", path)
             guard let field0 = __GesModels11c860af28a25901.text(value0) else { throw failure(value0, fieldPath(path, "tag")) }
             let value1 = try required(fields, "kids", path)
@@ -344,25 +588,59 @@ extension TreeModel {
         }
 
         static func decodeNode(_ value: GesValue) -> Node? {
+            if let source = value.recordSource as? Node__Source { return source.record }
             guard
-                let fields = recordFields(value, "Node", NodeFields),
+                let fields = recordFields(value, "Node", Node__Fields),
                 let field0 = __GesModels11c860af28a25901.text(fields.get("tag") ?? .nothing),
                 let field1 = __GesModels11c860af28a25901.list(fields.get("kids") ?? .nothing, { __GesModelValues11c860af28a25901.decodeNode($0) })
             else { return nil }
             return Node(tag: field0, kids: field1)
         }
 
-        static let UnitFields = ["id", "units"]
+        static let Unit__Fields = ["id", "units"]
 
-        static func value(_ record: Unit) -> GesValue {
-            .record(typeName: "Unit", keys: UnitFields, values: [
+        static func value(_ record: Unit, stored: Bool) -> GesValue {
+            .record(typeName: "Unit", keys: Unit__Fields, values: [
                 .integer(Int64(record.id), unit: .none),
-                .list(record.units.map { $0.toValue() }),
+                .list(record.units.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
             ])
         }
 
+        static func lazyValue(_ record: Unit) -> GesValue {
+            try! .record(Unit__Source(record))
+        }
+
+        // A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,
+        // numbers and closed tags convert on each read and whose other fields convert once with it.
+        final class Unit__Source: GesRecordSource {
+            static let recordShape = try! GesRecordShape(typeName: "Unit", fieldNames: __GesModelValues11c860af28a25901.Unit__Fields, fieldKinds: [.plain, .nested])
+
+            let record: Unit
+            let presentFieldCount: Int
+            let value1: GesValue
+
+            init(_ record: Unit) {
+                self.record = record
+                value1 = .list(record.units.map { try! .record(__GesModelValues11c860af28a25901.Unit__Source($0)) })
+                var count = 1
+                if !value1.isNothing { count += 1 }
+                presentFieldCount = count
+            }
+
+            var shape: GesRecordShape { Self.recordShape }
+
+            func field(_ index: Int) -> GesValue {
+                switch index {
+                case 0: .integer(Int64(record.id), unit: .none)
+                case 1: value1
+                default: .nothing
+                }
+            }
+        }
+
         static func readUnit(_ value: GesValue, _ path: String) throws(GesWireError) -> Unit {
-            guard let fields = recordFields(value, "Unit", UnitFields) else { throw failure(value, path) }
+            if let source = value.recordSource as? Unit__Source { return source.record }
+            guard let fields = recordFields(value, "Unit", Unit__Fields) else { throw failure(value, path) }
             let value0 = try required(fields, "id", path)
             guard let field0 = __GesModels11c860af28a25901.integer(value0, .none) else { throw failure(value0, fieldPath(path, "id")) }
             let value1 = try required(fields, "units", path)
@@ -371,8 +649,9 @@ extension TreeModel {
         }
 
         static func decodeUnit(_ value: GesValue) -> Unit? {
+            if let source = value.recordSource as? Unit__Source { return source.record }
             guard
-                let fields = recordFields(value, "Unit", UnitFields),
+                let fields = recordFields(value, "Unit", Unit__Fields),
                 let field0 = __GesModels11c860af28a25901.integer(fields.get("id") ?? .nothing, .none),
                 let field1 = __GesModels11c860af28a25901.list(fields.get("units") ?? .nothing, { __GesModelValues11c860af28a25901.decodeUnit($0) })
             else { return nil }
@@ -464,6 +743,12 @@ extension TreeModel {
             guard value.unit == unit else { return nil }
             if let integer = value.integerValue { return Int(exactly: integer) }
             return value.valueKind == .float ? value.floatValue.flatMap { Int(exactly: $0) } : nil
+        }
+
+        static func integer64(_ value: GesValue, _ unit: GesQuantityUnit) -> Int64? {
+            guard value.unit == unit else { return nil }
+            if let integer = value.integerValue { return integer }
+            return value.valueKind == .float ? value.floatValue.flatMap { Int64(exactly: $0) } : nil
         }
 
         static func list<T>(_ value: GesValue, _ element: (GesValue) -> T?) -> [T]? {

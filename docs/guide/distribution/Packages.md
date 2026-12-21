@@ -42,6 +42,36 @@ Homebrew and local installers remain available. See [standalone CLI downloads](T
 installation and release verification. Deferred distribution work is tracked in
 [BACKLOG.md](../../../BACKLOG.md).
 
+> **Since: 0.7.0** — npm packages, prepared, not published
+
+The TypeScript client packages `@gameeventscript/runtime` and `@gameeventscript/network`
+([TypeScript client](../../../implementation/typescript/README.md)) carry their npm metadata at the
+shared release version, which `scripts/stage-typescript-packages.py` requires to equal the C# projects'
+`<Version>`; the network package depends on the runtime of exactly that version. Their manifests stay
+`private`, and no workflow publishes them: npm publication comes with the next release workflow, which
+will update the versions with the other packages and publish both after the NuGet and SwiftPM gates.
+Until then `scripts/test-typescript.sh` stages both below `artifacts/typescript/npm`, checks the file
+list of `npm pack --dry-run` (package.json, README, LICENSE and the compiled `dist` modules with type
+declarations, nothing else) and imports them by name from a disposable consumer.
+
+To use both packages from a checkout before they are published, build, stage and pack them:
+
+```bash
+python3 scripts/stage-typescript-packages.py --build --pack
+```
+
+This compiles the workspace (`npm ci` when its dev dependencies are missing), stages both packages and writes
+`gameeventscript-runtime-<version>.tgz` and `gameeventscript-network-<version>.tgz` to `artifacts/typescript/npm`.
+A project installs both tarballs in one command, so the network package finds its runtime:
+
+```bash
+npm install <checkout>/artifacts/typescript/npm/gameeventscript-runtime-0.1.0.tgz <checkout>/artifacts/typescript/npm/gameeventscript-network-0.1.0.tgz
+```
+
+`file:` dependencies on both staged folders (`artifacts/typescript/npm/runtime` and `.../network`) work as well and
+follow each restaging. A `file:` dependency on a package folder below `implementation/typescript/packages` does not:
+those folders hold sources, and the `dist` modules the manifests export exist only in the staged copies.
+
 ## Version policy
 
 GES uses `MAJOR.MINOR.PATCH` release numbers. This section owns the release
@@ -65,6 +95,25 @@ not silently redefine that contract under the label of a bug fix. If a fix
 requires an incompatible contract change, it belongs in the next minor release.
 Document observable corrections in the changelog, including any impact on users
 who relied on the incorrect behavior.
+
+### Feature stability
+
+> **Since: 0.7.0**
+
+Within the 0.x policy above, each release states how settled its larger features are. This table
+owns that statement; the [changelog](../../../CHANGELOG.md) links to it.
+
+- **Stable**: the design is settled. No change is planned; one that becomes necessary comes in a
+  minor release with migration notes.
+- **Preview**: complete and verified like the rest, but syntax, names, API, document or wire forms may
+  still change in any minor release as the feature sees more use.
+- **Not promised**: no compatibility between releases at all.
+
+| Status | Features in 0.7.0 |
+| --- | --- |
+| Stable | Network [ends](../../../specs/Network.md#ends), [reconnecting](../../../specs/Network.md#reconnecting) and [resuming](../../../specs/Network.md#resuming), the [transports](../../../specs/Network.md#transports) and [pairs](../../../specs/Network.md#pairs); [handles](../../../specs/HostRuntime.md#handles) and resolvers; [stores over the network](../../../specs/Network.md#stores); [store documents](../../../specs/Documents.md#stores); [transactions](../../../specs/Language.md#transactions) on [internal stores](../../../specs/HostRuntime.md#internal-stores) |
+| Preview | [Change requests](../../../specs/HostRuntime.md#change-requests); [leases](../../../specs/HostRuntime.md#leases); the host's own storage of handle types and [reading it from native code](../../../specs/HostRuntime.md#reading-the-storage); [ids of several values](../../../specs/Schemas.md#ids-of-several-values); [date and time types](../../../specs/Semantics/Time.md) |
+| Not promised | The [bytecode](../../../specs/Bytecode.md) format: keep your sources and recompile them with each release |
 
 ### From 1.0 onward
 
@@ -174,7 +223,7 @@ reviews.
 
 | Boundary reviewed | Result and remaining responsibility |
 | --- | --- |
-| Immutable Program and script data | Application state stays outside the reusable Program and `.gesb`; no storage handles or persistence schema are added to them. |
+| Immutable Program and script data | The reusable Program and `.gesb` hold no application state. Since 0.7.0 a Program may declare internal stores, which the host keeps and only transactions change; their entries belong to the host, never to the Program. Application state outside them stays with the embedding. |
 | Native handlers and extensions | Existing synchronous callbacks can perform game-state changes. The application defines their effects and error recovery. |
 | External values | Field access must preserve the logical-value stability required during a handler. An extension changing the game does not authorize changing the same exposed logical value underneath a running or paused handler. |
 | Startup and failures | Initialization stages GES outputs; it does not undo external effects already performed by callbacks. Applications needing all-or-nothing changes must provide their own staging or compensation. |
@@ -183,9 +232,10 @@ reviews.
 
 The remaining risks are integration responsibilities: partially completed native
 operations, changing external observations, and concurrent access to shared game
-state. GES does not resolve them by adding mutable language state. Revisit this
-review if the project later proposes script-owned storage, transactional native
-calls, or persistence of live execution state.
+state. Internal stores and transactions (since 0.7.0) change only host-kept
+entries and do not make native calls transactional. Revisit this review if the
+project proposes transactional native calls or persistence of live execution
+state.
 
 See [Host runtime](../../../specs/HostRuntime.md),
 [External-type API](../../../specs/PublicApi.md#external-type-api),
@@ -216,7 +266,7 @@ See [Host runtime](../../../specs/HostRuntime.md),
 
 ## SwiftPM and Xcode
 
-The repository-root `Package.swift` is the public entry point. It declares four
+The repository-root `Package.swift` is the public entry point. It declares seven
 library products using the existing source directories; it does not depend on
 the sibling development packages or expose Conformance or the CLI.
 
@@ -242,7 +292,7 @@ but a Runtime-only dependency does not build or link Compiler or SwiftBridge.
 For a consuming Swift package, after the corresponding version has been released:
 
 ```swift
-platforms: [.macOS("10.15")],
+platforms: [.macOS("10.15"), .iOS(.v13), .tvOS(.v13), .watchOS(.v6)],
 dependencies: [
     .package(url: "https://github.com/schloepke/GameEventScript.git", from: "0.1.0")
 ],
@@ -260,9 +310,10 @@ Use `import GameEventScriptRuntime` and optionally the Compiler/SwiftBridge impo
 
 Swift 6.1 or newer is required. CI runs the Swift port on macOS and on Linux, and builds the libraries with Swift 6.1;
 other platform support must be verified before being advertised. The root package and local
-SwiftBridge package require macOS 10.15 for the SwiftSyntax macro dependency. Consuming packages must declare this or a newer
-macOS target. This is a macOS deployment minimum, not an Apple-only restriction.
-The CLI/Conformance tools separately require macOS 10.15.4.
+SwiftBridge package require macOS 10.15 for the SwiftSyntax macro dependency, and iOS 13, tvOS 13 and watchOS 6 for the
+Swift Concurrency of `GameEventScriptNetworkSockets`. Consuming packages must declare these or newer targets for the
+Apple platforms they build for. These are Apple deployment minimums, not an Apple-only restriction.
+The CLI package separately requires macOS 13 and the Conformance tools macOS 10.15.4.
 
 There is no upload to Apple or a Swift registry in this flow. Publishing a Git
 version tag makes the root package available to SwiftPM; it does not itself
@@ -279,7 +330,7 @@ the qualified measurement host without extending ordinary Swift PR CI.
 
 Release preparation also requires the [release consumer upgrade checks](../../../conformance/cross-language/ReleaseUpgrade.md).
 The C# Release Candidate workflow runs the separate C#/Swift upgrade workflow
-before preparation; it does not extend normal Swift PR CI. The selected 0.5.0
+before preparation; it does not extend normal Swift PR CI. The selected 0.6.0
 baseline is tested against the checked-out candidate commit without publication.
 
 
@@ -290,7 +341,7 @@ python3 scripts/test-publish-csharp-packages.py
 python3 scripts/test-swift-package.py
 ```
 
-The C# dry run creates four canonical NuGet packages, matching symbols and DLL
+The C# dry run creates seven canonical NuGet packages, matching symbols and DLL
 sets, then compiles and executes independent consumers. See [C# distribution](CSharp.md).
 The publication-selection tests substitute a fake `dotnet`; they never contact
 NuGet. They verify that stale/internal packages cannot enter the upload list
@@ -301,7 +352,7 @@ The SwiftPM check copies the current root manifest, library/test sources and
 required Markdown fixture into an
 isolated Git repository under `artifacts/swift-package`, creates a local test
 tag, and resolves that version from two independent consumers. It checks all
-four products, the dependency graph and the explicit macOS minimum in both macro
+seven products, the dependency graph and the explicit macOS minimum in both macro
 manifests, compiles/serializes/executes a Program,
 and runs that Program with Runtime and Syntax alone. It also rejects builds of Compiler or
 Bridge in the Runtime-only consumer and compilation of test targets/support in
@@ -316,7 +367,7 @@ Ordinary PR CI also verifies packaging, consumers and publication selection.
 
 ## One-time NuGet and GitHub setup
 
-1. Choose the NuGet package owner (user or organization) and confirm the four library
+1. Choose the NuGet package owner (user or organization) and confirm the seven library
    package IDs can be published by that owner. Package `Authors` metadata does
    not determine NuGet ownership.
 2. On nuget.org, create a Trusted Publishing policy for repository owner
@@ -363,9 +414,10 @@ PR lists may supplement it.
    without the optional `v`, and select `publish=true`. Publication from a branch
    or a different version tag is rejected. The workflow must exist on the default
    branch before it can be dispatched normally through GitHub Actions.
-4. After both preparation jobs succeed, approve deployment to `nuget`. The upload
-   job downloads the verified artifacts from the same run and submits only the
-   four selected-version library packages and their symbols.
+4. After the preparation jobs (`prepare`, `verify-swift-package` and `prepare-tools`)
+   succeed, approve deployment to `nuget`. The upload job downloads the verified
+   artifacts from the same run and submits only the seven selected-version library
+   packages with their symbols and the allowlisted CLI tool packages.
 5. Verify NuGet validation/indexing and consumption through Xcode/NuGet. A GitHub
    Release can then document the version and link to the packages.
 

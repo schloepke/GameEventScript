@@ -33,7 +33,8 @@ public static class GesSchemaDelta
     /// <param name="schema">The bound schema, of the kind <c>schema</c>.</param>
     /// <param name="record">The full record to send.</param>
     /// <param name="baseline">The full record the receiver holds.</param>
-    /// <param name="buffer">The buffer that receives the delta, separate from both records; <see cref="GesBoundSchema.MaxByteCount"/> always suffices. Encoding also uses it as scratch space, so a smaller buffer can fail with <c>wire.bufferTooSmall</c> even when the delta would fit.</param>
+    /// <param name="buffer">The buffer that receives the delta, separate from both records; <see cref="GesBoundSchema.MaxByteCount"/> always suffices.
+    /// Encoding also uses it as scratch space, so a smaller buffer can fail with <c>wire.bufferTooSmall</c> even when the delta would fit.</param>
     /// <returns>The number of bytes written.</returns>
     /// <exception cref="GesWireException">A record is invalid, their keys differ, the buffer overlaps a record, or the schema is no <c>schema</c>.</exception>
     public static int Encode(GesBoundSchema schema, ReadOnlySpan<byte> record, ReadOnlySpan<byte> baseline, Span<byte> buffer)
@@ -120,7 +121,7 @@ public static class GesSchemaDelta
         FullValue(ref source, nodes, index, ref target, write);
     }
 
-    private static void FullValue(ref GesSchemaReader source, GesSchemaNode[] nodes, int index, ref GesSchemaWriter target, bool write)
+    internal static void FullValue(ref GesSchemaReader source, GesSchemaNode[] nodes, int index, ref GesSchemaWriter target, bool write)
     {
         ref readonly var node = ref nodes[index];
         switch (node.Kind)
@@ -135,7 +136,7 @@ public static class GesSchemaDelta
                 FullText(ref source, in node, ref target, write);
                 break;
             case GesSchemaNodeKind.List:
-                var count = source.GetBits(node.Width, node.Path);
+                var count = node.Fixed ? (ulong)node.MaxCount : source.GetBits(node.Width, node.Path);
                 if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
                 if (write) target.PutBits(count, node.Width);
                 for (var item = 0UL; item < count; item++) FullField(ref source, nodes, index + 1, ref target, write);
@@ -157,12 +158,18 @@ public static class GesSchemaDelta
     }
 
     // The bytes need not start at a byte boundary, so they are checked as they pass, without a buffer.
-    private static void FullText(ref GesSchemaReader source, in GesSchemaNode node, ref GesSchemaWriter target, bool write)
+    internal static void FullText(ref GesSchemaReader source, in GesSchemaNode node, ref GesSchemaWriter target, bool write)
     {
-        var count = source.GetBits(node.Width, node.Path);
+        var count = node.Fixed ? (ulong)node.MaxCount : source.GetBits(node.Width, node.Path);
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
         source.Require((long)count * 8, node.Path);
         if (write) target.PutBits(count, node.Width);
+        if (node.IdForm is not null)
+        {
+            IdText(ref source, in node, ref target, write, (int)count);
+            return;
+        }
+
         var text = new Utf8Scanner();
         var valid = node.IsBytes || !node.IsTagText || count > 0;
         for (var index = 0UL; index < count; index++)
@@ -178,8 +185,82 @@ public static class GesSchemaDelta
         if (!node.IsTagText && !node.IsBytes && !text.IsComplete) throw new GesWireException(GesWireException.InvalidText, node.Path);
     }
 
+    // The canonical text of an id of several values is checked as a whole; its form limits its length.
+    private static void IdText(ref GesSchemaReader source, in GesSchemaNode node, ref GesSchemaWriter target, bool write, int count)
+    {
+        Span<byte> text = stackalloc byte[count];
+        for (var index = 0; index < count; index++)
+        {
+            text[index] = (byte)source.GetBits(8, node.Path);
+            if (write) target.PutBits(text[index], 8);
+        }
+
+        if (!GesWireRules.IsValidUtf8(text) || !node.IdForm!.Accepts(text)) throw new GesWireException(GesWireException.InvalidText, node.Path);
+    }
+
     // The sort value of a key: an integer without a range compares with its sign, every other key by its index.
     private static ulong KeyOrder(in GesSchemaNode key, ulong value) => key.Kind == GesSchemaNodeKind.Integer && !key.HasRange ? value ^ (1UL << 63) : value;
+
+    // A key of a keyed list where it was read: the sort value of a scalar key, or the first bit and count of a Text key's bytes.
+    private struct KeyMark
+    {
+        internal ulong Order;
+        internal long Bytes;
+        internal ulong Count;
+    }
+
+    // Reads, validates and, when asked, writes a key of a keyed list.
+    private static KeyMark ReadKey(ref GesSchemaReader source, in GesSchemaNode key, ref GesSchemaWriter target, bool write)
+    {
+        if (key.Kind != GesSchemaNodeKind.Text)
+        {
+            var value = Wire(ref source, in key);
+            if (write) target.PutBits(value, key.Width);
+            return new KeyMark { Order = KeyOrder(in key, value) };
+        }
+
+        var bytes = source.BitPosition + (key.Fixed ? 0 : key.Width);
+        FullText(ref source, in key, ref target, write);
+        return new KeyMark { Bytes = bytes, Count = (ulong)(source.BitPosition - bytes) / 8 };
+    }
+
+    // Compares two keys: scalars by their sort value, Text by its UTF-8 bytes, which is Unicode scalar order, a prefix first.
+    // Both readers keep their positions; they may be the same reader.
+    private static int CompareKeys(in GesSchemaNode key, ref GesSchemaReader first, in KeyMark a, ref GesSchemaReader second, in KeyMark b)
+    {
+        if (key.Kind != GesSchemaNodeKind.Text) return a.Order.CompareTo(b.Order);
+        var firstAt = first.BitPosition;
+        var secondAt = second.BitPosition;
+        var result = 0;
+        var shared = Math.Min(a.Count, b.Count);
+        for (var index = 0UL; index < shared && result == 0; index++)
+        {
+            first.Seek(a.Bytes + (long)index * 8);
+            var left = first.GetBits(8, key.Path);
+            second.Seek(b.Bytes + (long)index * 8);
+            result = left.CompareTo(second.GetBits(8, key.Path));
+        }
+
+        first.Seek(firstAt);
+        second.Seek(secondAt);
+        return result != 0 ? result : a.Count.CompareTo(b.Count);
+    }
+
+    // Writes a key that was read from `source` again; `source` keeps its position.
+    private static void WriteKey(in GesSchemaNode key, ref GesSchemaReader source, in KeyMark mark, ref GesSchemaWriter target)
+    {
+        if (key.Kind != GesSchemaNodeKind.Text)
+        {
+            target.PutBits(KeyOrder(in key, mark.Order), key.Width);
+            return;
+        }
+
+        if (!key.Fixed) target.PutBits(mark.Count, key.Width);
+        var at = source.BitPosition;
+        source.Seek(mark.Bytes);
+        for (var index = 0UL; index < mark.Count; index++) target.PutBits(source.GetBits(8, key.Path), 8);
+        source.Seek(at);
+    }
 
     // A keyed list in its full encoding, validated and written only when asked for; returns whether its keys ascend strictly.
     private static bool Ascending(ref GesSchemaReader source, GesSchemaNode[] nodes, int index, ref GesSchemaWriter target, bool write)
@@ -190,14 +271,12 @@ public static class GesSchemaDelta
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
         if (write) target.PutBits(count, node.Width);
         var ascending = true;
-        ulong previous = 0;
+        var previous = default(KeyMark);
         for (var item = 0UL; item < count; item++)
         {
-            var value = Wire(ref source, in key);
-            if (write) target.PutBits(value, key.Width);
-            var order = KeyOrder(in key, value);
-            if (item > 0 && order <= previous) ascending = false;
-            previous = order;
+            var mark = ReadKey(ref source, in key, ref target, write);
+            if (item > 0 && CompareKeys(in key, ref source, in mark, ref source, in previous) <= 0) ascending = false;
+            previous = mark;
             Rest(ref source, nodes, index, ref target, write);
         }
 
@@ -253,11 +332,11 @@ public static class GesSchemaDelta
         switch (node.Kind)
         {
             case GesSchemaNodeKind.Text:
-                var length = source.GetBits(node.Width, node.Path);
+                var length = node.Fixed ? (ulong)node.MaxCount : source.GetBits(node.Width, node.Path);
                 source.Seek(source.BitPosition + ((long)length * 8));
                 break;
             case GesSchemaNodeKind.List:
-                var count = source.GetBits(node.Width, node.Path);
+                var count = node.Fixed ? (ulong)node.MaxCount : source.GetBits(node.Width, node.Path);
                 for (var item = 0UL; item < count; item++) Skip(ref source, nodes, index + 1);
                 break;
             case GesSchemaNodeKind.Group:
@@ -346,9 +425,10 @@ public static class GesSchemaDelta
             if (_nodes.Length > 0 && _nodes[0].Key)
             {
                 ref readonly var key = ref _nodes[0];
-                var value = Wire(ref _record, in key);
-                if (value != Wire(ref _baseline, in key)) throw new GesWireException(GesWireException.KeyMismatch, key.Path);
-                _writer.PutBits(value, key.Width);
+                var value = ReadKey(ref _record, in key, ref _writer, false);
+                var held = ReadKey(ref _baseline, in key, ref _writer, false);
+                if (CompareKeys(in key, ref _record, in value, ref _baseline, in held) != 0) throw new GesWireException(GesWireException.KeyMismatch, key.Path);
+                WriteKey(in key, ref _record, in value, ref _writer);
                 start = key.Next;
             }
 
@@ -535,14 +615,15 @@ public static class GesSchemaDelta
             var count = 0UL;
             var position = 0UL;
             var ascending = true;
-            var recordOrder = recordLeft > 0 ? KeyOrder(in key, Wire(ref _record, in key)) : 0;
-            var baselineOrder = baselineCount > 0 ? KeyOrder(in key, Wire(ref _baseline, in key)) : 0;
+            var recordKey = recordLeft > 0 ? ReadKey(ref _record, in key, ref _writer, false) : default;
+            var baselineKey = baselineCount > 0 ? ReadKey(ref _baseline, in key, ref _writer, false) : default;
             while (recordLeft > 0 || position < baselineCount)
             {
                 var holdsRecord = recordLeft > 0;
                 var holdsBaseline = position < baselineCount;
-                var useRecord = holdsRecord && (!holdsBaseline || recordOrder <= baselineOrder);
-                var useBaseline = holdsBaseline && (!holdsRecord || baselineOrder <= recordOrder);
+                var order = holdsRecord && holdsBaseline ? CompareKeys(in key, ref _record, in recordKey, ref _baseline, in baselineKey) : 0;
+                var useRecord = holdsRecord && (!holdsBaseline || order <= 0);
+                var useBaseline = holdsBaseline && (!holdsRecord || order >= 0);
                 if (useRecord && useBaseline)
                 {
                     if (section == Changed)
@@ -562,7 +643,7 @@ public static class GesSchemaDelta
                 {
                     if (section == Added)
                     {
-                        _writer.PutBits(KeyOrder(in key, recordOrder), key.Width);
+                        WriteKey(in key, ref _record, in recordKey, ref _writer);
                         CopyRest(ref _record, _nodes, index, ref _writer);
                         count++;
                     }
@@ -582,8 +663,8 @@ public static class GesSchemaDelta
                     Pass(ref _baseline, _nodes, index, ref _writer, section == Removed);
                 }
 
-                if (useRecord && --recordLeft > 0) ascending &= Advance(ref _record, in key, ref recordOrder);
-                if (useBaseline && ++position < baselineCount) ascending &= Advance(ref _baseline, in key, ref baselineOrder);
+                if (useRecord && --recordLeft > 0) ascending &= Advance(ref _record, in key, ref recordKey, ref _writer);
+                if (useBaseline && ++position < baselineCount) ascending &= Advance(ref _baseline, in key, ref baselineKey, ref _writer);
             }
 
             for (var bit = 0; bit < node.Width; bit++)
@@ -592,11 +673,11 @@ public static class GesSchemaDelta
         }
 
         // Reads the next key of one list; returns whether it follows the previous one strictly.
-        private static bool Advance(ref GesSchemaReader source, in GesSchemaNode key, ref ulong order)
+        private static bool Advance(ref GesSchemaReader source, in GesSchemaNode key, ref KeyMark mark, ref GesSchemaWriter writer)
         {
-            var next = KeyOrder(in key, Wire(ref source, in key));
-            var follows = next > order;
-            order = next;
+            var next = ReadKey(ref source, in key, ref writer, false);
+            var follows = CompareKeys(in key, ref source, in next, ref source, in mark) > 0;
+            mark = next;
             return follows;
         }
 
@@ -649,9 +730,10 @@ public static class GesSchemaDelta
             if (_nodes.Length > 0 && _nodes[0].Key)
             {
                 ref readonly var key = ref _nodes[0];
-                var value = Wire(ref _delta, in key);
-                if (value != Wire(ref _baseline, in key)) throw new GesWireException(GesWireException.InvalidDelta, key.Path);
-                _writer.PutBits(value, key.Width);
+                var value = ReadKey(ref _delta, in key, ref _writer, false);
+                var held = ReadKey(ref _baseline, in key, ref _writer, false);
+                if (CompareKeys(in key, ref _delta, in value, ref _baseline, in held) != 0) throw new GesWireException(GesWireException.InvalidDelta, key.Path);
+                WriteKey(in key, ref _delta, in value, ref _writer);
                 start = key.Next;
             }
 
@@ -825,28 +907,29 @@ public static class GesSchemaDelta
             Positions(in node, removedLeft, baselineCount);
             var addedLeft = Count(in node);
             var addedCursor = _delta.BitPosition;
-            var previous = 0UL;
+            var previous = default(KeyMark);
             var heldLeft = baselineCount;
-            var heldOrder = 0UL;
+            var heldKey = default(KeyMark);
             var holds = false;
             for (var item = 0UL; item < addedLeft; item++)
             {
-                var order = KeyOrder(in key, Wire(ref _delta, in key));
-                if (item > 0 && order <= previous) throw new GesWireException(GesWireException.InvalidDelta, node.Path);
-                previous = order;
+                var added = ReadKey(ref _delta, in key, ref _writer, false);
+                if (item > 0 && CompareKeys(in key, ref _delta, in added, ref _delta, in previous) <= 0) throw new GesWireException(GesWireException.InvalidDelta, node.Path);
+                previous = added;
                 while (true)
                 {
                     if (!holds)
                     {
                         if (heldLeft == 0) break;
-                        heldOrder = KeyOrder(in key, Wire(ref _baseline, in key));
+                        heldKey = ReadKey(ref _baseline, in key, ref _writer, false);
                         SkipRest(ref _baseline, _nodes, index);
                         heldLeft--;
                         holds = true;
                     }
 
-                    if (heldOrder == order) throw new GesWireException(GesWireException.InvalidDelta, node.Path);
-                    if (heldOrder > order) break;
+                    var order = CompareKeys(in key, ref _baseline, in heldKey, ref _delta, in added);
+                    if (order == 0) throw new GesWireException(GesWireException.InvalidDelta, node.Path);
+                    if (order > 0) break;
                     holds = false;
                 }
 
@@ -863,12 +946,11 @@ public static class GesSchemaDelta
 
             var nextRemoved = NextPosition(in node, ref removedCursor, ref removedLeft);
             var nextChanged = NextPosition(in node, ref changedCursor, ref changedLeft);
-            var addedKey = addedLeft > 0 ? AddedKey(in key, ref addedCursor) : 0;
+            var addedKey = addedLeft > 0 ? AddedKey(in key, ref addedCursor) : default;
             for (var position = 0UL; position < baselineCount; position++)
             {
-                var held = Wire(ref _baseline, in key);
-                var order = KeyOrder(in key, held);
-                while (addedLeft > 0 && KeyOrder(in key, addedKey) < order) WriteAdded(index, ref addedCursor, ref addedLeft, ref addedKey);
+                var held = ReadKey(ref _baseline, in key, ref _writer, false);
+                while (addedLeft > 0 && CompareKeys(in key, ref _delta, in addedKey, ref _baseline, in held) < 0) WriteAdded(index, ref addedCursor, ref addedLeft, ref addedKey);
                 if (position == nextRemoved)
                 {
                     if (position == nextChanged) throw new GesWireException(GesWireException.InvalidDelta, node.Path);
@@ -877,7 +959,7 @@ public static class GesSchemaDelta
                 }
                 else if (position == nextChanged)
                 {
-                    _writer.PutBits(held, key.Width);
+                    WriteKey(in key, ref _baseline, in held, ref _writer);
                     _delta.Seek(changedCursor);
                     if (!Group(key.Next, _nodes[index + 1].Next, _nodes[index + 1].ChildCount - 1, _nodes[index + 1].Path))
                         throw new GesWireException(GesWireException.InvalidDelta, _nodes[index + 1].Path);
@@ -888,7 +970,7 @@ public static class GesSchemaDelta
                 }
                 else
                 {
-                    _writer.PutBits(held, key.Width);
+                    WriteKey(in key, ref _baseline, in held, ref _writer);
                     CopyRest(ref _baseline, _nodes, index, ref _writer);
                 }
             }
@@ -910,18 +992,18 @@ public static class GesSchemaDelta
             return position;
         }
 
-        private ulong AddedKey(in GesSchemaNode key, ref long cursor)
+        private KeyMark AddedKey(in GesSchemaNode key, ref long cursor)
         {
             _delta.Seek(cursor);
-            var value = Wire(ref _delta, in key);
+            var mark = ReadKey(ref _delta, in key, ref _writer, false);
             cursor = _delta.BitPosition;
-            return value;
+            return mark;
         }
 
-        private void WriteAdded(int index, ref long cursor, ref ulong left, ref ulong addedKey)
+        private void WriteAdded(int index, ref long cursor, ref ulong left, ref KeyMark addedKey)
         {
             ref readonly var key = ref _nodes[index + 2];
-            _writer.PutBits(addedKey, key.Width);
+            WriteKey(in key, ref _delta, in addedKey, ref _writer);
             _delta.Seek(cursor);
             CopyRest(ref _delta, _nodes, index, ref _writer);
             cursor = _delta.BitPosition;

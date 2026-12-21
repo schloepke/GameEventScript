@@ -277,6 +277,16 @@ initialization, context, effect and resource checks.
 | `HasValue` | Direct; typed operands |
 | `IsEmpty` | Direct; typed operands |
 | `Default` | Direct; typed operands |
+| `CountStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `KeysOfStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `ValuesOfStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `EntriesOfStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `CountParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `KeysOfParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `ValuesOfParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `EntriesOfParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `LoadType` | Symbolic expansion (*Since: 0.7.0*) |
+| `TypeOf` | Direct; typed operands (*Since: 0.7.0*) |
 | `Or` | Direct; typed operands |
 | `And` | Direct; typed operands |
 | `Xor` | Direct; typed operands |
@@ -413,8 +423,17 @@ initialization, context, effect and resource checks.
 | `PublishAfter` | Symbolic expansion |
 | `ConstructData` | Symbolic expansion |
 | `SplitText` | Direct; typed operands |
+| `Cartesian` | Direct; typed operands (*Since: 0.7.0*; the opcode since 0.4.0) |
+| `EmitNamed` | Symbolic expansion (*Since: 0.7.0*) |
+| `PublishNamed` | Symbolic expansion (*Since: 0.7.0*) |
+| `CancelTimers` | Direct; typed operands (*Since: 0.7.0*) |
+| `EmitOn` | Symbolic expansion (*Since: 0.7.0*) |
+| `PublishOn` | Symbolic expansion (*Since: 0.7.0*) |
+| `Subscribe` | Direct; typed operands (*Since: 0.7.0*) |
+| `Unsubscribe` | Direct; typed operands (*Since: 0.7.0*) |
+| `CheckSignature` | Symbolic expansion (*Since: 0.7.0*) |
 
-Inventory: 206 defined opcodes; reserved numeric values are forbidden.
+Inventory: 214 defined opcodes; reserved numeric values are forbidden.
 The [experimental range 0xF8..0xFF](Bytecode.md#experimental-opcode-reservation)
 requires an explicit experimental implementation; standard ASM cannot emit it.
 
@@ -438,6 +457,8 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `CreatePoint result, :Point(x: first, y: second)` | Construct a point with ordered components |
 | `ConstructData result, :Record('Sample', fields)` | Use an explicit data constructor |
 | `LoadHandler result, Example(value)` | Intern a handler signature |
+| `LoadType result, :Type(:Quantity(m))` | Load a type value |
+| `CheckSignature result, value, Example(value)` | Test a Message or Handler against a handler signature |
 | `LoadMessage result, Example(value: input)` | Construct a message value |
 | `emit Example(value: input) with #tag` | Ordinary statement send, including ordered tags |
 | `publish Example(value: input)` | Ordinary publication |
@@ -446,8 +467,29 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `EmitMessageValue message` | Send a message register; tagged form takes a second list operand |
 | `EmitInstant result, Example(value: input)` | Result-bearing immediate send |
 | `EmitAfter result, 1s, Example(value: input), [#tag]` | Result-bearing delayed send, with optional tag list |
+| `EmitNamed result, 1s, 'beat', Example(value: input), [#tag]` | Named one-shot send, with optional tag list |
+| `EmitNamedEvery result, 1s, 'beat', Example(value: input)` | Repeating named send (`EmitNamed` with Repeat) |
+| `EmitOn result, #change, watched, Example(value: input), [#tag]` | Deferred send on `#change`, `#creation`, `#removal`, `#success`, `#failure`, `#conflict` or `#result` of a handle register |
+| `EmitOnNamed result, #removal, watched, 'key', Example(value: input)` | Named deferred send |
+| `EmitOnEvery result, #change, watched, 'key', Example(value: input)` | Repeating named deferred send (`EmitOn` with Repeat) |
+| `CancelTimers result, key` | Cancel the executing instance's timer named by a Text or Tag register |
+| `CancelTimers result, #named` | Cancel all named timers; `#all` also cancels unnamed delayed sends |
+| `Subscribe result, handle` | Subscribe an entry or root handle; `Unsubscribe` takes the same forms |
+| `Subscribe result, #store, name` | Subscribe the store whose type name a Text register holds, as `Name` or `Name(:P)` |
+| `Subscribe result, #root, name, root` | Subscribe the parts of the root handle in `root` of the type named in `name` |
 
-Each `Emit…` form also has a corresponding `Publish…` form. Expression blocks
+> **Since: 0.7.0** — `EmitNamed`, `EmitNamedEvery` and `CancelTimers`
+
+> **Since: 0.7.0** — `EmitOn`, `EmitOnNamed` and `EmitOnEvery`
+
+> **Since: 0.7.0** — `Subscribe` and `Unsubscribe`
+
+The deferred-send forms watch a register: they cannot watch a whole store or bind the firing entry (`as`); use
+ordinary GES for those. An unknown condition tag, or `EmitOnEvery` with an outcome condition, is
+`compile.invalidAssembly`.
+
+Each `Emit…` form also has a corresponding `Publish…` form. An unknown
+`CancelTimers` mode tag is `compile.invalidAssembly`. Expression blocks
 in handlers may send messages; function, predicate and computed-field blocks may
 not. The explicit `emit`/`publish` spellings retain their normal message syntax.
 Arguments inside symbolic forms must be scalar literals or register names;
@@ -467,7 +509,7 @@ A numeric cast or an ordinary function call does not establish that result type.
 
 `Cast`/`CheckType` accept a built-in type such as `:Number`. These are the direct
 VM operations; use `CastNumeric` for the VM's numeric conversion operation.
-`CastCustom`/`CheckCustomType` take literal type names. `CastUnit`/`CheckUnit` and
+`CastCustom`/`CheckCustomType` take literal type names; the store reads `CountStore` through `EntriesOfParts` take a literal handle type name with `@`, such as `@Hull`, and always write a List: inline assembly has no lazy store read. `CastUnit`/`CheckUnit` and
 optional third operands of `LoadInteger`/`LoadFloat` accept `#none`, `#m`, `#s`
 and the portable unit name of every unit as a tag, such as `#degree`, `#meter`
 or `#meterPerSecond`.

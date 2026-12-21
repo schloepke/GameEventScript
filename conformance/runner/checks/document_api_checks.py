@@ -6,11 +6,11 @@ from checks.runtime_checks import value
 from checks.value_api_checks import input_value, literal_text
 from checks import numeric_checks
 
-CODES = {'invalidKey', 'missingColon', 'duplicateKey', 'unquotedText', 'unknownUnit', 'invalidLiteral', 'unknownType',
+CODES = {'invalidKey', 'missingColon', 'duplicateKey', 'unquotedText', 'unknownUnit', 'ambiguousUnit', 'invalidLiteral', 'unknownType',
          'unexpectedToken', 'unclosedBracket', 'unclosedText', 'invalidSchemaHeader', 'misplacedSchemaHeader',
-         'limitExceeded'}
+         'limitExceeded', 'invalidHandle'}
 LIMITS = {'MaxLiteralInputScalars', 'MaxLiteralDepth', 'MaxLiteralItems', 'MaxRangeItems'}
-FORMAT = {'indentation', 'lineWidth', 'prefixedUnits'}
+FORMAT = {'indentation', 'lineWidth', 'prefixedUnits', 'blocks'}
 
 
 def schema(raw):
@@ -40,7 +40,7 @@ def print_format(raw):
     if raw is True:
         return {}
     closed(raw, FORMAT, 'document print format')
-    if any(type(raw[k]) is not int for k in ('indentation', 'lineWidth') if k in raw) or ('prefixedUnits' in raw and type(raw['prefixedUnits']) is not bool):
+    if any(type(raw[k]) is not int for k in ('indentation', 'lineWidth') if k in raw) or any(type(raw[k]) is not bool for k in ('prefixedUnits', 'blocks') if k in raw):
         raise InvalidDocument('Invalid document print format')
     if raw.get('indentation', 0) < 0 or raw.get('lineWidth', 1) < 1:
         raise InvalidDocument('Invalid document print format')

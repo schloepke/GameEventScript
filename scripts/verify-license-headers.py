@@ -5,7 +5,7 @@
 
 The C# repository test checks C#, Markdown, project, workflow and editor files. This gate covers Swift (with SwiftPM
 manifests), C and C headers, Python tooling, GES programs, documents and schemas, and authored web sources, so a file
-of the Swift port or the tooling cannot ship without its header. The documented exclusions apply: checked-in generated
+of the Swift port, the TypeScript port or the tooling cannot ship without its header. The documented exclusions apply: checked-in generated
 code under `Generated` directories and the Conformance inputs whose exact bytes are test data.
 """
 import argparse
@@ -56,6 +56,8 @@ def self_test():
             "Package.swift": f"// swift-tools-version: 6.1\n// {COPYRIGHT}\n// {SPDX}\n",
             "tool.py": f"#!/usr/bin/env python3\n# {COPYRIGHT}\n# {SPDX}\n",
             "missing.swift": "import Foundation\n",
+            "good.ts": f"// {COPYRIGHT}\n// {SPDX}\n\nexport const x = 1;\n",
+            "missing.ts": "export const x = 1;\n",
             "half.py": f"# {COPYRIGHT}\nprint(1)\n",
             "swapped.ges": f"// {SPDX}\n// {COPYRIGHT}\n",
             "Sources/Generated/Model.swift": "struct Model {}\n",
@@ -66,7 +68,7 @@ def self_test():
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_text(text, encoding="utf-8")
         found = {line.split(":")[0] for line in violations(root, list(files))}
-        expected = {"missing.swift", "half.py", "swapped.ges"}
+        expected = {"missing.swift", "missing.ts", "half.py", "swapped.ges"}
         if found != expected:
             raise SystemExit(f"License header controls failed: found {sorted(found)}, expected {sorted(expected)}")
     print("License header controls passed.")

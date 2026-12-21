@@ -90,6 +90,28 @@ internal static class GesText
     internal static bool IsTagName(string value)
         => IsLowerName(value, allowSubscript: false);
 
+    // A copy of IsLowerName without subscripts for spans: routing the string rules through a span form measurably slowed
+    // the hot field-name checks of external values.
+    internal static bool IsTagName(ReadOnlySpan<char> value)
+    {
+        if (value.Length == 0 || !IsAsciiLower(value[0])) return false;
+        for (var index = 1; index < value.Length; index++)
+            if (!IsAsciiLetter(value[index]) && !IsAsciiDigit(value[index])) return false;
+        return true;
+    }
+
+    // Field and tag names share one grammar.
+    internal static bool IsFieldName(ReadOnlySpan<char> value) => IsTagName(value);
+
+    internal static ReadOnlySpan<char> TrimAsciiWhitespace(ReadOnlySpan<char> value)
+    {
+        var start = 0;
+        while (start < value.Length && IsInlineWhitespace(value[start])) start++;
+        var end = value.Length;
+        while (end > start && IsInlineWhitespace(value[end - 1])) end--;
+        return value[start..end];
+    }
+
     internal static bool IsTagValue(string value)
         => IsLowerName(value, allowSubscript: false);
 
@@ -110,12 +132,21 @@ internal static class GesText
         "Range" => "range",
         "Message" => "message",
         "Handler" => "handler",
+        "Type" => "type",
+        "HandlerSet" => "handlerSet",
         "Tag" => "tag",
         "Text" => "text",
         "List" => "list",
         "Map" => "map",
         "Dice" => "dice",
         "Bytes" => "bytes",
+        "Instant" => "instant",
+        "DateTime" => "dateTime",
+        "Date" => "date",
+        "Time" => "time",
+        "YearWeek" => "yearWeek",
+        "YearMonth" => "yearMonth",
+        "Duration" => "duration",
         _ => typeName
     };
 
@@ -194,6 +225,16 @@ internal static class GesText
         return position;
     }
 
+    // The end of a handle type's projection `(:Name)` directly at position, or position when none follows.
+    internal static int HandleProjectionEnd(string text, int position)
+    {
+        if (position + 3 >= text.Length || text[position] != '(' || text[position + 1] != ':' || !IsAsciiUpper(text[position + 2])) return position;
+        var end = position + 3;
+        while (end < text.Length && (IsAsciiLetter(text[end]) || IsAsciiDigit(text[end]))) end++;
+        end = UpperNameEnd(text, end);
+        return end < text.Length && text[end] == ')' ? end + 1 : position;
+    }
+
     private static bool IsModuleSegment(string value, int start, int end)
     {
         if (start >= end || !IsAsciiLower(value[start])) return false;
@@ -243,37 +284,40 @@ internal static class GesText
         return utf16Offset > end ? end : utf16Offset;
     }
 
+    // Orders text by Unicode scalar value (specs/Semantics/Determinism.md#text-order). UTF-16 order agrees with it except
+    // where a surrogate (a scalar above U+FFFF) meets U+E000..U+FFFF at the first difference, so the units are compared
+    // as they are and only the first differing pair is lifted when both are at least U+D800: surrogates move above
+    // U+FFFF, U+E000..U+FFFF below them. A lone surrogate of an invalid lookup key orders by its unit among the
+    // surrogates, after every BMP scalar; it equals no valid key.
     internal static int CompareScalarOrdinal(string? left, string? right)
     {
         if (ReferenceEquals(left, right)) return 0;
         if (left is null) return -1;
         if (right is null) return 1;
 
-        var leftOffset = 0;
-        var rightOffset = 0;
-        while (leftOffset < left.Length && rightOffset < right.Length)
+        var length = left.Length < right.Length ? left.Length : right.Length;
+        var index = 0;
+        if (length >= 8)
         {
-            var leftScalar = ScalarValueAt(left, leftOffset);
-            var rightScalar = ScalarValueAt(right, rightOffset);
-            if (leftScalar != rightScalar) return leftScalar < rightScalar ? -1 : 1;
-            // Equal scalars have equal lengths; a lone surrogate counts as one unit, like in ScalarValueAt.
-            var length = leftScalar > 0xFFFF ? 2 : 1;
-            leftOffset += length;
-            rightOffset += length;
+            // Longer texts compare four units at a time while they match; shorter ones are faster unit by unit.
+            var leftWords = System.Runtime.InteropServices.MemoryMarshal.Cast<char, ulong>(left.AsSpan(0, length));
+            var rightWords = System.Runtime.InteropServices.MemoryMarshal.Cast<char, ulong>(right.AsSpan(0, length));
+            var word = 0;
+            while (word < leftWords.Length && leftWords[word] == rightWords[word]) word++;
+            index = word << 2;
         }
 
-        if (leftOffset == left.Length) return rightOffset == right.Length ? 0 : -1;
-        return 1;
-    }
+        while (index < length && left[index] == right[index]) index++;
+        if (index == length) return left.Length - right.Length;
+        int leftUnit = left[index];
+        int rightUnit = right[index];
+        if (leftUnit >= 0xD800 && rightUnit >= 0xD800)
+        {
+            leftUnit = leftUnit >= 0xE000 ? leftUnit - 0x800 : leftUnit + 0x2000;
+            rightUnit = rightUnit >= 0xE000 ? rightUnit - 0x800 : rightUnit + 0x2000;
+        }
 
-    private static int ScalarValueAt(string value, int utf16Offset)
-    {
-        var high = value[utf16Offset];
-        if (!char.IsHighSurrogate(high)) return high;
-        // A lookup key may be invalid UTF-16; a lone surrogate compares as itself and equals no valid key.
-        if (utf16Offset + 1 == value.Length || !char.IsLowSurrogate(value[utf16Offset + 1])) return high;
-        var low = value[utf16Offset + 1];
-        return 0x10000 + ((high - 0xD800) << 10) + low - 0xDC00;
+        return leftUnit - rightUnit;
     }
 
     private sealed class ScalarOrdinalComparer : IComparer<string>

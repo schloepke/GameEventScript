@@ -26,8 +26,16 @@
         /// - Throws: `GesApiError.invalidArgument` when the end's acceptor is no `GesNetworkSocketListener`.
         public func wait() async throws {
             guard let listener = acceptor as? GesNetworkSocketListener else {
-                throw GesApiError.invalidArgument("The end's acceptor is no socket listener.")
+                throw GesApiError.invalidArgument("The end's acceptor is no socket listener. Pass the listener it wraps to wait(on:).")
             }
+            await wait(on: listener)
+        }
+
+        /// Waits until a server end whose acceptor wraps the socket listener has work, as `wait()` does for an end with the
+        /// listener itself. A cancelled task ends the wait at once.
+        /// - Parameter listener: The listener the end's acceptor takes its connections from. This is not checked: with
+        ///   another listener the wait ends only at the end's `nextDeadline` or for the work of that listener.
+        public func wait(on listener: GesNetworkSocketListener) async {
             await listener.signal.wait(microseconds: gesNetworkSocketRemaining(nextDeadline, clock))
         }
     }

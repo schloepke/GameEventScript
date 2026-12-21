@@ -89,7 +89,7 @@ public ref struct GesSchemaWriter
     private int _cursor;
 
     /// <summary>Starts a record or message in a buffer.</summary>
-    /// <param name="schema">The bound schema; for a message set, select a member first.</param>
+    /// <param name="schema">The bound schema; for a message set, write its parameters and then select a member.</param>
     /// <param name="buffer">The buffer that receives the encoding.</param>
     public GesSchemaWriter(GesBoundSchema schema, Span<byte> buffer)
     {
@@ -100,6 +100,11 @@ public ref struct GesSchemaWriter
         _cursor = 0;
     }
 
+    // Starts at one node of a record schema, to encode that node alone (a change base, specs/HostRuntime.md#change-bases);
+    // FinishBits ends it.
+    internal GesSchemaWriter(GesBoundSchema schema, Span<byte> buffer, int start)
+        : this(schema, buffer) => _cursor = start;
+
     /// <summary>Selects a member of a message set and writes its index.</summary>
     /// <param name="member">The member's index in declared order.</param>
     /// <exception cref="GesWireException">The schema is no message set, or a member was already selected.</exception>
@@ -107,9 +112,11 @@ public ref struct GesSchemaWriter
     {
         if (_schema.Kind != GesSchemaKind.Messages) throw new GesWireException(GesWireException.TypeMismatch, "");
         if (member < 0 || member >= _schema.Members.Length) throw new GesWireException(GesWireException.OutOfRange, "");
+        if (_cursor != _nodes.Length) throw new GesWireException(GesWireException.MissingField, _nodes[_cursor].Path);
         Put((ulong)member, _schema.MemberWidth);
         _schema = _schema.Members[member];
         _nodes = _schema.Nodes;
+        _cursor = 0;
     }
 
     /// <summary>Writes a Boolean field or a message tag.</summary>
@@ -240,7 +247,7 @@ public ref struct GesSchemaWriter
         {
             if (!GesWireRules.IsTagName(utf8)) throw new GesWireException(GesWireException.InvalidTag, node.Path);
         }
-        else if (!GesWireRules.IsValidUtf8(utf8)) throw new GesWireException(GesWireException.InvalidText, node.Path);
+        else if (!GesWireRules.IsValidUtf8(utf8) || (node.IdForm is not null && !node.IdForm.Accepts(utf8))) throw new GesWireException(GesWireException.InvalidText, node.Path);
         Presence(in node);
         Put((ulong)utf8.Length, node.Width);
         _bits.WriteBytes(utf8);
@@ -255,6 +262,8 @@ public ref struct GesSchemaWriter
         ref readonly var node = ref Current(field);
         if (node.Kind != GesSchemaNodeKind.Text || !node.IsBytes) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         if (bytes.Length > node.MaxCount) throw new GesWireException(GesWireException.TooLong, node.Path);
+        // A hash has exactly its length; one of another algorithm is another type.
+        if (node.Fixed && bytes.Length != node.MaxCount) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         Presence(in node);
         Put((ulong)bytes.Length, node.Width);
         _bits.WriteBytes(bytes);
@@ -273,6 +282,7 @@ public ref struct GesSchemaWriter
         if (node.Kind != GesSchemaNodeKind.List) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         if (count > 0 && node.DepthLimit > 0) throw TooDeep(node.Path, node.DepthLimit);
         if (count < 0 || count > node.MaxCount) throw new GesWireException(GesWireException.TooLong, node.Path);
+        if (node.Fixed && count < node.MaxCount) throw new GesWireException(GesWireException.TooShort, node.Path);
         Presence(in node);
         Put((ulong)count, node.Width);
         if (count == 0)
@@ -375,6 +385,9 @@ public ref struct GesSchemaReader
     private int _cursor;
     private bool _present;
 
+    // Whether a decoded handle names the projection its field declares, which a value otherwise leaves to its type.
+    internal bool HandleViews;
+
     /// <summary>Starts reading a record or message.</summary>
     /// <param name="schema">The bound schema; for a message set, read the member first.</param>
     /// <param name="data">The data; it may continue after the record.</param>
@@ -387,22 +400,30 @@ public ref struct GesSchemaReader
         _lists = default;
         _cursor = 0;
         _present = false;
+        HandleViews = false;
     }
+
+    // Starts reading one field's encoding at a node, as the matching writer constructor writes it.
+    internal GesSchemaReader(GesBoundSchema schema, ReadOnlySpan<byte> data, int start)
+        : this(schema, data) => _cursor = start;
 
     /// <summary>Reads which member of a message set follows, and selects it.</summary>
     /// <returns>The member's index in declared order.</returns>
     public int ReadMember()
     {
         if (_schema.Kind != GesSchemaKind.Messages) throw new GesWireException(GesWireException.TypeMismatch, "");
+        if (_cursor != _nodes.Length) throw new GesWireException(GesWireException.FieldOrder, _nodes[_cursor].Path);
         var index = Get(_schema.MemberWidth, "");
         if (index >= (ulong)_schema.Members.Length) throw new GesWireException(GesWireException.InvalidIndex, "");
         _schema = _schema.Members[(int)index];
         _nodes = _schema.Nodes;
+        _cursor = 0;
         return (int)index;
     }
 
-    /// <summary>Reads the key, which comes first, before the caller chooses a baseline.</summary>
-    /// <returns>The key as an Int64, or the tag index of a Tag key.</returns>
+    /// <summary>Reads the key, which comes first, before the caller chooses a baseline. A Text key, and a Tag key without a set,
+    /// is read like its field, with <see cref="ReadText(GesSchemaField, Span{byte})"/>; this method throws <c>wire.typeMismatch</c> for it.</summary>
+    /// <returns>The key as an Int64, or the tag index of a Tag key with a set.</returns>
     public long ReadKey()
     {
         if (_cursor != 0 || _nodes.Length == 0 || !_nodes[0].Key) throw new GesWireException(GesWireException.FieldOrder, "");
@@ -537,7 +558,7 @@ public ref struct GesSchemaReader
     {
         ref readonly var node = ref Enter(field, GesSchemaNodeKind.Text);
         if (!node.IsBytes) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
-        var count = Get(node.Width, node.Path);
+        var count = node.Fixed ? (ulong)node.MaxCount : Get(node.Width, node.Path);
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
         if ((long)count > destination.Length) throw new GesWireException(GesWireException.BufferTooSmall, node.Path);
         _bits.Require((long)count * 8, node.Path);
@@ -550,7 +571,7 @@ public ref struct GesSchemaReader
     internal byte[] ReadBytesValue(GesSchemaField field)
     {
         ref readonly var node = ref Enter(field, GesSchemaNodeKind.Text);
-        var count = Get(node.Width, node.Path);
+        var count = node.Fixed ? (ulong)node.MaxCount : Get(node.Width, node.Path);
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
         _bits.Require((long)count * 8, node.Path);
         var bytes = new byte[(int)count];
@@ -578,7 +599,7 @@ public ref struct GesSchemaReader
         {
             if (!GesWireRules.IsTagName(destination)) throw new GesWireException(GesWireException.InvalidTag, node.Path);
         }
-        else if (!GesWireRules.IsValidUtf8(destination)) throw new GesWireException(GesWireException.InvalidText, node.Path);
+        else if (!GesWireRules.IsValidUtf8(destination) || (node.IdForm is not null && !node.IdForm.Accepts(destination))) throw new GesWireException(GesWireException.InvalidText, node.Path);
         Leave(node.After);
     }
 
@@ -588,7 +609,7 @@ public ref struct GesSchemaReader
     public int BeginList(GesSchemaField field)
     {
         ref readonly var node = ref Enter(field, GesSchemaNodeKind.List);
-        var count = Get(node.Width, node.Path);
+        var count = node.Fixed ? (ulong)node.MaxCount : Get(node.Width, node.Path);
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
         if (count == 0)
         {

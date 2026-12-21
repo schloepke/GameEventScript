@@ -12,19 +12,51 @@
 final class GesAstValidator {
     let modules: [GesModule]
     let catalog: (any GesExternalTypeCatalog)?
+    // The handle types by name without `@`; the validator checks every `@Name` against it.
+    private(set) var handleTypes: [String: GesHandleType]
+    // The handle type names in declaration order.
+    let handleTypeOrder: [String]
     private(set) var moduleName = ""
     private(set) var constants: [String: GesExpression] = [:]
     // Callables by signature; a predicate wins over a function of the same signature, as in C#.
     private(set) var definitions: [String: GesDefinition] = [:]
     private(set) var records: [String: GesRecord] = [:]
+    // The schema types the declared handle types make known (specs/Schemas.md#schema-types-in-scripts): a script names them
+    // like records and the validator knows their fields, but they have no constructor and never enter the Program.
+    private(set) var schemaTypes: [String: GesRecord] = [:]
     private var diagnostics: [GesDiagnostic] = []
+    // The handle types the host enumerates, or nil when the compilation does not know; a store read of any other
+    // declared type warns.
+    let enumerableHandleTypes: Set<String>?
+    // What the host's sources may do with external stores; a type without a mark is unknown.
+    let handleAccess: [String: GesHandleAccess]
+    // Whether the compiler catalog offers the standard host library, without which `:host` has no function.
+    let hostLibrary: Bool
+    // Diagnostics that do not fail the compilation, in report order.
+    private(set) var warnings: [GesDiagnostic] = []
+    // The types that already have a change request handler in this Program.
+    private var changeRequestTypes: Set<String> = []
     // The result types of callables whose inference met no cycle. Such a result depends only on the callee, so every
     // later inference reuses it instead of inferring the callee again; see CallableResults.
     var callResults: [String: String] = [:]
 
-    init(modules: [GesModule], catalog: (any GesExternalTypeCatalog)?, diagnostics: [GesDiagnostic] = []) {
+    init(
+        modules: [GesModule],
+        catalog: (any GesExternalTypeCatalog)?,
+        handleTypes: [String: GesHandleType] = [:],
+        handleTypeOrder: [String]? = nil,
+        enumerableHandleTypes: Set<String>? = nil,
+        handleAccess: [String: GesHandleAccess] = [:],
+        hostLibrary: Bool = false,
+        diagnostics: [GesDiagnostic] = []
+    ) {
         self.modules = modules
+        self.handleAccess = handleAccess
+        self.hostLibrary = hostLibrary
+        self.enumerableHandleTypes = enumerableHandleTypes
         self.catalog = catalog
+        self.handleTypes = handleTypes
+        self.handleTypeOrder = handleTypeOrder ?? handleTypes.keys.sorted(by: GesText.scalarLess)
         self.diagnostics = diagnostics
     }
 
@@ -57,8 +89,29 @@ final class GesAstValidator {
                 if records[record.name] != nil { report("validate.duplicateType", record.location, symbol: record.name, kind: .type) } else { records[record.name] = record }
             }
         }
+        let (known, conflicts) = GesSchemaTypeDefinitions.build(handleTypes)
+        for conflict in conflicts {
+            report(
+                "validate.duplicateType",
+                GesSourceLocation(sourceName: "UnknownSource"),
+                symbol: conflict.name,
+                kind: .type,
+                message: "Schema type '\(conflict.name)' is declared with different fields by the schema sets of '@\(conflict.first)' and '@\(conflict.second)'."
+            )
+        }
         for type in catalog?.types ?? [] {
             if let record = records[type.name] { report("validate.duplicateType", record.location, symbol: type.name, kind: .type) }
+        }
+        for name in known.keys.sorted(by: GesText.scalarLess) {
+            if let record = records[name] {
+                let message = "Type '\(name)' is defined both as a script record and a schema type of a declared handle type."
+                report("validate.duplicateType", record.location, symbol: name, kind: .type, message: message)
+            } else if catalog?.types.contains(where: { $0.name == name }) == true {
+                let message = "Type '\(name)' is defined both as an external type and a schema type of a declared handle type."
+                report("validate.duplicateType", GesSourceLocation(sourceName: "UnknownSource"), symbol: name, kind: .type, message: message)
+            } else {
+                schemaTypes[name] = known[name]
+            }
         }
         var predicates: [String: GesDefinition] = [:]
         var functions: [String: GesDefinition] = [:]
@@ -87,6 +140,109 @@ final class GesAstValidator {
         }
         definitions = predicates
         for (signature, function) in functions where definitions[signature] == nil { definitions[signature] = function }
+        buildHandleTypes()
+    }
+
+    // Adds the built-in `@Transaction` and `@Conflict` and the internal types the sources declare with `handle`
+    // (specs/Language.md#internal-stores) to the declared handle types. A root may be a declared type or another internal
+    // type; declarations resolve in any order.
+    private func buildHandleTypes() {
+        if handleTypes[GesHandleType.transactionTypeName] == nil { handleTypes[GesHandleType.transactionTypeName] = GesHandleType.transaction }
+        if handleTypes[GesHandleType.conflictTypeName] == nil { handleTypes[GesHandleType.conflictTypeName] = GesHandleType.conflict }
+        var pending: [GesHandleDefinition] = []
+        var declared: Set<String> = []
+        for module in modules {
+            for definition in module.handleDefinitions {
+                let name = Self.trimmedHandleName(definition.name)
+                if handleTypes[name] != nil || !declared.insert(name).inserted {
+                    report("validate.invalidHandleDeclaration", definition.location, symbol: definition.name, kind: .type, message: "Handle type '@\(name)' is declared more than once.")
+                    continue
+                }
+                guard let record = records[definition.record] else {
+                    report("validate.invalidHandleDeclaration", definition.location, symbol: definition.record, kind: .type, message: "'@\(name)' stores ':\(definition.record)', which is no record type of the program.")
+                    continue
+                }
+                if let field = unstorableField(record) {
+                    report("validate.invalidHandleDeclaration", definition.location, symbol: field, kind: .type, message: "'@\(name)' cannot store ':\(definition.record)': its field '\(field)' has no bounded size.")
+                    continue
+                }
+                if let positional = record.fields.first(where: { $0.label == "_" }) {
+                    report(
+                        "validate.invalidHandleDeclaration",
+                        definition.location,
+                        symbol: positional.name,
+                        kind: .type,
+                        message: "'@\(name)' cannot store ':\(definition.record)': its field '\(positional.name)' is unlabeled, and a store document names every field."
+                    )
+                    continue
+                }
+                if let key = definition.key, key.isText ? key.maximumLength < 1 || key.maximumLength > 65535 : key.minimum > key.maximum {
+                    report("validate.invalidHandleDeclaration", definition.location, symbol: definition.name, kind: .type, message: "The key of '@\(name)' has an empty or too large range.")
+                    continue
+                }
+                pending.append(definition)
+            }
+        }
+        while !pending.isEmpty {
+            var progressed = false
+            var index = pending.count - 1
+            while index >= 0 {
+                defer { index -= 1 }
+                let definition = pending[index]
+                var root: GesHandleType?
+                if let rootName = definition.root {
+                    guard let found = handleTypes[Self.trimmedHandleName(rootName)] else { continue }
+                    root = found
+                }
+                let name = Self.trimmedHandleName(definition.name)
+                progressed = true
+                pending.remove(at: index)
+                if let root, root.part != nil {
+                    report("validate.invalidHandleDeclaration", definition.location, symbol: definition.root!, kind: .type, message: "'@\(name)' is keyed by '\(definition.root!)', which has a part and is no root.")
+                    continue
+                }
+                let key: GesHandleKey
+                if let declared = definition.key {
+                    key = GesHandleType.internalKey(declared.isText, declared.minimum, declared.maximum, declared.maximumLength)
+                } else {
+                    key = GesHandleType.internalKey(false, 0, 0, 0)
+                }
+                handleTypes[name] = GesHandleType.createInternal(name, definition.record, key, root, root != nil && definition.key != nil)
+            }
+            if progressed { continue }
+            for definition in pending {
+                report(
+                    "validate.invalidHandleDeclaration",
+                    definition.location,
+                    symbol: definition.root!,
+                    kind: .type,
+                    message: "'@\(Self.trimmedHandleName(definition.name))' is keyed by '\(definition.root!)', which names no handle type or forms a cycle."
+                )
+            }
+            break
+        }
+    }
+
+    // A handle type name without its leading `@` characters.
+    static func trimmedHandleName(_ name: String) -> String { String(name.drop { $0 == "@" }) }
+
+    // The first field of a stored record without a bounded size: an unbounded List, a Map, an External value, a schema type
+    // field without a script type (a union, an abstract schema, a handle of an undeclared type) or a record containing one,
+    // or a record nested deeper than the store type hash and entry bound read (8 levels). Script records and schema types
+    // hold only such fields through their declared types, so the check reads those.
+    private func unstorableField(_ record: GesRecord, _ depth: Int = 0) -> String? {
+        for field in record.fields {
+            if field.computed != nil { continue }
+            if field.isTypedList {
+                if field.listBound <= 0 { return field.name }
+                if let element = records[field.elementType!] ?? schemaTypes[field.elementType!], depth >= 8 || unstorableField(element, depth + 1) != nil { return field.name }
+                continue
+            }
+            let type = field.type
+            if ["unknown", "list", "map", "Any", "handler", "message"].contains(type) || type.hasPrefix("map(") || type.hasPrefix("list(") { return field.name }
+            if let nested = records[type] ?? schemaTypes[type], depth >= 8 || unstorableField(nested, depth + 1) != nil { return field.name }
+        }
+        return nil
     }
 
     private func resolveModuleName() {
@@ -108,10 +264,18 @@ final class GesAstValidator {
     // MARK: Module declarations
 
     private func validate(_ module: GesModule) {
+        changeRequestHandlers(module)
         for record in module.records {
             for field in record.fields {
-                if !knownType(field.type) { report("validate.invalidTypeConstructor", field.location, symbol: field.type, kind: .type, message: "Unknown type ':\(field.type)' in this program.") }
-                for value in [field.minimum, field.maximum, field.computed].compactMap({ $0 }) { expression(value, [:]) }
+                if GesHandleTypeNames.isHandleType(field.type) {
+                    handleTypeName(field.type, field.location)
+                } else if !knownType(field.type) {
+                    report("validate.invalidTypeConstructor", field.location, symbol: field.type, kind: .type, message: "Unknown type ':\(field.type)' in this program.")
+                }
+                if let element = field.elementType, !knownType(element) {
+                    report("validate.invalidTypeConstructor", field.location, symbol: element, kind: .type, message: "Field '\(field.name)' uses unknown element type ':\(element)'.")
+                }
+                for value in [field.minimum, field.maximum, field.computed, field.fallback].compactMap({ $0 }) { expression(value, [:]) }
             }
         }
         for d in module.definitions where d.kind == "predicate" { callable(d, symbolKind: .predicate) }
@@ -127,15 +291,87 @@ final class GesAstValidator {
         if d.kind == "predicate", !["boolean", "nothing"].contains(infer(value, types)) { report("validate.invalidPredicate", value.location, symbol: d.name, kind: .predicate) }
     }
 
+    // A Program has at most one change request handler per type, for an external type this host may receive change requests
+    // for (specs/Language.md#change-requests).
+    private func changeRequestHandlers(_ module: GesModule) {
+        for d in module.definitions where d.kind == "changeRequestHandler" {
+            let name = String(d.name.dropFirst())
+            if let type = handleTypes[name] {
+                if type.isInternal {
+                    report(
+                        GesDiagnosticCodes.validateInvalidChangeRequestHandler,
+                        d.location,
+                        symbol: d.name,
+                        kind: .type,
+                        message: "'\(d.name)' is an internal type, which never leaves the host, so no change request reaches it."
+                    )
+                } else if handleAccess[name] == .readOnly || handleAccess[name] == .acceptsChanges || handleAccess[name] == .cached {
+                    report(GesDiagnosticCodes.validateInvalidChangeRequestHandler, d.location, symbol: d.name, kind: .type, message: "This host writes change requests for '\(d.name)' rather than receiving them.")
+                } else if !changeRequestTypes.insert(name).inserted {
+                    report(GesDiagnosticCodes.validateDuplicateChangeRequestHandler, d.location, symbol: d.name, kind: .type, message: "The Program already has a change request handler for '\(d.name)'.")
+                }
+            } else {
+                report("validate.unknownHandleType", d.location, symbol: d.name, kind: .type, message: "Handle type '\(d.name)' is not declared.")
+            }
+            warnUnreachable(d.statements)
+            if let type = handleTypes[String(d.name.dropFirst())], !type.isInternal { refusals(d.statements, type) }
+        }
+    }
+
+    // Each refusal's place names a place of the handler's type's state (specs/Language.md#refusing-at-places).
+    private func refusals(_ list: [GesStatement], _ type: GesHandleType) {
+        for statement in list {
+            switch statement.kind {
+            case .refusal(_, let place?, _):
+                if case .failure(let error) = GesVerbPaths.refusalTemplate(type, place, statement.location) {
+                    report(GesDiagnosticCodes.validateInvalidRefusal, statement.location, symbol: place[0].name, kind: .variable, message: error.message)
+                }
+            case .condition(_, let then, let otherwise):
+                refusals(then, type)
+                refusals(otherwise, type)
+            case .loop(_, _, _, let body): refusals(body, type)
+            default: break
+            }
+        }
+    }
+
+    // A statement after accept or reject in the same block is unreachable.
+    private func warnUnreachable(_ list: [GesStatement]) {
+        for index in list.indices {
+            switch list[index].kind {
+            case .decision(let accept, _) where index + 1 < list.count:
+                let word = accept ? "accept" : "reject"
+                warnings += compileError(GesDiagnosticCodes.validateUnreachableStatement, list[index + 1].location, symbol: word, kind: .handler, message: "No path reaches this statement after '\(word)'.").diagnostics
+                return
+            case .condition(_, let then, let otherwise):
+                warnUnreachable(then)
+                warnUnreachable(otherwise)
+            case .loop(_, _, _, let body): warnUnreachable(body)
+            default: break
+            }
+        }
+    }
+
     private func handler(_ d: GesDefinition) {
-        parameterTypeHints(d)
+        if d.kind != "changeRequestHandler" { parameterTypeHints(d) }
         let scope = Scope(names: Set(d.parameters.map(\.name)), types: parameterTypes(d))
         statements(d.statements, scope)
     }
 
     private func parameterTypeHints(_ d: GesDefinition) {
         for p in d.parameters {
-            if let type = p.type, !parameterType(type) { report("validate.invalidTypeConstructor", p.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program.") }
+            if p.resolved && !d.kind.hasSuffix("andler") {
+                let owner = d.kind.prefix(1).uppercased() + d.kind.dropFirst()
+                let message = "\(owner) '\(d.name)' parameter '\(p.name)' is marked 'resolved'; only handler parameters wait for current state."
+                report("validate.invalidHandleUse", p.location, symbol: p.name, kind: .variable, message: message)
+            } else if p.resolved && !GesHandleTypeNames.isHandleType(p.type) {
+                report("validate.invalidHandleUse", p.location, symbol: p.name, kind: .variable, message: "Parameter '\(p.name)' is marked 'resolved', but its type is no handle type.")
+            }
+            if let type = p.type, GesHandleTypeNames.isHandleType(type) {
+                handleTypeName(type, p.location)
+            } else if let type = p.type, !parameterType(type) {
+                report("validate.invalidTypeConstructor", p.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program.")
+            }
         }
     }
 
@@ -154,15 +390,25 @@ final class GesAstValidator {
     // A parameter hint names a type a value can be converted to, as in C#: a built-in constructor type, a quantity with
     // a known unit, a script record or a catalog type; `:Record` and the numeric helpers are no conversion targets.
     func parameterType(_ type: String) -> Bool {
-        ["nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "map", "dice", "bytes"].contains(type)
+        Self.builtinConstructorType(type) || records[type] != nil || schemaTypes[type] != nil || catalog?.types.contains { $0.name == type } == true
+    }
+
+    // A built-in constructor type or a quantity with a known unit.
+    static func builtinConstructorType(_ type: String) -> Bool {
+        [
+            "nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "handlerSet", "type", "map", "dice", "bytes", "instant", "dateTime", "date", "time", "yearWeek",
+            "yearMonth", "duration",
+        ].contains(type)
             || type.hasPrefix("quantity:") && GesCompilerSupport.quantityUnit(String(type.dropFirst(9))) != nil
-            || records[type] != nil || catalog?.types.contains { $0.name == type } == true
     }
 
     func knownType(_ type: String) -> Bool {
-        ["record", "number", "numeric", "nothing", "boolean", "percentage", "vector", "point", "series", "tag", "text", "list", "range", "message", "handler", "map", "dice", "bytes", "unit", "integer", "fractional"].contains(type)
+        [
+            "record", "number", "numeric", "nothing", "boolean", "percentage", "vector", "point", "series", "tag", "text", "list", "range", "message", "handler", "map", "dice", "bytes", "unit", "integer", "fractional", "instant", "dateTime", "date",
+            "time", "yearWeek", "yearMonth", "duration",
+        ].contains(type)
             || type.hasPrefix("quantity:")
-            || records[type] != nil || catalog?.types.contains { $0.name == type } == true
+            || records[type] != nil || schemaTypes[type] != nil || catalog?.types.contains { $0.name == type } == true
     }
 
     // MARK: Statements
@@ -182,8 +428,9 @@ final class GesAstValidator {
 
     private func statement(_ s: GesStatement, _ scope: inout Scope) {
         switch s.kind {
-        case .publish(_, let message, let tags):
+        case .publish(let publish, let message, let tags):
             expression(message, scope.types)
+            if publish { internalHandlesStayLocal(message, scope.types) }
             for tag in tags {
                 tagLiteral(tag)
                 expression(tag, scope.types)
@@ -212,6 +459,109 @@ final class GesAstValidator {
             validateSeed(seed, scope.types)
             statements(body, scope.child())
         case .expression(let value): expression(value, scope.types)
+        case .transaction(_, let key, let nested, let binding):
+            if let key {
+                expression(key, scope.types)
+                validateTransactionKey(key, scope.types)
+            }
+            statements(nested, scope.child())
+            if let binding, !scope.names.contains(binding) {
+                scope.names.insert(binding)
+                scope.types[binding] = "@" + GesHandleType.transactionTypeName
+            }
+        case .verb(let verb, let path, let value): self.verb(verb, path, value, s.location, scope.types)
+        case .decision: break
+        case .refusal(let entry, let place, _):
+            expression(entry, scope.types)
+            for step in place ?? [] { if let index = step.index { expression(index, scope.types) } }
+        }
+    }
+
+    // A published message leaves the host, so none of its arguments may be a handle of an internal type; a value the
+    // compiler cannot type is checked by the host when it publishes (specs/Language.md#internal-stores).
+    private func internalHandlesStayLocal(_ message: GesExpression, _ types: [String: String]) {
+        guard case .message(_, let args) = message.kind else { return }
+        for argument in args {
+            let type = infer(argument.value, types)
+            guard GesHandleTypeNames.isHandleType(type) else { continue }
+            for alternative in type.split(separator: "|", omittingEmptySubsequences: false).map(String.init) {
+                guard let handleType = handleTypes[GesHandleTypeNames.split(alternative).name], handleType.isInternal else { continue }
+                let text = "'@\(handleType.name)' is stored by this host and never leaves it, so a published message cannot carry it; send its id instead."
+                report("validate.internalHandleOutbound", argument.value.location, symbol: alternative, kind: .type, message: text)
+                break
+            }
+        }
+    }
+
+    // A verb changes a part of an internal store that its kind applies to (specs/Language.md#transactions).
+    private func verb(_ verb: GesVerbKind, _ path: GesExpression, _ value: GesExpression?, _ location: GesSourceLocation, _ types: [String: String]) {
+        // A path's keys and index are expressions; `@X` and `@X(root)` name a store only here, for `remove`.
+        var current = path
+        while true {
+            if case .selector(let target, let selector) = current.kind, selector.operation == "index" {
+                expression(selector.expressions[0], types)
+                current = target
+            } else if case .member(let target, _) = current.kind {
+                current = target
+            } else {
+                break
+            }
+        }
+        if case .store(_, let root, let part) = current.kind {
+            if let root { expression(root, types) }
+            if let part { expression(part, types) }
+        } else {
+            expression(current, types)
+        }
+        if let value { expression(value, types) }
+        let error: String?
+        switch GesVerbPaths.resolve(path, { types[$0] }, handleTypes, records, { [handleAccess] in handleAccess[$0] ?? .unknown }) {
+        case .success(let target): error = Self.verbError(verb, target)
+        case .failure(let failure): error = failure.message
+        }
+        if let error { report("validate.invalidVerb", location, symbol: Self.verbName(verb), kind: .variable, message: error) }
+    }
+
+    private static func verbError(_ verb: GesVerbKind, _ target: GesVerbTarget) -> String? {
+        if target.type === GesHandleType.conflict && (verb != .remove || ![.entry, .parts, .store].contains(target.kind)) {
+            return "'@Conflict' holds the host's parked conflicts; a transaction can only 'remove' its entries."
+        }
+        let field = target.field
+        if let projection = target.projection, target.kind == .entry, verb != .remove {
+            return "A binding read through ':\(projection)' sees only part of the entry; set its fields, or the entry through '@\(target.type.name)'."
+        }
+        if let field, field.computed != nil { return "'\(field.name)' is computed by its record, so no verb sets it." }
+        switch verb {
+        case .remove:
+            return [.entry, .parts, .store].contains(target.kind) ? nil : "'remove' removes an entry, the parts of a root or a whole store; use 'set' to clear a field."
+        case .set:
+            return target.kind == .parts || target.kind == .store ? "'set' writes one entry, a field or a list element." : nil
+        case .append, .removeFirst:
+            guard target.kind == .field, let field, field.isTypedList else { return "'\(verbName(verb))' changes a bounded List field." }
+            return field.listExact ? "'\(field.name)' has exactly \(field.listBound) elements, so '\(verbName(verb))' cannot change its length." : nil
+        default:
+            guard target.kind == .field || target.kind == .element, let field else { return "'\(verbName(verb))' changes a number field or element." }
+            let numberType = target.kind == .element || field.isTypedList ? field.elementType : field.type
+            if let numberType, numberType == "number" || numberType.hasPrefix("quantity:") { return nil }
+            // A date or time value takes a Duration and the later or earlier of two values, but no factor (specs/Language.md#transactions).
+            if let numberType, GesLiteralForms.isTemporal(numberType) {
+                return verb == .scale ? "'scale' changes numbers, but '\(field.name)' holds ':\(numberType)', which has no factor." : nil
+            }
+            return "'\(verbName(verb))' changes numbers, but '\(field.name)' holds ':\(numberType ?? "")'."
+        }
+    }
+
+    static func verbName(_ verb: GesVerbKind) -> String {
+        switch verb {
+        case .set: "set"
+        case .add: "add"
+        case .subtract: "subtract"
+        case .scale: "scale"
+        case .raise: "raise"
+        case .lower: "lower"
+        case .append: "append"
+        case .removeFirst: "remove first"
+        case .remove: "remove"
         }
     }
 
@@ -233,17 +583,83 @@ final class GesAstValidator {
         case .literal, .constant, .dice, .series: break
         case .unary, .binary, .between, .range, .random, .combined, .list, .extensionCall, .assembly: operands(e, types)
         case .name, .handler, .member, .map, .generated: namedReferences(e, types)
+        case .store, .storeRead: storeReferences(e, types)
         case .call, .message, .constructor: argumentReferences(e, types)
-        case .predicate, .send, .intrinsic, .seeded, .check, .cast: checkedOperands(e, types)
+        case .predicate, .send, .watch, .cancel, .subscribe, .intrinsic, .seeded, .check, .signatureCheck, .cast, .typeValue: checkedOperands(e, types)
         case .choice: choiceReferences(e, types)
         case .selector: selectorReferences(e, types)
+        }
+    }
+
+    // A store is read only through its selectors and named by one declared handle type without version or projection; the
+    // parts of one root need a type with a part (specs/Language.md#stores).
+    private func storeReferences(_ e: GesExpression, _ types: [String: String]) {
+        switch e.kind {
+        case .store(let typeName, let root, let part):
+            // The owner constructs its own handles: `@X(id)`, `@X(root)` or `@X(root, part)` (specs/Language.md#internal-stores).
+            if let root, let type = handleTypes[String(typeName.dropFirst())], type.isInternal, (type.part == nil) == (part == nil) {
+                if let part { expression(part, types) }
+                expression(root, types)
+                return
+            }
+            if part != nil {
+                report("validate.invalidHandleUse", e.location, symbol: typeName, kind: .type, message: "'\(typeName)(root, part)' constructs a handle only of an internal type with a part.")
+            } else {
+                let message = "'\(typeName)' reads a store only with '[:count]', '[:keys]', '[:values]', '[:entries]', '[:bytes]', '[:entryBytes]', '[:argmax]' or '[:argmin]'."
+                report("validate.invalidHandleUse", e.location, symbol: typeName, kind: .type, message: message)
+            }
+            if let root { expression(root, types) }
+        case .storeRead(let typeName, let root, let selector):
+            storeName(typeName, hasRoot: root != nil, selector: selector, e.location)
+            if let root { expression(root, types) }
+        default: preconditionFailure()
+        }
+    }
+
+    private func storeName(_ typeName: String, hasRoot: Bool, selector: GesStoreSelector, _ location: GesSourceLocation) {
+        if typeName.utf8.contains(UInt8(ascii: "~")) {
+            report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: "A store is named by its handle type without version, not '\(typeName)'.")
+            return
+        }
+        let name = GesHandleTypeNames.split(typeName).name
+        let projection = GesHandleTypeNames.projection(typeName)
+        if let type = handleTypes[name] {
+            if !projection.isEmpty && (!type.hasState || type.root != nil || type.findProjection(projection) == nil) {
+                report("validate.invalidProjection", location, symbol: typeName, kind: .type, message: "':\(projection)' is no projection of '@\(name)'.")
+            } else if !projection.isEmpty && (selector == .bytes || selector == .entryBytes) {
+                let message = "'\(typeName)' reads through a projection; the host keeps bytes only of '@\(name)'."
+                report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: message)
+            } else if hasRoot && type.part == nil {
+                report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: "'\(typeName)(root)' lists the parts of one root; '\(typeName)' has no part.")
+            } else if (selector == .bytes || selector == .entryBytes) && !type.isInternal {
+                report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: "'\(typeName)' is no internal type, so the host keeps no bytes for it.")
+            } else if selector == .bytes && hasRoot {
+                let message = "'\(typeName)(root)[:bytes]' is not available; '\(typeName)[:bytes]' reads the bytes of the whole store."
+                report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: message)
+            } else if !type.hasState && (selector == .values || selector == .entries) {
+                let message = "'\(typeName)' has no state, so its store has no values; declare it with 'of :State' to read them."
+                report("validate.invalidHandleUse", location, symbol: typeName, kind: .type, message: message)
+            } else if !type.isInternal, let enumerableHandleTypes, !enumerableHandleTypes.contains(name) {
+                let message = "The host does not enumerate '\(typeName)', so this store reads as nothing."
+                warnings += compileError("validate.handleTypeNotEnumerable", location, symbol: typeName, kind: .type, message: message).diagnostics
+            }
+        } else {
+            report("validate.unknownHandleType", location, symbol: "@" + name, kind: .type, message: "Handle type '@\(name)' is not declared.")
         }
     }
 
     // Forms whose operands are visited without further checks.
     private func operands(_ e: GesExpression, _ types: [String: String]) {
         switch e.kind {
-        case .unary(_, let a): expression(a, types)
+        case .unary(let op, let a):
+            // `host` belongs to GES and has no predicate.
+            if op == .predicate, case .extensionCall(let ns, let function, let args) = a.kind, ns == GesHostLibrary.namespace {
+                let message = "':host.\(function)' is not a predicate of the standard host library"
+                report("validate.missingCallable", e.location, symbol: "host.\(function)", kind: .predicate, message: message)
+                arguments(args, types)
+            } else {
+                expression(a, types)
+            }
         case .binary(_, let a, let b):
             expression(a, types)
             expression(b, types)
@@ -259,7 +675,13 @@ final class GesAstValidator {
             expression(from, types)
             expression(to, types)
         case .combined(_, let items), .list(let items): for item in items { expression(item, types) }
-        case .extensionCall(_, _, let args): for argument in args { expression(argument.value, types) }
+        case .extensionCall(let ns, let function, let args):
+            // `host` belongs to GES: only the functions of the standard host library exist in it, and only when it is offered.
+            if ns == GesHostLibrary.namespace && !(hostLibrary && GesHostLibrary.hasFunction(function, args.count)) {
+                let message = "':host.\(function)' is not a function of the standard host library this compilation offers"
+                report("validate.missingCallable", e.location, symbol: "host.\(function)", kind: .function, message: message)
+            }
+            for argument in args { expression(argument.value, types) }
         case .assembly(let block): for line in block.lines { for operand in line.operands { expression(operand, types) } }
         default: preconditionFailure()
         }
@@ -269,7 +691,22 @@ final class GesAstValidator {
     private func namedReferences(_ e: GesExpression, _ types: [String: String]) {
         switch e.kind {
         case .name, .handler: break
-        case .member(let target, _): expression(target, types)
+        case .member(let target, let member):
+            let type = infer(target, types)
+            let meta = Self.isHandleMetaMember(member)
+            if meta && !GesHandleTypeNames.isKnownMetaMember(member) {
+                let message = "'.\(member)' is no handle meta member; they are '.@id', '.@version', '.@root', '.@part', '.@cached', '.@resolved' and '.@missing'."
+                report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: message)
+            } else if meta && !["", "unknown", "other"].contains(type) && !GesHandleTypeNames.isHandleType(type) {
+                report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: "'.\(member)' reads a handle meta member, but the value is ':\(type)', no handle.")
+            } else if GesHandleTypeNames.isHandleType(type) {
+                if meta || statelessAlternative(type) != nil {
+                    handleMember(e, member, type)
+                } else if GesHandleTypeNames.hasProjection(type) {
+                    projectedMember(e, member, type)
+                }
+            }
+            expression(target, types)
         case .map(let entries): for (_, value) in entries { expression(value, types) }
         case .generated(_, _, let source, _, let predicate, let projection):
             expression(source, types)
@@ -279,14 +716,26 @@ final class GesAstValidator {
         }
     }
 
+    // Arguments nest, so the checks of a call or constructor run in their own functions after its arguments are visited.
     private func argumentReferences(_ e: GesExpression, _ types: [String: String]) {
         switch e.kind {
         case .call(let name, let args):
             call(name, args, e.location)
-            for argument in args { expression(argument.value, types) }
-        case .message(_, let args): for argument in args { expression(argument.value, types) }
-        case .constructor(let type, let args): constructor(type, args, e) { expression($0, types) }
+            arguments(args, types)
+            callViews(name, args, types)
+        case .message(_, let args): arguments(args, types)
+        case .constructor(let type, let args):
+            arguments(args, types)
+            constructor(type, args, e, types)
         default: preconditionFailure()
+        }
+    }
+
+    private func arguments(_ args: [GesArgument], _ types: [String: String]) { for argument in args { expression(argument.value, types) } }
+
+    private func callViews(_ name: String, _ args: [GesArgument], _ types: [String: String]) {
+        if let callee = definitions[callableSignature(name, args.map(\.label))] {
+            for (argument, parameter) in zip(args, callee.parameters) { handleView(argument.value, parameter.type, types) }
         }
     }
 
@@ -296,26 +745,63 @@ final class GesAstValidator {
         case .predicate(let value, let name):
             predicateReference(name, count: value == nil ? 0 : 1, e.location)
             if let value { expression(value, types) }
-        case .send(_, let message, let tags, let delay):
+        case .send(let publish, let message, let tags, let delay, let name, _):
             expression(message, types)
+            if publish { internalHandlesStayLocal(message, types) }
             if let delay {
                 expression(delay, types)
                 sendDelay(delay, types)
             }
+            if let name { timerName(name, types) }
             for tag in tags {
                 tagLiteral(tag)
                 expression(tag, types)
             }
-        // Geometric intrinsics are not visited, as in C#; clamp, min and max visit their operands.
-        case .intrinsic(let name, let args): if Self.visitedIntrinsics.contains(name) { for arg in args { expression(arg, types) } }
+        case .watch(let watch):
+            expression(watch.message, types)
+            if watch.publish { internalHandlesStayLocal(watch.message, types) }
+            if let name = watch.name { timerName(name, types) }
+            watched(watch.condition, watch.watched, types)
+            for tag in watch.tags {
+                tagLiteral(tag)
+                expression(tag, types)
+            }
+        case .cancel(_, let name): if let name { timerName(name, types) }
+        case .subscribe(_, let target): subscription(target, types)
+        case .intrinsic(_, let args): for arg in args { expression(arg, types) }
         case .seeded(let seed, let body):
             expression(seed, types)
             validateSeed(seed, types)
             expression(body, types)
         // A cast or check may name a custom type that is bound only later, such as a record value a message delivers.
-        case .check(let value, _): expression(value, types)
+        case .check(let value, let type):
+            if GesHandleTypeNames.isHandleType(type) { handleTypeName(type, e.location) }
+            expression(value, types)
+        case .signatureCheck(let value, _, _): expression(value, types)
+        // A type value names a type without constructing it; only a handle type must be declared.
+        case .typeValue(let type):
+            if GesTypeValueNames.referenceText(type) == nil {
+                report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "':Type' holds a built-in, record, schema, external or handle type, not '\(type)'.")
+            } else if GesHandleTypeNames.isHandleType(type) {
+                handleTypeName(type, e.location)
+            }
         case .cast(let value, let type):
+            // A constant that is no value of a date or time type is an error (specs/Semantics/Time.md#binding-errors).
+            if let name = GesCompilerSupport.temporalTypeName(type), Self.constantTemporal(e)?.isNothing == true {
+                report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "The constant is no value of ':\(name)'.")
+            }
             if type == "record" { report("validate.invalidTypeConstructor", e.location, symbol: "record", kind: .type, message: "':Record' is no cast target; use ':Record(type, fields)' to build a Record.") }
+            // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).
+            if GesHandleTypeNames.isHandleType(type) {
+                report("validate.invalidHandleUse", e.location, symbol: type, kind: .type, message: "'as \(type)' is only a parameter or field type; use 'is \(type)' to test a value.")
+            } else if case let source = infer(value, types), GesHandleTypeNames.isHandleType(source) {
+                if !Self.builtinConstructorType(type), let stateless = statelessAlternative(source) {
+                    let message = "'@\(stateless.name)' has no state, so 'as :\(type)' reads nothing; declare it with 'of :State' to read state."
+                    report("validate.invalidHandleUse", e.location, symbol: type, kind: .type, message: message)
+                } else if GesHandleTypeNames.hasProjection(source) {
+                    projectedStateCast(e, type, source)
+                }
+            }
             expression(value, types)
         default: preconditionFailure()
         }
@@ -336,8 +822,6 @@ final class GesAstValidator {
         selector(s, e.location) { expression($0, types) }
     }
 
-    static let visitedIntrinsics: Set<String> = ["clamp", "min", "max"]
-
     private func predicateReference(_ name: String, count: Int, _ location: GesSourceLocation) {
         if definitions.values.filter({ $0.name == name && $0.kind == "predicate" && $0.parameters.count == count }).count != 1 {
             report("validate.invalidPredicate", location, symbol: name, kind: .predicate, message: "No unique predicate named '\(name)' with \(count) parameters is available.")
@@ -346,10 +830,241 @@ final class GesAstValidator {
 
     private func sendDelay(_ delay: GesExpression, _ types: [String: String]) {
         let type = infer(delay, types)
+        // An exact Duration delays as its milliseconds; a calendar one has no fixed length (specs/Semantics/Time.md#exact-durations-and-time-quantities).
+        if type == "duration" {
+            if let constant = Self.constantTemporal(delay), GesCompilerSupport.isCalendarDuration(constant) {
+                report("validate.invalidTypeConstructor", delay.location, symbol: "Duration", kind: .type, message: "Send delay requires an exact Duration without months or days.")
+            }
+            return
+        }
         let time = type.hasPrefix("quantity:") && GesCompilerSupport.quantityUnit(String(type.dropFirst(9))) == .second
         if !time && !["unknown", "other", "nothing"].contains(type) {
-            report("validate.invalidTypeConstructor", delay.location, symbol: "Quantity(s)", kind: .type, message: "Send delay requires a time quantity, for example 0.2s.")
+            report("validate.invalidTypeConstructor", delay.location, symbol: "Quantity(s)", kind: .type, message: "Send delay requires a time quantity or an exact Duration, for example 0.2s or :Duration(\"PT0.2S\").")
         }
+    }
+
+    // The watched operand of a deferred send (specs/Language.md#deferred-sends): a store expression of a declared store
+    // keeps its forms (`@X`, `@X(root)` for its parts, `@X(key)`); any other operand is checked only where its type is known.
+    private func watched(_ condition: GesWatchCondition, _ watched: GesExpression, _ types: [String: String]) {
+        let outcome = condition.rawValue >= GesWatchCondition.success.rawValue
+        if case .store(let typeName, let root, let part) = watched.kind {
+            // `@X(:P)` watches the store or an entry through a projection; a filtered one fires on membership.
+            let projection = GesHandleTypeNames.projection(typeName)
+            if !outcome && !projection.isEmpty, let viewed = handleTypes[GesHandleTypeNames.split(typeName).name],
+                !viewed.hasState || viewed.root != nil || viewed.findProjection(projection) == nil
+            {
+                report("validate.invalidProjection", watched.location, symbol: typeName, kind: .type, message: "':\(projection)' is no projection of '@\(viewed.name)'.")
+                return
+            }
+            if !outcome, let type = handleTypes[GesHandleTypeNames.split(typeName).name], mayOwn(type), root == nil ? part == nil : part == nil || type.part != nil {
+                if let root { expression(root, types) }
+                if let part { expression(part, types) }
+                return
+            }
+            let message = outcome ? "'on \(Self.watchWord(condition)) of' watches an @Transaction, not '\(typeName)'." : "'\(typeName)' is not a store the host may own."
+            report("validate.invalidWatch", watched.location, symbol: typeName, kind: .type, message: message)
+            return
+        }
+        expression(watched, types)
+        let type = infer(watched, types)
+        if type == "unknown" || type == "nothing" { return }
+        let transaction = type == "@" + GesHandleType.transactionTypeName
+        let handle = type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@")
+        if outcome ? transaction : handle && !transaction && handleTypes[GesHandleTypeNames.split(type).name].map(mayOwn) ?? true { return }
+        let message =
+            outcome
+            ? "'on \(Self.watchWord(condition)) of' watches an @Transaction."
+            : handle && !transaction ? "'\(type)' is not a store the host may own." : "'on \(Self.watchWord(condition)) of' watches a handle or a store."
+        report("validate.invalidWatch", watched.location, symbol: type == "other" ? "Other" : type, kind: .type, message: message)
+    }
+
+    // The operand of a subscription (specs/Language.md#subscriptions): `@X` of a declared type with state, also through
+    // one of its projections, `@X(root)` of such a type with a part, or a handle; any other operand is checked only where its type is
+    // known, and an Unknown one compiles.
+    private func subscription(_ target: GesExpression, _ types: [String: String]) {
+        if case .store(let typeName, let root, nil) = target.kind, root == nil || Self.isRootSubscription(target, handleTypes) {
+            let name = GesHandleTypeNames.split(typeName).name
+            if !Self.isLogType(name) && (handleTypes[name].map(mayOwn) ?? true) {
+                let projection = GesHandleTypeNames.projection(typeName)
+                if !projection.isEmpty, let stored = handleTypes[name], stored.root != nil || stored.findProjection(projection) == nil {
+                    report("validate.invalidProjection", target.location, symbol: typeName, kind: .type, message: "':\(projection)' is no projection of '@\(name)'.")
+                    return
+                }
+                if let root { expression(root, types) }
+                return
+            }
+            report(GesDiagnosticCodes.validateInvalidSubscription, target.location, symbol: typeName, kind: .type, message: "'\(typeName)' is not a store that can be subscribed.")
+            return
+        }
+        expression(target, types)
+        let type = infer(target, types)
+        if type == "unknown" || type == "nothing" { return }
+        if GesHandleTypeNames.isHandleType(type) && GesHandleTypeNames.names(type).allSatisfy({ !Self.isLogType($0) && (handleTypes[$0].map(mayOwn) ?? true) }) { return }
+        let symbol = type == "other" ? "Other" : type
+        report(GesDiagnosticCodes.validateInvalidSubscription, target.location, symbol: symbol, kind: .type, message: "'\(symbol)' is not a handle or a store that can be subscribed.")
+    }
+
+    // `@X(root)` subscribes the parts of one root of a type with a part; of any other type it constructs a handle.
+    static func isRootSubscription(_ target: GesExpression, _ handleTypes: [String: GesHandleType]) -> Bool {
+        guard case .store(let typeName, .some, nil) = target.kind else { return false }
+        return handleTypes[GesHandleTypeNames.split(typeName).name]?.part != nil
+    }
+
+    private static func isLogType(_ name: String) -> Bool { name == GesHandleType.transactionTypeName || name == GesHandleType.conflictTypeName }
+
+    // A watch needs a type with a state (specs/Language.md#deferred-sends): an internal type, or an external type the host
+    // owns or serves from a cache that a subscription keeps current.
+    private func mayOwn(_ type: GesHandleType) -> Bool { type.isInternal || type.hasState }
+
+    private static func watchWord(_ condition: GesWatchCondition) -> String {
+        switch condition {
+        case .change: "change"
+        case .creation: "creation"
+        case .removal: "removal"
+        case .success: "success"
+        case .failure: "failure"
+        case .conflict: "conflict"
+        case .result: "result"
+        }
+    }
+
+    // A timer name is Text, a Tag or a handle; statically unknown names are checked at runtime.
+    private func timerName(_ name: GesExpression, _ types: [String: String]) {
+        expression(name, types)
+        let type = infer(name, types)
+        if !["text", "tag", "unknown", "other", "nothing"].contains(type) && !GesHandleTypeNames.isHandleType(type) {
+            report("validate.invalidTypeConstructor", name.location, symbol: "Text", kind: .type, message: "Timer name requires Text, Tag or a handle.")
+        }
+    }
+
+    // Each alternative of a handle type or union is a declared `@Name`, `@Name~` names a type with versions and
+    // `@Name(:P)` a projection of a type with state and without a root, at most once per type in a union.
+    private func handleTypeName(_ typeName: String, _ location: GesSourceLocation) {
+        let alternatives = GesHandleTypeNames.alternatives(typeName)
+        for (index, alternative) in alternatives.enumerated() {
+            guard GesHandleTypeNames.isHandleType(alternative) else {
+                let written = GesHandleTypeNames.sourceName(alternative)
+                report("validate.invalidHandleUse", location, symbol: written, kind: .type, message: "A union is written only of handle types, not '\(written)'.")
+                continue
+            }
+            let (name, versioned) = GesHandleTypeNames.split(alternative)
+            let projection = GesHandleTypeNames.projection(alternative)
+            guard let type = handleTypes[name] else {
+                report("validate.unknownHandleType", location, symbol: "@" + name, kind: .type, message: "Handle type '@\(name)' is not declared.")
+                continue
+            }
+            if versioned && type.version == .none {
+                report("validate.invalidHandleUse", location, symbol: alternative, kind: .type, message: "'@\(name)~' needs a handle type with versions.")
+            } else if !projection.isEmpty && type.root != nil {
+                report("validate.invalidProjection", location, symbol: alternative, kind: .type, message: "'@\(name)' has a root; a projection reads a handle type without one.")
+            } else if !projection.isEmpty && !type.hasState {
+                report("validate.invalidProjection", location, symbol: alternative, kind: .type, message: "'@\(name)' has no state, which a projection could read.")
+            } else if !projection.isEmpty && type.findProjection(projection) == nil {
+                report("validate.invalidProjection", location, symbol: alternative, kind: .type, message: "':\(projection)' is no projection of '@\(name)', whose state is ':\(type.stateName)'.")
+            } else if alternatives[..<index].contains(where: { other in
+                GesHandleTypeNames.isHandleType(other) && GesHandleTypeNames.split(other).name == name && (!projection.isEmpty || !GesHandleTypeNames.projection(other).isEmpty)
+            }) {
+                report("validate.invalidProjection", location, symbol: alternative, kind: .type, message: "A union holds '@\(name)' with two projections or with and without one.")
+            }
+        }
+    }
+
+    // A member other than the identity of a projected handle must be a field of its projection (specs/Language.md#projections).
+    private func projectedMember(_ e: GesExpression, _ member: String, _ typeName: String) {
+        for alternative in GesHandleTypeNames.alternatives(typeName) {
+            let projectionName = GesHandleTypeNames.projection(alternative)
+            guard !projectionName.isEmpty, let projection = handleTypes[GesHandleTypeNames.split(alternative).name]?.findProjection(projectionName) else { continue }
+            if !projection.fields.contains(where: { $0.name == member }) && !projection.computedFields.contains(where: { $0.name == member }) {
+                report("validate.invalidProjection", e.location, symbol: member, kind: .type, message: "'\(member)' is no field of ':\(projectionName)', the view of '\(alternative)'.")
+                return
+            }
+        }
+    }
+
+    // `h as :S` on a projected handle reads no more than its view: the state schema or a projection that does not narrow
+    // the view is widening; any other target is an ordinary cast.
+    private func projectedStateCast(_ e: GesExpression, _ castType: String, _ typeName: String) {
+        // A union reads the view through every alternative that can, so only a cast none of them reads would widen.
+        var widening: (alternative: String, view: String)?
+        for alternative in GesHandleTypeNames.alternatives(typeName) {
+            guard let type = handleTypes[GesHandleTypeNames.split(alternative).name] else { continue }
+            let target = type.findProjection(castType)
+            if type.stateName != castType && target == nil { continue }
+            let projectionName = GesHandleTypeNames.projection(alternative)
+            guard !projectionName.isEmpty, let view = type.findProjection(projectionName) else { return }
+            if let target, target === view || target.narrows(view) { return }
+            if widening == nil { widening = (alternative, projectionName) }
+        }
+        if let widening {
+            report("validate.handleWidening", e.location, symbol: castType, kind: .type, message: "'\(widening.alternative)' reads only ':\(widening.view)', so 'as :\(castType)' would read more.")
+        }
+    }
+
+    // A value of a statically projected handle type passes only to a view it narrows to (specs/Language.md#projections).
+    private func handleView(_ value: GesExpression, _ declaredType: String?, _ types: [String: String]) {
+        guard let declaredType, GesHandleTypeNames.isHandleType(declaredType) else { return }
+        let sourceType = infer(value, types)
+        guard GesHandleTypeNames.isHandleType(sourceType), GesHandleTypeNames.hasProjection(sourceType) else { return }
+        for alternative in GesHandleTypeNames.alternatives(sourceType) {
+            let viewName = GesHandleTypeNames.projection(alternative)
+            let name = GesHandleTypeNames.split(alternative).name
+            guard !viewName.isEmpty, let type = handleTypes[name], let view = type.findProjection(viewName) else { continue }
+            for target in GesHandleTypeNames.alternatives(declaredType) where GesHandleTypeNames.isHandleType(target) && GesHandleTypeNames.split(target).name == name {
+                let targetName = GesHandleTypeNames.projection(target)
+                let targetView = targetName.isEmpty ? nil : type.findProjection(targetName)
+                if targetView == nil && !targetName.isEmpty { break }
+                if let targetView, targetView === view || targetView.narrows(view) { break }
+                report("validate.handleWidening", value.location, symbol: target, kind: .type, message: "'\(alternative)' reads only ':\(viewName)', so it cannot pass to '\(target)'.")
+                return
+            }
+        }
+    }
+
+    private static func isHandleMetaMember(_ member: String) -> Bool { member.utf8.count > 1 && member.utf8.first == 0x40 }
+
+    // `h.@version` needs a type with versions, `h.@root` types with one root type and any state member types with state;
+    // other alternatives are not declared and already reported.
+    private func handleMember(_ e: GesExpression, _ member: String, _ typeName: String) {
+        var versioned = false
+        var stateless: GesHandleType?
+        for alternative in GesHandleTypeNames.alternatives(typeName) {
+            guard let type = handleTypes[GesHandleTypeNames.split(alternative).name] else { return }
+            versioned = versioned || type.version != .none
+            if !type.hasState && stateless == nil { stateless = type }
+        }
+        if let stateless, !Self.isHandleMetaMember(member) {
+            let message = "'@\(stateless.name)' has no state, so '\(member)' reads nothing; declare it with 'of :State' to read state."
+            report("validate.invalidHandleUse", e.location, symbol: member, kind: .type, message: message)
+        } else if member == "@version" && !versioned {
+            report("validate.invalidHandleUse", e.location, symbol: typeName, kind: .type, message: "'\(typeName)' has no versions.")
+        } else if member == "@root" && typeName.unicodeScalars.contains("|") && GesHandleTypeNames.commonRoot(typeName, handleTypes) == nil {
+            report("validate.invalidHandleUse", e.location, symbol: typeName, kind: .type, message: noCommonRoot(typeName))
+        }
+    }
+
+    // The first declared alternative of a handle type or union without state, whose members other than the identity read nothing.
+    private func statelessAlternative(_ typeName: String) -> GesHandleType? {
+        for alternative in GesHandleTypeNames.alternatives(typeName) {
+            if let type = handleTypes[GesHandleTypeNames.split(alternative).name], !type.hasState { return type }
+        }
+        return nil
+    }
+
+    // Names the two alternatives whose roots differ, or the first one without a root.
+    private func noCommonRoot(_ typeName: String) -> String {
+        var first: (name: String, root: GesHandleType)?
+        for alternative in GesHandleTypeNames.alternatives(typeName) {
+            let name = GesHandleTypeNames.split(alternative).name
+            guard let root = handleTypes[name]?.root else { return "'@\(name)' has no root, so '\(typeName)' has no common root type." }
+            if let first {
+                if first.root.name != root.name {
+                    return "The root of '@\(first.name)' is '@\(first.root.name)' and the root of '@\(name)' is '@\(root.name)', so '\(typeName)' has no common root type."
+                }
+            } else {
+                first = (name, root)
+            }
+        }
+        return "The alternatives of '\(typeName)' have no common root type."
     }
 
     private func selector(_ s: GesSelector, _ location: GesSourceLocation, _ visit: (GesExpression) -> Void) {
@@ -359,6 +1074,7 @@ final class GesAstValidator {
             return
         }
         s.expressions.forEach(visit)
+        if let keys = s.keys { visit(keys) }
     }
 
     // A call must name a declared signature; otherwise the name has another arity, or no callable exists when every
@@ -372,12 +1088,62 @@ final class GesAstValidator {
         }
     }
 
-    private func constructor(_ type: String, _ args: [GesArgument], _ e: GesExpression, _ visit: (GesExpression) -> Void) {
-        for argument in args { visit(argument.value) }
+    // `:HandlerSet(...)` takes unlabeled Handlers; a message literal or a repeated handler literal is an error here, while
+    // other values that are no distinct Handlers make the set nothing at run time.
+    private func handlerSetConstructor(_ args: [GesArgument], _ e: GesExpression) {
+        func invalid(_ message: String) { report("validate.invalidTypeConstructor", e.location, symbol: "handlerSet", kind: .type, message: message) }
 
+        var seen: Set<String> = []
+        for argument in args {
+            if argument.label != "_" { return invalid("A handler set takes unlabeled Handlers such as ':HandlerSet(Stop(), Go(x))'.") }
+            switch argument.value.kind {
+            case .message(let name, _): return invalid("A handler set holds Handlers, not the Message '\(name)(...)'; write its labels without values.")
+            case .handler(let name, let parameters):
+                let signature = name + "(" + parameters.map(\.label).joined(separator: ",") + ")"
+                if !seen.insert(signature).inserted { return invalid("A handler set holds each signature once, but '\(signature)' repeats.") }
+            default: break
+            }
+        }
+    }
+
+    // The date and time forms: their argument shape, and constant arguments that make no value (specs/Semantics/Time.md#binding-errors).
+    private func temporalConstructor(_ type: String, _ name: String, _ args: [GesArgument], _ e: GesExpression) {
+        func invalid(_ message: String) { report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: message) }
+
+        if !GesCompilerSupport.dataArguments(type, args.map(\.label)) { return invalid("Invalid ':\(name)' arguments; see the forms of specs/Semantics/Time.md#constructors.") }
+        for argument in args where argument.label == "offset" {
+            if let offset = GesAstOptimizer.evaluate(argument.value), !GesCompilerSupport.isTemporalOffset(offset) {
+                return invalid("An offset is 'Z', '+hh:mm', '-hhmm' or '+hh' Text, an exact Duration or a seconds Quantity of whole minutes under 24 hours.")
+            }
+        }
+        if Self.constantTemporal(e)?.isNothing == true { invalid("The constant arguments make no ':\(name)' value.") }
+    }
+
+    // The value of a date or time constructor or cast whose arguments are all constants; nil when one is not.
+    static func constantTemporal(_ e: GesExpression) -> GesValue? {
+        switch e.kind {
+        case .cast(let value, let type) where GesCompilerSupport.temporalTypeName(type) != nil:
+            return constantOperand(value).flatMap { GesCompilerSupport.temporalCast($0, type) }
+        case .constructor(let type, let args) where GesCompilerSupport.temporalTypeName(type) != nil:
+            var values: [GesValue] = []
+            for argument in args {
+                guard let value = constantOperand(argument.value) else { return nil }
+                values.append(value)
+            }
+            return GesCompilerSupport.temporalConstruct(type, args.map(\.label), values)
+        default:
+            return nil
+        }
+    }
+
+    private static func constantOperand(_ e: GesExpression) -> GesValue? { GesAstOptimizer.evaluate(e) ?? constantTemporal(e) }
+
+    private func constructor(_ type: String, _ args: [GesArgument], _ e: GesExpression, _ types: [String: String]) {
         func invalid() { report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type) }
 
         if ["__split", "__splitWhitespace"].contains(type) { return }
+        if type == "handlerSet" { return handlerSetConstructor(args, e) }
+        if let name = GesCompilerSupport.temporalTypeName(type) { return temporalConstructor(type, name, args, e) }
         if ["record", "range", "series", "number", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler"].contains(type) {
             if type == "message" {
                 var isLiteral = false
@@ -417,11 +1183,19 @@ final class GesAstValidator {
             labels = record.fields.compactMap(\.label)
         } else if let external = catalog?.types.first(where: { $0.name == type }) {
             labels = external.fields.map(\.name)
+        } else if schemaTypes[type] != nil {
+            return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Schema type ':\(type)' has no constructor.")
         } else {
             return report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "Unknown type ':\(type)' in this program.")
         }
         if args.filter({ $0.label == "_" }).count > labels.filter({ $0 == "_" }).count { invalid() }
         let named = Set(labels.filter { $0 != "_" })
-        for argument in args where argument.label != "_" && !named.contains(argument.label) { invalid() }
+        for argument in args where argument.label != "_" {
+            if !named.contains(argument.label) {
+                invalid()
+            } else if let field = records[type]?.fields.first(where: { $0.name == argument.label }) {
+                handleView(argument.value, field.type, types)
+            }
+        }
     }
 }

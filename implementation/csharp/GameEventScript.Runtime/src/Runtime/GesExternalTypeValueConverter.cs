@@ -10,12 +10,13 @@ namespace GameEventScript.Runtime;
 internal static class GesExternalTypeValueConverter
 {
     internal static GesValue CoerceToDeclaredType(in GesValue value, GesExternalTypeParameterDefinition definition)
-        => CoerceToDeclaredType(in value, definition.Kind, definition.Unit, definition.TypeName);
+        => CoerceToDeclaredType(in value, definition.Kind, definition.Unit);
 
     internal static GesValue CoerceToDeclaredType(in GesValue value, GesExternalTypeFieldDefinition definition)
-        => CoerceToDeclaredType(in value, definition.Kind, definition.Unit, definition.TypeName);
+        => CoerceToDeclaredType(in value, definition.Kind, definition.Unit);
 
-    private static GesValue CoerceToDeclaredType(in GesValue value, GesBytecodeTypeKind? kind, GesQuantityUnit? unit, string typeName)
+    // Dispatches on the declared kind and unit resolved once with the definition, never on its type name.
+    private static GesValue CoerceToDeclaredType(in GesValue value, GesBytecodeTypeKind? kind, GesQuantityUnit unit)
     {
         // Nothing marks an absent value and is never converted into a value of the declared type.
         if (value.Kind == GesBytecodeTypeKind.Nothing)
@@ -23,61 +24,33 @@ internal static class GesExternalTypeValueConverter
             return value;
         }
 
-        if (kind == GesBytecodeTypeKind.Vector &&
-            unit is not null && unit != GesQuantityUnit.UnitNone &&
-            value.ObjectValue is GesSpatialValue vector)
-        {
-            var result = new GesValue();
-            result.SetVector(vector.X, vector.Y, vector.Z, unit.ToStoredUnit());
-            return result;
-        }
-
-        if (kind == GesBytecodeTypeKind.Point &&
-            unit is not null && unit != GesQuantityUnit.UnitNone &&
-            value.ObjectValue is GesSpatialValue point)
-        {
-            var result = new GesValue();
-            result.SetPoint(point.X, point.Y, point.Z, unit.ToStoredUnit());
-            return result;
-        }
-
-        if (kind == GesBytecodeTypeKind.Float &&
-            unit is not null && unit != GesQuantityUnit.UnitNone)
-        {
-            var result = new GesValue();
-            result.SetFloat(value.AsNumeric, unit.ToStoredUnit());
-            return result;
-        }
-
-        return CoerceToDeclaredTypeCore(in value, typeName);
-    }
-
-    private static GesValue CoerceToDeclaredTypeCore(in GesValue value, string typeName)
-    {
         var result = new GesValue();
-        switch (typeName)
+        switch (kind)
         {
-            case "Nothing":
+            case GesBytecodeTypeKind.Float:
+                // Without a unit constraint a Quantity keeps its unit, as an unconstrained Vector or Point does.
+                result.SetFloat(value.AsNumeric, unit != GesQuantityUnit.UnitNone ? unit
+                    : value.Kind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float ? value.ValueUnit : GesQuantityUnit.UnitNone);
+                return result;
+            case GesBytecodeTypeKind.Vector when unit != GesQuantityUnit.UnitNone && value.ObjectValue is GesSpatialValue vector:
+                result.SetVector(vector.X, vector.Y, vector.Z, unit);
+                return result;
+            case GesBytecodeTypeKind.Point when unit != GesQuantityUnit.UnitNone && value.ObjectValue is GesSpatialValue point:
+                result.SetPoint(point.X, point.Y, point.Z, unit);
+                return result;
+            case GesBytecodeTypeKind.Nothing:
                 result.SetNothing();
                 return result;
-            case "Tag":
+            case GesBytecodeTypeKind.Tag:
                 return CoerceToTag(in value);
-            case "Text":
+            case GesBytecodeTypeKind.Text:
                 result.SetText(value.ToText);
                 return result;
-            case "Percentage":
+            case GesBytecodeTypeKind.Percentage:
                 result.SetPercentage(value.AsNumeric);
                 return result;
-            case "Number":
-                // Without a unit constraint a Quantity keeps its unit, as an unconstrained Vector or Point does.
-                result.SetFloat(value.AsNumeric, value.Kind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float ? value.ValueUnit : GesQuantityUnit.UnitNone);
-                return result;
-            case "Boolean":
+            case GesBytecodeTypeKind.Boolean:
                 result.SetBoolean(value.IsTrue);
-                return result;
-            // Unit names are checked only after the constant type names, which keeps those cases a direct dispatch.
-            case var unitName when unitName != "\u00B0" && GesQuantityUnits.ParseTypeName(unitName) is { } unit:
-                result.SetFloat(value.AsNumeric, unit);
                 return result;
             default:
                 return value;

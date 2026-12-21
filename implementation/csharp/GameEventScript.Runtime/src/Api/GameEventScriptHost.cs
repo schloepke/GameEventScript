@@ -65,8 +65,17 @@ public sealed partial class GameEventScriptHost
         _limits = limits ?? GesRuntimeLimits.Default;
         _publishSink = publishSink;
         _clock = clock ?? new GesSystemClock();
+        Storage = new GesStorage(_limits.MaxTransactionLog, _clock) { PendingLimit = _limits.MaxPendingTransactions };
+        Storage.Keys.MaxKeys = _limits.MaxIdempotencyKeys;
+        Storage.Keys.MaxKeysPerParty = _limits.MaxIdempotencyKeysPerParty;
+        _compensationImages.MaxImages = _limits.MaxCompensationImages;
+        HandleResolvers.Add(GesHandleType.TransactionTypeName, new GesHandleBinding(GesHandleType.Transaction, Storage.Log));
+        HandleResolvers.Add(GesHandleType.ConflictTypeName, new GesHandleBinding(GesHandleType.Conflict, Storage.Conflicts));
         _context = new GesContext(this, _random, _limits, _extensionRegistry, _observer);
     }
+
+    // The internal stores of the loaded Programs, the storage limit and the transaction log (specs/HostRuntime.md#storage).
+    internal GesStorage Storage { get; }
 
     /// <summary>
     /// Creates a builder for an independent host.
@@ -76,11 +85,11 @@ public sealed partial class GameEventScriptHost
     /// <summary>
     /// Gets the number of logical messages waiting behind the currently active message.
     /// </summary>
-    public int PendingMessageCount => _queue.Count + _startupQueue.Count + (_delayed?.Count ?? 0);
+    public int PendingMessageCount => _queue.Count + _startupQueue.Count + (_delayed?.Count ?? 0) + _heldCount + ChangeWorkCount;
     /// <summary>
     /// Gets a value indicating whether no message is active or queued.
     /// </summary>
-    public bool IsIdle => !_hasActiveMessage && PendingMessageCount == 0;
+    public bool IsIdle => !_hasActiveMessage && PendingMessageCount == 0 && ReportCount == 0 && !HasChangeDeadline;
     internal GesVirtualMachine? VirtualMachine => _vm;
 
     /// <summary>
@@ -101,7 +110,7 @@ public sealed partial class GameEventScriptHost
     public GesProgramInstance Load(GameEventScriptProgram program, int priority = NormalPriority)
     {
         if (_starting || _executingScript || _startResult is { State: not GesStartState.Ready })
-            throw new InvalidOperationException("Loading is not allowed during initialization, script execution, or after a failed start.");
+            throw new InvalidOperationException("Loading is not allowed during initialization, script execution, or after a failed start without a reset.");
         _ = program ?? throw new ArgumentNullException(nameof(program));
         program.EnsureValid();
         var maxRegisterCount = Math.Min(
@@ -124,17 +133,35 @@ public sealed partial class GameEventScriptHost
                 program);
         }
 
-        var linked = new GesLinkedProgram(program, _extensionRegistry, _externalTypeRegistry);
-        if (IsMessageQueueFull)
+        var declared = DeclareStores(program);
+        GesLinkedProgram linked;
+        try
         {
-            for (var index = 0; index < linked.Handlers.Length; index++)
+            linked = new GesLinkedProgram(program, _extensionRegistry, _externalTypeRegistry, HandleResolvers);
+            foreach (var (typeName, _) in linked.ChangeRequestHandlers)
             {
-                if (!GesSystemEndpoints.IsInitializationName(linked.Handlers[index].Signature.Name)) continue;
-                throw LinkError(GesDiagnosticCodes.LinkInitializationQueueFull, "The host message queue has no capacity for program initialization.", program);
+                if (Storage.IsInternal(typeName) || Storage.Store(typeName) is not { } store)
+                    throw LinkError(GesDiagnosticCodes.LinkInvalidChangeRequestHandler, $"The host has no source for '@{typeName}' that takes change requests.", program);
+                if (store.ReadOnly && _changeParticipants?.ContainsKey(typeName) != true)
+                    throw LinkError(GesDiagnosticCodes.LinkInvalidChangeRequestHandler, $"The source of '@{typeName}' is read only and the host has no participant for it.", program);
+            }
+
+            if (IsMessageQueueFull)
+            {
+                for (var index = 0; index < linked.Handlers.Length; index++)
+                {
+                    if (!GesSystemEndpoints.IsInitializationName(linked.Handlers[index].Signature.Name)) continue;
+                    throw LinkError(GesDiagnosticCodes.LinkInitializationQueueFull, "The host message queue has no capacity for program initialization.", program);
+                }
             }
         }
+        catch
+        {
+            ForgetStores(declared);
+            throw;
+        }
 
-        _vm ??= new GesVirtualMachine((ushort)maxRegisterCount, (ushort)maxCallStackDepth);
+        _vm ??= new GesVirtualMachine((ushort)maxRegisterCount, (ushort)maxCallStackDepth) { ModelChecks = ModelChecks, HandleCache = HandleCache };
         if (!_vm.PrepareCapacity(linked))
             _pendingVmWarmupCapacity = Math.Max(_pendingVmWarmupCapacity, linked.RequiredRegisterCapacity);
 
@@ -154,11 +181,13 @@ public sealed partial class GameEventScriptHost
 
         instance.NextRegistration = _instances;
         _instances = instance;
+        ChangeHandlers();
         if (initialization.Count > 0)
         {
             var message = GesSystemEndpoints.CreateInitializationMessage();
+            instance.Initialization = Sort(initialization.ToArray());
             // No host callbacks occur between the capacity check and this initialization enqueue.
-            var pending = new GesPendingMessage(message, Sort(initialization.ToArray()), [], ++_lastSendId, instance);
+            var pending = new GesPendingMessage(message, instance.Initialization, [], ++_lastSendId, instance);
             _idleSinceMicroseconds = null;
             if (IsReady) _queue.Enqueue(pending);
             else _startupQueue.Enqueue(pending);
@@ -166,6 +195,89 @@ public sealed partial class GameEventScriptHost
 
         else if (IsReady) instance.StartResult = new(GesStartState.Ready);
         return instance;
+    }
+
+    // Declares the internal store of each `handle` of the Program, roots before the types keyed by them, and returns the
+    // names of the stores it created, which a failed Load takes back. A type another loaded Program declared with the
+    // same hash shares its store.
+    private List<string>? DeclareStores(GameEventScriptProgram program)
+    {
+        List<(string Name, GesStoreTypeLayout Layout)>? pending = null;
+        foreach (var bind in program.Bindings.Entries)
+            if (bind.Kind == GesBinaryBindKind.StoreType)
+                (pending ??= []).Add((program.StringConstants.Resolve(bind.Name), GesStoreTypeLayout.Read(bind.ArgumentNames)));
+        if (pending is null) return null;
+        List<string>? created = null;
+        try
+        {
+            while (pending.Count > 0)
+            {
+                var progress = false;
+                for (var index = 0; index < pending.Count; index++)
+                {
+                    var (name, layout) = pending[index];
+                    GesHandleType? root = null;
+                    if (layout.Rooted)
+                    {
+                        var rootName = program.StringConstants.Resolve(layout.RootName);
+                        if (!HandleResolvers.TryGetValue(rootName, out var rootBinding))
+                        {
+                            if (pending.Exists(item => item.Name == rootName)) continue;
+                            throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The internal handle type {name} is keyed by {rootName}, which no Program declares.", program);
+                        }
+
+                        // An external root links through the Program's HandleType binding, which checks its schema hash.
+                        root = rootBinding.Type;
+                    }
+
+                    pending.RemoveAt(index--);
+                    progress = true;
+                    var key = layout.Parted || !layout.Rooted ? StoreKey(layout, layout.Parted) : default;
+                    var type = GesHandleType.CreateInternal(name, program.StringConstants.Resolve(layout.StateName), key, root, layout.Parted);
+                    if (HandleResolvers.TryGetValue(name, out var existing) && existing.Resolver is not GesInternalStore { Type.IsInternal: true })
+                        throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The handle type {name} has a resolver of the host and cannot be declared internal.", program);
+                    // The validator knows only the store's own key; the root's key is known once the root is linked.
+                    if (layout.EntryBytes < 8 + KeyBytes(type))
+                        throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"The internal handle type {name} declares fewer entry bytes than its key needs.", program);
+                    var store = Storage.Declare(type, layout.Hash, layout.EntryBytes, out var made)
+                        ?? throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, $"A loaded Program declares the internal handle type {name} differently.", program);
+                    if (!made) continue;
+                    HandleResolvers.Add(name, new GesHandleBinding(type, store));
+                    (created ??= []).Add(name);
+                }
+
+                if (!progress) throw LinkError(GesDiagnosticCodes.LinkMismatchedStoreType, "The internal handle types of the Program are keyed in a cycle.", program);
+            }
+        }
+        catch
+        {
+            ForgetStores(created);
+            throw;
+        }
+
+        return created;
+    }
+
+    // The bytes of a type's key at its largest: a Text 2 plus its maximum length, an integer 8; a part adds to its root's key.
+    private static long KeyBytes(GesHandleType type)
+        => type.Id is { } id ? KeyBytes(id) : (type.Root is { } root ? KeyBytes(root) : 0) + (type.Part is { } part ? KeyBytes(part) : 0);
+
+    private static long KeyBytes(GesHandleKey key) => key.IsText ? 2 + key.MaxLength : 8;
+
+    private static GesHandleKey StoreKey(GesStoreTypeLayout layout, bool part)
+        => part
+            ? GesHandleType.InternalKey((layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength)
+            : GesHandleType.InternalKey((layout.Flags & GesStoreTypeLayout.IdText) != 0, layout.IdMinimum, layout.IdMaximum, layout.IdMaxLength);
+
+    // Takes back the stores a failed Load created, newest first, so a keyed type goes before its root.
+    private void ForgetStores(List<string>? created)
+    {
+        if (created is null) return;
+        for (var index = created.Count - 1; index >= 0; index--)
+        {
+            HandleResolvers.Remove(created[index]);
+            Storage.Forget(created[index]);
+        }
     }
 
     private static GesDynamicLinkException LinkError(string code, string message, GameEventScriptProgram program)
@@ -261,11 +373,57 @@ public sealed partial class GameEventScriptHost
     /// <returns><see langword="true"/> when the host queue accepted the message; otherwise <see langword="false"/>.</returns>
     /// <remarks>The matching handler snapshot is captured when the message is enqueued. This method never invokes the publish sink or pumps the host.</remarks>
     /// <exception cref="ArgumentNullException">Thrown when <paramref name="message"/> is <see langword="null"/>.</exception>
+    /// <exception cref="GesWireException">An argument contains a handle that carries a ref (<c>wire.unresolvedRef</c>).</exception>
     public bool Receive(GameEventScriptMessage message)
     {
         _ = message ?? throw new ArgumentNullException(nameof(message));
+        RejectRefs(message);
         if (!IsReady || message.Name.Length == 0 || GesSystemEndpoints.IsInitializationName(message.Name)) return false;
         return EnqueueMessage(message) != 0;
+    }
+
+    /// <summary>
+    /// Turns the ref a handle read from a document carries into a version through the resolver of its type.
+    /// </summary>
+    /// <param name="handle">The handle; one without a ref is returned unchanged.</param>
+    /// <returns>The handle carrying the version its resolver named for the ref, or <see langword="null"/> when the resolver returned Nothing because no such ref exists.</returns>
+    /// <remarks>Messages and values passed to the host must not contain refs; see specs/HostRuntime.md#handles.</remarks>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="handle"/> is <see langword="null"/>.</exception>
+    /// <exception cref="GesHandleException">No resolver is registered for the type, the resolver failed, or it returned no valid version.</exception>
+    /// <exception cref="GesFatalRuntimeException">The resolver threw one; it is rethrown unchanged.</exception>
+    public GesHandle? ResolveRef(GesHandle handle)
+    {
+        _ = handle ?? throw new ArgumentNullException(nameof(handle));
+        if (handle.Ref.IsNothing) return handle;
+        GesHandleBinding? binding = null;
+        HandleResolvers.TryGetValue(handle.TypeName, out binding);
+        return GesHandleStates.ResolveRef(binding, handle);
+    }
+
+    // The resolvers by handle type name: those the builder registered, the transaction log and the internal store of each
+    // `handle` a loaded Program declares (specs/HostRuntime.md#storage). Linked Programs share this dictionary.
+    internal Dictionary<string, GesHandleBinding> HandleResolvers { get; } = new(StringComparer.Ordinal);
+
+    // Whether model answers are checked like Record answers (GesHostBuilder.WithModelChecks).
+    internal bool ModelChecks { get; init; }
+
+    // A ref never reaches the VM; the check runs before anything is enqueued.
+    // A message that would carry an internal handle out of the host is a fault (specs/HostRuntime.md#storage).
+    internal void RejectInternal(GameEventScriptMessage message)
+    {
+        var index = GesHandleStates.InternalArgument(message, Storage);
+        if (index < 0) return;
+        var label = message.Arguments.NameAt(index);
+        var symbol = message.Name + "." + (label.Length > 0 ? label : index.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        throw GesHandleStates.Fault(GesDiagnosticCodes.RuntimeInternalHandleOutbound, $"{symbol} holds a handle of an internal type, which never leaves the host.", symbol);
+    }
+
+    internal static void RejectRefs(GameEventScriptMessage message)
+    {
+        var index = GesHandleStates.RefArgument(message);
+        if (index < 0) return;
+        var label = message.Arguments.NameAt(index);
+        throw GesHandleStates.UnresolvedRef(message.Name + "." + (label.Length > 0 ? label : index.ToString(System.Globalization.CultureInfo.InvariantCulture)));
     }
 
     /// <summary>
@@ -291,18 +449,31 @@ public sealed partial class GameEventScriptHost
         BeginStep();
         var remaining = opcodeBudget;
         var runtimeLimitReached = false;
+        // A handler that resumes sees the leases of this frame.
+        if (_hasActiveMessage && _leases is not null) AdvanceLeases();
 
         while (remaining > 0)
         {
             if (!_hasActiveMessage)
             {
+                if (_leases is not null) AdvanceLeases();
+                if (!_starting && ReportCount > 0) ApplyReports();
+                if (!_starting && _heldArrived) ReleaseHeld();
                 if (!_starting) PromoteDelayed();
-                if (!_starting && _limits.MaxProcessedMessagesPerRun > 0 && _stepProcessedMessages >= _limits.MaxProcessedMessagesPerRun && _queue.Count > 0)
+                if (!_starting) ExpireChanges();
+                if (!_starting && _limits.MaxProcessedMessagesPerRun > 0 && _stepProcessedMessages >= _limits.MaxProcessedMessagesPerRun && (_queue.Count > 0 || ChangeWorkCount > 0))
                 {
                     _context.RecordRuntimeLimitReached(nameof(GesRuntimeLimits.MaxProcessedMessagesPerRun), "Message processing limit reached before the host became idle.", _limits.MaxProcessedMessagesPerRun);
                     runtimeLimitReached = true;
                     break;
                 }
+                if (!_starting && ChangeWorkCount > 0)
+                {
+                    ProcessNextChange();
+                    _stepProcessedMessages++;
+                    continue;
+                }
+
                 if (!StartNextMessage()) break;
             }
 
@@ -359,7 +530,18 @@ public sealed partial class GameEventScriptHost
                 CompleteInitialization();
                 _hasActiveMessage = false;
                 _stepProcessedMessages++;
+                if (_activeMessage.Timer is { } timer) CompleteTimerDispatch(timer);
                 continue;
+            }
+
+            if (next.ResolvedArguments is not null)
+            {
+                var (argument, failure) = SkippedArgument(next);
+                if (argument >= 0)
+                {
+                    SkipDispatch(next, argument, failure);
+                    continue;
+                }
             }
 
             StartHandler(next);
@@ -388,6 +570,7 @@ public sealed partial class GameEventScriptHost
                 _executingScript = true;
                 _vm!.Begin(next.Instance!.LinkedProgram, _activeMessage.Message,
                     next.MatchArguments, next.EntryAddress, next.DispatchSignatureId, _context);
+                _vm.SeedHandleSnapshot(_activeMessage.Snapshot);
             }
             catch (GesFatalRuntimeException exception)
             {
@@ -434,6 +617,15 @@ public sealed partial class GameEventScriptHost
 
     internal bool EmitFromContext(GameEventScriptMessage message)
     {
+        // Pumping already rejects Reset, so the hot path skips the guard.
+        if (_pumping) return EmitFromContextCore(message);
+        _callbackDepth++;
+        try { return EmitFromContextCore(message); }
+        finally { _callbackDepth--; }
+    }
+
+    private bool EmitFromContextCore(GameEventScriptMessage message)
+    {
         var id = _random.HasActiveScopeFault ? 0 : EnqueueMessage(message, _initializationInstance is not null);
         _stepEmittedMessages++;
         if (_initializationInstance is not null) _initializationEmits++;
@@ -443,6 +635,16 @@ public sealed partial class GameEventScriptHost
 
     internal GesPublishResult PublishFromContext(GameEventScriptMessage message)
     {
+        // Pumping already rejects Reset, so the hot path skips the guard.
+        if (_pumping) return PublishFromContextCore(message);
+        _callbackDepth++;
+        try { return PublishFromContextCore(message); }
+        finally { _callbackDepth--; }
+    }
+
+    private GesPublishResult PublishFromContextCore(GameEventScriptMessage message)
+    {
+        RejectInternal(message);
         if (_initializationInstance is not null) _initializationPublishes++;
         var randomScopeFault = _random.HasActiveScopeFault;
         // A publish owns its ID even without local recipients; the local entry reuses it.
@@ -522,13 +724,32 @@ public sealed partial class GameEventScriptHost
             HandlerName: _activeHandler?.DispatchSignatureId,
             TechnicalDetails: technicalDetails);
 
+    // The wall clock that `:host.now()` reads, the system's by default, and its reading for the running logical message, which the
+    // first call takes (specs/HostRuntime.md#wall-clock).
+    internal IGesWallClock WallClock { get; init; } = SystemWallClock;
+
+    internal static readonly GesSystemWallClock SystemWallClock = new();
+    private long _wallReading;
+    private bool _wallRead;
+
+    internal long ReadWallClock()
+    {
+        if (_wallRead) return _wallReading;
+        _wallReading = WallClock.UnixMilliseconds;
+        _wallRead = true;
+        return _wallReading;
+    }
+
     private bool StartNextMessage()
     {
         if (!(_starting ? _startupQueue : _queue).Dequeue(out _activeMessage)) return false;
+        _wallRead = false;
         _initializationInstance = _activeMessage.Initialization;
         _initializationOpcodes = _initializationEmits = _initializationPublishes = 0;
         _initializationDiagnostic = null;
         _hasActiveMessage = true;
+        if (_activeMessage.Timer is { } timer) StartTimerDispatch(timer);
+        else if (_activeMessage.Watcher is { } watcher) StartWatchDispatch(watcher, _activeMessage.Id);
         return true;
     }
 
@@ -587,10 +808,12 @@ public sealed partial class GameEventScriptHost
         return id;
     }
 
-    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount >= _limits.MaxQueuedMessages;
+    // Watchers and the repeats waiting for a pending change request take places in the queue as well.
+    private bool IsMessageQueueFull => _limits.MaxQueuedMessages > 0 && PendingMessageCount + WatchingCount + _waitingRepeats >= _limits.MaxQueuedMessages;
 
     private bool EnqueuePlan(GesPendingMessage message, bool initializationOutput)
     {
+        ReplaceLatest(message.Message.SignatureId);
         if (IsMessageQueueFull)
         {
             if (initializationOutput)
@@ -601,7 +824,7 @@ public sealed partial class GameEventScriptHost
             return false;
         }
 
-        _queue.Enqueue(message);
+        if (!Admit(message)) return false;
         _idleSinceMicroseconds = null;
         return true;
     }
@@ -611,6 +834,7 @@ public sealed partial class GameEventScriptHost
         var index = entry.MatchArguments ? _exact : _byName;
         var key = entry.MatchArguments ? entry.Signature.SignatureId : entry.Signature.Name;
         index[key] = index.TryGetValue(key, out var entries) ? Insert(entries, entry) : [entry];
+        ChangeHandlers();
     }
 
     private bool Remove(GesSubscriptionEntry entry)
@@ -621,6 +845,7 @@ public sealed partial class GameEventScriptHost
         var updated = Remove(entries, entry);
         if (ReferenceEquals(updated, entries)) return false;
         if (updated.Length == 0) index.Remove(key); else index[key] = updated;
+        ChangeHandlers();
         return true;
     }
 
@@ -646,6 +871,15 @@ public sealed partial class GameEventScriptHost
         else previous.NextRegistration = current.NextRegistration;
         current.NextRegistration = null;
         RemoveInstanceRegistrations(current);
+        ChangeHandlers();
+        _callbackDepth++;
+        try
+        {
+            DetachTimers(current);
+            DetachWatchers(current);
+            DetachSubscriptions(current);
+        }
+        finally { _callbackDepth--; }
         return true;
     }
 

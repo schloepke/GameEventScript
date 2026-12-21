@@ -3,8 +3,8 @@
 
 using System.Security.Cryptography;
 using System.Text;
-using GameEventScript.Api;
 using System.Text.Json;
+using GameEventScript.Api;
 using GameEventScript.Tests.Conformance;
 
 if (args.Length == 3 && args[0] == "--message-json")
@@ -19,9 +19,15 @@ if (args.Length == 3 && args[0] == "--binary-fuzz") return BinaryFuzzProbe.Run(a
 
 if (args.Length == 3 && args[0] == "--number-text") return NumberTextProbe.Run(args[1], args[2]);
 
+if (args.Length == 3 && args[0] == "--temporal-text") return TemporalTextProbe.Run(args[1], args[2]);
+
+if (args.Length == 3 && args[0] == "--network") return NetworkExport.Run(args[1], args[2]);
+
+if (args.Length == 3 && args[0] == "--schema") return SchemaLayoutExport.Run(args[1], args[2]);
+
 if (args.Length != 2)
 {
-    Console.Error.WriteLine("Usage: runtime-fixture-exporter <source-requests.json> <artifacts-output-directory>");
+    Console.Error.WriteLine("Usage: runtime-fixture-exporter <source-requests.json> <artifacts-output-directory>\n       runtime-fixture-exporter --network <network-requests.json> <artifacts-output-directory>\n       runtime-fixture-exporter --schema <schema-requests.json> <artifacts-output-directory>");
     return 2;
 }
 using var requests = JsonDocument.Parse(File.ReadAllBytes(args[0]));
@@ -41,6 +47,8 @@ foreach (var testCase in requests.RootElement.EnumerateArray())
     {
         var builder = new GesProgramBuilder().WithExternalTypeCatalog(GameEventScriptConformanceExternalTypes.Catalog);
         foreach (var source in group) builder.AddScript(source.GetProperty("text").GetString()!, source.GetProperty("name").GetString()!);
+        var handleSchemas = testCase.GetProperty("handleSchemas").EnumerateArray().Select((text, index) => new GesSchemaSource($"handles-{index + 1}.gess", text.GetString()!)).ToArray();
+        if (handleSchemas.Length > 0) builder.WithHandleTypes(GesSchemaSet.Parse(handleSchemas).HandleTypes);
         var debug = GesDebugInfoOptions.None;
         foreach (var option in testCase.GetProperty("debugInfo").EnumerateArray())
             debug |= option.GetString() switch

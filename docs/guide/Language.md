@@ -14,7 +14,7 @@ The [changelog](../../CHANGELOG.md) identifies changes since the last release.
 ## Run your first script
 
 Install one CLI from a repository checkout. The C# installer needs the repository's
-.NET SDK and the .NET 8 runtime; the Swift installer needs Swift 6 or newer.
+.NET SDK and the .NET 8 runtime; the Swift installer needs Swift 6.1 or newer.
 These commands build and install the tool locally. For NuGet tool installation
 (since 0.3.0) and standalone downloads, see [CLI installation](distribution/Tools.md).
 The CLI is not a SwiftPM library product.
@@ -134,9 +134,18 @@ areas (`2m²`), volumes (`0.5m³`), intensities (`0.014W/m²`), levels (`6dB`),
 thermal conductance (`3kW/K`), heat capacity (`2kJ/K`), pressures (`101.3kPa`),
 densities (`1000kg/m³`), specific energies (`46MJ/kg`) and heat capacities
 (`4.18kJ/(kg·K)`), torques (`5N·m`), moments of inertia (`2kg·m²`), angular
-accelerations (`90°/s²`), mass flows (`3kg/s`), resistances (`4.7kΩ`) or
-charges (`2Ah`).
-Prefixed spellings like `250ms`, `2km` or `2t` are converted to the base unit.
+accelerations (`90°/s²`), mass flows (`3kg/s`), resistances (`4.7kΩ`),
+charges (`2Ah`), data sizes (`512KiB`) and rates (`8Mbit/s`), user-interface
+lengths (`12dp`, `1.5em`, `40ch`), impulses (`3N·s`), spring stiffness (`200N/m`),
+damping (`15N·s/m`), volume flows (`2L/s`), area densities (`40kg/m²`),
+attenuation (`3dB/km`), capacitance (`100µF`), illuminance (`500lx`), luminous
+flux (`800lm`), magnetic fields (`50µT`), thermal conductivity
+(`0.6W/(m·K)`), energy per area (`2J/cm²`), inductance (`10mH`), radiation
+doses (`2mSv`) or range per power (`50m/kW`).
+Prefixed spellings like `250ms`, `2km`, `2t`, `1KiB` or `3rpm` are converted to
+the base unit, here `0.25s`, `2000m`, `2000kg`, `1024B` and `18°/s`. Write the
+unit directly after the number and mind its case: `2T` is two tesla, `2t` two
+tonnes, and `5KB` is rejected because it could mean `kB` or `KiB`.
 Units follow physics where it is defined: `10m / 2s` is `5m/s`, `2kg * 3m/s²`
 is `6N`, `2m * 3m` is `6m²`, `(3m)²` is `9m²`, `1 / 2s` is `0.5Hz` and
 `12V / 2A` is `6Ω`; a force times a length stays energy (`2N * 3m` is `6J`),
@@ -151,12 +160,58 @@ means `base + base * bonus`. The example therefore prints `Damage: 120`, while
 `base` remains `100`. Similarly, `100 - 20%` gives `80`. The Percentage type
 matters: `100 + 0.2` is ordinary addition and gives `100.2`.
 
-There is no mutable global script state. Each handler invocation has fresh local
-bindings. Keep persistent state in your application, or pass immutable data
-along in subsequent messages. Native handlers and extensions can perform the
-required game-state changes; their side effects and persistence are owned by
-your application. Script immutability does not make these calls pure, and the
-runtime cannot roll back their external effects. See
+> **Since: 0.7.0** — date and time values
+
+Dates, times and amounts of time have their own types, written as constructors over ISO 8601 text or numbers:
+
+```ges
+on Main(args) {
+    let due be :Date("2026-12-16")
+    let reminder be due - :Duration("P3D")
+    let meeting be :Instant(:DateTime(due, :Time("09:30")), offset: "+01:00")
+    emit ConsoleOut("Due ", due.iso, ", week ", due.week, ", remind on ", reminder.iso, ", meeting at ", meeting.iso)
+}
+```
+
+This prints `Due 2026-12-16, week 51, remind on 2026-12-13, meeting at 2026-12-16T08:30Z`. A month added to January 31
+gives the last day of February, `:Duration("P1D")` and `:Duration("PT24H")` stay different (a day is a calendar step, 24
+hours an exact length), and mixing types that do not fit, such as a Date plus `20s`, gives `nothing`. `emit after
+:Duration("PT0.5S") Tick()` waits like `emit after 0.5s Tick()`. The forms, parts and rules are in
+[date and time semantics](../../specs/Semantics/Time.md).
+
+There are no global variables. Each handler invocation has fresh local
+bindings. State that outlives a handler lives in your application, in the
+messages you send, or in an internal store that the program declares itself.
+
+> **Since: 0.7.0** — internal stores and transactions
+
+`handle` declares a store whose entries the host keeps, one record per key, and
+a `transaction` block changes it all at once or not at all:
+
+```ges
+record :Unit as { hp: :Number clamped between 0 and 100 default 50 }
+handle @Unit of :Unit with id :Number integer between 1 and 999
+
+on Hit(id, damage) {
+  let result be transaction {
+    subtract damage from @Unit(id).hp
+  }
+  if result.status is #rejected { emit Failed(reason: result.reason) }
+  emit Health(hp: @Unit(id).hp)
+}
+```
+
+Inside the block, verbs such as `set`, `add` and `append` stage changes, and
+reads still see the stores as they were before the block. The host then applies
+every change or none, and the block cannot send messages. A missing entry reads
+as `nothing`. [Keep and change state with stores](Stores.md) walks through
+stores, transactions and their host API; the rules are in
+[internal stores](../../specs/Language.md#internal-stores) and
+[transactions](../../specs/Language.md#transactions).
+
+Native handlers and extensions can perform other game-state changes; their side
+effects and persistence are owned by your application. A transaction never
+rolls back their external effects. See
 [state ownership](../../specs/Language.md#state-ownership).
 
 ## Missing values and decisions
@@ -351,6 +406,24 @@ on Ready() {
 The CLI waits for delayed work in batch mode. Embedded hosts remain synchronous:
 your application's event loop or optional bridge runner resumes processing when
 work becomes due. `emit after 10 Ready()` is invalid because `10` has no time unit.
+
+> **Since: 0.7.0** — named timers
+
+Name a delayed send to replace or cancel it later: `emit after 30s named 'timeout' GiveUp()`
+schedules a timeout, and sending it again with the same name restarts it.
+`emit every 1s named 'beat' Heartbeat()` repeats until `cancel 'beat'` stops it;
+`cancel named` stops all named timers of the program and `cancel all` also its
+unnamed delayed sends. See [named timers](../../specs/Language.md#named-timers-and-heartbeats).
+
+> **Since: 0.7.0** — deferred sends
+
+A deferred send waits for a store event instead of a time:
+`emit on change of @Unit(id) Redraw(unit: @Unit(id))` sends `Redraw` after the
+handler whose transaction changed that entry. `creation` and `removal` watch
+other events, `success`, `failure`, `conflict` and `result` watch the outcome
+of a transaction, and `every … named` repeats until `cancel`. See
+[react to changes](Stores.md#react-to-changes) and
+[deferred sends](../../specs/Language.md#deferred-sends).
 
 ## Explore and debug
 

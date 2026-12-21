@@ -282,6 +282,146 @@ message:
 
 ---
 
+## Test: byte-quantity
+
+> **Since: 0.7.0**
+
+This case verifies that a data size uses the byte symbol `B`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "byte-quantity"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"B\",\"value\":\"1048576\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"B\",\"value\":\"1048576\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: conductivity-quantity
+
+> **Since: 0.7.0**
+
+This case verifies that a new derived unit uses its canonical symbol with a middle dot.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "conductivity-quantity"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"W/(m·K)\",\"value\":\"0.6\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"W/(m·K)\",\"value\":\"0.6\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: character-quantity
+
+> **Since: 0.7.0**
+
+This case verifies that a user-interface length in characters uses the symbol `ch`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "character-quantity"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"ch\",\"value\":\"40\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"ch\",\"value\":\"40\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: meter-per-watt-quantity
+
+> **Since: 0.7.0**
+
+This case verifies that a range per power uses the symbol `m/W`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "meter-per-watt-quantity"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"m/W\",\"value\":\"0.05\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Number\",\"unit\":\"m/W\",\"value\":\"0.05\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
 ## Test: angular-speed-vector
 
 This case verifies a vector carrying a derived non-ASCII unit symbol.
@@ -579,6 +719,40 @@ message:
 
 ---
 
+## Test: vector-number-writing
+
+Binary64 components below 1e17 write plain digits and from 1e17 on an exponent, by the
+[number writing rule](../../../specs/MessageFormat.md#number-writing), whatever spelling the input used.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "vector-number-writing"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Vector\",\"unit\":\"m\",\"x\":\"1e15\",\"y\":\"1.5e16\",\"z\":\"100000000000000000\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Vector\",\"unit\":\"m\",\"x\":\"1000000000000000\",\"y\":\"15000000000000000\",\"z\":\"1e17\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
 ## Test: point
 
 This case verifies point.
@@ -740,6 +914,231 @@ message:
   json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"labels\":[\"value\",\"_\",\"_\"],\"name\":\"Done\",\"type\":\"Handler\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
   messageSignatureId: "Done(value)"
   argumentCount: 1
+```
+
+---
+
+## Test: type-value
+
+This case verifies that a type value writes its canonical reference text and round-trips.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":Quantity(m/s²)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":Quantity(m/s²)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: type-value-handle
+
+This case verifies that a projected handle type round-trips as a type value.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-handle"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\"@Drone(:View)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\"@Drone(:View)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: type-value-list
+
+This case verifies that a List type round-trips as a type value in its canonical text. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-list"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":List(:List(@Drone(:View)) exactly 2) max 3\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":List(:List(@Drone(:View)) exactly 2) max 3\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: type-value-list-non-canonical
+
+This case verifies that a List type with other spacing than the canonical text is invalid. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-list-non-canonical"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":List( :Actor )  max 3\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: type-value-non-canonical
+
+This case verifies that a type value with another unit spelling than the canonical one is invalid.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "type-value-non-canonical"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"type\":\"Type\",\"value\":\":Quantity(m/s^2)\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handler-set
+
+This case verifies that a handler set writes its signatures in order and round-trips.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handler-set"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"handlers\":[{\"labels\":[\"level\"],\"name\":\"SetLevel\"},{\"labels\":[],\"name\":\"Stop\"}],\"type\":\"HandlerSet\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"handlers\":[{\"labels\":[\"level\"],\"name\":\"SetLevel\"},{\"labels\":[],\"name\":\"Stop\"}],\"type\":\"HandlerSet\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handler-set-repeated
+
+This case verifies that a handler set with a repeated signature is invalid.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handler-set-repeated"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"handlers\":[{\"labels\":[],\"name\":\"Stop\"},{\"labels\":[],\"name\":\"Stop\"}],\"type\":\"HandlerSet\"}}],\"name\":\"Done\",\"tags\":[\"ready\"]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
 ```
 
 ---
@@ -1812,6 +2211,452 @@ messageApi:
     name: "Done"
     args: []
   json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"base64\":\"-_8=\",\"type\":\"Bytes\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-text-id
+
+A Handle carries its type name and a Text id.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-text-id"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"drone.brakk\"},\"name\":\"Unit\",\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"drone.brakk\"},\"name\":\"Unit\",\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handle-integer-id
+
+An integer id is a unitless Number.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-integer-id"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"42\"},\"name\":\"Target\",\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"42\"},\"name\":\"Target\",\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handle-revision
+
+A revision is an integer Number.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-revision"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"scout\"},\"name\":\"Unit\",\"type\":\"Handle\",\"version\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"scout\"},\"name\":\"Unit\",\"type\":\"Handle\",\"version\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handle-hash
+
+A hash version is 20 or 32 Bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-hash"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"scout\"},\"name\":\"Unit\",\"type\":\"Handle\",\"version\":{\"base64\":\"AAECAwQFBgcICQoLDA0ODxAREhM=\",\"type\":\"Bytes\"}}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"scout\"},\"name\":\"Unit\",\"type\":\"Handle\",\"version\":{\"base64\":\"AAECAwQFBgcICQoLDA0ODxAREhM=\",\"type\":\"Bytes\"}}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handle-composite
+
+A composite writes its root's id and version and its part.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-composite"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"scout\"},\"name\":\"Slot\",\"part\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"type\":\"Handle\",\"version\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"scout\"},\"name\":\"Slot\",\"part\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"3\"},\"type\":\"Handle\",\"version\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"7\"}}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handle-map-key
+
+Handle keys follow the Text keys of a Map.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-map-key"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"type\":\"Handle\"},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"b\"},\"name\":\"Unit\",\"type\":\"Handle\"},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"}}],\"type\":\"Map\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"entries\":[{\"key\":\"label\",\"value\":{\"type\":\"Text\",\"value\":\"x\"}},{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"type\":\"Handle\"},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"b\"},\"name\":\"Unit\",\"type\":\"Handle\"},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"}}],\"type\":\"Map\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  messageSignatureId: "Done(value)"
+  argumentCount: 1
+```
+
+---
+
+## Test: handle-key-version
+
+A Map key Handle has no version.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-key-version"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"entries\":[{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"type\":\"Handle\",\"version\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}}],\"type\":\"Map\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-key-duplicate
+
+Equal Handle keys are duplicates.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-key-duplicate"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"entries\":[{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"type\":\"Handle\"},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}},{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"type\":\"Handle\"},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"2\"}}],\"type\":\"Map\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-record-key
+
+Record keys are Text only.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-record-key"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"entries\":[{\"key\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"type\":\"Handle\"},\"value\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1\"}}],\"name\":\"Item\",\"type\":\"Record\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-id-unit
+
+An id has no unit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-id-unit"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Number\",\"unit\":\"m\",\"value\":\"1\"},\"name\":\"Unit\",\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-id-binary64
+
+An id has integer storage.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-id-binary64"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Number\",\"unit\":\"\",\"value\":\"1.5\"},\"name\":\"Unit\",\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-name
+
+The name is a type name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-name"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"unit\",\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-version-bytes
+
+A hash version has 20 or 32 bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-version-bytes"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"type\":\"Handle\",\"version\":{\"base64\":\"oLcL\",\"type\":\"Bytes\"}}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
+  roundTripJson: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+message:
+  error: "message.invalidValue"
+```
+
+---
+
+## Test: handle-extra-field
+
+A Handle has no other fields.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: "handle-extra-field"
+messageApi:
+  signature:
+    name: "Done"
+    parameters:
+      - "value"
+  message:
+    name: "Done"
+    args: []
+  json: "{\"message\":{\"args\":[{\"name\":\"value\",\"value\":{\"id\":{\"type\":\"Text\",\"value\":\"a\"},\"name\":\"Unit\",\"ref\":{\"type\":\"Text\",\"value\":\"x\"},\"type\":\"Handle\"}}],\"name\":\"Done\",\"tags\":[]},\"version\":1}"
   roundTripJson: true
 ```
 

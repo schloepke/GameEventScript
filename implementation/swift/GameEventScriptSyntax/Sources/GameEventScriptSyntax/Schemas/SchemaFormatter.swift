@@ -7,13 +7,13 @@
         var output = ""
         var previous: GesSchemaDeclarationKind?
         for declaration in source.declarations {
-            let simple = declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .tagSet
+            let simple = declaration.kind == .constant || declaration.kind == .parameter || declaration.kind == .tagSet || declaration.kind == .union
             if let last = previous, !(simple && last == declaration.kind) { output += "\n" }
             previous = declaration.kind
             role("wire", declaration.wireGroup, &output)
             role("model", declaration.modelGroup, &output)
             switch declaration.kind {
-            case .constant: output += "constant $\(declaration.name) be \(declaration.value!.text)\n"
+            case .constant: output += (declaration.isShared ? "shared " : "") + "constant $\(declaration.name) be \(declaration.value!.text)\n"
             case .parameter:
                 output += "parameter \(declaration.name): "
                 type(declaration.type!, &output, "")
@@ -65,15 +65,55 @@
                 }
                 output += "\n"
             case .messages:
-                output += "messages :\(declaration.name) as (\(declaration.members.joined(separator: ", ")))\n"
+                output += "messages \(declaration.name)"
+                if !declaration.fields.isEmpty {
+                    output += "("
+                    for (index, item) in declaration.fields.enumerated() {
+                        if index > 0 { output += ", " }
+                        field(item, &output, "")
+                    }
+                    output += ")"
+                }
+                output += " as (\(declaration.members.joined(separator: ", ")))\n"
             case .tagSet:
                 output += "tags :\(declaration.name) as "
                 tags(declaration.tags, &output)
                 output += "\n"
+            case .union:
+                alternatives("type :\(declaration.name) as ", declaration.union, nil, &output, "")
+                output += "\n"
             case .network:
                 output += "network :\(declaration.name) as {\n"
-                for route in declaration.routes {
-                    output += "  \(route.server ? "server" : "client") \(route.publishes ? "publishes" : "sends") :\(route.root) "
+                for party in declaration.parties {
+                    output += "  party \(party.name): "
+                    type(party.type, &output, "  ")
+                    output += "\n"
+                }
+                for (index, route) in declaration.routes.enumerated() {
+                    if index == declaration.trimIndex { output += "  trim text from client\n" }
+                    if route.subscribes {
+                        output += "  \(route.server ? "server" : "client") subscribes @\(route.root)"
+                        if !route.projection.isEmpty { output += "(:\(route.projection))" }
+                        output += "\n"
+                        continue
+                    }
+                    if route.owns {
+                        output += "  \(route.server ? "server" : "client") owns @\(route.root)"
+                        if route.block {
+                            output += " {\n"
+                            for line in route.lines {
+                                output += "   "
+                                ownsLine(line, &output)
+                                output += "\n"
+                            }
+                            output += "  }"
+                        } else {
+                            ownsLine(route.lines[0], &output)
+                        }
+                        output += "\n"
+                        continue
+                    }
+                    output += "  \(route.server ? "server" : "client") \(route.publishes ? "publishes" : "sends") \(route.isMessage ? "" : ":")\(route.root) "
                     switch route.routeClass {
                     case .reliable: output += "reliable"
                     case .latest: output += "latest"
@@ -82,10 +122,83 @@
                     if let rate = route.rate { output += " at most every \(value(rate))" }
                     output += "\n"
                 }
+                if declaration.routes.count == declaration.trimIndex { output += "  trim text from client\n" }
                 output += "}\n"
+            case .projection:
+                output += "projection :\(declaration.name) of :\(declaration.state)"
+                if !declaration.takesAll {
+                    output += " as {\n"
+                    for taken in declaration.taken {
+                        output += "  " + taken.name
+                        if taken.path.count != 1 || taken.path[0] != taken.name { output += ": " + taken.path.joined(separator: ".") }
+                        output += "\n"
+                    }
+                    output += "}"
+                }
+                if let filter = declaration.filter {
+                    output += " where "
+                    expression(filter, 0, &output)
+                }
+                output += "\n"
+            case .handle:
+                output += "handle @\(declaration.name)"
+                if !declaration.state.isEmpty { output += " of :\(declaration.state)" }
+                switch declaration.form {
+                case .attached: output += " attached to @\(declaration.root)"
+                case .keyed: output += " keyed by @\(declaration.root)"
+                case .lease:
+                    output += " leases @\(declaration.root) idle " + value(declaration.idle!)
+                    if let grace = declaration.grace { output += " grace " + value(grace) }
+                case .plain: break
+                }
+                if let key = declaration.id {
+                    output += declaration.form == .plain ? " with id " : " with part "
+                    type(key, &output, "")
+                }
+                switch declaration.version {
+                case .gesHash: output += " versioned by hash(#ges)"
+                case .sha1: output += " versioned by hash(#sha1)"
+                case .sha256: output += " versioned by hash(#sha256)"
+                case .revision:
+                    output += " versioned by revision"
+                    if let upper = declaration.revision!.constraints.upper { output += " max " + value(upper) }
+                case .none: break
+                }
+                if declaration.conflicts == .keep {
+                    output += " conflicts keep"
+                    if declaration.maxConflicts > 0 { output += " max \(declaration.maxConflicts)" }
+                } else if declaration.conflictsOffset > 0 {
+                    output += " conflicts reject"
+                }
+                if declaration.withoutOverwrite { output += " without overwrite" }
+                if declaration.onRemoveOffset > 0 {
+                    switch declaration.onRemove {
+                    case .keep: output += " on remove keep"
+                    case .cascade: output += " on remove cascade"
+                    case .restrict: output += " on remove restrict"
+                    }
+                }
+                output += "\n"
             }
         }
         return output
+    }
+
+    /// A view or attached type of an `owns` route with its clauses, each part after a space.
+    private static func ownsLine(_ line: GesSchemaOwnsLineSyntax, _ output: inout String) {
+        if line.attached { output += " attached" } else if !line.handle.isEmpty || !line.projection.isEmpty { output += " as" }
+        if !line.handle.isEmpty { output += " @\(line.handle)" }
+        if !line.projection.isEmpty { output += " :\(line.projection)" }
+        if line.sendingState { output += " sending state" }
+        if !line.changesFrom.isEmpty { output += " accepting changes from \(line.changesFrom)" }
+        if let rule = line.changeRule {
+            output += " where "
+            expression(rule, 0, &output)
+        }
+        if let rule = line.visibility {
+            output += " visible where "
+            expression(rule, 0, &output)
+        }
     }
 
     /// The source spelling of an expression on one line.
@@ -114,10 +227,17 @@
         case .literal: output += node.literal!.text
         case .boolean: output += node.boolean ? "true" : "false"
         case .constant: output += "$" + node.name
-        case .name: output += quoted(node.name)
+        case .tag: output += "#" + node.name
+        // A field named self or party is quoted where the bare word reads the entry or the party.
+        case .name: output += node.name == "self" || node.name == "party" ? "`" + node.name + "`" : quoted(node.name)
+        case .`self`: output += "self"
+        case .party: output += "party." + quoted(node.name)
         case .member:
             expression(children[0], 10, &output)
             output += "." + quoted(node.name)
+        case .meta:
+            expression(children[0], 10, &output)
+            output += ".@" + node.name
         case .function where node.name == "atan2" || node.name == "hypot":
             output += node.name + "("
             for (index, child) in children.enumerated() {
@@ -175,9 +295,14 @@
         case .hasValue:
             expression(children[0], 6, &output)
             output += " has value"
-        case .count:
+        case .count, .any, .all:
             expression(children[0], 10, &output)
-            output += "[:count]"
+            output += node.kind == .count ? "[:count" : node.kind == .any ? "[:any" : "[:all"
+            if children.count > 1 {
+                output += " \(node.name) where "
+                expression(children[1], 0, &output)
+            }
+            output += "]"
         case .construct:
             output += ":" + node.name + "("
             for (index, child) in children.enumerated() {
@@ -253,39 +378,75 @@
         output += group == "default" ? "\(role) " : "\(role)(\(group)) "
     }
 
-    // The width up to which a schema field's union stays on one line, as documents print their containers.
+    // The width up to which a schema field stays on one line, as documents print their containers.
     private static let lineWidth = 100
 
-    // A schema field's union stays on one line while it fits; past that, or with an axis block, each further alternative
-    // takes a line of its own with a leading `|`, one level deeper than the field. Message arguments stay on their line.
+    // A schema field breaks where it is too wide; message arguments stay on their line.
     private static func field(_ field: GesSchemaFieldSyntax, _ output: inout String, _ indent: String) {
-        if indent.isEmpty || field.alternatives.count < 2 { return fieldText(field, &output, indent, broken: false) }
-        var inline = ""
-        fieldText(field, &inline, indent, broken: false)
+        let head = (field.unlabeled ? "_ " : "") + "\(field.name): "
+        if !indent.isEmpty { return alternatives(head, field.alternatives, field, &output, indent) }
+        output += head
+        union(field.alternatives, &output, indent)
+        clauses(field, &output, " ")
+    }
+
+    // The alternatives of a schema field or, without one, of a named type, with the field's clauses. They stay on one line
+    // while it fits. Past that, or with an axis block, each further alternative takes a line of its own with a leading `|`,
+    // one level deeper. A line that is still too wide ends with its type, and its clauses follow in groups, each on a line of
+    // its own, the type's one level deeper than the line and the field's one level deeper than the field.
+    private static func alternatives(_ head: String, _ alternatives: [GesSchemaTypeSyntax], _ field: GesSchemaFieldSyntax?, _ output: inout String, _ indent: String) {
+        var inline = head
+        union(alternatives, &inline, indent)
+        clauses(field, &inline, " ")
         if !inline.unicodeScalars.contains("\n") && indent.unicodeScalars.count + inline.unicodeScalars.count <= lineWidth {
             output += inline
-        } else {
-            fieldText(field, &output, indent, broken: true)
+            return
+        }
+        let inner = field == nil || alternatives.count > 1 ? indent + "  " : indent
+        for (index, item) in alternatives.enumerated() {
+            let start = index == 0 ? indent : inner
+
+            func line(_ typeLead: String, _ fieldLead: String) -> String {
+                var text = index == 0 ? head : "| "
+                alternative(item, &text, inner, typeLead)
+                if index == alternatives.count - 1 { clauses(field, &text, fieldLead) }
+                return text
+            }
+
+            if index > 0 { output += "\n" + start }
+            let text = line(" ", " ")
+            output += fits(start + text) ? text : line("\n" + start + "  ", "\n" + indent + "  ")
         }
     }
 
-    private static func fieldText(_ field: GesSchemaFieldSyntax, _ output: inout String, _ indent: String, broken: Bool) {
-        if field.unlabeled { output += "_ " }
-        output += "\(field.name): "
-        union(field.alternatives, &output, indent, broken: broken)
-        if field.marker == .optional { output += " optional" } else if field.marker == .key { output += " key" }
+    // Whether the first and the last line fit the width; the lines between them are those of an axis block.
+    private static func fits(_ text: String) -> Bool {
+        let lines = text.unicodeScalars.split(separator: "\n", omittingEmptySubsequences: false)
+        return lines.first!.count <= lineWidth && lines.last!.count <= lineWidth
+    }
+
+    // The clauses after a field's type, each behind the lead: a space or a line break with its indentation.
+    private static func clauses(_ field: GesSchemaFieldSyntax?, _ output: inout String, _ lead: String) {
+        guard let field else { return }
+        if field.marker == .optional { output += lead + "optional" } else if field.marker == .key { output += lead + "key" }
+        switch field.block {
+        case .none: break
+        case .word: output += lead + "block word"
+        case .value: output += lead + "block value"
+        case .body: output += lead + "block body"
+        }
         if let computed = field.computed {
-            output += " computed by "
+            output += lead + "computed by "
             expression(computed, 0, &output)
             return
         }
         if let fallback = field.defaultValue {
-            output += " default "
+            output += lead + "default "
             defaultText(fallback, &output)
         }
     }
 
-    /// A record literal prints on one line, `[:]` when it names no field.
+    /// A record literal prints on one line, `[:]` when it names no field; the empty List prints `[]`.
     private static func defaultText(_ fallback: GesSchemaDefaultSyntax, _ output: inout String) {
         if let record = fallback.record {
             if record.isEmpty {
@@ -299,8 +460,12 @@
                 defaultText(entry.value, &output)
             }
             output += "]"
+        } else if fallback.emptyList {
+            output += "[]"
         } else if let tag = fallback.tag {
             output += "#" + tag
+        } else if let text = fallback.text {
+            output += GesText.quoted(text)
         } else if let boolean = fallback.boolean {
             output += boolean ? "true" : "false"
         } else {
@@ -308,24 +473,28 @@
         }
     }
 
-    private static func union(_ alternatives: [GesSchemaTypeSyntax], _ output: inout String, _ indent: String, broken: Bool = false) {
-        let inner = broken ? indent + "  " : indent
-        for (index, alternative) in alternatives.enumerated() {
-            if index > 0 { output += broken ? "\n" + inner + "| " : " | " }
-            if !alternative.label.isEmpty { output += alternative.label + ": " }
-            type(alternative, &output, inner)
+    private static func union(_ alternatives: [GesSchemaTypeSyntax], _ output: inout String, _ indent: String) {
+        for (index, item) in alternatives.enumerated() {
+            if index > 0 { output += " | " }
+            alternative(item, &output, indent, " ")
         }
     }
 
-    private static func type(_ type: GesSchemaTypeSyntax, _ output: inout String, _ indent: String) {
+    private static func alternative(_ alternative: GesSchemaTypeSyntax, _ output: inout String, _ indent: String, _ lead: String) {
+        if !alternative.label.isEmpty { output += alternative.label + ": " }
+        type(alternative, &output, indent, lead)
+    }
+
+    // A type with its clauses in two groups, each behind the lead: its size and number constraints, and its anchor. A
+    // polygon keeps its size on its line, before its axis block.
+    private static func type(_ type: GesSchemaTypeSyntax, _ output: inout String, _ indent: String, _ lead: String = " ") {
+        var lead = lead
         switch type.kind {
         case .quantity: output += ":Quantity(\(type.unit.suffix))"
         case .point, .vector, .box, .poly, .disc:
             output += ":" + type.kind.rawValue
             if type.unit != .none { output += "(\(type.unit.suffix))" }
-            if type.kind == .poly {
-                if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
-            }
+            _ = size(type, &output, " ")
             if let axes = type.axes {
                 output += " {\n"
                 for axis in axes {
@@ -339,7 +508,8 @@
         case .tag:
             output += ":Tag"
             if let set = type.tags { tags(set, &output) }
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
+            _ = size(type, &output, lead)
+            anchor(type, &output, lead)
             return
         case .flags:
             output += ":Flags"
@@ -347,7 +517,8 @@
             return
         case .text, .bytes:
             output += type.kind == .text ? ":Text" : ":Bytes"
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
+            _ = size(type, &output, lead)
+            anchor(type, &output, lead)
             return
         case .list:
             output += ":List"
@@ -356,28 +527,105 @@
                 union(element, &output, indent)
                 output += ")"
             }
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
-            if type.depth > 0 { output += " depth \(type.depth)" }
+            _ = size(type, &output, lead)
+            anchor(type, &output, lead)
+            return
+        case .handler:
+            output += ":Handler"
+            anchor(type, &output, lead)
+            return
+        case .type:
+            output += ":Type"
+            if !type.boundName.isEmpty {
+                output += " of " + (type.bound == .handle ? "@" : ":") + type.boundName
+            } else if type.bound != .any {
+                output += type.bound == .handle ? " handle" : type.bound == .schema ? " schema" : " named"
+            }
+            return
+        case .dependent:
+            output += (type.anchor == .typeAt ? "type at " : "value of ") + type.anchorName
             return
         case .dice:
             output += ":Dice"
-            if let max = type.max { output += " max \(max)" } else if !type.maxName.isEmpty { output += " max \(type.maxName)" }
+            if size(type, &output, lead) { lead = " " }
         case .reference:
             output += ":\(type.name)"
             return
-        default: output += ":\(type.kind.rawValue)"
+        case .handle:
+            output += "@" + type.name
+            if !type.projection.isEmpty { output += "(:\(type.projection))" }
+            if type.versioned { output += "~" }
+            if !type.within.isEmpty { output += " in :" + type.within }
+            when(type, &output, lead)
+            return
+        case .map where !type.key.isEmpty:
+            output += ":Map(@\(type.key) → "
+            union(type.element!, &output, indent)
+            output += ")"
+            _ = size(type, &output, lead)
+            return
+        default:
+            output += ":\(type.kind.rawValue)"
+            if type.durationForm != .full { output += type.durationForm == .exact ? " exact" : " calendar" }
         }
-        constraints(type.constraints, &output)
+        constraints(type.constraints, &output, lead)
     }
 
-    private static func constraints(_ constraints: GesSchemaConstraintsSyntax, _ output: inout String) {
-        if constraints.integer { output += " integer" }
-        if let lower = constraints.lower {
-            output += constraints.wrapping ? " wrapping between " : " between "
-            output += "\(value(lower)) and \(value(constraints.upper!))"
+    // `max n` or `exactly n`, then `depth n` or `untrimmed`, as one group behind the lead; returns whether the type has one.
+    private static func size(_ type: GesSchemaTypeSyntax, _ output: inout String, _ lead: String) -> Bool {
+        let sized = type.max != nil || !type.maxName.isEmpty
+        if sized { output += lead + (type.exact ? "exactly " : "max ") + (type.max.map { "\($0)" } ?? type.maxName) }
+        if type.depth > 0 { output += (sized ? " " : lead) + "depth \(type.depth)" }
+        if type.untrimmed { output += (sized ? " " : lead) + "untrimmed" }
+        return sized || type.depth > 0 || type.untrimmed
+    }
+
+    // The anchor after a `:Text`, `:Tag`, `:Handler` or `:List` behind the lead, as written; `in f` stays with its `:Handler`.
+    private static func anchor(_ type: GesSchemaTypeSyntax, _ output: inout String, _ lead: String) {
+        switch type.anchor {
+        case .path:
+            output += lead + "path in " + type.anchorName
+            if !type.roots.isEmpty { output += " with roots " + type.roots.joined(separator: ", ") }
+            if type.relative { output += " relative" }
+            if !type.relativeTo.isEmpty { output += " to " + type.relativeTo }
+            if !type.enclosing.isEmpty { output += " to enclosing " + type.enclosing }
+            if !type.enclosingTag.isEmpty {
+                output += " or " + type.enclosingTag + " ("
+                for (index, start) in type.tagStarts.enumerated() {
+                    if index > 0 { output += ", " }
+                    output += "#" + start.tag + ": "
+                    Self.type(start.type, &output, "")
+                }
+                output += ")"
+            }
+        case .name: output += lead + "name in " + type.anchorName
+        case .argument: output += lead + "argument of " + type.anchorName
+        case .handler: output += " in " + type.anchorName
+        case .covering: output += lead + "covering " + type.anchorName
+        case .none, .typeAt, .valueOf: break
         }
-        if let step = constraints.step { output += " step \(value(step))" }
-        if let delta = constraints.delta { output += " delta within \(value(delta))" }
+        if let list = type.entryList {
+            output += "." + list.list
+            list.writeBy(&output, orFirst: type.orFirst, fieldMark: ": ", pairMark: ", ")
+        } else if type.orFirst {
+            output += " or first"
+        }
+        when(type, &output, " ")
+    }
+
+    // `when t (#a, ...)` behind the lead, when written.
+    private static func when(_ type: GesSchemaTypeSyntax, _ output: inout String, _ lead: String) {
+        if !type.when.isEmpty { output += lead + "when " + type.when + " (" + type.whenTags.map { "#" + $0.tag }.joined(separator: ", ") + ")" }
+    }
+
+    // The number constraints as one group behind the lead.
+    private static func constraints(_ constraints: GesSchemaConstraintsSyntax, _ output: inout String, _ lead: String = " ") {
+        var parts: [String] = []
+        if constraints.integer { parts.append("integer") }
+        if let lower = constraints.lower { parts.append((constraints.wrapping ? "wrapping between " : "between ") + "\(value(lower)) and \(value(constraints.upper!))") }
+        if let step = constraints.step { parts.append("step \(value(step))") }
+        if let delta = constraints.delta { parts.append("delta within \(value(delta))") }
+        if !parts.isEmpty { output += lead + parts.joined(separator: " ") }
     }
 
     private static func value(_ value: GesSchemaValueSyntax) -> String {

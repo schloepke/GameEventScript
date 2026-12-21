@@ -39,10 +39,19 @@ public enum GesBinaryBindKind: UInt8, Sendable, CaseIterable {
     case `function` = 0x12
     /// Script predicate returning a Boolean result.
     case `predicate` = 0x13
+    /// Script change request handler of the handle type its name gives without `@`; it takes the fixed argument `request`
+    /// and returns true to accept, false to reject or a Tag to reject with that detail.
+    case `changeRequestHandler` = 0x14
     /// Import resolved against the host extension registry.
     case `extensionCall` = 0x20
     /// Message signature used by emit or publish instructions.
     case `outboundMessage` = 0x21
+    /// Handle type the Program names, with its schema hash; its entry address is the first instruction that reads the
+    /// type's state.
+    case `handleType` = 0x22
+    /// Internal handle type the Program declares and the host stores, with its identity hash, state record and key forms;
+    /// its ID is the store index the transaction opcodes name (specs/BinaryFormat.md#required-payloads).
+    case storeType = 0x23
     /// Script record constructor.
     case `record` = 0x30
     /// Import resolved against the host external-type registry.
@@ -102,7 +111,7 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case `cast` = 0x14
     /// Converts `X` to a custom/record type identified by `Y`.
     case `castCustom` = 0x15
-    /// Converts `X` to the numeric unit carried in `UnitAndFlags`. Units are not represented as declared type kinds.
+    /// Converts `X` to the numeric unit carried in `Modifiers`. Units are not represented as declared type kinds.
     case `castUnit` = 0x16
     /// Coerces `X` through the source-level `:Number` type, including explicit numeric text parsing; invalid text
     /// writes `nothing`. Integral values stay integer; otherwise the result is float.
@@ -111,7 +120,7 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case `checkType` = 0x18
     /// Writes whether `X` has the custom/record type identified by `Y`.
     case `checkCustomType` = 0x19
-    /// Writes whether `X` has the numeric unit carried in `UnitAndFlags`. Units are not represented as declared type
+    /// Writes whether `X` has the numeric unit carried in `Modifiers`. Units are not represented as declared type
     /// kinds.
     case `checkUnit` = 0x1A
     /// Writes whether `X` has a runtime numeric view. Numbers, percentages, booleans (`false` = `0`, `true` = `1`), and
@@ -206,6 +215,26 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case `isEmpty` = 0x44
     /// Presence/default operator.
     case `default` = 0x45
+    /// Writes the number of objects of the store `@Name` named by `TypeOperand`, or `nothing` when the type does not enumerate.
+    case `countStore` = 0x46
+    /// Writes the handles of the store `@Name` named by `TypeOperand` as a List in key order.
+    case `keysOfStore` = 0x47
+    /// Writes the states of the store `@Name` named by `TypeOperand` as a List in key order.
+    case `valuesOfStore` = 0x48
+    /// Writes the store `@Name` named by `TypeOperand` as a List of Maps with `key` and `value` in key order.
+    case `entriesOfStore` = 0x49
+    /// Writes the number of parts of the root handle in `X` in the store `@Name` named by `TypeOperand`.
+    case `countParts` = 0x4A
+    /// Writes the part handles of the root handle in `X` in the store `@Name` named by `TypeOperand` as a List in key order.
+    case `keysOfParts` = 0x4B
+    /// Writes the states of the parts of the root handle in `X` in the store `@Name` named by `TypeOperand` as a List in key order.
+    case `valuesOfParts` = 0x4C
+    /// Writes the parts of the root handle in `X` in the store `@Name` named by `TypeOperand` as a List of Maps with `key` and `value` in key order.
+    case `entriesOfParts` = 0x4D
+    /// Loads the type value whose canonical reference text is the `StringIndex` constant, such as `:Quantity(m)`.
+    case `loadType` = 0x4E
+    /// Writes the runtime type of `X`: a type value, the signature of a Message as a Handler, or Nothing for Nothing.
+    case `typeOf` = 0x4F
     /// Tri-state boolean combine.
     case `or` = 0x50
     /// Tri-state boolean combine.
@@ -490,6 +519,219 @@ public enum GesBytecodeOpCode: UInt8, Sendable, CaseIterable {
     case splitText = 0xDF
     /// Materializes ordered two-element Lists from two List operands; invalid operands produce Nothing.
     case cartesian = 0xE0
+    /// Emits after a time quantity under a sender-scoped name, replacing an earlier entry of that name, optionally repeating
+    /// every period, and stores host acceptance in the destination register.
+    case emitNamed = 0xE1
+    /// Publishes after a time quantity under a sender-scoped name, replacing an earlier entry of that name, optionally
+    /// repeating every period, and stores host acceptance in the destination register.
+    case publishNamed = 0xE2
+    /// Cancels the sending instance's timers by name, all named timers, or all named and unnamed delayed sends, and stores
+    /// whether anything was removed in the destination register.
+    case cancelTimers = 0xE3
+    /// Begins a transaction block; the Overwrite flag marks a block without a base for its sets, and the Keyed flag reads an
+    /// idempotency key from X and continues at the block's commit at Y on a repeat of a live key.
+    case transactionBegin = 0xE4
+    /// Stages an arithmetic verb (add, subtract, scale, raise, lower; the operator in DU) on a number field or list element,
+    /// or element-wise on a number list, of the internal store named by its StringIndex, against the value the verbs before
+    /// it in the running block left.
+    case transactionArithmetic = 0xE5
+    /// Stages a value for an entry, a field or a list element of an internal store in the running block.
+    case transactionStore = 0xE6
+    /// Stages a list verb (append, remove first), a removal (an entry, a root's parts, a store) or a rejection in the
+    /// running block.
+    case transactionVerb = 0xE7
+    /// Moves to the next entry of a store the running block changed and reads its pending record, or jumps when none is left.
+    case transactionNext = 0xE8
+    /// Replaces the pending record of the entry `transactionNext` read with its normalized record.
+    case transactionReplace = 0xE9
+    /// Commits or rejects the running block and optionally writes its `@Transaction` handle.
+    case transactionCommit = 0xEA
+    /// Makes the handle of an internal store's entry from its id, or its root and part; a key out of range gives Nothing.
+    case makeHandle = 0xEB
+    /// Reads the logical bytes an internal store uses.
+    case storeBytes = 0xEC
+    /// Jumps when the running block already holds the default record of the internal store named by its StringIndex;
+    /// otherwise falls through to the instructions that build it and record it with the SetDefaults verb.
+    case transactionDefaults = 0xED
+    /// Emits once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+    /// under a sender-scoped name, and stores whether the host set it up or queued it in the destination register.
+    case emitOn = 0xEE
+    /// Publishes once or every time a condition on a watched entry, a root's parts, a store or a transaction holds,
+    /// optionally under a sender-scoped name, and stores whether the host set it up or queued it in the destination
+    /// register.
+    case publishOn = 0xEF
+    /// Subscribes the running instance to a store, a root's parts or an entry of a routed type and stores whether the
+    /// host holds the subscription in the destination register; AU selects the entry, store or root form.
+    case subscribe = 0xF0
+    /// Ends the running instance's subscription to a store, a root's parts or an entry and stores whether it held one in
+    /// the destination register; AU selects the entry, store or root form.
+    case unsubscribe = 0xF1
+    /// Writes whether `X` is a Message or Handler of the signature in the message shape `ListIndex`, which is
+    /// `[messageNameStringIndex, argumentNameStringIndex...]`.
+    case checkSignature = 0xF2
+    /// Stages any verb but a removal of entries at a place inside a field of an entry: CU is the path's text with `[]` for
+    /// each index, BU the list of the registers that hold the indexes and DU the verb. Two more values of DU teach an internal
+    /// store the default records of the path.
+    case transactionPath = 0xF3
+}
+
+/// The condition of an `emitOn` or `publishOn` instruction, in bits 0 to 3 of its DU word.
+@_spi(Compiler) public enum GesWatchCondition: UInt16 {
+    /// A commit inserts or modifies what is watched.
+    case change = 0
+    /// A commit inserts what is watched.
+    case creation = 1
+    /// A commit removes what is watched.
+    case removal = 2
+    /// The watched transaction applied.
+    case success = 3
+    /// The watched transaction was rejected.
+    case failure = 4
+    /// The watched transaction was parked as a conflict.
+    case conflict = 5
+    /// The watched transaction has an outcome.
+    case result = 6
+}
+
+/// The bits of the DU word of an `emitOn` or `publishOn` instruction.
+@_spi(Compiler) public enum GesWatchWord {
+    /// The mask of the condition.
+    public static let conditionMask: UInt16 = 0x000F
+    /// The CU register holds the name.
+    public static let named: UInt16 = 0x0010
+    /// The BU register holds the type name of a whole watched store.
+    public static let store: UInt16 = 0x0020
+    /// The shift of the bound argument position plus one.
+    public static let boundShift: UInt16 = 8
+}
+
+/// The verb of a `transactionVerb` instruction, stored in its DU word.
+@_spi(Compiler) public enum GesTransactionVerbKind: UInt16 {
+    /// Appends a value to a bounded List field.
+    case append = 0
+    /// Removes the first element of a bounded List field.
+    case removeFirst = 1
+    /// Removes one entry.
+    case removeEntry = 2
+    /// Removes every part of one root.
+    case removeParts = 3
+    /// Removes every entry of a store.
+    case removeStore = 4
+    /// Rejects the running block with the reason in the CU word.
+    case reject = 5
+    /// Records the default record of an internal store that a missing entry reads.
+    case setDefaults = 6
+}
+
+/// The DU words of a `transactionPath` instruction beside its verbs.
+@_spi(Compiler) public enum GesPathVerb {
+    /// Jumps when the internal store knows the default records of the path.
+    public static let defaults: UInt16 = 8
+    /// Records the default records of the path, which an absent record on it is made from.
+    public static let setDefaults: UInt16 = 9
+}
+
+extension GesChangeVerb {
+    /// The verb's number in the DU word of a `transactionPath` instruction; nil for the removal of entries.
+    @_spi(Compiler) public var pathVerb: UInt16? {
+        switch self {
+        case .set: 0
+        case .add: 1
+        case .subtract: 2
+        case .scale: 3
+        case .raise: 4
+        case .lower: 5
+        case .append: 6
+        case .removeFirst: 7
+        case .remove, .removeAll: nil
+        }
+    }
+
+    init?(pathVerb: UInt16) {
+        switch pathVerb {
+        case 0: self = .set
+        case 1: self = .add
+        case 2: self = .subtract
+        case 3: self = .scale
+        case 4: self = .raise
+        case 5: self = .lower
+        case 6: self = .append
+        case 7: self = .removeFirst
+        default: return nil
+        }
+    }
+}
+
+/// The operator of a `transactionArithmetic` instruction, stored in its DU word.
+@_spi(Compiler) public enum GesTransactionOperator: UInt16 {
+    /// `add value to path`.
+    case add = 0
+    /// `subtract value from path`.
+    case subtract = 1
+    /// `scale path by factor`.
+    case scale = 2
+    /// `raise path to at least value`.
+    case raise = 3
+    /// `lower path to at most value`.
+    case lower = 4
+}
+
+/// The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same
+/// name from the `reason` field of the block's `@Transaction`.
+public enum GesTransactionReason: UInt16, Sendable, CaseIterable {
+    /// The block was not rejected.
+    case none = 0
+    /// The changed entries would exceed a store's byte limit.
+    case storageLimit = 1
+    /// A handle, key or list index named no entry or element.
+    case indexOutOfBounds = 2
+    /// A value did not have or convert to the field's type.
+    case typeMismatch = 3
+    /// A record failed a field rule of its type.
+    case fieldRule = 4
+    /// The host does not own a type the block writes.
+    case notOwned = 5
+    /// A type the block writes is read only for this host's scripts.
+    case readOnly = 6
+    /// A writable native source refused the block's changes.
+    case sourceFailed = 7
+    /// The block writes the types of more than one source; the host's own storage counts as one.
+    case severalSources = 8
+    /// The owner's native validator found that the author may not change a type of the request.
+    case noRight = 9
+    /// The owner's native validator or participant refused the request; the log entry's `detail` may say why.
+    case refused = 10
+    /// A check of the request stopped without deciding it.
+    case undecided = 11
+    /// The owner could not take the request: its work queue is full.
+    case ownerLimit = 12
+    /// No answer to the request arrived within the owner's change request timeout.
+    case unreachable = 13
+    /// The owner already waits for as many answers of its participants as it allows.
+    case pendingLimit = 14
+    /// A base of the request no longer matched the owner's state, and the change did not converge.
+    case conflict = 15
+    /// The request may overwrite another writer's change of a type declared `without overwrite`.
+    case overwriteForbidden = 16
+    /// The change would leave an entry without its root in a host that stores both (specs/HostRuntime.md#entries-and-their-root):
+    /// an entry it writes of a type attached to its root or declared `on remove cascade` or `on remove restrict` has no root
+    /// after it, it removes a root with an entry declared `on remove restrict`, or a load leaves one without.
+    case missingRoot = 17
+    /// The owner no longer holds the before-images of the transaction to compensate: its compensation window passed, the
+    /// window is 0, or the bound of images dropped them (specs/HostRuntime.md#compensation). Only compensation answers and
+    /// `GesRuntimeObserver.compensationFailed(id:part:reason:)` carry it.
+    case expired = 18
+    /// The owner never applied the transaction to compensate: it rejected, parked or never received it. Only compensation
+    /// answers and `GesRuntimeObserver.compensationFailed(id:part:reason:)` carry it.
+    case notFound = 19
+    /// The transaction to compensate was applied by a participant, which cannot be compensated. Only compensation answers and
+    /// `GesRuntimeObserver.compensationFailed(id:part:reason:)` carry it.
+    case notCompensable = 20
+    /// Another session holds the lease of an entry the request changes or wants to lease (specs/HostRuntime.md#leases).
+    case leased = 21
+
+    /// Whether an owner answers a change request with the reason; the others answer only a compensation.
+    @_spi(Network) public var answersChange: Bool { rawValue <= GesTransactionReason.missingRoot.rawValue || self == .leased }
 }
 
 /// Portable value and VM-internal storage identifiers used as bytecode operands.
@@ -520,6 +762,12 @@ public enum GesBytecodeTypeKind: UInt16, Sendable, CaseIterable {
     case `handler` = 0x10
     /// Message signature, arguments and tags.
     case `message` = 0x11
+    /// Handle of an object outside the host: type, identity and optional version.
+    case `handle` = 0x12
+    /// Type value: a reference to a built-in, custom or handle type.
+    case `type` = 0x13
+    /// Handler set value: distinct message signatures in their given order.
+    case `handlerSet` = 0x14
     /// Ordered immutable value collection.
     case `list` = 0x20
     /// Descending Int32 dice rolls.
@@ -540,6 +788,20 @@ public enum GesBytecodeTypeKind: UInt16, Sendable, CaseIterable {
     case `iterator` = 0x30
     /// Lazy built-in numeric series.
     case `series` = 0x31
+    /// Instant: milliseconds since 1970-01-01T00:00Z (specs/Semantics/Time.md).
+    case `instant` = 0x40
+    /// Date and time of day without a zone: milliseconds since 1970-01-01T00:00.
+    case `dateTime` = 0x41
+    /// Calendar day without a zone: days since 1970-01-01.
+    case `date` = 0x42
+    /// Time of day without a zone: milliseconds since midnight.
+    case `time` = 0x43
+    /// ISO week of an ISO week-numbering year: weeks since the week of 1970-01-01.
+    case `yearWeek` = 0x44
+    /// Month of a year: months since 1970-01.
+    case `yearMonth` = 0x45
+    /// Amount of time of months, days and milliseconds with one sign.
+    case `duration` = 0x46
     /// Record or host-defined external value.
     case `custom` = 0xFF
 }

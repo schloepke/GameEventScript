@@ -351,6 +351,15 @@ internal partial class GesVirtualMachine
                 return a.IsTrue.CompareTo(b.IsTrue);
             case Bytes when b.Kind is Bytes && a.ObjectValue is byte[] leftBytes && b.ObjectValue is byte[] rightBytes:
                 return Math.Sign(leftBytes.AsSpan().SequenceCompareTo(rightBytes));
+            case GesBytecodeTypeKind.Type when a.ObjectValue is GesTypeReference leftType && b.ObjectValue is GesTypeReference rightType:
+                return Math.Sign(GesText.CompareScalarOrdinal(leftType.Text, rightType.Text));
+            case GesBytecodeTypeKind.HandlerSet when a.ObjectValue is GesHandlerSetValue leftSet && b.ObjectValue is GesHandlerSetValue rightSet:
+                return Math.Sign(GesHandlerSetValue.Compare(leftSet, rightSet));
+            case GesBytecodeTypeKind.Handle when a.ObjectValue is GesHandle leftHandle && b.ObjectValue is GesHandle rightHandle:
+                return Math.Sign(leftHandle.CompareTo(rightHandle));
+            // Date and time values by kind, then count; Durations by months, days, milliseconds (specs/Semantics/Determinism.md#date-and-time-values).
+            case >= Instant and <= Duration:
+                return Math.Sign(GesTemporalOperations.SortCompare(in a, in b));
             default:
                 return 0;
         }
@@ -388,6 +397,8 @@ internal partial class GesVirtualMachine
                 return 13;
             case Bytes:
                 return 14;
+            case >= Instant and <= Duration:
+                return 15;
             default:
                 return 8;
         }

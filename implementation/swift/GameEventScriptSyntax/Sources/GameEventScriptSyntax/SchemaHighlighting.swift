@@ -1,21 +1,31 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers and
+// Categorizes schema source token by token, also after an error: keywords, type names, tags, constants, numbers, texts and
 // comments. The diagnostic is the reader's.
 enum GesSchemaHighlighting {
     private static let keywords: Set<String> = [
-        "schema", "message", "messages", "constant", "parameter", "as", "be", "between", "and", "wrapping", "step", "delta", "within", "integer", "optional", "key", "max", "depth", "tags", "wire", "model", "let", "default", "true", "false",
-        "abstract", "packed",
+        "schema", "message", "messages", "constant", "parameter", "as", "be", "between", "and", "wrapping", "step", "delta", "within", "integer", "optional", "key", "max", "exactly", "depth", "tags",
+        "wire", "model", "let", "default", "true", "false", "abstract", "shared", "packed",
         "with", "all", "without", "computed", "by", "when", "otherwise", "or", "not", "of", "min", "clamp", "abs", "has",
         "sqrt", "cbrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "hypot", "exp", "ln", "floor", "ceil", "truncate", "round", "rad", "deg",
-        "network", "client", "server", "sends", "publishes", "reliable", "latest", "bulk", "at", "most", "every",
+        "network", "client", "server", "sends", "publishes", "reliable", "latest", "bulk", "at", "most", "every", "handle", "attached", "keyed", "versioned", "owns", "subscribes", "projection", "sending", "accepting", "conflicts", "where",
     ]
 
     static func highlight(_ text: String, _ spans: inout GesSpanBuilder) -> [GesSpanBuilder.Diagnostic] {
         let bytes = spans.bytes
         var position = 0
         var previous = ""
+        // Whether the token before the current one, spaces aside, is the type `:Handler`, which `in` may follow.
+        var afterHandler = false
+        // Whether that token is the type `:Type`, which `named` may follow.
+        var afterType = false
+        // Whether that token is the type `:Duration`, which `exact` and `calendar` may follow.
+        var afterDuration = false
+        // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` and `unless` may follow.
+        var names = false
+        // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
+        var lease = false
         if bytes.starts(with: [0xEF, 0xBB, 0xBF]) {
             spans.add(0, 3, .plain)
             position = 3
@@ -30,7 +40,27 @@ enum GesSchemaHighlighting {
                 kind = .comment
             } else if byte == 58 && GesNames.upper(next) {
                 position = GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1))
-                kind = .type
+                spans.add(start, position, .type)
+                previous = ""
+                names = false
+                afterHandler = bytes[start..<position].elementsEqual(":Handler".utf8)
+                afterType = bytes[start..<position].elementsEqual(":Type".utf8)
+                afterDuration = bytes[start..<position].elementsEqual(":Duration".utf8)
+                continue
+            } else if byte == 64 && GesNames.upper(next) {
+                // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
+                position = GesNames.handleProjectionEnd(bytes, GesNames.upperNameEnd(bytes, wordEnd(bytes, position + 1)))
+                if position < bytes.count && bytes[position] == 126 { position += 1 }
+                spans.add(start, position, .type)
+                previous = ""
+                afterHandler = true
+                afterType = false
+                afterDuration = false
+                continue
+            } else if byte == 64 && GesNames.lower(next) && start > 0 && bytes[start - 1] == 46 {
+                // A meta member of a handle in a visibility rule, `self.@root`.
+                position = wordEnd(bytes, position + 1)
+                kind = .builtin
             } else if byte == 35 && (GesNames.lower(next) || GesNames.upper(next)) {
                 position = wordEnd(bytes, position + 1)
                 kind = .tag
@@ -41,6 +71,10 @@ enum GesSchemaHighlighting {
                 position += 1
                 while position < bytes.count && !isNumberEnd(bytes, position) { position += 1 }
                 kind = .number
+            } else if byte == 34 || byte == 39 {
+                // A text literal of a default ends at its closing quote, a doubled quote inside it, or else at the line's end.
+                position = textEnd(bytes, position)
+                kind = .string
             } else if byte == 96, let quoted = quotedEnd(bytes, position) {
                 // A name in backticks is a name, also where its word is a keyword.
                 position = quoted
@@ -49,17 +83,73 @@ enum GesSchemaHighlighting {
                 position = wordEnd(bytes, position)
                 if GesNames.upper(byte) { position = GesNames.upperNameEnd(bytes, position) }
                 let word = String(decoding: bytes[start..<position], as: UTF8.self)
-                // The words of `round half even`, `round half up` and `round half down` are keywords only there.
-                let mode = previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down")
-                kind = keywords.contains(word) || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
-                previous = word
+                // The words of `round half even`, `round half up` and `round half down` are keywords only there, and
+                // `state` is a keyword only in `sending state`, `changes` and `from` only in `accepting changes from`; `to`, `id`, `part`, `revision` and `hash` only in a handle's
+                // `attached to`, `with id`, `with part`, `versioned by revision` and `versioned by hash`; `keep` and `reject` only in
+                // `conflicts keep` and `conflicts reject`, `overwrite` only in `without overwrite`;
+                // `on`, `remove` and a removal policy only in `on remove keep`, `on remove cascade` and `on remove restrict`; `type` only before the type name
+                // of a declaration, `type :Name`, so a field or label `type:` stays a name. The anchors of dependent fields are
+                // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
+                // `with roots`, `relative to`, `to enclosing`, and `relative`, `covering` and `untrimmed` where no `:` makes them a field or
+                // label; `trim`, `text` and `from` only in `trim text from`;
+                // `named` only after `:Type`, `exact` and `calendar` only after `:Duration`; `block` only before `word`, `value` or `body`, which are keywords only after it;
+                // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
+                // `leases` only before `@` and `idle` and `grace` only after it;
+                // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member. Separate
+                // typed locals keep the expression below the type checker's limit.
+                let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
+                let durationForm: Bool = (word == "exact" || word == "calendar") && afterDuration
+                let blockPart: Bool = word == "word" || word == "value" || word == "body"
+                let block: Bool = word == "block" && ["word", "value", "body"].contains(nextWord(bytes, position)) || previous == "block" && blockPart
+                let afterDot: Bool = start > 0 && bytes[start - 1] == 46
+                let visibility: Bool =
+                    word == "visible" && nextWord(bytes, position) == "where" || (word == "self" || word == "party") && !followedByColon(bytes, position) && !afterDot
+                let policy: Bool = word == "keep" || word == "cascade" || word == "restrict"
+                let removal: Bool = word == "on" && nextWord(bytes, position) == "remove" || previous == "on" && word == "remove" || previous == "on remove" && policy
+                let first: Bool = (previous == "or" && word == "first" || word == "unless") && names && !followedByColon(bytes, position)
+                let leases: Bool = word == "leases" && handleFollows(bytes, position) || lease && (word == "idle" || word == "grace")
+                let trim: Bool = word == "trim" && nextWord(bytes, position) == "text" || previous == "trim" && word == "text" || previous == "trim text" && word == "from"
+                let mode =
+                    previous == "round" && word == "half" || previous == "half" && (word == "even" || word == "up" || word == "down") || previous == "sending" && word == "state"
+                    || previous == "accepting" && word == "changes" || previous == "changes" && word == "from"
+                    || previous == "attached" && word == "to" || previous == "with" && (word == "id" || word == "part") || previous == "by" && (word == "revision" || word == "hash") && !names
+                    || previous == "conflicts" && (word == "keep" || word == "reject") || previous == "without" && word == "overwrite"
+                    || word == "type" && declaresName(bytes, position)
+                    || (word == "path" || word == "name") && nextWord(bytes, position) == "in"
+                    || (word == "argument" || word == "value") && nextWord(bytes, position) == "of"
+                    || word == "type" && nextWord(bytes, position) == "at" || word == "in" && (previous == "path" || previous == "name" || afterHandler)
+                    || previous == "with" && word == "roots" || previous == "relative" && word == "to"
+                    || enclosing
+                    || durationForm
+                    || block
+                    || visibility
+                    || removal
+                    || first
+                    || leases
+                    || trim
+                    || (word == "relative" || word == "covering" || word == "untrimmed") && !followedByColon(bytes, position)
+                // `all` is no keyword as the list selector `[:all item where …]`, whose siblings are none either.
+                let selector = word == "all" && start > 0 && bytes[start - 1] == 58
+                kind = keywords.contains(word) && !selector || mode ? .keyword : GesNames.upper(byte) ? .message : .identifier
+                let named: Bool = previous == "name" && word == "in" || word == "covering"
+                names = named || names && word != "computed" && word != "where" && !followedByColon(bytes, position)
+                lease = leases
+                previous = previous == "on" && word == "remove" ? "on remove" : previous == "trim" && word == "text" ? "trim text" : word
+                afterHandler = false
+                afterType = false
+                afterDuration = false
                 spans.add(start, position, kind)
                 continue
             } else {
                 position += 1
                 while position < bytes.count && bytes[position] & 0xC0 == 0x80 { position += 1 }
             }
-            if kind != .plain || (byte != 32 && byte != 9 && byte != 13 && byte != 10) { previous = "" }
+            if kind != .plain || (byte != 32 && byte != 9 && byte != 13 && byte != 10) {
+                previous = ""
+                afterHandler = false
+                afterType = false
+                afterDuration = false
+            }
             spans.add(start, position, kind)
         }
         guard let error = GesSchemaSourceReader.read(text).error else { return [] }
@@ -74,10 +164,54 @@ enum GesSchemaHighlighting {
         return end > start + 1 && end < bytes.count && bytes[end] == 96 ? end + 1 : nil
     }
 
+    /// The end of a text literal: after its closing quote, where a doubled quote stays inside, or at the end of its line.
+    private static func textEnd(_ bytes: [UInt8], _ start: Int) -> Int {
+        let quote = bytes[start]
+        var position = start + 1
+        while position < bytes.count && bytes[position] != 13 && bytes[position] != 10 {
+            position += 1
+            if bytes[position - 1] != quote { continue }
+            if position < bytes.count && bytes[position] == quote {
+                position += 1
+            } else {
+                return position
+            }
+        }
+        return position
+    }
+
     private static func wordEnd(_ bytes: [UInt8], _ start: Int) -> Int {
         var position = start
         while position < bytes.count && GesNames.alnum(bytes[position]) { position += 1 }
         return position
+    }
+
+    // Whether a type name `:Name` follows, after optional spaces, the word that ends at `position`.
+    private static func declaresName(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at + 1 < bytes.count && bytes[at] == 58 && GesNames.upper(bytes[at + 1])
+    }
+
+    // Whether a handle type `@Name` follows, after optional spaces, the word that ends at `position`.
+    private static func handleFollows(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at + 1 < bytes.count && bytes[at] == 64 && GesNames.upper(bytes[at + 1])
+    }
+
+    // The word after spaces that follows the word ending at `position`, or empty.
+    private static func nextWord(_ bytes: [UInt8], _ position: Int) -> String {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at == position ? "" : String(decoding: bytes[at..<wordEnd(bytes, at)], as: UTF8.self)
+    }
+
+    // Whether `:` follows the word that ends at `position`, after optional spaces: a field or a label.
+    private static func followedByColon(_ bytes: [UInt8], _ position: Int) -> Bool {
+        var at = position
+        while at < bytes.count && (bytes[at] == 32 || bytes[at] == 9) { at += 1 }
+        return at < bytes.count && bytes[at] == 58
     }
 
     private static func isNumberEnd(_ bytes: [UInt8], _ index: Int) -> Bool {

@@ -1,0 +1,15 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the checked-in code of filled Lists: Lists of exactly n elements whose default fills each element, of a
+// closed Tag, a tag set, an open Tag, Booleans, numbers and Texts, which a model takes when a value leaves them out.
+tags :Rank as (#guest, #member)
+
+model(fills) schema :Gear as {
+  weapons: :List(:Tag(#none, #sword)) exactly 2 default #none
+  ranks: :List(:Rank) exactly 2 default #guest
+  marks: :List(:Tag max 4) exactly 2 default #mark
+  flags: :List(:Boolean) exactly 3 default true
+  levels: :List(:Number integer between 0 and 10) exactly 2 default 3
+  scales: :List(:Number between 0 and 1 step 0.25) exactly 2 default 0.5
+  names: :List(:Text max 4) exactly 2 default "-"
+}

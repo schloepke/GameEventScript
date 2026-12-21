@@ -29,7 +29,16 @@ internal sealed class GesLinkedProgram
         internal string SignatureId { get; }
     }
 
-    internal readonly struct Handler(GesMessageSignature signature, string[] requiredTags, string[][]? requiredTagAlternatives, string[] excludedTags, bool matchArguments, ushort entryAddress, ushort requiredRegisterCount, ushort requiredCallStackDepth)
+    internal readonly struct Handler(
+        GesMessageSignature signature,
+        string[] requiredTags,
+        string[][]? requiredTagAlternatives,
+        string[] excludedTags,
+        bool matchArguments,
+        ushort entryAddress,
+        ushort requiredRegisterCount,
+        ushort requiredCallStackDepth,
+        ushort[]? resolvedArguments = null)
     {
         internal GesMessageSignature Signature { get; } = signature;
         internal string[] RequiredTags { get; } = requiredTags;
@@ -39,11 +48,13 @@ internal sealed class GesLinkedProgram
         internal ushort EntryAddress { get; } = entryAddress;
         internal ushort RequiredRegisterCount { get; } = requiredRegisterCount;
         internal ushort RequiredCallStackDepth { get; } = requiredCallStackDepth;
+        // The ascending positions of the `resolved` arguments, or null (specs/HostRuntime.md#resolved-arguments).
+        internal ushort[]? ResolvedArguments { get; } = resolvedArguments;
     }
 
     internal IGesProgramProfiler? Profiler { get; set; }
 
-    internal GesLinkedProgram(GameEventScriptProgram program, IGesExtensionRegistry extensionRegistry, IGesExternalTypeRegistry typeRegistry)
+    internal GesLinkedProgram(GameEventScriptProgram program, IGesExtensionRegistry extensionRegistry, IGesExternalTypeRegistry typeRegistry, IReadOnlyDictionary<string, GesHandleBinding>? handleResolvers = null)
     {
         Program = program ?? throw new ArgumentNullException(nameof(program));
         GesProgramCallGraphValidator.Validate(program);
@@ -59,11 +70,94 @@ internal sealed class GesLinkedProgram
         OutboundMessageSignatures = BuildOutboundMessageSignatures(program);
         BoundExtensionCalls = BindExtensions(extensionRegistry ?? GesEmptyExtensionRegistry.Instance);
         BoundExternalTypeConstructors = BindExternalTypes(typeRegistry ?? GesEmptyExternalTypeRegistry.Instance);
+        HandleResolvers = handleResolvers;
+        HandleBindings = BindHandleTypes(handleResolvers);
         Handlers = BuildHandlers(program);
+        ChangeRequestHandlers = BuildChangeRequestHandlers(program);
         RequiredRegisterCapacity = program.RequiredRegisterCount;
     }
 
+    private GesChangePath?[]? _changePaths;
+
+    // The path of a verb at a nested place (specs/Bytecode.md#transactions), read from its string constant once.
+    internal GesChangePath ChangePath(ushort stringIndex)
+        => (_changePaths ??= new GesChangePath?[StringPool.Length])[stringIndex] ??= GesChangePath.ParseTemplate(StringPool[stringIndex], out _)!.Value;
+
+    private HashSet<string>? _recordTypeNames;
+
+    // Whether the Program knows a type name as a Record type: a script record it constructs, the state of an internal store
+    // or a schema type the host's handle types reach (specs/Schemas.md#schema-types-in-scripts). An external value never passes a
+    // hint, cast or test to such a type, even when its definition has that name.
+    internal bool NamesRecordType(string typeName) => (_recordTypeNames ??= RecordTypeNames()).Contains(typeName);
+
+    private HashSet<string> RecordTypeNames()
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var bind in RecordConstructors)
+            if (bind.Kind == Record) names.Add(FetchString(bind.Name));
+        // The host's handle types: the compiler knows the schema types of every handle type it is given, also of those the
+        // Program never names.
+        var bindings = new List<GesHandleBinding>();
+        if (HandleResolvers is not null) bindings.AddRange(HandleResolvers.Values);
+        if (HandleBindings is not null)
+            foreach (var binding in HandleBindings.Values)
+                if (binding is not null) bindings.Add(binding);
+        var pending = new Stack<GesResolvedDeclaration>();
+        foreach (var binding in bindings)
+        {
+            var type = binding.Type;
+            if (type.IsInternal)
+            {
+                names.Add(type.StateName);
+                continue;
+            }
+
+            if (type.Resolved.State is not { } state) continue;
+            pending.Push(state);
+            foreach (var projection in type.Projections) pending.Push(projection.Declaration);
+        }
+
+        var visited = new HashSet<GesResolvedDeclaration>();
+        while (pending.Count > 0)
+        {
+            var declaration = pending.Pop();
+            if (declaration.Kind != GesSchemaKind.Schema || declaration.Abstract || !visited.Add(declaration)) continue;
+            names.Add(declaration.Name);
+            foreach (var field in declaration.Fields)
+                foreach (var alternative in field.Alternatives) Reach(alternative, pending);
+        }
+
+        return names;
+
+        static void Reach(GesResolvedType type, Stack<GesResolvedDeclaration> pending)
+        {
+            if (type is { Kind: GesSchemaTypeKind.Reference, Reference: { } reference }) pending.Push(reference);
+            if (type.Element is { } element)
+                foreach (var alternative in element) Reach(alternative, pending);
+        }
+    }
+
+    // Per member name of the string pool: the last lazy Record shape read under that name and the field's index in it.
+    private (GesRecordShape? Shape, int Index)[]? _memberIndexes;
+
+    // The declared index of a member in a lazy Record's shape, -1 when the shape has no such field; resolved once per name
+    // and shape, like an inline cache, and then read without a name search.
+    internal int MemberIndex(ushort keyPointer, GesRecordShape shape)
+    {
+        ref var slot = ref (_memberIndexes ??= new (GesRecordShape?, int)[StringPool.Length])[keyPointer];
+        if (!ReferenceEquals(slot.Shape, shape)) slot = (shape, shape.IndexOf(StringPool[keyPointer]));
+        return slot.Index;
+    }
+
     private GesMapLayout?[]? _mapLayouts;
+    private GesTypeReference?[]? _typeReferences;
+
+    // The type value of a LoadType constant, parsed on first use; the validator guarantees canonical text.
+    internal GesTypeReference TypeReference(ushort stringIndex)
+    {
+        _typeReferences ??= new GesTypeReference?[StringPool.Length];
+        return _typeReferences[stringIndex] ??= GesTypeReference.Parse(StringPool[stringIndex]);
+    }
     private readonly Dictionary<uint, int[]?> _dataConstructionPositions = [];
 
     // Canonical key order of a constant map-literal key list, computed on first use.
@@ -99,6 +193,14 @@ internal sealed class GesLinkedProgram
     internal IGesExtensionFunction?[] BoundExtensionCalls { get; }
     internal IGesExternalTypeConstructor?[] BoundExternalTypeConstructors { get; }
     internal Handler[] Handlers { get; }
+
+    // The change request handler of each type the Program decides, in binding order (specs/Language.md#change-requests).
+    internal (string TypeName, ushort EntryAddress)[] ChangeRequestHandlers { get; }
+    // The host's resolver of each handle type the Program imports, null for a type the host does not resolve.
+    internal Dictionary<string, GesHandleBinding?>? HandleBindings { get; }
+
+    // Every resolver of the host, so that a handle the Program does not name by type can still read state.
+    internal IReadOnlyDictionary<string, GesHandleBinding>? HandleResolvers { get; }
     internal int RequiredRegisterCapacity { get; }
 
     internal string FetchString(ushort index) => StringPool[index];
@@ -129,10 +231,22 @@ internal sealed class GesLinkedProgram
                 bind.Kind == MessageHandler,
                 bind.EntryAddress,
                 bind.RequiredRegisterCount,
-                bind.RequiredCallStackDepth);
+                bind.RequiredCallStackDepth,
+                bind.ResolvedArguments.Count > 0 ? [.. bind.ResolvedArguments] : null);
         }
 
         return handlers;
+    }
+
+    private (string TypeName, ushort EntryAddress)[] BuildChangeRequestHandlers(GameEventScriptProgram program)
+    {
+        List<(string, ushort)>? handlers = null;
+        foreach (var bind in program.Bindings.Entries)
+        {
+            if (bind.Kind == ChangeRequestHandler) (handlers ??= []).Add((FetchString(bind.Name), bind.EntryAddress));
+        }
+
+        return handlers is null ? [] : [.. handlers];
     }
 
     // Handlers whose entries share one group set (as the Program reader produces) share one resolved copy.
@@ -201,6 +315,36 @@ internal sealed class GesLinkedProgram
         return result;
     }
 
+    // Compares each imported handle type with the host's registration; a type whose state the Program reads needs one.
+    private Dictionary<string, GesHandleBinding?>? BindHandleTypes(IReadOnlyDictionary<string, GesHandleBinding>? resolvers)
+    {
+        Dictionary<string, GesHandleBinding?>? result = null;
+        foreach (var bind in Program.Bindings.Entries)
+        {
+            if (bind.Kind != HandleType) continue;
+            var name = FetchString(bind.Name);
+            GesHandleBinding? binding = null;
+            if (resolvers is not null && resolvers.TryGetValue(name, out var registered))
+            {
+                if (registered.Type.LinkHash != GesProgramDumper.HandleTypeHash(bind))
+                    throw LinkError(GesDiagnosticCodes.LinkMismatchedHandleType,
+                        $"The registered handle type @{name} differs from the one the Program was compiled with.", name);
+                binding = registered;
+            }
+            else if (bind.EntryAddress != ushort.MaxValue)
+            {
+                var message = $"No resolver reads the state or the id of several values of @{name}.";
+                throw GesSourceCallSites.LocateAddress(Program, bind.EntryAddress) is { } location
+                    ? new GesDynamicLinkException(new GesDiagnostic(GesDiagnosticPhase.Link, GesDiagnosticCodes.LinkMissingHandleResolver, message, name, SourceLocation: location, ProgramName: Program.ModuleName))
+                    : LinkError(GesDiagnosticCodes.LinkMissingHandleResolver, message, name);
+            }
+
+            (result ??= new Dictionary<string, GesHandleBinding?>(StringComparer.Ordinal))[name] = binding;
+        }
+
+        return result;
+    }
+
     private OutboundMessageSignature[] BuildOutboundMessageSignatures(GameEventScriptProgram program)
     {
         var binds = BuildIdIndexedBindTable(program, OutboundMessage);
@@ -258,7 +402,7 @@ internal sealed class GesLinkedProgram
         ushort requiredCallStackDepth = 0;
         foreach (var bind in program.Bindings.Entries)
         {
-            if (bind.Kind is not (MessageHandler or MessageNameHandler)) continue;
+            if (bind.Kind is not (MessageHandler or MessageNameHandler or ChangeRequestHandler)) continue;
             requiredRegisterCount = Math.Max(requiredRegisterCount, bind.RequiredRegisterCount);
             requiredCallStackDepth = Math.Max(requiredCallStackDepth, bind.RequiredCallStackDepth);
         }

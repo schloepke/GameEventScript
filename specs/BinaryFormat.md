@@ -162,20 +162,28 @@ repeat EntryCount:
     EntryAddress            u16
     RequiredRegisterCount   u16
     RequiredCallStackDepth  u16
-    TagAlternativesList     u16
+    HandlerList             u16
 ```
 
-`Flags & 0x01` marks an entry with tag alternatives; every other flag bit fails
-with `InvalidSectionFlags`. Without that flag `TagAlternativesList` must be `0`,
-otherwise `InvalidSectionReserved`. With it, `TagAlternativesList` indexes one
-list holding the alternative groups in order, each as its tag count followed by
-that many tag string indexes; an index outside the list table fails with
-`InvalidListIndex`, and the sentinel, an empty list, a zero count or a count
-running past the list's end fail with `InvalidProgram`. Only `MessageHandler`
-and `MessageNameHandler` entries may carry alternatives; each group holds at
-least two distinct plain tag names, and any other use fails with
-`InvalidProgram`. The groups' semantics and normalization are defined in
-[Language](Language.md#messages-and-dispatch).
+`Flags & 0x01` marks an entry with tag alternatives and `Flags & 0x02` an entry
+with resolved arguments (*Since: 0.7.0* — resolved arguments); every other
+flag bit fails with `InvalidSectionFlags`. Without either flag `HandlerList` must
+be `0`, otherwise `InvalidSectionReserved`. With one, `HandlerList` indexes one
+list; an index outside the list table fails with `InvalidListIndex`, and the
+sentinel or an empty list fails with `InvalidProgram`. With `0x02` the list
+starts with the count of resolved arguments followed by that many argument
+positions; with `0x01` the alternative groups follow in order, each as its tag
+count followed by that many tag string indexes. A zero count, a count running
+past the list's end or data left after the resolved positions without `0x01`
+fail with `InvalidProgram`.
+
+Only `MessageHandler` and `MessageNameHandler` entries may carry alternatives;
+each group holds at least two distinct plain tag names. Only `MessageHandler`
+entries may carry resolved arguments; their positions ascend strictly and are
+less than the argument count. Any other use fails with `InvalidProgram`. The
+groups' semantics and normalization are defined in
+[Language](Language.md#messages-and-dispatch), resolved arguments in
+[Language](Language.md#resolved-parameters).
 
 `0xFFFF` is the missing ID/list/address sentinel. Executable binds require a valid
 entry address; non-executable binds use the sentinel. The program-level resource
@@ -193,6 +201,63 @@ Binding argument names are `_` or plain lowercase labels without the `_number`
 suffix, which belongs to local variables only; a `MessageNameHandler` records
 exactly the single label `message` whatever its source binding is called, and
 any other argument-name list fails with `InvalidProgram`.
+A `ChangeRequestHandler` entry (`0x14`, **Since: 0.7.0**) records exactly the
+label `request`, ID `0xFFFF`, no tags or alternatives and a type name unique among
+`ChangeRequestHandler` entries; anything else fails with `InvalidProgram`
+([Bytecode](Bytecode.md#entry-tables)).
+
+> **Since: 0.7.0** — handle types
+
+A `HandleType` entry (`0x22`) imports one handle type. Its name is the type name
+without `@` and unique among `HandleType` entries, which instructions name by text;
+its `Id` is the sentinel. `ArgumentNamesListIndex` names a
+list of exactly four elements, the type's 64-bit [link hash](Schemas.md#canonical-form) with the least
+significant 16 bits first. `EntryAddress` is the first instruction that reads the
+type's state or [id of several values](Schemas.md#ids-of-several-values), or the sentinel; it locates `link.missingHandleResolver` and is not an
+entry point. Its tag lists name empty lists, it has no tag alternatives, and its
+register count and call depth are `0`. Any other shape fails with `InvalidProgram`. See
+[Bytecode](Bytecode.md#top-level-artifact).
+
+> **Since: 0.7.0** — internal stores
+
+A `StoreType` entry (`0x23`) declares one [internal store](Language.md#internal-stores)
+the Program's `handle` declarations define. Its name is the type name without `@`,
+unique among `HandleType` and `StoreType` entries together, and serves as a handle type
+name for instructions; its `Id` and `EntryAddress` are the sentinel, its tag lists are
+empty, it has no tag alternatives or resolved arguments, and its register count and
+call depth are `0`. `ArgumentNamesListIndex` names a list of exactly 31 `u16` words:
+
+| Words | Content |
+| --- | --- |
+| 0..3 | the store's type hash, least significant 16 bits first |
+| 4 | string index of the state record's name, a portable type name with a `Record` entry |
+| 5 | flags: `0x1` root, `0x2` part, `0x4` Text id, `0x8` Text part |
+| 6 | string index of the root type's name, which has a `HandleType` or `StoreType` entry; `0xFFFF` without a root |
+| 7..10, 11..14 | the id's integer minimum and maximum |
+| 15..16 | the id's maximum Text length in UTF-8 bytes |
+| 17..20, 21..24 | the part's integer minimum and maximum |
+| 25..26 | the part's maximum Text length in UTF-8 bytes |
+| 27..30 | the [logical bytes](HostRuntime.md#logical-bytes) of one entry with a Text key at its maximum length and every List full, at least 8 plus the bytes of the store's own id or part key |
+
+Multi-word integers are little-endian sequences of 16-bit words; minima and maxima
+are two's-complement 64-bit integers. A store has an id exactly when it has no root and
+a part only with a root. A present Text key has zero minimum and maximum and a positive
+maximum length; a present integer key has a minimum no greater than its maximum and a
+zero maximum length; an absent key is all zero. A Text key's own bytes are 2 plus its
+maximum length, an integer key's are 8; a root key belongs to the root's entry. Unknown flags or any other shape fail
+with `InvalidProgram`. The root's key bytes are known only once the root is linked, so the host checks
+the complete key when it loads the Program ([HostRuntime](HostRuntime.md#internal-stores)).
+
+The type hash is the [FNV-1a 64](Schemas.md#canonical-form) hash of the handle type's
+canonical form followed by one line per field of the state record, computed fields
+included, in declaration order: `field <name> <type>`, then ` of <element type>` for a
+typed List, then ` exactly <n>` or ` max <n>` for a bounded List, and a line feed. A field whose type, or whose
+List element type, is a record or schema type is followed by a `{` line, the lines of that type's fields in the same
+form and a `}` line, nested up to depth 8. Hosts compare these hashes when several Programs
+declare the same store and require equal entry sizes too ([HostRuntime](HostRuntime.md#storage)).
+
+The built-in handle type `Transaction` needs neither a `HandleType` nor a `StoreType`
+entry; see [Bytecode](Bytecode.md#transactions).
 
 Matching resource declarations alone do not establish validity. The independent
 code-derived bounds and frame/staging rules are defined in
@@ -205,14 +270,15 @@ CodeSegment:
 InstructionCount u32
 repeat InstructionCount:
     OpCode       u8
-    UnitAndFlags u8
+    Modifiers    u8
     Word0        u16
     Word1        u16
     Word2        u16
     Payload      u64
 ```
 
-Each instruction is exactly 16 encoded bytes. These fields, not CLR layout, define
+Each instruction is exactly 16 encoded bytes. `Modifiers` is the byte that 0.6.0 and earlier
+named `UnitAndFlags` (*renamed in 0.7.0*); its encoding is unchanged. These fields, not CLR layout, define
 the file representation. Payload preserves integer bits, IEEE-754 binary64 bits, or
 four overlaid `u16` words. V1 permits at most 65,535 instructions.
 Opcode assignments and operand constraints are owned by [Bytecode](Bytecode.md).

@@ -11,10 +11,20 @@ namespace GameEventScript.Compiler;
 internal sealed class GesValidationErrors
 {
     private readonly List<GesDiagnostic> _errors = [];
+    private readonly List<GesDiagnostic> _warnings = [];
 
     public int Count => _errors.Count;
 
+    // Diagnostics that do not fail the compilation, in report order.
+    public IReadOnlyList<GesDiagnostic> Warnings => _warnings;
+
     public void Add(GesParsedScript? module, string message, string symbol, GesDiagnosticSymbolKind symbolKind, string code, GesScriptNode? sourceNode = null)
+        => _errors.Add(Diagnostic(module, message, symbol, symbolKind, code, sourceNode));
+
+    public void AddWarning(GesParsedScript? module, string message, string symbol, GesDiagnosticSymbolKind symbolKind, string code, GesScriptNode? sourceNode = null)
+        => _warnings.Add(Diagnostic(module, message, symbol, symbolKind, code, sourceNode));
+
+    private static GesDiagnostic Diagnostic(GesParsedScript? module, string message, string symbol, GesDiagnosticSymbolKind symbolKind, string code, GesScriptNode? sourceNode)
     {
         var moduleName = string.IsNullOrWhiteSpace(module?.ModuleName) ? "UnknownModule" : module.ModuleName;
         var sourceName = string.IsNullOrWhiteSpace(module?.SourceName) ? "UnknownSource" : module.SourceName;
@@ -35,7 +45,7 @@ internal sealed class GesValidationErrors
             sourceLocation = sourceLocation with { SourceName = sourceName };
         }
 
-        _errors.Add(new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, string.IsNullOrEmpty(symbol) ? null : symbol, symbolKind, sourceLocation, moduleName));
+        return new GesDiagnostic(GesDiagnosticPhase.Validate, code, message, string.IsNullOrEmpty(symbol) ? null : symbol, symbolKind, sourceLocation, moduleName);
     }
 
     public void AddRange(IEnumerable<GesDiagnostic> diagnostics) => _errors.AddRange(diagnostics);
@@ -155,6 +165,12 @@ internal sealed class GesValidationErrors
                 GesExpressionStatementNode expressionStatement => FindNodeInExpression(expressionStatement.Expression, symbol),
                 GesSeededRandomStatementNode seededRandom => FindNodeInExpression(seededRandom.SeedExpression, symbol) ??
                                                           FindNodeInStatements(seededRandom.Body.Statements, symbol),
+                GesTransactionStatementNode transaction => string.Equals(transaction.Binding, symbol, StringComparison.Ordinal)
+                    ? transaction
+                    : (transaction.Key is null ? null : FindNodeInExpression(transaction.Key, symbol)) ?? FindNodeInStatements(transaction.Statements, symbol),
+                GesVerbStatementNode verb => FindNodeInExpression(verb.Path, symbol) ?? (verb.Value is null ? null : FindNodeInExpression(verb.Value, symbol)),
+                GesRefusalStatementNode refusal => FindNodeInExpression(refusal.Entry, symbol) ??
+                                                   refusal.Place?.Select(step => step.Index is null ? null : FindNodeInExpression(step.Index, symbol)).FirstOrDefault(node => node is not null),
                 _ => null
             };
 
@@ -187,16 +203,23 @@ internal sealed class GesValidationErrors
 
         return expression switch
         {
-            GesSendExpressionNode send => (send.Delay is null ? null : FindNodeInExpression(send.Delay, symbol)) ?? FindNodeInExpression(send.Message, symbol),
+            GesSendExpressionNode send => (send.Delay is null ? null : FindNodeInExpression(send.Delay, symbol))
+                ?? (send.Watched is null ? null : FindNodeInExpression(send.Watched, symbol))
+                ?? (send.Name is null ? null : FindNodeInExpression(send.Name, symbol)) ?? FindNodeInExpression(send.Message, symbol),
+            GesCancelExpressionNode cancel => cancel.Name is null ? null : FindNodeInExpression(cancel.Name, symbol),
+            GesSubscribeExpressionNode subscribe => FindNodeInExpression(subscribe.Target, symbol),
             GesUnaryExpressionNode unary => FindNodeInExpression(unary.Operand, symbol),
             GesBinaryExpressionNode binary => FindNodeInExpression(binary.Left, symbol) ?? FindNodeInExpression(binary.Right, symbol),
             GesTypeCastExpressionNode cast => FindNodeInExpression(cast.Value, symbol),
             GesTypeCheckExpressionNode check => FindNodeInExpression(check.Value, symbol),
             GesNothingCheckExpressionNode check => FindNodeInExpression(check.Value, symbol),
+            GesSignatureCheckExpressionNode check => FindNodeInExpression(check.Value, symbol),
             GesPredicateCallExpressionNode predicateCall => predicateCall.Value is null ? null : FindNodeInExpression(predicateCall.Value, symbol),
             GesExtensionPredicateExpressionNode extensionPredicate => FindNodeInExpression(extensionPredicate.Value, symbol),
             GesMemberAccessExpressionNode member => FindNodeInExpression(member.Target, symbol),
             GesCombinedCollectionExpressionNode combined => FindNodeInExpressions(combined.Sources, symbol),
+            GesStoreExpressionNode { Root: { } storeRoot } store => FindNodeInExpression(storeRoot, symbol) ?? (store.Part is null ? null : FindNodeInExpression(store.Part, symbol)),
+            GesStoreReadExpressionNode { Root: { } storeReadRoot } => FindNodeInExpression(storeReadRoot, symbol),
             GesCollectionAccessExpressionNode collection => FindNodeInExpression(collection.Target, symbol) ?? FindNodeInSelector(collection.Selector, symbol),
             GesRangeExpressionNode range => FindNodeInExpression(range.FromExpression, symbol) ??
                                          FindNodeInExpression(range.ToExpression, symbol) ??
@@ -265,6 +288,7 @@ internal sealed class GesValidationErrors
                                                          (dictionarySelector.ValueProjection is null ? null : FindNodeInExpression(dictionarySelector.ValueProjection, symbol)),
             GesMinSelectorNode minSelector => FindNodeInExpression(minSelector.Projection, symbol),
             GesMaxSelectorNode maxSelector => FindNodeInExpression(maxSelector.Projection, symbol),
+            GesArgExtremaSelectorNode argSelector => FindNodeInExpression(argSelector.Projection, symbol),
             GesContainsSelectorNode containsSelector => FindNodeInExpression(containsSelector.ValueExpression, symbol),
             GesDistinctSelectorNode distinctSelector => distinctSelector.Projection is null ? null : FindNodeInExpression(distinctSelector.Projection, symbol),
             GesGroupBySelectorNode groupBySelector => FindNodeInExpression(groupBySelector.Projection, symbol),

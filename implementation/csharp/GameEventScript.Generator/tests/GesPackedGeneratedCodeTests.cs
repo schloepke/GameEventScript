@@ -102,13 +102,13 @@ public sealed class GesPackedGeneratedCodeTests
         Assert.AreEqual(single.Count(character => character == '{'), single.Count(character => character == '}'));
         var notLeading = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Panels", ExtendNamespace = "Panels" };
         Assert.AreEqual("generate.usage", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "packed"), notLeading)).Code);
-        // A type of any model group counts, since the models' namespace holds them all: models in Game hold Report, so wire code
-        // cannot live in Game.Report, whether Report shares the wire root's group or not.
-        foreach (var source in new[] { "wire model schema :Grid as { a: :Boolean }\nmodel schema :Report as { b: :Boolean }\n", "wire model schema :Grid as { a: :Boolean }\nmodel(hud) schema :Report as { b: :Boolean }\n" })
-        {
-            var report = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Report", Models = "Game" };
-            Assert.AreEqual("generate.nameCollision", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Generate(GesSchemaSet.Parse(source), ["Grid"], new GesSchemaParameters(), report)).Code);
-        }
+        // A type of the model group that the wire code converts to counts, since the models' namespace holds it: models in Game
+        // hold Report, so wire code cannot live in Game.Report. A type of another group lives where its own generation puts it.
+        var report = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Report", Models = "Game" };
+        var sameGroup = GesSchemaSet.Parse("wire model schema :Grid as { a: :Boolean }\nmodel schema :Report as { b: :Boolean }\n");
+        Assert.AreEqual("generate.nameCollision", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Generate(sameGroup, ["Grid"], new GesSchemaParameters(), report)).Code);
+        var other = GesSchemaSet.Parse("wire model schema :Grid as { a: :Boolean }\nmodel(hud) schema :Report as { b: :Boolean }\n");
+        StringAssert.Contains(GesSchemaGenerator.Generate(other, ["Grid"], new GesSchemaParameters(), report), "enum Report");
 
         // The wire namespace holds the `<Name>Wire` members of packed roots, which a models' namespace continuing it cannot name.
         var sharedRoot = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game", Models = "Game.CellWire" };
@@ -138,7 +138,9 @@ public sealed class GesPackedGeneratedCodeTests
         }
 
         StringAssert.Contains(GesSchemaGenerator.Generate(hiding, ["Cell", "Model"], new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.CSharp, Namespace = "Wire", Models = "Model" }), "global::Model.Cell");
-        Assert.AreEqual("generate.nameCollision", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "packed"), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "String" })).Code);
+        Assert.AreEqual(
+            "generate.nameCollision",
+            Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "packed"), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "String" })).Code);
         // Accepted: a later wire component, which the code extending the full namespace does not see; the first component only;
         // a wire type named like the models' namespace where only file-scope conversions or nothing names it; model types of
         // an enclosing namespace, which the extension of the full namespace does not see either; and namespaces whose names
@@ -159,7 +161,11 @@ public sealed class GesPackedGeneratedCodeTests
         // Wire generation also extends only a leading part, and the larger of that part and the one shared with the models.
         var wireNotLeading = new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Wire", ExtendNamespace = "Wire" };
         Assert.AreEqual("generate.usage", Assert.ThrowsExactly<GesGeneratorException>(() => GesSchemaGenerator.Generate(set, GesSchemaGenerator.WireRoots(set, "packed"), new GesSchemaParameters(), wireNotLeading)).Code);
-        var deeper = GesSchemaGenerator.Generate(set, GesSchemaGenerator.WireRoots(set, "packed"), new GesSchemaParameters(), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Wire.Packed", Models = "Game.Model", ExtendNamespace = "Game.Wire" });
+        var deeper = GesSchemaGenerator.Generate(
+            set,
+            GesSchemaGenerator.WireRoots(set, "packed"),
+            new GesSchemaParameters(),
+            new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Wire.Packed", Models = "Game.Model", ExtendNamespace = "Game.Wire" });
         StringAssert.Contains(deeper, "\nextension Game.Wire {\n");
         // Models that read documents extend the namespace too.
         var documents = GesSchemaGenerator.GenerateModels(set, GesSchemaGenerator.ModelRoots(set, "packed"), new GesSchemaGenerateOptions { Language = GesSchemaLanguage.Swift, Namespace = "Game.Panels", ExtendNamespace = "Game", Documents = true });
@@ -211,7 +217,7 @@ public sealed class GesPackedGeneratedCodeTests
         wire.CopyFrom(model);
         Assert.AreSame(typeof(Model.Cell), wire.Cells[0].GetType());
         var bytes = wire.ToBytes();
-        Assert.AreEqual(model.ToValue(), wire.ToValue());
+        Assert.AreEqual(model.ToGesValue(), wire.ToGesValue());
         var back = new Wire.Grid();
         back.Read(bytes);
         Assert.AreEqual(model, back.ToModel());
@@ -251,15 +257,15 @@ public sealed class GesPackedGeneratedCodeTests
         }
 
         var cell = new Model.Cell(7, true, Model.Cell.KindTag.Water, 0.3, Model.Cell.MarksFlags.Held);
-        var error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromValue(Replacing(cell.ToValue(), "level", GesValue.GesInteger(10))));
+        var error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromGesValue(Replacing(cell.ToGesValue(), "level", GesValue.GesInteger(10))));
         Assert.AreEqual((GesWireException.OutOfRange, "level"), (error.Code, error.Path));
-        error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromValue(Replacing(cell.ToValue(), "level", GesValue.GesBoolean(true))));
+        error = Assert.ThrowsExactly<GesWireException>(() => Model.Cell.FromGesValue(Replacing(cell.ToGesValue(), "level", GesValue.GesBoolean(true))));
         Assert.AreEqual((GesWireException.TypeMismatch, "level"), (error.Code, error.Path));
-        var grid = Replacing(Grid().ToValue(), "origin", Replacing(cell.ToValue(), "level", GesValue.GesInteger(-1)));
-        error = Assert.ThrowsExactly<GesWireException>(() => Model.Grid.FromValue(grid));
+        var grid = Replacing(Grid().ToGesValue(), "origin", Replacing(cell.ToGesValue(), "level", GesValue.GesInteger(-1)));
+        error = Assert.ThrowsExactly<GesWireException>(() => Model.Grid.FromGesValue(grid));
         Assert.AreEqual((GesWireException.OutOfRange, "origin.level"), (error.Code, error.Path));
         // The value path reports the same for the wire record.
-        error = Assert.ThrowsExactly<GesWireException>(() => new Wire.Grid().ReadValue(grid));
+        error = Assert.ThrowsExactly<GesWireException>(() => new Wire.Grid().ReadGesValue(grid));
         Assert.AreEqual((GesWireException.OutOfRange, "origin.level"), (error.Code, error.Path));
     }
 

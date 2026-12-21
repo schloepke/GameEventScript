@@ -70,6 +70,11 @@ extension GesVirtualMachine {
             let result = [registers[x].registerValue] + registers[y].listValue!
             registers[destination].setList(result)
             checkValueDepth(absolute: destination)
+        // Date and time values (specs/Semantics/Time.md#arithmetic); a seconds Quantity counts as an exact Duration.
+        case _ where registers[x].isTemporalValue || (leftKind == .integer || leftKind == .float) && registers[y].isTemporalValue:
+            let left = registers[x]
+            let right = registers[y]
+            registers[destination] = GesTemporalOperations.join(left, right) ?? GesTemporalOperations.add(left, right)
         // Bytes join only Bytes, Text and Lists; any other partner yields nothing.
         case .bytes,
             _ where rightKind == .bytes:

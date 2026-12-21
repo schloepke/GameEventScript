@@ -14,11 +14,11 @@ public sealed class GesNetworkConnectionTests
         wire schema :World as { tick: :Number integer between 0 and 65535 }
         wire schema :Blob as { data: :List(:Number integer between 0 and 255) max 6000 }
         wire schema :Pack as { data: :List(:Number integer between 0 and 255) max 6000 }
-        wire messages :Commands as (Move)
+        wire messages Commands as (Move)
         message Move(x: :Number integer between 0 and 255)
 
         network :Game as {
-          client sends :Commands reliable
+          client sends Commands reliable
           server sends :Blob reliable
           server publishes :World latest at most every 50ms
           server sends :Pack bulk
@@ -89,9 +89,12 @@ public sealed class GesNetworkConnectionTests
     public void UntakenEventsBeyondTheLimitCloseWithQueueFull()
     {
         var loop = Connected(new GesNetworkOptions { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None, MaxFramesPerSecond = 1_000_000 });
-        // At most 65536 reliable messages wait to be sent, so the last one follows once the first have left.
+        // At most 65536 reliable messages wait to be sent or acknowledged, so the last one follows once the first have
+        // been acknowledged.
         for (var index = 0; index < 65536; index++) Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Server.Send(Blob, [0]));
         loop.Advance(0);
+        Assert.AreEqual(GesNetworkSendStatus.QueueFull, loop.Server.Send(Blob, [0]));
+        loop.Advance(10_000);
         Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Server.Send(Blob, [0]));
         for (var now = 10_000L; now < 60_000_000 && loop.Client.State != GesNetworkState.Closed; now += 10_000) loop.Advance(now);
         var events = Drain(loop.Client);
@@ -195,6 +198,9 @@ public sealed class GesNetworkConnectionTests
                 $"message {BulkBlob} {Convert.ToHexString(bulk)}",
             },
             Drain(loop.Client));
+        // The written messages stay queued until the client acknowledges their packets.
+        Assert.IsGreaterThan(0L, loop.Server.QueuedSendBytes);
+        loop.Advance(20_000);
         Assert.AreEqual(0, loop.Server.QueuedSendBytes);
         Assert.AreEqual(0, loop.Client.PendingReceiveBytes);
     }
@@ -341,6 +347,59 @@ public sealed class GesNetworkConnectionTests
     }
 
     [TestMethod]
+    [DataRow(GesNetworkTransport.Stream)]
+    [DataRow(GesNetworkTransport.Message)]
+    [DataRow(GesNetworkTransport.Datagram)]
+    public void SentMessagesStayQueuedUntilAcknowledgedAndCountersAdvance(GesNetworkTransport transport)
+    {
+        var options = new GesNetworkOptions { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None, Transport = transport, MaxPacketBytes = 1200 };
+        var loop = Connected(options);
+        var server = loop.Server;
+        var client = loop.Client;
+        var first = Bytes(3000, 1);
+        var bulk = Bytes(2000, 3);
+        Assert.AreEqual(GesNetworkSendStatus.Queued, server.Send(Blob, first));
+        Assert.AreEqual(GesNetworkSendStatus.Queued, server.Send(Blob, [7]));
+        Assert.AreEqual(GesNetworkSendStatus.Queued, server.Send(BulkBlob, bulk));
+        var queued = server.QueuedSendBytes;
+        Assert.IsGreaterThan(3000L, queued);
+
+        // The client receives everything but acknowledges only after its delay.
+        loop.Advance(1);
+        Assert.HasCount(3, Drain(client));
+        Assert.AreEqual(queued, server.QueuedSendBytes);
+        Assert.AreEqual(2, client.ReceivedReliableCount);
+        Assert.AreEqual(1, client.ReceivedTransferCount);
+        Assert.AreEqual(0, server.ReceivedReliableCount);
+
+        // The acknowledgement after the client's delay frees them.
+        loop.Advance(20_000);
+        Assert.AreEqual(0, server.QueuedSendBytes);
+
+        Assert.AreEqual(GesNetworkSendStatus.Queued, client.Send(Commands, [1]));
+        Assert.AreEqual(GesNetworkSendStatus.Queued, server.Send(BulkBlob, bulk));
+        Assert.IsTrue(server.Cancel(BulkBlob, server.LastTransferId));
+        loop.Advance(40_000);
+        Assert.AreEqual(1, server.ReceivedReliableCount);
+        Assert.AreEqual(2, client.ReceivedTransferCount);
+        Assert.AreEqual(0, server.QueuedSendBytes);
+        Assert.AreEqual(0, client.QueuedSendBytes);
+    }
+
+    [TestMethod]
+    public void RetainedMessagesCountTowardTheSendQueueLimit()
+    {
+        var loop = Connected(new GesNetworkOptions { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None, MaxSendQueueBytes = 100 });
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Server.Send(Blob, Bytes(80, 1)));
+        loop.Advance(1);
+        Assert.HasCount(1, Drain(loop.Client));
+        // Written but not acknowledged: the queue still holds its bytes.
+        Assert.AreEqual(GesNetworkSendStatus.QueueFull, loop.Server.Send(Blob, Bytes(80, 2)));
+        loop.Advance(20_000);
+        Assert.AreEqual(GesNetworkSendStatus.Queued, loop.Server.Send(Blob, Bytes(80, 2)));
+    }
+
+    [TestMethod]
     public void StreamLengthZeroIsMalformedAndTooLongIsTooLarge()
     {
         var options = new GesNetworkOptions { ClientSecurity = GesNetworkClientSecurity.None, ServerSecurity = GesNetworkServerSecurity.None, Transport = GesNetworkTransport.Stream, MaxPacketBytes = 1200 };
@@ -432,9 +491,10 @@ public sealed class GesNetworkConnectionTests
         }
 
         for (var round = 0; round < 50; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
         Assert.AreEqual(1050L * (2 + 3000 + 3000 + 1), received);
         Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
     }

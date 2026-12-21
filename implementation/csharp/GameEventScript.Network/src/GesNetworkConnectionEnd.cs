@@ -33,10 +33,10 @@ public sealed partial class GesNetworkConnection
 
     internal bool IsBulk(int route) => _classes[route] == GesNetworkClass.Bulk;
 
-    // Whether a transfer of this length on the bulk route exceeds a limit of this connected connection; a server end asks
+    // Whether a transfer of this length on the bulk route exceeds a limit of this connected or suspended connection; a server end asks
     // every client before it sends to any of them.
     internal bool RejectsTransfer(int route, int length) =>
-        State == GesNetworkState.Connected && length > Math.Min(TransferLimit(route), _peerTransferLimit);
+        Live && length > Math.Min(TransferLimit(route), _peerTransferLimit);
 
     // The bounds of the transfers this side queues before it knows the peer's transfer limit.
     internal int MaxQueuedTransfers => GesNetworkSendQueue.MaximumStarted;
@@ -50,6 +50,9 @@ public sealed partial class GesNetworkConnection
     internal bool LastIs(int route, ReadOnlySpan<byte> record) => _hasLast[route] && record.SequenceEqual(_lastRecords[route].AsSpan(0, _lastLengths[route]));
 
     internal bool IsSubscribed(int route) => _topics[route]?.Subscribed == true;
+
+    // Closes the connection with a code of this side, as an error found in its own sending does.
+    internal void CloseWith(string code) => CloseLocal(code, string.Empty, true);
 
     internal int RouteCount => _routeCount;
 

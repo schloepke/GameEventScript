@@ -16,11 +16,14 @@ separate libraries; the CLI and internal Conformance adapter are executables.
 | [`GameEventScript.Compiler`](GameEventScript.Compiler) | Binding of the Syntax tree, validation across sources, lowering, optimization, register allocation, immutable Programs and debug sections | Runtime and Syntax |
 | [`GameEventScript.CSharpBridge`](GameEventScript.CSharpBridge) | Delegate adapters, Reflection/attribute bindings, CLR value conversion and optional automatic host pumping | Runtime |
 | [`GameEventScript.Syntax`](GameEventScript.Syntax/README.md) | GES lexer, parser and single-source validator, document and schema readers, highlighting of whole documents with UTF-16 spans and ANSI rendering | .NET Standard library |
-| [`GameEventScript.Generator`](GameEventScript.Generator/README.md) | Generation layout and typed C# and Swift code for `.gess` schemas, used at build time | Runtime and Syntax |
+| [`GameEventScript.Generator`](GameEventScript.Generator/README.md) | Generation layout and typed C#, Swift and TypeScript code for `.gess` schemas, used at build time | Runtime and Syntax |
+| `GameEventScript.Network` | Portable, synchronous network sessions over the routes of a `.gess` `network` declaration, with a deterministic simulated network | Runtime |
+| `GameEventScript.Network.Sockets` | TCP, WebSocket and UDP transports for Network sessions; background tasks move bytes only, the host drives the connection | Runtime and Network; .NET 8 |
 | [`GameEventScript.Conformance`](GameEventScript.Conformance/README.md) | Internal observation adapter for the independent Python runner | Runtime and Compiler |
-| [`GameEventScript.Tool`](GameEventScript.Tool/README.md) / `dotnet ges` | Compile/check/run/dump, `document` and `schema` commands, interactive console, filesystem and terminal adapters | Runtime, Compiler, CSharpBridge, Syntax, Generator and PrettyPrompt |
+| [`GameEventScript.Tool`](GameEventScript.Tool/README.md) / `dotnet ges` | Compile/check/run/dump/bench, `document`, `store`, `schema`, `build` and `launch` commands, interactive console, filesystem and terminal adapters | Runtime, Compiler, CSharpBridge, Syntax, Generator and PrettyPrompt |
 
-All five libraries target **.NET Standard 2.1**. Runtime, CSharpBridge and Generator use
+Six libraries target **.NET Standard 2.1**; Network Sockets targets **.NET 8** and is not part
+of the Unity DLL set. Runtime, CSharpBridge, Generator, Network and Network Sockets use
 **C# 12**, Syntax and Compiler **C# 14**. Runtime and Compiler are synchronous,
 fileless and independent of a test framework. CLR-specific adapters belong to
 CSharpBridge. Runtime depends only on Syntax, and neither Runtime nor CSharpBridge
@@ -30,7 +33,7 @@ compiler or test infrastructure.
 
 The public entry points use `GameEventScript.Api`; values use
 `GameEventScript.Runtime.Values`. The compiler's builder also lives in
-`GameEventScript.Api`, even though its assembly is separate. C# adapters use `GameEventScript.CSharpBridge` and the schema code generator `GameEventScript.Generator`. The internal Conformance adapter
+`GameEventScript.Api`, even though its assembly is separate. C# adapters use `GameEventScript.CSharpBridge`, the schema code generator `GameEventScript.Generator` and the network sessions `GameEventScript.Network` and `GameEventScript.Network.Sockets`. The internal Conformance adapter
 is not a public library API.
 
 ## Module layout
@@ -42,18 +45,22 @@ module directly by passing its `.csproj` to `dotnet build` or `dotnet test`.
 
 ```text
 implementation/csharp/
-  GameEventScript.Runtime/       src/ + tests/
-  GameEventScript.Compiler/      src/ + tests/ + worker/
-  GameEventScript.CSharpBridge/  src/ + tests/
-  GameEventScript.Tool/          src/ + tests/
-  GameEventScript.Conformance/   adapter/ + fixtures/ + fixture-exporter/
-  verification/                 Repository.Tests, consumers, package tool, test support
+  GameEventScript.Runtime/         src/ + tests/
+  GameEventScript.Compiler/        src/ + tests/ + worker/
+  GameEventScript.CSharpBridge/    src/ + tests/
+  GameEventScript.Syntax/          src/ + tests/
+  GameEventScript.Generator/       src/ + tests/
+  GameEventScript.Network/         src/ + tests/
+  GameEventScript.Network.Sockets/ src/ + tests/
+  GameEventScript.Tool/            src/ + tests/
+  GameEventScript.Conformance/     adapter/ + fixtures/ + fixture-exporter/
+  verification/                    Repository.Tests, consumers, package tool, test support
 ```
 
 The internal C# Conformance adapter depends on Runtime and Compiler. The shared
 Markdown corpus and portable fixtures stay in repository-level `conformance/`.
 `verification/Tests.props` supplies common MSTest settings and linked helpers;
-it contains no test cases. The six test projects each discover their own tests
+it contains no test cases. The nine test projects each discover their own tests
 exactly once. Some native Runtime and Bridge tests use Compiler to build inputs;
 these are test-only dependencies and do not change the product boundaries.
 
@@ -70,7 +77,10 @@ Development uses the exact **.NET SDK 10.0.404** pinned in
 need its runtime installed. The SDK version does not change the libraries'
 `.NET Standard 2.1` target.
 
-Run these commands from the repository root. The scripts also resolve the
+The repository-wide verification entry point is `scripts/verify.sh fast|full|pr|ci`:
+`fast` while working, `full` before every commit, `pr` adds the website build and
+`ci` the release, packaging and Linux checks. The commands below check only the
+C# port. Run them from the repository root; the scripts also resolve the
 checkout correctly when invoked by absolute path from another directory:
 
 | Command | Purpose |
@@ -82,7 +92,7 @@ checkout correctly when invoked by absolute path from another directory:
 | `./scripts/test-csharp-performance.sh` | Run Release allocation and elapsed-time gates; timing measurements require the matching calibrated profile |
 | `./scripts/install-csharp-tool.sh` | Build the solution and install/update the global `dotnet ges` CLI |
 | `./scripts/uninstall-csharp-tool.sh` | Remove the C# CLI installation; succeeds when already absent |
-| `./scripts/pack-csharp.sh 0.1.0-rc1` | Build canonical NuGet and symbol packages for the four public libraries |
+| `./scripts/pack-csharp.sh 0.1.0-rc1` | Build canonical NuGet and symbol packages for the seven public libraries |
 | `./scripts/release-csharp-dry-run.sh 0.1.0-rc1` | Pack, stage DLL sets and verify artifact consumption without publishing |
 | `./scripts/verify-csharp-reproducibility.sh 0.1.0-rc1` | Build packages independently twice and verify byte-identical results |
 
@@ -260,13 +270,13 @@ ordering, execution limits and diagnostic behavior.
 
 ## Distribution
 
-Runtime, Compiler, CSharpBridge and Syntax are packaged independently with a shared
+Runtime, Compiler, CSharpBridge, Syntax, Generator, Network and Network.Sockets are packaged independently with a shared
 release version. Conformance stays internal. NuGet CLI tools (since 0.3.0) are
 packaged separately as `GameEventScript.Tool` and `GameEventScript.Tool.Aot`;
 see [CLI installation](../../docs/guide/distribution/Tools.md).
 Local packages are written to
 `artifacts/csharp/packages/<version>`; the release dry run also stages versioned DLL sets
-below `artifacts/csharp/dll/<version>` for Syntax, Runtime, Compiler and Unity adapters.
+below `artifacts/csharp/dll/<version>` for Syntax, Runtime, Compiler, Unity adapters and build-time generators.
 XML documentation and portable symbols accompany the
 assemblies. CLI packaging is handled separately by its installer.
 

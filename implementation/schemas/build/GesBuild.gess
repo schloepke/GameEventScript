@@ -1,0 +1,256 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The build file of `ges build` (specs/Build.md): a document `:Schema(:GesBuild)` that names schema sets once, declares
+// steps over them (a command of the CLI with its options as fields, a program, or a copy of files), targets that select
+// steps and launches that start programs. `:GesBuild_Local` is the per-machine file `build.local.gesd` beside it. Paths
+// are relative to the build file and use `/`; texts and paths may name variables as `{name}`.
+
+type :GesBuild_Name as :Tag max 32
+type :GesBuild_Path as :Text max 256
+type :GesBuild_Text as :Text max 1024
+type :GesBuild_StepRef as :Tag max 32 name in steps
+type :GesBuild_TargetRef as :Tag max 32 name in targets
+type :GesBuild_SetRef as :Tag max 32 name in sets
+// An input pattern, which must match a file unless it is written `[optional: 'path']`.
+type :GesBuild_Input as :GesBuild_Path | :GesBuild_Optional
+tags :GesBuild_System as (#macos, #linux, #windows)
+tags :GesBuild_Language as (#csharp, #swift, #typescript)
+tags :GesBuild_Access as (#public, #internal)
+tags :GesBuild_Split as (#schema, #file)
+type :GesBuild_Step as :GesBuild_Generate | :GesBuild_Layout | :GesBuild_Hash | :GesBuild_Schemas | :GesBuild_Documents
+  | :GesBuild_Scripts | :GesBuild_Compile | :GesBuild_Export | :GesBuild_Run | :GesBuild_Copy
+
+model(build) schema :GesBuild as {
+  variables: :List(:GesBuild_Variable) max 32 optional
+  sets: :List(:GesBuild_Set) max 32 optional
+  defaults: :GesBuild_Defaults optional
+  steps: :List(:GesBuild_Step) max 256
+  targets: :List(:GesBuild_Target) max 64 optional
+  launches: :List(:GesBuild_Launch) max 16 optional
+}
+
+// The per-machine values of the variables, in the gitignored `build.local.gesd`.
+model(build) schema :GesBuild_Local as {
+  variables: :Map optional
+}
+
+// A pattern that may match no file, such as a file that exists only after a first run.
+schema :GesBuild_Optional as {
+  optional: :GesBuild_Path
+}
+
+// A value that texts and paths name as `{name}`: from --set, the environment variable, `build.local.gesd`, the default
+// of this system, or `default`, the first found.
+schema :GesBuild_Variable as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#variable) block word
+  environment: :Text max 64 optional
+  default: :GesBuild_Text optional
+  macos: :GesBuild_Text optional
+  linux: :GesBuild_Text optional
+  windows: :GesBuild_Text optional
+}
+
+// Schema sources read as one set, with the sets they build on and the parameter values they bind.
+schema :GesBuild_Set as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#set) block word
+  files: :List(:GesBuild_Input) max 64 optional
+  with: :List(:GesBuild_SetRef) max 8 optional
+  parameters: :Map optional
+}
+
+// What every step may say: the steps it follows and the systems it runs on (all without).
+abstract schema :GesBuild_StepCommon as {
+  after: :List(:GesBuild_StepRef) max 16 optional
+  systems: :List(:GesBuild_System) max 3 optional
+}
+
+// The options of `schema generate` with their built-in defaults; steps and file defaults take them all optional.
+abstract schema :GesBuild_GenerateOptions as {
+  access: :GesBuild_Access default #public
+  values: :Boolean default false
+  documents: :Boolean default false
+  stores: :Boolean default false
+  bindings: :Boolean default false
+  checkedExclusivity: :Boolean default false
+  messageSuffix: :Text max 32 default ""
+  split: :GesBuild_Split default #schema
+}
+
+// What a generation or layout selects: exactly one of these.
+abstract schema :GesBuild_RootSelection as {
+  roots: :List(:Text max 64) max 32 optional
+  allRoots: :Boolean optional
+  wire: :Text max 32 optional
+  model: :Text max 32 optional
+}
+
+// The input files of a check, compilation or export, less the excluded ones.
+abstract schema :GesBuild_Files as {
+  files: :List(:GesBuild_Input) max 64
+  exclude: :List(:GesBuild_Path) max 32 optional
+}
+
+schema :GesBuild_Defaults as {
+  generate: :GesBuild_GenerateDefaults optional
+}
+
+schema :GesBuild_GenerateDefaults as {
+  with :GesBuild_GenerateOptions all optional
+}
+
+// `schema generate`: code for one language, into one file (`output`) or a folder it owns (`folder`).
+schema :GesBuild_Generate as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#generate) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef
+  with :GesBuild_RootSelection
+  language: :GesBuild_Language
+  namespace: :Text max 128 optional
+  with :GesBuild_GenerateOptions all optional
+  schemaSet: :Text max 64 optional
+  useSchemas: :GesBuild_StepRef optional
+  useModels: :List(:GesBuild_StepRef) max 8 optional
+  models: :Text max 128 optional
+  extendNamespace: :Text max 64 optional
+  imports: :List(:Text max 64) max 8 optional
+  output: :GesBuild_Path optional
+  folder: :GesBuild_Path optional
+}
+
+// `schema layout`: the generation layout as JSON.
+schema :GesBuild_Layout as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#layout) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef
+  with :GesBuild_RootSelection
+  output: :GesBuild_Path
+}
+
+// `schema hash`: the text that the command prints for one root, as a pin file.
+schema :GesBuild_Hash as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#hash) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef
+  root: :Text max 64
+  output: :GesBuild_Path
+}
+
+// `schema check` of a set's sources.
+schema :GesBuild_Schemas as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#schemas) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef
+}
+
+// `document check`: each document against the schema its header names.
+schema :GesBuild_Documents as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#documents) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef optional
+  with :GesBuild_Files
+  stores: :List(:Text max 64) max 16 optional
+}
+
+// `check` of scripts: each file its own Program, or all of them one with `together`.
+schema :GesBuild_Scripts as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#scripts) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef optional
+  with :GesBuild_Files
+  together: :Boolean default false
+}
+
+// `compile`: one `.gesb` per file into `folder`, or with `together` one into `output`.
+schema :GesBuild_Compile as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#compile) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef optional
+  with :GesBuild_Files
+  together: :Boolean default false
+  debug: :Boolean default true
+  output: :GesBuild_Path optional
+  folder: :GesBuild_Path optional
+}
+
+// `store export`: store files as one JSON export.
+schema :GesBuild_Export as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#export) block word
+  with :GesBuild_StepCommon
+  set: :GesBuild_SetRef
+  with :GesBuild_Files
+  stores: :List(:Text max 64) max 16 optional
+  output: :GesBuild_Path
+}
+
+// A program with its arguments, without a shell; a non-zero exit code fails the build.
+schema :GesBuild_Run as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#run) block word
+  with :GesBuild_StepCommon
+  program: :GesBuild_Text
+  arguments: :List(:GesBuild_Text) max 64 optional
+  directory: :GesBuild_Path optional
+  environment: :List(:GesBuild_Text) max 32 optional
+  inputs: :List(:GesBuild_Input) max 64 optional
+  outputs: :List(:GesBuild_Path) max 64 optional
+  checks: :Boolean default false
+}
+
+// A copy of files into a folder, each below `base` or below its pattern's literal directory.
+schema :GesBuild_Copy as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#copy) block word
+  with :GesBuild_StepCommon
+  with :GesBuild_Files
+  base: :GesBuild_Path optional
+  folder: :GesBuild_Path
+  clean: :Boolean default false
+}
+
+// What `ges build <target>` builds: its members, the targets it includes and everything they depend on.
+schema :GesBuild_Target as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#target) block word
+  includes: :List(:GesBuild_TargetRef) max 16 optional
+  members: :List(:GesBuild_StepRef) max 64 optional block body
+}
+
+// What `ges launch <name>` starts after building its target: programs that keep running and stop together.
+schema :GesBuild_Launch as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#launch) block word
+  build: :GesBuild_TargetRef optional
+  parameters: :List(:GesBuild_LaunchParameter) max 16 optional
+  processes: :List(:GesBuild_Process) max 8 block body
+}
+
+// An option of `ges launch`: a parameter with a value, or a flag whose text is `value` when given and empty otherwise.
+schema :GesBuild_LaunchParameter as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#parameter, #flag) block word default #parameter
+  default: :GesBuild_Text optional
+  value: :GesBuild_Text optional
+}
+
+// A program of a launch; its name prefixes its output.
+schema :GesBuild_Process as {
+  name: :GesBuild_Name key block value
+  kind: :Tag(#process) block word
+  program: :GesBuild_Text
+  arguments: :List(:GesBuild_Text) max 64 optional
+  directory: :GesBuild_Path optional
+  environment: :List(:GesBuild_Text) max 32 optional
+  systems: :List(:GesBuild_System) max 3 optional
+  rest: :Boolean default false
+  restart: :List(:GesBuild_StepRef) max 32 optional
+}

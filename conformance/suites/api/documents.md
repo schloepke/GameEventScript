@@ -573,6 +573,366 @@ document:
 
 ---
 
+## Test: the new units and their prefixed spellings read as base quantities
+
+> **Since: 0.7.0**
+
+This case checks the following contract: Documents read every new unit with the spellings of source, including binary prefixes, `bit`, `rpm`, `L` and `µ`, an exponent before `em`, and print them back to equal values.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "new-units"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "cache: 1.5MiB\nlink: 100Mbit/s\npadding: 12dp\nindent: 1.5em\nkick: 3kN·s\nspring: 200N/m\ndamper: 15Ns/m\npump: 2L/s\nplating: 40kg/m²\nfiber: 3dB/km\ncapacitor: 100µF\nlamp: 800lm\ndesk: 500lx\nfield: 50µT\nwall: 0.6W/(m·K)\ndose: 2mSv\ncoil: 10mH\nsunburn: 2J/cm²\nspin: 3rpm\nsample: 0.5L\nfine: 1e2em\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "cache"
+        value:
+          type: ":Quantity.int64"
+          value: "1572864"
+          unit: ":byte"
+      - key: "capacitor"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.0001"
+          unit: ":farad"
+      - key: "coil"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.01"
+          unit: ":henry"
+      - key: "damper"
+        value:
+          type: ":Quantity.int64"
+          value: "15"
+          unit: ":newtonSecondPerMeter"
+      - key: "desk"
+        value:
+          type: ":Quantity.int64"
+          value: "500"
+          unit: ":lux"
+      - key: "dose"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.002"
+          unit: ":sievert"
+      - key: "fiber"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.003"
+          unit: ":decibelPerMeter"
+      - key: "field"
+        value:
+          type: ":Quantity.binary64"
+          value: "5e-5"
+          unit: ":tesla"
+      - key: "fine"
+        value:
+          type: ":Quantity.int64"
+          value: "100"
+          unit: ":em"
+      - key: "indent"
+        value:
+          type: ":Quantity.binary64"
+          value: "1.5"
+          unit: ":em"
+      - key: "kick"
+        value:
+          type: ":Quantity.int64"
+          value: "3000"
+          unit: ":newtonSecond"
+      - key: "lamp"
+        value:
+          type: ":Quantity.int64"
+          value: "800"
+          unit: ":lumen"
+      - key: "link"
+        value:
+          type: ":Quantity.int64"
+          value: "12500000"
+          unit: ":bytePerSecond"
+      - key: "padding"
+        value:
+          type: ":Quantity.int64"
+          value: "12"
+          unit: ":displayPoint"
+      - key: "plating"
+        value:
+          type: ":Quantity.int64"
+          value: "40"
+          unit: ":kilogramPerSquareMeter"
+      - key: "pump"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.002"
+          unit: ":cubicMeterPerSecond"
+      - key: "sample"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.0005"
+          unit: ":cubicMeter"
+      - key: "spin"
+        value:
+          type: ":Quantity.int64"
+          value: "18"
+          unit: ":degreePerSecond"
+      - key: "spring"
+        value:
+          type: ":Quantity.int64"
+          value: "200"
+          unit: ":newtonPerMeter"
+      - key: "sunburn"
+        value:
+          type: ":Quantity.int64"
+          value: "20000"
+          unit: ":joulePerSquareMeter"
+      - key: "wall"
+        value:
+          type: ":Quantity.binary64"
+          value: "0.6"
+          unit: ":wattPerMeterKelvin"
+```
+
+---
+
+## Test: the character unit reads as its own base quantity
+
+> **Since: 0.7.0**
+
+This case checks the following contract: Documents read `ch` as the character unit, also after an exponent and with a fraction, and print it back to equal values.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "character-unit"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "width: 40ch\nhalf: 2.5ch\nfine: 1e2ch\nsmall: -0.5ch\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "fine"
+        value:
+          type: ":Quantity.int64"
+          value: "100"
+          unit: ":character"
+      - key: "half"
+        value:
+          type: ":Quantity.binary64"
+          value: "2.5"
+          unit: ":character"
+      - key: "small"
+        value:
+          type: ":Quantity.binary64"
+          value: "-0.5"
+          unit: ":character"
+      - key: "width"
+        value:
+          type: ":Quantity.int64"
+          value: "40"
+          unit: ":character"
+```
+
+---
+
+## Test: a character unit in another case is unknown
+
+> **Since: 0.7.0**
+
+This case checks the following contract: Unit spellings are case-sensitive, so `CH` after a number is `document.unknownUnit` at the start of the token.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "character-unit-case"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "width: 40CH"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unknownUnit"
+    line: 1
+    column: 8
+```
+
+---
+
+## Test: the meter per watt reads with its prefixed spelling
+
+> **Since: 0.7.0**
+
+This case checks the following contract: Documents read `m/W` and `m/kW` as the meter per watt, also after an exponent, and print them back to equal values.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "meter-per-watt"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "exponent: 1e2m/W\nnegative: -0.5m/W\nrangePerPower: [focus: 100m/kW, full: 50m/kW]\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "exponent"
+        value:
+          type: ":Quantity.int64"
+          value: "100"
+          unit: ":meterPerWatt"
+      - key: "negative"
+        value:
+          type: ":Quantity.binary64"
+          value: "-0.5"
+          unit: ":meterPerWatt"
+      - key: "rangePerPower"
+        value:
+          type: ":Map"
+          entries:
+            - key: "focus"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.1"
+                unit: ":meterPerWatt"
+            - key: "full"
+              value:
+                type: ":Quantity.binary64"
+                value: "0.05"
+                unit: ":meterPerWatt"
+```
+
+---
+
+## Test: a meter per watt with another prefix is unknown
+
+> **Since: 0.7.0**
+
+This case checks the following contract: `m/kW` is the only prefixed spelling of the meter per watt, so `5km/kW` is `document.unknownUnit` at the start of the token.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "meter-per-watt-prefix"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "reach: 5km/kW"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unknownUnit"
+    line: 1
+    column: 8
+```
+
+---
+
+## Test: `KB` is an ambiguous unit
+
+> **Since: 0.7.0**
+
+This case checks the following contract: `KB` could mean `kB` or `KiB`, so it is `document.ambiguousUnit` at the start of the token, not an unknown unit.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "ambiguous-unit"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "size: 5KB"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "ambiguousUnit"
+    line: 1
+    column: 7
+```
+
+---
+
+## Test: `kb/s` is an ambiguous unit
+
+> **Since: 0.7.0**
+
+This case checks the following contract: The rate spellings `KB/s`, `Kb/s` and `kb/s` are ambiguous like `KB`.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "ambiguous-unit-rate"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "rate: [1kB/s, 2kb/s]"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "ambiguousUnit"
+    line: 1
+    column: 15
+```
+
+---
+
+
 ## Test: printed quantities read back bit-identically
 
 This case checks the following contract: Quantities without prefixes, zero, infinities, large Int64 and tiny Binary64 values and values that a prefix cannot shorten all read back to the same storage, bits and unit after printing with prefixed units.
@@ -1824,6 +2184,212 @@ document:
 
 ---
 
+## Test: Type values read and print
+
+`:Type(...)` holds one type reference, which contains no whitespace; the unit of a quantity prints in its canonical
+spelling and a custom name is not resolved.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-values"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "speed: :Type(:Quantity(m/s^2))\nunit: :Type(:Unit)\ndrone: :Type( @Drone(:View) )\nplain: :Type(:Quantity(none))"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "drone"
+        value:
+          type: ":Type"
+          value: "@Drone(:View)"
+      - key: "plain"
+        value:
+          type: ":Type"
+          value: ":Number"
+      - key: "speed"
+        value:
+          type: ":Type"
+          value: ":Quantity(m/s²)"
+      - key: "unit"
+        value:
+          type: ":Type"
+          value: ":Unit"
+```
+
+---
+
+## Test: A Type value holds exactly one type reference
+
+`:Type(...)` with a value, a second reference or `:Nothing` is an invalid literal.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-value-invalid"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: :Type(:Nothing)"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidLiteral"
+    line: 1
+    column: 4
+```
+
+---
+
+## Test: List type values read and print
+
+A type value may also be a List type: `:List(reference)` with an optional `max n` or `exactly n`, spaces or tabs inside
+its parentheses and around the bound; it prints with single spaces and its element in canonical form. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-values-list"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "actors: :Type(:List(:Actor) max 3)\ngrid: :Type( :List( :List(@Drone(:View))\texactly  2 ) )\nspeeds: :Type(:List(:Quantity(m/s^2)))"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "actors"
+        value:
+          type: ":Type"
+          value: ":List(:Actor) max 3"
+      - key: "grid"
+        value:
+          type: ":Type"
+          value: ":List(:List(@Drone(:View)) exactly 2)"
+      - key: "speeds"
+        value:
+          type: ":Type"
+          value: ":List(:Quantity(m/s²))"
+```
+
+---
+
+## Test: A List type value has a positive bound
+
+A List type's bound is a positive decimal integer below 10^12, so `max 0` makes `:Type(...)` an invalid literal.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "type-value-list-invalid"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: :Type(:List(:Unit) max 0)"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidLiteral"
+    line: 1
+    column: 4
+```
+
+---
+
+## Test: Handler sets read and print
+
+`:HandlerSet(...)` holds handler signatures in their order, each written as in `:Handler(...)`.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handler-sets"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "actions: :HandlerSet(SetLevel(level),\n  Stop())\nnone: :HandlerSet()"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "actions"
+        value:
+          type: ":HandlerSet"
+          value: ":HandlerSet(SetLevel(level), Stop())"
+      - key: "none"
+        value:
+          type: ":HandlerSet"
+          value: ":HandlerSet()"
+```
+
+---
+
+## Test: A repeated handler set signature is a duplicate key
+
+A signature may stand in a handler set once; the repeated one is `document.duplicateKey`.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handler-set-repeated"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: :HandlerSet(Stop(), Go(x), Stop())"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "duplicateKey"
+    line: 1
+    column: 31
+```
+
+---
+
 ## Test: A Bytes item above 255 is an invalid literal
 
 Each item of `:Bytes[…]` is an integer literal from 0 to 255.
@@ -3003,6 +3569,34 @@ document:
 
 ---
 
+## Test: only `:Store` opens a store file
+
+This case checks the following contract: A header with any other type name, such as the removed `:Catalog(@Unit)`, is no header, so the document starts with an entry and fails with `document.invalidKey` at its first character.
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "header-unknown-store-type"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: ":Catalog(@Unit)\nscout: [name: 'Scout']\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidKey"
+    line: 1
+    column: 1
+```
+
+---
+
 ## Test: the header needs a schema argument
 
 This case checks the following contract: An empty argument list is `document.invalidSchemaHeader` at the closing parenthesis.
@@ -3692,4 +4286,414 @@ document:
     code: "unquotedText"
     line: 1
     column: 17
+```
+
+---
+
+## Test: handles read as values and as Map keys
+
+This case checks the following contract: A value starting with `@` is a handle in its text form with an optional version or ref and part; a Map may mix Text keys with handle keys, which follow the Text keys in handle order; printing reads back to an equal document. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handles"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "target: @Drone:7~120\nhome: @Base:'north'~#live/hangar\nplain: @Base:3\nseen: [@Drone:9: true, name: 'x', @Drone:7: false]\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "home"
+        value:
+          type: ":Handle"
+          value: "@Base:north~#live/hangar"
+      - key: "plain"
+        value:
+          type: ":Handle"
+          value: "@Base:3"
+      - key: "seen"
+        value:
+          type: ":Map"
+          entries:
+            - key: "name"
+              value:
+                type: ":Text"
+                value: "x"
+            - handle: "@Drone:7"
+              value:
+                type: ":Boolean"
+                value: false
+            - handle: "@Drone:9"
+              value:
+                type: ":Boolean"
+                value: true
+      - key: "target"
+        value:
+          type: ":Handle"
+          value: "@Drone:7~120"
+```
+
+---
+
+## Test: handle refs and quoted ids survive printing
+
+This case checks the following contract: A ref names a version through the owner with a tag (`~#live`) or a quoted Text (`~'1.0'`) and stays a ref when read; quoted ids and parts that need no quotes are written bare, and printing reads back to an equal document. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handle-refs"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "pinned: @Unit:drone.gnabblo~'1.0'\nlive: @Unit:'drone.gnabblo'~#live\nquoted: @Unit:'One Two'~'it''s'\nslot: @UnitSlot:'a b'/'c'\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "live"
+        value:
+          type: ":Handle"
+          value: "@Unit:drone.gnabblo~#live"
+      - key: "pinned"
+        value:
+          type: ":Handle"
+          value: "@Unit:drone.gnabblo~'1.0'"
+      - key: "quoted"
+        value:
+          type: ":Handle"
+          value: "@Unit:'One Two'~'it''s'"
+      - key: "slot"
+        value:
+          type: ":Handle"
+          value: "@UnitSlot:'a b'/c"
+```
+
+---
+
+## Test: a Map from handles to Records survives printing
+
+This case checks the following contract: A Map whose keys are handles with Text and integer ids and with a part and whose values are Records reads back to an equal document after printing. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handle-record-map"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "@Unit:'7': :Record(\"Unit\", [name: '', tags: ['x']])\n@Unit:'drone.a': :Record(\"Unit\", [name: 'A', tags: []])\n@Part:'drone.a'/3: :Record(\"Part\", [mass: 2.5])\n@Part:'7'/0: :Record(\"Part\", [mass: 4])\n@Wave:12: :Record(\"Wave\", [speed: 1])\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - handle: "@Part:'7'/0"
+        value: { type: ":Part", entries: [{ key: "mass", value: { type: ":Number.int64", value: "4" } }] }
+      - handle: "@Part:drone.a/3"
+        value: { type: ":Part", entries: [{ key: "mass", value: { type: ":Number.binary64", value: "2.5" } }] }
+      - handle: "@Unit:'7'"
+        value: { type: ":Unit", entries: [{ key: "name", value: { type: ":Text", value: "" } }, { key: "tags", value: { type: ":List", items: [{ type: ":Text", value: "x" }] } }] }
+      - handle: "@Unit:drone.a"
+        value: { type: ":Unit", entries: [{ key: "name", value: { type: ":Text", value: "A" } }, { key: "tags", value: { type: ":List", items: [] } }] }
+      - handle: "@Wave:12"
+        value: { type: ":Wave", entries: [{ key: "speed", value: { type: ":Number.int64", value: "1" } }] }
+```
+
+---
+
+## Test: a part with a double slash is quoted
+
+This case checks the following contract: A bare part never starts with `/` and never contains `//`, which begins a comment; such a part is quoted and stays quoted when printed, and a `//` after a bare part starts a comment. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handle-part-slashes"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "double: @RepoFile:content/'Units//radar.gesd'\nleading: @RepoFile:content/'/radar.gesd'\nnested: @RepoFile:content/Units/radar.gesd// a comment\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "double"
+        value:
+          type: ":Handle"
+          value: "@RepoFile:content/'Units//radar.gesd'"
+      - key: "leading"
+        value:
+          type: ":Handle"
+          value: "@RepoFile:content/'/radar.gesd'"
+      - key: "nested"
+        value:
+          type: ":Handle"
+          value: "@RepoFile:content/Units/radar.gesd"
+```
+
+---
+
+## Test: a slash after a ref starts the part
+
+This case checks the following contract: A tag ref takes the characters of a tag and any other ref is quoted Text, so a `/` after a ref always starts the part. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handle-ref-part"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "tagged: @UnitSlot:drone~#feature/1\nquoted: @UnitSlot:drone~'feature/x'/2\n"
+  print: true
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  value:
+    type: ":Map"
+    entries:
+      - key: "quoted"
+        value:
+          type: ":Handle"
+          value: "@UnitSlot:drone~'feature/x'/2"
+      - key: "tagged"
+        value:
+          type: ":Handle"
+          value: "@UnitSlot:drone~#feature/1"
+```
+
+---
+
+## Test: a tag ref takes only the characters of a tag
+
+This case checks the following contract: A ref after `~#` is a tag name, a lowercase letter followed by letters and digits; any other ref is quoted, so `~#Live` is `document.invalidHandle` at the `@`. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "handle-tag-ref-characters"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: 1\nunit: @Unit:drone~#Live\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidHandle"
+    line: 2
+    column: 7
+```
+
+---
+
+## Test: a malformed handle is an error
+
+This case checks the following contract: A value starting with `@` that is no well-formed handle is `document.invalidHandle` at the `@`. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "invalid-handle"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "a: 1\ntarget: @Drone:7~xyz\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidHandle"
+    line: 2
+    column: 9
+```
+
+---
+
+## Test: a handle key carries no version
+
+This case checks the following contract: Map keys compare by identity only, so a handle key with a version or a ref is `document.invalidHandle`. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "versioned-handle-key"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "seen: [@Drone:7~#live: true]"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidHandle"
+    line: 1
+    column: 8
+```
+
+---
+
+## Test: equal handle keys are duplicates
+
+This case checks the following contract: Handle keys compare by type, id and part, so an integer id and the same quoted id of another kind stay distinct while a repeated handle is `document.duplicateKey`. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "duplicate-handle-key"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "seen: [@Drone:7: 1, @Drone:'7': 2, @Drone:7: 3]"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "duplicateKey"
+    line: 1
+    column: 36
+```
+
+---
+
+## Test: a record root takes no handle keys
+
+This case checks the following contract: Under a type schema header the root entries are field names, so a root key starting with `@` is `document.invalidKey`. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "root-handle-key"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: ":Schema(:Fleet)\n@Drone:7: true"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "invalidKey"
+    line: 2
+    column: 1
+```
+
+---
+
+## Test: plain reading reads no blocks
+
+This case checks the following contract: A document read without a schema reads no [blocks](../../../specs/Documents.md#blocks): `column {` stays `document.unquotedText` at the head word. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "block-plain"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: "root: column {\n  text 'a'\n}\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unquotedText"
+    line: 1
+    column: 7
+```
+
+---
+
+## Test: plain reading reads no blocks under a header
+
+This case checks the following contract: A schema header does not make plain reading read blocks; only a schema check reads them. *Since: 0.7.0.*
+
+### Case description
+
+```yaml
+gesBlock: "case"
+id: "block-plain-header"
+kind: "documentApi"
+level: "atomic"
+documentApi:
+  text: ":Schema(:View)\nroot: row gap: 2\n"
+```
+
+### Expectation
+
+```yaml
+gesBlock: "expect"
+document:
+  error:
+    code: "unquotedText"
+    line: 2
+    column: 7
 ```

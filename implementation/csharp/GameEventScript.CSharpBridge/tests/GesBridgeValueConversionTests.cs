@@ -1,6 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
+using GameEventScript.Api;
 using GameEventScript.CSharpBridge;
 using GameEventScript.Runtime.Values;
 
@@ -53,5 +55,16 @@ public sealed class GesBridgeValueConversionTests
 
         Assert.AreEqual(expected, value);
         Assert.AreEqual(0, value.AsMap()!.Length);
+    }
+
+    [TestMethod]
+    public void InstantsConvertToAndFromDateTimeOffsets()
+    {
+        var offset = new DateTimeOffset(2026, 12, 16, 10, 30, 0, 250, TimeSpan.FromHours(1));
+        var instant = offset.ToGesInstant();
+        Assert.AreEqual(GesInstant.Parse("2026-12-16T09:30:00.250Z"), instant);
+        Assert.AreEqual(offset, instant.ToDateTimeOffset());
+        Assert.AreEqual(TimeSpan.Zero, instant.ToDateTimeOffset().Offset);
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => offset.AddTicks(1).ToGesInstant());
     }
 }

@@ -61,7 +61,7 @@ enum DocumentApiObservations {
     }
 
     static func format(_ input: Input) throws -> GesDocumentFormat {
-        try Validation.fields(input, [], optional: ["indentation", "lineWidth", "prefixedUnits"])
+        try Validation.fields(input, [], optional: ["indentation", "lineWidth", "prefixedUnits", "blocks"])
         var format = GesDocumentFormat()
         if let indentation = input["indentation"] {
             guard let value = indentation.integerValue else { throw ConformanceExecutionError.invalidInput("Invalid indentation") }
@@ -74,6 +74,10 @@ enum DocumentApiObservations {
         if let prefixed = input["prefixedUnits"] {
             guard let value = prefixed.boolValue else { throw ConformanceExecutionError.invalidInput("Invalid prefixed units") }
             format.prefixedUnits = value
+        }
+        if let blocks = input["blocks"] {
+            guard let value = blocks.boolValue else { throw ConformanceExecutionError.invalidInput("Invalid blocks") }
+            format.blocks = value
         }
         return format
     }

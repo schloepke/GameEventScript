@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Network) import GameEventScriptRuntime
 
 private typealias Wire = GesNetworkWire
 
@@ -34,18 +34,19 @@ extension GesNetworkConnection {
         }
         let code = code ?? GesNetworkCodes.transferCancelled
         if !Self.isValidCode(code) { throw GesApiError.invalidArgument("A code holds 1 to 64 characters from '!' to '~'.") }
-        if state != .connected || transferId < 0 || transferId > Int(UInt16.max) { return false }
+        if !live || transferId < 0 || transferId > Int(UInt16.max) { return false }
         var index = 0
-        if !sendBulk.findTransfer(route, UInt16(transferId), &index) || (datagram && index < sendBulk.cursor) { return false }
+        if !sendBulk.findTransfer(route, UInt16(transferId), &index) || index < (datagram ? sendBulk.cursor : sendBulk.written) { return false }
         cancelAt(route, UInt16(transferId), index, code)
         return true
     }
 
     // Cancels the queued transfer at the index of the send queue: the caller checked the connection, the id and the code.
     private func cancelAt(_ route: Int, _ transferId: UInt16, _ index: Int, _ code: String) {
-        // On a stream the started transfer is the head; its written bytes are no longer reported. The stream writes the
-        // cancel frame when the placeholder reaches the head; a datagram transport sends it at once.
-        if !datagram && index == 0 && sendBulk.started { written.cancelNewest() }
+        // On a stream the started transfer is the first one not yet written; its written bytes are no longer reported.
+        // The stream writes the cancel frame when the placeholder is next to be written; a datagram transport sends it
+        // at once.
+        if !datagram && index == sendBulk.written && sendBulk.started { written.cancelNewest() }
         cancelQueued(index, code)
         if datagram && !queueCancel(route, transferId, code) { return }
         if !addEvent(.transferCancelled, route, UnsafeRawBufferPointer(start: nil, count: 0), .none, code, "", false, Int(transferId)) { fail(GesNetworkCodes.queueFull) }
@@ -69,7 +70,7 @@ extension GesNetworkConnection {
     // Whether a transfer of this length on the bulk route exceeds a limit of this connected connection; a server end asks
     // every client before it sends to any of them.
     func rejectsTransfer(_ route: Int, _ length: Int) -> Bool {
-        state == .connected && Int64(length) > min(transferLimit(route), peerTransferLimit)
+        live && Int64(length) > min(transferLimit(route), peerTransferLimit)
     }
 
     // Queues a transfer: the header and the data, compressed when that is shorter and both sides allow it.
@@ -136,7 +137,7 @@ extension GesNetworkConnection {
     }
 
     private func hash(_ data: UnsafeRawBufferPointer, _ target: UnsafeMutableRawBufferPointer) {
-        if sha256 == nil { sha256 = GesNetworkSha256() }
+        if sha256 == nil { sha256 = GesSha256() }
         let sha256 = sha256!
         sha256.reset()
         sha256.update(data)
@@ -174,7 +175,8 @@ extension GesNetworkConnection {
         return position
     }
 
-    // Writes the pending cancel frames of a stream or message transport; they need no confirmation.
+    // Writes the pending cancel frames of a stream or message transport; each is kept until the peer acknowledges its
+    // packet, so that a resumed session sends it again (specs/Network.md#resuming).
     func writeCancels(_ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ limit: Int) -> Int {
         var position = position
         while cancels.pendingCount > 0 {
@@ -183,8 +185,7 @@ extension GesNetworkConnection {
             let code = cancels.code(serial)
             if limit - position < Self.cancelFrameSize(route, code) { break }
             position = Self.writeCancelFrame(packet, position, route, cancels.id(serial), code)
-            cancels.markSent(serial)
-            cancels.confirm(serial)
+            cancels.markSent(serial, packet: sentCount)
         }
         return position
     }
@@ -192,7 +193,7 @@ extension GesNetworkConnection {
     // Reads a cancel frame after its kind byte; false when it closed the connection.
     func receiveCancel(_ packet: UnsafeRawBufferPointer, _ position: inout Int) -> Bool {
         var channel: UInt32 = 0
-        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Int(channel) > routeCount || packet.count - position < 2 {
+        if Wire.readVarint(packet, &position, &channel) != 1 || channel == 0 || Wire.int(channel) > routeCount || packet.count - position < 2 {
             return fail(GesNetworkCodes.malformed)
         }
         let route = Int(channel) - 1
@@ -241,6 +242,7 @@ extension GesNetworkConnection {
         } else {
             return fail(GesNetworkCodes.malformed)
         }
+        receivedTransferCount += 1
         return addCancelled(route, id, codeBytes)
     }
 
@@ -276,7 +278,19 @@ extension GesNetworkConnection {
         }
 
         hash(UnsafeRawBufferPointer(target), hash)
-        return expected.elementsEqual(UnsafeRawBufferPointer(hash)) || (dropEvent(length) && refuseTransfer(route, id, code))
+        if !expected.elementsEqual(UnsafeRawBufferPointer(hash)) { return dropEvent(length) && refuseTransfer(route, id, code) }
+        trimTransfer(route, target)
+        return true
+    }
+
+    // Trims the data of the newest event, a transfer that passed its checks; the event, the arena and the pending bytes then
+    // count the shorter data.
+    private func trimTransfer(_ route: Int, _ data: UnsafeMutableRawBufferPointer) {
+        guard let trimmed = trimmedPayload(route, UnsafeRawBufferPointer(data)) else { return }
+        data.copyMemory(from: trimmed)
+        events[events.count - 1].length = trimmed.count
+        arenaLength -= data.count - trimmed.count
+        pendingBulk -= Int64(data.count - trimmed.count)
     }
 
     // Removes the newest event, a delivered transfer whose data failed a check.
@@ -331,6 +345,8 @@ final class GesNetworkCancels {
     private var ids = [UInt16](repeating: 0, count: 8)
     private var codes = [String](repeating: "", count: 8)
     private var states = [UInt8](repeating: 0, count: 8)
+    // On a stream or message transport: the packet that carried a sent frame.
+    private var packets = [Int64](repeating: 0, count: 8)
     private var first = 0
     private var firstSerial: Int64 = 0
     private var pendingSerial: Int64 = 0
@@ -366,9 +382,31 @@ final class GesNetworkCancels {
         pendingCount += 1
     }
 
-    func markSent(_ serial: Int64) {
+    func markSent(_ serial: Int64, packet: Int64 = -1) {
         states[slot(serial)] = Self.sent
+        packets[slot(serial)] = packet
         pendingCount -= 1
+    }
+
+    // On a stream or message transport: confirms the sent frames whose packet the peer acknowledged with the packet at the
+    // index.
+    func confirmWritten(_ acknowledged: Int64) {
+        var serial = firstSerial
+        while serial < firstSerial + Int64(count) {
+            let slot = slot(serial)
+            if states[slot] == Self.pending || (states[slot] == Self.sent && packets[slot] > acknowledged) { return }
+            if states[slot] == Self.sent { confirm(serial) }
+            serial += 1
+        }
+    }
+
+    // A resumed session sends every frame not yet confirmed again (specs/Network.md#resuming).
+    func loseAll() {
+        var serial = firstSerial
+        while serial < firstSerial + Int64(count) {
+            lose(serial)
+            serial += 1
+        }
     }
 
     // Confirms a sent frame and removes the confirmed frames at the head.
@@ -408,17 +446,20 @@ final class GesNetworkCancels {
         var grownIds = [UInt16](repeating: 0, count: size)
         var grownCodes = [String](repeating: "", count: size)
         var grownStates = [UInt8](repeating: 0, count: size)
+        var grownPackets = [Int64](repeating: 0, count: size)
         for index in 0..<count {
             let slot = (first + index) & (routes.count - 1)
             grownRoutes[index] = routes[slot]
             grownIds[index] = ids[slot]
             grownCodes[index] = codes[slot]
             grownStates[index] = states[slot]
+            grownPackets[index] = packets[slot]
         }
         routes = grownRoutes
         ids = grownIds
         codes = grownCodes
         states = grownStates
+        packets = grownPackets
         first = 0
     }
 

@@ -14,6 +14,10 @@
 	<array>
 		<string>gesd</string>
 	</array>
+	<key>foldingStartMarker</key>
+	<string>[\[({][ \t]*(?://.*)?$</string>
+	<key>foldingStopMarker</key>
+	<string>^[ \t]*[\])}]</string>
 	<key>patterns</key>
 	<array>
 		<dict>
@@ -26,7 +30,27 @@
 		</dict>
 		<dict>
 			<key>include</key>
+			<string>#blocks</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#store</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#handles</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#references</string>
+		</dict>
+		<dict>
+			<key>include</key>
 			<string>#forms</string>
+		</dict>
+		<dict>
+			<key>include</key>
+			<string>#heads</string>
 		</dict>
 		<dict>
 			<key>include</key>
@@ -109,13 +133,13 @@
 			<array>
 				<dict>
 					<key>match</key>
-					<string>:Schema\b</string>
+					<string>:(?:Schema|Store)\b</string>
 					<key>name</key>
 					<string>keyword.other.declaration.schema.gameeventscript.document</string>
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>(:(?:Message|Handler))\s*(\()\s*([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*|initialization|undeliverable)\b</string>
+					<string>(:(?:Message|Handler))\s*(\()\s*([A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)\b</string>
 					<key>captures</key>
 					<dict>
 						<key>1</key>
@@ -159,7 +183,13 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>:(?:Nothing|Number|Percentage|Boolean|Text|Tag|List|Map|Dice|Bytes|Vector|Point|Range|Series|Message|Handler|Record)\b</string>
+					<string>\b(fibonacci|factorial)\b(?!\s*:)</string>
+					<key>name</key>
+					<string>support.function.series.gameeventscript.document</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>:(?:Nothing|Number|Percentage|Boolean|Text|Tag|List|Map|Dice|Bytes|Vector|Point|Range|Series|Message|Handler|HandlerSet|Type|Record|Instant|DateTime|Date|Time|YearWeek|YearMonth|Duration)\b</string>
 					<key>name</key>
 					<string>support.type.primitive.gameeventscript.document</string>
 				</dict>
@@ -209,7 +239,7 @@
 					<key>match</key>
 					<string>\bwith\b</string>
 					<key>name</key>
-					<string>keyword.operator.word.gameeventscript.document</string>
+					<string>keyword.operator.wordlike.gameeventscript.document</string>
 				</dict>
 				<dict>
 					<key>match</key>
@@ -231,7 +261,7 @@
 				</dict>
 				<dict>
 					<key>match</key>
-					<string>[+-]?(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?(?:%|[^\s,\[\]()/]*(?:/[^\s,\[\]()/]+)*)?</string>
+					<string>[+-]?(?:\d[\d_]*(?:\.\d[\d_]*)?|\.\d[\d_]*)(?:[eE][+-]?\d+)?(?:%|[^\s,\[\]()/{}]*(?:/[^\s,\[\]()/{}]+)*)?</string>
 					<key>name</key>
 					<string>constant.numeric.gameeventscript.document</string>
 				</dict>
@@ -252,6 +282,253 @@
 					<string>[,:]</string>
 					<key>name</key>
 					<string>punctuation.separator.gameeventscript.document</string>
+				</dict>
+			</array>
+		</dict>
+		<key>handles</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>(@[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*)(?:(:)('(?:[^']|'')*'|-?[A-Za-z0-9._-]+)(?:(~)(#[A-Za-z][A-Za-z0-9]*|'(?:[^']|'')*'|-?[0-9a-f]+)?)?(?:(/)('(?:[^']|'')*'|[A-Za-z0-9._/-]+))?)?</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.type.handle.gameeventscript.document</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.separator.handle.gameeventscript.document</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>constant.other.handle-id.gameeventscript.document</string>
+						</dict>
+						<key>4</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.separator.handle.gameeventscript.document</string>
+						</dict>
+						<key>5</key>
+						<dict>
+							<key>name</key>
+							<string>constant.numeric.handle-version.gameeventscript.document</string>
+						</dict>
+						<key>6</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.separator.handle.gameeventscript.document</string>
+						</dict>
+						<key>7</key>
+						<dict>
+							<key>name</key>
+							<string>constant.other.handle-part.gameeventscript.document</string>
+						</dict>
+					</dict>
+				</dict>
+			</array>
+		</dict>
+		<key>store</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>^[ \t]*(module)[ \t]+([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.module.gameeventscript.document</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.namespace.gameeventscript.document</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>\b(import)\b(?=[ \t]*['"])</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.other.import.gameeventscript.document</string>
+						</dict>
+					</dict>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>[{}]</string>
+					<key>name</key>
+					<string>punctuation.section.block.gameeventscript.document</string>
+				</dict>
+				<dict>
+					<key>match</key>
+					<string>^[ \t]*([A-Za-z0-9_-]+)[ \t]*(?=:(?![A-Za-z]))</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>support.type.property-name.gameeventscript.document</string>
+						</dict>
+					</dict>
+				</dict>
+			</array>
+		</dict>
+		<key>references</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>match</key>
+					<string>(@)([A-Za-z0-9_-]+)((?:\.[A-Za-z0-9_-]+)*)(~)?</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.definition.reference.gameeventscript.document</string>
+						</dict>
+						<key>2</key>
+						<dict>
+							<key>name</key>
+							<string>variable.other.reference.gameeventscript.document</string>
+						</dict>
+						<key>3</key>
+						<dict>
+							<key>name</key>
+							<string>variable.other.reference.gameeventscript.document</string>
+						</dict>
+						<key>4</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.separator.handle.gameeventscript.document</string>
+						</dict>
+					</dict>
+				</dict>
+			</array>
+		</dict>
+		<key>heads</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>comment</key>
+					<string>A block head word at a value start: after a colon, brace, bracket or comma, followed by a brace or by a space and a value.</string>
+					<key>match</key>
+					<string>(?&lt;=[:{,\[])[ \t]*(?!(?:true|false|nothing)\b)([a-z][A-Za-z0-9]*)\b(?=[ \t]*\{|[ \t]+['"@:\[#+\-._A-Za-z0-9])</string>
+					<key>captures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>entity.name.tag.block.gameeventscript.document</string>
+						</dict>
+					</dict>
+				</dict>
+			</array>
+		</dict>
+		<key>blocks</key>
+		<dict>
+			<key>patterns</key>
+			<array>
+				<dict>
+					<key>comment</key>
+					<string>Braces of a block body or of a store section or module; inside them a head word may also start a line.</string>
+					<key>begin</key>
+					<string>\{</string>
+					<key>end</key>
+					<string>\}</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.section.block.gameeventscript.document</string>
+						</dict>
+					</dict>
+					<key>endCaptures</key>
+					<dict>
+						<key>0</key>
+						<dict>
+							<key>name</key>
+							<string>punctuation.section.block.gameeventscript.document</string>
+						</dict>
+					</dict>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>include</key>
+							<string>#comments</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#strings</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#blocks</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#store</string>
+						</dict>
+						<dict>
+							<key>match</key>
+							<string>^[ \t]*(?!(?:true|false|nothing|import|module)\b)([a-z][A-Za-z0-9]*)\b(?=[ \t]*\{|[ \t]+['"@:\[#+\-._A-Za-z0-9])</string>
+							<key>captures</key>
+							<dict>
+								<key>1</key>
+								<dict>
+									<key>name</key>
+									<string>entity.name.tag.block.gameeventscript.document</string>
+								</dict>
+							</dict>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#handles</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#references</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#forms</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#heads</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#keys</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#constants</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#numbers</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#punctuation</string>
+						</dict>
+					</array>
 				</dict>
 			</array>
 		</dict>

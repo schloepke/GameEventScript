@@ -105,6 +105,170 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(result.output, "")
     }
 
+    func testSchemaFormatWritesRemovalPolicies() throws {
+        let formatted =
+            "handle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S keyed by @A conflicts keep without overwrite on remove cascade\n\nhandle @C of :S keyed by @A on remove restrict\n\nhandle @D of :S keyed by @A on remove keep\n\nhandle @E of :S keyed by @A\n"
+        let source = try file(
+            "roots.gess",
+            "handle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S keyed by @A conflicts keep\n  without   overwrite\n  on  remove   cascade\nhandle @C of :S keyed by @A on remove restrict\nhandle @D of :S keyed by @A on remove keep\nhandle @E of :S keyed by @A\n"
+        )
+        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
+    }
+
+    func testSchemaFormatWritesLeaseTypes() throws {
+        let formatted =
+            "constant $grace be 60s\n\nhandle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S leases @A idle 900s grace $grace\n\nhandle @C of :S leases @D idle 1500000ms\n\nhandle @E of :S leases @F idle 10s grace 0s\n"
+        let source = try file(
+            "leases.gess",
+            "constant $grace be 60s\nhandle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S\n  leases   @A\n  idle  900s\n  grace   $grace\nhandle @C of :S leases @D idle 1500000ms\nhandle @E of :S leases @F idle 10s grace 0s\n"
+        )
+        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
+        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
+    }
+
+    func testSchemaFormatKeepsTrimmingInPlace() throws {
+        let formatted =
+            "network :Game as {\n  party viewer: @U\n  client sends Say reliable\n  trim text from client\n  server owns @U\n}\n\nschema :S as {\n"
+            + "  a: :Text max 8 untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text\n    max 1024 untrimmed\n    path in source with roots state, parameters, questions\n    optional\n}\n"
+        let source =
+            "network :Game as {\n  party viewer: @U\n  client sends  Say reliable\n  trim   text from client // all\n  server owns @U\n}\nschema :S as {\n"
+            + "  a: :Text max 8  untrimmed name in names optional\n"
+            + "  commentOfTheWorkflow: :Text max 1024\n untrimmed path in source with roots state, parameters, questions optional\n}\n"
+        for (name, text) in [("trim.gess", source), ("formatted.gess", formatted)] {
+            let result = run(["schema", "format", try file(name, text)])
+            XCTAssertEqual(result.code, 0, result.error)
+            XCTAssertEqual(result.output, formatted)
+        }
+    }
+
+    func testSchemaFormatWritesOwnsBlocks() throws {
+        let formatted =
+            "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n"
+        let source = try file(
+            "network.gess",
+            "network   :Game as { party admin: :Boolean, server publishes :World latest, client subscribes @A( :P ), server owns @A { as  :P visible where party.admin or\n open, as @A sending state accepting   changes from client where open visible where party.admin // all\n\n attached @B accepting changes from client }, server owns @C { as @C }, server owns @D as :P accepting changes from client where open }\n"
+        )
+        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
+        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
+    }
+
+    func testSchemaSharedConstantsSpanFiles() throws {
+        let limits = try file("limits.gess", "shared   constant $cap be 7\nconstant $local be 1\n")
+        let box = try file("box.gess", "schema :Crate as { n: :Number integer between 0 and $cap }\n")
+        let clash = try file("clash.gess", "constant $cap be 3\n")
+        let format = run(["schema", "format", limits])
+        XCTAssertEqual(format.code, 0, format.error)
+        XCTAssertEqual(format.output, "shared constant $cap be 7\nconstant $local be 1\n")
+        let hash = run(["schema", "hash", limits, box, "--root", "Crate"])
+        XCTAssertEqual(hash.code, 0, hash.error)
+        let failed = run(["schema", "hash", limits, box, clash, "--root", "Crate"])
+        XCTAssertEqual(failed.code, 1)
+        XCTAssertTrue(failed.error.contains("clash.gess(1,1): error schema.duplicateName: Constant 'cap' shadows the shared constant at "), failed.error)
+        XCTAssertTrue(failed.error.contains("limits.gess(1,1)."), failed.error)
+    }
+
+    func testSchemaFormatBreaksLongFieldsBeforeTheirClauses() throws {
+        let formatted = """
+            schema :N as {
+              kind: :Tag(#row) block word
+              children: :List(view: :Text max 64 | node: :N)
+                max 64 depth 24
+                covering send
+                optional
+                block body
+                default []
+              path: :Text
+                max 128
+                path in source with roots state, parameters relative to other
+                optional
+                block value
+              slot: :Tag max 32 name in slots or first when kind (#row) optional
+              longSlot: :Tag
+                max 32
+                name in slotsOfTheEnclosingView or first when kind (#row, #column, #stack)
+                optional
+              fills: :List(:N)
+                max 64 depth 24
+                covering view.slots by kind (#fill: slot, #row: longSlot) or first unless optional when kind (#row)
+                optional
+              use: :Tag name in view.slots or first optional
+              page: @View in :Page optional
+              open: view: @View~ in :Page when kind (#row, #slot) | path: :Text max 32 optional
+              targets: :List(view: @View in :Page | back: :Tag(#back, #home, #overview, #previous))
+                max 4
+                optional
+              amount: :Quantity(m)
+                wrapping between -1000000m and 1000000m step 1cm delta within 1000m
+                optional
+                default 1m
+              roll: :Dice
+                max 30 integer between 1000000000 and 2000000000
+                optional
+                default [firstName: 1, secondName: 2]
+              shape: :Text max 64
+                | area: :Poly(m) max 16 {
+                  x between 0m and 9m
+                }
+                | pathOfTheOther: :Text
+                  max 128
+                  path in source with roots state, parameters relative to other
+                optional
+              sum: :Number
+                computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe
+              fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum
+              area: :Poly(m) max 16 {
+                x between 0m and 9m
+              }
+                optional
+                default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]
+            }
+
+            type :LongPath as :Text
+              max 128
+              path in source with roots state, parameters, questions relative to others
+
+            message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)
+
+            """
+        let source = try file(
+            "long.gess",
+            """
+            schema :N as {
+              kind: :Tag(#row)
+                // one word
+                block word
+              children: :List(view: :Text max 64 | node: :N) max 64 depth 24 covering send optional block body default []
+              path: :Text max 128 path in source with roots state, parameters relative to other optional block value
+              slot: :Tag max 32 name in slots or first when kind (#row) optional
+              longSlot: :Tag max 32 name in slotsOfTheEnclosingView or first when kind (
+                #row, #column, // three
+                #stack) optional
+              fills: :List(:N) max 64 depth 24 covering view.slots by kind ( // two
+                #fill:slot,#row : longSlot) or first unless  optional when kind (#row) optional
+              use: :Tag name in view.slots  or  first optional
+              page: @View  in :Page optional
+              open: view:@View~ in  :Page
+                when kind ( #row,#slot)|path: :Text max 32 optional
+              targets: :List( view: @View in :Page|back: :Tag(#back, #home, #overview, #previous) ) max 4 optional
+              amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m
+              roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]
+              shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional
+              sum: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe
+              fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum
+              area: :Poly(m) max 16 { x between 0m and 9m } optional default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]
+            }
+            type :LongPath as :Text max 128 path in source with roots state, parameters, questions relative to others
+            message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)
+
+            """
+        )
+        let format = run(["schema", "format", source])
+        XCTAssertEqual(format.code, 0, format.error)
+        XCTAssertEqual(format.output, formatted)
+        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
+    }
+
     func testSchemaFormatBreaksLongUnions() throws {
         let source = try file(
             "union.gess",
@@ -160,6 +324,28 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(missing.error.contains("error schema.unknownName"))
     }
 
+    func testSchemaLayoutBindsReachedTypesWithoutTheRootAnchorCheck() throws {
+        let doc = try file(
+            "doc.gess",
+            "abstract schema :Named as { title: :Text max 8 }\nschema :Doc as { with :Named, vars: :List(:Var) max 4, item: :Item }\n"
+                + "schema :Var as { name: :Text max 8 key }\nschema :Item as { ref: :Text max 8 name in vars }\n"
+        )
+        let layout = run(["schema", "layout", doc, "--root", "Doc"])
+        XCTAssertEqual(layout.code, 0, layout.error)
+        XCTAssertTrue(layout.output.contains("\"name\": \"Item\",\n      \"kind\""))
+        let all = run(["schema", "layout", doc, "--all-roots"])
+        XCTAssertEqual(all.code, 0, all.error)
+        XCTAssertEqual(layout.output.replacingOccurrences(of: "\"Doc\"\n  ]", with: "\"Doc\",\n    \"Var\"\n  ]"), all.output)
+        XCTAssertEqual(run(["schema", "generate", doc, "--root", "Doc", "--language", "csharp"]).code, 0)
+        // Rooted itself, the schema lacks its anchor.
+        let item = run(["schema", "layout", doc, "--root", "Item"])
+        XCTAssertEqual(item.code, 1)
+        XCTAssertTrue(
+            item.error.contains("(4,44): error schema.unknownName: The anchor 'vars' of a field of 'Item' is no field of it or of a record that encloses it from the root 'Item'."),
+            item.error
+        )
+    }
+
     func testSchemaRolesSelectTheRootsOfAGroup() throws {
         let world = try file("world.gess", "parameter w: :Quantity(m)\nwire(world) schema :World as {\n  at: :Point(m) { x between 0m and w step 1m }\n  badge: :Badge optional\n}\n")
         let panels = try file("panels.gess", "wire(panels) schema :Badge as { on: :Boolean }\nwire(panels) schema :Panel as { badge: :Badge }\n")
@@ -177,6 +363,11 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(swift.output.contains("public var at: GesPoint"))
         let csharp = run(["schema", "generate", world, panels, view, "--wire", "world", "--param", "w=10m", "--language", "csharp"])
         XCTAssertTrue(csharp.output.contains("public GesPoint At;"))
+        let typescript = run(["schema", "generate", world, panels, view, "--model", "view", "--language", "typescript"])
+        XCTAssertEqual(typescript.code, 0, typescript.error)
+        XCTAssertTrue(typescript.output.contains("export class View {"), typescript.output)
+        XCTAssertEqual(run(["schema", "generate", view, "--model", "view", "--language", "kotlin"]).code, 2)
+        XCTAssertEqual(run(["schema", "generate", world, panels, "--wire", "world", "--param", "w=10m", "--language", "typescript", "--values"]).code, 1)
         let empty = run(["schema", "generate", world, panels, "--wire", "nothing", "--param", "w=10m", "--language", "csharp"])
         XCTAssertEqual(empty.code, 1)
         XCTAssertTrue(empty.error.contains("error generate.usage: The files have no wire root in the group 'nothing'."), empty.error)
@@ -219,6 +410,65 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(check.error.contains("(1,29): error schema.notEncodable"), check.error)
     }
 
+    func testSchemaGenerateUsesTheModelsOfAnotherGeneration() throws {
+        let shared = try file("s.gess", "schema :Shape as { name: :Text }\nmodel(view) schema :View as { shape: :Shape }\nmodel(data) schema :Data as { shape: :Shape }\n")
+        let csharp = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp"])
+        XCTAssertEqual(csharp.code, 0, csharp.error)
+        XCTAssertTrue(csharp.output.contains("//     Uses the models in 'Game.View' for :Shape."), csharp.output)
+        XCTAssertTrue(csharp.output.contains("public global::Game.View.Shape Shape { get; set; }"), csharp.output)
+        let swift = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=View", "--namespace", "Data", "--language", "swift"])
+        XCTAssertEqual(swift.code, 0, swift.error)
+        XCTAssertTrue(swift.output.contains("public var shape: View.Shape"), swift.output)
+        let dataDirectory = directory.appendingPathComponent("Data").path
+        XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--namespace", "Game.Data", "--language", "csharp", "-d", dataDirectory]).code, 0)
+        let manifest = try String(contentsOfFile: dataDirectory + "/.ges-generated.json", encoding: .utf8)
+        XCTAssertTrue(manifest.contains("\"namespace\": \"Game.View\",\n      \"roots\": [\n        \"View\""), manifest)
+        // Models at the top level are named unqualified in Swift and in the global namespace in C#.
+        let top = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "swift"])
+        XCTAssertEqual(top.code, 0, top.error)
+        XCTAssertTrue(top.output.contains("//     Uses the top-level models for :Shape."), top.output)
+        XCTAssertTrue(top.output.contains("public var shape: Shape"), top.output)
+        let global = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--namespace", "Data", "--language", "csharp"])
+        XCTAssertEqual(global.code, 0, global.error)
+        XCTAssertTrue(global.output.contains("public global::Shape Shape { get; set; }"), global.output)
+        let hidden = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--namespace", "View.Data", "--language", "swift"])
+        XCTAssertEqual(hidden.code, 1)
+        XCTAssertTrue(hidden.error.contains("error generate.nameCollision"), hidden.error)
+        XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", "view=", "--language", "swift"]).code, 1)
+        for malformed in ["view", "=Game.View"] {
+            XCTAssertEqual(run(["schema", "generate", shared, "--model", "data", "--use-models", malformed, "--language", "csharp"]).code, 2, malformed)
+        }
+        XCTAssertEqual(run(["schema", "generate", shared, "--root", "Data", "--use-models", "view=Game.View", "--language", "csharp"]).code, 2)
+        let none = run(["schema", "generate", shared, "--model", "data", "--use-models", "none=Game.View", "--language", "csharp"])
+        XCTAssertEqual(none.code, 1)
+        XCTAssertTrue(none.error.contains("error generate.usage: The files have no model root in the group 'none' of --use-models."), none.error)
+        let same = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.Data", "--namespace", "Game.Data", "--language", "csharp"])
+        XCTAssertEqual(same.code, 1)
+        XCTAssertTrue(same.error.contains("error generate.nameCollision"), same.error)
+        let bindings = run(["schema", "generate", shared, "--model", "data", "--use-models", "view=Game.View", "--bindings", "--language", "csharp"])
+        XCTAssertEqual(bindings.code, 1)
+        XCTAssertTrue(bindings.error.contains("error generate.usage"), bindings.error)
+
+        // Several generations: each part comes from the first one that declares it, here the cargo from the data generation,
+        // which itself takes the shape from the view generation.
+        let chain = try file(
+            "m.gess",
+            "schema :Shape as { name: :Text }\nschema :Cargo as { shape: :Shape }\nmodel(view) schema :View as { shape: :Shape }\n"
+                + "model(data) schema :Data as { cargo: :Cargo }\nmodel(events) schema :Moved as { view: :View, cargo: :Cargo, shape: :Shape }\n"
+        )
+        let events = run(["schema", "generate", chain, "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.Data", "--namespace", "Game.Events", "--language", "csharp"])
+        XCTAssertEqual(events.code, 0, events.error)
+        XCTAssertTrue(events.output.contains("//     Uses the models in 'Game.View' for :Shape, :View.\n//     Uses the models in 'Game.Data' for :Cargo.\n"), events.output)
+        XCTAssertTrue(events.output.contains("public global::Game.Data.Cargo Cargo { get; set; }"), events.output)
+        XCTAssertTrue(events.output.contains("public global::Game.View.Shape Shape { get; set; }"), events.output)
+        let twice = run(["schema", "generate", chain, "--model", "events", "--use-models", "view=Game.View", "--use-models", "view=Game.Other", "--language", "csharp"])
+        XCTAssertEqual(twice.code, 2)
+        XCTAssertTrue(twice.error.contains("error cli.usage: The model group 'view' is given twice to --use-models."), twice.error)
+        let sharedSpace = run(["schema", "generate", chain, "--model", "events", "--use-models", "view=Game.View", "--use-models", "data=Game.View", "--language", "csharp"])
+        XCTAssertEqual(sharedSpace.code, 1)
+        XCTAssertTrue(sharedSpace.error.contains("error generate.usage: Two used generations live in the namespace 'Game.View'"), sharedSpace.error)
+    }
+
     func testSchemaGenerateWritesAndChecksCode() throws {
         let drone = try file("drone.gess", "schema :Drone as {\n  id: :Number integer between 0 and 255 key\n  on: :Boolean\n}\n")
         let csharp = run(["schema", "generate", drone, "--root", "Drone", "--language", "csharp", "--namespace", "Game.Net"])
@@ -239,7 +489,7 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "java"]).code, 2)
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--check"]).code, 2)
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--access", "private"]).code, 2)
-        XCTAssertTrue(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--values"]).output.contains("func toValue() throws -> GesValue"))
+        XCTAssertTrue(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--values"]).output.contains("func toGesValue() throws -> GesValue"))
         XCTAssertEqual(run(["schema", "layout", drone, "--root", "Drone", "--values"]).code, 2)
         XCTAssertEqual(run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--checked-exclusivity"]).code, 0)
         XCTAssertEqual(run(["schema", "layout", drone, "--root", "Drone", "--checked-exclusivity"]).code, 2)
@@ -250,6 +500,41 @@ final class ToolTests: XCTestCase {
         let invalid = run(["schema", "generate", drone, "--root", "Drone", "--language", "swift", "--namespace", "1x"])
         XCTAssertEqual(invalid.code, 1)
         XCTAssertTrue(invalid.error.contains("error generate.invalidNamespace"))
+    }
+
+    func testSchemaGenerateTypeScriptWarns() throws {
+        let game = try file(
+            "game.gess",
+            "wire schema :World as { tick: :Number integer between 0 and 9 }\nschema :Contact as { label: :Text max 8 }\n"
+                + "handle @Target of :Contact with id :Number integer between 0 and 9\nnetwork :Game as {\n  server publishes :World latest\n  client owns @Target\n}\n"
+        )
+        let owned =
+            "schema: warning generate.clientOwnedStore: The TypeScript client of the network 'Game' holds no objects of @Target, which the client owns; it answers their stores as an owner without objects: an empty index, missing entries on resolve and refused change requests."
+        let access = "warning cli.ignoredAccess: --access has no effect for TypeScript, whose generated modules export every type."
+        let typescript = run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "--access", "internal"])
+        XCTAssertEqual(typescript.code, 0, typescript.error)
+        XCTAssertEqual(typescript.error, "\(access)\n\(owned)\n")
+        XCTAssertTrue(typescript.output.contains("export class Game"))
+        // Written and checked, the code warns alike and the check still decides the exit code.
+        let output = directory.appendingPathComponent("game.ts").path
+        XCTAssertEqual(run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-o", output]).code, 0)
+        let check = run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-o", output, "--check"])
+        XCTAssertEqual(check.code, 0, check.error)
+        XCTAssertEqual(check.error, "\(owned)\n")
+        try (try String(contentsOfFile: output, encoding: .utf8) + "// edited\n").write(toFile: output, atomically: true, encoding: .utf8)
+        XCTAssertEqual(run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-o", output, "--check"]).code, 1)
+        let split = run(["schema", "generate", game, "--root", "Game", "--language", "typescript", "-d", directory.appendingPathComponent("split").path])
+        XCTAssertEqual(split.code, 0, split.error)
+        XCTAssertTrue(split.error.contains(owned), split.error)
+        // Other languages and models give neither warning.
+        let csharp = run(["schema", "generate", game, "--root", "Game", "--language", "csharp", "--access", "internal"])
+        XCTAssertEqual(csharp.code, 0, csharp.error)
+        XCTAssertEqual(csharp.error, "")
+        let model = try file("model.gess", "model schema :Drone as { on: :Boolean }\n")
+        let models = run(["schema", "generate", model, "--model", "default", "--language", "typescript", "--access", "public"])
+        XCTAssertEqual(models.code, 0, models.error)
+        XCTAssertEqual(models.error, "\(access)\n")
+        XCTAssertEqual(run(["schema", "generate", model, "--model", "default", "--language", "typescript"]).error, "")
     }
 
     func testSchemaGenerateKeepsFilesRenamedOnlyInCase() throws {
@@ -335,6 +620,11 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(run(["schema", "hash", source, "--root", "Drone"]).output.count, 17)
         let dice = try file("dice.gess", "schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n")
         XCTAssertEqual(run(["schema", "format", dice]).output, "schema :S as {\n  d: :Dice max 2 between 1 and 6\n  e: :Dice\n  t: :Tag max 3\n  u: :Text max 1 | :Nothing\n}\n")
+        let blocks = try file("blocks.gess", "schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional   block   body }\n")
+        XCTAssertEqual(
+            run(["schema", "format", blocks]).output,
+            "schema :N as {\n  kind: :Tag(#row) block word\n  path: :Text max 8 optional block value\n  children: :List(:N) max 4 depth 2 optional block body\n}\n"
+        )
         let format = run(["schema", "format", source])
         XCTAssertTrue(format.output.contains("x: :Quantity(m) between 0m and 2km step 1cm"))
         XCTAssertFalse(format.output.contains("// note"))
@@ -636,5 +926,103 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(try Tool.loadPath("C:\\games\\x.ges"), "C:\\games\\x.ges")
         XCTAssertThrowsError(try Tool.loadPath("\"missing"))
         XCTAssertThrowsError(try Tool.loadPath("\"\""))
+    }
+
+    static let schemaText = "schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\n"
+    static let narrowerSchemaText = "schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 255\n"
+    static let otherHandleText = "handle @Other of :Contact with id :Number integer between 0 and 9\n"
+    static let passingText = "module pass\non Main(args) { emit Seen(target: nothing) }\non Seen(target as @Target) { emit ConsoleOut(target is @Target) }\n"
+
+    func testSchemaOptionDeclaresHandleTypesWithoutResolver() throws {
+        let schema = try file("handles.gess", Self.schemaText)
+        let pass = try file("pass.ges", Self.passingText)
+        let reads = try file("reads.ges", "module reads\non Main(args) { emit ConsoleOut('must not run') }\non Seen(target as @Target) { emit ConsoleOut(target.label) }\n")
+        let unknown = run(["check", pass])
+        XCTAssertEqual(unknown.code, 1)
+        XCTAssertTrue(unknown.error.contains("validate.unknownHandleType"), unknown.error)
+        XCTAssertEqual(run(["check", pass, "--schema", schema, "--quiet"]).code, 0)
+        let binary = directory.appendingPathComponent("reads.gesb").path
+        let compile = run(["compile", reads, "--schema", directory.appendingPathComponent("*.gess").path, "-o", binary, "--quiet"])
+        XCTAssertEqual(compile.code, 0, compile.error)
+        let dump = run(["dump", binary])
+        XCTAssertTrue(dump.output.contains("HandleType") && dump.output.contains("\"@Target\""), dump.output)
+        let passing = run(["run", pass, "--schema", schema, "--quiet"])
+        XCTAssertEqual(passing.code, 0, passing.error)
+        XCTAssertEqual(passing.output, "false\n")
+        let reading = run(["run", reads, "--schema", schema, "--quiet"])
+        XCTAssertEqual(reading.code, 1)
+        XCTAssertTrue(reading.error.contains("link.missingHandleResolver"), reading.error)
+        XCTAssertEqual(reading.output, "")
+        let bad = try file("bad.gess", "bad\n")
+        for command in ["check", "compile", "run"] {
+            let failed = run([command, pass, "--schema", bad])
+            XCTAssertEqual(failed.code, 1)
+            XCTAssertTrue(failed.error.contains("bad.gess(1,1): error schema."), failed.error)
+            XCTAssertEqual(failed.output, "")
+            let usage = run([command, pass, "--schema"])
+            XCTAssertEqual(usage.code, 2)
+            XCTAssertTrue(usage.error.contains("cli.usage"), usage.error)
+            let removed = run([command, pass, "--handles", schema])
+            XCTAssertEqual(removed.code, 2)
+            XCTAssertTrue(removed.error.contains("'--handles'"), removed.error)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("pass.gesb").path))
+        let interactive = run(
+            ["run", "--interactive", "--schema", schema, "--quiet"],
+            input: ["emit ConsoleOut(nothing is @Target)", ":load \(pass)", "emit Seen(target: nothing)", ":reload", "emit Seen(target: nothing)", ":load \(reads)"]
+        )
+        XCTAssertEqual(interactive.code, 1)
+        XCTAssertEqual(interactive.output, "false\nfalse\nfalse\n")
+        XCTAssertTrue(interactive.error.contains("link.missingHandleResolver"), interactive.error)
+        XCTAssertTrue(run(["run", "--interactive", "--quiet"], input: ["emit ConsoleOut(nothing is @Target)"]).error.contains("validate.unknownHandleType"))
+    }
+
+    func testSchemaOptionChecksBinaryHandleImports() throws {
+        let schema = try file("handles.gess", Self.schemaText)
+        let pass = try file("pass.ges", Self.passingText)
+        let binary = directory.appendingPathComponent("pass.gesb").path
+        let mismatches = [
+            try file("narrower.gess", Self.narrowerSchemaText),
+            try file("other.gess", "schema :Contact as { label: :Text max 16 }\n" + Self.otherHandleText),
+            try file("empty.gess", "schema :Contact as { label: :Text max 16 }\n"),
+        ]
+        let compile = run(["compile", pass, "--schema", schema, "--quiet"])
+        XCTAssertEqual(compile.code, 0, compile.error)
+        let matching = run(["run", binary, "--schema", schema, "--quiet"])
+        XCTAssertEqual(matching.code, 0, matching.error)
+        XCTAssertEqual(matching.output, "false\n")
+        XCTAssertEqual(run(["run", binary, "--quiet"]).code, 0)
+        for mismatch in mismatches {
+            let failed = run(["run", binary, "--schema", mismatch, "--quiet"])
+            XCTAssertEqual(failed.code, 1)
+            XCTAssertTrue(failed.error.contains("link: error link.mismatchedHandleType: ") && failed.error.contains("@Target"), failed.error)
+            XCTAssertTrue(failed.error.contains("[program=pass, symbol=Target]"), failed.error)
+            XCTAssertEqual(failed.output, "")
+        }
+        let load = run(["run", "--interactive", "--schema", mismatches[0], "--quiet"], input: [":load \(binary)", "emit Seen(target: nothing)"])
+        XCTAssertEqual(load.code, 1)
+        XCTAssertTrue(load.error.contains("link.mismatchedHandleType"), load.error)
+        XCTAssertEqual(load.output, "")
+    }
+
+    // `:reload` reads the schema files again; a schema that fails to read or no longer matches keeps the old session.
+    func testReloadReadsSchemasAgain() throws {
+        let schema = try file("handles.gess", Self.schemaText)
+        let pass = try file("pass.ges", Self.passingText)
+        let binary = directory.appendingPathComponent("pass.gesb").path
+        let compile = run(["compile", pass, "--schema", schema, "--quiet"])
+        XCTAssertEqual(compile.code, 0, compile.error)
+        var replacements = [Self.narrowerSchemaText, "bad\n", Self.schemaText + Self.otherHandleText]
+        let step = [":reload", "emit Seen(target: nothing)"]
+        let result = run(
+            ["run", "--interactive", "--schema", schema, binary, "--quiet"],
+            input: step + step + step + ["emit ConsoleOut(nothing is @Other)"],
+            beforeInput: { line in if line == ":reload" { _ = try self.file("handles.gess", replacements.removeFirst()) } }
+        )
+        XCTAssertEqual(result.code, 1)
+        XCTAssertEqual(result.output, "false\nfalse\nfalse\nfalse\n")
+        XCTAssertTrue(result.error.contains("link.mismatchedHandleType"), result.error)
+        XCTAssertTrue(result.error.contains("handles.gess(1,1): error schema."), result.error)
+        XCTAssertFalse(result.error.contains("validate.unknownHandleType"), result.error)
     }
 }

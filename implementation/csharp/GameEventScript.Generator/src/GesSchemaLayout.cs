@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using GameEventScript.Api;
 using GameEventScript.Syntax;
 
@@ -14,21 +15,33 @@ internal sealed class GesSchemaLayout
 {
     internal const int Version = 1;
 
-    internal GesSchemaLayout(List<string> roots, List<GesLayoutParameter> parameters, List<GesLayoutType> types, List<GesLayoutNetwork> networks, List<GesSchemaSource> sources)
+    internal GesSchemaLayout(List<string> roots, List<string> rootNames, List<GesLayoutParameter> parameters, List<GesLayoutType> types, List<GesLayoutHandle> handles, List<GesLayoutNetwork> networks, List<GesSchemaSource> sources)
     {
+        Handles = handles;
         Roots = roots;
+        RootNames = rootNames;
         Parameters = parameters;
         Types = types;
         Networks = networks;
         Sources = sources;
     }
 
-    // The roots in order: the given ones, each network followed by the roots of its routes that are no root yet.
+    // The roots in order as generated type names: the given ones, each network followed by the roots of its routes that are
+    // no root yet.
     internal List<string> Roots { get; }
+
+    // The roots as a schema set looks them up, in the order of Roots: the declared name, written `:Name` or `Name()` where
+    // the set declares it in both namespaces. Generated code binds them, and the JSON, headers and manifests name them.
+    internal List<string> RootNames { get; }
 
     internal List<GesLayoutParameter> Parameters { get; }
 
     internal List<GesLayoutType> Types { get; }
+
+    // The handle types the roots reach, the roots of types with a root and network owners included, ordered by name.
+    internal List<GesLayoutHandle> Handles { get; }
+
+    internal GesLayoutHandle Handle(string name) => Handles.Find(handle => handle.Name == name) ?? throw new InvalidOperationException($"Handle '@{name}' is not in the layout.");
 
     // The networks among the roots, in root order.
     internal List<GesLayoutNetwork> Networks { get; }
@@ -36,7 +49,13 @@ internal sealed class GesSchemaLayout
     // The sources the schemas come from, under their file names, which code that converts GES values embeds. Not part of the JSON.
     internal List<GesSchemaSource> Sources { get; }
 
+    // Whether the sources are GES's own schemas, whose embedded copies generated code parses as such.
+    internal bool Builtin { get; set; }
+
     internal GesLayoutType Type(string name) => Types.Find(type => type.Name == name) ?? throw new InvalidOperationException($"Type '{name}' is not in the layout.");
+
+    // The name a schema set looks a root up by.
+    internal string RootName(string root) => RootNames[Roots.IndexOf(root)];
 
     internal GesLayoutNetwork? Network(string name) => Networks.Find(network => network.Name == name);
 
@@ -50,8 +69,30 @@ internal sealed class GesSchemaLayout
 }
 
 // A network root: its hash bound with the layout's parameters and its routes in declared order.
-internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes)
+internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRoute> routes, List<GesLayoutOwner> owners, List<GesLayoutOwner> attached,
+    List<GesLayoutSubscription> subscriptions, GesResolvedParty[] parties, bool trimsText, List<GesLayoutStore> stores)
 {
+    // The stores in store order, only when the owners alone do not tell them (specs/Schemas.md#generation-layout); else empty.
+    internal List<GesLayoutStore> Stores { get; } = stores;
+
+    // The party values in declared order.
+    internal GesResolvedParty[] Parties { get; } = parties;
+
+    // Whether the network says `trim text from client`.
+    internal bool TrimsText { get; } = trimsText;
+
+    // The views of the `owns` routes by handle type and view, one per route without a block.
+    internal List<GesLayoutOwner> Owners { get; } = owners;
+
+    // The `attached` lines of the blocks by handle type; each shows the full state of its type.
+    internal List<GesLayoutOwner> Attached { get; } = attached;
+
+    // The views and then the attached lines: what generated code names a rule function or a cache for.
+    internal List<GesLayoutOwner> Lines { get; } = [.. owners, .. attached];
+
+    // The `subscribes` routes by handle type and view.
+    internal List<GesLayoutSubscription> Subscriptions { get; } = subscriptions;
+
     internal string Name { get; } = name;
 
     internal ulong Hash { get; } = hash;
@@ -59,9 +100,101 @@ internal sealed class GesLayoutNetwork(string name, ulong hash, List<GesLayoutRo
     internal List<GesLayoutRoute> Routes { get; } = routes;
 }
 
+// One view of an `owns` route: the side, `client` or `server`, the handle type's name without `@`, the projection the other side
+// reads, empty without one, whether the owner sends state along, whether it accepts changes from the other side, and its
+// visibility rule, null without one. `view` is the projection when the network lists several views of the type, whose
+// generated members then name it, and empty otherwise.
+internal sealed class GesLayoutOwner(string side, string handle, string projection, string view, bool sendingState, bool acceptingChanges, GesResolvedComputed? visibility)
+{
+    internal string View { get; } = view;
+
+    internal GesResolvedComputed? Visibility { get; } = visibility;
+
+    internal string Side { get; } = side;
+
+    internal string Handle { get; } = handle;
+
+    internal string Projection { get; } = projection;
+
+    internal bool SendingState { get; } = sendingState;
+
+    internal bool AcceptingChanges { get; } = acceptingChanges;
+}
+
+// One store: the handle type's name without `@`, the owning side, `client` or `server`, the schema the other side reads, whether
+// the owner sends state along and accepts changes, whether the other side subscribes to it, and whether its entries carry no
+// version although the type has one. With several views of the type, `readBy` names the further projections whose handles read
+// this view (specs/Network.md#reading-handles), by name.
+internal sealed class GesLayoutStore(string handle, string side, string view, List<string> readBy, bool sendingState, bool acceptingChanges, bool subscribed, bool withoutVersion)
+{
+    internal List<string> ReadBy { get; } = readBy;
+
+    internal string Handle { get; } = handle;
+
+    internal string Side { get; } = side;
+
+    internal string View { get; } = view;
+
+    internal bool SendingState { get; } = sendingState;
+
+    internal bool AcceptingChanges { get; } = acceptingChanges;
+
+    internal bool Subscribed { get; } = subscribed;
+
+    internal bool WithoutVersion { get; } = withoutVersion;
+}
+
+// One `subscribes` route: the subscribing side, `client` or `server`, the handle type's name without `@`, and the projection of
+// the view when the network lists several views of the type, else empty.
+internal sealed class GesLayoutSubscription(string side, string handle, string view)
+{
+    internal string View { get; } = view;
+
+    internal string Side { get; } = side;
+
+    internal string Handle { get; } = handle;
+}
+
+// A handle type: its name without `@`, its handle hash, its state schema's type name (empty without state) and the encodings of
+// its identity, an `integer` or `text` id and its version, or for a type with a part the root's name, the part and, keyed, its own
+// version. A revision has its integer encoding.
+internal sealed class GesLayoutHandle
+{
+    internal string Name = "";
+    internal ulong Hash;
+    internal string State = "";
+    internal GesLayoutEncoding? Id;
+    internal GesHandleVersionKind Version;
+    internal GesLayoutEncoding? Revision;
+    internal string Root = "";
+    internal GesLayoutEncoding? Part;
+
+    // The root of a type without a part, which encodes like a type without a root with its root's id.
+    internal string PartlessRoot = "";
+
+    // Whether the type is keyed by its root rather than attached to it.
+    internal bool Keyed;
+
+    // The form that the handle type `<Name>Handle` checks, shared with models.
+    internal GesModelHandle Model = new();
+
+    internal bool HasPart => Root.Length > 0;
+
+    internal bool Versioned => Version != GesHandleVersionKind.None;
+
+    internal static string VersionName(GesHandleVersionKind kind) => kind switch
+    {
+        GesHandleVersionKind.Revision => "revision",
+        GesHandleVersionKind.Sha1 => "sha1",
+        GesHandleVersionKind.Sha256 => "sha256",
+        GesHandleVersionKind.GesHash => "ges",
+        _ => "none"
+    };
+}
+
 // One route: its side `client` or `server`, its verb `sends` or `publishes`, its root, its class `reliable`, `latest` or
 // `bulk` and its rate in microseconds, 0 without one.
-internal sealed class GesLayoutRoute(int index, string side, string verb, string root, string deliveryClass, long rateMicroseconds)
+internal sealed class GesLayoutRoute(int index, string side, string verb, string root, string type, string rootName, bool schema, string deliveryClass, long rateMicroseconds)
 {
     internal int Index { get; } = index;
 
@@ -69,11 +202,36 @@ internal sealed class GesLayoutRoute(int index, string side, string verb, string
 
     internal string Verb { get; } = verb;
 
+    // The declared name of the root, which names the route's constants.
     internal string Root { get; } = root;
+
+    // The generated type of the root, the root's name with the message suffix for a message.
+    internal string Type { get; } = type;
+
+    // The root as a schema set looks it up, see GesSchemaLayout.RootNames.
+    internal string RootName { get; } = rootName;
+
+    // Whether the root is a schema, which the source names with `:`; a message or message set goes by its bare name.
+    internal bool IsSchema { get; } = schema;
+
+    // The root as the route spells it in source: a schema with `:`, a message or message set by its name.
+    internal string Written => IsSchema ? ":" + Root : Root;
 
     internal string Class { get; } = deliveryClass;
 
     internal long RateMicroseconds { get; } = rateMicroseconds;
+
+    // The route as its network declares it, with its rate in seconds or milliseconds, for generated documentation.
+    internal string Spelling => $"{Side} {Verb} {Written} {Class}" + (RateMicroseconds > 0 ? " at most every " + Rate(RateMicroseconds) : "");
+
+    // A rate in the largest of `s` and `ms` that writes it exactly, as many digits as it needs.
+    internal static string Rate(long microseconds)
+    {
+        if (microseconds % 1_000_000 == 0) return (microseconds / 1_000_000).ToString(CultureInfo.InvariantCulture) + "s";
+        var whole = (microseconds / 1000).ToString(CultureInfo.InvariantCulture);
+        var fraction = microseconds % 1000;
+        return fraction == 0 ? whole + "ms" : whole + "." + fraction.ToString("000", CultureInfo.InvariantCulture).TrimEnd('0') + "ms";
+    }
 
     // The name of the route's constants: side, verb and root, which identify a route within its network.
     internal string Name => (Side == "client" ? "Client" : "Server") + (Verb == "sends" ? "Sends" : "Publishes") + Root;
@@ -94,8 +252,9 @@ internal sealed class GesLayoutParameter(string name, string type, string unit, 
     internal string Literal { get; } = literal;
 }
 
-// The default of a field: its kind, `number`, `boolean`, `tag`, `field` or `record`, and its value, a canonical decimal in
-// base units, a Boolean, a tag without `#` or a sibling field's name; a record lists the fields it names with their defaults.
+// The default of a field: its kind, `number`, `boolean`, `tag`, `text`, `field`, `record` or `empty`, and its value, a canonical
+// decimal in base units, a Boolean, a tag without `#`, a text or a sibling field's name; a record lists the fields it names with
+// their defaults.
 internal sealed class GesLayoutDefault
 {
     internal GesSchemaDefaultKind Kind;
@@ -128,7 +287,9 @@ internal sealed class GesLayoutDefault
             GesSchemaDefaultKind.Number => "number",
             GesSchemaDefaultKind.Boolean => "boolean",
             GesSchemaDefaultKind.Tag => "tag",
+            GesSchemaDefaultKind.Text => "text",
             GesSchemaDefaultKind.Record => "record",
+            GesSchemaDefaultKind.Empty => "empty",
             _ => "field"
         });
         if (Kind == GesSchemaDefaultKind.Record)
@@ -145,7 +306,7 @@ internal sealed class GesLayoutDefault
             json.EndArray();
         }
         else if (Kind == GesSchemaDefaultKind.Boolean) json.Boolean("value", Boolean);
-        else json.String("value", Value);
+        else if (Kind != GesSchemaDefaultKind.Empty) json.String("value", Value);
         json.EndObject();
     }
 }
@@ -192,7 +353,18 @@ internal sealed class GesLayoutConstant
 
 internal sealed class GesLayoutType
 {
+    // The generated type name: the declared name, with the message suffix for a message.
     internal string Name = "";
+
+    // The declared name, which values, documents, diagnostics and the JSON use.
+    internal string Declared = "";
+
+    // The name a schema set looks the type up by: the declared name, `:Name` or `Name()` when a schema or set and a
+    // message share it.
+    internal string Lookup = "";
+
+    // The name of the source that declares it, which places it in split output.
+    internal string Source = "";
     internal GesSchemaKind Kind;
     internal ulong Hash;
     internal ulong BindingHash;
@@ -205,7 +377,9 @@ internal sealed class GesLayoutType
     // The fields written `computed by`, which are never encoded, with their checked expressions.
     internal GesResolvedComputed[] Computed = [];
     internal List<string> Tags = [];
+    // A message set's members as generated type names and as declared names, which name its cases.
     internal List<string> Members = [];
+    internal List<string> MemberNames = [];
     internal int MemberWidth;
 
     // A packed schema's word: its width of 8, 16, 32 or 64 bits and the bits its fields take; 0 for other types.
@@ -241,7 +415,12 @@ internal enum GesLayoutKind
     Union,
     Nothing,
     Flags,
-    Disc
+    Disc,
+    Handle,
+    HandleMap,
+
+    // A date and time value (specs/Schemas.md#date-and-time): a scalar count with its range, or the parts of a Duration in Corners.
+    Temporal
 }
 
 internal sealed class GesLayoutEncoding
@@ -267,15 +446,33 @@ internal sealed class GesLayoutEncoding
     internal int DeltaWidth;
     internal List<string> Depends = [];
 
+    // The named type of one alternative that the value was written as, or empty (specs/Schemas.md#generation-layout).
+    internal string Named = "";
+
     // Tag sets, Texts and lists. A Tag of a named tag set carries its name.
     internal List<string> Tags = [];
     internal string TagSet = "";
     internal bool TagName;
+
+    // A Text written `untrimmed` (specs/Schemas.md#untrimmed-text).
+    internal bool Untrimmed;
+
+    // The id of several values a handle's Text holds (specs/Schemas.md#ids-of-several-values): the List of a set, or the
+    // name and fields of a record.
+    internal GesLayoutEncoding? IdSet;
+    internal string IdRecord = "";
+    internal List<GesLayoutField> IdFields = [];
     internal long MaxCount;
+
+    // A List of exactly MaxCount elements, whose count the wire leaves out.
+    internal bool Fixed;
     internal bool Dice;
     internal bool Poly;
     internal bool Keyed;
     internal int PositionWidth;
+
+    // A keyed List whose elements have a Text key or a Tag key without a set, which compares by its UTF-8 bytes.
+    internal bool TextKey;
     internal GesLayoutField? Element;
 
     // A recursive List: how many records of its schema nest at most, and 0 for every other List.
@@ -287,37 +484,66 @@ internal sealed class GesLayoutEncoding
     internal List<GesLayoutField> Corners = [];
     internal List<GesLayoutField> Alternatives = [];
     internal string Schema = "";
+
+    // A handle or a handle Map's key: the handle type's name without `@`, and whether a handle carries its version.
+    internal string Handle = "";
+    internal bool Versioned;
+
+    // The projection a handle reads through, empty for the full state; the JSON names it where a network lists its stores.
+    internal string Projection = "";
+
+    // A date and time value: its type, the lower and upper count of a scalar type, and the form of a Duration.
+    internal GesSchemaTypeKind TemporalKind;
+    internal long Upper;
+    internal GesSchemaDurationForm DurationForm;
 }
 
 // Builds the layout from bound schemas. Each reached schema is bound on its own, and a nested schema appears in its parent
 // as a reference, since parameters belong to files and a schema binds the same wherever it is reached.
 internal static class GesSchemaLayoutBuilder
 {
-    internal static GesSchemaLayout Build(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaParameters parameters)
+    // Messages have their own namespace, so a message is keyed `Name()`; `(` sorts below every name character, which keeps
+    // the order of names that differ.
+    internal static GesSchemaLayout Build(GesSchemaSet set, IReadOnlyList<string> roots, GesSchemaParameters parameters, string messageSuffix = "")
     {
         if (roots.Count == 0) throw new GesGeneratorException(GesGeneratorException.Usage, "Specify at least one root.");
-        var reached = new SortedDictionary<string, GesSchema>(StringComparer.Ordinal);
+        var reached = new SortedDictionary<string, GesSchema>(GesText.ScalarComparer);
+        var rootKeys = new List<string>();
+        var rootTypes = new List<string>();
         var rootNames = new List<string>();
-        var parameterInfos = new SortedDictionary<string, GesSchemaParameterInfo>(StringComparer.Ordinal);
+        var parameterInfos = new SortedDictionary<string, GesSchemaParameterInfo>(GesText.ScalarComparer);
         var networks = new List<GesNetwork>();
+        var handles = new SortedDictionary<string, GesHandleType>(GesText.ScalarComparer);
         foreach (var root in roots)
         {
-            if (rootNames.Contains(root)) continue;
-            rootNames.Add(root);
             if (FindNetwork(set, root) is { } network)
             {
+                if (rootKeys.Contains(":" + network.Name)) continue;
+                rootKeys.Add(":" + network.Name);
+                rootTypes.Add(network.Name);
+                rootNames.Add(set.NamesBoth(network.Name) ? ":" + network.Name : network.Name);
                 // A network makes the roots of its routes roots of the generation.
                 networks.Add(network);
                 foreach (var route in network.Routes)
                 {
-                    if (!rootNames.Contains(route.Root.Name)) rootNames.Add(route.Root.Name);
-                    Root(route.Root, reached, parameterInfos);
+                    AddRoot(set, route.Root, rootKeys, rootTypes, rootNames, messageSuffix);
+                    Root(route.Root, reached, handles, parameterInfos);
                 }
+
+                foreach (var owner in network.Owners) Reach(owner.Handle, reached, handles);
+                foreach (var subscription in network.Subscriptions) Reach(subscription.Handle, reached, handles);
+                foreach (var line in network.Attached) Reach(line.Handle, reached, handles);
+
+                // A handle party value is held as its handle type's identity.
+                foreach (var party in network.Parties)
+                    if (party.Type.Handle is { } handle) Reach(set.HandleType(handle.Name), reached, handles);
 
                 continue;
             }
 
-            Root(set.Schema(root), reached, parameterInfos);
+            var schema = set.Schema(root);
+            AddRoot(set, schema, rootKeys, rootTypes, rootNames, messageSuffix);
+            Root(schema, reached, handles, parameterInfos);
         }
 
         var layoutParameters = new List<GesLayoutParameter>();
@@ -328,56 +554,219 @@ internal static class GesSchemaLayoutBuilder
         }
 
         var types = new List<GesLayoutType>();
-        foreach (var schema in reached.Values) types.Add(Type(schema, parameters));
-        var layoutNetworks = networks.ConvertAll(network => Network(network, parameters));
+        foreach (var schema in reached.Values) types.Add(Type(set, schema, parameters, messageSuffix, rootKeys.Contains(Key(schema))));
+        var layoutHandles = new List<GesLayoutHandle>();
+        foreach (var handle in handles.Values) layoutHandles.Add(Handle(handle));
+        var layoutNetworks = networks.ConvertAll(network => Network(set, network, parameters, messageSuffix));
         var sources = new List<GesSchemaSource>();
         foreach (var source in set.Sources) sources.Add(new GesSchemaSource(source.Name.Substring(source.Name.LastIndexOfAny(['/', '\\']) + 1), source.Text));
-        return new GesSchemaLayout(rootNames, layoutParameters, types, layoutNetworks, sources);
+        return new GesSchemaLayout(rootTypes, rootNames, layoutParameters, types, layoutHandles, layoutNetworks, sources) { Builtin = set.Builtin };
     }
 
+    // A network named plainly or `:Name`; a plain name that a message shares is ambiguous.
     private static GesNetwork? FindNetwork(GesSchemaSet set, string name)
     {
+        var qualified = name.StartsWith(":", StringComparison.Ordinal);
+        var plain = qualified ? name.Substring(1) : name;
         foreach (var network in set.Networks)
-            if (network.Name == name) return network;
+        {
+            if (network.Name != plain) continue;
+            if (!qualified && set.NamesBoth(plain)) set.Schema(plain);
+            return network;
+        }
+
         return null;
     }
 
-    private static void Root(GesSchema schema, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesSchemaParameterInfo> parameterInfos)
+    private static void AddRoot(GesSchemaSet set, GesSchema schema, List<string> keys, List<string> types, List<string> names, string messageSuffix)
     {
-        Reach(schema, reached);
+        var key = Key(schema);
+        if (keys.Contains(key)) return;
+        keys.Add(key);
+        types.Add(TypeName(schema, messageSuffix));
+        names.Add(set.RootName(schema));
+    }
+
+    private static string Key(GesSchema schema) => schema.Kind == GesSchemaKind.Message ? schema.Name + "()" : schema.Name;
+
+    // The generated type name: a message's name ends with the suffix.
+    internal static string TypeName(GesSchema schema, string messageSuffix) => schema.Kind == GesSchemaKind.Message ? schema.Name + messageSuffix : schema.Name;
+
+    private static void Root(GesSchema schema, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles, SortedDictionary<string, GesSchemaParameterInfo> parameterInfos)
+    {
+        Reach(schema, reached, handles);
         foreach (var parameter in schema.Parameters) parameterInfos[parameter.Name] = parameter;
     }
 
-    private static GesLayoutNetwork Network(GesNetwork network, GesSchemaParameters parameters)
+    private static GesLayoutNetwork Network(GesSchemaSet set, GesNetwork network, GesSchemaParameters parameters, string messageSuffix)
     {
         var routes = new List<GesLayoutRoute>();
         foreach (var route in network.Routes)
-            routes.Add(new GesLayoutRoute(route.Index, route.Side == GesNetworkSide.Client ? "client" : "server", route.Verb == GesNetworkVerb.Sends ? "sends" : "publishes",
-                route.Root.Name, GesBoundNetwork.ClassName(route.DeliveryClass), route.RateMicroseconds));
-        return new GesLayoutNetwork(network.Name, network.Bind(parameters).Hash, routes);
+            routes.Add(new GesLayoutRoute(route.Index, Side(route.Side), route.Verb == GesNetworkVerb.Sends ? "sends" : "publishes",
+                route.Root.Name, TypeName(route.Root, messageSuffix), set.RootName(route.Root), route.Root.Kind == GesSchemaKind.Schema, GesBoundNetwork.ClassName(route.DeliveryClass), route.RateMicroseconds));
+        var owners = new List<GesLayoutOwner>();
+        foreach (var owner in network.Owners)
+        {
+            var projection = owner.Projection?.Name ?? "";
+            owners.Add(new GesLayoutOwner(Side(owner.Side), owner.Handle.Name, projection, Named(owner.Handle, projection), owner.SendsState, owner.AcceptsChanges, owner.Visibility));
+        }
+
+        var attached = new List<GesLayoutOwner>();
+        foreach (var line in network.Attached) attached.Add(new GesLayoutOwner(Side(line.Side), line.Handle.Name, "", "", line.SendsState, line.AcceptsChanges, line.Visibility));
+        var subscriptions = new List<GesLayoutSubscription>();
+        foreach (var subscription in network.Subscriptions)
+            subscriptions.Add(new GesLayoutSubscription(Side(subscription.Side), subscription.Handle.Name, Named(subscription.Handle, subscription.Projection?.Name ?? "")));
+        var bound = network.Bind(parameters);
+        var stores = new List<GesLayoutStore>();
+        if (network.HasBlockStores)
+            foreach (var store in bound.Stores)
+                stores.Add(new GesLayoutStore(store.Type.Name, Side(store.Side), store.View.Name, ReadBy(store), store.SendsState, store.AcceptsChanges, store.Subscribed, store.HidesVersion));
+        return new GesLayoutNetwork(network.Name, bound.Hash, routes, owners, attached, subscriptions, network.Parties, network.TrimsText, stores);
+
+        static string Side(GesNetworkSide side) => side == GesNetworkSide.Client ? "client" : "server";
+
+        // The projections, beside the store's own, whose handles read the store among several views of its type.
+        List<string> ReadBy(GesNetworkStore store)
+        {
+            var names = new List<string>();
+            if (bound.Views(store.Type.Name).Length == 1) return names;
+            foreach (var projection in store.Type.Projections)
+                if (projection != store.Projection && bound.ReadStore(store.Type.Resolved, projection.Declaration) == store) names.Add(projection.Name);
+            return names;
+        }
+
+        string Named(GesHandleType handle, string projection) => network.Views(handle.Resolved).Count > 1 ? projection : "";
     }
 
-    private static void Reach(GesSchema schema, SortedDictionary<string, GesSchema> reached)
+    private static void Reach(GesSchema schema, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles)
     {
-        if (reached.ContainsKey(schema.Name)) return;
-        reached.Add(schema.Name, schema);
-        foreach (var member in schema.Members) Reach(member, reached);
+        var key = Key(schema);
+        if (reached.ContainsKey(key)) return;
+        reached.Add(key, schema);
+        foreach (var member in schema.Members) Reach(member, reached, handles);
         foreach (var field in schema.Fields)
-            foreach (var type in field.Alternatives) Reach(type, reached);
+            foreach (var type in field.Alternatives) Reach(type, reached, handles);
     }
 
-    private static void Reach(GesSchemaType type, SortedDictionary<string, GesSchema> reached)
+    private static void Reach(GesSchemaType type, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles)
     {
-        if (type.Schema is { } schema) Reach(schema, reached);
-        foreach (var element in type.Element) Reach(element, reached);
+        if (type.Schema is { } schema) Reach(schema, reached, handles);
+        if (type.HandleType is { } handle) Reach(handle, reached, handles);
+        foreach (var element in type.Element) Reach(element, reached, handles);
     }
 
-    private static GesLayoutType Type(GesSchema schema, GesSchemaParameters parameters)
+    // A handle type brings its root. Its state stays outside the layout: the wire carries only the identity, and a
+    // state, often a document, need not be encodable.
+    private static void Reach(GesHandleType handle, SortedDictionary<string, GesSchema> reached, SortedDictionary<string, GesHandleType> handles)
     {
-        var bound = schema.Bind(parameters);
+        if (handles.ContainsKey(handle.Name)) return;
+        handles.Add(handle.Name, handle);
+        if (handle.Root is { } root) Reach(root, reached, handles);
+    }
+
+    // The encodings of a handle type's identity, from the nodes of the type on its own: the group, then the id, the version
+    // and the part of a type with one. An attached type with a part carries its root's version, whose encoding its root has.
+    private static GesLayoutHandle Handle(GesHandleType type)
+    {
+        var resolved = type.Resolved;
+        var nodes = GesSchemaBinder.BindHandle(resolved);
+        var handle = new GesLayoutHandle { Name = type.Name, Hash = type.Hash, State = type.StateName, Version = type.Version, Keyed = type.IsKeyed, Model = GesModelHandle.Of(type) };
+        if (type.Root is { } root)
+        {
+            if (type.Part is null) handle.PartlessRoot = root.Name;
+            else handle.Root = root.Name;
+        }
+
+        var index = 1;
+        if (!handle.HasPart) handle.Id = Key(in nodes[index]);
+        index = nodes[index].Next;
+        if (type.Version == GesHandleVersionKind.Revision && (!handle.HasPart || type.IsKeyed))
+        {
+            handle.Revision = new GesLayoutEncoding();
+            Number(in nodes[index], GesSchemaTypeKind.Number, GesQuantityUnit.UnitNone, null, null, handle.Revision);
+        }
+
+        if (type.Version != GesHandleVersionKind.None) index = nodes[index].Next;
+        if (handle.HasPart) handle.Part = Key(in nodes[index]);
+        // An id or part written as a named type keeps its name, as a field's encoding does; a part-less type's is its root's.
+        (handle.Part ?? handle.Id)!.Named = type.KeyNamed;
+        if (!handle.HasPart && type.IdForm is { } form) IdValues(type, form, handle.Id!);
+        return handle;
+    }
+
+    // The generation layout of the handle type that declares an id of several values, a part-less type's root, with that id
+    // alone; generated TypeScript binds the type from it.
+    internal static string IdLayout(GesHandleType type, GesIdForm form)
+    {
+        while (type.Root is { } root) type = root;
+        var nodes = GesSchemaBinder.BindHandle(type.Resolved);
+        var id = Key(in nodes[1]);
+        id.Named = type.KeyNamed;
+        IdValues(type, form, id);
+        return GesSchemaLayoutJson.IdLayout(type.Name, id);
+    }
+
+    // The form of an id of several values on its Text: the List of a set from the form's nodes, or the record's name and its
+    // fields as a type writes them.
+    private static void IdValues(GesHandleType type, GesIdForm form, GesLayoutEncoding id)
+    {
+        if (!form.IsSet)
+        {
+            var schema = type.Declarations[form.RecordName].Public;
+            id.IdRecord = form.RecordName;
+            id.IdFields = Fields(schema, schema.Bind(new GesSchemaParameters()));
+            return;
+        }
+
+        var nodes = form.Nodes;
+        var set = new GesLayoutEncoding();
+        List(in nodes[0], set);
+        ref readonly var element = ref nodes[1];
+        var item = new GesLayoutEncoding();
+        if (element.Kind == GesSchemaNodeKind.Text)
+        {
+            item.Kind = GesLayoutKind.Text;
+            item.MaxCount = element.MaxCount;
+            item.Width = element.Width;
+        }
+        else if (element.Kind == GesSchemaNodeKind.Tag)
+        {
+            item.Kind = GesLayoutKind.Tag;
+            item.Tags.AddRange(element.Tags!);
+            item.TagSet = element.TagSet ?? "";
+            item.Width = element.Width;
+        }
+        else Number(in element, element.ValueKind, element.Unit, null, null, item);
+
+        set.Element = new GesLayoutField { Name = "[]", Path = element.Path, Encoding = item };
+        id.IdSet = set;
+    }
+
+    private static GesLayoutEncoding Key(in GesSchemaNode node)
+    {
+        var encoding = new GesLayoutEncoding();
+        if (node.Kind == GesSchemaNodeKind.Text)
+        {
+            encoding.Kind = GesLayoutKind.Text;
+            encoding.MaxCount = node.MaxCount;
+            encoding.Width = node.Width;
+        }
+        else Number(in node, GesSchemaTypeKind.Number, GesQuantityUnit.UnitNone, null, null, encoding);
+
+        return encoding;
+    }
+
+    // A root is bound as a root; a type a root reaches is bound on its own without the root's anchor check, since the anchors
+    // its dependent fields look up in enclosing records were checked with the root that reaches it.
+    private static GesLayoutType Type(GesSchemaSet set, GesSchema schema, GesSchemaParameters parameters, string messageSuffix, bool root)
+    {
+        var bound = root ? schema.Bind(parameters) : schema.BindReached(parameters);
         var type = new GesLayoutType
         {
-            Name = schema.Name,
+            Name = TypeName(schema, messageSuffix),
+            Declared = schema.Name,
+            Lookup = set.RootName(schema),
+            Source = schema.Declaration.Scope.SourceName,
             Kind = schema.Kind,
             Hash = bound.Hash,
             BindingHash = bound.BindingHash,
@@ -386,11 +775,18 @@ internal static class GesSchemaLayoutBuilder
             PackedBits = schema.PackedBits
         };
         foreach (var parameter in schema.Parameters) type.BindingHashDepends.Add(parameter.Name);
-        var depends = new SortedSet<string>(StringComparer.Ordinal);
+        var depends = new SortedSet<string>(GesText.ScalarComparer);
         if (schema.Kind == GesSchemaKind.Messages)
         {
-            foreach (var member in schema.Members) type.Members.Add(member.Name);
+            foreach (var member in schema.Members)
+            {
+                type.Members.Add(TypeName(member, messageSuffix));
+                type.MemberNames.Add(member.Name);
+            }
+
             type.MemberWidth = bound.MemberWidth;
+            type.Fields = Fields(schema, bound);
+            foreach (var field in type.Fields) Collect(field, depends);
             foreach (var member in bound.Members)
                 foreach (var field in Fields(member.Schema, member)) Collect(field, depends);
         }
@@ -440,16 +836,20 @@ internal static class GesSchemaLayoutBuilder
         if (alternatives.Count == 1)
         {
             field.Encoding = Encoding(nodes, ref index, alternatives[0]);
+            field.Encoding.Named = alternatives[0].Named;
             return field;
         }
 
         var union = new GesLayoutEncoding { Kind = GesLayoutKind.Union, Width = node.Width };
         index++;
+        var byUnit = GesModelLayoutBuilder.CountsQuantities(alternatives);
         foreach (var alternative in alternatives)
         {
             var path = nodes[index].Path;
-            var label = alternative.Label.Length > 0 ? alternative.Label : path.Substring(path.LastIndexOf(':') + 1);
+            var given = GesSchemaType.AlternativeLabel(alternative.Label, alternative.Kind, alternative.Unit, byUnit);
+            var label = given.Length > 0 ? given : path.Substring(path.LastIndexOf(':') + 1).TrimStart('@');
             var encoding = alternative.Kind == GesSchemaTypeKind.Nothing ? Nothing(ref index) : Encoding(nodes, ref index, alternative);
+            encoding.Named = alternative.Named;
             union.Alternatives.Add(new GesLayoutField { Name = label, Path = path, Encoding = encoding });
         }
 
@@ -495,11 +895,13 @@ internal static class GesSchemaLayoutBuilder
             case GesSchemaTypeKind.Tag or GesSchemaTypeKind.Text:
                 encoding.Kind = GesLayoutKind.Text;
                 encoding.TagName = node.IsTagText;
+                encoding.Untrimmed = type.IsUntrimmed;
                 encoding.MaxCount = node.MaxCount;
                 encoding.Width = node.Width;
                 break;
             case GesSchemaTypeKind.List:
                 List(in node, encoding);
+                encoding.TextKey = node.KeyedElements && nodes[start + 2].Kind == GesSchemaNodeKind.Text;
                 encoding.Depth = type.Depth;
                 index++;
                 encoding.Element = Field(nodes, ref index, "[]", type.Element);
@@ -554,10 +956,52 @@ internal static class GesSchemaLayoutBuilder
                 index++;
                 encoding.Element = Corner(nodes, ref index, type);
                 return encoding;
+            case GesSchemaTypeKind.Handle:
+                encoding.Kind = GesLayoutKind.Handle;
+                encoding.Handle = type.HandleType!.Name;
+                encoding.Versioned = type.IsVersioned;
+                encoding.Projection = type.Projection?.Name ?? "";
+                index = node.Next;
+                return encoding;
+            case GesSchemaTypeKind.Map when type.HandleType is { } key:
+                // The List node, then each entry's group of the key, a handle, and the value.
+                encoding.Kind = GesLayoutKind.HandleMap;
+                encoding.Handle = key.Name;
+                encoding.MaxCount = node.MaxCount;
+                encoding.Width = node.Width;
+                index += 2;
+                index = nodes[index].Next;
+                encoding.Element = Field(nodes, ref index, "[]", type.Element);
+                return encoding;
+            case GesSchemaTypeKind.Duration:
+                // The parts the form holds, each an integer with its range.
+                encoding.Kind = GesLayoutKind.Temporal;
+                encoding.TemporalKind = type.Kind;
+                encoding.DurationForm = type.DurationForm;
+                index++;
+                while (index < node.Next)
+                {
+                    var part = new GesLayoutEncoding();
+                    Number(in nodes[index], GesSchemaTypeKind.Number, GesQuantityUnit.UnitNone, null, null, part);
+                    encoding.Corners.Add(new GesLayoutField { Name = nodes[index].Name, Path = nodes[index].Path, Encoding = part });
+                    index++;
+                }
+
+                return encoding;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                // The count in `width` bits as the index above `lower`.
+                encoding.Kind = GesLayoutKind.Temporal;
+                encoding.TemporalKind = temporal;
+                encoding.Lower = node.Lower;
+                encoding.Upper = node.Lower + (long)node.MaxIndex;
+                encoding.Range = true;
+                encoding.MaxIndex = node.MaxIndex;
+                encoding.Width = node.Width;
+                break;
             case GesSchemaTypeKind.Reference:
                 encoding.Kind = GesLayoutKind.Schema;
                 encoding.Schema = node.SchemaName;
-                var depends = new SortedSet<string>(StringComparer.Ordinal);
+                var depends = new SortedSet<string>(GesText.ScalarComparer);
                 foreach (var parameter in type.Schema!.Parameters) depends.Add(parameter.Name);
                 encoding.Depends.AddRange(depends);
                 index = node.Next;
@@ -597,6 +1041,7 @@ internal static class GesSchemaLayoutBuilder
     {
         encoding.Kind = GesLayoutKind.List;
         encoding.MaxCount = node.MaxCount;
+        encoding.Fixed = node.Fixed;
         encoding.Width = node.Width;
         encoding.Keyed = node.KeyedElements;
         encoding.PositionWidth = node.KeyedElements ? node.PositionWidth : 0;
@@ -635,7 +1080,7 @@ internal static class GesSchemaLayoutBuilder
             encoding.UpperValue = node.UpperValue;
         }
 
-        var depends = new SortedSet<string>(StringComparer.Ordinal);
+        var depends = new SortedSet<string>(GesText.ScalarComparer);
         if (lower is { IsParameter: true } from) depends.Add(from.Parameter);
         if (upper is { IsParameter: true } to) depends.Add(to.Parameter);
         encoding.Depends.AddRange(depends);

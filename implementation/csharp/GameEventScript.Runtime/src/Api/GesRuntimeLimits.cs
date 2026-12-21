@@ -36,6 +36,65 @@ public sealed class GesRuntimeLimits
     public int MaxQueuedMessages { get; init; }
 
     /// <summary>
+    /// Specifies the maximum number of named timers a host may hold across all instances.
+    /// </summary>
+    /// <remarks>
+    /// The default is 0, which like every nonpositive value disables the limit. A named send that would register one more
+    /// name stops its handler with this limit; replacing an existing name of the same instance does not count again.
+    /// </remarks>
+    public int MaxNamedTimers { get; init; }
+
+    /// <summary>
+    /// Specifies how many of the latest transactions the host's transaction log keeps for <c>@Transaction</c> reads.
+    /// </summary>
+    /// <remarks>
+    /// The default is 64; a nonpositive value selects that default. An older transaction reads as missing
+    /// (specs/HostRuntime.md#transaction-log).
+    /// </remarks>
+    public int MaxTransactionLog { get; init; } = 64;
+
+    /// <summary>
+    /// Specifies how many change requests may wait at once for the later answer of a native participant.
+    /// </summary>
+    /// <remarks>
+    /// The default is 64; a nonpositive value disables the limit. A pending transaction stays in the transaction log until
+    /// it is answered, beyond <see cref="MaxTransactionLog"/>. A request that would wait beyond the limit is rejected with
+    /// <see cref="GesTransactionReason.PendingLimit"/> (specs/HostRuntime.md#change-requests).
+    /// </remarks>
+    public int MaxPendingTransactions { get; init; } = 64;
+
+    /// <summary>
+    /// Specifies how many idempotency keys the host keeps at once (specs/HostRuntime.md#idempotency-keys).
+    /// </summary>
+    /// <remarks>
+    /// The default is 1024; a nonpositive value disables the limit. A new key beyond the limit rejects its transaction with
+    /// <see cref="GesTransactionReason.OwnerLimit"/> without dropping a live key.
+    /// </remarks>
+    public int MaxIdempotencyKeys { get; init; } = 1024;
+
+    /// <summary>
+    /// Specifies how many idempotency keys one party's change requests may hold at once in the host
+    /// (specs/HostRuntime.md#idempotency-keys).
+    /// </summary>
+    /// <remarks>
+    /// The default is 256; a nonpositive value disables the limit. A new key beyond the limit rejects only that party's
+    /// request with <see cref="GesTransactionReason.OwnerLimit"/>. The host's own blocks count only against
+    /// <see cref="MaxIdempotencyKeys"/>.
+    /// </remarks>
+    public int MaxIdempotencyKeysPerParty { get; init; } = 256;
+
+    /// <summary>
+    /// Specifies how many before-images an owner keeps for compensations within its compensation window
+    /// (specs/HostRuntime.md#compensation).
+    /// </summary>
+    /// <remarks>
+    /// The default is 4096; a nonpositive value disables the limit. Each applied change request holds one image per entry
+    /// it wrote, and at least one. At the limit the oldest requests drop their images, and a compensation of them is answered
+    /// with <see cref="GesTransactionReason.Expired"/>. The images do not count against the storage limit.
+    /// </remarks>
+    public int MaxCompensationImages { get; init; } = 4096;
+
+    /// <summary>
     /// Specifies the maximum number of opcodes one script handler may execute.
     /// </summary>
     /// <remarks>

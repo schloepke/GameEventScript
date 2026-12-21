@@ -4,9 +4,9 @@
 // The conversion of generated C# types to and from GES values. It goes through the bytes and GesSchemaValues, with the schema
 // sources the file embeds, so it gives exactly the values of the value path; it allocates and serves values from scripts.
 extension GesCSharpEmitter {
-    static func valueMembers(_ code: inout Code, _ type: GesPlanType, _ holder: String) {
+    static func valueMembers(_ code: inout Code, _ type: GesPlanType, _ holder: String, lenient: Bool = false) {
         let selfModifier = (type.kind == .messages ? type.membersAreClasses : type.isClass) ? "" : "readonly "
-        let bind = "__valueSchema ??= \(holder).Bind(\(GesSchemaPlanner.literal(type.layout.name, swift: false)), BindingHash)"
+        let bind = "__valueSchema ??= \(holder).Bind(\(GesSchemaPlanner.literal(type.layout.lookup, swift: false)), BindingHash)"
         code.blank()
         code.line("private static GesBoundSchema? __valueSchema;")
         code.blank()
@@ -14,12 +14,12 @@ extension GesCSharpEmitter {
             code.line("/// <summary>Converts this record into a GES Record value, as <see cref=\"GesSchemaValues\"/> decodes its bytes; this allocates.</summary>")
             code.line("/// <returns>The Record.</returns>")
             code.line("/// <exception cref=\"GesWireException\">A value does not fit its field.</exception>")
-            code.line("public \(selfModifier)global::GameEventScript.Runtime.Values.GesValue ToValue() => GesSchemaValues.Decode(\(bind), ToBytes()).Value;")
+            code.line("public \(selfModifier)global::GameEventScript.Runtime.Values.GesValue ToGesValue() => GesSchemaValues.Decode(\(bind), ToBytes()).Value;")
             code.blank()
             code.line("/// <summary>Reads a Record or Map into this instance, as <see cref=\"GesSchemaValues\"/> encodes it; this allocates.</summary>")
             code.line("/// <param name=\"value\">The value.</param>")
             code.line("/// <exception cref=\"GesWireException\">The value does not fit the schema.</exception>")
-            code.line("public void ReadValue(global::GameEventScript.Runtime.Values.GesValue value)")
+            code.line("public void ReadGesValue(global::GameEventScript.Runtime.Values.GesValue value)")
             code.open("{")
             code.line("var schema = \(bind);")
             code.line("var buffer = new byte[MaxByteCount];")
@@ -41,6 +41,7 @@ extension GesCSharpEmitter {
         code.line("var buffer = new byte[MaxByteCount];")
         code.line("Read(new ReadOnlySpan<byte>(buffer, 0, GesSchemaValues.Encode(schema, global::GameEventScript.Runtime.Values.GesValue.GesMessage(message), buffer)));")
         code.close()
+        if lenient { lenientMember(&code, bind) }
     }
 
     // The embedded sources, parsed when a type first converts a value, and bound with the parameters of this code. A binding
@@ -54,7 +55,7 @@ extension GesCSharpEmitter {
         code.blank()
         code.line("internal static GesBoundSchema Bind(string root, ulong bindingHash)")
         code.open("{")
-        code.line("var set = __set ??= GesSchemaSet.Parse(")
+        code.line("var set = __set ??= " + GesSchemaPlanner.parseCall(layout.isBuiltin, swift: false))
         code.indent()
         for (index, source) in layout.sources.enumerated() {
             code.line("new GesSchemaSource(\(GesSchemaPlanner.literal(source.name, swift: false)), string.Join(\"\\n\", new[]")
@@ -67,7 +68,7 @@ extension GesCSharpEmitter {
         for parameter in layout.parameters {
             parameters += ".With(\(GesSchemaPlanner.literal(parameter.name, swift: false)), \(GesSchemaPlanner.literal(parameter.literal, swift: false)))"
         }
-        code.line("var bound = set.Schema(root).Bind(\(parameters));")
+        code.line("var bound = set.Schema(root).BindReached(\(parameters));")
         code.line("if (bound.BindingHash != bindingHash) throw new global::System.InvalidOperationException(\"The embedded schema sources no longer bind like the generated code.\");")
         code.line("return bound;")
         code.close()

@@ -13,6 +13,9 @@ enum GesNetworkWire {
     static let version: UInt32 = 1
     static let maximumCookieBytes = 64
     static let cookieBytes = 24
+    // A resume key, and the key with the two received counts a resume hello presents.
+    static let resumeKeyBytes = 16
+    static let resumeBlockBytes = resumeKeyBytes + 16
     static let maximumTransferBytes = 1 << 30
 
     // The largest transfer header: compression byte, ten-byte size varint and SHA-256.
@@ -39,6 +42,10 @@ enum GesNetworkWire {
 
     // The magic of a hello: "GESN".
     static let magic: UInt32 = 0x4e53_4547
+
+    // A received count, length or channel as Int. On 32-bit targets such as wasm32 a value above Int.max saturates, so the
+    // range checks reject it instead of trapping; on 64-bit targets it is the plain conversion.
+    static func int(_ value: UInt32) -> Int { Int(exactly: value) ?? .max }
 
     static func varintSize(_ value: UInt32) -> Int {
         var value = value

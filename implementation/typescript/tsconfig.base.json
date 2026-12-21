@@ -1,0 +1,30 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "strict": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitOverride": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true,
+    "forceConsistentCasingInFileNames": true,
+    "composite": true,
+    "declaration": true,
+    "sourceMap": true,
+    "stripInternal": true,
+    "skipLibCheck": false,
+    "types": [],
+    "paths": {
+      "@gameeventscript/runtime": ["./packages/runtime/src/index.ts"],
+      "@gameeventscript/runtime/encode": ["./packages/runtime/src/encode.ts"],
+      "@gameeventscript/runtime/handle-id": ["./packages/runtime/src/handle-id.ts"],
+      "@gameeventscript/runtime/time": ["./packages/runtime/src/time.ts"],
+      "@gameeventscript/network": ["./packages/network/src/index.ts"],
+      "@gameeventscript/network/lease": ["./packages/network/src/lease.ts"]
+    }
+  }
+}

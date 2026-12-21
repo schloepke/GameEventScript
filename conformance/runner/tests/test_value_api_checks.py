@@ -190,3 +190,65 @@ class ValueApiTests(unittest.TestCase):
             changed.metadata['valueApi']['access'].update(change)
             with self.assertRaises(InvalidDocument):
                 prepare(changed)
+
+    def test_client_scope_inputs_declare_their_optional_capability(self):
+        for suffix, capability in (('/literal-strict-bare-word', 'literal-parsing'), ('/access-external', 'external-values')):
+            case = copy.deepcopy(next(c for c in self.cases if c.id.endswith(suffix)))
+            self.assertEqual([capability], requests([case])['cases'][0]['requires']['optional'])
+            for requires in ({}, {'optional': []}, {'core': ['value-api']}):
+                case.metadata['requires'] = requires
+                with self.assertRaises(InvalidDocument):
+                    prepare(case)
+        plain = next(c for c in self.cases if c.id.endswith('map-ordering-and-copy'))
+        self.assertEqual([], requests([plain])['cases'][0]['requires']['optional'])
+
+    def test_trimmed_texts_are_closed_and_compared_one_by_one(self):
+        case = next(c for c in self.cases if c.id.endswith('/trim-text-ends'))
+        request = prepare(case)
+        self.assertEqual(case.metadata['valueApi'], request)
+        expected = case.expected['trimmed']
+        self.assertEqual('passed', compare(case, {'status': 'ok', 'trimmed': expected})[0])
+        status, differences = compare(case, {'status': 'ok', 'trimmed': request['trimText']})
+        self.assertEqual(('failed', '/trimmed/1'), (status, differences[0]['path']))
+        with self.assertRaises(InvalidDocument):
+            compare(case, {'status': 'ok', 'trimmed': expected[1:]})
+        for change in (
+            lambda c: c.expected['trimmed'].pop(),
+            lambda c: c.metadata['valueApi'].update(trimText=[]),
+            lambda c: c.metadata['valueApi'].update(trimText='a'),
+            lambda c: c.metadata['valueApi'].update(value={'type': ':Nothing'}),
+        ):
+            changed = copy.deepcopy(case)
+            change(changed)
+            with self.assertRaises(InvalidDocument):
+                prepare(changed)
+
+    def test_record_forms_declare_their_capability(self):
+        # A lazy input Record needs lazy-records and an external one external-values, in value and script cases alike.
+        suites = Path(__file__).resolve().parents[3] / 'conformance/suites'
+        cases = read_corpus([suites / 'api/lazy-records.md', suites / 'runtime/lazy-records.md'])
+        for suffix, capability in (('/lazy-nested', 'lazy-records'), ('/lazy-like-eager', 'lazy-records'), ('/external-not-schema-type', 'external-values')):
+            case = copy.deepcopy(next(c for c in cases if c.id.endswith(suffix)))
+            self.assertIn(capability, requests([case])['cases'][0]['requires']['optional'])
+            case.metadata['requires'] = {}
+            with self.assertRaises(InvalidDocument):
+                requests([case])
+
+    def test_model_answers_declare_lazy_records(self):
+        # A scripted model answer gives a lazy Record, so its case needs lazy-records too.
+        suites = Path(__file__).resolve().parents[3] / 'conformance/suites'
+        case = copy.deepcopy(next(c for c in read_corpus([suites / 'runtime/lazy-handle-states.md']) if c.id.endswith('/model-versions')))
+        request = requests([case])['cases'][0]
+        self.assertIn('lazy-records', request['requires']['optional'])
+        self.assertEqual(['model', 'unchanged', 'model'], [answer['answer'] for answer in request['handles']['answers']])
+        case.metadata['requires'] = {}
+        with self.assertRaises(InvalidDocument):
+            requests([case])
+
+    def test_record_forms_are_closed(self):
+        case = next(c for c in self.cases if c.id.endswith('api.lazy-records/lazy-absent-fields'))
+        for change in ({'form': 'eager'}, {'form': 'external'}, {'absent': 'range'}, {'absent': ['label']}, {'absent': ['range', 'range']}):
+            changed = copy.deepcopy(case)
+            changed.metadata['valueApi']['value'].update(change)
+            with self.assertRaises(InvalidDocument):
+                prepare(changed)

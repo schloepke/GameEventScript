@@ -1,0 +1,28 @@
+{
+  "manifest": 1,
+  "code": "model",
+  "language": "csharp",
+  "split": "file",
+  "namespace": "GameEventScript.Tool.Build",
+  "access": "internal",
+  "values": true,
+  "bindings": false,
+  "documents": true,
+  "checkedExclusivity": false,
+  "schemaSet": "GesBuildSchemas",
+  "roots": [
+    {
+      "name": "GesBuild",
+      "hash": "7342cd4c80cb8d88"
+    },
+    {
+      "name": "GesBuild_Local",
+      "hash": "bedf7eb3a5fe265d"
+    }
+  ],
+  "parameters": [],
+  "files": [
+    "GameEventScript.Tool.Build.GesBuild.g.cs",
+    "_GameEventScript.Tool.Build.g.cs"
+  ]
+}

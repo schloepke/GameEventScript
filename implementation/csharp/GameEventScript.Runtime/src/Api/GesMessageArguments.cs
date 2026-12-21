@@ -59,11 +59,12 @@ public sealed class GesMessageArguments : IReadOnlyCollection<GesMessageArgument
     {
         _names = names;
         _values = values;
-        NestingDepth = GesValue.ContainerDepth(values);
+        ContainerWord = GesValue.ContainerDepth(values);
     }
 
-    // A Message is one level deeper than its deepest argument (specs/HostRuntime.md#value-nesting).
-    internal long NestingDepth { get; }
+    // The numeric word of a Message value: one level deeper than its deepest argument
+    // (specs/HostRuntime.md#value-nesting), with GesValue.HoldsHandleBit when an argument holds a handle.
+    internal long ContainerWord { get; }
 
     /// <summary>
     /// Gets the number of positional and named arguments.
@@ -383,6 +384,8 @@ public sealed class GesMessageArguments : IReadOnlyCollection<GesMessageArgument
     }
 
     internal ref readonly GesValue VmValueAt(int index) => ref _values[index];
+
+    internal void CopyValuesTo(GesValue[] destination, int offset) => Array.Copy(_values, 0, destination, offset, _values.Length);
 
     private static long ToIntegerSaturated(double number) => GesNumber.ToIntegerSaturated(number);
 

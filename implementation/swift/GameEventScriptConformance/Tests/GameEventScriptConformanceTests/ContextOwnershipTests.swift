@@ -18,12 +18,12 @@ final class ContextOwnershipTests: XCTestCase {
         let message = try GameEventScriptMessage(name: "Test")
         XCTAssertEqual(context.pendingMessageCount, 0)
         XCTAssertTrue(context.isIdle)
-        XCTAssertFalse(context.emit(message))
-        let result = context.publish(message)
+        XCTAssertFalse(try context.emit(message))
+        let result = try context.publish(message)
         XCTAssertFalse(result.localAccepted)
         XCTAssertFalse(result.outboundAttempted)
         XCTAssertFalse(result.outboundAccepted)
         XCTAssertFalse(result.outboundDeferred)
-        XCTAssertFalse(context.send(message, publish: false, microseconds: 0))
+        XCTAssertFalse(try context.send(message, publish: false, microseconds: 0))
     }
 }

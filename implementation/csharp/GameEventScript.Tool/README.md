@@ -9,13 +9,13 @@ The instructions below build and install from a repository checkout.
 
 `GameEventScript.Tool` is a separate .NET console application packaged as
 a .NET tool with command name `dotnet-ges`, invoked as `dotnet ges`. It targets
-.NET 8 and references the portable Runtime, Compiler, and C# bridge. Terminal and filesystem integration
+.NET 8 and references the portable Syntax, Runtime, Compiler, C# bridge and Generator. Terminal and filesystem integration
 belong to this application or the C# adapters; the libraries do not depend on
 the tool.
 
-The entry point supports `dotnet ges compile`, `dotnet ges check`,
-`dotnet ges run`, `dotnet ges dump`, `dotnet ges --help`, `dotnet ges -h`, and
-`dotnet ges --version`. `run --interactive` opens an event console. No arguments
+The entry point supports the commands `compile`, `check`, `run`, `dump`, `bench`,
+`document`, `store`, `schema`, `build` and `launch` (for example `dotnet ges compile`),
+plus `dotnet ges --help`, `dotnet ges -h` and `dotnet ges --version`. `run --interactive` opens an event console. No arguments
 display help. NuGet tools are available starting with 0.3.0.
 See [CLI installation](../../../docs/guide/distribution/Tools.md) for the portable
 `GameEventScript.Tool` and native `GameEventScript.Tool.Aot` packages.
@@ -78,6 +78,7 @@ dotnet ges compile game.ges --output artifacts/game.gesb --no-debug
 dotnet ges compile handlers.ges definitions.ges -o artifacts/game.gesb
 dotnet ges compile "scripts/*.ges" -o artifacts/game.gesb --verbose
 dotnet ges compile game.ges --quiet
+dotnet ges compile game.ges --schema catalog.gess
 dotnet ges compile --help
 ```
 
@@ -91,7 +92,7 @@ module rules apply, including agreement of explicit module identifiers.
 
 Explicit inputs retain their argument order. A file-name wildcard such as
 `"scripts/*.ges"` or `"part?.ges"` expands at its argument position, with matches
-sorted using ordinal string comparison. Wildcards in directory components and
+sorted in Unicode scalar order. Wildcards in directory components and
 recursive `**` patterns are rejected; unmatched patterns are errors. Quote a
 pattern to have the CLI expand it. If the shell expands it first, the CLI keeps
 the order supplied by the shell. Matching uses the platform's file-name rules.
@@ -110,6 +111,22 @@ truncate an existing output.
 Debug symbols, source maps, and the source archive are included by default.
 `--no-debug` omits all three. Program version remains the compiler default `0`.
 External type catalogs are not configurable through this command yet.
+
+### Handle types
+
+> **Since: 0.7.0**
+
+`--schema <file.gess>` loads a schema set and declares its handle types
+(`handle @Name of ...`, see the [handles guide](../../../docs/guide/Handles.md))
+to the compilation, so sources may use `@Name` in parameters, `is @Name` and handle
+fields. The option is repeatable and available for `compile`, `check` and `run`;
+`document check` uses it to check documents against their schemas.
+File-name patterns expand as for sources. All given files are read as one
+strict UTF-8 schema set before any source is compiled; a schema error is reported
+as `ges schema check` reports it, for example `catalog.gess(3,1): error schema.syntax: …`,
+and exits with code `1`. Without the option, a source naming a handle type fails with
+`validate.unknownHandleType`. The compiled Program records the HandleType imports,
+which `dump` lists.
 
 Options may appear before, between, or after source paths. Use `--` before a source
 name beginning with `-`, or prefix it with `./`. For output paths beginning with
@@ -151,6 +168,7 @@ dotnet ges check game.ges
 dotnet ges check handlers.ges definitions.ges
 dotnet ges check "scripts/*.ges" --verbose
 dotnet ges check game.ges --quiet
+dotnet ges check game.ges --schema catalog.gess
 dotnet ges check --help
 ```
 
@@ -160,14 +178,15 @@ validation, optimization, and Program validation. It does not encode or write a
 files remain untouched. This command accepts source text, not `.gesb` input.
 
 Source ordering, wildcard expansion, deduplication, strict UTF-8 decoding, source
-names, and compiler diagnostics follow `compile`. Multiple sources do not need an
+names, `--schema`, and compiler diagnostics follow `compile`. Multiple sources do not need an
 output path. `--output` and `--no-debug` are not check options. The default success
 report lists sources, module, and elapsed time; `--verbose` adds the same Program
 details as `compile`, and `--quiet` suppresses success output.
 
 Checking verifies the source and Program contract; it does not establish that a
 particular host can satisfy extension imports or runtime resource requirements.
-Like `compile`, it has no configurable external-type catalog. Use `run` to also
+Like `compile`, it has no configurable external-type catalog and resolves no
+handle state. Use `run` to also
 perform linking and execution in the CLI's host.
 
 ## Run a program
@@ -183,6 +202,7 @@ dotnet ges run script1.gesb script2.gesb
 dotnet ges run "programs/*.gesb" --arg hello
 dotnet ges run game.ges --scenario scenario.ges --seed 42
 dotnet ges run script1.gesb script2.gesb --scenario scenario.ges
+dotnet ges run game.ges --schema catalog.gess
 dotnet ges run --interactive --color
 dotnet ges run game.ges --interactive --color
 dotnet ges run script1.gesb script2.gesb --interactive --verbose
@@ -607,9 +627,22 @@ reports `cli.runtimeLimit` with the limit name and value and exits with code `1`
 The CLI does not automatically resume past a safety boundary or drain a cyclic
 message chain indefinitely. Already printed events are not rolled back.
 
-Only the three native CLI handlers are registered; no custom extensions or
-external types are registered. Programs requiring unavailable imports fail during
-linking with the existing `link.*` diagnostic. Diagnostics go to stderr with stable
+Only the three native CLI handlers are registered; no custom extensions,
+external types or handle resolvers are registered. Programs requiring unavailable
+imports fail during linking with the existing `link.*` diagnostic.
+
+`--schema <file.gess>` (repeatable, see [Handle types](#handle-types)) declares
+handle types to every compilation of the session: the input sources, scenarios,
+interactive input, `:load`, `:reload` and the rebuilds of `:edit`. With the option,
+every HandleType import of a binary input (also through `:load` and `:reload`) must
+name a handle type of the schemas and match it as the runtime link compares them;
+otherwise loading fails with `link.mismatchedHandleType`. Without the option binary
+imports are not checked. `:reload` reads the schema files again; if they fail to
+read or parse, or a Program no longer compiles or links against them, the old
+session continues with the old schemas. The rebuilds of `:edit` keep the schemas
+of the last start or reload. A Program may pass, compare
+and test handles, but one that reads handle state (fields of a handle, `exists`)
+fails to load with `link.missingHandleResolver`, because the CLI registers no resolver. Diagnostics go to stderr with stable
 codes and available source, Program, handler, symbol, or binary context. A runtime
 diagnostic makes the process fail even if the host subsequently becomes idle;
 normal host behavior may still execute sibling handlers before returning.
@@ -658,9 +691,15 @@ provided by the Reader. File errors use `cli.io`, and invalid arguments use
 
 ```sh
 dotnet ges document check data/drive.gesd data/weapons.gesd
+dotnet ges document check data/*.gesd --schema schemas/*.gess
+dotnet ges document check content/hulls.gesd content/units.gesd --schema units.gess
+dotnet ges document check content/all.gesd --schema units.gess --store @Hull
+dotnet ges document check saves/tides.gesd --program tides.ges
 dotnet ges document format data/drive.gesd
 dotnet ges document format data/drive.gesd --color
 dotnet ges document format data/drive.gesd -o data/drive.gesd.new
+dotnet ges document format views/main.gesd --schema schemas/ui-view.gess
+dotnet ges document format views/main.gesd --schema schemas/ui-view.gess --blocks
 dotnet ges document --help
 ```
 
@@ -669,17 +708,195 @@ strict document rules and reports the first error of each invalid file as
 `path(line,column): error document.code: message` on stderr, continuing with the
 next file. It prints a short success report on stdout unless `-q` is given and
 returns `1` if any document is invalid. `document format` prints one document in
-the recommended layout; comments and layout are not kept, and the output reads
+the recommended layout; comments and layout are not kept, Map entries keep the order of the text, and the output reads
 back to an equal document. `--color` highlights terminal output unless `NO_COLOR`
 is set. `-o` writes a UTF-8 file instead, replacing an existing one only after
 successful reading; input and output must differ. Schema references are kept,
-but schema files are not read. Invalid arguments use `cli.usage` with exit code `2`.
+but schema files are not read without `--schema`. With `--schema`, `document format`
+checks a document with a header against its schema first, reporting its first error as
+`check` does, and writes the values its fields read by name bare again.
+`--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a
+[block form](../../../specs/Schemas.md#block-forms) as blocks wherever reading the block back gives the same
+record, which converts a view written as nested Maps into blocks once; without it, blocks are written as records.
+Invalid arguments use `cli.usage` with exit code `2`.
+
+> **Since: 0.7.0** — `document check --schema`
+
+`document check --schema <file.gess>` reads the given schema files as one strict
+UTF-8 schema set before any document; the option is repeatable and file-name
+patterns expand as for sources. A schema error is reported as `ges schema check`
+reports it and exits with code `1`. Each readable document with a header is then
+checked against its schema as [schema document checking](../../../specs/Schemas.md#document-checking)
+describes, so, for example, a version or ref in an unpinned handle field fails with
+`document.unexpectedVersion`. `:Schema(:Name)` names a schema of the set;
+`:Schema('file.gess')` names a file relative to the document, which must be one of
+the given files. Errors with a position use `path(line,column): error code: message`;
+errors without one, such as `schema.unknownName` for a schema the set does not
+hold, use `path: error code: message`. Documents without a header are only read.
+
+`--param name=literal` (repeatable, Since: 0.7.0) binds a parameter of the schemas of `--schema`, such as
+`--param worldWidth=2000m`; the checks then test the bounds that name it, which they skip without a value. A source of
+`--schema` must declare the parameter (`error build.unknownParameter: No source of --schema declares the parameter
+'x'.`) with a literal of its kind and unit (`error build.parameterType`, as for
+[`build --param`](../../../specs/Build.md#running-a-build)); both exit with code `2` before any document is read, as
+does `--param` without `--schema` or not written `name=literal` (`cli.usage`).
+
+> **Since: 0.7.0** — built-in schemas
+
+The CLI knows GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`. A header that
+names one is checked against it without `--schema`, so `dotnet ges document check build.gesd` checks a build file;
+`document format --blocks` and the console's `:show` use them too. A schema of `--schema` with the same name comes
+first. `dotnet ges schema builtin` lists the built-in schemas and `dotnet ges schema builtin GesBuild` prints the source.
+Only GES's own schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the
+CLI reads a `.gess` file as GES's own when its text is a source it embeds. See
+[Built-in schemas](../../../specs/Build.md#built-in-schemas).
+
+> **Since: 0.7.0** — store files, `document check --store` and `--program`
+
+A document whose header is `:Store(@Type, ...)` is a [store file](../../../specs/Documents.md#stores)
+and requires `--schema` or `--program`. `document check` reads all given store files together
+as the roots of one store read: without `--store` every handle type their headers
+name, in the order the types first appear; with `--store @Type` (repeatable) only
+the named types, each of which every given store file must hold, so one type can
+be read from a file of several types. Root names are the paths as given, and
+imports stay within each root's directory. Entries may pin the entries of every
+type of the read; a pin into a type that is not read is `store.invalidPin`. Every
+store error is reported as `path(line,column): error store.code: message`, an
+unknown reference with a suggested id; a file that cannot be read is
+`store.importMissing`. An error about a [name in another entry](../../../specs/Schemas.md#names-in-another-entry) or a
+[restricted handle](../../../specs/Schemas.md#restricted-handles) is followed by `path(line,column): note: The entry is declared here.` with the place of that entry. A valid read prints `Checked store @Type: N entries.` per
+type unless `-q` is given. A type that neither the schemas nor the Programs
+declare is `schema.unknownName`.
+
+`--program <file>` (repeatable) reads the internal stores of a Program: source
+files are compiled together with the handle types of `--schema`, `.gesb` files
+are read and loaded in order, and both kinds cannot be mixed. An internal type
+such a Program declares with `handle @X of :R ...` is read as its host loads it
+([loading stores](../../../specs/HostRuntime.md#loading-stores)): ids must lie in
+the declared range, and the record constructor fills omitted defaults and checks
+the field rules. Compile and link errors are reported as for `compile`.
+
+A document whose header names the state of a type the check reads as a store, such as a loadout
+`:Schema(:Composition)` beside the store of `@Composition`, is read after the stores as a
+[state document](../../../specs/Documents.md#state-documents) (Since: 0.7.0): its references, such as
+`[use: @chassis.rover.basic]`, name entries of the stores read, its own type's included, as those of a root entry do,
+and each error is reported at its position in the document, an unknown reference with a suggested id. When the stores
+have errors, such documents are not read. Without a store of its type in the check, the document is checked against
+its schema alone, where a reference is `document.invalidHandle`.
 
 In the event console, `:show <file>` displays a `.ges`, `.gesa`, `.gesd` or `.gess` file
 on stderr, highlighted with `--color`, and lists each error below the text with
 its line, column and code, followed by the line and a caret marker. It neither
 loads the file nor fails the session.
 
+
+## Export stores
+
+> **Since: 0.7.0**
+
+```bash
+dotnet ges store export fleet.gesd crew.gesd --schema stores.gess --schema crew.gess -o stores.json
+dotnet ges store export fleet.gesd --schema stores.gess --store @Hull --format json
+```
+
+`store export` reads the given store files as the roots of one store read, exactly as
+`document check` reads them, and writes their entries as a
+[store export](../../../specs/Documents.md#store-exports): one JSON document with a store
+per handle type in code-point order of the type names, each holding its entries in id
+order with the handle and its version, the state as a value JSON V1 value object and the
+content hash of the state. `--schema` is required and repeatable; `--store @Type`
+(repeatable) limits the export to the named types, otherwise every type the headers name
+is exported. `--format json` is the default and the only format. The document is compact
+JSON followed by a line feed, so the C# and Swift CLIs write the same bytes. Without
+`-o` it goes to stdout; with `-o` an existing file is replaced only after a successful
+read and `Exported N stores with M entries -> path.` is printed. Store errors are
+reported as for `document check` and exit with code `1`; a file without a `:Store(...)`
+header is a usage error. Internal types of a Program never leave their host, so there
+is no `--program`. The TypeScript client reads the export with `GesStaticStore`
+([implementation/typescript/README.md](../../typescript/README.md)).
+
+## Run a build file
+
+> **Since: 0.7.0**
+
+```bash
+dotnet ges build
+dotnet ges build verify programs --keep-going
+dotnet ges build game/build.gesd --check
+dotnet ges build --plan dist --param worldWidth=2km
+dotnet ges build dist --set godot=/opt/godot/Godot_mono
+dotnet ges build dist --force
+```
+
+`build` reads a [build file](../../../specs/Build.md) (`build.gesd` in the current directory unless an argument ends
+in `.gesd`), checks it against the built-in schema `:GesBuild` and the build validation, selects the named targets and
+steps (the target `default` without names, else every step) with everything they depend on, and runs its steps in
+dependency order in this process through the commands they name: `schema generate`, `schema layout`, `schema hash`,
+`schema check`, `document check`, `check`, `compile` and `store export`. A `run` step starts its program without a
+shell, in its `directory` with its `environment` entries, and prints each output line as `<step> | <line>` on the
+stream the program wrote it to; another exit code than 0 fails it. A `copy` step copies files into a folder, keeping
+their permissions and writing only what changed, and with `clean` removes what no copy into that folder copies. Paths
+in the file are relative to it and printed relative to the current directory. A step writes a file only when its
+content changes. A step whose arguments, input files and output files, and the CLI itself, are unchanged since its last
+successful run prints `<kind> <name>: up to date.` instead of running, and the summary counts it (`0 steps done, 10 up
+to date`); the keys live in `.ges-build/state.json` beside the build file, which carries its own `.gitignore`. A key holds the inputs
+as they were before the step ran, so an input saved while it runs runs it again; each record rereads the state and
+changes only its step, so concurrent builds of one file keep each other's steps. A `run` step runs every
+time unless it declares `inputs`; `--force` runs every step; `--check` and `--plan` ignore the keys
+([Incremental builds](../../../specs/Build.md#incremental-builds)).
+
+```text
+Build build.gesd, target dist: 10 steps.
+schemas check: 2 schemas checked.
+generate wire: 2 files written to out/Wire.
+generate clientWire: out/client/Pose.ts unchanged.
+compile programs: 2 files written to out/programs.
+Built target dist: 10 steps done (0.2 s).
+```
+
+`--check` writes nothing, compares what each step would write with its files (`error cli.outdated: ...`) and implies
+`--keep-going`; `--plan` prints the equivalent `ges` command lines instead of running them; `--keep-going` continues
+with the steps that do not depend on a failed one; `--param [set.]name=literal` overrides a set parameter. `run` steps
+do not run under `--check` unless they say `checks: true`. Texts and paths name variables as `{name}`: `--set
+name=value` comes first, then the variable's environment variable, the gitignored `build.local.gesd`
+(`:Schema(:GesBuild_Local)`) beside the build file, its value for this system and its default; `{system}`,
+`{architecture}`, `{exe}` and `{root}` are built in. Errors of the file are `build.*` codes at their line and column;
+a failed or outdated build ends with `error build.stepFailed` on stderr. Exit codes: `0` success, `1` document,
+validation or step errors, `2` usage errors, unknown targets, wrong `--param` values and `--set` of undeclared
+variables, `130` after Ctrl-C, which also kills the running program. `--watch` keeps running after the build: every
+250 ms it compares the steps' input files and the build file (expanding the file lists again when a directory of a
+watched file changed and at least every 2 s), and 200 ms after the last change it builds the changed
+steps and those that depend on them again (`watch: src/a.txt changed, rebuilding.`, `watch: waiting for changes.`); a
+failed build keeps watching, a changed build file is read again, and one with errors leaves the previous in use; only
+Ctrl-C ends it, with `130`. It does not go with `--check` or `--plan`. Both CLIs print the same
+text; `scripts/test-cli-build.py` checks them against shared expectations. The codes, the output and the step
+commands are specified in [Running a build](../../../specs/Build.md#running-a-build).
+
+```bash
+dotnet ges launch
+dotnet ges launch local --port 47100 --trace -- --fullscreen
+dotnet ges launch dev --no-build
+dotnet ges launch local --plan
+dotnet ges launch dev --watch
+```
+
+`launch` builds a [launch's](../../../specs/Build.md#launches) target as `build` does, skipping the steps that are up
+to date unless `--force` is given, and not at all with `--no-build`, then starts its processes together, each as a `run` step does in a process group of its own, and prints each output
+line as `<process> | <line>` on the stream it was written to. Without a name it lists the launches with their options.
+The launch's parameters follow its name (`--port 47100` or `--port=47100`, a flag as `--trace`) and are replaced as
+`{port}` in the processes' texts. A `.gesd` argument right after `--name` is the value of the parameter `name` when the
+build file is otherwise known, from another `.gesd` argument or `build.gesd` in the current directory; without either,
+or after a flag, it is the build file (see [Command line](../../../specs/Build.md#command-line)); an argument that is exactly an empty parameter is left out. Arguments after `--` go to
+the process marked `rest`, otherwise to the first. When one process ends, or on Ctrl-C or SIGTERM, every process group
+receives SIGINT, after 5 s SIGTERM and after another 5 s SIGKILL (a second Ctrl-C kills at once); on Windows the
+processes share the console and their process trees are killed. Exit codes: the ended process's exit code (`1` if a
+signal ended it, with `error build.processEnded` for any failure), `1` for errors of the file, the build or a program
+that cannot start, `2` for usage errors and unknown launches (`build.unknownLaunch`), `130` after Ctrl-C and `143`
+after SIGTERM. `--plan` prints the build's plan and each process's command line. `--watch` (not with `--plan` or
+`--no-build`) keeps the launch running and builds again as `build --watch` does; a process restarts
+(`process server: restarting.`, stopped as above, then started again) when a step of its `restart` changed its output,
+a failed build restarts nothing, and a process that ends is reported while the others keep running; only Ctrl-C (`130`)
+or SIGTERM (`143`) end it ([Watching](../../../specs/Build.md#watching)).
 
 ## Check GES schemas and read binary data
 
@@ -697,11 +914,20 @@ dotnet ges schema generate world.gess view.gess --model view --language csharp -
 dotnet ges schema generate world.gess panels.gess --wire world --param worldWidth=2000m --language csharp --namespace Game.Net -d Generated/Net
 dotnet ges schema generate world.gess view.gess --model view --language csharp --namespace Game.Model -d Generated/Model --split file --check
 dotnet ges schema generate map.gess --wire map --language csharp --namespace Game.Net --models Game.Model -o MapWire.g.cs
+dotnet ges schema generate network.gess --root Game --param worldSize=2km --language typescript -o game.ts
 ```
 
-`generate` writes C# or Swift types that write and read the records of the roots without allocating;
+`generate` writes C# or Swift types that write and read the records of the roots without allocating, or
+TypeScript modules for browser and Node clients (Since: 0.7.0; both CLIs write identical text, see
+[TypeScript](../../../specs/Schemas.md#typescript)), whose models always convert to GES values and whose wire code
+rejects `--values` and `--models`; TypeScript rejects `--bindings`, `--documents`, `--stores`, `--use-models` and schema sets
+and exports every type, so `--access` there only prints `warning cli.ignoredAccess: --access has no effect for TypeScript,
+whose generated modules export every type.`; TypeScript wire code for a network whose client owns stores prints
+`schema: warning generate.clientOwnedStore: ...`, since the TypeScript client answers those stores as an owner without
+objects (both warnings go to stderr and keep the exit code 0);
 `--values` adds the conversion to and from GES values and messages, `--checked-exclusivity` keeps the
-dynamic exclusivity checks of generated Swift classes, and `--check` fails when the file of `-o` differs
+dynamic exclusivity checks of generated Swift classes, `--message-suffix <text>` names every generated message type
+`<Name><text>` (such as `MoveMessage`) in wire and model code so that a message may share its name with a schema, and `--check` fails when the file of `-o` differs
 from the generated code. `-d <dir>` (`--out-dir`) writes one file per declaration, or per schema file with
 `--split file`, into a directory that `generate` owns: a manifest `.ges-generated.json` lists the files, a later run
 removes the ones no longer generated and leaves other files alone with a warning, and `--check` fails for every
@@ -722,14 +948,23 @@ model types of the schemas marked `model(group)`, which are never encoded; `--bi
 scripts as external types, `--values` converts them to and from the plain values that wire records read and write, and
 `--documents` adds `FromDocument` (Swift `init(document:)`) per root and a `Document` type (`ModelDocument` without a namespace) that reads GES document
 text by its `:Schema(:Name)` header, checked against the embedded schemas, with errors at their line, column and field path.
+`--stores` (Since: 0.7.0) includes `--documents` and adds a typed store `<Name>Store` per handle type whose state
+is a model root, whose id is Text and that has no root: it reads store documents, offers entries by id, module and
+handle and resolves the handle type for a host. See [Model stores](../../../specs/Schemas.md#model-stores).
 `--schemas <Name>` generates one public schema set type `Name` that embeds the sources once and holds their hash, the
 parameters, `Bind`, `BindNetwork`, `ReadDocument` and, per network, `Bound`; conversions and documents of the generation
 use it. `--use-schemas <A.Name>` uses the set of another generation instead, such as models beside wire code, and
 `--import <Module>` adds a Swift import line, for a set in another module. See
 [Schema sets](../../../specs/Schemas.md#schema-sets).
+`--use-models <group>=<A.B>` lets a model generation use the types that the model generation of `group` declared in the
+namespace `A.B` for the parts both lay out alike, so a value of one generation stands in a field of the other;
+`<group>=` uses models at the module's top level. The option is repeatable; each part comes from the first named
+generation that declares it, so a generation that uses another one's models follows it. See
+[Shared models](../../../specs/Schemas.md#shared-models).
 
 `layout` prints the language-neutral generation layout of one or more roots, or of every
-declaration with `--all-roots`, as JSON, and with `--model` the model layout; a type that several roots share appears once. `hash` prints the schema hash and, with parameters, the binding hash. `dump` lists each field of
+declaration that can be a root with `--all-roots` (not an abstract schema, nor one whose dependent fields look up an
+anchor that only an enclosing record holds; the declarations that hold it reach it), as JSON, and with `--model` the model layout; a type that several roots share appears once. `hash` prints the schema hash and, with parameters, the binding hash. `dump` lists each field of
 binary data with its bit offset, width and value, and ends with the first error; with `--baseline`
 the data is a delta against that full record. Formatting drops
 comments, so input and output must differ. See [GES schemas](../../../specs/Schemas.md).
@@ -818,7 +1053,7 @@ dotnet tool install GameEventScript.Tool --version 0.3.0 --add-source ./artifact
 
 On Windows the installed command is `dotnet-ges.exe`. Build intermediates, binaries,
 and packages for this tool are written below `artifacts/csharp/tool`. This local
-tool package is separate from the four libraries produced by the existing
+tool package is separate from the seven libraries produced by the existing
 library release and reproducibility scripts.
 
 For project-local use, install into a .NET tool manifest instead of supplying

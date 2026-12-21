@@ -16,28 +16,45 @@ internal sealed partial class GesComputedEmitter
 {
     private void Dynamic(GesSchemaPlanner.Code code, string owner, GesResolvedComputed field, string access)
     {
-        if (field.IsSpatial)
+        _value = true;
+        try
         {
-            SpatialField(code, owner, field, access);
-            return;
+            if (field.IsSpatial) SpatialField(code, owner, field, access);
+            else NumberField(code, owner, field, access);
         }
+        finally
+        {
+            _value = false;
+        }
+    }
 
+    private void NumberField(GesSchemaPlanner.Code code, string owner, GesResolvedComputed field, string access)
+    {
         var self = _swift ? "self" : "this";
         var expression = Cast(Expression(field.Expression, self), field);
-        var property = Property(field.Name, owner, _swift);
-        var method = Method(field.Name, owner, _swift);
-        var result = field.Kind == GesSchemaTypeKind.Boolean ? "IsTrue" : field.Optional ? "OptionalNumber" : "Number";
+        var property = Property(field.Name, owner, CamelCase);
+        var method = Method(field.Name, owner, CamelCase);
+        var call = (_ts ? "this." : "") + method + "()";
+        var result = field.Integer && (!_ts || Big(field)) ? WholeNumber(field, call)
+            : Call(field.Kind == GesSchemaTypeKind.Boolean ? "IsTrue" : field.Optional ? "OptionalNumber" : "Number", call);
         Summary(code, field);
-        if (_swift)
+        if (_ts)
         {
-            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field, true)} {{ {_helper}.{Camel(result)}({method}()) }}");
+            code.Line($"get {property}(): {PropertyType(field)} {{ return {result}; }}");
+            code.Blank();
+            code.Line($"/** The exact GES value of `{field.Name}`, which other computed fields read. */");
+            code.Line($"{method}(): {ValueType} {{ return {expression}; }}");
+        }
+        else if (_swift)
+        {
+            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field)} {{ {result} }}");
             code.Blank();
             code.Line($"/// The exact GES value of `{field.Name}`, which other computed fields read.");
             code.Line($"func {method}() -> {_helper}.Value {{ {expression} }}");
         }
         else
         {
-            code.Line($"{access} {PropertyType(field, false)} {property} => {_helper}.{result}({method}());");
+            code.Line($"{access} {PropertyType(field)} {property} => {result};");
             code.Blank();
             code.Line($"/// <summary>The exact GES value of <c>{Escape(field.Name)}</c>, which other computed fields read.</summary>");
             code.Line($"internal {_helper}.Value {method}() => {expression};");
@@ -48,21 +65,29 @@ internal sealed partial class GesComputedEmitter
     private void SpatialField(GesSchemaPlanner.Code code, string owner, GesResolvedComputed field, string access)
     {
         var expression = Expression(field.Expression, _swift ? "self" : "this");
-        var property = Property(field.Name, owner, _swift);
-        var method = Method(field.Name, owner, _swift);
+        var property = Property(field.Name, owner, CamelCase);
+        var method = Method(field.Name, owner, CamelCase);
         var type = SpatialType(field.Kind)!;
-        var getter = field.Optional ? $"{method}()" : Call("Required" + field.Kind, $"{method}()");
+        var self = _ts ? "this." : "";
+        var getter = field.Optional ? $"{self}{method}()" : Call("Required" + field.Kind, $"{self}{method}()");
         Summary(code, field);
-        if (_swift)
+        if (_ts)
         {
-            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field, true)} {{ {getter} }}");
+            code.Line($"get {property}(): {PropertyType(field)} {{ return {getter}; }}");
+            code.Blank();
+            code.Line($"/** The GES value of `{field.Name}`, which other computed fields read. */");
+            code.Line($"{method}(): {type} | undefined {{ return {expression}; }}");
+        }
+        else if (_swift)
+        {
+            code.Line($"{(access.Length > 0 ? access + " " : "")}var {Member(property)}: {PropertyType(field)} {{ {getter} }}");
             code.Blank();
             code.Line($"/// The GES value of `{field.Name}`, which other computed fields read.");
             code.Line($"func {method}() -> {type}? {{ {expression} }}");
         }
         else
         {
-            code.Line($"{access} {PropertyType(field, false)} {property} => {getter};");
+            code.Line($"{access} {PropertyType(field)} {property} => {getter};");
             code.Blank();
             code.Line($"/// <summary>The GES value of <c>{Escape(field.Name)}</c>, which other computed fields read.</summary>");
             code.Line($"internal {type}? {method}() => {expression};");
@@ -92,10 +117,11 @@ internal sealed partial class GesComputedEmitter
         {
             var target = Array.Find(_access.Computed(reach.ComputedOwner), candidate => candidate.Name == reach.ComputedName)!;
             read = Analyze(reach.ComputedOwner, target) is null
-                ? Join(reach.Text, Method(target.Name, reach.ComputedOwner, _swift)) + "()"
-                : Call(target.Kind == GesSchemaTypeKind.Percentage ? "ReadPercentage" : "Read", Join(reach.Text, Member(Property(target.Name, reach.ComputedOwner, _swift))));
+                ? Join(reach.Text, Method(target.Name, reach.ComputedOwner, CamelCase)) + "()"
+                : Call(target.Kind == GesSchemaTypeKind.Percentage ? "ReadPercentage" : "Read", Join(reach.Text, Member(Property(target.Name, reach.ComputedOwner, CamelCase))));
         }
         else if (spatial is GesComputedType.Poly) read = Call("ReadPoly", reach.Text);
+        else if (spatial is { } kind && IsTemporal(kind)) read = reach.Conditions.Count == 0 ? TemporalRead(reach.Text, kind, reach) : reach.Text;
         else if (spatial is not null) read = reach.Text;
         else read = Call(percentage ? "ReadPercentage" : "Read", reach.Text);
 
@@ -104,8 +130,8 @@ internal sealed partial class GesComputedEmitter
         foreach (var (_, condition) in reach.Conditions) conditions.Add(condition);
         if (spatial is { } type)
         {
-            var optional = _swift ? read : $"({SpatialTypeOf(type)}?){read}";
-            return $"({string.Join(" && ", conditions)} ? {optional} : {(_swift ? "nil" : "null")})";
+            var optional = _swift || _ts ? read : $"({SpatialTypeOf(type)}?){read}";
+            return $"({string.Join(" && ", conditions)} ? {optional} : {(_swift ? "nil" : _ts ? "undefined" : "null")})";
         }
 
         return $"({string.Join(" && ", conditions)} ? {read} : {_helper}.{Camel("Nothing")})";
@@ -115,7 +141,7 @@ internal sealed partial class GesComputedEmitter
     private string Present(string root, string owner, string[] path)
     {
         var reach = _access.Reach(root, owner, path);
-        if (reach.Nullable) return reach.Text + (_swift ? " != nil" : " != null");
+        if (reach.Nullable) return reach.Text + NotNull;
         if (reach.Conditions.Count == 0) return "true";
         var conditions = new List<string>();
         foreach (var (_, condition) in reach.Conditions) conditions.Add(condition);
@@ -131,13 +157,23 @@ internal sealed partial class GesComputedEmitter
                 return node.Literal.Kind switch
                 {
                     GesComputedKind.True or GesComputedKind.False => Call("Boolean", Flag(node.Literal.Kind == GesComputedKind.True)),
+                    GesComputedKind.Integer when _ts => Call("Integer", node.Literal.Integer.ToString(CultureInfo.InvariantCulture) + "n"),
                     GesComputedKind.Integer => Call("Integer", node.Literal.Integer == long.MinValue ? _swift ? "Int64.min" : "long.MinValue" : node.Literal.Integer.ToString(CultureInfo.InvariantCulture)),
                     GesComputedKind.Percentage => Call("Percentage", node.Decimal.Canonical),
                     GesComputedKind.Float when node.Type == GesComputedType.Percentage => Call("Percentage", node.Decimal.Canonical),
                     _ => Call("Float", node.Decimal.Canonical)
                 };
             case GesComputedOp.Field or GesComputedOp.Item:
-                return Read(Root(node, root), Owner(node), node.Path, node.Type == GesComputedType.Percentage, IsSpatial(node.Type) ? node.Type : null);
+                return Read(Root(node, root), Owner(node), node.Path, node.Type == GesComputedType.Percentage, IsSpatial(node.Type) || IsTemporal(node.Type) ? node.Type : null);
+            case GesComputedOp.Party:
+                return Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", ReachOf(node, root).Text);
+            case GesComputedOp.Meta:
+            {
+                var reach = MetaReach(node, root);
+                var read = Call("Read", reach.Text);
+                if (reach.Conditions.Count == 0) return read;
+                return $"({string.Join(" && ", reach.Conditions.ConvertAll(step => step.Condition))} ? {read} : {_helper}.{Camel("Nothing")})";
+            }
             case GesComputedOp.Vector or GesComputedOp.Point:
                 return Call(node.Op.ToString(), Expression(children[0], root), Expression(children[1], root), Expression(children[2], root));
             case GesComputedOp.Add or GesComputedOp.Subtract when IsSpatial(node.Type):
@@ -174,6 +210,11 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.PolyOf:
                 return Points(node, root);
+            case GesComputedOp.Part when IsTemporal(children[0].Type):
+                return DynamicTemporalPart(node, root);
+            case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual
+                or GesComputedOp.Equal or GesComputedOp.NotEqual when IsTemporal(children[0].Type):
+                return DynamicTemporalComparison(node, root);
             case GesComputedOp.Part:
             {
                 var target = Expression(children[0], root);
@@ -190,17 +231,17 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.PointCount:
                 return Call("PointCount", Expression(children[0], root));
-            case GesComputedOp.Choice when IsSpatial(node.Type):
+            case GesComputedOp.Choice when IsSpatial(node.Type) || IsTemporal(node.Type) || !_swift:
             {
                 var result = Expression(children[^1], root);
                 for (var index = children.Length - 3; index >= 0; index -= 2)
                     result = $"({Call("IsTrue", Expression(children[index + 1], root))} ? {Expression(children[index], root)} : {result})";
                 return result;
             }
-            case GesComputedOp.Default when IsSpatial(node.Type):
+            case GesComputedOp.Default when IsSpatial(node.Type) || IsTemporal(node.Type):
                 return $"({Expression(children[0], root)} ?? {Expression(children[1], root)})";
-            case GesComputedOp.HasValue when IsSpatial(children[0].Type):
-                return Call("Boolean", $"{Expression(children[0], root)} != {(_swift ? "nil" : "null")}");
+            case GesComputedOp.HasValue when IsSpatial(children[0].Type) || IsTemporal(children[0].Type):
+                return Call("Boolean", Expression(children[0], root) + NotNull);
             case GesComputedOp.Negate:
                 return Call("Negate", Expression(children[0], root));
             case GesComputedOp.Not:
@@ -213,10 +254,22 @@ internal sealed partial class GesComputedEmitter
                 return Call(node.Op.ToString(), Expression(children[0], root), Expression(children[1], root), Flag(node.First), Flag(node.Second), Flag(node.Third));
             case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual:
                 return Call("Compare", Expression(children[0], root), Expression(children[1], root), Flag(node.First), ((int)(node.Op - GesComputedOp.Less)).ToString(CultureInfo.InvariantCulture));
+            case GesComputedOp.Equal or GesComputedOp.NotEqual when IsIdentity(children[0].Type):
+            {
+                var (present, compared, _) = Identity(node, root, guarded: false);
+                var value = Call("Boolean", compared);
+                return present.Count == 0 ? value : $"({string.Join(" && ", present)} ? {value} : {_helper}.{Camel("Nothing")})";
+            }
             case GesComputedOp.Equal or GesComputedOp.NotEqual:
                 return Call("Equal", Expression(children[0], root), Expression(children[1], root), Flag(node.First), Flag(node.Op == GesComputedOp.NotEqual));
             case GesComputedOp.And or GesComputedOp.Or:
-                return Call(node.Op.ToString(), Expression(children[0], root), Expression(children[1], root));
+            {
+                var left = Expression(children[0], root);
+                if (!Held(children[1])) return Call(node.Op.ToString(), left, Lazy(Expression(children[1], root)));
+                var (name, operand) = Hold(() => Expression(children[1], root));
+                var decides = node.Op == GesComputedOp.And ? "4" : "5";
+                return $"({left} switch {{ {{ Kind: {decides} }} {name} => {name}, var {name} => {Call(node.Op.ToString(), name, operand)} }})";
+            }
             case GesComputedOp.Choice:
             {
                 var result = Expression(children[^1], root);
@@ -234,17 +287,31 @@ internal sealed partial class GesComputedEmitter
             case GesComputedOp.Clamp:
                 return Call("Clamp", Expression(children[0], root), Expression(children[1], root), Expression(children[2], root), Flag(node.First));
             case GesComputedOp.Default:
-                return Call("Fallback", Expression(children[0], root), Expression(children[1], root));
+            {
+                var value = Expression(children[0], root);
+                if (!Held(children[1])) return Call("Fallback", value, Lazy(Expression(children[1], root)));
+                var (name, operand) = Hold(() => Expression(children[1], root));
+                return $"({value} switch {{ {{ Kind: not 0 }} {name} => {name}, _ => {operand} }})";
+            }
             case GesComputedOp.HasValue:
             {
-                var child = children[0];
-                if (child.Type != GesComputedType.Record) return Call("Has", Expression(child, root));
+                var child = children[0].Identified;
+                if (IsIdentity(child.Type) && child.Op is GesComputedOp.Literal or GesComputedOp.Self) return Call("Boolean", "true");
+                if (child.Op == GesComputedOp.Party) return Call("Boolean", ReachOf(child, root).Text + NotNull);
+                if (child.Type != GesComputedType.Record && !IsIdentity(child.Type)) return Call("Has", Expression(child, root));
                 return Call("Boolean", Present(Root(child, root), Owner(child), child.Path));
             }
+            case GesComputedOp.Count when children.Length > 1:
+            {
+                var count = Selected(node, root);
+                return Call("Integer", _swift ? $"Int64({count})" : _ts ? $"BigInt({count})" : count);
+            }
+            case GesComputedOp.Any or GesComputedOp.All:
+                return Call("Boolean", Selected(node, root));
             case GesComputedOp.Count:
             {
-                var list = _access.Reach(root, _owner, children[0].Path).Text;
-                return _swift ? Call("Integer", $"Int64({list}.count)") : Call("Integer", $"{list}.Count");
+                var list = Source(children[0], root).Reach.Text;
+                return _swift ? Call("Integer", $"Int64({list}.count)") : _ts ? Call("Integer", $"BigInt({list}.length)") : Call("Integer", $"{list}.Count");
             }
             case GesComputedOp.Sum:
                 return Sum(node, root);
@@ -261,84 +328,67 @@ internal sealed partial class GesComputedEmitter
     // The points of a polygon from a list field: its Points, or each element projected to a Point; nothing where one is.
     private string Points(GesComputedNode node, string root)
     {
-        var list = _access.Reach(root, _owner, node.Children[0].Path).Text;
-        var name = $"__{_field}Points{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
-        var previous = _element;
-        _element = _access.ElementOwner(_owner, node.Children[0].Path);
-        var value = node.Children.Length > 1 ? Expression(node.Children[1], root) : "item";
-        _element = previous;
-        var body = new StringBuilder();
-        if (_swift)
+        var local = node.Children[0].Op == GesComputedOp.Item;
+        var (reach, source) = Source(node.Children[0], root);
+        var list = reach.Text;
+        var item = local ? "part" : "item";
+        var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Expression(node.Children[1], root)) : (item, new List<string>());
+        item = Variable(item, value, locals);
+        var (points, point) = local ? ("corners", "corner") : ("points", "point");
+        List<string> body;
+        if (_ts)
         {
-            body.Append($"private func {name}() -> GesPoly? {{\n");
-            body.Append("    var points: [GesPoint] = []\n");
-            body.Append($"    for item in {list} {{\n");
-            body.Append($"        guard let point = {value} as GesPoint? else {{ return nil }}\n");
-            body.Append("        points.append(point)\n");
-            body.Append("    }\n");
-            body.Append("    return GesPoly(points)\n");
-            body.Append('}');
-        }
-        else
-        {
-            body.Append($"private GesPoly? {name}()\n");
-            body.Append("{\n");
-            body.Append("    var points = new List<GesPoint>();\n");
-            body.Append($"    foreach (var item in {list})\n");
-            body.Append("    {\n");
-            body.Append($"        if ((GesPoint?){value} is not {{ }} point) return null;\n");
-            body.Append("        points.Add(point);\n");
-            body.Append("    }\n");
-            body.Append('\n');
-            body.Append("    return new GesPoly(points);\n");
-            body.Append('}');
+            body = [$"const {points}: GesPoint[] = [];", $"for (const {item} of {list}) {{",
+                .. Loop(locals, $"const {point} = {value};", $"if ({point} === undefined) return undefined;", $"{points}.push({point});"),
+                "}", $"return new GesPoly({points});"];
+            return Helper("Points", "GesPoly | undefined", local, body);
         }
 
-        _sums.Add(body.ToString());
-        return $"{name}()";
+        if (_swift)
+            body = [$"var {points}: [GesPoint] = []", $"for {item} in {list} {{",
+                .. Loop(locals, $"guard let {point} = {value} as GesPoint? else {{ return nil }}", $"{points}.append({point})"),
+                "}", $"return GesPoly({points})"];
+        else
+            body = [$"var {points} = new List<GesPoint>();", $"foreach (var {item} in {list})", "{",
+                .. Loop(locals, $"if ((GesPoint?){value} is not {{ }} {point}) return null;", $"{points}.Add({point});"),
+                "}", "", $"return new GesPoly({points});"];
+        return Helper("Points", "GesPoly?", local, body);
+    }
+
+    private string Selected(GesComputedNode node, string root)
+    {
+        var (list, source) = Source(node.Children[0], root);
+        var (condition, locals) = Selector(source, () => Call("IsTrue", Expression(node.Children[1], root)));
+        return Selected(node, list.Text, condition, 10, locals);
     }
 
     // A sum adds the projected elements from left to right, starting with the first one, and is the integer 0 for none.
     private string Sum(GesComputedNode node, string root)
     {
-        var list = _access.Reach(root, _owner, node.Children[0].Path).Text;
-        var name = $"__{_field}Sum{_sums.Count.ToString(CultureInfo.InvariantCulture)}";
-        var previous = _element;
-        _element = _access.ElementOwner(_owner, node.Children[0].Path);
-        var value = node.Children.Length > 1 ? Expression(node.Children[1], root) : Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", "item");
-        _element = previous;
-        var body = new StringBuilder();
-        if (_swift)
-        {
-            body.Append($"private func {name}() -> {_helper}.Value {{\n");
-            body.Append($"    var sum = {_helper}.integer(0)\n");
-            body.Append("    var first = true\n");
-            body.Append($"    for item in {list} {{\n");
-            body.Append($"        let value = {value}\n");
-            body.Append($"        sum = first ? value : {_helper}.add(sum, value, true, true)\n");
-            body.Append("        first = false\n");
-            body.Append("    }\n");
-            body.Append("    return sum\n");
-            body.Append('}');
-        }
+        var local = node.Children[0].Op == GesComputedOp.Item;
+        var (reach, source) = Source(node.Children[0], root);
+        var list = reach.Text;
+        var item = local ? "part" : "item";
+        var (value, locals) = node.Children.Length > 1 ? Selector(source, () => Expression(node.Children[1], root))
+            : (Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", item), new List<string>());
+        item = Variable(item, value, locals);
+        var (sum, first, next) = local ? ("total", "start", "added") : ("sum", "first", "value");
+        List<string> body;
+        if (_ts)
+            body = [$"let {sum} = {_helper}.integer(0n);", $"let {first} = true;", $"for (const {item} of {list}) {{",
+                .. Loop(locals, $"const {next} = {value};", $"{sum} = {first} ? {next} : {_helper}.add({sum}, {next}, true, true);", $"{first} = false;"),
+                "}", $"return {sum};"];
+        else if (_swift)
+            body = [$"var {sum} = {_helper}.integer(0)", $"var {first} = true", $"for {item} in {list} {{",
+                .. Loop(locals, $"let {next} = {value}", $"{sum} = {first} ? {next} : {_helper}.add({sum}, {next}, true, true)", $"{first} = false"),
+                "}", $"return {sum}"];
         else
-        {
-            body.Append($"private {_helper}.Value {name}()\n");
-            body.Append("{\n");
-            body.Append($"    var sum = {_helper}.Integer(0);\n");
-            body.Append("    var first = true;\n");
-            body.Append($"    foreach (var item in {list})\n");
-            body.Append("    {\n");
-            body.Append($"        var value = {value};\n");
-            body.Append($"        sum = first ? value : {_helper}.Add(sum, value, true, true);\n");
-            body.Append("        first = false;\n");
-            body.Append("    }\n");
-            body.Append('\n');
-            body.Append("    return sum;\n");
-            body.Append('}');
-        }
-
-        _sums.Add(body.ToString());
-        return $"{name}()";
+            body = [$"var {sum} = {_helper}.Integer(0);", $"var {first} = true;", $"foreach (var {item} in {list})", "{",
+                .. Loop(locals, $"var {next} = {value};", $"{sum} = {first} ? {next} : {_helper}.Add({sum}, {next}, true, true);", $"{first} = false;"),
+                "}", "", $"return {sum};"];
+        return Helper("Sum", ValueType, local, body);
     }
+
+    // The test that an optional value is present.
+    private string NotNull => _swift ? " != nil" : _ts ? " !== undefined" : " != null";
 }

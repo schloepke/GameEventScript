@@ -1,9 +1,11 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. A stream or message transport sends
-// the head in fragments and removes it when sent; a datagram transport keeps each message until all its bytes are
-// acknowledged, sends new fragments at a cursor and resends lost ranges first. A bulk queue numbers its transfers when
+// A FIFO of reliable or bulk messages to send. The bytes and entries are reused. Every transport keeps a message until
+// the peer acknowledged it (specs/Network.md#retention). A stream or message transport sends the first message not yet
+// written in fragments, then keeps it with the packet that carried its last fragment until the peer acknowledges that
+// packet; a datagram transport keeps each message until all its bytes are acknowledged, sends new fragments at a cursor
+// and resends lost ranges first. A bulk queue numbers its transfers when
 // they are queued and keeps a cancelled transfer as a placeholder until its cancel is sent in queue order.
 final class GesNetworkSendQueue {
     // The most messages a datagram transport has started and still holds.
@@ -24,11 +26,14 @@ final class GesNetworkSendQueue {
     private var done = [Bool](repeating: false, count: 8)
     private var cancelled = [Bool](repeating: false, count: 8)
     private var codes = [String](repeating: "", count: 8)
+    private var packets = [Int64](repeating: 0, count: 8)
     private var first = 0
     private(set) var count = 0
     private var firstSerial: Int64 = 0
 
-    // The send state of the head on a stream or message transport.
+    // On a stream or message transport: the messages, counted from the head, that are completely written and wait for
+    // the acknowledgement of their last packet, and the send state of the message after them.
+    var written = 0
     var started = false
     var offset = 0
     var id: UInt16 = 0
@@ -47,21 +52,28 @@ final class GesNetworkSendQueue {
         self.preassigned = preassigned
     }
 
-    // Bytes of messages not yet completely sent, or on a datagram transport not yet acknowledged.
+    // Bytes of the messages the queue holds: not yet completely sent, or not yet acknowledged.
     var byteCount: Int64 { Int64(tail - head) }
 
-    var currentRoute: Int { routes[first] }
+    // Whether a stream or message transport has a message not yet completely written.
+    var hasUnwritten: Bool { count > written }
 
-    var currentLength: Int { lengths[first] }
+    // The serial of the first message not yet written on a stream or message transport; on a datagram transport, which
+    // writes none, of the first one not yet acknowledged.
+    var writtenSerial: Int64 { firstSerial + Int64(written) }
+
+    var currentRoute: Int { routes[slot(written)] }
+
+    var currentLength: Int { lengths[slot(written)] }
 
     // Whether a datagram transport has new fragments to send.
     var hasNew: Bool { cursor < count && (cursorStarted || cursor < Self.maximumStarted) }
 
     private func slot(_ index: Int) -> Int { (first + index) & (routes.count - 1) }
 
-    // Calls the body with the current message's bytes.
+    // Calls the body with the bytes of the message being written on a stream or message transport.
     func withCurrent<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
-        withEntry(0, body)
+        withEntry(written, body)
     }
 
     // Calls the body with the bytes of the message the index counts from the head.
@@ -81,6 +93,9 @@ final class GesNetworkSendQueue {
     func setEntryId(_ index: Int, _ id: UInt16) { ids[slot(index)] = id }
 
     func serial(_ index: Int) -> Int64 { firstSerial + Int64(index) }
+
+    // The serial the next queued message gets.
+    var nextSerial: Int64 { firstSerial + Int64(count) }
 
     func isCancelled(_ index: Int) -> Bool { cancelled[slot(index)] }
 
@@ -169,6 +184,14 @@ final class GesNetworkSendQueue {
         lengths[slot] = length
     }
 
+    // Removes the newest messages down to the count; none of them may be started.
+    func truncate(_ count: Int) {
+        while self.count > count {
+            tail = starts[slot(self.count - 1)]
+            self.count -= 1
+        }
+    }
+
     private func grow() {
         let size = routes.count * 2
         var grownRoutes = [Int](repeating: 0, count: size)
@@ -180,6 +203,7 @@ final class GesNetworkSendQueue {
         var grownDone = [Bool](repeating: false, count: size)
         var grownCancelled = [Bool](repeating: false, count: size)
         var grownCodes = [String](repeating: "", count: size)
+        var grownPackets = [Int64](repeating: 0, count: size)
         for index in 0..<count {
             let slot = slot(index)
             grownRoutes[index] = routes[slot]
@@ -191,6 +215,7 @@ final class GesNetworkSendQueue {
             grownDone[index] = done[slot]
             grownCancelled[index] = cancelled[slot]
             grownCodes[index] = codes[slot]
+            grownPackets[index] = packets[slot]
         }
         routes = grownRoutes
         starts = grownStarts
@@ -201,21 +226,41 @@ final class GesNetworkSendQueue {
         done = grownDone
         cancelled = grownCancelled
         codes = grownCodes
+        packets = grownPackets
         first = 0
     }
 
-    // Removes the head message.
+    // Removes the head message of a datagram transport.
     func pop() {
+        removeHead()
+        if cursor > 0 { cursor -= 1 }
+    }
+
+    private func removeHead() {
         head += lengths[first]
         first = slot(1)
         count -= 1
         firstSerial += 1
-        started = false
-        offset = 0
-        if cursor > 0 { cursor -= 1 }
         if count == 0 {
             head = 0
             tail = 0
+        }
+    }
+
+    // Keeps the message being written on a stream or message transport, completely written in the packet, until the
+    // peer acknowledges that packet.
+    func markWritten(_ packet: Int64) {
+        packets[slot(written)] = packet
+        written += 1
+        started = false
+        offset = 0
+    }
+
+    // Removes the written messages whose last packet the peer acknowledged with the packet at the index.
+    func release(_ acknowledged: Int64) {
+        while written > 0 && packets[first] <= acknowledged {
+            removeHead()
+            written -= 1
         }
     }
 
@@ -262,11 +307,39 @@ final class GesNetworkSendQueue {
         return true
     }
 
+    // The serial of the first message held.
+    var firstHeldSerial: Int64 { firstSerial }
+
+    // The serial after the last message the peer can have received completely: on a stream or message transport the
+    // first one not completely written, on a datagram transport the first one whose fragments were not all sent once.
+    func sentSerial(datagram: Bool) -> Int64 { firstSerial + Int64(datagram ? cursor : written) }
+
+    // A resumed session sends again from the message with the serial: the earlier ones, which the peer received, leave, and
+    // every later one is sent anew from offset 0, unwritten and unacknowledged (specs/Network.md#resuming).
+    func rewind(_ serial: Int64) {
+        while count > 0 && firstSerial < serial { removeHead() }
+        written = 0
+        started = false
+        offset = 0
+        cursor = 0
+        cursorStarted = false
+        cursorOffset = 0
+        lost.clear()
+        for index in 0..<count {
+            let slot = slot(index)
+            acknowledged[slot] = 0
+            done[slot] = cancelled[slot]
+        }
+    }
+
+    // Drops every message; the serials continue, so a barrier below them stays open.
     func clear() {
+        firstSerial += Int64(count)
         head = 0
         tail = 0
         first = 0
         count = 0
+        written = 0
         started = false
         offset = 0
         cursor = 0
@@ -364,14 +437,24 @@ final class GesNetworkLatestSlot {
     // Whether a message was ever completely sent: id then names the newest one.
     var hasSent = false
 
+    // The reliable serial below which every message must be written, on a datagram transport acknowledged, before the current
+    // or the waiting message starts: the store frames queued before it (specs/Network.md#store-frames).
+    var barrier: Int64 = 0
+    var waitingBarrier: Int64 = 0
+
+    // On a stream or message transport: whether the current buffer still holds the last completely written message, which a
+    // resumed session sends again.
+    private var resendable = false
+
     // Calls the body with the current message's bytes.
     func withCurrent<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
         let length = currentLength
         return current.withUnsafeBytes { body(UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
     }
 
-    func set(_ payload: UnsafeRawBufferPointer, member: Bool = false) {
+    func set(_ payload: UnsafeRawBufferPointer, member: Bool = false, barrier: Int64 = 0) {
         if hasCurrent && started && !sent {
+            waitingBarrier = barrier
             Self.copy(payload, into: &waiting)
             waitingLength = payload.count
             waitingMember = member || (hasWaiting && waitingMember)
@@ -380,7 +463,9 @@ final class GesNetworkLatestSlot {
             return
         }
         Self.copy(payload, into: &current)
+        resendable = false
         currentMember = member || (hasCurrent && !started && currentMember)
+        self.barrier = barrier
         currentLength = payload.count
         hasCurrent = true
         started = false
@@ -399,6 +484,7 @@ final class GesNetworkLatestSlot {
             swap(&current, &waiting)
             currentLength = waitingLength
             currentMember = waitingMember
+            barrier = waitingBarrier
             hasWaiting = false
             lost.clear()
             return
@@ -410,6 +496,7 @@ final class GesNetworkLatestSlot {
             return
         }
         hasCurrent = false
+        resendable = true
     }
 
     // Queues a lost fragment for resending while its message is still current and no newer one waits.
@@ -425,8 +512,40 @@ final class GesNetworkLatestSlot {
         currentMember = false
         waitingMember = false
         hasSent = false
+        resendable = false
         offset = 0
         lost.clear()
+    }
+
+    // A resumed session (specs/Network.md#resuming): the newest state, sent or not, is sent again in full under a restarted
+    // numbering, since the drop may have lost it; no state is a tick member any longer.
+    func resume() {
+        if hasWaiting {
+            swap(&current, &waiting)
+            currentLength = waitingLength
+            barrier = waitingBarrier
+            hasWaiting = false
+            hasCurrent = true
+        } else if resendable {
+            hasCurrent = true
+        }
+        started = false
+        sent = false
+        hasSent = false
+        currentMember = false
+        waitingMember = false
+        resendable = false
+        offset = 0
+        nextId = 0
+        id = 0
+        lost.clear()
+    }
+
+    // Drops every message and restarts the numbering, as for a new session.
+    func reset() {
+        clear()
+        nextId = 0
+        id = 0
     }
 
     // Drops the messages not yet started; a started one is completed. Returns whether a dropped one was a tick member.
@@ -436,6 +555,7 @@ final class GesNetworkLatestSlot {
         waitingMember = false
         if started { return member }
         member = member || (hasCurrent && currentMember)
+        if hasCurrent { resendable = false }
         hasCurrent = false
         currentMember = false
         return member
@@ -464,6 +584,13 @@ final class GesNetworkReassembly {
     func withMessage<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
         let length = received
         return buffer.withUnsafeBytes { body(UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
+    }
+
+    // Drops a partly received message; a new session also restarts the numbering.
+    func reset(numbering: Bool) {
+        active = false
+        received = 0
+        if numbering { nextId = 0 }
     }
 
     func start(_ channel: UInt32, _ id: UInt16, _ total: UInt32) {
@@ -640,6 +767,14 @@ final class GesNetworkOrderedReceive {
         if retained + message.capacity > retention { message.freeStorage() }
         retained += message.capacity
         free.append(message)
+    }
+
+    // Drops the messages being received; a new session also restarts the numbering.
+    func reset(numbering: Bool) {
+        for slot in 0..<Self.window {
+            if let message = messages[slot] { release(message) }
+        }
+        if numbering { nextId = 0 }
     }
 
     // The next message to report when it is complete or cancelled; nil otherwise.

@@ -25,7 +25,7 @@ public sealed class GesNetworkPair : IDisposable
     private readonly Queue<Link> _accepting = new();
     private bool _exchanging;
 
-    private GesNetworkPair(GesBoundNetwork network, ReadOnlySpan<byte> token, GesNetworkOptions? options, bool synchronous)
+    private GesNetworkPair(GesBoundNetwork network, ReadOnlySpan<byte> token, GesNetworkOptions? options, bool synchronous, GesNetworkReconnect? reconnect)
     {
         options ??= GesNetworkOptions.InProcess();
         if (synchronous)
@@ -41,7 +41,7 @@ public sealed class GesNetworkPair : IDisposable
         }
 
         var connector = new Connector(this, options);
-        Client = new GesNetworkClientEnd(network, connector, options, token, _clock);
+        Client = new GesNetworkClientEnd(network, connector, options, token, _clock, reconnect);
         _packetBytes = Client.Connection.MaxPacketBytes;
         Server = new GesNetworkServerEnd(network, new Acceptor(this, network, options), _clock);
         if (!synchronous) return;
@@ -63,11 +63,12 @@ public sealed class GesNetworkPair : IDisposable
     /// <param name="network">The bound network both ends share.</param>
     /// <param name="token">The token the server end reports with the client's <c>connecting</c> event.</param>
     /// <param name="options">The options of both connections; <see cref="GesNetworkOptions.InProcess"/> when null.</param>
+    /// <param name="reconnect">The reconnect policy of the client end; <see langword="null"/>, the default, for none.</param>
     /// <returns>The pair.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="network"/> is null.</exception>
     /// <exception cref="ArgumentException">The options are invalid.</exception>
-    public static GesNetworkPair Realtime(GesBoundNetwork network, ReadOnlySpan<byte> token, GesNetworkOptions? options = null) =>
-        new(network, token, options, synchronous: false);
+    public static GesNetworkPair Realtime(GesBoundNetwork network, ReadOnlySpan<byte> token, GesNetworkOptions? options = null, GesNetworkReconnect? reconnect = null) =>
+        new(network, token, options, synchronous: false, reconnect);
 
     /// <summary>
     /// Creates a synchronous pair on a virtual clock that starts at 0. It is connected when this returns, and both
@@ -78,11 +79,15 @@ public sealed class GesNetworkPair : IDisposable
     /// <param name="network">The bound network both ends share.</param>
     /// <param name="token">The client's token.</param>
     /// <param name="options">The options of both connections; <see cref="GesNetworkOptions.InProcess"/> when null.</param>
+    /// <param name="reconnect">
+    /// The reconnect policy of the client end; <see langword="null"/>, the default, for none. Each attempt connects to a new
+    /// server connection, which the server end accepts with its next poll.
+    /// </param>
     /// <returns>The connected pair.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="network"/> is null.</exception>
     /// <exception cref="ArgumentException">The options are invalid.</exception>
-    public static GesNetworkPair Synchronous(GesBoundNetwork network, ReadOnlySpan<byte> token, GesNetworkOptions? options = null) =>
-        new(network, token, options, synchronous: true);
+    public static GesNetworkPair Synchronous(GesBoundNetwork network, ReadOnlySpan<byte> token, GesNetworkOptions? options = null, GesNetworkReconnect? reconnect = null) =>
+        new(network, token, options, synchronous: true, reconnect);
 
     /// <summary>Gets the client end.</summary>
     public GesNetworkClientEnd Client { get; }
@@ -113,6 +118,18 @@ public sealed class GesNetworkPair : IDisposable
         var now = _virtual.ElapsedMicroseconds;
         foreach (var link in _links) link.Receive(now);
         Exchange();
+    }
+
+    /// <summary>
+    /// Ends the transport between the ends at once, as a network failure does: the packets on their way are lost and both
+    /// connections see the end of the transport (<c>network.transportClosed</c>), which a client end with a reconnect policy
+    /// answers by connecting again. Events wait for the next polls.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">An end of the pair is being polled.</exception>
+    public void DropTransport()
+    {
+        if (Client.Polling || Server.Polling) throw new InvalidOperationException("An end of the pair is being polled.");
+        foreach (var link in _links.ToArray()) link.Drop();
     }
 
     /// <summary>Disposes both ends.</summary>
@@ -218,6 +235,15 @@ public sealed class GesNetworkPair : IDisposable
         }
 
         public void Transmit() => Move();
+
+        // Loses the packets on their way and ends the transport at once.
+        internal void Drop()
+        {
+            if (_ended) return;
+            _ended = true;
+            while (_inbox.Count > 0) pair._pool.Push(_inbox.Dequeue().Bytes);
+            connection.TransportClosed();
+        }
 
         // Hands every due packet to the peer's inbox; returns whether one moved. While the peer takes no bytes and its
         // inbox holds GesNetworkConnection.HeldPackets, the packets wait in the connection, as with a socket whose peer stops reading; only

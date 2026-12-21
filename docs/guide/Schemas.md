@@ -9,7 +9,7 @@ A schema (`.gess`) describes what your data looks like: which fields exist, in w
 how precise they are. From that one description you get three things:
 
 - a very compact binary encoding, for example to send game state from a server to its clients;
-- typed [models](#14-mark-roots-and-generate-models) for C# and Swift, the data your program keeps,
+- typed [models](#14-mark-roots-and-generate-models) for C#, Swift and TypeScript, the data your program keeps,
   for example a client's view of the world;
 - a check of [GES documents](../../specs/Documents.md) (`.gesd`), for example your configuration files.
 
@@ -96,6 +96,12 @@ schema :Tank as {
   a polygon of up to 16 points in the plane z = 0, and `:Disc(m) { x ..., y ..., radius ... }` a filled circle in that plane
   as its `center` and `radius`. Code reads them as the runtime's `GesBox`, `GesPoly` and `GesDisc`, and scripts as `:Box`,
   `:Poly` and `:Disc` of the geometry library.
+- `:Date between '2026-01-01' and '2030-12-31'`, `:Time default '17:00'`, `:Instant`, `:DateTime`, `:YearWeek` and
+  `:YearMonth` hold [dates and times](../../specs/Semantics/Time.md) as their counts, a Date in 22 bits and a Time in 27
+  without a range. `:Duration exact between 'PT0S' and 'PT8H'` holds milliseconds, `:Duration calendar` months and days,
+  and `:Duration` all three. Bounds and defaults are ISO text, and a document checked against the schema writes the
+  value as text too, `due: '2026-12-16'`. Generated code holds them as the runtime's `GesDate`, `GesDuration` and their
+  siblings, in C#, Swift and TypeScript.
 - `:Weapon` refers to another schema, whose fields follow inline. References cannot form a cycle, except through
   a recursive List, shown below.
 
@@ -130,7 +136,9 @@ schema :Turret as {
 ```
 
 `:Mount` behaves exactly like `:Tag(#front, #right, #rear, #left)` written in place, with the same bytes and
-hash. Generated code declares one `Mount` type that both fields use.
+hash. Generated code declares one `Mount` type that both fields use. Its cases stand in declared order: `(int)mount` in C# and
+`mount.ordinal` in Swift count them from 0, for arrays and bits your program keeps in memory. Do not store these numbers:
+a tag inserted into the schema moves the ones after it.
 
 A tree of records holds itself through one List with a `depth`:
 
@@ -145,6 +153,24 @@ A `:Bind` holds up to 8 binds, each of them up to 8 more, and those hold none: a
 bytes are those of three schemas, one per level, and the deepest List takes no bits. A tree that goes deeper fails to
 encode with `wire.tooDeep`, whose message names the depth, such as
 `wire.tooDeep at 'units[].units[].units': deeper than depth 3`. See [recursion](../../specs/Schemas.md#recursion).
+
+> **Since: 0.7.0** — clauses on their own lines
+
+A field with many clauses may go on over several lines, with comments between them:
+
+```gess
+schema :Squad as {
+  name: :Text max 16
+  leaders: :List(scout: :Text max 32 | veteran: :Number integer between 0 and 65535 | squad: :Squad)
+    max 8 depth 3
+    // Most squads lead themselves.
+    optional
+}
+```
+
+It means the same as on one line. Break before a clause, such as `max`, `between`, `step`, `optional` or `default`, never inside one; a
+line that starts with a word and a colon, such as `key: :Text`, is always the next field. `ges schema format` writes
+fields wider than 100 characters this way. See [clauses across lines](../../specs/Schemas.md#clauses-across-lines).
 
 ## 4. Share values with constants and parameters
 
@@ -170,8 +196,12 @@ Each binding fixes all widths, here 19 bits for `x` and `y`. You can bind one sc
 times with different values, for two zones of different size in one session. The wire does not
 say which binding a record uses, so choose it from your own context, such as the connection.
 
-A constant and a parameter stay in their file. When both sides of a connection need a value, declare it
-with `let` inside the schema instead:
+A constant and a parameter stay in their file. To use a constant in several files of one set, declare it once
+as `shared constant $maxWeight be 500kg`; every file of the set can then name `$maxWeight`, and a file constant of the
+same name is an error that names both places. Like a file constant, it only stands for its literal and changes neither
+the hash nor generated code.
+
+When both sides of a connection need a value, declare it with `let` inside the schema instead:
 
 ```gess
 schema :SoundView as {
@@ -200,6 +230,10 @@ A `.gesd` file can leave out `efficiency` and `maxPower`, and a generated model 
 arguments: `DriveUnit(power: 2000)` has a `maxPower` of `2000`. The wire still carries every field, so
 defaults cost no bits and no presence flags. Rules that reject data, such as `power <= maxPower`, stay in
 your code; a default only fills in.
+
+A `:Text` field takes a text literal, written as in GES with the quote doubled inside, and at most `max` bytes long.
+Unlike `optional`, a reader always gets a value: `dueTime: :Text max 5 default "17:00"` or `info: :Text max 512
+default ""`.
 
 A field whose type is another schema takes a record literal as its default. It names the fields that differ,
 and every other field keeps its own default; `[:]` names none:
@@ -249,7 +283,30 @@ schema :SoundMade as {
 
 `power` is never sent. Decoding a value adds it, and generated code in every language gives it as a property that
 computes the same bits as a script, units and integer rules included; `ges schema check` rejects an expression whose
-units do not fit, such as `energy + duration`. See [computed fields](../../specs/Schemas.md#computed-fields).
+units do not fit, such as `energy + duration`.
+
+Over a List, a computed field adds, counts and tests the elements:
+
+```gess
+schema :Quest as {
+  steps: :List(:Step) max 8
+  points: :Number computed by steps[:sum step => step.points]
+  finished: :Number integer computed by steps[:count step where step.done]
+  complete: :Boolean computed by steps[:all step where step.done]
+  started: :Boolean computed by steps[:any step where step.done]
+}
+
+schema :Step as { points: :Number integer between 0 and 100, done: :Boolean }
+```
+
+> **Since: 0.7.0** — `:count` with a condition, `:any` and `:all` in schemas, `integer` computed fields
+
+With `integer` a computed field is an integer in generated code too, here an `Int` in Swift and a `long` in C#, where
+`points` is a `Double`. Loading the schema proves that the expression is whole and fits Int64, so it takes sums,
+differences, products and counts of whole numbers, `min`, `max`, `abs`, `clamp`, `default` and choices, but no division or
+rounding. A field it calculates with needs a range, as `points` of `:Step` has, or the result might not fit.
+
+See [computed fields](../../specs/Schemas.md#computed-fields).
 
 > **Since: 0.5.0** — functions in computed fields
 
@@ -289,7 +346,7 @@ arithmetic of scripts: `origin + size`, `size / 2`, `size * 50%`. `abs` of a vec
 
 `key` marks the first field of a schema as the identity of the object, like `id` of `Player`. It
 is written at bit 0, so a receiver can read it first and then decide what to do with the rest. A
-key is an `integer` number or a `:Tag` with a set, and it cannot be `optional`.
+key is an `integer` number, a `:Tag` or a `:Text`, and it cannot be `optional`.
 
 ## 6. Describe messages
 
@@ -316,10 +373,10 @@ That is what a message set declares:
 ```gess
 message Hit(target: :Number integer between 0 and 65535, _ damage: :Number integer between 0 and 1000) tags (#critical, #splash)
 message Died(target: :Number integer between 0 and 65535)
-messages :Combat as (Hit, Died)
+messages Combat as (Hit, Died)
 ```
 
-`messages :Combat as (Hit, Died)` says: a record of `Combat` is exactly one of these messages. Its
+`messages Combat as (Hit, Died)` says: a record of `Combat` is exactly one of these messages. Its
 encoding starts with the index of the message in this list, which takes 1 bit for two messages, and
 the message follows:
 
@@ -358,7 +415,7 @@ using GameEventScript.Api;
 var schemas = GesSchemaSet.Parse("""
     message Hit(target: :Number integer between 0 and 65535, _ damage: :Number integer between 0 and 1000) tags (#critical, #splash)
     message Died(target: :Number integer between 0 and 65535)
-    messages :Combat as (Hit, Died)
+    messages Combat as (Hit, Died)
     """);
 var combat = schemas.Schema("Combat").Bind();
 var hit = combat.Member("Hit");
@@ -392,7 +449,7 @@ import GameEventScriptRuntime
 let schemas = try GesSchemaSet(parsing: """
     message Hit(target: :Number integer between 0 and 65535, _ damage: :Number integer between 0 and 1000) tags (#critical, #splash)
     message Died(target: :Number integer between 0 and 65535)
-    messages :Combat as (Hit, Died)
+    messages Combat as (Hit, Died)
     """)
 let combat = try schemas.schema("Combat").bind()
 let hit = combat.member("Hit")!
@@ -454,6 +511,174 @@ schema :Loadout as {
 
 Types without a limit, such as `:Map` or `:Text` without `max`, are fine here. They only fail when you
 bind such a schema for encoding, with `schema.notEncodable`.
+
+> **Since: 0.7.0** — blocks
+
+Tree-shaped records, such as views, read more easily as blocks. Mark the field that names the kind with
+`block word`, an optional main value with `block value` and the children with `block body`:
+
+```gess
+tags :Kind as (#column, #row, #text, #spacer)
+
+schema :Node as {
+  kind: :Kind block word
+  path: :Text max 32 optional block value
+  gap: :Number integer between 0 and 8 optional
+  children: :List(:Node) max 8 depth 4 optional block body
+}
+
+schema :View as { body: :Node }
+```
+
+A document checked against `:View` may then write each node either as a Map or as a block; both read to the
+same records:
+
+```gesd
+:Schema(:View)
+body: column gap: 2 {
+  row "rows" {
+    text "label"
+    spacer
+  }
+}
+```
+
+Formatting keeps records as Maps unless you ask for blocks. To convert existing documents once, format them
+with their schema and `--blocks`; without `--blocks` the same command turns blocks back into Maps:
+
+```sh
+ges document format views/main.gesd --schema view.gess --blocks -o views/main.gesd
+```
+
+Embeddings choose the same with the `Blocks` layout option (Swift `blocks:`) of `GesDocumentFormat` when they
+print a document against a schema, print stores or print models.
+
+> **Since: 0.7.0** — names of entries
+
+A value can also name an entry of a list in the same document, and the check tells you when no such entry exists. Here a
+view declares slots and places them: only a `slot` names one, a `fill` holds any tag, and a `slot` without a name means
+the first one declared:
+
+```gess
+tags :Kind as (#row, #text, #slot, #fill)
+
+schema :Node as {
+  kind: :Kind block word
+  text: :Text max 64 optional block value
+  slot: :Tag max 32 name in slots or first when kind (#slot) optional
+  children: :List(:Node) max 16 depth 8 optional block body
+}
+
+schema :Slot as { name: :Tag max 32 key }
+
+schema :View as {
+  slots: :List(:Slot) max 8 default []
+  body: :Node
+}
+```
+
+```gesd
+:Schema(:View)
+slots: [[name: #body], [name: #actions]]
+body: row {
+  text "Title"
+  slot
+  slot slot: #actions
+}
+```
+
+`slot slot: #action` would be `document.unknownName` at the name. See
+[dependent fields](../../specs/Schemas.md#conditions-of-a-name) for the exact rules.
+
+Names also reach into the entry that a handle names. When views are entries of a store, a node can use another view, and
+`h.l` stands for the list `l` in the entry of the handle `h`:
+
+```gess
+tags :Kind as (#view, #fill, #slot, #row, #text)
+
+handle @View of :View with id :Text max 32
+
+schema :Node as {
+  kind: :Kind block word
+  view: @View optional
+  text: :Text max 64 optional block value
+  slot: :Tag max 32 name in slots or first when kind (#slot) optional
+  children: :List(:Node) max 16 depth 8
+    covering view.slots by kind (#fill: slot) or first unless optional when kind (#view)
+    optional
+    block body
+}
+
+schema :Slot as { name: :Tag max 32 key, optional: :Boolean default false }
+
+schema :View as {
+  slots: :List(:Slot) max 8 default []
+  body: :Node
+}
+```
+
+```gesd
+:Store(@View)
+card: [
+  slots: [[name: #body], [name: #aside, optional: true]]
+  body: row { slot slot: #aside, slot }
+]
+home: [
+  body: view view: @card {
+    text "Welcome"
+    fill slot: #aside { text "Today" }
+  }
+]
+```
+
+The clauses on `children` read: each child names a slot of the view in `view`. A `#fill` names it in its field `slot`, any
+other child means the first slot, and every slot must be named unless it is `optional`. Reading the store, as `ges document
+check views.gesd --schema view.gess` does, compares the views after all of them are read. A mistyped slot, a slot filled
+twice, a forgotten one and a `fill` outside a `view` are errors, and a second line shows where the used view is declared. Had line 9 written
+`fill slot: #asid`, the check would report:
+
+```text
+views.gesd(9,16): error document.unknownName: Invalid GES document (document.unknownName) at line 9, column 16, field 'body.children[].slot': @View:card declares no '#asid' in 'slots' (#body, #aside).
+views.gesd(2,1): note: The entry is declared here.
+```
+
+A single name works the same way: `number: :Tag max 32 name in view.slots`. See
+[names in another entry](../../specs/Schemas.md#names-in-another-entry).
+
+Some places cannot fill a slot, such as the route that opens a view. There `@View in :Page` takes only views that pass the
+rule of a [filtered projection](../../specs/Schemas.md#filtered-projections). With `:View` and `:Slot` as above, reduced to
+what matters here:
+
+```gess
+handle @View of :View with id :Text max 32
+handle @Route of :Route with id :Text max 32
+
+schema :View as { slots: :List(:Slot) max 8 default [] }
+
+schema :Slot as { name: :Tag max 32 key, optional: :Boolean default false }
+
+schema :Route as { view: @View in :Page }
+
+// A view that needs no slot filled.
+projection :Page of :View as { slots } where slots[:all s where s.optional]
+```
+
+```gesd
+:Store(@Route)
+home: [view: @home]
+card: [view: @card]
+```
+
+`home` is fine, but `card` has the required slot `#body`:
+
+```text
+routes.gesd(3,14): error document.invalidEntry: Invalid GES document (document.invalidEntry) at line 3, column 14, field 'view': @View:card is no :Page.
+views.gesd(2,1): note: The entry is declared here.
+```
+
+The same clause restricts one alternative of a union or a list, as in `children: :List(view: @View in :Page | node: :Node)`, and
+`when kind (#view)` after it restricts it to some records. The handle itself still reads the whole view. See
+[restricted handles](../../specs/Schemas.md#restricted-handles).
 
 ## 11. Look into encoded data
 
@@ -547,6 +772,7 @@ parameters as constants:
 ```bash
 ges schema generate game.gess --root Fleet --language csharp --namespace Game.Net -o Fleet.g.cs
 ges schema generate game.gess --root Fleet --language swift --namespace Wire -o Fleet.swift
+ges schema generate game.gess --root Fleet --language typescript -o Fleet.ts
 ```
 
 For the `:Fleet` of the previous section, `Drone` becomes a struct and `Fleet` a class, because its
@@ -623,17 +849,65 @@ let target = GesPoint(x: 40, y: 60)
 let heading = (target - bot.position).normalized // GesVector(x: 0.6, y: 0.8)
 ```
 
+A program that tests many entities against a set of tags need not hash them. Swift has `GesTagSet` for it, one 64-bit word
+instead of the hash table of a `Set`, which takes every generated tag enum of at most 64 tags, here the `:Mount` of
+[section 3](#3-use-the-other-field-types):
+
+```swift
+let exposed: GesTagSet<Model.Mount> = [.front, .rear]
+let hit = exposed.contains(turret.mount)
+```
+
+In C#, a `ulong` with the bits `1UL << (int)mount` does the same.
+
 A model and a wire record of the same schema meet in a plain GES value. Generate both with `--values`, and the model
-gains `toValue()` and `init(value:)` (C# `ToValue()` and `FromValue(value)`), which read and write the same Record as the
-wire record's `toValue()` and `read(value:)`:
+gains `toGesValue()` and `init(gesValue:)` (C# `ToGesValue()` and `FromGesValue(value)`), which read and write the same Record as the
+wire record's `toGesValue()` and `read(gesValue:)`:
 
 ```swift
 let wire = Wire.Panel_Report()
-try wire.read(value: report.toValue())             // fails like a write for a text above its max
-let copy = try Model.Panel_Report(value: wire.toValue())
+try wire.read(gesValue: report.toGesValue())             // fails like a write for a text above its max
+let copy = try Model.Panel_Report(gesValue: wire.toGesValue())
 ```
 
-See [Roles](../../specs/Schemas.md#roles) and [Model types](../../specs/Schemas.md#model-types).
+That Record holds the computed fields. A model's `toStoredValue()` (C# `ToStoredValue()`) leaves them out at every depth:
+it is the value a handle resolver answers, a writable source commits and a store puts, because the host computes those
+fields itself. A resolver may also answer the model itself, which the host keeps without checking it:
+
+```swift
+try call.setState(unit, version: .integer(revision))   // C#: call.SetState(unit, GesValue.GesInteger(revision))
+```
+
+Libraries handle the models of any schema through the Runtime's protocols. `GesModel` (C# `IGesModel`) is a schema model
+with values, `GesMessageModel` (C# `IGesMessageModel`) the model of a [message](#17-carry-values-with-every-message-of-a-set). It knows
+its message's name, so a registry of handlers needs only the type:
+
+```swift
+struct Registry {
+    var handlers: [String: (GameEventScriptMessage) throws -> Void] = [:]
+
+    mutating func on<Message: GesMessageModel>(_: Message.Type, _ handle: @escaping (Message) throws -> Void) {
+        handlers[Message.messageName] = { message in try handle(try Message(message: message)) }
+    }
+}
+
+registry.on(Model.MoveTo.self) { move in fly(to: move.target) }
+```
+
+A C# interface cannot require a static method here, so C# code passes the reader that every model declares:
+
+```csharp
+public void On<TModel>(GesMessageModelReader<TModel> reader, Action<TModel> handle) where TModel : IGesMessageModel
+    => _handlers.Add(reader.MessageName, message => handle(reader.Read(message)));
+
+registry.On(Model.MoveTo.ModelReader, move => FlyTo(move.Target));
+```
+
+`GesModelReader<TModel>` (Swift `init(gesValue:)`) does the same for schema models. Where generic code compares models, it
+asks for `GesModel & Equatable` (C# `where TModel : IGesModel, IEquatable<TModel>`), which every generated model meets.
+
+See [Model answers](../../specs/HostRuntime.md#model-answers), [Roles](../../specs/Schemas.md#roles),
+[Model types](../../specs/Schemas.md#model-types) and [Generic code over models](../../specs/Schemas.md#generic-code-over-models).
 
 ## 15. Pack dense data into words
 
@@ -679,11 +953,221 @@ In C# the same is `wire.CopyFrom(track)`, `wire.ToBytes()` and `wire.ToModel()`.
 as an enum, so generations of one target that share a leading component declare it once: wire code with `--models`
 extends the components it shares with the models (`--namespace Game.Wire --models Game.Model` writes
 `extension Game { enum Wire {} }` and then `extension Game.Wire { … }`), and `--extend-namespace Game` makes any other generation extend `Game`, such as a
-second group in `Game.Panels`. C# merges namespaces and needs neither. Avoid `toValue()` on such records: it
+second group in `Game.Panels`. C# merges namespaces and needs neither. Avoid `toGesValue()` on such records: it
 builds one GES value per point. Scripts and `.gesd` documents see a packed record as an ordinary Record.
 
 See [Packed schemas](../../specs/Schemas.md#packed-schemas) and
 [Packed records and models](../../specs/Schemas.md#packed-records-and-models).
+
+## 16. Give message arguments defaults
+
+> **Since: 0.7.0**
+
+A script often sends only the arguments that matter. An argument with `default` may be left out of a message before
+it is typed:
+
+```gess
+tags :FireMode as (#aimed, #snap)
+wire(combat) message Fire(count: :Number integer between 1 and 1024 default 1, mode: :FireMode default #aimed, loud: :Boolean default false)
+```
+
+A default is a literal: a number in the argument's unit, range and step, `true` or `false`, a tag of the set, a text
+such as `"hi"` within the argument's `max`, or `[]` and `[:]` for a List or a Map. The wire still carries every argument, so a default costs no bits and decoding stays
+strict. The default belongs to the hash, so both sides fill in alike.
+
+The *lenient read* fills in: it takes a message such as `Fire(mode: #snap)`, whose labels must keep their declared
+order, and gives `Fire(count: 1, mode: #snap, loud: false)`. An optional argument left out becomes `nothing`, and a
+left-out argument without a default is `wire.missingField`. Use it where a script's message enters your code, never
+in a decoder:
+
+```csharp
+var complete = GesSchemaValues.CompleteMessage(schemas.Schema("Fire"), message);
+fire.ReadMessageLenient(message); // generated with --values
+```
+
+Swift spells them `GesSchemaValues.completeMessage(_:_:)` and `read(lenientMessage:)`. Generated initializers take the
+defaults too: Swift `Fire(count: Int64 = 1, mode: FireMode = .aimed, loud: Bool = false)`, and C# where the defaulted
+arguments come last. A script's own `emit Fire(mode: #snap)` stays as written; the compiler fills nothing in. See
+[Argument defaults](../../specs/Schemas.md#argument-defaults) and [Lenient read](../../specs/Schemas.md#lenient-read).
+
+## 17. Carry values with every message of a set
+
+> **Since: 0.7.0**
+
+A [message set](#7-choose-between-messages-with-a-message-set) may take parameters, values that go along with
+whichever message it carries, such as the drones a command is for:
+
+```gess
+schema :DroneId as { id: :Number integer between 0 and 4095 }
+message MoveTo(target: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m })
+message Hold(until: :Quantity(s) between 0s and 600s step 1s default 0s)
+
+wire(drones) model(drones) messages DroneCommands(ids: :List(:DroneId) max 64 default []) as (MoveTo, Hold)
+```
+
+Parameters follow the rules of message arguments, defaults and the lenient read included. The set writes them first,
+then the index and the message. As a value, such a set is a message of its own, with the parameters and the argument
+`message`: `DroneCommands(ids: [[id: 3]], message: MoveTo(target: :Point(4m, 2m)))`. Generated wire code holds the
+parameters next to the selected member, as C# `commands.Ids`.
+
+`model(drones)` on the set generates its model: a value type with the parameters and a `Case` for the carried message,
+and a model type for each message. They convert to and from GES messages, for a server that hands a script's command
+on:
+
+```swift
+let command = Model.DroneCommands(ids: [Model.DroneId(id: 3)], .moveTo(Model.MoveTo(target: GesPoint(x: 40, y: 60))))
+let message = command.toMessage()
+let copy = try Model.DroneCommands(lenientMessage: message)   // also init(message:)
+```
+
+C# writes `new DroneCommands(new DroneCommands.Case.MoveTo(new MoveTo(point)), ids)`, `ToMessage()`, `FromMessage` and
+`FromMessageLenient`. Two model sets that share messages convert their cases into each other where the case fits.
+
+A message may share its name with a schema, such as a command `Shield` beside the component `:Shield`. Generated wire
+and model code declare both in one namespace, so `--message-suffix Message` (`GesSchemaGenerateOptions.MessageSuffix`,
+Swift `messageSuffix`) names the message type `ShieldMessage`; scripts still send `Shield`. Hashes, documents, GES
+messages and bytes keep the declared name, so both sides may choose different suffixes. Wire code with `--models` names
+the model messages with its own suffix, so generate those models with the same one:
+
+```bash
+ges schema generate drones.gess --wire drones --language csharp --namespace Game.Net --message-suffix Message -o Drones.g.cs
+ges schema generate drones.gess --model commands --language csharp --namespace Game.Commands --message-suffix Message -o Commands.g.cs
+```
+
+See [Set parameters](../../specs/Schemas.md#set-parameters), [Model message sets](../../specs/Schemas.md#model-message-sets)
+and [Message type names](../../specs/Schemas.md#message-type-names).
+
+## 18. Fixed lists, empty defaults and free data
+
+> **Since: 0.7.0**
+
+```gess
+model(units) schema :Vehicle as {
+  name: :Text
+  wheels: :List(:Number between 0 and 1 step 0.01) exactly 4 default 1
+  crew: :List(:Text max 16) max 8 default []
+  settings: :Map default [:]
+  script: :List default []
+}
+```
+
+- `:List(T) exactly 4` always holds four elements and is sent without a count. Its `default` is the element that fills
+  it: a left-out `wheels` is four times `1`, and a shorter List is filled at its end. Without a default, a shorter List
+  is `wire.tooShort` when encoded and `document.outOfRange` in a document. See
+  [Fixed lists](../../specs/Schemas.md#fixed-lists).
+- `[]` and `[:]` are the empty defaults of Lists and Maps. Only an empty literal works; `[]` on a Map is
+  `schema.invalidDefault`.
+- A `:Map`, or a `:List` without an element type, holds free data whose shape the schema leaves open. It has no wire
+  encoding, so it belongs to a model, which holds it as the Runtime's immutable `GesDataMap` and `GesDataList`. Reading
+  accepts nested Maps, Lists, scalars, Points, Vectors and Records, and rejects external values with
+  `wire.typeMismatch`. Swift models that hold free data stay `Hashable`, `Sendable` and `Codable`.
+
+The generated Swift model takes the defaults as arguments, so `Model.Vehicle(name: "Rover")` has four wheels at `1`, an
+empty crew and `GesDataMap.empty` settings. See [Model types](../../specs/Schemas.md#model-types).
+
+## 19. Name host objects with handles
+
+> **Since: 0.7.0**
+
+A schema source also declares *handle types*: references to objects the host owns, such as a drone in the
+simulation, together with the schema of their state:
+
+```gess
+schema :DroneState as {
+  x: :Quantity(m) between -200m and 200m step 5cm
+  y: :Quantity(m) between -200m and 200m step 5cm
+}
+
+handle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision conflicts keep
+
+wire schema :Sighting as { drone: @Drone, seen: :List(@Drone~) max 16 }
+```
+
+A field of type `@Drone` sends only the id, `@Drone~` also the version. Generated code holds them as `DroneHandle`.
+After `versioned by`, the owner may name a change policy: `conflicts reject` is the default, `conflicts keep` parks
+conflicting change requests for later, and `without overwrite` refuses changes that may undo another writer's change.
+A type `keyed by` a root may end with `on remove cascade`, `on remove restrict` or `on remove keep`, which says [what
+happens to its entries](Stores.md#say-what-a-removed-root-does-to-its-entries) when the root is removed.
+Neither policy is part of the hash. How scripts read handles and how a host answers them is the subject of
+[Refer to host objects with handles](Handles.md); [Handles](../../specs/Schemas.md#handles) lists every form.
+
+## 20. Show only part of a state with projections
+
+> **Since: 0.7.0**
+
+A projection selects fields of another schema, for a party that needs only part of an object, such as a unit list that
+shows names and icons:
+
+```gess
+schema :Presentation as { icon: :Text max 64, color: :Text max 16 optional }
+
+model(units) schema :Composition as {
+  name: :Text max 64
+  kinds: :List(:Text max 16) max 8
+  mass: :Quantity(kg) between 0kg and 100000kg
+  presentation: :Presentation
+}
+
+handle @Unit of :Composition with id :Text max 64 versioned by hash(#ges)
+
+model(units) projection :UnitDisplay of :Composition as { name, kinds, icon: presentation.icon }
+model(units) projection :UnitLabel of :UnitDisplay as { name }
+```
+
+`name` takes a field as it is; `icon: presentation.icon` takes a field from inside a Record under a new name. A
+projection is a schema everywhere else: `:UnitDisplay` encodes and hashes exactly like a schema with these three fields.
+A script reads `@Unit(:UnitDisplay)` and can see only those fields, and a projection of a projection narrows further.
+
+A projection with `where` holds only the entries that pass a rule, written like a computed field:
+
+```gess
+model(heat) schema :HeatState as {
+  temperature: :Quantity(K) between 0K and 2000K step 1K
+  limit: :Quantity(K) between 0K and 2000K step 1K
+  label: :Text max 32 optional
+  hot: :Boolean computed by temperature > limit
+}
+
+model(heat) projection :Overheating of :HeatState as { temperature, limit } where temperature > limit
+projection :Hot of :HeatState where hot
+```
+
+Without `as { ... }` it takes every stored field. The rule belongs to the hash, since two rules hold different entries.
+
+Generated models convert to a projection from each schema it narrows: Swift `UnitDisplay(composition)`, C#
+`UnitDisplay.From(composition)`. The model of a filtered projection's source tests the rule, as C#
+`heat.MatchesOverheating` and `heat.MatchesHot` (Swift `matchesOverheating`, `matchesHot`). With `--stores`, model
+generation also writes a typed `UnitStore` that reads [store files](../../specs/Documents.md#stores) of `@Unit`, keeps one index per
+projection and answers scripts as their resolver:
+
+```bash
+ges schema generate units.gess --model units --stores --language swift --namespace Model -o Units.swift
+```
+
+```swift
+let units = try Model.UnitStore.read(roots: [GesStoreRoot(name: "content", path: "Units.gesd")], files: files)
+let display = units["scout"].map { Model.UnitDisplay($0.value) }
+let shown = units.index(Model.UnitDisplay.self)     // handles with the versions of :UnitDisplay
+```
+
+Writing is symmetric to reading. A model generated with `--documents` (which `--stores` includes) prints the document
+its `init(document:)` reads back, and a typed store is created from typed entries and prints the store document its
+`read` reads back. Several typed stores print as one document through their untyped `store`:
+
+```swift
+let tower = try Model.Unit(document: text)
+let saved = try tower.document()                    // ":Schema(:Unit)\n..."
+let edited = try Model.UnitStore(entries: [(handle: Model.UnitHandle(uncheckedId: "ruin.radarTower"), state: tower)])
+let file = try edited.text()                        // ":Store(@Unit)\n..."
+let both = try GesStore.text([hulls.store, edited.store])
+```
+
+C# names them `tower.ToDocument()`, `UnitStore.Create([(handle, tower)])`, `edited.Print()` and
+`GesStore.Print([hulls.Store, edited.Store])`.
+
+See [Projections](../../specs/Schemas.md#projections),
+[Filtered projections](../../specs/Schemas.md#filtered-projections) and
+[Model stores](../../specs/Schemas.md#model-stores).
 
 ## What schemas leave to you
 

@@ -3,17 +3,19 @@
 
 #if canImport(NIOSSL)
 
+    import GameEventScriptNetwork
     import GameEventScriptRuntime
     import NIOCore
     import NIOWebSocket
 
     // The HTTP upgrade of RFC 6455 on both sides, without Foundation.
     enum GesNetworkSocketUpgrade {
-        static let maxRequestBytes = 8192
+        static let maxRequestBytes = 16384
         static let guid = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
-        // The answer of a server listening on `path` to the request head, which ends with an empty line.
-        static func answer(_ request: String, path: String) -> (text: String, upgrade: Bool) {
+        // The answer of a server listening on `path` to the request head, which ends with an empty line. With `origins`, the
+        // ASCII-lowercase allowlist, the request must carry exactly one Origin header naming one of them, else it receives 403.
+        static func answer(_ request: String, path: String, origins: Set<String>? = nil) -> (text: String, upgrade: Bool) {
             let lines = request.split(separator: "\r\n", omittingEmptySubsequences: false)
             let start = lines[0].split(separator: " ", omittingEmptySubsequences: false)
             if start.count != 3 || start[0] != "GET" || !start[2].hasPrefix("HTTP/1.") { return status(400, "Bad Request") }
@@ -24,6 +26,8 @@
             var connection: Substring?
             var version: Substring?
             var key: Substring?
+            var origin: Substring?
+            var originCount = 0
             for line in lines.dropFirst() {
                 guard let colon = line.firstIndex(of: ":"), colon != line.startIndex else { continue }
                 let name = trim(line[..<colon])
@@ -36,15 +40,32 @@
                     version = value
                 } else if equalIgnoringCase(name, "Sec-WebSocket-Key") {
                     key = value
+                } else if equalIgnoringCase(name, "Origin") {
+                    origin = value
+                    originCount += 1
                 }
             }
 
             guard let upgrade, equalIgnoringCase(upgrade, "websocket"), let connection,
                 connection.split(separator: ",", omittingEmptySubsequences: false).contains(where: { equalIgnoringCase(trim($0), "Upgrade") }), let key
             else { return status(400, "Bad Request") }
+            // Only visible ASCII compares, without regard to ASCII case, so no other case folding can match an origin.
+            if let origins, originCount != 1 || !visibleAscii(origin ?? "") || !origins.contains(asciiLowercase(origin ?? "")) { return status(403, "Forbidden") }
             if version != "13" { return ("HTTP/1.1 426 Upgrade Required\r\nSec-WebSocket-Version: 13\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", false) }
             return ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: \(accept(key))\r\n\r\n", true)
         }
+
+        // The checked allowlist of origins in ASCII lowercase, or nil without one.
+        static func origins(_ allowed: [String]?) throws -> Set<String>? {
+            guard let allowed else { return nil }
+            if allowed.isEmpty { throw GesApiError.invalidArgument("The allowed origins name at least one origin; pass nil to accept every origin.") }
+            if !allowed.allSatisfy({ visibleAscii($0) }) { throw GesApiError.invalidArgument("An allowed origin is a nonempty text of visible ASCII characters.") }
+            return Set(allowed.map { asciiLowercase($0) })
+        }
+
+        static func visibleAscii<Text: StringProtocol>(_ text: Text) -> Bool { !text.isEmpty && text.utf8.allSatisfy { $0 >= 0x21 && $0 <= 0x7E } }
+
+        static func asciiLowercase<Text: StringProtocol>(_ text: Text) -> String { String(decoding: text.utf8.map(lower), as: UTF8.self) }
 
         static func status(_ code: Int, _ reason: String) -> (text: String, upgrade: Bool) {
             ("HTTP/1.1 \(code) \(reason)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", false)
@@ -339,18 +360,26 @@
         typealias OutboundOut = ByteBuffer
 
         private let path: String
+        private let origins: Set<String>?
         private let limit: Int
         private let queue: GesNetworkSocketQueue
-        // The client's IP address, which holds a place in the queue while the upgrade runs and while the client waits.
-        private let address: String?
+        // The trusted proxies when the peer is one of them: the client counts for no address until its request head names its own.
+        private let proxies: GesNetworkSocketProxies?
+        // The address of the peer, and of the client once a trusted proxy's request named it.
+        private var address: GesNetworkAddress?
+        // The address that holds a place in the queue while the upgrade runs and while the client waits.
+        private var counted: GesNetworkAddress?
         private var buffer: ByteBuffer?
         private var timeout: Scheduled<Void>?
         private var done = false
 
-        init(path: String, limit: Int, address: String?, queue: GesNetworkSocketQueue) {
+        init(path: String, origins: Set<String>?, proxies: GesNetworkSocketProxies?, limit: Int, address: GesNetworkAddress?, queue: GesNetworkSocketQueue) {
             self.path = path
+            self.origins = origins
+            self.proxies = proxies
             self.limit = limit
             self.address = address
+            counted = proxies == nil ? address : nil
             self.queue = queue
         }
 
@@ -367,7 +396,7 @@
             timeout?.cancel()
             if !done {
                 done = true
-                queue.upgradeEnded(address, queued: false)
+                queue.upgradeEnded(counted, queued: false)
             }
         }
 
@@ -382,10 +411,16 @@
 
             let length = GesNetworkSocketUpgrade.headLength(buffer!)
             if length == nil && buffer!.readableBytes < GesNetworkSocketUpgrade.maxRequestBytes { return }
-            // Like the C# listener, a head is at most 8192 bytes long including its empty line.
-            let response: (text: String, upgrade: Bool)
+            // Like the C# listener, a head is at most 16384 bytes long including its empty line.
+            var response: (text: String, upgrade: Bool)
             if let length, length <= GesNetworkSocketUpgrade.maxRequestBytes {
-                response = GesNetworkSocketUpgrade.answer(buffer!.readString(length: length) ?? "", path: path)
+                let request = buffer!.readString(length: length) ?? ""
+                response = GesNetworkSocketUpgrade.answer(request, path: path, origins: origins)
+                if response.upgrade, let proxies, let peer = address {
+                    let client = proxies.client(peer, request)
+                    address = client
+                    if queue.enter(client) { counted = client } else { response = GesNetworkSocketUpgrade.status(429, "Too Many Requests") }
+                }
             } else {
                 response = GesNetworkSocketUpgrade.status(400, "Bad Request")
             }
@@ -431,7 +466,7 @@
             if done { return }
             done = true
             timeout?.cancel()
-            queue.upgradeEnded(address, queued: queued)
+            queue.upgradeEnded(counted, queued: queued)
         }
     }
 

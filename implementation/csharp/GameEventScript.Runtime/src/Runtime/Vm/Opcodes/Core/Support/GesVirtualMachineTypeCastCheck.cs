@@ -33,6 +33,9 @@ internal partial class GesVirtualMachine
                 if (xValue.ObjectValue is GesSpatialValue point && (unit is UnitNone || xValue.Unit is UnitNone || xValue.Unit == unit)) dst.SetPoint(point, unit);
                 else dst.SetFloat(double.NaN);
                 return dst;
+            // An exact Duration in seconds (specs/Semantics/Time.md#casts-and-checks).
+            case Duration when unit is UnitSecond:
+                return GesTemporalOperations.ToSeconds(in xValue);
             default:
                 dst.SetFloat(double.NaN);
                 return dst;
@@ -108,6 +111,8 @@ internal partial class GesVirtualMachine
             case Custom:
                 dst.SetNothing();
                 return dst;
+            case >= Instant and <= Duration:
+                return GesTemporalOperations.Cast(in xValue, type);
             default:
                 if (xValue.Kind == type) return xValue;
                 else dst.SetNothing();
@@ -519,9 +524,13 @@ internal partial class GesVirtualMachine
         }
     }
 
-    private static bool IsCustomType(in GesValue value, string typeName)
+    private bool IsCustomType(in GesValue value, string typeName)
     {
-        if (value.ObjectValue is GesExternalStorage externalValue) return string.Equals(externalValue.CustomTypeName, typeName, StringComparison.Ordinal);
+        if (typeName.Length > 1 && typeName[0] == '@') return IsHandleType(in value, typeName);
+        // An external value passes only its own external type: a Record type the Program knows takes Records alone, also when
+        // the external definition carries its name (specs/Schemas.md#schema-types-in-scripts).
+        if (value.ObjectValue is GesExternalStorage externalValue)
+            return string.Equals(externalValue.CustomTypeName, typeName, StringComparison.Ordinal) && !ActiveProgram!.NamesRecordType(typeName);
         return value.Kind switch
         {
             Custom when value.ObjectValue is GesCustomObject customObject => string.Equals(customObject.TypeName, typeName, StringComparison.Ordinal),

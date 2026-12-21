@@ -35,7 +35,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             optimizedHandlers.Add(pair.Key, handlers);
         }
 
-        return new GesSyntaxTreeModule(module.ModuleName, module.Constants, optimizedTypes, optimizedCallables, optimizedHandlers, module.ExternalTypeDefinitions, module.Sources);
+        return new GesSyntaxTreeModule(module.ModuleName, module.Constants, optimizedTypes, optimizedCallables, optimizedHandlers, module.ExternalTypeDefinitions, module.Sources, module.HandleTypes);
     }
 
     private GesTypeDefinitionNode OptimizeTypeDefinition(GesTypeDefinitionNode definition, ISet<string> knownTypeNames)
@@ -97,6 +97,21 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             {
                 Expression = OptimizeExpression(expressionStatement.Expression, knownTypeNames)
             },
+            GesTransactionStatementNode transaction => transaction with
+            {
+                Key = transaction.Key is null ? null : OptimizeExpression(transaction.Key, knownTypeNames),
+                Statements = OptimizeStatements(transaction.Statements, knownTypeNames)
+            },
+            GesVerbStatementNode verb => verb with
+            {
+                Path = OptimizeExpression(verb.Path, knownTypeNames),
+                Value = verb.Value is null ? null : OptimizeExpression(verb.Value, knownTypeNames)
+            },
+            GesRefusalStatementNode refusal => refusal with
+            {
+                Entry = OptimizeExpression(refusal.Entry, knownTypeNames),
+                Place = refusal.Place?.Select(step => step with { Index = step.Index is null ? null : OptimizeExpression(step.Index, knownTypeNames) }).ToArray()
+            },
             _ => statement
         };
 
@@ -113,9 +128,11 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             var minimum = field.MinimumExpression is null ? null : OptimizeExpression(field.MinimumExpression, knownTypeNames);
             var maximum = field.MaximumExpression is null ? null : OptimizeExpression(field.MaximumExpression, knownTypeNames);
             var computed = field.ComputedExpression is null ? null : OptimizeExpression(field.ComputedExpression, knownTypeNames);
-            optimized[index] = ReferenceEquals(minimum, field.MinimumExpression) && ReferenceEquals(maximum, field.MaximumExpression) && ReferenceEquals(computed, field.ComputedExpression)
+            var fallback = field.DefaultExpression is null ? null : OptimizeExpression(field.DefaultExpression, knownTypeNames);
+            optimized[index] = ReferenceEquals(minimum, field.MinimumExpression) && ReferenceEquals(maximum, field.MaximumExpression) && ReferenceEquals(computed, field.ComputedExpression) &&
+                               ReferenceEquals(fallback, field.DefaultExpression)
                 ? field
-                : field with { MinimumExpression = minimum, MaximumExpression = maximum, ComputedExpression = computed };
+                : field with { MinimumExpression = minimum, MaximumExpression = maximum, ComputedExpression = computed, DefaultExpression = fallback };
         }
 
         return optimized;
@@ -218,8 +235,12 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             {
                 Message = OptimizeExpression(send.Message, knownTypeNames),
                 Tags = OptimizeExpressions(send.Tags, knownTypeNames),
-                Delay = send.Delay is null ? null : OptimizeExpression(send.Delay, knownTypeNames)
+                Delay = send.Delay is null ? null : OptimizeExpression(send.Delay, knownTypeNames),
+                Name = send.Name is null ? null : OptimizeExpression(send.Name, knownTypeNames),
+                Watched = send.Watched is null ? null : OptimizeExpression(send.Watched, knownTypeNames)
             },
+            GesCancelExpressionNode cancel => cancel with { Name = cancel.Name is null ? null : OptimizeExpression(cancel.Name, knownTypeNames) },
+            GesSubscribeExpressionNode subscribe => subscribe with { Target = OptimizeExpression(subscribe.Target, knownTypeNames) },
             GesUnaryExpressionNode unary => unary with
             {
                 Operand = OptimizeExpression(unary.Operand, knownTypeNames)
@@ -288,6 +309,10 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             {
                 Value = OptimizeExpression(typeCheck.Value, knownTypeNames)
             },
+            GesSignatureCheckExpressionNode signatureCheck => signatureCheck with
+            {
+                Value = OptimizeExpression(signatureCheck.Value, knownTypeNames)
+            },
             GesNothingCheckExpressionNode nothingCheck => nothingCheck with
             {
                 Value = OptimizeExpression(nothingCheck.Value, knownTypeNames)
@@ -305,6 +330,12 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
                 Target = OptimizeExpression(member.Target, knownTypeNames)
             },
             GesCombinedCollectionExpressionNode combined => combined with { Sources = OptimizeExpressions(combined.Sources, knownTypeNames) },
+            GesStoreExpressionNode store => store with
+            {
+                Root = store.Root is null ? null : OptimizeExpression(store.Root, knownTypeNames),
+                Part = store.Part is null ? null : OptimizeExpression(store.Part, knownTypeNames)
+            },
+            GesStoreReadExpressionNode storeRead => storeRead with { Root = storeRead.Root is null ? null : OptimizeExpression(storeRead.Root, knownTypeNames) },
             GesCollectionAccessExpressionNode access => access with
             {
                 Target = OptimizeExpression(access.Target, knownTypeNames),
@@ -345,7 +376,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
 
         if (EvaluateConstantValue(expression) is not { } value) return null;
         var literal = ConvertValueToLiteral(value);
-        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#random-values).
+        // A negated decimal literal such as `-10.0` keeps its decimal spelling (specs/Language.md#randomness-dice-and-series).
         if (expression is GesUnaryExpressionNode { Operator: GesUnaryOperator.Negate } negation && IsDecimalSpelling(negation.Operand))
             literal = literal switch
             {
@@ -429,6 +460,11 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
             {
                 Projection = OptimizeExpression(maxSelector.Projection, knownTypeNames)
             },
+            GesArgExtremaSelectorNode argSelector => argSelector with
+            {
+                Projection = OptimizeExpression(argSelector.Projection, knownTypeNames),
+                Keys = argSelector.Keys is null ? null : OptimizeExpression(argSelector.Keys, knownTypeNames)
+            },
             GesContainsSelectorNode containsSelector => containsSelector with
             {
                 ValueExpression = OptimizeExpression(containsSelector.ValueExpression, knownTypeNames)
@@ -492,7 +528,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         return optimized;
     }
 
-    private static GesValue? EvaluateConstantValue(GesExpressionNode expression)
+    internal static GesValue? EvaluateConstantValue(GesExpressionNode expression)
     {
         switch (expression)
         {

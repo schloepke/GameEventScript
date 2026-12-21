@@ -81,6 +81,9 @@ internal sealed partial class GesSyntaxParser
         {
             "LoadMessage" or "EmitInstant" or "PublishInstant" => index == 1,
             "EmitAfter" or "PublishAfter" => index == 2,
+            "EmitNamed" or "PublishNamed" or "EmitNamedEvery" or "PublishNamedEvery" => index == 3,
+            "EmitOn" or "PublishOn" => index == 3,
+            "EmitOnNamed" or "PublishOnNamed" or "EmitOnEvery" or "PublishOnEvery" => index == 4,
             "EmitMessage" or "EmitMessageWithTags" or "PublishMessage" or "PublishMessageWithTags" => index == 0,
             _ => false
         };
@@ -353,7 +356,7 @@ internal sealed partial class GesSyntaxParser
                 _tree.StartNodeAt(start, GesSyntaxNodeKind.TypeOperationExpression);
                 Advance();
                 SkipNewLines();
-                ParseTypeName();
+                ParseTypeName(allowHandle: true);
                 expression = FinishNode(Merged(expression.Depth, expression));
             }
             else return expression;
@@ -373,9 +376,9 @@ internal sealed partial class GesSyntaxParser
         }
 
         if (Match(Numeric) || MatchWord("integer") || MatchWord("fractional") || Match(Nothing)) return Merged(subject.Depth, subject);
-        if (Is(TypeName))
+        if (Is(TypeName) || Is(HandleTypeName))
         {
-            ParseTypeName();
+            ParseTypeName(allowHandle: true);
             return Merged(subject.Depth, subject);
         }
 
@@ -413,6 +416,13 @@ internal sealed partial class GesSyntaxParser
             return Merged(subject.Depth, subject);
         }
 
+        // `is Hit` and `is Hit(target, _)` test a message signature; `is Hit(target: 1)` stays a comparison with a Message.
+        if (Current.Kind == Message && !(_reader.PeekSignificant(1).Kind == LeftParen && IsArgumentLabelKind(_reader.PeekSignificant(2).Kind) && _reader.PeekSignificant(3).Kind == Colon))
+        {
+            ParseSignatureLabels();
+            return Merged(subject.Depth, subject);
+        }
+
         // `is value`, `is value or less` and `is value or more`.
         var threshold = ParseAdditiveExpression();
         SkipNewLines();
@@ -420,6 +430,33 @@ internal sealed partial class GesSyntaxParser
         SkipNewLines();
         if (MatchWord("less") || MatchWord("more")) return Binary(subject, threshold);
         throw new ParseException($"Expected less or more but found {Current.Text}", Current);
+    }
+
+    // A message name with its label list, each label a name or `_`, as in `Hit(target, _)`; the list is optional after `is`.
+    private void ParseSignatureLabels(bool required = false)
+    {
+        Expect(Message);
+        Role(GesSyntaxRole.MessageName);
+        // Without `required`, only a parenthesis on the same line belongs to the name.
+        if (!required && !Is(LeftParen)) return;
+        Expect(LeftParen);
+        SkipNewLines();
+        if (!Is(RightParen))
+        {
+            do
+            {
+                SkipNewLines();
+                if (!Match(Underscore))
+                {
+                    ExpectIdentifier();
+                    Role(GesSyntaxRole.Parameter);
+                }
+
+                SkipNewLines();
+            } while (Match(Comma));
+        }
+
+        Expect(RightParen);
     }
 
     // The right operand of an `is` comparison after its operator words.
@@ -549,6 +586,19 @@ internal sealed partial class GesSyntaxParser
             return FinishNode(ParseClampExpression());
         }
 
+        if (Current.IsWord("type") && Current.Kind == Identifier && IsNextSignificantToken(Of))
+        {
+            // `type of x`: `type` is a keyword only before `of`.
+            _tree.StartNode(GesSyntaxNodeKind.UnaryExpression);
+            var startToken = CurrentIndex;
+            AdvanceKeyword();
+            SkipNewLines();
+            Advance();
+            SkipNewLines();
+            var operand = ParseUnaryExpression();
+            return FinishNode(Node(operand.Depth, startToken));
+        }
+
         if ((Is(Min) || Is(Max)) && IsNextSignificantToken(Of))
         {
             _tree.StartNode(GesSyntaxNodeKind.VariadicExpression);
@@ -660,7 +710,9 @@ internal sealed partial class GesSyntaxParser
             {
                 _tree.StartNodeAt(start, GesSyntaxNodeKind.MemberAccessExpression);
                 SkipNewLines();
-                ExpectFieldName();
+                // `.@name` reads a handle meta member, `.name` a field.
+                if (Current.Kind == HandleMetaName) Advance();
+                else ExpectFieldName();
                 Role(GesSyntaxRole.Member);
                 expression = FinishNode(Merged(expression.Depth, expression));
                 continue;
@@ -712,8 +764,8 @@ internal sealed partial class GesSyntaxParser
 
     private bool IsPipelineSelectorStart()
         => !IsExtensionCallStart() && (IsCombinedSelector() || Current.Text is
-            ":entries" or ":keys" or ":values" or ":filter" or ":select" or ":foreach" or ":any" or ":all" or ":count" or
-            ":sum" or ":average" or ":min" or ":max" or ":highest" or ":lowest" or ":fold" or ":reduce" or ":map" or
+            ":entries" or ":keys" or ":values" or ":bytes" or ":entryBytes" or ":filter" or ":select" or ":foreach" or ":any" or ":all" or ":count" or
+            ":sum" or ":average" or ":min" or ":max" or ":argmax" or ":argmin" or ":highest" or ":lowest" or ":fold" or ":reduce" or ":map" or
             ":first" or ":last" or ":single" or ":distinct" or ":order" or ":group" or ":sort" or ":reverse" or ":shuffle" or
             ":split" or ":choose" or ":draw" or ":take" or ":drop" or ":contains" or ":has" or ":term");
 
@@ -769,7 +821,8 @@ internal sealed partial class GesSyntaxParser
     {
         var start = CurrentIndex;
         SkipNewLines();
-        if (MatchSelector(":foreach") || Match(SelectorAny, SelectorAll) || Match(SelectorFilter) || Match(SelectorSelect)) return Selected(Previous.Kind == SelectorSelect || Previous.Text == ":foreach" ? ParseBoundProjection() : ParseBoundWhere(), start);
+        if (MatchSelector(":foreach") || Match(SelectorAny, SelectorAll) || Match(SelectorFilter) || Match(SelectorSelect))
+            return Selected(Previous.Kind == SelectorSelect || Previous.Text == ":foreach" ? ParseBoundProjection() : ParseBoundWhere(), start);
 
         if (Match(SelectorHas))
         {
@@ -837,7 +890,7 @@ internal sealed partial class GesSyntaxParser
             return Selected(Current.Kind != Identifier ? 0 : ParseBoundWhere(), start);
         }
 
-        if (Match(SelectorSum) || Match(SelectorAverage))
+        if (Match(SelectorSum) || Match(SelectorAverage) || MatchSelector(":argmax") || MatchSelector(":argmin"))
         {
             SkipNewLines();
             if (Is(RightBracket) || IsPipelineSelectorStart()) return Selected(0, start);
@@ -929,8 +982,8 @@ internal sealed partial class GesSyntaxParser
             return Selected(depth, start);
         }
 
-        // `:keys`, `:values` and `:entries` select by a tag literal.
-        if (Current.Kind == Selector && Current.Text is ":keys" or ":values" or ":entries")
+        // `:keys`, `:values`, `:entries` and the store sizes `:bytes` and `:entryBytes` select by a tag literal.
+        if (Current.Kind == Selector && Current.Text is ":keys" or ":values" or ":entries" or ":bytes" or ":entryBytes")
         {
             Advance();
             return Selected(1, start);
@@ -1045,6 +1098,23 @@ internal sealed partial class GesSyntaxParser
         // The send node of an expression includes its emit or publish keyword.
         var sendStart = _tree.Mark();
         if (Match(Emit) || Match(Publish)) return ParseSendExpression(PreviousIndex, sendStart);
+        if (Current.Kind == Cancel)
+        {
+            _tree.StartNode(GesSyntaxNodeKind.CancelExpression);
+            Advance();
+            var cancelStart = PreviousIndex;
+            if (MatchWord("named") || MatchWord("all")) return FinishNode(Node(0, cancelStart));
+            return FinishNode(Node(ParseUnaryExpression().Depth, cancelStart));
+        }
+
+        // `subscribe OPERAND` and `unsubscribe OPERAND` are contextual: the word is a keyword only before a store or a name.
+        if (IsSubscribeStart())
+        {
+            _tree.StartNode(GesSyntaxNodeKind.SubscribeExpression);
+            AdvanceKeyword();
+            var subscribeStart = PreviousIndex;
+            return FinishNode(Node(ParseUnaryExpression().Depth, subscribeStart));
+        }
         ThrowIfIllegalToken();
 
         if (IsTypeConstructorStart())
@@ -1125,6 +1195,28 @@ internal sealed partial class GesSyntaxParser
             Advance();
             Role(GesSyntaxRole.Variable);
             return Leaf(PreviousIndex);
+        }
+
+        // `@X` is the store of a handle type and `@X(root)` the parts of one root (specs/Language.md#stores).
+        if (Is(HandleTypeName))
+        {
+            _tree.StartNode(GesSyntaxNodeKind.StoreExpression);
+            Advance();
+            var storeStart = PreviousIndex;
+            if (!Match(LeftParen)) return FinishNode(Node(0, storeStart));
+            SkipNewLines();
+            var depth = ParseExpression().Depth;
+            SkipNewLines();
+            // `@X(root, part)` and `@X(id)` construct a handle of an internal type, whose owner is the script.
+            if (Match(Comma))
+            {
+                SkipNewLines();
+                depth = Deepest(depth, ParseExpression().Depth);
+                SkipNewLines();
+            }
+
+            Expect(RightParen);
+            return FinishNode(Node(depth, storeStart));
         }
 
         if (Is(LeftParen))
@@ -1467,26 +1559,17 @@ internal sealed partial class GesSyntaxParser
         {
             // The handler literal of this data form adds no level of its own.
             SkipNewLines();
-            Advance();
-            Role(GesSyntaxRole.MessageName);
-            Expect(LeftParen);
+            ParseSignatureLabels(required: true);
             SkipNewLines();
-            if (!Is(RightParen))
-            {
-                do
-                {
-                    SkipNewLines();
-                    if (!Match(Underscore))
-                    {
-                        ExpectIdentifier();
-                        Role(GesSyntaxRole.Parameter);
-                    }
-
-                    SkipNewLines();
-                } while (Match(Comma));
-            }
-
             Expect(RightParen);
+            return Node(0, startToken);
+        }
+
+        if (typeName == "type")
+        {
+            // A type value holds one type reference and adds no level of its own.
+            SkipNewLines();
+            ParseTypeName(allowHandle: true);
             SkipNewLines();
             Expect(RightParen);
             return Node(0, startToken);

@@ -35,8 +35,8 @@ internal static class GesProgramValidator
 
         ValidateStrings(program.StringConstants);
         ValidateLists(program.UInt16IndexLists);
-        var indexedBindingIds = ValidateBindings(program);
-        ValidateCode(program, indexedBindingIds);
+        var indexedBindingIds = ValidateBindings(program, out var handleTypeNames, out var storeTypeNames);
+        ValidateCode(program, indexedBindingIds, handleTypeNames, storeTypeNames);
         GesProgramDebugValidator.Validate(program);
         GesProgramDebugValidator.ValidateOpaque(program);
 
@@ -82,8 +82,11 @@ internal static class GesProgramValidator
         }
     }
 
-    private static HashSet<ulong> ValidateBindings(GameEventScriptProgram program)
+    private static HashSet<ulong> ValidateBindings(GameEventScriptProgram program, out HashSet<string>? handleTypeNames, out HashSet<string>? storeTypeNames)
     {
+        handleTypeNames = null;
+        storeTypeNames = null;
+        List<(int Index, GesStoreTypeLayout Layout)>? storeTypes = null;
         if (program.Bindings.Entries.Count > ushort.MaxValue) Throw(GesProgramFormatErrorCode.TooManyEntries, "BindingSegment exceeds 65535 entries.");
         var maxRegisters = 0;
         var maxDepth = 0;
@@ -94,6 +97,7 @@ internal static class GesProgramValidator
         var predicateNames = new HashSet<string>(StringComparer.Ordinal);
         var recordNames = new HashSet<string>(StringComparer.Ordinal);
         HashSet<object>? validatedAlternatives = null;
+        HashSet<string>? changeRequestTypes = null;
         for (var index = 0; index < program.Bindings.Entries.Count; index++)
         {
             var bind = program.Bindings.Entries[index];
@@ -101,6 +105,20 @@ internal static class GesProgramValidator
                 Throw(GesProgramFormatErrorCode.InvalidBindingKind, $"Unknown binding kind 0x{(byte)bind.Kind:X2}.", (ushort)GesSectionType.Bindings, index);
             if (bind.Name >= program.StringConstants.Slices.Count)
                 Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Binding name references a missing string.", (ushort)GesSectionType.Bindings, index);
+            if (bind.Kind == HandleType)
+            {
+                ValidateHandleTypeBinding(program, bind, index, ref handleTypeNames);
+                continue;
+            }
+
+            if (bind.Kind == StoreType)
+            {
+                var layout = ValidateStoreTypeBinding(program, bind, index, ref handleTypeNames);
+                (storeTypeNames ??= new HashSet<string>(StringComparer.Ordinal)).Add(program.StringConstants.Resolve(bind.Name));
+                (storeTypes ??= []).Add((index, layout));
+                continue;
+            }
+
             ValidateTextIndexes(bind.ArgumentNames, program.StringConstants.Slices.Count, index);
             ValidateTextIndexes(bind.RequiredTags, program.StringConstants.Slices.Count, index);
             ValidateTextIndexes(bind.ExcludedTags, program.StringConstants.Slices.Count, index);
@@ -112,9 +130,15 @@ internal static class GesProgramValidator
             }
             ValidateBindingText(program, bind, index);
             ValidateTagAlternatives(program, bind, index, ref validatedAlternatives);
+            ValidateResolvedArguments(bind, index);
             // A message-name handler receives exactly one direct `:Message` argument under the fixed synthetic label.
             if (bind.Kind == MessageNameHandler && (bind.ArgumentNames.Count != 1 || !MatchesAscii(program.StringConstants, bind.ArgumentNames[0], "message")))
                 Throw(GesProgramFormatErrorCode.InvalidProgram, "A message-name handler binding must record exactly the argument name 'message'.", (ushort)GesSectionType.Bindings, index);
+            // A change request handler receives the fixed `request` argument, has no ID or tags, and is unique per type.
+            if (bind.Kind == ChangeRequestHandler
+                && (bind.ArgumentNames.Count != 1 || !MatchesAscii(program.StringConstants, bind.ArgumentNames[0], "request") || bind.Id != ushort.MaxValue
+                    || bind.RequiredTags.Count != 0 || bind.ExcludedTags.Count != 0 || bind.RequiredTagAlternatives.Count != 0 || !(changeRequestTypes ??= new HashSet<string>(StringComparer.Ordinal)).Add(program.StringConstants.Resolve(bind.Name))))
+                Throw(GesProgramFormatErrorCode.InvalidProgram, "A change request handler binding records exactly the argument name 'request', no ID or tags, and one per type.", (ushort)GesSectionType.Bindings, index);
             if (bind.Kind is Function or Predicate)
             {
                 var name = program.StringConstants.Resolve(bind.Name);
@@ -143,12 +167,24 @@ internal static class GesProgramValidator
             {
                 Throw(GesProgramFormatErrorCode.InvalidEntryAddress, "Non-executable binding must use the no-entry sentinel.", (ushort)GesSectionType.Bindings, index);
             }
-            if (bind.Kind is MessageHandler or MessageNameHandler)
+            if (bind.Kind is MessageHandler or MessageNameHandler or ChangeRequestHandler)
             {
                 maxRegisters = Math.Max(maxRegisters, bind.RequiredRegisterCount);
                 maxDepth = Math.Max(maxDepth, bind.RequiredCallStackDepth);
             }
         }
+        // A store's state is a record of the Program and its root another handle type of it.
+        if (storeTypes is not null)
+        {
+            foreach (var (index, layout) in storeTypes)
+            {
+                if (!recordNames.Contains(program.StringConstants.Resolve(layout.StateName)))
+                    Throw(GesProgramFormatErrorCode.InvalidProgram, "A store type binding names a state without a record binding.", (ushort)GesSectionType.Bindings, index);
+                if (layout.Rooted && !handleTypeNames!.Contains(program.StringConstants.Resolve(layout.RootName)))
+                    Throw(GesProgramFormatErrorCode.InvalidProgram, "A store type binding names a root without a handle type binding.", (ushort)GesSectionType.Bindings, index);
+            }
+        }
+
         foreach (var name in functionNames)
             if (predicateNames.Contains(name))
                 Throw(GesProgramFormatErrorCode.InvalidProgram, $"Name '{name}' is declared as both a predicate and a function.", (ushort)GesSectionType.Bindings);
@@ -162,6 +198,79 @@ internal static class GesProgramValidator
         return bindingIds;
     }
 
+    // A handle type import: a unique type name, its four-word schema hash, the first state read or the sentinel, and no
+    // ID, tags or resources (specs/BinaryFormat.md#required-payloads).
+    private static void ValidateHandleTypeBinding(GameEventScriptProgram program, GesBindingSegment.Entry bind, int index, ref HashSet<string>? names)
+    {
+        if (!IsPortableTypeName(program.StringConstants, bind.Name) || bind.ArgumentNames.Count != 4 || bind.Id != ushort.MaxValue
+            || bind.RequiredTags.Count != 0 || bind.ExcludedTags.Count != 0 || bind.RequiredTagAlternatives.Count != 0 || bind.ResolvedArguments.Count != 0
+            || bind.RequiredRegisterCount != 0 || bind.RequiredCallStackDepth != 0)
+            Throw(GesProgramFormatErrorCode.InvalidProgram, "A handle type binding needs a type name, a four-word hash, no ID, no tags and no resources.", (ushort)GesSectionType.Bindings, index);
+        if (bind.EntryAddress != ushort.MaxValue && bind.EntryAddress >= program.Code.Count)
+            Throw(GesProgramFormatErrorCode.InvalidEntryAddress, "A handle type binding locates a state read outside CodeSegment.", (ushort)GesSectionType.Bindings, index);
+        names ??= new HashSet<string>(StringComparer.Ordinal);
+        if (!names.Add(program.StringConstants.Resolve(bind.Name)))
+            Throw(GesProgramFormatErrorCode.InvalidProgram, "Handle type binding names must be unique.", (ushort)GesSectionType.Bindings, index);
+    }
+
+    // An internal store type: a unique type name, the layout words of GesStoreTypeLayout, no ID, tags, entry or resources.
+    private static GesStoreTypeLayout ValidateStoreTypeBinding(GameEventScriptProgram program, GesBindingSegment.Entry bind, int index, ref HashSet<string>? names)
+    {
+        if (!IsPortableTypeName(program.StringConstants, bind.Name) || bind.ArgumentNames.Count != GesStoreTypeLayout.WordCount || bind.Id != ushort.MaxValue
+            || bind.EntryAddress != ushort.MaxValue || bind.RequiredTags.Count != 0 || bind.ExcludedTags.Count != 0 || bind.RequiredTagAlternatives.Count != 0
+            || bind.ResolvedArguments.Count != 0 || bind.RequiredRegisterCount != 0 || bind.RequiredCallStackDepth != 0)
+            Throw(GesProgramFormatErrorCode.InvalidProgram, "A store type binding needs a type name, its layout words, no ID, no entry, no tags and no resources.", (ushort)GesSectionType.Bindings, index);
+        var layout = GesStoreTypeLayout.Read(bind.ArgumentNames);
+        var strings = program.StringConstants.Slices.Count;
+        var valid = layout.StateName < strings && IsPortableTypeName(program.StringConstants, layout.StateName)
+            && (layout.Flags & ~GesStoreTypeLayout.KnownFlags) == 0
+            && (!layout.Parted || layout.Rooted)
+            && (layout.Rooted ? layout.RootName < strings && IsPortableTypeName(program.StringConstants, layout.RootName) : layout.RootName == GesStoreTypeLayout.NoRoot)
+            && ValidStoreKey(!layout.Rooted, (layout.Flags & GesStoreTypeLayout.IdText) != 0, layout.IdMinimum, layout.IdMaximum, layout.IdMaxLength)
+            && ValidStoreKey(layout.Parted, (layout.Flags & GesStoreTypeLayout.PartText) != 0, layout.PartMinimum, layout.PartMaximum, layout.PartMaxLength)
+            && layout.EntryBytes >= 8 + OwnKeyBytes(layout);
+        if (!valid) Throw(GesProgramFormatErrorCode.InvalidProgram, "A store type binding has an invalid state, root, key form or entry size.", (ushort)GesSectionType.Bindings, index);
+        names ??= new HashSet<string>(StringComparer.Ordinal);
+        if (!names.Add(program.StringConstants.Resolve(bind.Name)))
+            Throw(GesProgramFormatErrorCode.InvalidProgram, "Handle type binding names must be unique.", (ushort)GesSectionType.Bindings, index);
+        return layout;
+    }
+
+    // The bytes of the store's own key at its largest, the id or the part; a root adds its own, which another binding holds.
+    private static long OwnKeyBytes(GesStoreTypeLayout layout)
+        => layout.Rooted
+            ? !layout.Parted ? 0 : (layout.Flags & GesStoreTypeLayout.PartText) != 0 ? 2L + layout.PartMaxLength : 8
+            : (layout.Flags & GesStoreTypeLayout.IdText) != 0 ? 2L + layout.IdMaxLength : 8;
+
+    // A key that is present is a Text with a positive maximum or an integer range; one that is absent is all zero.
+    private static bool ValidStoreKey(bool present, bool text, long minimum, long maximum, uint maxLength)
+        => !present ? !text && minimum == 0 && maximum == 0 && maxLength == 0
+            : text ? minimum == 0 && maximum == 0 && maxLength > 0
+            : minimum <= maximum && maxLength == 0;
+
+    // The store reads `CountStore` through `EntriesOfParts`.
+    private static bool IsStoreRead(GesBytecodeOpCode opcode) => opcode is >= GesBytecodeOpCode.CountStore and <= GesBytecodeOpCode.EntriesOfParts;
+
+    // Whether an `@Name`, `@Name~`, `@Name(:P)` or `@Name(:P)~` type operand names a handle type binding, with a type name
+    // as its projection; null for any other type name.
+    private static bool? IsHandleTypeOperand(GameEventScriptProgram program, ushort stringIndex, HashSet<string>? handleTypeNames)
+    {
+        var text = program.StringConstants.Resolve(stringIndex);
+        // A lowercase `@name` is a handle meta member such as `@id` or `@cached`, not a handle type name.
+        if (text.Length < 2 || text[0] != '@' || text[1] is >= 'a' and <= 'z') return null;
+        var name = text.EndsWith("~", StringComparison.Ordinal) ? text[1..^1] : text[1..];
+        var open = name.IndexOf('(');
+        if (open >= 0)
+        {
+            if (!name.EndsWith(")", StringComparison.Ordinal) || open + 2 >= name.Length - 1 || name[open + 1] != ':' || !GesText.IsTypeName(name[(open + 2)..^1])) return false;
+            name = name[..open];
+        }
+
+        // The host owns the built-in `@Transaction` and `@Conflict`, which need no binding.
+        if (string.Equals(name, GesHandleType.TransactionTypeName, StringComparison.Ordinal) || string.Equals(name, GesHandleType.ConflictTypeName, StringComparison.Ordinal)) return true;
+        return handleTypeNames is not null && handleTypeNames.Contains(name);
+    }
+
     private static string BuildCallableSignature(GameEventScriptProgram program, GesBindingSegment.Entry bind, string name)
     {
         var builder = new StringBuilder(name).Append('(');
@@ -173,26 +282,42 @@ internal static class GesProgramValidator
         return builder.Append(')').ToString();
     }
 
-    private static void ValidateCode(GameEventScriptProgram program, HashSet<ulong> indexedBindingIds)
+    private static void ValidateCode(GameEventScriptProgram program, HashSet<ulong> indexedBindingIds, HashSet<string>? handleTypeNames, HashSet<string>? storeTypeNames)
     {
         if (program.Code.Count > ushort.MaxValue) Throw(GesProgramFormatErrorCode.TooManyEntries, "CodeSegment exceeds 65535 instructions.");
         var lists = new Dictionary<int, HashSet<ushort>?>();
         // A tag or type name shared by many instructions is checked once, so that a long name cannot make validation quadratic.
         var checkedNames = new HashSet<int>();
+        var paths = new Dictionary<ushort, (int Indexes, int Records, bool EndsInElement)>();
         for (var index = 0; index < program.Code.Count; index++)
         {
             var instruction = program.Code[index];
             if (!GesProgramEnumValidation.IsDefined(instruction.OpCode))
                 Throw(GesProgramFormatErrorCode.InvalidOpcode, $"Unknown opcode 0x{(byte)instruction.OpCode:X2}.", (ushort)GesSectionType.Code, index);
-            ValidateInstructionOperands(program, indexedBindingIds, instruction, index, lists, checkedNames);
+            ValidateInstructionOperands(program, indexedBindingIds, handleTypeNames, storeTypeNames, instruction, index, lists, checkedNames, paths);
+            // A repeated keyed block continues at its own commit, which lies after the begin.
+            if (instruction.OpCode == GesBytecodeOpCode.TransactionBegin && instruction.HasInstructionFlag(GesInstructionFlag.Keyed)
+                && (instruction.TargetAddress <= index || instruction.TargetAddress >= program.Code.Count
+                    || program.Code[instruction.TargetAddress].OpCode != GesBytecodeOpCode.TransactionCommit))
+                InvalidOperand("A keyed transaction begin must target a later transaction commit.", index);
         }
     }
 
-    private static void ValidateInstructionOperands(GameEventScriptProgram program, HashSet<ulong> indexedBindingIds, GesBytecodeInstruction instruction, int instructionIndex, Dictionary<int, HashSet<ushort>?> lists, HashSet<int> checkedNames)
+    private static void ValidateInstructionOperands(
+        GameEventScriptProgram program,
+        HashSet<ulong> indexedBindingIds,
+        HashSet<string>? handleTypeNames,
+        HashSet<string>? storeTypeNames,
+        GesBytecodeInstruction instruction,
+        int instructionIndex,
+        Dictionary<int, HashSet<ushort>?> lists,
+        HashSet<int> checkedNames,
+        Dictionary<ushort, (int Indexes, int Records, bool EndsInElement)> paths)
     {
-        var encodedUnit = instruction.UnitAndFlags & 0x1F;
-        var encodedFlags = instruction.UnitAndFlags & 0xE0;
+        if (!ValidModifiers(instruction)) InvalidOperand("Instruction contains an unknown unit, mode or instruction flag.", instructionIndex);
         var resultSend = GesOpcodePrinter.IsResultSend(instruction.OpCode);
+        var namedSend = GesOpcodePrinter.IsNamedSend(instruction.OpCode);
+        var watchSend = GesOpcodePrinter.IsWatchSend(instruction.OpCode);
         var iteratorCreate = instruction.OpCode is GesBytecodeOpCode.IteratorCreate or GesBytecodeOpCode.IteratorCreateOrJump;
         var iteratorNext = instruction.OpCode == GesBytecodeOpCode.IteratorNext;
         var numericArithmetic = instruction.OpCode is GesBytecodeOpCode.Move
@@ -209,32 +334,37 @@ internal static class GesProgramValidator
             or GesBytecodeOpCode.Negate
             or GesBytecodeOpCode.Abs
             or GesBytecodeOpCode.Clamp;
-        if (numericArithmetic && (encodedUnit != 0 || (instruction.OpCode == GesBytecodeOpCode.Clamp ? (instruction.Payload & ~0xFFFFUL) != 0 : instruction.Payload != 0)))
-            InvalidOperand("Arithmetic instruction contains reserved unit or payload bits.", instructionIndex);
-        var allowedFlags = numericArithmetic || instruction.OpCode == GesBytecodeOpCode.ParseLiteral ? 0x40 : iteratorCreate ? 0xE0 : resultSend ? 0xC0 : (byte)GesInstructionFlag.NormalizeResultAsPredicate;
-        if ((iteratorCreate || iteratorNext) && (encodedUnit != 0 || instruction.Payload != 0 ||
-            iteratorCreate && (encodedFlags == 0xE0 || instruction.OpCode == GesBytecodeOpCode.IteratorCreate && instruction.YRegister != 0)))
-            InvalidOperand("Iterator instruction contains an invalid mode or reserved operands.", instructionIndex);
-        if (resultSend && (encodedUnit != 0 || instruction.CU != 0 || instruction.DU != 0 ||
-            (encodedFlags & 0x40) == 0 && instruction.AU != 0 ||
-            (encodedFlags & 0x80) != 0 && instruction.YRegister != 0 ||
+        if (numericArithmetic && (instruction.OpCode == GesBytecodeOpCode.Clamp ? (instruction.Payload & ~0xFFFFUL) != 0 : instruction.Payload != 0))
+            InvalidOperand("Arithmetic instruction contains reserved payload bits.", instructionIndex);
+        var transaction = instruction.OpCode is >= GesBytecodeOpCode.TransactionBegin and <= GesBytecodeOpCode.TransactionDefaults or GesBytecodeOpCode.TransactionPath;
+        if (transaction && !ValidTransactionOperands(instruction))
+            InvalidOperand("Transaction instruction contains an invalid kind, field or nonzero reserved operands.", instructionIndex);
+        if ((iteratorCreate || iteratorNext) && (instruction.Payload != 0 || instruction.OpCode == GesBytecodeOpCode.IteratorCreate && instruction.YRegister != 0))
+            InvalidOperand("Iterator instruction contains nonzero reserved operands.", instructionIndex);
+        if (resultSend && (!namedSend && !watchSend && instruction.CU != 0 || !watchSend && instruction.DU != 0 ||
+            !instruction.HasInstructionFlag(GesInstructionFlag.WithTags) && instruction.AU != 0 ||
+            instruction.HasInstructionFlag(GesInstructionFlag.Indirect) && instruction.YRegister != 0 ||
             instruction.OpCode is GesBytecodeOpCode.EmitInstant or GesBytecodeOpCode.PublishInstant && instruction.BU != 0))
             InvalidOperand("Send instruction contains nonzero reserved operands.", instructionIndex);
-        if (!GesProgramEnumValidation.IsDefined((GesQuantityUnit)encodedUnit) || encodedUnit == (byte)GesQuantityUnit.UnitInvalid ||
-            (encodedFlags & ~allowedFlags) != 0)
-            InvalidOperand("Instruction contains an unknown unit or instruction flag.", instructionIndex);
 
         if (instruction.OpCode is GesBytecodeOpCode.ConstructData or GesBytecodeOpCode.SplitText &&
-            (instruction.UnitAndFlags != 0 || instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0
+            (instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0
                 || instruction.OpCode == GesBytecodeOpCode.SplitText && (instruction.AU > 1 || instruction.AU == 1 && instruction.YRegister != 0)))
             InvalidOperand("Data instruction contains nonzero reserved operands.", instructionIndex);
         if (instruction.OpCode is GesBytecodeOpCode.CreateVector or GesBytecodeOpCode.CreatePoint && instruction.ImmediateX is < 0 or > 3)
             InvalidOperand("Spatial creation needs the positional form 0, a first component 1 or 2, or the labeled x form 3.", instructionIndex);
-        if (instruction.OpCode == GesBytecodeOpCode.Cartesian && (instruction.UnitAndFlags != 0 || instruction.Payload != 0))
-            InvalidOperand("Cartesian reserves the unit/flag byte and payload.", instructionIndex);
-        if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral &&
-            ((instruction.UnitAndFlags & ~0x40) != 0 || instruction.YRegister != 0 || instruction.Payload != 0))
-            InvalidOperand("ParseLiteral reserves the unit, flags other than Strict, Y word, and payload.", instructionIndex);
+        if (watchSend && !ValidWatchOperands(program, instruction))
+            InvalidOperand("A watching send needs a known condition, Repeat and the store mode only for change, creation and removal, Repeat only when named, and a bound argument only within a bound message's arguments.", instructionIndex);
+        if (instruction.OpCode == GesBytecodeOpCode.CancelTimers && (instruction.YRegister != 0 || instruction.BU != 0
+                || instruction.CU != 0 || instruction.DU != 0 || instruction.AU > 2 || instruction.AU != 0 && instruction.XRegister != 0))
+            InvalidOperand("CancelTimers needs mode 0 with a key register, or mode 1 or 2 without one, and zero reserved operands.", instructionIndex);
+        if (instruction.OpCode is GesBytecodeOpCode.Subscribe or GesBytecodeOpCode.Unsubscribe && (instruction.AU != 2 && instruction.YRegister != 0
+                || instruction.BU != 0 || instruction.CU != 0 || instruction.DU != 0 || instruction.AU > 2))
+            InvalidOperand("A subscription needs the mode 0, 1 or 2, a root register only in mode 2 and zero reserved operands.", instructionIndex);
+        if (instruction.OpCode == GesBytecodeOpCode.Cartesian && instruction.Payload != 0)
+            InvalidOperand("Cartesian reserves the payload.", instructionIndex);
+        if (instruction.OpCode == GesBytecodeOpCode.ParseLiteral && (instruction.YRegister != 0 || instruction.Payload != 0))
+            InvalidOperand("ParseLiteral reserves the Y word and payload.", instructionIndex);
 
         var operands = GesOpcodePrinter.PrintInstruction(instruction);
         for (var operandIndex = 0; operandIndex < operands.Length; operandIndex++)
@@ -252,10 +382,77 @@ internal static class GesProgramValidator
                 if (address >= program.Code.Count) Throw(GesProgramFormatErrorCode.InvalidJumpAddress, "Instruction references an address outside CodeSegment.", (ushort)GesSectionType.Code, instructionIndex);
                 continue;
             }
+            if (operand == GesOpcodePrinter.OperandPart.StoreName)
+            {
+                if (instruction.StringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
+                // An internal store has a StoreType binding, an external handle type its HandleType binding; the host's
+                // log @Transaction and its @Conflict need none.
+                var storeName = program.StringConstants.Resolve(instruction.StringIndex);
+                if (storeTypeNames?.Contains(storeName) != true && handleTypeNames?.Contains(storeName) != true
+                    && !string.Equals(storeName, GesHandleType.TransactionTypeName, StringComparison.Ordinal)
+                    && !string.Equals(storeName, GesHandleType.ConflictTypeName, StringComparison.Ordinal))
+                    InvalidOperand("A transaction instruction names a store or handle type binding.", instructionIndex);
+                continue;
+            }
+
+            if (operand == GesOpcodePrinter.OperandPart.ChangePath)
+            {
+                if (instruction.CU >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
+                // A path shared by many instructions is read once. A path of one name belongs to the other transaction opcodes.
+                if (!paths.TryGetValue(instruction.CU, out var place))
+                {
+                    if (GesChangePath.ParseTemplate(program.StringConstants.Resolve(instruction.CU), out var indexes) is not { IsNested: true } path)
+                        InvalidOperand("TransactionPath needs a change path of at least two names with `[]` for each index.", instructionIndex);
+                    else paths.Add(instruction.CU, place = (indexes, path.LastStep, path.EndsInElement));
+                }
+
+                if (place.EndsInElement && (GesChangeVerb)instruction.DU is GesChangeVerb.Append or GesChangeVerb.RemoveFirst)
+                    InvalidOperand("Append and RemoveFirst change a whole List, not one of its elements.", instructionIndex);
+                continue;
+            }
+
+            if (operand == GesOpcodePrinter.OperandPart.TypeName && instruction.OpCode == GesBytecodeOpCode.LoadType)
+            {
+                if (instruction.StringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
+                // A type value is stored as its canonical reference text, such as `:Quantity(m)` or `@Unit`; source writes no List
+                // type, which only documents and `parse` read.
+                var reference = program.StringConstants.Resolve(instruction.StringIndex);
+                if (GameEventScript.Syntax.GesTypeReferenceText.Parse(reference) is not { } parts || parts.Category == GameEventScript.Syntax.GesTypeReferenceCategory.List
+                    || !string.Equals(parts.Text, reference, StringComparison.Ordinal))
+                    InvalidOperand("LoadType needs the canonical text of a type reference.", instructionIndex);
+                continue;
+            }
+
             if (IsStringOperand(operand))
             {
                 var stringIndex = operand == GesOpcodePrinter.OperandPart.CustomTypeName ? instruction.SecondaryStringIndex : instruction.StringIndex;
                 if (stringIndex >= program.StringConstants.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidStringIndex, "Instruction references a missing string.", (ushort)GesSectionType.Code, instructionIndex);
+                // Casts and checks name handle types as `@Name` or `@Name~`, which need a handle type binding of that name.
+                if (operand == GesOpcodePrinter.OperandPart.CustomTypeName && instruction.OpCode is GesBytecodeOpCode.CastCustom or GesBytecodeOpCode.CheckCustomType
+                    && IsHandleTypeOperand(program, stringIndex, handleTypeNames) is { } known)
+                {
+                    if (!known) InvalidOperand("A handle type operand needs a handle type binding of its name.", instructionIndex);
+                    continue;
+                }
+
+                // Store reads name a handle type binding as `@Name` or `@Name(:P)`, without `~`.
+                if (operand == GesOpcodePrinter.OperandPart.CustomTypeName && IsStoreRead(instruction.OpCode))
+                {
+                    var storeName = program.StringConstants.Resolve(stringIndex);
+                    if (IsHandleTypeOperand(program, stringIndex, handleTypeNames) != true || storeName.EndsWith("~", StringComparison.Ordinal))
+                        InvalidOperand("A store read names a handle type binding as `@Name` or `@Name(:P)`.", instructionIndex);
+                    continue;
+                }
+
+                // `h.root` of a type with a root names its root type as the member `@Root`, which needs a handle type binding.
+                if (operand == GesOpcodePrinter.OperandPart.MemberName && instruction.OpCode == GesBytecodeOpCode.MemberAccess
+                    && IsHandleTypeOperand(program, stringIndex, handleTypeNames) is { } knownRoot)
+                {
+                    if (!knownRoot || program.StringConstants.Resolve(stringIndex).EndsWith("~", StringComparison.Ordinal))
+                        InvalidOperand("A root member names a handle type binding as `@Name`.", instructionIndex);
+                    continue;
+                }
+
                 var checkedName = stringIndex << 1 | (operand == GesOpcodePrinter.OperandPart.Tag ? 0 : 1);
                 if (operand is GesOpcodePrinter.OperandPart.Tag or GesOpcodePrinter.OperandPart.CustomTypeName && checkedNames.Contains(checkedName)) continue;
                 if (operand == GesOpcodePrinter.OperandPart.Tag && !IsPortablePlainName(program.StringConstants, stringIndex)) InvalidOperand("Tag constants must use the portable lowercase ASCII name grammar.", instructionIndex);
@@ -269,6 +466,10 @@ internal static class GesProgramValidator
                 var listIndex = ReadListOperand(instruction, operand);
                 if (listIndex >= program.UInt16IndexLists.Slices.Count) Throw(GesProgramFormatErrorCode.InvalidListIndex, "Instruction references a missing list.", (ushort)GesSectionType.Code, instructionIndex);
                 ValidateInstructionList(program, listIndex, operand, instructionIndex, lists);
+                if (operand == GesOpcodePrinter.OperandPart.IndexRegisterList && program.UInt16IndexLists.Resolve(listIndex).Length != paths[instruction.CU].Indexes + (instruction.HasInstructionFlag(GesInstructionFlag.CheckedCast) ? 1 : 0))
+                    InvalidOperand("TransactionPath needs one index register for each index of its path, and with CheckedCast the uncast register.", instructionIndex);
+                if (operand == GesOpcodePrinter.OperandPart.RecordRegisterList && program.UInt16IndexLists.Resolve(listIndex).Length != paths[instruction.CU].Records)
+                    InvalidOperand("TransactionPath needs one default record for each record of its path.", instructionIndex);
                 continue;
             }
             if (operand == GesOpcodePrinter.OperandPart.TypeKind && !GesProgramEnumValidation.IsDefined(instruction.TypeKind)) InvalidOperand("Instruction contains an unknown type kind.", instructionIndex);
@@ -289,11 +490,129 @@ internal static class GesProgramValidator
         {
             var type = program.StringConstants.Resolve(instruction.StringIndex);
             var names = program.UInt16IndexLists.Resolve(instruction.AU);
-            if (names.Length > GameEventScript.Syntax.GesLiteralForms.MaxParameters) InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
+            if (type != "handlerSet" && names.Length > GameEventScript.Syntax.GesLiteralForms.MaxParameters) InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
             var labels = new string[names.Length];
             for (var index = 0; index < labels.Length; index++) labels[index] = program.StringConstants.Resolve(names[index]);
-            if (type is "vector" or "point" || !GameEventScript.Runtime.GesDataConstruction.IsType(type) || GameEventScript.Runtime.GesDataConstruction.Positions(type, labels) is null || names.Length != program.UInt16IndexLists.Resolve(instruction.ListIndex).Length)
+            if (type is "vector" or "point" or "type" || !GameEventScript.Runtime.GesDataConstruction.IsType(type) || GameEventScript.Runtime.GesDataConstruction.Positions(type, labels) is null
+                || names.Length != program.UInt16IndexLists.Resolve(instruction.ListIndex).Length)
                 InvalidOperand("Invalid data constructor type or argument shape.", instructionIndex);
+        }
+    }
+
+    // The DU word of a watching send (specs/Bytecode.md#deferred-send-instructions): the CU register only when named, reserved bits zero.
+    private static bool ValidWatchOperands(GameEventScriptProgram program, GesBytecodeInstruction instruction)
+    {
+        var word = instruction.DU;
+        var condition = word & GesWatchWord.ConditionMask;
+        var named = (word & GesWatchWord.Named) != 0;
+        var entryEvent = condition <= (int)GesWatchCondition.Removal;
+        var bound = word >> GesWatchWord.BoundShift;
+        if (condition > (int)GesWatchCondition.Result || (word & 0x00C0) != 0 || !named && instruction.CU != 0) return false;
+        if (instruction.HasInstructionFlag(GesInstructionFlag.Repeat) && (!entryEvent || !named)) return false;
+        if ((word & GesWatchWord.Store) != 0 && !entryEvent) return false;
+        if (bound == 0) return true;
+        return entryEvent && !instruction.HasInstructionFlag(GesInstructionFlag.Indirect)
+            && instruction.ListIndex < program.UInt16IndexLists.Slices.Count && bound <= program.UInt16IndexLists.Resolve(instruction.ListIndex).Length;
+    }
+
+    // The bits each opcode defines in its Modifiers byte (specs/Bytecode.md#modifiers); every other bit must be zero.
+    private static readonly byte[] ModifierMasks = BuildModifierMasks();
+
+    private static byte[] BuildModifierMasks()
+    {
+        var masks = new byte[256];
+        void Set(byte mask, params GesBytecodeOpCode[] opcodes)
+        {
+            foreach (var opcode in opcodes) masks[(byte)opcode] = mask;
+        }
+
+        Set(GesBytecodeInstruction.UnitFieldMask, GesBytecodeOpCode.LoadInteger, GesBytecodeOpCode.LoadFloat, GesBytecodeOpCode.StageInteger,
+            GesBytecodeOpCode.StageFloat, GesBytecodeOpCode.CastUnit, GesBytecodeOpCode.CheckUnit);
+        Set((byte)GesInstructionFlag.NormalizeResultAsPredicate, GesBytecodeOpCode.Call, GesBytecodeOpCode.CallExternal);
+        Set((byte)GesInstructionFlag.Numeric, GesBytecodeOpCode.Move, GesBytecodeOpCode.Add, GesBytecodeOpCode.Subtract, GesBytecodeOpCode.Multiply,
+            GesBytecodeOpCode.Divide, GesBytecodeOpCode.Power, GesBytecodeOpCode.IntegerDivide, GesBytecodeOpCode.Modulo, GesBytecodeOpCode.Remainder,
+            GesBytecodeOpCode.Min, GesBytecodeOpCode.Max, GesBytecodeOpCode.Negate, GesBytecodeOpCode.Abs, GesBytecodeOpCode.Clamp);
+        Set((byte)GesInstructionFlag.Strict, GesBytecodeOpCode.ParseLiteral);
+        Set((byte)GesInstructionFlag.Iterate, GesBytecodeOpCode.KeysOfStore, GesBytecodeOpCode.ValuesOfStore, GesBytecodeOpCode.EntriesOfStore,
+            GesBytecodeOpCode.KeysOfParts, GesBytecodeOpCode.ValuesOfParts, GesBytecodeOpCode.EntriesOfParts);
+        Set(IteratorModeMask, GesBytecodeOpCode.IteratorCreate, GesBytecodeOpCode.IteratorCreateOrJump);
+        Set(IteratorComponents, GesBytecodeOpCode.IteratorNext);
+        Set((byte)(GesInstructionFlag.WithTags | GesInstructionFlag.Indirect), GesBytecodeOpCode.EmitInstant, GesBytecodeOpCode.EmitAfter,
+            GesBytecodeOpCode.PublishInstant, GesBytecodeOpCode.PublishAfter);
+        Set((byte)(GesInstructionFlag.Repeat | GesInstructionFlag.WithTags | GesInstructionFlag.Indirect), GesBytecodeOpCode.EmitNamed,
+            GesBytecodeOpCode.PublishNamed, GesBytecodeOpCode.EmitOn, GesBytecodeOpCode.PublishOn);
+        Set((byte)(GesInstructionFlag.Overwrite | GesInstructionFlag.Keyed), GesBytecodeOpCode.TransactionBegin);
+        Set((byte)(GesInstructionFlag.Element | GesInstructionFlag.CheckedCast), GesBytecodeOpCode.TransactionStore);
+        Set((byte)GesInstructionFlag.CheckedCast, GesBytecodeOpCode.TransactionPath);
+        Set((byte)GesInstructionFlag.Element, GesBytecodeOpCode.TransactionArithmetic, GesBytecodeOpCode.MakeHandle);
+        Set((byte)GesInstructionFlag.WithHandle, GesBytecodeOpCode.TransactionCommit);
+        return masks;
+    }
+
+    // The iterator creation mode field (bits 5 to 7, modes 0 to 6) and the IteratorNext component output flag.
+    private const byte IteratorModeMask = 0xE0;
+    private const byte IteratorComponents = 0x20;
+
+    // Only defined bits are set, a unit field holds a defined UnitId and an iterator mode field one of the modes 0 to 6.
+    private static bool ValidModifiers(GesBytecodeInstruction instruction)
+    {
+        var modifiers = instruction.Modifiers;
+        var mask = ModifierMasks[(byte)instruction.OpCode];
+        if ((modifiers & ~mask) != 0) return false;
+        if (mask == GesBytecodeInstruction.UnitFieldMask)
+            return GesProgramEnumValidation.IsDefined((GesQuantityUnit)modifiers) && modifiers != (byte)GesQuantityUnit.UnitInvalid;
+        return mask != IteratorModeMask || modifiers != IteratorModeMask;
+    }
+
+    // The words a transaction instruction leaves unused are zero, its verb and reason are known and an element names a field.
+    private static bool ValidTransactionOperands(GesBytecodeInstruction instruction)
+    {
+        var element = instruction.HasInstructionFlag(GesInstructionFlag.Element);
+        switch (instruction.OpCode)
+        {
+            case GesBytecodeOpCode.TransactionBegin:
+                // A keyed begin reads its key from X and jumps to its commit at Y on a repeat.
+                return instruction.DestinationRegister == 0 && instruction.Payload == 0
+                    && (instruction.HasInstructionFlag(GesInstructionFlag.Keyed) || instruction.XRegister == 0 && instruction.YRegister == 0);
+            case GesBytecodeOpCode.TransactionArithmetic:
+                return instruction.DestinationRegister == 0 && instruction.CU != ushort.MaxValue && (element || instruction.BU == 0)
+                    && instruction.DU <= (ushort)GesTransactionOperator.Lower;
+            case GesBytecodeOpCode.TransactionStore:
+                var checkedCast = instruction.HasInstructionFlag(GesInstructionFlag.CheckedCast);
+                return instruction.DestinationRegister == 0 && (element ? instruction.CU != ushort.MaxValue : instruction.BU == 0) && (checkedCast || instruction.DU == 0);
+            case GesBytecodeOpCode.TransactionVerb:
+                if (instruction.DestinationRegister != 0 || instruction.BU != 0 && instruction.DU != (ushort)GesTransactionVerbKind.Append) return false;
+                return (GesTransactionVerbKind)instruction.DU switch
+                {
+                    GesTransactionVerbKind.Append => instruction.CU != ushort.MaxValue && instruction.BU != 0,
+                    GesTransactionVerbKind.RemoveFirst => instruction.AU == 0 && instruction.CU != ushort.MaxValue,
+                    GesTransactionVerbKind.SetDefaults => instruction.AU == 0 && instruction.CU == 0,
+                    GesTransactionVerbKind.RemoveEntry or GesTransactionVerbKind.RemoveParts => instruction.AU == 0 && instruction.CU == 0,
+                    GesTransactionVerbKind.RemoveStore => instruction.YRegister == 0 && instruction.AU == 0 && instruction.CU == 0,
+                    GesTransactionVerbKind.Reject => instruction.XRegister == 0 && instruction.YRegister == 0 && instruction.AU == 0
+                        && instruction.CU is >= (ushort)GesTransactionReason.StorageLimit and <= (ushort)GesTransactionReason.NotOwned,
+                    _ => false,
+                };
+            case GesBytecodeOpCode.TransactionPath:
+                return instruction.DestinationRegister == 0 && (instruction.DU == (ushort)GesChangeVerb.Set || !instruction.HasInstructionFlag(GesInstructionFlag.CheckedCast)) && instruction.DU switch
+                {
+                    (ushort)GesChangeVerb.RemoveFirst => instruction.AU == 0,
+                    GesPathVerb.Defaults => instruction.AU == 0 && instruction.BU == 0,
+                    GesPathVerb.SetDefaults => instruction.YRegister == 0,
+                    _ => instruction.DU < (ushort)GesChangeVerb.RemoveFirst,
+                };
+            case GesBytecodeOpCode.TransactionNext:
+                return instruction.Payload == 0;
+            case GesBytecodeOpCode.TransactionDefaults:
+                return instruction.DestinationRegister == 0 && instruction.Payload == 0;
+            case GesBytecodeOpCode.TransactionReplace:
+                return instruction.DestinationRegister == 0 && instruction.Payload == 0;
+            case GesBytecodeOpCode.TransactionCommit:
+                return (element || instruction.DestinationRegister == 0) && instruction.XRegister == 0 && instruction.YRegister == 0 && instruction.Payload == 0;
+            case GesBytecodeOpCode.MakeHandle:
+                return instruction.BU == 0 && instruction.CU == 0 && instruction.DU == 0 && (element || instruction.AU == 0);
+            default:
+                return instruction.YRegister == 0 && instruction.Payload == 0;
         }
     }
 
@@ -357,7 +676,7 @@ internal static class GesProgramValidator
             GesOpcodePrinter.OperandPart.TagRegisterList when GesOpcodePrinter.IsResultSend(instruction.OpCode) => instruction.AU,
             GesOpcodePrinter.OperandPart.MessageShapeList when instruction.OpCode == GesBytecodeOpCode.LoadMessage => instruction.SecondaryListIndex,
             GesOpcodePrinter.OperandPart.KeyNameList => instruction.SecondaryListIndex,
-            GesOpcodePrinter.OperandPart.CaptureRegisterList => instruction.BU,
+            GesOpcodePrinter.OperandPart.CaptureRegisterList or GesOpcodePrinter.OperandPart.IndexRegisterList or GesOpcodePrinter.OperandPart.RecordRegisterList => instruction.BU,
             GesOpcodePrinter.OperandPart.SourceRegisterList => instruction.XRegister,
             GesOpcodePrinter.OperandPart.TargetRegisterList => instruction.DestinationRegister,
             GesOpcodePrinter.OperandPart.TagRegisterList when instruction.OpCode is GesBytecodeOpCode.EmitMessageWithTags or GesBytecodeOpCode.PublishMessageWithTags => instruction.SecondaryListIndex,
@@ -424,7 +743,7 @@ internal static class GesProgramValidator
             MessageHandler or MessageNameHandler => IsPortableMessageName(program.StringConstants, bind.Name),
             OutboundMessage => IsPortableTypeName(program.StringConstants, bind.Name),
             Function or Predicate => IsPortablePlainName(program.StringConstants, bind.Name),
-            Record or ExternalType => IsPortableTypeName(program.StringConstants, bind.Name),
+            Record or ExternalType or ChangeRequestHandler => IsPortableTypeName(program.StringConstants, bind.Name),
             ExtensionCall => IsPortableExtensionName(program.StringConstants, bind.Name),
             _ => true
         };
@@ -438,6 +757,21 @@ internal static class GesProgramValidator
 
     // Each alternative group of a handler holds at least two distinct tags; a single tag belongs to RequiredTags. Group
     // sets shared by several handlers (as the Program reader produces) are checked once.
+    // The resolved arguments of a message handler name distinct argument positions in ascending order
+    // (specs/BinaryFormat.md#required-payloads).
+    private static void ValidateResolvedArguments(GesBindingSegment.Entry bind, int index)
+    {
+        var positions = bind.ResolvedArguments;
+        if (positions.Count == 0) return;
+        if (bind.Kind != MessageHandler)
+            Throw(GesProgramFormatErrorCode.InvalidProgram, "Only a message handler binding may mark resolved arguments.", (ushort)GesSectionType.Bindings, index);
+        for (var position = 0; position < positions.Count; position++)
+        {
+            if (positions[position] >= bind.ArgumentNames.Count || (position > 0 && positions[position] <= positions[position - 1]))
+                Throw(GesProgramFormatErrorCode.InvalidProgram, "Resolved argument positions must ascend and name arguments of the handler.", (ushort)GesSectionType.Bindings, index);
+        }
+    }
+
     private static void ValidateTagAlternatives(GameEventScriptProgram program, GesBindingSegment.Entry bind, int bindingIndex, ref HashSet<object>? validated)
     {
         if (bind.RequiredTagAlternatives.Count == 0) return;
@@ -585,7 +919,7 @@ internal static class GesProgramValidator
     }
 
     private static bool IsExecutable(GesBinaryBindKind kind)
-        => kind is MessageHandler or MessageNameHandler or Function or Predicate or Record;
+        => kind is MessageHandler or MessageNameHandler or ChangeRequestHandler or Function or Predicate or Record;
 
     internal static void Throw(GesProgramFormatErrorCode code, string message, ushort? sectionType = null, int? entryIndex = null)
         => throw new GesProgramFormatException(code, message, sectionType: sectionType, entryIndex: entryIndex);

@@ -75,10 +75,20 @@ public final class GesSchemaParameters {
     @_spi(Generator) public var hasRange = false
     @_spi(Generator) public var isTagBit = false
     @_spi(Generator) public var isTagText = false
+    /// A handle group of a keyed type, whose version is its own.
+    @_spi(Generator) public var keyedHandle = false
     /// A record of a packed schema, whose delta is its whole word.
     @_spi(Generator) public var packed = false
     /// A `:Bytes max n`: a Text on the wire whose bytes need not be UTF-8.
     @_spi(Generator) public var isBytes = false
+    // A Text whose white space at both ends a network with `trim text from client` removes: neither untrimmed nor the id or part
+    // of a handle (specs/Network.md#trimmed-text).
+    var trimmed = false
+    // A Text that is the id of several values, of which only the canonical text of its info's `idForm` is valid.
+    var holdsIdValues = false
+    /// Bytes of exactly `maxCount` bytes without a count, such as the hash version of a handle, or a fixed List of exactly
+    /// `maxCount` elements; `width` is 0.
+    @_spi(Generator) public var fixed = false
     /// The `depth` of a recursive List at its deepest level, which holds no element; 0 otherwise.
     @_spi(Generator) public var depthLimit = 0
     @_spi(Generator) public var width = 0
@@ -115,8 +125,12 @@ public final class GesSchemaParameters {
     @_spi(Generator) public var valueKind = GesSchemaTypeKind.nothing
     @_spi(Generator) public var unit = GesQuantityUnit.none
     @_spi(Generator) public var schemaName = ""
+    // The projection a handle group reads through; nil for the full state.
+    var handleView: String?
     /// The value a value or document that leaves the field out takes, for the field's first node.
     var defaultValue: GesResolvedDefault?
+    // The form of a Text that is the id of several values; nil for any other.
+    var idForm: GesIdForm?
 }
 
 /// A schema, message or message set bound to parameter values. Immutable; it can be shared between threads.
@@ -143,6 +157,8 @@ public final class GesBoundSchema: Sendable {
     let deltaFieldCount: Int
     // The labels of a message's arguments, `_` for an unlabeled one.
     let labels: [String]
+    // The node after the last Text a network that trims its client's Texts trims; 0 without one (specs/Network.md#trimmed-text).
+    let trimmedEnd: Int
     private let fields: [String: Int]
     /// The computed fields of every reached schema that has any, by schema name, which decoding derives.
     let computed: [String: [GesSchemaComputedFieldInfo]]
@@ -175,6 +191,7 @@ public final class GesBoundSchema: Sendable {
         self.hash = hash
         self.bindingHash = bindingHash
         self.labels = labels
+        trimmedEnd = nodes.lastIndex { $0.trimmed }.map { $0 + 1 } ?? 0
         var fields: [String: Int] = [:]
         for (index, info) in infos.enumerated() { fields[info.path] = index }
         self.fields = fields
@@ -185,6 +202,9 @@ public final class GesBoundSchema: Sendable {
         for declaration in declarations where !declaration.computed.isEmpty { computed[declaration.name] = declaration.computed.map(GesSchemaComputedFieldInfo.init) }
         self.computed = computed
     }
+
+    // Whether a record, a set's parameters and members included, can hold a Text that such a network trims.
+    var holdsTrimmed: Bool { trimmedEnd > 0 || members.contains { $0.trimmedEnd > 0 } }
 
     /// Whether the first field is a key that a reader can take first.
     public var hasKey: Bool { !nodes.isEmpty && nodes[0].key }
@@ -452,14 +472,16 @@ enum GesSchemaBinder {
         declaration.packedWidth = width > 0 ? width : bits <= 8 ? 8 : bits <= 16 ? 16 : bits <= 32 ? 32 : 64
     }
 
-    static func bind(_ root: GesResolvedDeclaration, _ parameters: GesSchemaParameters) throws -> GesBoundSchema {
+    /// A reached type (`asRoot` false) keeps the anchors that the records enclosing it hold, which its root has checked.
+    static func bind(_ root: GesResolvedDeclaration, _ parameters: GesSchemaParameters, asRoot: Bool = true) throws -> GesBoundSchema {
         if root.isAbstract { throw root.scope.error(Code.invalidAbstract, root.offset, "'\(root.name)' is abstract; it is never encoded.") }
+        if asRoot { try GesSchemaAnchors.checkRoot(root) }
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
         try GesSchemaCanonical.reach(root, &declarations, &reached)
         let hash = GesSchemaCanonical.hash(try GesSchemaCanonical.form(root))
         var lines = GesSchemaCanonical.hex(hash) + "\n"
-        for name in reached.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+        for name in reached.keys.sorted(by: GesText.scalarLess) {
             guard let value = parameters.value(name) else { throw root.scope.error(Code.unknownName, root.offset, "Parameter '\(name)' has no value.") }
             try checkKind(root, name, reached[name]!, value)
             lines += "\(name) \(value.number.canonical)\n"
@@ -468,22 +490,24 @@ enum GesSchemaBinder {
         if root.kind == .messages {
             let members = try root.members.map { try bindNodes($0, parameters, hash, bindingHash) }
             let largest = members.map(\.maxBitCount).max() ?? 0
+            // The set's parameters come first, then the member index and the message.
+            let own = try bindNodes(root, parameters, hash, bindingHash)
             let width = bitLength(UInt64(members.count) - 1)
-            let total = largest + Int64(width)
+            let total = own.maxBitCount + largest + Int64(width)
             if total > maximumByteCount * 8 { throw root.scope.error(Code.tooLarge, root.offset, "The largest encoding of '\(root.name)' exceeds \(maximumByteCount) bytes.") }
             return GesBoundSchema(
                 schema: root.schema!,
                 name: root.name,
                 kind: .messages,
-                nodes: [],
-                infos: [],
+                nodes: own.nodes,
+                infos: own.infos,
                 members: members,
                 memberWidth: width,
                 maxByteCount: Int((total + 7) / 8),
                 maxBitCount: total,
                 hash: hash,
                 bindingHash: bindingHash,
-                labels: []
+                labels: own.labels
             )
         }
         return try bindNodes(root, parameters, hash, bindingHash)
@@ -494,7 +518,7 @@ enum GesSchemaBinder {
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
         try GesSchemaCanonical.reach(root, &declarations, &reached)
-        for name in reached.keys.sorted(by: { Array($0.utf8).lexicographicallyPrecedes(Array($1.utf8)) }) {
+        for name in reached.keys.sorted(by: GesText.scalarLess) {
             if let value = parameters.value(name) { try checkKind(root, name, reached[name]!, value) }
         }
     }
@@ -503,6 +527,41 @@ enum GesSchemaBinder {
         if value.unit != declared.unit || (value.isLiteral && value.isPercent != (declared.kind == .percentage)) {
             throw root.scope.error(Code.unitMismatch, root.offset, "Parameter '\(name)' has another kind or unit.")
         }
+    }
+
+    // The nodes of one handle type on its own, with its version when it has one: the group, the id or the root's id, the
+    // version and the part of a type with a part, as a field of the type would hold them. Generation lays them out.
+    static func bindHandle(_ handle: GesResolvedHandle) throws -> (nodes: [GesSchemaNode], infos: [GesSchemaNodeInfo]) {
+        var build = Build(parameters: GesSchemaParameters())
+        let type = GesResolvedType(
+            kind: .handle,
+            unit: .none,
+            tags: nil,
+            max: nil,
+            element: nil,
+            constraints: GesResolvedConstraints(),
+            axes: nil,
+            reference: nil,
+            referenceName: handle.name,
+            offset: handle.offset
+        )
+        type.handle = handle
+        type.versioned = handle.versioned
+        try addType(&build, handle.scope, type, handle.name, "@" + handle.name, optional: false, key: false, 0)
+        seal(&build.nodes)
+        return (build.nodes, build.infos)
+    }
+
+    // The nodes of the value of an id of several values: the List and its element, or the fields of the record.
+    static func bindId(_ scope: GesFileScope, _ type: GesResolvedType) throws -> (nodes: [GesSchemaNode], infos: [GesSchemaNodeInfo]) {
+        var build = Build(parameters: GesSchemaParameters())
+        if let record = type.reference {
+            for field in record.fields { try addField(&build, field.scope, field, "", 0, top: false) }
+        } else {
+            try addType(&build, scope, type, "", "", optional: false, key: false, 0)
+        }
+        seal(&build.nodes)
+        return (build.nodes, build.infos)
     }
 
     private static func bindNodes(_ declaration: GesResolvedDeclaration, _ parameters: GesSchemaParameters, _ hash: UInt64, _ bindingHash: UInt64) throws -> GesBoundSchema {
@@ -665,16 +724,22 @@ enum GesSchemaBinder {
         let index = build.infos.count
         try addUnion(&build, scope, field.alternatives, field.name, path, optional: field.marker == .optional, key: top && field.marker == .key, lists)
         guard let fallback = field.defaultValue else { return }
-        if fallback.kind == .number { try checkDefault(scope, field.alternatives[0].constraints, fallback.value, fallback.offset, build.parameters) }
+        if fallback.kind == .number { try checkDefault(scope, defaultConstraints(field), fallback.value, fallback.offset, build.parameters) }
         if fallback.kind == .record { try checkRecord(scope, fallback, build.parameters) }
         build.infos[index].defaultValue = fallback
+    }
+
+    /// The constraints a number default meets: those of the field's type, or of a fixed List's element it fills.
+    private static func defaultConstraints(_ field: GesResolvedField) -> GesResolvedConstraints {
+        let type = field.alternatives[0]
+        return type.exact ? type.element![0].constraints : type.constraints
     }
 
     /// The numbers of a record literal against the bounds its parameters decide.
     private static func checkRecord(_ scope: GesFileScope, _ fallback: GesResolvedDefault, _ parameters: GesSchemaParameters?) throws {
         for entry in fallback.record?.entries ?? [] {
             if entry.value.kind == .number {
-                try checkDefault(scope, entry.field.alternatives[0].constraints, entry.value.value, entry.value.offset, parameters)
+                try checkDefault(scope, defaultConstraints(entry.field), entry.value.value, entry.value.offset, parameters)
             } else if entry.value.kind == .record {
                 try checkRecord(scope, entry.value, parameters)
             }
@@ -695,8 +760,9 @@ enum GesSchemaBinder {
         info.name = name
         info.path = path
         build.infos.append(info)
+        let byUnit = alternatives.count(where: { $0.kind == .quantity }) > 1
         for alternative in alternatives {
-            let alternativePath = path + ":" + (alternative.kind == .reference ? alternative.referenceName : alternative.kind.rawValue)
+            let alternativePath = path + ":" + GesSchemaType.alternativeTypeName(alternative.kind, alternative.referenceName, alternative.unit, byUnit: byUnit)
             if alternative.kind == .nothing {
                 try checkNodeCount(build, scope, alternative.offset)
                 var nothing = GesSchemaNode()
@@ -735,6 +801,29 @@ enum GesSchemaBinder {
             node.width = 1
         case .number, .percentage, .quantity:
             try number(build.parameters, scope, type.constraints, type.offset, &node)
+        case .duration:
+            // Each part the form holds, an integer over its bound; an exact Duration's milliseconds over its range.
+            node.kind = .group
+            for part in 0..<3 where GesSchemaTemporal.holds(type.durationForm, part) {
+                let bound = GesSchemaTemporal.partBounds[part]
+                var range = GesResolvedConstraints()
+                range.integer = true
+                if part == 2, let lower = type.constraints.lower, let upper = type.constraints.upper {
+                    range.lower = GesResolvedValue(value: lower.value, offset: type.offset)
+                    range.upper = GesResolvedValue(value: upper.value, offset: type.offset)
+                } else {
+                    range.lower = GesResolvedValue(value: GesSchemaDecimal(-bound, 0), offset: type.offset)
+                    range.upper = GesResolvedValue(value: GesSchemaDecimal(bound, 0), offset: type.offset)
+                }
+                try addAxis(&build, scope, GesSchemaTemporal.partNames[part], range, path, type.offset)
+            }
+        case let temporal where temporal.isTemporal:
+            // The count as an integer with a range: `between`, or the full range of the type (specs/Schemas.md#date-and-time).
+            var counts = GesResolvedConstraints()
+            counts.integer = true
+            counts.lower = GesResolvedValue(value: type.constraints.lower?.value ?? GesSchemaDecimal(GesSchemaTemporal.lower(temporal), 0), offset: type.offset)
+            counts.upper = GesResolvedValue(value: type.constraints.upper?.value ?? GesSchemaDecimal(GesSchemaTemporal.upper(temporal), 0), offset: type.offset)
+            try number(build.parameters, scope, counts, type.offset, &node)
         case .tag:
             guard let tags = type.tags else {
                 guard let max = type.max else { throw scope.error(Code.notEncodable, type.offset, "A Tag without a set or max has no hard limit.") }
@@ -759,6 +848,7 @@ enum GesSchemaBinder {
             guard let max = type.max else { throw scope.error(Code.notEncodable, type.offset, "A \(type.kind.rawValue) without max has no hard limit.") }
             node.kind = .text
             node.isBytes = type.kind == .bytes
+            node.trimmed = !node.isBytes && !type.untrimmed
             node.maxCount = max
             node.width = bitLength(UInt64(max))
         case .list where type.recursion.map { (build.levels[ObjectIdentifier($0)] ?? 0) >= type.depth } ?? false:
@@ -770,8 +860,10 @@ enum GesSchemaBinder {
             if lists >= maximumListNesting { throw scope.error(Code.notEncodable, type.offset, "Lists nest at most \(maximumListNesting) levels for encoding.") }
             node.kind = .list
             node.maxCount = max
-            node.width = bitLength(UInt64(max))
+            node.fixed = type.exact
+            node.width = type.exact ? 0 : bitLength(UInt64(max))
             node.keyedElements = element.count == 1 && element[0].kind == .reference && element[0].reference?.fields.first?.marker == .key
+            if type.exact && node.keyedElements { throw scope.error(Code.invalidConstraint, type.offset, "A List of keyed records has a count; it cannot be fixed.") }
             node.positionWidth = bitLength(UInt64(max - 1))
             try addUnion(&build, scope, element, "[]", path + "[]", optional: false, key: false, lists + 1)
             if !build.nodes[(index + 1)...].contains(where: { $0.width > 0 || $0.optional }) { throw scope.error(Code.notEncodable, type.offset, "A List element without bits has a count that no data limits.") }
@@ -824,12 +916,99 @@ enum GesSchemaBinder {
             build.levels[ObjectIdentifier(reference)] = level + 1
             for field in reference.fields { try addField(&build, field.scope, field, path, lists, top: false) }
             build.levels[ObjectIdentifier(reference)] = level == 0 ? nil : level
+        case .handle:
+            // The identity: the id, or the root id of a type with a root; the version for `~`, an attached type's its
+            // root's; the part, if the type has one.
+            let handle = type.handle!
+            try checkRootReach(scope, handle, type.offset, build.levels)
+            node.kind = .group
+            info.schemaName = handle.name
+            info.handleView = type.projection?.name
+            node.keyedHandle = handle.isKeyed
+            let identity = handle.root ?? handle
+            try addIdentity(&build, identity, "id", path + ".id", lists)
+            if type.versioned { try addVersion(&build, handle.versionOwner, path + ".version", lists) }
+            if handle.hasPart { try addIdentity(&build, handle, "part", path + ".part", lists) }
+        case .map:
+            // Entries in ascending key order, each an entry group of the key and the value.
+            guard let mapKey = type.handle else {
+                throw scope.error(Code.notEncodable, type.offset, "A \(type.kind.rawValue) has no width and is only for documents.")
+            }
+            guard let max = type.max else { throw scope.error(Code.notEncodable, type.offset, "A Map without max has no hard limit.") }
+            if lists >= maximumListNesting { throw scope.error(Code.notEncodable, type.offset, "Lists nest at most \(maximumListNesting) levels for encoding.") }
+            node.kind = .list
+            node.maxCount = max
+            node.width = bitLength(UInt64(max))
+            node.positionWidth = bitLength(UInt64(max - 1))
+            try checkNodeCount(build, scope, type.offset)
+            let entry = build.nodes.count
+            var entryNode = GesSchemaNode()
+            entryNode.kind = .group
+            build.nodes.append(entryNode)
+            var entryInfo = GesSchemaNodeInfo()
+            entryInfo.name = "[]"
+            entryInfo.path = path + "[]"
+            entryInfo.valueKind = .map
+            build.infos.append(entryInfo)
+            let key = GesResolvedType(
+                kind: .handle,
+                unit: .none,
+                tags: nil,
+                max: nil,
+                element: nil,
+                constraints: GesResolvedConstraints(),
+                axes: nil,
+                reference: nil,
+                referenceName: mapKey.name,
+                offset: type.offset
+            )
+            key.handle = mapKey
+            try addType(&build, scope, key, "key", path + "[].key", optional: false, key: false, lists + 1)
+            try addUnion(&build, scope, type.element!, "value", path + "[].value", optional: false, key: false, lists + 1)
+            build.nodes[entry].next = build.nodes.count
         default:
             throw scope.error(Code.notEncodable, type.offset, "A \(type.kind.rawValue) has no width and is only for documents.")
         }
         node.next = build.nodes.count
         build.nodes[index] = node
         build.infos[index] = info
+    }
+
+    // The id or part of a handle, a number or a Text, which names an object exactly and so is never trimmed.
+    private static func addIdentity(_ build: inout Build, _ handle: GesResolvedHandle, _ name: String, _ path: String, _ lists: Int) throws {
+        try addType(&build, handle.scope, handle.id, name, path, optional: false, key: false, lists)
+        build.nodes[build.nodes.count - 1].trimmed = false
+        build.nodes[build.nodes.count - 1].holdsIdValues = handle.id.idForm != nil
+        build.infos[build.infos.count - 1].idForm = handle.id.idForm
+    }
+
+    // A handle's version: a revision as its integer, a hash as its bytes without a count.
+    private static func addVersion(_ build: inout Build, _ identity: GesResolvedHandle, _ path: String, _ lists: Int) throws {
+        if let revision = identity.revision {
+            try addType(&build, identity.scope, revision, "version", path, optional: false, key: false, lists)
+            return
+        }
+        try checkNodeCount(build, identity.scope, identity.offset)
+        var node = GesSchemaNode()
+        node.kind = .text
+        node.isBytes = true
+        node.fixed = true
+        node.maxCount = identity.versionKind == .sha1 ? 20 : 32
+        node.next = build.nodes.count + 1
+        build.nodes.append(node)
+        var info = GesSchemaNodeInfo()
+        info.name = "version"
+        info.path = path
+        info.valueKind = .bytes
+        build.infos.append(info)
+    }
+
+    // A handle of a type with a root reached from the state of its own root would repeat the root's identity in each element;
+    // a relative encoding is an open point.
+    private static func checkRootReach(_ scope: GesFileScope, _ handle: GesResolvedHandle, _ offset: Int, _ levels: [ObjectIdentifier: Int]) throws {
+        if let root = handle.root, let rootState = root.state, levels[ObjectIdentifier(rootState)] != nil {
+            throw scope.error(Code.notEncodable, offset, "'@\(handle.name)' inside the state of its root '@\(root.name)' points into its own root's value; each element would repeat the root's identity, so it has no encoding.")
+        }
     }
 
     // References expand into nodes, so a small source can ask for more than any encoding holds.
@@ -840,6 +1019,7 @@ enum GesSchemaBinder {
         var known: Set<EncodableVisit> = []
         var levels: [ObjectIdentifier: Int] = [:]
         if root.kind == .messages {
+            try checkEncodable(root, 0, &known, &levels)
             for member in root.members { try checkEncodable(member, 0, &known, &levels) }
             return
         }
@@ -877,6 +1057,8 @@ enum GesSchemaBinder {
             if type.axes?.isEmpty == true { throw scope.error(Code.notEncodable, type.offset, "A Poly point without bits has a count that no data limits.") }
         case .number, .percentage, .quantity:
             try checkWrapping(scope, type.constraints, type.offset)
+        case let temporal where temporal.isTemporal:
+            break
         case .tag:
             if type.tags == nil && type.max == nil { throw scope.error(Code.notEncodable, type.offset, "A Tag without a set or max has no hard limit.") }
         case .flags:
@@ -899,6 +1081,13 @@ enum GesSchemaBinder {
             if lists >= maximumListNesting { throw scope.error(Code.notEncodable, type.offset, "Lists nest at most \(maximumListNesting) levels for encoding.") }
         case .reference:
             try checkEncodable(type.reference!, lists, &known, &levels)
+        case .handle:
+            try checkRootReach(scope, type.handle!, type.offset, levels)
+        case .map where type.handle != nil:
+            if type.max == nil { throw scope.error(Code.notEncodable, type.offset, "A Map without max has no hard limit.") }
+            if lists >= maximumListNesting { throw scope.error(Code.notEncodable, type.offset, "Lists nest at most \(maximumListNesting) levels for encoding.") }
+            try checkRootReach(scope, type.handle!, type.offset, levels)
+            for alternative in type.element! where alternative.kind != .nothing { try checkEncodable(scope, alternative, lists + 1, &known, &levels) }
         default:
             throw scope.error(Code.notEncodable, type.offset, "A \(type.kind.rawValue) has no width and is only for documents.")
         }

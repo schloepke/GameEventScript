@@ -58,7 +58,7 @@ let package = Package(name: "GameEventScriptCompiler",
                                     stdout=output, stderr=subprocess.STDOUT, timeout=180)
         if result.returncode:
             raise RuntimeError(f"{step} failed; see {log}\n{log.read_text()[-8000:]}")
-        binary = workspace / "artifacts/swift/compiler/release/probe"
+        binary = workspace / "artifacts/swift/release/release/probe"
         actual = subprocess.check_output([str(binary)], text=True, timeout=10).strip()
         if actual != str(expected):
             raise RuntimeError(f"{step}: expected {expected}, got {actual}; see {log}")

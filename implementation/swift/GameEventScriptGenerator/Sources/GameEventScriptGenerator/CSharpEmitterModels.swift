@@ -16,7 +16,8 @@ extension GesCSharpEmitter {
             self.qualifier = qualifier
         }
 
-        func type(_ name: String) -> GesModelType? { layout.types.first { $0.name == name } }
+        // The model of a wire type, found by its schema: a wire message's name may carry the message suffix, a model's never.
+        func type(_ wire: GesPlanType) -> GesModelType? { layout.types.first { $0.lookup == wire.layout.lookup } }
 
         func local(_ name: String) -> String {
             defer { counter += 1 }
@@ -27,6 +28,7 @@ extension GesCSharpEmitter {
     }
 
     static func modelMembers(_ code: inout Code, _ type: GesPlanType, _ model: GesModelType, _ conversion: ModelConversion) throws(GesGeneratorError) {
+        if type.kind == .messages { return try setModelMembers(&code, type, model, conversion) }
         let name = conversion.qualifier + model.name
         let fields = GesModelPlanner.fields(model)
         code.blank()
@@ -45,6 +47,7 @@ extension GesCSharpEmitter {
             guard let match = fields.first(where: { $0.field.name == field.layout.name }) else { throw unconvertible(type, field.layout.name) }
             toModelField(&code, field, match, model.name, "this", "", "model.\(match.base)", conversion)
         }
+        for tag in type.tags { code.line("model.\(try tagField(type, fields, tag.tag).base) = \(tag.base);") }
         code.line("return model;")
         code.close()
         code.blank()
@@ -60,6 +63,79 @@ extension GesCSharpEmitter {
             let match = fields.first { $0.field.name == field.layout.name }!
             fromModelField(&code, field, match, model.name, "this", "", "model.\(match.base)", conversion)
         }
+        for tag in type.tags { code.line("\(tag.base) = model.\(try tagField(type, fields, tag.tag).base);") }
+        code.close()
+    }
+
+    // The model's Boolean of a message's tag.
+    private static func tagField(_ type: GesPlanType, _ fields: [GesModelPlanField], _ tag: String) throws(GesGeneratorError) -> GesModelPlanField {
+        guard let field = fields.first(where: { $0.tag && $0.field.name == tag }) else { throw unconvertible(type, "#" + tag) }
+        return field
+    }
+
+    // A wire message set that is also a model set converts its parameters as fields and its selected member as the case.
+    private static func setModelMembers(_ code: inout Code, _ type: GesPlanType, _ model: GesModelType, _ conversion: ModelConversion) throws(GesGeneratorError) {
+        let name = conversion.qualifier + model.name
+        let fields = GesModelPlanner.fields(model)
+        code.blank()
+        code.line("// Whether the model type was generated from the same schema; generated code of another schema state never converts.")
+        code.line("private static readonly bool __modelMatches = \(name).SchemaHash == SchemaHash;")
+        code.blank()
+        code.line("/// <summary>Creates the model of this set, with its parameters and the case of the selected message, field by field without GES values.</summary>")
+        code.line("/// <returns>The model.</returns>")
+        code.line("/// <exception cref=\"global::System.InvalidOperationException\">The model type was generated from another state of the schema.</exception>")
+        code.line("/// <exception cref=\"GesWireException\"><see cref=\"Selected\"/> names no message of the set.</exception>")
+        code.line("public \(type.membersAreClasses ? "" : "readonly ")\(name) ToModel()")
+        code.open("{")
+        code.line("if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type \(model.name) was generated from another state of the schema than this wire record.\");")
+        code.line("\(name).Case message = Selected switch")
+        code.open("{")
+        for (member, _) in type.memberPairs { code.line("Member.\(member) => new \(name).Case.\(member)(\(member).ToModel()),") }
+        code.line("_ => throw new GesWireException(GesWireException.OutOfRange, \"\"),")
+        code.close("};")
+        // The parameters pass through the constructor, which requires those without a default. A parameter that is optional
+        // takes no default, so the constructor keeps what the set holds.
+        conversion.reset()
+        var arguments = ["message"]
+        for field in fields {
+            guard let wire = type.fields.first(where: { $0.layout.name == field.field.name }) else { throw unconvertible(type, field.field.name) }
+            let local = conversion.local("field")
+            code.line("\(GesCSharpModelEmitter.type(field.value, conversion.qualifier, model.name)) \(local);")
+            toModelField(&code, wire, field, model.name, "this", "", local, conversion)
+            arguments.append(local)
+        }
+        code.line("return new \(name)(\(arguments.joined(separator: ", ")));")
+        code.close()
+        code.blank()
+        code.line("/// <summary>Fills this set from a model, its parameters and the message of its case, field by field without GES values; the values are checked when the set is written.</summary>")
+        code.line("/// <param name=\"model\">The model.</param>")
+        code.line("/// <exception cref=\"global::System.InvalidOperationException\">The model type was generated from another state of the schema.</exception>")
+        code.line("public void CopyFrom(\(name) model)")
+        code.open("{")
+        code.line("if (model is null) throw new global::System.ArgumentNullException(nameof(model));")
+        code.line("if (!__modelMatches) throw new global::System.InvalidOperationException(\"The model type \(model.name) was generated from another state of the schema than this wire record.\");")
+        code.line("switch (model.Message)")
+        code.open("{")
+        for (index, pair) in type.memberPairs.enumerated() {
+            let member = pair.0
+            let local = "case\(index)"
+            code.line("case \(name).Case.\(member) \(local):")
+            code.indent()
+            code.line("Selected = Member.\(member);")
+            code.line("\(member).CopyFrom(\(local).Value);")
+            code.line("break;")
+            code.dedent()
+        }
+        code.line("default:")
+        code.indent()
+        code.line("throw new global::System.ArgumentNullException(nameof(model));")
+        code.dedent()
+        code.close()
+        conversion.reset()
+        for field in type.fields {
+            let match = fields.first { $0.field.name == field.layout.name }!
+            fromModelField(&code, field, match, model.name, "this", "", "model.\(match.base)", conversion)
+        }
         code.close()
     }
 
@@ -70,7 +146,7 @@ extension GesCSharpEmitter {
     }
 
     private static func unconvertible(_ type: GesPlanType, _ field: String) -> GesGeneratorError {
-        GesGeneratorError(GesGeneratorError.usage, "The field \(field) of :\(type.name) has no counterpart in the model; generate the model from the same schema.")
+        GesGeneratorError(GesGeneratorError.usage, "The field \(field) of the \(kind(type)) \(written(type)) has no counterpart in the model; generate the model from the same schema.")
     }
 
     private static func trimmed(_ text: String) -> String {
@@ -126,6 +202,8 @@ extension GesCSharpEmitter {
             code.line("var \(dice) = new List<int>(\(source).Count);")
             code.line("foreach (var \(face) in \(source)) \(dice).Add(checked((int)\(face)));")
             code.line("\(target) = \(dice);")
+        case .list where value.handleMap:
+            toModelHandleMap(&code, value, model, modelOwner, wired, source, target, conversion)
         case .list:
             toModelList(&code, value, model, modelOwner, wired, source, target, conversion)
         case .schema where value.packed == nil:
@@ -194,10 +272,35 @@ extension GesCSharpEmitter {
         code.line("\(target) = \(list);")
     }
 
+    // A handle Map: the wire entries, in key order, become a Dictionary of the same handle keys.
+    private static func toModelHandleMap(
+        _ code: inout Code,
+        _ value: GesPlanValue,
+        _ model: GesModelPlanValue,
+        _ modelOwner: String,
+        _ wired: String,
+        _ source: String,
+        _ target: String,
+        _ conversion: ModelConversion
+    ) {
+        let holder = value.item!
+        let element = model.element!
+        let map = conversion.local("map")
+        let item = conversion.local("item")
+        let converted = conversion.local("element")
+        code.line("var \(map) = new \(trimmed(GesCSharpModelEmitter.type(model, conversion.qualifier, modelOwner)))(\(source).Count);")
+        block(&code, "foreach (var \(item) in \(source))")
+        code.line("\(GesCSharpModelEmitter.type(element, conversion.qualifier, modelOwner)) \(converted);")
+        toModel(&code, holder.fields[1].value, element, modelOwner, item, wired + holder.name + ".", "\(item).\(holder.fields[1].value.base)", converted, conversion)
+        code.line("\(map).Add(\(item).Key, \(converted));")
+        code.close()
+        code.line("\(target) = \(map);")
+    }
+
     // Whether a wire element and a model element have the same type, so that a List of them copies as a block.
     private static func same(_ value: GesPlanValue, _ model: GesModelPlanValue) -> Bool {
         switch value.encoding.kind {
-        case .boolean, .point, .vector, .box, .disc: true
+        case .boolean, .point, .vector, .box, .disc, .temporal: true
         case .integer: model.kind == .number && model.model.integer
         case .quantized, .float: model.kind == .number && !model.model.integer
         case .schema: value.packed != nil
@@ -287,6 +390,8 @@ extension GesCSharpEmitter {
             let face = conversion.local("face")
             code.line("\(member).Clear();")
             code.line("foreach (var \(face) in \(source)) \(member).Add(\(face));")
+        case .list where value.handleMap:
+            fromModelHandleMap(&code, value, model, modelOwner, owner, wired, source, pooled, conversion)
         case .list:
             fromModelList(&code, value, model, modelOwner, owner, wired, source, pooled, conversion)
         case .schema where value.packed == nil:
@@ -339,6 +444,35 @@ extension GesCSharpEmitter {
         } else {
             code.line("\(member).Add(\(converted(value.element!, element, modelOwner, from, toModel: false, wired, conversion)));")
         }
+        code.close()
+    }
+
+    // A handle Map: the Dictionary's entries, sorted by key as the wire requires.
+    private static func fromModelHandleMap(
+        _ code: inout Code,
+        _ value: GesPlanValue,
+        _ model: GesModelPlanValue,
+        _ modelOwner: String,
+        _ owner: String,
+        _ wired: String,
+        _ source: String,
+        _ pooled: Bool,
+        _ conversion: ModelConversion
+    ) {
+        let member = "\(owner).\(value.base)"
+        let holder = value.item!
+        let keys = conversion.local("keys")
+        let index = conversion.local("index")
+        let target = conversion.local("target")
+        code.line("var \(keys) = new List<\(GesCSharpModelEmitter.type(model.key!, conversion.qualifier, modelOwner))>(\(source).Keys);")
+        code.line("\(keys).Sort();")
+        if pooled { code.line("\(owner).Set\(value.base)Count(\(keys).Count);") } else { code.line("\(member).Clear();") }
+        block(&code, "for (var \(index) = 0; \(index) < \(keys).Count; \(index)++)")
+        code.line(pooled ? "var \(target) = \(member)[\(index)];" : "var \(target) = new \(wired + holder.name)();")
+        code.line("\(target).Key = \(keys)[\(index)];")
+        let inner = holder.fields[1]
+        fromModel(&code, inner.value, model.element!, modelOwner, target, wired + holder.name + ".", "\(source)[\(keys)[\(index)]]", pooled: isPooledList(inner), conversion)
+        if !pooled { code.line("\(member).Add(\(target));") }
         code.close()
     }
 

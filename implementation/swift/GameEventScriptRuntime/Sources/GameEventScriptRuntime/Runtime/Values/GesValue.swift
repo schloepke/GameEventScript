@@ -39,12 +39,32 @@ enum GesValueKind: Hashable {
     case floatRange
     /// Message signature, arguments and tags.
     case message
+    /// A reference to an object outside the host.
+    case handle
     /// Message-handler signature.
     case handler
+    /// Type value: a reference to a built-in, custom or handle type.
+    case type
+    /// Handler set value: distinct message signatures in their given order.
+    case handlerSet
     /// Lazy built-in numeric series.
     case series
     /// A host-provided external value.
     case external
+    /// Instant: milliseconds since 1970-01-01T00:00Z in the numeric word.
+    case instant
+    /// Date and time of day without a zone: milliseconds since 1970-01-01T00:00.
+    case dateTime
+    /// Calendar day: days since 1970-01-01.
+    case date
+    /// Time of day: milliseconds since midnight.
+    case time
+    /// ISO week: weeks since the week of 1970-01-01.
+    case yearWeek
+    /// Month of a year: months since 1970-01.
+    case yearMonth
+    /// Duration: milliseconds in the numeric word, months and days in a payload when either is not zero.
+    case duration
 }
 
 /// An immutable vector or point's binary64 coordinates.
@@ -93,8 +113,15 @@ public enum GesValueError: Error, Equatable {
     }
 }
 
+// Base of every object a value holds. A native Swift class reference lets ARC use the native retain and release
+// entry points; an `AnyObject` reference would go through the unknown-object entry points, which first test for an
+// Objective-C object (Darwin) and cost an extra call per copy.
+extension GesValue {
+    class Payload {}
+}
+
 // Immutable reference payloads correspond to C# ObjectValue. Scalars never allocate a payload.
-final class GesValueObject<Value> {
+final class GesValueObject<Value>: GesValue.Payload {
     let value: Value
 
     init(_ value: Value) { self.value = value }
@@ -117,7 +144,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     // Same architecture as C#: one numeric word, one object reference, kind, unit and flags.
     // Double.bitPattern gives the Int64/Double union without depending on Swift struct layout.
     private var numericBits: UInt64 = 0
-    private var object: AnyObject?
+    private var object: GesValue.Payload?
     private var storageKind: GesValueKind = .nothing
     private var valueUnit: GesQuantityUnit = .none
     private var flags: UInt8 = 0
@@ -127,6 +154,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
     private static let hasValueFlag: UInt8 = 4
     private static let numericFlag: UInt8 = 8
     private static let objectFlag: UInt8 = 16
+    // A Record whose payload is a GesLazyRecord rather than its fields (specs/PublicApi.md#lazy-records).
+    private static let lazyFlag: UInt8 = 32
     private static let iteratorFlag: UInt8 = 64
     private static let builderFlag: UInt8 = 128
     // These shared payloads contain only immutable empty data, never host values or VM objects.
@@ -145,6 +174,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     // Exact storage kind, including integer versus binary64 range distinctions; the public kind is `valueKind`.
     var kind: GesValueKind { storageKind }
+    // The identity of the payload object, shared by every copy of the value; nil without one.
+    var payloadIdentity: ObjectIdentifier? { object.map(ObjectIdentifier.init) }
 
     /// Portable value kind, the same type kinds as bytecode casts and checks. Integer and binary64 ranges are both
     /// `.range`; records and external values are `.custom`.
@@ -166,8 +197,18 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .record, .external: .custom
         case .integerRange, .floatRange: .range
         case .message: .message
+        case .handle: .handle
         case .handler: .handler
+        case .type: .type
+        case .handlerSet: .handlerSet
         case .series: .series
+        case .instant: .instant
+        case .dateTime: .dateTime
+        case .date: .date
+        case .time: .time
+        case .yearWeek: .yearWeek
+        case .yearMonth: .yearMonth
+        case .duration: .duration
         }
     }
 
@@ -235,7 +276,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
         releaseObject()
     }
 
-    private mutating func setObject(_ kind: GesValueKind, _ value: AnyObject, unit: GesQuantityUnit = .none, hasValue: Bool = true, truth: Bool? = nil, numeric: Bool = false) {
+    private mutating func setObject(_ kind: GesValueKind, _ value: GesValue.Payload, unit: GesQuantityUnit = .none, hasValue: Bool = true, truth: Bool? = nil, numeric: Bool = false) {
         storageKind = kind
         valueUnit = unit
         flags = Self.objectFlag | (hasValue ? Self.hasValueFlag : 0) | (truth == true ? Self.trueFlag : truth == false ? Self.falseFlag : 0) | (numeric ? Self.numericFlag : 0)
@@ -289,20 +330,46 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     // Lists, Maps, Records and Messages keep their nesting depth in the numeric word, which they use for nothing else, so
     // the depth of a new container follows from its items without walking them (specs/HostRuntime.md#value-nesting).
+    // holdsHandleBit of that word marks a container with a handle anywhere inside, so the check for handle refs skips all
+    // others without walking them.
+    static let holdsHandleBit: UInt64 = 1 << 62
+
     var nestingDepth: Int64 {
         switch storageKind {
-        case .list, .map, .record, .message: return Int64(bitPattern: numericBits)
+        case .list, .map, .record, .message: return Int64(bitPattern: numericBits & ~Self.holdsHandleBit)
         default: return 0
         }
     }
 
-    static func containerDepth(_ items: [GesValue]) -> Int64 {
-        var deepest: Int64 = 0
-        for item in items {
-            let depth = item.nestingDepth
-            if depth > deepest { deepest = depth }
+    /// Whether the value is a handle or a container with a handle inside.
+    @_spi(Network) public var mayHoldHandle: Bool { handleBits != 0 }
+
+    private var handleBits: UInt64 {
+        switch storageKind {
+        case .handle: return Self.holdsHandleBit
+        case .list, .map, .record, .message: return numericBits & Self.holdsHandleBit
+        default: return 0
         }
-        return deepest + 1
+    }
+
+    static func containerDepth(_ items: [GesValue], handleKeys: Bool = false) -> Int64 {
+        // One kind test per item: a container contributes its word's depth and handle bit, a handle only the bit.
+        var deepest: UInt64 = 0
+        var handles = handleKeys ? holdsHandleBit : 0
+        for item in items {
+            switch item.storageKind {
+            case .list, .map, .record, .message:
+                let word = item.numericBits
+                handles |= word
+                let depth = word & ~holdsHandleBit
+                if depth > deepest { deepest = depth }
+            case .handle:
+                handles |= holdsHandleBit
+            default:
+                break
+            }
+        }
+        return Int64(bitPattern: (deepest + 1) | (handles & holdsHandleBit))
     }
 
     mutating func setList(_ value: [GesValue]) {
@@ -314,7 +381,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     mutating func setMap(_ map: GesValueMap) {
         setObject(.map, GesValueObject(map), hasValue: map.length != 0)
-        numericBits = UInt64(bitPattern: Self.containerDepth(map.values))
+        numericBits = UInt64(bitPattern: Self.containerDepth(map.values, handleKeys: !map.handleStorage.isEmpty))
     }
 
     mutating func setRecord(typeName: String, entries: [GesMapEntry]) {
@@ -323,8 +390,17 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     mutating func setRecord(typeName: String, fields: GesValueMap) {
         setObject(.record, GesValueObject(GesRecordPayload(name: typeName, fields: fields)), hasValue: fields.length != 0)
-        numericBits = UInt64(bitPattern: Self.containerDepth(fields.values))
+        numericBits = UInt64(bitPattern: Self.containerDepth(fields.values, handleKeys: !fields.handleStorage.isEmpty))
     }
+
+    mutating func setLazyRecord(_ lazy: GesLazyRecord) {
+        setObject(.record, lazy, hasValue: lazy.count != 0)
+        flags |= Self.lazyFlag
+        numericBits = lazy.word()
+    }
+
+    // The lazy form of a Record, also after its map is built, otherwise nil.
+    var lazyRecord: GesLazyRecord? { storageKind == .record && flags & Self.lazyFlag != 0 ? unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self) : nil }
 
     mutating func setIntegerRange(from: Int64, to: Int64, step: Int64 = 1) {
         let range = GesIntegerRange(from: from, to: to, step: step)
@@ -352,10 +428,20 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     mutating func setMessage(_ value: GameEventScriptMessage) {
         setObject(.message, value.storage)
-        numericBits = UInt64(bitPattern: value.storage.nestingDepth)
+        numericBits = UInt64(bitPattern: value.storage.containerWord)
     }
 
     mutating func setHandler(_ value: GesMessageSignature) { setObject(.handler, value.storage) }
+
+    mutating func setTypeReference(_ value: GesValueObject<GesTypeReference>) { setObject(.type, value) }
+
+    mutating func setHandlerSet(_ value: GesValueObject<GesHandlerSetValue>) { setObject(.handlerSet, value) }
+
+    // Safety: `GesHandle` is a public final native Swift class and so cannot derive from the internal payload base.
+    // Its reference is stored reinterpreted as that base: native retain and release act on the object's own header and
+    // metadata, whatever the static class, so its lifetime and deinit are unchanged. Only `handleValue` reads it back,
+    // after testing the handle kind that this setter alone writes, and no member of the base is ever called on it.
+    mutating func setHandle(_ value: GesHandle) { setObject(.handle, unsafeBitCast(value, to: GesValue.Payload.self)) }
 
     mutating func setSeries(_ value: GesSeriesValue) { setObject(.series, GesValueObject(value)) }
 
@@ -363,6 +449,32 @@ public struct GesValue: Hashable, CustomStringConvertible {
         let storage = GesExternalStorage(value: value)
         setObject(.external, storage)
     }
+
+    // The date and time values (specs/Semantics/Time.md) keep their count in the numeric word: milliseconds of an Instant
+    // or DateTime, days of a Date, milliseconds of a Time, weeks of a YearWeek, months of a YearMonth and the milliseconds
+    // of a Duration, whose months and days stand in a shared payload when either is not zero.
+    @inline(__always)
+    mutating func setTemporal(_ kind: GesValueKind, _ count: Int64) {
+        storageKind = kind
+        valueUnit = .none
+        flags = Self.hasValueFlag
+        numericBits = UInt64(bitPattern: count)
+        releaseObject()
+    }
+
+    mutating func setDuration(months: Int64, days: Int64, milliseconds: Int64) {
+        if months == 0 && days == 0 {
+            setTemporal(.duration, milliseconds)
+            return
+        }
+        setObject(.duration, GesValueObject(GesDurationParts(months: months, days: days)))
+        numericBits = UInt64(bitPattern: milliseconds)
+    }
+
+    /// The count of a date or time value, the milliseconds of a Duration.
+    var temporalCount: Int64 { Int64(bitPattern: numericBits) }
+    /// The months and days of a Duration; zero for every other value.
+    var durationParts: GesDurationParts { storageKind == .duration && object != nil ? payload(GesDurationParts.self) : GesDurationParts(months: 0, days: 0) }
 
     mutating func setIterator(_ value: GesIterator) {
         setObject(.nothing, value, hasValue: false)
@@ -377,7 +489,48 @@ public struct GesValue: Hashable, CustomStringConvertible {
     var truth: Bool? { flags & Self.trueFlag != 0 ? true : flags & Self.falseFlag != 0 ? false : nil }
 
     var iteratorValue: GesIterator? { flags & Self.iteratorFlag != 0 ? unsafeDowncast(object!, to: GesIterator.self) : nil }
+    // Safety: the iterator stays referenced by this register while the VM steps it. The caller uses the unretained
+    // reference only within one instruction, during which nothing writes that register, so no retain and release
+    // around each step are needed (they were the most frequent ARC calls of integer-range loops).
+    @inline(__always)
+    var unretainedIntegerRangeIterator: Unmanaged<GesIntegerRangeIterator>? {
+        guard flags & Self.iteratorFlag != 0 else { return nil }
+        let iterator = Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesIterator.self))
+        guard iterator._withUnsafeGuaranteedRef({ $0.isIntegerRange }) else { return nil }
+        return Unmanaged.passUnretained(unsafeDowncast(iterator.takeUnretainedValue(), to: GesIntegerRangeIterator.self))
+    }
+
     var builderValue: GesCollectionBuilder? { flags & Self.builderFlag != 0 ? unsafeDowncast(object!, to: GesCollectionBuilder.self) : nil }
+    /// Whether this value holds no payload object, so copying or overwriting it needs no reference counting.
+    @inline(__always)
+    var isPayloadFree: Bool { object == nil }
+
+    // Copying a value assigns its payload reference, and Swift then calls retain on the source's and release on the
+    // destination's reference even when both are absent (about half of all ARC calls of the compute benchmark). When
+    // neither side holds a payload, the plain fields are the whole value, so this copies them and leaves the absent
+    // payload untouched. Returns false, changing nothing, when either side holds one.
+    /// A copy of this payload-free value built from its fields, so the compiler knows it holds no payload.
+    @inline(__always)
+    var payloadFreeCopy: GesValue {
+        var copy = GesValue()
+        copy.numericBits = numericBits
+        copy.storageKind = storageKind
+        copy.valueUnit = valueUnit
+        copy.flags = flags
+        return copy
+    }
+
+    /// Copies `source` field by field when neither value holds a payload; false otherwise.
+    @inline(__always)
+    mutating func assignPayloadFree(_ source: GesValue) -> Bool {
+        guard object == nil, source.object == nil else { return false }
+        numericBits = source.numericBits
+        storageKind = source.storageKind
+        valueUnit = source.valueUnit
+        flags = source.flags
+        return true
+    }
+
     var isRegisterData: Bool { flags & (Self.iteratorFlag | Self.builderFlag) == 0 }
     var registerValue: GesValue { isRegisterData ? self : .nothing }
 
@@ -468,10 +621,20 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     /// Creates a map from parallel keys and values in scalar key order, keeping the last value for duplicate keys.
     /// Extra keys or values beyond the shorter array are ignored, as in C# `GesValue.GesMap`.
-    public static func map(keys: [String], values: [GesValue]) -> Self { map(zip(keys, values).map { GesMapEntry(key: $0, value: $1) }) }
+    public static func map(keys: [String], values: [GesValue]) -> Self { map(GesValueMap(keys: keys, values: values)) }
 
     /// Creates a map from ordered entries in scalar key order, keeping the last value for duplicate keys.
     public static func map(_ entries: [(key: String, value: GesValue)]) -> Self { map(entries.map { GesMapEntry(key: $0.key, value: $0.value) }) }
+
+    /// Creates a map whose keys are Text or handle values, in any order; the last value of an equal key wins. Text keys
+    /// come first in scalar order, then handle keys in handle order.
+    ///
+    /// - Throws: `GesApiError.invalidArgument` when the counts differ or a key is neither a Text nor a handle.
+    public static func map(keyValues keys: [GesValue], values: [GesValue]) throws(GesApiError) -> Self {
+        guard keys.count == values.count else { throw .invalidArgument("Keys and values differ in length.") }
+        guard let map = GesValueMap.fromKeyValues(keys, values) else { throw .invalidArgument("A Map key is a Text or a handle.") }
+        return .map(map)
+    }
 
     static func map(_ entries: [GesMapEntry]) -> Self {
         var result = Self()
@@ -488,7 +651,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// Creates a Record from parallel field names and values in scalar key order, keeping the last value for duplicate
     /// names. Extra names or values beyond the shorter array are ignored, as in C# `GesValue.GesRecord`.
     public static func record(typeName: String, keys: [String], values: [GesValue]) -> Self {
-        record(typeName: typeName, entries: zip(keys, values).map { GesMapEntry(key: $0, value: $1) })
+        record(typeName: typeName, fields: GesValueMap(keys: keys, values: values))
     }
 
     /// Creates a Record from ordered fields in scalar key order, keeping the last value for duplicate names.
@@ -507,6 +670,35 @@ public struct GesValue: Hashable, CustomStringConvertible {
         result.setRecord(typeName: typeName, fields: fields)
         return result
     }
+
+    /// Creates a lazy Record from an immutable source (specs/PublicApi.md#lazy-records): a Record of the source's type and
+    /// present fields that scripts and APIs cannot tell from an eager one. Its fields are read on demand: a field read
+    /// reads one field, and a use of the whole Record, such as equality, hashing, text, JSON, iteration, `asMap` or
+    /// storing, builds the full map once. Creation reads only the `.handle` and `.nested` fields.
+    ///
+    /// - Parameter source: The immutable snapshot of the fields; see `GesRecordSource` for its contract.
+    /// - Returns: The Record value, whose `recordSource` is `source`.
+    /// - Throws: `GesApiError.invalidArgument` when the present field count lies outside 0 and the shape's field count.
+    public static func record(_ source: any GesRecordSource) throws(GesApiError) -> Self {
+        let shape = source.shape
+        let count = source.presentFieldCount
+        guard count >= 0 && count <= shape.fieldCount else { throw .invalidArgument("The present field count lies outside the shape.") }
+        var result = Self()
+        result.setLazyRecord(GesLazyRecord(source: source, shape: shape, count: count))
+        return result
+    }
+
+    // A lazy Record whose map the root of `parent` pays for, as a projection of `parent` does (specs/HostRuntime.md#lazy-records).
+    static func record(_ source: any GesRecordSource, chargingTo parent: GesLazyRecord) -> Self {
+        let lazy = GesLazyRecord(source: source, shape: source.shape, count: source.presentFieldCount)
+        lazy.chargeTo(parent)
+        var result = Self()
+        result.setLazyRecord(lazy)
+        return result
+    }
+
+    /// The source of a lazy Record, otherwise nil.
+    public var recordSource: (any GesRecordSource)? { lazyRecord?.source }
 
     /// Creates an exact lazy Int64 range; a zero step or incompatible direction yields the canonical empty range.
     public static func integerRange(from: Int64, to: Int64, step: Int64 = 1) -> Self {
@@ -531,10 +723,39 @@ public struct GesValue: Hashable, CustomStringConvertible {
         return result
     }
 
+    /// Wraps a handle as a value.
+    public static func handle(_ value: GesHandle) -> Self {
+        var result = Self()
+        result.setHandle(value)
+        return result
+    }
+
     /// Wraps a message signature as a Handler value.
     public static func handler(_ value: GesMessageSignature) -> Self {
         var result = Self()
         result.setHandler(value)
+        return result
+    }
+
+    /// Wraps a type reference as a type value.
+    public static func type(_ reference: GesTypeReference) -> Self {
+        var result = Self()
+        result.setTypeReference(GesValueObject(reference))
+        return result
+    }
+
+    /// Creates a handler set value of distinct signatures in the given order.
+    ///
+    /// - Parameter signatures: The signatures; their order is part of the value.
+    /// - Throws: `GesApiError.invalidArgument` when a signature repeats.
+    public static func handlerSet(_ signatures: [GesMessageSignature]) throws(GesApiError) -> Self {
+        guard let set = GesHandlerSetValue.make(signatures) else { throw .invalidArgument("A handler set holds each signature once.") }
+        return handlerSet(set)
+    }
+
+    static func handlerSet(_ set: GesValueObject<GesHandlerSetValue>) -> Self {
+        var result = Self()
+        result.setHandlerSet(set)
         return result
     }
 
@@ -571,6 +792,9 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public var isNumeric: Bool { flags & Self.numericFlag != 0 }
     /// Whether the value represents absence.
     public var isNothing: Bool { kind == .nothing }
+
+    // The immutable object a value holds, as C#'s ObjectValue; nil for scalars.
+    var payloadObject: AnyObject? { object }
     /// Whether a quantity unit other than none is attached.
     public var hasUnit: Bool { unit != .none }
     /// False for Nothing or an empty text/collection/range; true for other values, including false and zero.
@@ -597,7 +821,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .list: listValue!.count
         case .dice: diceRolls!.count
         case .bytes: bytesValue!.count
-        case .map, .record: asMap!.length
+        case .map: asMap!.length
+        case .record: lazyRecord?.count ?? asMap!.length
         case .external: externalStorage!.definition.fields.count
         case .integerRange: Int(min(integerRangeValue!.count, Int64(Int32.max)))
         case .floatRange: Int(min(floatRangeValue!.count, Int64(Int32.max)))
@@ -627,11 +852,29 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public var diceRolls: [Int32]? { kind == .dice ? payload([Int32].self) : nil }
     /// Stored bytes, or nil for other kinds.
     public var bytesValue: [UInt8]? { kind == .bytes ? payload([UInt8].self) : nil }
-    /// Stored Map or Record fields, otherwise nil; does not invoke external field getters.
+
+    // Safety: this value keeps its payload referenced for the whole call, and the payload is immutable, so the lookup
+    // borrows the map in place through an unretained reference instead of copying the `GesValueMap` (three array
+    // retains and releases). Only the found entry is copied out.
+    /// The entry of a Map or the field of a Record named `key`, Nothing when absent; nil for every other kind.
+    @inline(__always)
+    func borrowedMapEntry(_ key: String) -> GesValue? {
+        switch kind {
+        case .map:
+            return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { $0.value.get(key) ?? .nothing }
+        case .record:
+            if flags & Self.lazyFlag != 0 { return unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self).field(named: key) }
+            return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesRecordPayload>.self))._withUnsafeGuaranteedRef { $0.value.fields.get(key) ?? .nothing }
+        default: return nil
+        }
+    }
+
+    /// Stored Map or Record fields, otherwise nil; does not invoke external field getters. A lazy Record builds its full
+    /// map on the first call and keeps it.
     public var asMap: GesValueMap? {
         switch kind {
         case .map: payload(GesValueMap.self)
-        case .record: payload(GesRecordPayload.self).fields
+        case .record: flags & Self.lazyFlag != 0 ? unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self).map : payload(GesRecordPayload.self).fields
         default: nil
         }
     }
@@ -640,6 +883,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// or Point. A missing name and every other value, including an external value, give Nothing; external field
     /// getters are not invoked, and a stored Nothing reads like a missing name.
     public subscript(name: String) -> GesValue {
+        if let lazy = lazyRecord { return lazy.field(named: name) }
         if let map = asMap { return map.get(name) ?? .nothing }
         guard let spatial = spatialValue else { return .nothing }
         switch name {
@@ -660,7 +904,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// Declared Record or external type name, otherwise nil.
     public var customTypeName: String? {
         switch kind {
-        case .record: payload(GesRecordPayload.self).name
+        case .record: flags & Self.lazyFlag != 0 ? unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self).shape.typeName : payload(GesRecordPayload.self).name
         case .external: externalStorage!.definition.name
         default: nil
         }
@@ -671,8 +915,15 @@ public struct GesValue: Hashable, CustomStringConvertible {
     public var floatRangeValue: GesFloatRange? { kind == .floatRange ? payload(GesFloatRange.self) : nil }
     /// Stored Message, or nil for other kinds.
     public var messageValue: GameEventScriptMessage? { kind == .message ? .init(storage: unsafeDowncast(object!, to: GesMessageStorage.self)) : nil }
+    /// Stored handle, or nil for other kinds.
+    public var handleValue: GesHandle? { kind == .handle ? unsafeBitCast(object.unsafelyUnwrapped, to: GesHandle.self) : nil }
     /// Stored Handler signature, or nil for other kinds.
     public var signatureValue: GesMessageSignature? { kind == .handler ? .init(storage: unsafeDowncast(object!, to: GesSignatureStorage.self)) : nil }
+    /// Type reference of a type value, or nil for other kinds.
+    public var typeReference: GesTypeReference? { kind == .type ? payload(GesTypeReference.self) : nil }
+    /// Signatures of a handler set value in their order, or nil for other kinds.
+    public var handlerSetValue: [GesMessageSignature]? { kind == .handlerSet ? payload(GesHandlerSetValue.self).signatures : nil }
+    var handlerSetPayload: GesHandlerSetValue? { kind == .handlerSet ? payload(GesHandlerSetValue.self) : nil }
     /// Stored series descriptor, or nil for other kinds.
     @_spi(Compiler) public var seriesValue: GesSeriesValue? { kind == .series ? payload(GesSeriesValue.self) : nil }
 
@@ -692,9 +943,14 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .integerRange: return a.integerRangeValue == b.integerRangeValue
         case .floatRange: return a.floatRangeValue == b.floatRangeValue
         case .message: return a.messageValue == b.messageValue
+        case .handle: return a.handleValue! == b.handleValue!
         case .handler: return a.signatureValue == b.signatureValue
+        case .type: return a.typeReference == b.typeReference
+        case .handlerSet: return a.handlerSetPayload == b.handlerSetPayload
         case .series: return a.seriesValue == b.seriesValue
         case .external: return a.externalStorage == b.externalStorage
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth: return a.numericBits == b.numericBits
+        case .duration: return a.numericBits == b.numericBits && a.durationParts == b.durationParts
         }
     }
 
@@ -717,9 +973,15 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .integerRange: hasher.combine(integerRangeValue!)
         case .floatRange: hasher.combine(floatRangeValue!)
         case .message: hasher.combine(messageValue!)
+        case .handle: hasher.combine(handleValue!)
         case .handler: hasher.combine(signatureValue!)
+        case .type: hasher.combine(typeReference!)
+        case .handlerSet: hasher.combine(handlerSetPayload!)
         case .series: hasher.combine(seriesValue!)
         case .external: hasher.combine(externalStorage!)
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            hasher.combine(numericBits)
+            hasher.combine(durationParts)
         }
     }
 
@@ -766,7 +1028,11 @@ public struct GesValue: Hashable, CustomStringConvertible {
             return "[" + values.map(\.nestedText).joined(separator: ", ") + "]"
         case .map:
             let map = asMap!
-            return (map.length == 0 ? "[:" : "[") + map.entries.map { (GesText.isLowerName($0.key) ? $0.key : GesText.quoted($0.key)) + ": " + $0.value.nestedText }.joined(separator: ", ") + "]"
+            return (map.length == 0 ? "[:" : "[")
+                + (0..<map.length).map { index in
+                    let key = map.key(at: index)
+                    return (map.handleKey(at: index) != nil || GesText.isLowerName(key) ? key : GesText.quoted(key)) + ": " + map.value(at: index).nestedText
+                }.joined(separator: ", ") + "]"
         case .record:
             let name = customTypeName!
             let map = asMap!
@@ -786,13 +1052,17 @@ public struct GesValue: Hashable, CustomStringConvertible {
             }.joined(separator: ", ")
             let tags = value.tags.isEmpty ? "" : " with " + value.tags.map { "#" + $0 }.joined(separator: ", ")
             return ":Message(" + value.name + "(" + arguments + ")" + tags + ")"
+        case .handle: return handleValue!.description
         case .handler:
             let value = signatureValue!
             return ":Handler(" + value.signatureId.split(separator: ",", omittingEmptySubsequences: false).joined(separator: ", ") + ")"
+        case .type: return ":Type(" + typeReference!.text + ")"
+        case .handlerSet: return handlerSetPayload!.text
         case .series:
             let value = seriesValue!
             return ":Series(\(value.signatureID), offset: \(value.offset))"
         case .external: return "Custom"
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: return temporalText
         }
     }
 

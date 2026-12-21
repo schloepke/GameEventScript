@@ -13,6 +13,7 @@ extension GesNetworkConnection {
     /// - Throws: `GesApiError.invalidArgument` when the buffer holds fewer than 1200 bytes.
     public func transmit(into buffer: UnsafeMutableRawBufferPointer) throws -> Int {
         if buffer.count < Wire.minimumPacketBytes { throw GesApiError.invalidArgument("The buffer holds at least 1200 bytes.") }
+        if forward != nil { return try resumeTarget?.transmit(into: buffer) ?? 0 }
         // A stream packet is written behind room for the longest prefix of a 65535-byte packet and then moved.
         let prefix = transport == .stream ? 3 : 0
         let packet = UnsafeMutableRawBufferPointer(rebasing: buffer[prefix...])
@@ -20,7 +21,7 @@ extension GesNetworkConnection {
         if closePending {
             length = sealing ? writeSealedClose(packet) : writeClose(packet)
             closePending = false
-        } else if state == .closed {
+        } else if state == .closed || detached {
             return 0
         } else if isClient && !helloSent {
             let hello = writeHello(packet)
@@ -41,6 +42,8 @@ extension GesNetworkConnection {
             length = writeWelcome(packet)
             welcomePending = false
         } else if state == .connected {
+            serveDeferred()
+            if state != .connected { return 0 }
             let limit = Int(min(sendPacketLimit, Int64(packet.count)))
             length = encrypted ? writeSealedData(packet, limit) : datagram ? writeDatagramData(packet, limit) : writeData(packet, limit)
             if length == 0 { return 0 }
@@ -100,7 +103,7 @@ extension GesNetworkConnection {
         var position = Wire.writeVarint(packet, start, Wire.version)
         position = Wire.writeVarint(packet, position, UInt32(maxPacketBytes))
         position = Wire.writeVarint(packet, position, UInt32(maxBaseline))
-        return writeTransferLimits(packet, position)
+        return writeWelcomeResume(packet, writeTransferLimits(packet, position))
     }
 
     // Writes the transfer limit and the mask of the compressions this side accepts.
@@ -165,22 +168,28 @@ extension GesNetworkConnection {
         return position
     }
 
-    // Writes fragments of reliable or bulk messages until the packet is full or the queue is empty.
+    // Writes fragments of reliable or bulk messages until the packet is full or every message is written. A written
+    // message stays in the queue until the peer acknowledges this packet (specs/Network.md#retention).
     private func writeQueue(_ queue: GesNetworkSendQueue, _ nextId: inout UInt16, _ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ limit: Int) -> Int {
         var position = position
-        while queue.count > 0 {
-            if queue.preassigned && queue.isCancelled(0) {
-                // A cancelled transfer tells the peer in queue order; one the peer refused needs no cancel.
-                let code = queue.code(0)
-                if !code.isEmpty {
-                    if limit - position < Self.cancelFrameSize(queue.currentRoute, code) { break }
-                    position = Self.writeCancelFrame(packet, position, queue.currentRoute, queue.entryId(0), code)
+        while queue.hasUnwritten {
+            let index = queue.written
+            if queue.preassigned && queue.isCancelled(index) {
+                // A cancelled transfer tells the peer in queue order and waits for the acknowledgement; one the peer
+                // refused needs no cancel and leaves once the messages before it have left.
+                let code = queue.code(index)
+                if code.isEmpty {
+                    queue.markWritten(-1)
+                    queue.release(ackedIndex)
+                    continue
                 }
-                queue.pop()
+                if limit - position < Self.cancelFrameSize(queue.currentRoute, code) { break }
+                position = Self.writeCancelFrame(packet, position, queue.currentRoute, queue.entryId(index), code)
+                queue.markWritten(sentCount)
                 continue
             }
 
-            let id = queue.preassigned ? queue.entryId(0) : queue.started ? queue.id : nextId
+            let id = queue.preassigned ? queue.entryId(index) : queue.started ? queue.id : nextId
             let offset = queue.offset
             let route = queue.currentRoute
             var chunk = 0
@@ -201,7 +210,7 @@ extension GesNetworkConnection {
             queue.offset += chunk
             if queue.offset < queue.currentLength { break }
             topics[route]?.markSent(sentCount)
-            queue.pop()
+            queue.markWritten(sentCount)
         }
         return position
     }
@@ -211,7 +220,7 @@ extension GesNetworkConnection {
     private func writeLatest(_ route: Int, _ slot: GesNetworkLatestSlot, _ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ limit: Int) -> Int {
         let topic = topics[route]
         var position = position
-        while slot.hasCurrent {
+        while slot.hasCurrent && !barred(slot) {
             let id = slot.started ? slot.id : slot.nextId
             let offset = slot.offset
             var chunk = 0

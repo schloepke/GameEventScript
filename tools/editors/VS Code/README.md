@@ -3,16 +3,19 @@
 
 # Game Event Script for Visual Studio Code
 
-Syntax highlighting for `.ges` source and `.gesa` assembler dumps, including
-embedded GES source in dumps. Includes line comments, GES bracket pairing and
-automatic bracket indentation, GESA `.region` folding, and GES snippets:
-`ges-on`, `ges-iflet`, `ges-fold`, `ges-reduce`, and `ges-after`.
+Syntax highlighting for `.ges` source, `.gesa` assembler dumps (including
+embedded GES source), `.gesd` documents and `.gess` schemas. Includes line comments, GES bracket pairing and
+automatic bracket indentation, GESA `.region` folding, syntax completions
+(keywords, built-in types and collection selectors, shared with Sublime Text and
+TextMate) and snippets: `ges-on`, `ges-iflet`, `ges-fold`, `ges-reduce`,
+`ges-after`, `ges-handle`, `ges-transaction` and `ges-change-request` for GES, and
+`gess-block-word`, `gess-block-value`, `gess-block-body` and `gess-trim-text` for schemas.
 
 Markdown fenced blocks tagged `ges`, `gesa`, `gesd` or `gess` are highlighted both in the source
 editor and in VS Code's built-in Markdown preview. Backtick and tilde fences are
 supported, including uppercase language names. The editor uses the selected
 theme; the preview uses a light/dark palette and preserves high-contrast text.
-Both use the same GES/GESA TextMate grammars, including GES embedded in dumps.
+Both use the same TextMate grammars, including GES embedded in dumps.
 
 ## Binary viewer
 
@@ -31,8 +34,8 @@ default reader limits and shows at most 4 MB of source text, of which it highlig
 the CLI and workspace trust. Use **Reopen Editor With…** for another editor.
 
 Highlighting needs no CLI or account. Optional commands use the installed GES
-CLI; no compiler or runtime is bundled. Semantic completion and debugging are
-not provided.
+CLI; no compiler or runtime is bundled. Completion is syntax-only; semantic
+completion and debugging are not provided.
 
 ## CLI commands
 
@@ -82,8 +85,8 @@ In VS Code:
 1. Open the Command Palette (`Cmd+Shift+P` on macOS).
 2. Choose **Extensions: Install from VSIX...** and select
    `tools/editors/VS Code/GameEventScript-VSCode.vsix`.
-3. Reload the window if prompted and open a `.ges` or `.gesa` file.
-   The status bar should show **Game Event Script** or **Game Event Script Assembler**.
+3. Reload the window if prompted and open a `.ges`, `.gesa`, `.gesd` or `.gess` file.
+   The status bar should show the file's language, such as **Game Event Script**.
 
 Alternatively, if `code` is available on your PATH:
 
@@ -112,9 +115,11 @@ under `artifacts`. Commit the updated VSIX together with its sources. The script
 does not publish or install the extension.
 
 Edit the canonical JSON TextMate grammars under `tools/editors/TextMate` and
-the snippets in `tools/editors/support/completions.json`, then run
+the completions and snippets in `tools/editors/support/completions.json` (the
+provider is `tools/editors/support/ges-completions.js`), then run
 `python3 scripts/sync-editor-bundles.py`. Do not hand-edit this extension's
-generated `syntaxes`, `snippets`, or `LICENSE` files.
+generated `syntaxes`, `snippets`, `completions.json`, `ges-completions.js`, or
+`LICENSE` files.
 
 The manifest and language configurations are maintained here. Verify with
 `python3 scripts/sync-editor-bundles.py --check` and

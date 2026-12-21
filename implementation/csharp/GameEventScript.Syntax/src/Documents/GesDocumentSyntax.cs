@@ -23,7 +23,33 @@ internal enum GesDocumentNodeKind : byte
     Form,
     // The message of `:Message(Done(v: 1))` before its tags.
     Message,
-    Handler
+    Handler,
+    // The type value of `:Type(:Quantity(m))`, its canonical reference text in Name.
+    TypeValue,
+    // The handler set of `:HandlerSet(Stop(), Go(x))`, its Handler nodes in Children.
+    HandlerSet,
+    // A handle in its text form, built by Runtime.
+    Handle,
+    // A store reference such as `@hull.light`, which a store replaces by a handle (specs/Documents.md#references).
+    Reference,
+    // A bare name that only a field type gives a value, such as `fault.text` or `SetLevel(level)`, read against a schema
+    // (specs/Documents.md#type-directed-names); its pending error is the one plain reading reports.
+    Name,
+    // A block `head positional, label: value { body }` read against a schema (specs/Documents.md#blocks): the head word
+    // in Name, the labelled values in Labels, Children and KeyOffsets, the optional Positional value and Body List, the
+    // offset of the body's `{` in Offset (-1 without a body), and the error reading reported for it before blocks.
+    Block
+}
+
+// How a bare name is written.
+internal enum GesDocumentNameForm : byte
+{
+    // `fault.text` or `GeneratorActions`: names joined by `.`.
+    Word,
+    // `SetLevel(level, _)`: a message name with its labels.
+    Signature,
+    // `@Generator`, `@Generator(:P)`, `:Navigation` or `:Quantity(m)`: a type reference, in its canonical text.
+    Type
 }
 
 /// <summary>
@@ -38,7 +64,7 @@ internal sealed class GesDocumentNode
 
     internal GesDocumentNodeKind Kind { get; }
 
-    // The Text value, the tag name, the lowercase form type or the message name.
+    // The Text value, the tag name, the lowercase form type, the message name, the handle text or the reference name.
     internal string Name { get; private init; } = "";
 
     internal bool Boolean { get; private init; }
@@ -67,8 +93,44 @@ internal sealed class GesDocumentNode
 
     internal int[] KeyOffsets { get; private init; } = [];
 
+    // Whether each Map key is a handle in its text form rather than a Text; empty when no key is.
+    internal bool[] HandleKeys { get; private init; } = [];
+
     // The UTF-16 offset of a form's `:`, where construction errors point.
     internal int Offset { get; private init; }
+
+    // Whether a reference or complete handle of a store ends with `~`, which pins it to the named entry's hash.
+    internal bool Pinned { get; private init; }
+
+    // How a bare name is written, and the error plain reading reports for it.
+    internal GesDocumentNameForm NameForm { get; private init; }
+
+    internal GesDocumentDiagnostic? Pending { get; private init; }
+
+    // A block's positional value and body List, or null.
+    internal GesDocumentNode? Positional { get; private init; }
+
+    internal GesDocumentNode? Body { get; private init; }
+
+    // The explicit value a schema check gives a bare name: a Text, type value, handler or handler set node; for a block or a
+    // lone word that spells a record, the record's Map node (specs/Schemas.md#document-checking).
+    internal GesDocumentNode? Resolved { get; set; }
+
+    // The first bare name or block of a value in reading order, or null; a block comes before its parts.
+    internal static GesDocumentNode? FirstName(GesDocumentNode node)
+    {
+        if (node.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block) return node;
+        foreach (var child in node.Children)
+            if (FirstName(child) is { } name)
+                return name;
+        return null;
+    }
+
+    internal static GesDocumentNode BareName(GesDocumentNameForm form, string name, string[] labels, GesDocumentDiagnostic pending)
+        => new(GesDocumentNodeKind.Name) { NameForm = form, Name = name, Labels = labels, Pending = pending };
+
+    internal static GesDocumentNode Block(string head, GesDocumentNode? positional, string[] labels, GesDocumentNode[] values, int[] labelOffsets, GesDocumentNode? body, int open, GesDocumentDiagnostic pending)
+        => new(GesDocumentNodeKind.Block) { Name = head, Positional = positional, Labels = labels, Children = values, KeyOffsets = labelOffsets, Body = body, Offset = open, Pending = pending };
 
     internal static GesDocumentNode Text(string value) => new(GesDocumentNodeKind.Text) { Name = value };
 
@@ -82,7 +144,59 @@ internal sealed class GesDocumentNode
 
     internal static GesDocumentNode List(GesDocumentNode[] items) => new(GesDocumentNodeKind.List) { Children = items };
 
-    internal static GesDocumentNode Map(string[] keys, GesDocumentNode[] values, int[]? keyOffsets = null) => new(GesDocumentNodeKind.Map) { KeyOffsets = keyOffsets ?? [], Labels = keys, Children = values };
+    internal static GesDocumentNode Map(string[] keys, GesDocumentNode[] values, int[]? keyOffsets = null, bool[]? handleKeys = null)
+        => new(GesDocumentNodeKind.Map) { KeyOffsets = keyOffsets ?? [], Labels = keys, Children = values, HandleKeys = handleKeys ?? [] };
+
+    internal static GesDocumentNode Handle(string text, bool pinned = false) => new(GesDocumentNodeKind.Handle) { Name = text, Pinned = pinned };
+
+    internal static GesDocumentNode Reference(string name, bool pinned) => new(GesDocumentNodeKind.Reference) { Name = name, Pinned = pinned };
+
+    // Whether a Map key is a handle or a reference; its label holds the text with the `@`.
+    internal bool IsHandleKey(int index) => HandleKeys.Length > 0 && HandleKeys[index];
+
+    // Whether a Map key is a reference: a handle key whose label has no type, as `@scout` has none.
+    internal bool IsReferenceKey(int index) => IsHandleKey(index) && Labels[index].IndexOf(':') < 0;
+
+    // A copy with other labels and children, which a store uses to replace references.
+    internal GesDocumentNode With(string[] labels, GesDocumentNode[] children) => new(Kind)
+    {
+        Name = Name,
+        Boolean = Boolean,
+        Number = Number,
+        Labels = labels,
+        Children = children,
+        Rolls = Rolls,
+        Bytes = Bytes,
+        X = X,
+        Y = Y,
+        Z = Z,
+        Unit = Unit,
+        Start = Start,
+        KeyOffsets = KeyOffsets,
+        HandleKeys = HandleKeys,
+        Offset = Offset,
+        Pinned = Pinned,
+        NameForm = NameForm,
+        Pending = Pending,
+        Positional = Positional,
+        Body = Body,
+        Resolved = Resolved
+    };
+
+    // A copy of a block with other parts, which a store uses to replace references.
+    internal GesDocumentNode WithParts(GesDocumentNode? positional, GesDocumentNode[] children, GesDocumentNode? body) => new(Kind)
+    {
+        Name = Name,
+        Labels = Labels,
+        Children = children,
+        Start = Start,
+        KeyOffsets = KeyOffsets,
+        Offset = Offset,
+        Pending = Pending,
+        Positional = positional,
+        Body = body,
+        Resolved = Resolved
+    };
 
     internal static GesDocumentNode Dice(int[] rolls) => new(GesDocumentNodeKind.Dice) { Rolls = rolls };
 
@@ -98,6 +212,10 @@ internal sealed class GesDocumentNode
         => new(GesDocumentNodeKind.Message) { Name = name, Labels = labels, Children = arguments, Offset = offset };
 
     internal static GesDocumentNode Handler(string name, string[] labels) => new(GesDocumentNodeKind.Handler) { Name = name, Labels = labels };
+
+    internal static GesDocumentNode TypeValue(string reference) => new(GesDocumentNodeKind.TypeValue) { Name = reference };
+
+    internal static GesDocumentNode HandlerSet(GesDocumentNode[] handlers) => new(GesDocumentNodeKind.HandlerSet) { Children = handlers };
 }
 
 internal enum GesDocumentSchemaSyntax : byte
@@ -120,6 +238,7 @@ internal sealed record GesDocumentDiagnostic(string Code, int Start, int End, st
     internal const string DuplicateKey = "document.duplicateKey";
     internal const string UnquotedText = "document.unquotedText";
     internal const string UnknownUnit = "document.unknownUnit";
+    internal const string AmbiguousUnit = "document.ambiguousUnit";
     internal const string InvalidLiteral = "document.invalidLiteral";
     internal const string UnknownType = "document.unknownType";
     internal const string UnexpectedToken = "document.unexpectedToken";
@@ -128,6 +247,8 @@ internal sealed record GesDocumentDiagnostic(string Code, int Start, int End, st
     internal const string InvalidSchemaHeader = "document.invalidSchemaHeader";
     internal const string MisplacedSchemaHeader = "document.misplacedSchemaHeader";
     internal const string LimitExceeded = "document.limitExceeded";
+    internal const string InvalidHandle = "document.invalidHandle";
+    internal const string UnexpectedModule = "document.unexpectedModule";
 
     // The English explanation of an error code for highlighters and tools; it is not part of the contract.
     internal static string Explain(string code, string? limitName, int limitValue) => code switch
@@ -137,13 +258,16 @@ internal sealed record GesDocumentDiagnostic(string Code, int Start, int End, st
         DuplicateKey => "This key is already used in its container.",
         UnquotedText => "Text values must be quoted.",
         UnknownUnit => "The number has an unknown unit.",
+        AmbiguousUnit => "The data unit is ambiguous; write kB or KiB, or kB/s or KiB/s for a rate.",
         InvalidLiteral => "This is not a valid literal.",
         UnknownType => "Documents know only the built-in types.",
         UnexpectedToken => "An entry, separator or closing bracket is expected here.",
         UnclosedBracket => "This bracket is never closed.",
         UnclosedText => "This Text is never closed.",
-        InvalidSchemaHeader => "A schema header names one record type or a schema file.",
+        InvalidSchemaHeader => "A schema header names one record type or a schema file; a store header one or more distinct handle types.",
         MisplacedSchemaHeader => "The schema header must come before the first entry.",
+        InvalidHandle => "This is not a handle, or a handle key has a version.",
+        UnexpectedModule => "Module blocks belong only in the body of one store type.",
         LimitExceeded => $"The document exceeds {limitName ?? "a limit"} ({limitValue}).",
         _ => "This is not a valid document."
     };
@@ -166,6 +290,12 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
     internal string SchemaName { get; } = schemaName;
 
     internal GesDocumentDiagnostic? Diagnostic { get; } = diagnostic;
+
+    // Whether a value is a bare name, which only a schema check gives a value.
+    internal bool HasNames { get; init; }
+
+    // The offsets of the head words of the blocks read before any error, in text order.
+    internal int[] BlockHeads { get; init; } = [];
 
     /// <summary>The 1-based line and column of a UTF-16 offset, in Unicode scalars; CRLF is one line break and a
     /// leading byte order mark is not counted.</summary>
@@ -191,4 +321,89 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
         }
         return (line, column);
     }
+}
+
+internal enum GesStoreItemKind : byte
+{
+    // An `import 'path'` of a further store file, in a body or at the root of a file of several types.
+    Import,
+    // `key: value` in a body or in a module block.
+    Entry,
+    // `key: import 'path'`, whose state comes from a state document.
+    EntryImport,
+    // The opening `@Type {` of a section; its key is the type name and its key offset that of the `@`.
+    Section
+}
+
+/// <summary>One item of a store file: an entry with its module, key and value, an import with its path, or the
+/// opening of a section.</summary>
+internal sealed class GesStoreItem(GesStoreItemKind kind, string section, string module, string key, int keyOffset, GesDocumentNode? value, string path, int pathOffset, GesStoreKey? name = null)
+{
+    internal GesStoreItemKind Kind { get; } = kind;
+
+    // The type name of the body holding the item, without `@`: the section's, or the header's type at the root of a
+    // file of one type; empty for an import at the root of a file of several types.
+    internal string Section { get; } = section;
+
+    // The module name of the block holding the entry, empty at the root.
+    internal string Module { get; } = module;
+
+    internal string Key { get; } = key;
+
+    internal int KeyOffset { get; } = keyOffset;
+
+    // The entry's Map value, which may contain references.
+    internal GesDocumentNode? Value { get; } = value;
+
+    // The import path as written, and the offset of its opening quote.
+    internal string Path { get; } = path;
+
+    internal int PathOffset { get; } = pathOffset;
+
+    // How an entry's key is written: quoting and part; null for an import or a section.
+    internal GesStoreKey? Name { get; } = name;
+}
+
+/// <summary>
+/// The written form of an entry's key: whether the id segment is quoted, the part after `/` and whether it is quoted, and the
+/// offset of the module name of the block holding the entry. The store reader interprets it by the type's id form.
+/// </summary>
+internal sealed class GesStoreKey(string id, bool idQuoted, string? part, bool partQuoted, int moduleOffset)
+{
+    // The id segment's value: the text of a bare segment, the Text of a quoted one.
+    internal string Id { get; } = id;
+
+    internal bool IdQuoted { get; } = idQuoted;
+
+    // The part's value, null without a part.
+    internal string? Part { get; } = part;
+
+    internal bool PartQuoted { get; } = partQuoted;
+
+    // The offset of the module name, -1 outside a module block.
+    internal int ModuleOffset { get; } = moduleOffset;
+}
+
+/// <summary>
+/// A read store file (specs/Documents.md#store-files): its handle types and items, or the first error. A text
+/// without a <c>:Store</c> header is no store file and has no error.
+/// </summary>
+internal sealed class GesStoreSyntax(string text, bool isStore, string[] typeNames, int headerOffset, GesStoreItem[] items, GesDocumentDiagnostic? diagnostic)
+{
+    internal string Text { get; } = text;
+
+    internal bool IsStore { get; } = isStore;
+
+    // The distinct handle type names of the header in written order, without `@`.
+    internal string[] TypeNames { get; } = typeNames;
+
+    // The offset of the header's `:`.
+    internal int HeaderOffset { get; } = headerOffset;
+
+    internal GesStoreItem[] Items { get; } = items;
+
+    internal GesDocumentDiagnostic? Diagnostic { get; } = diagnostic;
+
+    // The offsets of the head words of the blocks read before any error, in text order.
+    internal int[] BlockHeads { get; init; } = [];
 }

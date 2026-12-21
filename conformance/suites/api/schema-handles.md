@@ -303,7 +303,7 @@ schema: {"handle": {"canonical": "gess1\nhandle X\nid Number integer between 0e0
 
 ## Test: an id of a named type
 
-An id may name a named type of one alternative that is an id; the canonical form and hash are those of the id written in place. *Since: Unreleased.*
+An id may name a named type of one alternative that is an id; the canonical form and hash are those of the id written in place. *Since: 0.7.0.*
 
 ### Case description
 
@@ -373,7 +373,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Part attached Root\npart Number 
 ## Test: named ids and parts on the wire
 
 An id and a part of named types encode like the types written in place; the generation layout names them. *Since:
-Unreleased.*
+0.7.0.*
 
 ### Case description
 
@@ -466,7 +466,7 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ## Test: the removed block form
 
-A handle type is written with clauses; the block `as { id: …, version: … }` is a syntax error that names them. *Since: Unreleased.*
+A handle type is written with clauses; the block `as { id: …, version: … }` is a syntax error that names them. *Since: 0.7.0.*
 
 ### Case description
 
@@ -968,7 +968,7 @@ exponent outside them. The expected hash is the SHA-256 of
 {"entries":[{"key":"level","value":{"type":"Number","unit":"","value":"0.1"}},{"key":"spot","value":{"type":"Point","unit":"m","x":"10000000000000000","y":"1e17","z":"1.5e-5"}},{"key":"tiny","value":{"type":"Number","unit":"","value":"5e-324"}},{"key":"zero","value":{"type":"Number","unit":"","value":"0"}}],"name":"Probe","type":"Record"}
 ```
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1024,7 +1024,7 @@ latter as lowercase `\u00xx`; everything else is UTF-8. The expected hash is the
 {"entries":[{"key":"armed","value":{"type":"Boolean","value":false}},{"key":"copy","value":{"type":"Number","unit":"","value":"3"}},{"key":"inner","value":{"entries":[{"key":"radius","value":{"type":"Number","unit":"m","value":"1"}}],"name":"Ring","type":"Record"}},{"key":"level","value":{"type":"Number","unit":"","value":"3"}},{"key":"rings","value":{"items":[{"entries":[{"key":"label","value":{"type":"Text","value":"o"}},{"key":"radius","value":{"type":"Number","unit":"m","value":"2"}}],"name":"Ring","type":"Record"},{"entries":[{"key":"radius","value":{"type":"Number","unit":"m","value":"3"}}],"name":"Ring","type":"Record"}],"type":"List"}},{"key":"share","value":{"type":"Percentage","value":"0.25"}},{"key":"speed","value":{"type":"Number","unit":"m/s","value":"2.5"}},{"key":"target","value":{"id":{"type":"Number","unit":"","value":"7"},"name":"Target","type":"Handle"}},{"key":"title","value":{"type":"Text","value":"Tab\u0009\"q\"\\ 😀 \u0001 é"}}],"name":"Probe","type":"Record"}
 ```
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1050,7 +1050,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Probed\nid Number integer betwee
 
 The state of the previous case as lazy Records, whose absent fields are left out as Nothing is, gives the same hash.
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1512,7 +1512,7 @@ schema: {"decoded": {"value": {"type": ":Memory", "entries": [{"key": "pinned", 
 
 ## Test: a document with handles
 
-Document checking accepts handles of the field's type, a pinned handle with a version and a handle Map. *Since: Unreleased.*
+Document checking accepts handles of the field's type, a pinned handle with a version and a handle Map. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1537,7 +1537,7 @@ schema:
 
 ## Test: a document handle of another type
 
-A handle whose type is not the field's is `document.fieldType` at the handle. *Since: Unreleased.*
+A handle whose type is not the field's is `document.fieldType` at the handle. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1565,7 +1565,7 @@ schema:
 
 ## Test: a document handle id outside its range
 
-An id outside the id's range is `document.outOfRange` at the handle. *Since: Unreleased.*
+An id outside the id's range is `document.outOfRange` at the handle. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1593,7 +1593,7 @@ schema:
 
 ## Test: a document pinned handle without a version
 
-A pinned field needs a version or a ref. *Since: Unreleased.*
+A pinned field needs a version or a ref. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1621,7 +1621,7 @@ schema:
 
 ## Test: a document version of a type without versions
 
-A type with `version: :Nothing` takes no version. *Since: Unreleased.*
+A type with `version: :Nothing` takes no version. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1649,7 +1649,7 @@ schema:
 
 ## Test: a document handle Map with a Text key
 
-Every key of a handle Map is a handle of its key type. *Since: Unreleased.*
+Every key of a handle Map is a handle of its key type. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1677,7 +1677,7 @@ schema:
 
 ## Test: a document version on an unpinned field
 
-Only an `@Name~` field takes a version; one on an `@Name` field is `document.unexpectedVersion` at the handle. *Since: Unreleased.*
+Only an `@Name~` field takes a version; one on an `@Name` field is `document.unexpectedVersion` at the handle. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1705,7 +1705,7 @@ schema:
 
 ## Test: a document ref on an unpinned field
 
-A ref is a version named through the owner, so an `@Name` field takes none either. *Since: Unreleased.*
+A ref is a version named through the owner, so an `@Name` field takes none either. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1733,7 +1733,7 @@ schema:
 
 ## Test: a document ref on a pinned field
 
-A pinned field takes a tag ref and a quoted ref as well as a version. *Since: Unreleased.*
+A pinned field takes a tag ref and a quoted ref as well as a version. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1758,7 +1758,7 @@ schema:
 
 ## Test: a document version in a handle Map value
 
-The values of a handle Map are checked like every other field: a version on an `@Name` value is `document.unexpectedVersion`. *Since: Unreleased.*
+The values of a handle Map are checked like every other field: a version on an `@Name` value is `document.unexpectedVersion`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1786,7 +1786,7 @@ schema:
 
 ## Test: a document version in a free Map
 
-A free `:Map` holds data without a field type, so a handle with a version passes there. *Since: Unreleased.*
+A free `:Map` holds data without a field type, so a handle with a version passes there. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1812,7 +1812,7 @@ schema:
 ## Test: a document handle Map takes the alternatives its check chose
 
 A handle Map orders its keys, so each value takes the alternative the check chose for its key, not for its place in the
-document. *Since: Unreleased.*
+document. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1867,7 +1867,7 @@ schema:
 ## Test: the guide's document of handles
 
 The document of the [handles guide](../../../docs/guide/Handles.md#write-handles-as-text-and-in-documents) passes its
-schema: its ref stands in an `@Unit~` field. *Since: Unreleased.*
+schema: its ref stands in an `@Unit~` field. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1892,7 +1892,7 @@ schema:
 
 ## Test: a document ref in a List element
 
-The elements of a `:List(@Name)` take neither a version nor a ref: the ref the element names is `document.unexpectedVersion` at the element. *Since: Unreleased.*
+The elements of a `:List(@Name)` take neither a version nor a ref: the ref the element names is `document.unexpectedVersion` at the element. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1920,7 +1920,7 @@ schema:
 
 ## Test: a document version in a List element
 
-A version on an element of a `:List(@Name)` is `document.unexpectedVersion` as well. *Since: Unreleased.*
+A version on an element of a `:List(@Name)` is `document.unexpectedVersion` as well. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1948,7 +1948,7 @@ schema:
 
 ## Test: a document ref in a union alternative
 
-A handle alternative of a union is checked as the field type it names: `@Unit` takes no ref, so the alternative stays unsatisfied, and as the alternative of the value's kind it reports its own error. *Since: Unreleased.*
+A handle alternative of a union is checked as the field type it names: `@Unit` takes no ref, so the alternative stays unsatisfied, and as the alternative of the value's kind it reports its own error. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1976,7 +1976,7 @@ schema:
 
 ## Test: a document ref in a nested record
 
-A handle field of a nested record is checked against its own declaration. *Since: Unreleased.*
+A handle field of a nested record is checked against its own declaration. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2004,7 +2004,7 @@ schema:
 
 ## Test: a document ref in a record of a List
 
-So is the handle field of a record in a List. *Since: Unreleased.*
+So is the handle field of a record in a List. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2032,7 +2032,7 @@ schema:
 
 ## Test: a document ref on a handle Map key
 
-A handle key carries only the identity: reading already rejects a key with a version or ref as `document.invalidHandle` at the `@`. *Since: Unreleased.*
+A handle key carries only the identity: reading already rejects a key with a version or ref as `document.invalidHandle` at the `@`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2060,7 +2060,7 @@ schema:
 
 ## Test: document refs in a pinned List
 
-The elements of a `:List(@Name~)` take versions and refs, and the unpinned fields beside them take bare handles. *Since: Unreleased.*
+The elements of a `:List(@Name~)` take versions and refs, and the unpinned fields beside them take bare handles. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2086,7 +2086,7 @@ schema:
 ## Test: reading a model document with a ref in a List element
 
 Reading a document into a model checks it as `CheckDocument` does, so the ref in an element of a `:List(@Name)` is
-`document.unexpectedVersion` there too, beside a pinned field that takes the same ref. *Since: Unreleased.*
+`document.unexpectedVersion` there too, beside a pinned field that takes the same ref. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2117,7 +2117,7 @@ schema:
 
 ## Test: a stateless handle type
 
-A handle type without `of` has no state: its canonical form writes `stateless` after the `handle` line. *Since: Unreleased.*
+A handle type without `of` has no state: its canonical form writes `stateless` after the `handle` line. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2140,7 +2140,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Repository\nstateless\nid Text m
 
 ## Test: a stateless type attached to a root
 
-A type attached to a stateless root may have state of its own, and a stateless one may be attached to a root with state. *Since: Unreleased.*
+A type attached to a stateless root may have state of its own, and a stateless one may be attached to a root with state. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2163,7 +2163,7 @@ schema: {"handle": {"canonical": "gess1\nhandle File attached Repository\nstatel
 
 ## Test: a keyed handle type
 
-A type keyed by a root writes `keyed` and its root, its part and its own version. *Since: Unreleased.*
+A type keyed by a root writes `keyed` and its root, its part and its own version. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2186,7 +2186,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Stats keyed Enemy\npart Number i
 
 ## Test: a part-less keyed type
 
-Without a part a keyed type is one per root; without `versioned by` it has no version, whatever its root has. *Since: Unreleased.*
+Without a part a keyed type is one per root; without `versioned by` it has no version, whatever its root has. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2209,7 +2209,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Brain keyed Enemy\nversion none\
 
 ## Test: a part-less keyed type with a revision
 
-A part-less keyed type has a revision of its own. *Since: Unreleased.*
+A part-less keyed type has a revision of its own. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2232,7 +2232,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Brain keyed Enemy\nversion revis
 
 ## Test: attached and keyed differ in their hash
 
-The same declaration attached to its root instead of keyed by it has another canonical form and hash; compare `handle-keyed-partless`. *Since: Unreleased.*
+The same declaration attached to its root instead of keyed by it has another canonical form and hash; compare `handle-keyed-partless`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2255,7 +2255,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Brain attached Enemy\nhandle Ene
 
 ## Test: a revision without a maximum
 
-`revision` alone is an integer Number without a range. *Since: Unreleased.*
+`revision` alone is an integer Number without a range. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2278,7 +2278,7 @@ schema: {"handle": {"canonical": "gess1\nhandle X\nid Number integer between 0e0
 
 ## Test: a SHA-256 version
 
-`hash(#sha256)` names a version of 32 bytes. *Since: Unreleased.*
+`hash(#sha256)` names a version of 32 bytes. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2301,7 +2301,7 @@ schema: {"handle": {"canonical": "gess1\nhandle X\nid Text max 8\nversion hash(#
 
 ## Test: clauses on their own lines
 
-A line break may precede each clause keyword. *Since: Unreleased.*
+A line break may precede each clause keyword. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2324,7 +2324,7 @@ schema: {"handle": {"canonical": "gess1\nhandle X\nid Number integer between 0e0
 
 ## Test: a keyed type of a type with a root
 
-A root has no root itself, whether the type with the root is attached or keyed. *Since: Unreleased.*
+A root has no root itself, whether the type with the root is attached or keyed. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2347,7 +2347,7 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ## Test: an attached type of a keyed type
 
-A keyed type has a root and so is no root. *Since: Unreleased.*
+A keyed type has a root and so is no root. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2370,7 +2370,7 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ## Test: a version on an attached type
 
-An attached type has its root's version, so `versioned by` after `attached to` is a syntax error. *Since: Unreleased.*
+An attached type has its root's version, so `versioned by` after `attached to` is a syntax error. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2393,7 +2393,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: an id beside a root
 
-A type with a root is identified by it, so `with id` beside `attached to` is a syntax error. *Since: Unreleased.*
+A type with a root is identified by it, so `with id` beside `attached to` is a syntax error. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2416,7 +2416,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: a type without identity
 
-A handle type names an id or a root. *Since: Unreleased.*
+A handle type names an id or a root. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2439,7 +2439,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: the removed composite form
 
-`composite @Root` is no longer a clause; the error names `attached to @Root`. *Since: Unreleased.*
+`composite @Root` is no longer a clause; the error names `attached to @Root`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2462,7 +2462,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: the removed store file type
 
-A store file is no handle type; a host passes root handles and paths to a source ([Documents](../../../specs/Documents.md#reading-from-handles)), so `:Store(@Unit)` as state is a syntax error. *Since: Unreleased.*
+A store file is no handle type; a host passes root handles and paths to a source ([Documents](../../../specs/Documents.md#reading-from-handles)), so `:Store(@Unit)` as state is a syntax error. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2485,7 +2485,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: a state written with an argument
 
-A state is a schema name; a name with an argument, such as the removed `:Catalog(@Unit)`, is an unknown type, `schema.unknownName` at the name. *Since: Unreleased.*
+A state is a schema name; a name with an argument, such as the removed `:Catalog(@Unit)`, is an unknown type, `schema.unknownName` at the name. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2508,7 +2508,7 @@ schema: {"error": {"code": "schema.unknownName"}}
 
 ## Test: a content hash without state
 
-A stateless type has no content to hash, so `hash(#ges)` needs `of`. *Since: Unreleased.*
+A stateless type has no content to hash, so `hash(#ges)` needs `of`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2531,7 +2531,7 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ## Test: a type that keeps conflicts
 
-`conflicts keep` makes the owner park conflicting change requests, at most 64 `@Conflict` entries without `max`; the owner's policy is no part of the canonical form or the hash. *Since: Unreleased.*
+`conflicts keep` makes the owner park conflicting change requests, at most 64 `@Conflict` entries without `max`; the owner's policy is no part of the canonical form or the hash. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2554,7 +2554,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Target\nid Number integer betwee
 
 ## Test: a bounded keep without overwrite
 
-`max n` bounds the `@Conflict` entries; `without overwrite` follows the conflict policy, each clause on its own line. *Since: Unreleased.*
+`max n` bounds the `@Conflict` entries; `without overwrite` follows the conflict policy, each clause on its own line. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2577,7 +2577,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Drone\nid Number integer between
 
 ## Test: an explicit reject
 
-`conflicts reject` is the default policy written out. *Since: Unreleased.*
+`conflicts reject` is the default policy written out. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2600,7 +2600,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Target\nid Number integer betwee
 
 ## Test: overwrites forbidden on a rejecting type
 
-`without overwrite` stands without a `conflicts` clause. *Since: Unreleased.*
+`without overwrite` stands without a `conflicts` clause. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2623,7 +2623,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Target\nid Number integer betwee
 
 ## Test: at least one kept conflict
 
-The maximum of `conflicts keep max n` is a positive integer literal. *Since: Unreleased.*
+The maximum of `conflicts keep max n` is a positive integer literal. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2646,7 +2646,7 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ## Test: a constant maximum of kept conflicts
 
-The maximum of `conflicts keep max n` is a literal, never a constant. *Since: Unreleased.*
+The maximum of `conflicts keep max n` is a literal, never a constant. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2669,7 +2669,7 @@ schema: {"error": {"code": "schema.invalidHandle"}}
 
 ## Test: an unknown conflict policy
 
-A conflict policy is `reject` or `keep`. *Since: Unreleased.*
+A conflict policy is `reject` or `keep`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2692,7 +2692,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: the policy before the version
 
-The conflict policy follows `versioned by`. *Since: Unreleased.*
+The conflict policy follows `versioned by`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2715,7 +2715,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: a reject without a maximum
 
-Only `conflicts keep` takes a maximum. *Since: Unreleased.*
+Only `conflicts keep` takes a maximum. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2738,7 +2738,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: a keyed type without a removal rule
 
-Its entries stay when their root is removed. The next cases add a clause and keep every hash of this one. *Since: Unreleased.*
+Its entries stay when their root is removed. The next cases add a clause and keep every hash of this one. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2762,7 +2762,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revisi
 
 ## Test: entries that go with their root
 
-`on remove cascade` is the last clause, also on a line of its own. It is owner policy only: the canonical forms and hashes of the type and of its network stay. *Since: Unreleased.*
+`on remove cascade` is the last clause, also on a line of its own. It is owner policy only: the canonical forms and hashes of the type and of its network stay. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2786,7 +2786,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revisi
 
 ## Test: entries that keep their root
 
-`on remove restrict` changes no canonical form and no hash either. *Since: Unreleased.*
+`on remove restrict` changes no canonical form and no hash either. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2810,7 +2810,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revisi
 
 ## Test: an explicit keep
 
-`on remove keep` is the default written out. *Since: Unreleased.*
+`on remove keep` is the default written out. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2834,7 +2834,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Stock keyed User\nversion revisi
 
 ## Test: an unknown removal policy
 
-The policies are `keep`, `cascade` and `restrict`. *Since: Unreleased.*
+The policies are `keep`, `cascade` and `restrict`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2857,7 +2857,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: the removal rule comes last
 
-`without overwrite` stands before `on remove`. *Since: Unreleased.*
+`without overwrite` stands before `on remove`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2880,7 +2880,7 @@ schema: {"error": {"code": "schema.syntax"}}
 
 ## Test: a removal rule without a root
 
-A type `with id` has no root. *Since: Unreleased.*
+A type `with id` has no root. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2903,7 +2903,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 65}}
 
 ## Test: a removal rule of an attached type
 
-An attached entry always goes with its root. *Since: Unreleased.*
+An attached entry always goes with its root. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2926,7 +2926,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 43}}
 
 ## Test: a removal rule without a state
 
-Entries without a state are stored nowhere, so nothing can be removed. *Since: Unreleased.*
+Entries without a state are stored nowhere, so nothing can be removed. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2949,7 +2949,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 30}}
 
 ## Test: a removal rule of a root without a state
 
-A root without a state is never removed. *Since: Unreleased.*
+A root without a state is never removed. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2972,7 +2972,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 4, "column": 40}}
 
 ## Test: an explicit keep without a state
 
-`on remove keep` asks for nothing, so either type may have no state. *Since: Unreleased.*
+`on remove keep` asks for nothing, so either type may have no state. *Since: 0.7.0.*
 
 ### Case description
 

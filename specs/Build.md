@@ -3,7 +3,7 @@
 
 # GES build files
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This document owns GES build files: [GES documents](Documents.md) with the header `:Schema(:GesBuild)` that describe
 how a project generates schema code, checks documents, compiles scripts, runs external programs and launches its
@@ -97,7 +97,7 @@ once, in the order of the entries, and `exclude` patterns remove files from the 
 
 ### Variables
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Every `:GesBuild_Text` and `:GesBuild_Path` of a build file may name a variable as `{name}`: the paths and texts of
 sets, steps and launches, file-list entries and `exclude` patterns included, but not the values of variables, which are
@@ -139,7 +139,7 @@ file do; a name that the build file declares no variable for is `build.unknownVa
 
 ## Running a build
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 ```text
 ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--force]
@@ -203,7 +203,7 @@ directory is not the current one; a `copy` step prints `copy <name>: <files> [ex
 
 ### Run steps
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A `run` step starts `program` with `arguments` without a shell, so no argument is split, expanded or quoted. Its working
 directory is `directory`, by default the build file's directory; one that does not exist is `build.noMatch`. Its
@@ -246,7 +246,7 @@ temporary folder and exits with code 130 without a message.
 
 ### Incremental builds
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `ges build`, and `ges launch` when it builds, skip a step whose key equals the key of its last successful run: the step
 prints `<kind> <name>: up to date.` and counts as done for the steps that depend on it. A step's key is a SHA-256 digest
@@ -369,7 +369,7 @@ build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types)
 
 ## Launches
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 ```text
 ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--force] [--plan] [--set <name>=<value> ...]
@@ -497,7 +497,7 @@ process server: stopped.
 
 ## Watching
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `ges build --watch` and `ges launch --watch` keep running after the first build and build again when files change, until
 SIGINT (or, for a launch, SIGTERM). `ges build --watch` does not go with `--check` or `--plan`, `ges launch --watch` not
@@ -589,7 +589,7 @@ watch: waiting for changes.
 
 ## Built-in schemas
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The CLIs embed GES's own schemas, today only `:GesBuild` with its `:GesBuild_…` types, as generated models whose
 schema set holds the source text. A document header `:Schema(:Name)` resolves:

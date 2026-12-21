@@ -166,7 +166,7 @@ repeat EntryCount:
 ```
 
 `Flags & 0x01` marks an entry with tag alternatives and `Flags & 0x02` an entry
-with resolved arguments (*Since: Unreleased* — resolved arguments); every other
+with resolved arguments (*Since: 0.7.0* — resolved arguments); every other
 flag bit fails with `InvalidSectionFlags`. Without either flag `HandlerList` must
 be `0`, otherwise `InvalidSectionReserved`. With one, `HandlerList` indexes one
 list; an index outside the list table fails with `InvalidListIndex`, and the
@@ -201,12 +201,12 @@ Binding argument names are `_` or plain lowercase labels without the `_number`
 suffix, which belongs to local variables only; a `MessageNameHandler` records
 exactly the single label `message` whatever its source binding is called, and
 any other argument-name list fails with `InvalidProgram`.
-A `ChangeRequestHandler` entry (`0x14`, **Since: Unreleased**) records exactly the
+A `ChangeRequestHandler` entry (`0x14`, **Since: 0.7.0**) records exactly the
 label `request`, ID `0xFFFF`, no tags or alternatives and a type name unique among
 `ChangeRequestHandler` entries; anything else fails with `InvalidProgram`
 ([Bytecode](Bytecode.md#entry-tables)).
 
-> **Since: Unreleased** — handle types
+> **Since: 0.7.0** — handle types
 
 A `HandleType` entry (`0x22`) imports one handle type. Its name is the type name
 without `@` and unique among `HandleType` entries, which instructions name by text;
@@ -218,7 +218,7 @@ entry point. Its tag lists name empty lists, it has no tag alternatives, and its
 register count and call depth are `0`. Any other shape fails with `InvalidProgram`. See
 [Bytecode](Bytecode.md#top-level-artifact).
 
-> **Since: Unreleased** — internal stores
+> **Since: 0.7.0** — internal stores
 
 A `StoreType` entry (`0x23`) declares one [internal store](Language.md#internal-stores)
 the Program's `handle` declarations define. Its name is the type name without `@`,

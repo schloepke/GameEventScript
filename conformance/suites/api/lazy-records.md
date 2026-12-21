@@ -15,7 +15,7 @@ tags: [portable-api]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies that a lazy Record, whose fields a source reads on demand, is an ordinary Record to every API: equal to
 and hashed like the eager Record of the same fields, with the same length, members, entries and JSON

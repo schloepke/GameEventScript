@@ -17,7 +17,7 @@ tags: [stores, transactions, host, ownership, change-requests]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify [change requests](../../../specs/HostRuntime.md#change-requests): the owner host routes a submitted
 request, checks it in the specified order, commits it through a writable source or proposes it to the participant of a

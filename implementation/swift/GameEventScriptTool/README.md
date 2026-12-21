@@ -140,18 +140,18 @@ error about a [name in another entry](../../../specs/Schemas.md#names-in-another
 [restricted handle](../../../specs/Schemas.md#restricted-handles); the internal types of a `--program` Program are read as its host loads them.
 A document whose header names the state of a type read as a store is read after the stores as a
 [state document](../../../specs/Documents.md#state-documents), its references naming their entries, and `--param
-name=literal` binds the parameters of the schemas of `--schema` (Since: Unreleased). `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
+name=literal` binds the parameters of the schemas of `--schema` (Since: 0.7.0). `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
 the C# commands documented in the C# CLI README.
 
 A header that names one of GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`, is
-checked against it without `--schema` (Since: Unreleased), so `ges document check build.gesd` checks a build file;
+checked against it without `--schema` (Since: 0.7.0), so `ges document check build.gesd` checks a build file;
 `document format` and the console's `:show` use them too, and a schema of `--schema` with the same name comes first.
 `ges schema builtin` lists the built-in schemas and `ges schema builtin GesBuild` prints the source. Only GES's own
 schemas may declare names that begin with `Ges` and an uppercase letter (`schema.reservedName`); the CLI reads a `.gess`
 file as GES's own when its text is a source it embeds. See [Built-in schemas](../../../specs/Build.md#built-in-schemas).
 
 `build` runs the steps of a [build file](../../../specs/Build.md#running-a-build) in dependency order
-(Since: Unreleased): the CLI steps in process, `run` steps through `posix_spawn` in a process group of their own (Ctrl-C
+(Since: 0.7.0): the CLI steps in process, `run` steps through `posix_spawn` in a process group of their own (Ctrl-C
 kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep-going`, `--force`, `--param` and
 `--set`, `{variables}` from `build.local.gesd`, and skips the steps that are up to date by the keys in
 `.ges-build/state.json` ([Incremental builds](../../../specs/Build.md#incremental-builds)); it prints the same text as
@@ -159,7 +159,7 @@ kills it and exits with 130) and `copy` steps, with `--check`, `--plan`, `--keep
 shared expectations. See the C# CLI README.
 
 `launch` builds a [launch's](../../../specs/Build.md#launches) target incrementally (`--force` runs every step) and
-starts its processes together (Since: Unreleased), each through `posix_spawn` in a process group of its own, with prefixed output lines, parameters, flags and
+starts its processes together (Since: 0.7.0), each through `posix_spawn` in a process group of its own, with prefixed output lines, parameters, flags and
 the rest of the command line (a `.gesd` argument after a parameter is its value when another argument or `build.gesd`
 here gives the build file); when one process ends, or on Ctrl-C or SIGTERM, it stops every group with SIGINT, SIGTERM
 after 5 s and SIGKILL after another 5 s. It prints the same text and exit codes as `dotnet ges launch`, checked by the
@@ -171,7 +171,7 @@ same script.
 
 ### Handle types
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `--schema <file.gess>` loads a schema set and declares its handle types to `compile`, `check` and `run`, as the
 [C# CLI's handle types](../../csharp/GameEventScript.Tool/README.md#handle-types) describe: it is repeatable, expands

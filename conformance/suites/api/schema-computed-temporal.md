@@ -19,7 +19,7 @@ requires:
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies [date and time values in computed fields](../../../specs/Schemas.md#computed-date-and-time): their
 comparisons and numeric parts, `has value`, `default` and choices of them, and the refusals of everything else.

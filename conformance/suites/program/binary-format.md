@@ -4083,7 +4083,7 @@ binary:
 
 ## Test: Canonical handle type imports read and rewrite
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Each handle type the Program names is a `HandleType` binding (`0x22`) with the sentinel ID, its four-word hash and, for a type whose state is read, the first read as its entry address; the Program rewrites byte for byte.
 
@@ -4129,7 +4129,7 @@ binary:
 
 ## Test: Two handle type imports of one name are a validation error
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Handle type names are unique among `HandleType` bindings, because instructions name the types by text.
 
@@ -4175,7 +4175,7 @@ binary:
 
 ## Test: Canonical resolved arguments read and rewrite
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Binding Flags bit `0x02` marks the parameters a handler marks `resolved`: its HandlerList names one list holding their count and ascending positions, here `[2, 0, 2]`; the Program rewrites byte for byte.
 
@@ -4221,7 +4221,7 @@ binary:
 
 ## Test: Resolved argument positions out of order are invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Resolved argument positions ascend strictly; this fixture lists them as 2, 0.
 
@@ -4265,7 +4265,7 @@ binary:
 
 ## Test: A resolved argument position past the arguments is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Each resolved position is less than the handler's argument count; this fixture names position 3 of three arguments.
 
@@ -4309,7 +4309,7 @@ binary:
 
 ## Test: A resolved argument count running past its list is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The count 3 claims more positions than the two the list still holds.
 
@@ -4353,7 +4353,7 @@ binary:
 
 ## Test: Resolved arguments on a binding other than a message handler are invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Only `MessageHandler` bindings may carry resolved arguments; this fixture gives the outbound `Out` binding the flag and the list.
 
@@ -4397,7 +4397,7 @@ binary:
 
 ## Test: A unit in the Modifiers of `Add` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Only the unit opcodes define a unit field; `Add` defines only Numeric (`0x40`). Every bit an opcode does not define in its Modifiers must be zero.
 
@@ -4438,7 +4438,7 @@ binary:
 
 ## Test: A flag in the Modifiers of `LoadInteger` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `LoadInteger` defines only its unit field (bits 0..5); bit `0x40` is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
 
@@ -4479,7 +4479,7 @@ binary:
 
 ## Test: A bit above the unit field of `LoadInteger` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `LoadInteger` defines only its unit field (bits 0..5); a defined unit with bit `0x80` is still invalid. Every bit an opcode does not define in its Modifiers must be zero.
 
@@ -4520,7 +4520,7 @@ binary:
 
 ## Test: The largest reserved UnitId in the unit field of `LoadInteger` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The unit field of `LoadInteger` spans bits 0..5 and holds UnitIds 0 to 63, of which only the defined ids 0 to 50 are valid; `0x3F` is the reserved UnitId 63.
 
@@ -4561,7 +4561,7 @@ binary:
 
 ## Test: The first reserved UnitId 51 in the unit field of `LoadInteger` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 UnitId 51 follows the last defined UnitId 50 and fits the unit field of `LoadInteger`, but it is reserved, so it is invalid like every other undefined UnitId.
 
@@ -4602,7 +4602,7 @@ binary:
 
 ## Test: A flag in the Modifiers of `EmitMessage` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `EmitMessage` defines no Modifiers field, so its byte is zero; bit `0x20` is no predicate flag for it. Every bit an opcode does not define in its Modifiers must be zero.
 
@@ -4643,7 +4643,7 @@ binary:
 
 ## Test: A unit in the Modifiers of `ReturnVoid` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `ReturnVoid` defines no Modifiers field, so its byte is zero. Every bit an opcode does not define in its Modifiers must be zero.
 
@@ -4684,7 +4684,7 @@ binary:
 
 ## Test: A unit in the Modifiers of `Call` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `Call` defines only NormalizeResultAsPredicate (`0x20`); a unit is undefined for it. Every bit an opcode does not define in its Modifiers must be zero.
 
@@ -4730,7 +4730,7 @@ binary:
 
 ## Test: Canonical nested verb paths read and rewrite
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `TransactionPath` names its place by a path text with `[]` for each index and lists the registers of the indexes; the Program rewrites byte for byte.
 
@@ -4780,7 +4780,7 @@ binary:
 
 ## Test: A path of one name is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Every place has one opcode: a field and an element of a field keep `TransactionStore` and its siblings.
 
@@ -4828,7 +4828,7 @@ binary:
 
 ## Test: A path outside the text table is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The path is an index into the StringTable.
 
@@ -4876,7 +4876,7 @@ binary:
 
 ## Test: A path with another number of index registers is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `steps[].card.tags[]` has two indexes, so the empty register list does not fit.
 
@@ -4924,7 +4924,7 @@ binary:
 
 ## Test: Index registers outside the list table are invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The registers of the indexes are one list of the Program.
 
@@ -4972,7 +4972,7 @@ binary:
 
 ## Test: A path with an unknown verb is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The verbs are numbered 0 to 9; the removal of entries has no path.
 
@@ -5020,7 +5020,7 @@ binary:
 
 ## Test: An `append` to an element of a List is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `append` and `remove first` need a List at the end of the path, and no List holds Lists.
 
@@ -5068,7 +5068,7 @@ binary:
 
 ## Test: A `remove first` with a value is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The value register is zero for `remove first`.
 
@@ -5116,7 +5116,7 @@ binary:
 
 ## Test: A path value outside the registers is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The value is a register of the routine.
 
@@ -5164,7 +5164,7 @@ binary:
 
 ## Test: A path with Modifiers is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Every bit an opcode does not define in its Modifiers must be zero.
 
@@ -5212,7 +5212,7 @@ binary:
 
 ## Test: The path text `steps[1].car.tags[]` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A path text holds no index numbers; `[]` stands for each index.
 
@@ -5260,7 +5260,7 @@ binary:
 
 ## Test: The path text `steps[]..ard.tags[]` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Every name of a path is a field name.
 
@@ -5308,7 +5308,7 @@ binary:
 
 ## Test: The path text `steps[].card.tag[].` is invalid
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A path ends with a name or an index.
 
@@ -5356,7 +5356,7 @@ binary:
 
 ## Test: Canonical nested verb paths of an internal store read and rewrite
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `Defaults` and `SetDefaults` teach the store the records of the path, and a checked cast lists the uncast value behind the indexes; the Program rewrites byte for byte.
 
@@ -5405,7 +5405,7 @@ binary:
 
 ## Test: Defaults at a path takes no register list
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `Defaults` reads only the store, the path and its label.
 
@@ -5452,7 +5452,7 @@ binary:
 
 ## Test: SetDefaults at a path needs a record for each record of the path
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `trail[].x` goes through one record, so its list holds one register.
 
@@ -5499,7 +5499,7 @@ binary:
 
 ## Test: SetDefaults at a path names no entry
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `YRegister` is zero.
 
@@ -5546,7 +5546,7 @@ binary:
 
 ## Test: A path without a checked cast lists its indexes alone
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The register of the uncast value needs the flag CheckedCast.
 
@@ -5593,7 +5593,7 @@ binary:
 
 ## Test: Only Set at a path has a checked cast
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Arithmetic checks the kinds of its numbers itself.
 

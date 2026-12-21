@@ -575,7 +575,7 @@ document:
 
 ## Test: the new units and their prefixed spellings read as base quantities
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case checks the following contract: Documents read every new unit with the spellings of source, including binary prefixes, `bit`, `rpm`, `L` and `µ`, an exponent before `em`, and print them back to equal values.
 
@@ -710,7 +710,7 @@ document:
 
 ## Test: the character unit reads as its own base quantity
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case checks the following contract: Documents read `ch` as the character unit, also after an exponent and with a fraction, and print it back to equal values.
 
@@ -760,7 +760,7 @@ document:
 
 ## Test: a character unit in another case is unknown
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case checks the following contract: Unit spellings are case-sensitive, so `CH` after a number is `document.unknownUnit` at the start of the token.
 
@@ -790,7 +790,7 @@ document:
 
 ## Test: the meter per watt reads with its prefixed spelling
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case checks the following contract: Documents read `m/W` and `m/kW` as the meter per watt, also after an exponent, and print them back to equal values.
 
@@ -844,7 +844,7 @@ document:
 
 ## Test: a meter per watt with another prefix is unknown
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case checks the following contract: `m/kW` is the only prefixed spelling of the meter per watt, so `5km/kW` is `document.unknownUnit` at the start of the token.
 
@@ -874,7 +874,7 @@ document:
 
 ## Test: `KB` is an ambiguous unit
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case checks the following contract: `KB` could mean `kB` or `KiB`, so it is `document.ambiguousUnit` at the start of the token, not an unknown unit.
 
@@ -904,7 +904,7 @@ document:
 
 ## Test: `kb/s` is an ambiguous unit
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case checks the following contract: The rate spellings `KB/s`, `Kb/s` and `kb/s` are ambiguous like `KB`.
 
@@ -2260,7 +2260,7 @@ document:
 ## Test: List type values read and print
 
 A type value may also be a List type: `:List(reference)` with an optional `max n` or `exactly n`, spaces or tabs inside
-its parentheses and around the bound; it prints with single spaces and its element in canonical form. *Since: Unreleased.*
+its parentheses and around the bound; it prints with single spaces and its element in canonical form. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4292,7 +4292,7 @@ document:
 
 ## Test: handles read as values and as Map keys
 
-This case checks the following contract: A value starting with `@` is a handle in its text form with an optional version or ref and part; a Map may mix Text keys with handle keys, which follow the Text keys in handle order; printing reads back to an equal document. *Since: Unreleased.*
+This case checks the following contract: A value starting with `@` is a handle in its text form with an optional version or ref and part; a Map may mix Text keys with handle keys, which follow the Text keys in handle order; printing reads back to an equal document. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4348,7 +4348,7 @@ document:
 
 ## Test: handle refs and quoted ids survive printing
 
-This case checks the following contract: A ref names a version through the owner with a tag (`~#live`) or a quoted Text (`~'1.0'`) and stays a ref when read; quoted ids and parts that need no quotes are written bare, and printing reads back to an equal document. *Since: Unreleased.*
+This case checks the following contract: A ref names a version through the owner with a tag (`~#live`) or a quoted Text (`~'1.0'`) and stays a ref when read; quoted ids and parts that need no quotes are written bare, and printing reads back to an equal document. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4392,7 +4392,7 @@ document:
 
 ## Test: a Map from handles to Records survives printing
 
-This case checks the following contract: A Map whose keys are handles with Text and integer ids and with a part and whose values are Records reads back to an equal document after printing. *Since: Unreleased.*
+This case checks the following contract: A Map whose keys are handles with Text and integer ids and with a part and whose values are Records reads back to an equal document after printing. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4430,7 +4430,7 @@ document:
 
 ## Test: a part with a double slash is quoted
 
-This case checks the following contract: A bare part never starts with `/` and never contains `//`, which begins a comment; such a part is quoted and stays quoted when printed, and a `//` after a bare part starts a comment. *Since: Unreleased.*
+This case checks the following contract: A bare part never starts with `/` and never contains `//`, which begins a comment; such a part is quoted and stays quoted when printed, and a `//` after a bare part starts a comment. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4470,7 +4470,7 @@ document:
 
 ## Test: a slash after a ref starts the part
 
-This case checks the following contract: A tag ref takes the characters of a tag and any other ref is quoted Text, so a `/` after a ref always starts the part. *Since: Unreleased.*
+This case checks the following contract: A tag ref takes the characters of a tag and any other ref is quoted Text, so a `/` after a ref always starts the part. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4506,7 +4506,7 @@ document:
 
 ## Test: a tag ref takes only the characters of a tag
 
-This case checks the following contract: A ref after `~#` is a tag name, a lowercase letter followed by letters and digits; any other ref is quoted, so `~#Live` is `document.invalidHandle` at the `@`. *Since: Unreleased.*
+This case checks the following contract: A ref after `~#` is a tag name, a lowercase letter followed by letters and digits; any other ref is quoted, so `~#Live` is `document.invalidHandle` at the `@`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4534,7 +4534,7 @@ document:
 
 ## Test: a malformed handle is an error
 
-This case checks the following contract: A value starting with `@` that is no well-formed handle is `document.invalidHandle` at the `@`. *Since: Unreleased.*
+This case checks the following contract: A value starting with `@` that is no well-formed handle is `document.invalidHandle` at the `@`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4562,7 +4562,7 @@ document:
 
 ## Test: a handle key carries no version
 
-This case checks the following contract: Map keys compare by identity only, so a handle key with a version or a ref is `document.invalidHandle`. *Since: Unreleased.*
+This case checks the following contract: Map keys compare by identity only, so a handle key with a version or a ref is `document.invalidHandle`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4590,7 +4590,7 @@ document:
 
 ## Test: equal handle keys are duplicates
 
-This case checks the following contract: Handle keys compare by type, id and part, so an integer id and the same quoted id of another kind stay distinct while a repeated handle is `document.duplicateKey`. *Since: Unreleased.*
+This case checks the following contract: Handle keys compare by type, id and part, so an integer id and the same quoted id of another kind stay distinct while a repeated handle is `document.duplicateKey`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4618,7 +4618,7 @@ document:
 
 ## Test: a record root takes no handle keys
 
-This case checks the following contract: Under a type schema header the root entries are field names, so a root key starting with `@` is `document.invalidKey`. *Since: Unreleased.*
+This case checks the following contract: Under a type schema header the root entries are field names, so a root key starting with `@` is `document.invalidKey`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4646,7 +4646,7 @@ document:
 
 ## Test: plain reading reads no blocks
 
-This case checks the following contract: A document read without a schema reads no [blocks](../../../specs/Documents.md#blocks): `column {` stays `document.unquotedText` at the head word. *Since: Unreleased.*
+This case checks the following contract: A document read without a schema reads no [blocks](../../../specs/Documents.md#blocks): `column {` stays `document.unquotedText` at the head word. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4674,7 +4674,7 @@ document:
 
 ## Test: plain reading reads no blocks under a header
 
-This case checks the following contract: A schema header does not make plain reading read blocks; only a schema check reads them. *Since: Unreleased.*
+This case checks the following contract: A schema header does not make plain reading read blocks; only a schema check reads them. *Since: 0.7.0.*
 
 ### Case description
 

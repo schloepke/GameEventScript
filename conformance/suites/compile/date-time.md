@@ -18,7 +18,7 @@ requires:
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [date and time](../../../specs/Semantics/Time.md#binding-errors) constructor or cast with constant arguments that make
 no value, and a delay that is statically no exact Duration or time quantity, are `validate.invalidTypeConstructor`.

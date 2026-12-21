@@ -60,7 +60,7 @@ contract itself. Previously invalid source has no acceptance guarantee.
 
 ## State ownership
 
-> **Since: Unreleased** — transactions and stores
+> **Since: 0.7.0** — transactions and stores
 
 Script bindings and data values are immutable. A script changes state in exactly
 one way: a [transaction](#transactions) writes the entries of a store its host
@@ -235,7 +235,7 @@ Names are intentionally narrow:
   extension namespace/function components start with a lowercase ASCII letter
   and continue with ASCII letters or digits. They never contain `_`.
 - An argument label is such a name or one of the keyword-like words `to`,
-  `transaction` (*Since: Unreleased*), `nothing`, `pi`, `e`, `tau`, `infinity` and the prefix intrinsic names (`abs`,
+  `transaction` (*Since: 0.7.0*), `nothing`, `pi`, `e`, `tau`, `infinity` and the prefix intrinsic names (`abs`,
   `ln`, `exp`, `sqrt`, `cbrt`, `chance`, `floor`, `ceil`, `truncate`, `rad`,
   `deg`, `wrap`, `round`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`,
   `hypot`, `distance`, `squared`, `length`, `normalize`, `dot`, `cross`,
@@ -374,7 +374,7 @@ of attached spellings such as `10m/s`, `6m/s²`, `2/s` or `2m²`, which earlier
 versions read as a division or a power. Without a matching spelling the number
 ends before the letters, as before.
 
-> **Since: Unreleased** — `m/kW`
+> **Since: 0.7.0** — `m/kW`
 
 `5m/kW` is 0.005 meters per watt even where a binding `kW` is visible; `5m / kW`
 divides by that binding. `50m / 2kW` and `50m/2kW` divide two quantities, and
@@ -600,7 +600,7 @@ Legacy immediate statement sends retain their full-expression operands.
 form add a delay. Duration is evaluated first, then additional tags and message
 arguments using the existing send argument order; each is evaluated once. The
 message and tags are captured immediately. Duration must be a numeric Quantity(s),
-not a unitless number or another unit, or an exact `:Duration` (*Since: Unreleased*;
+not a unitless number or another unit, or an exact `:Duration` (*Since: 0.7.0*;
 see [Time](Semantics/Time.md#exact-durations-and-time-quantities)); a statically calendar
 `:Duration` constant is `validate.invalidTypeConstructor` and a calendar Duration at run time gives false. Unit-preserving computations such as
 `abs (-0.2s)`, `floor 1.5s` or `abs` of a time Vector (*Since: 0.5.0* — rounded and Vector durations) are valid durations; a
@@ -637,7 +637,7 @@ time unit.
 
 #### Named Timers and Heartbeats
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `emit after duration named key Message(...) with tags` and the corresponding
 `publish` form give a delayed send a name. `emit every period named key Message(...)`
@@ -646,7 +646,7 @@ cancelled; `every` always requires `named`, otherwise the send is `parse.syntax`
 The key uses unary precedence like the message operand and is evaluated after the
 duration and before tags and message arguments. It must be Text, a Tag or a
 [handle](#handles); a Tag names the timer by its text, so `'beat'` and `#beat` are the
-same name, and a handle names it by its type and identity. *Since: Unreleased — handle names.* A
+same name, and a handle names it by its type and identity. *Since: 0.7.0 — handle names.* A
 statically established other type is `validate.invalidTypeConstructor`; any other
 runtime value yields false without sending.
 
@@ -685,7 +685,7 @@ lifecycle effects are defined in
 
 #### Deferred Sends
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A deferred send waits for an event on a [handle](#handles) instead of a time:
 
@@ -964,7 +964,7 @@ vectors are specified in
 
 ### Transactions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A `transaction` block changes the stores its host [owns](#ownership) through a writable source, the Program's
 [internal stores](#internal-stores) among them, atomically: its verbs stage changes, and the host applies all of them at
@@ -1012,7 +1012,7 @@ target does not admit (such as `append` to a List with an exact length, `add` to
 are `validate.invalidVerb`.
 
 <a id="date-and-time-verbs"></a>**Date and time fields.** On a field or element of one of the [date and time types](Semantics/Time.md)
-*(Since: Unreleased)* `set` casts `E` to the field's type as `E as :T` does, also on an external type, where the owner casts:
+*(Since: 0.7.0)* `set` casts `E` to the field's type as `E as :T` does, also on an external type, where the owner casts:
 Text in another form or a value of another kind is `#typeMismatch` at that verb. `add` and `subtract` compute
 `P + E` and `P - E` ([Arithmetic](Semantics/Time.md#arithmetic)) with a Duration or a seconds Quantity `E`, so
 `add :Duration('P1M') to task.due` clamps to the month's end. `raise` and `lower` take `E` of the same type and keep the later
@@ -1079,8 +1079,8 @@ None of these is a script fault:
 | `#pendingLimit` | the host already waits for as many change request answers as it allows |
 | `#conflict` | another writer changed what the change request read since the read ([bases](HostRuntime.md#change-bases)) |
 | `#overwriteForbidden` | the change request may undo another writer's change of a type declared `without overwrite` |
-| `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: Unreleased* |
-| `#leased` | another session holds the [lease](HostRuntime.md#leases) of an entry the change request changes or wants to lease; *Since: Unreleased* |
+| `#missingRoot` | the block would leave an entry tied to its root, of an attached type or of a keyed one with `on remove cascade` or `on remove restrict`, without it in the host's own storage ([entries and their root](HostRuntime.md#entries-and-their-root)); *Since: 0.7.0* |
+| `#leased` | another session holds the [lease](HostRuntime.md#leases) of an entry the change request changes or wants to lease; *Since: 0.7.0* |
 
 The tags `#expired`, `#notFound` and `#notCompensable` answer only a [compensation](HostRuntime.md#compensation) and
 never become a transaction's reason.
@@ -1103,7 +1103,7 @@ of other parties to this host or of this host's blocks to an owner elsewhere
 
 #### Transaction keys
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `transaction keyed by K { … }`, also with `overwrite` before `keyed` and with `let name be`, makes a block idempotent:
 the host keeps the first result of each key for its [idempotency window](HostRuntime.md#idempotency-keys), and the same
@@ -1131,7 +1131,7 @@ block with `#ownerLimit`.
 
 #### Parked conflicts
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 An owner that rejects a change request with `#conflict` on types declared `conflicts keep` ([Schemas](Schemas.md#handles))
 parks the conflicts in the host's built-in store `@Conflict`, one entry per conflicting place
@@ -1153,7 +1153,7 @@ A script reads `@Conflict` like any internal store, `[:count]` and `[:keys]` inc
 
 ### Subscriptions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A host that serves a type from a cache of another side's store keeps the cache current by *subscribing*: the owner
 then pushes the changes of what the subscription covers ([Host runtime](HostRuntime.md#subscriptions)).
@@ -1209,7 +1209,7 @@ operand. Binary operators at one precedence level associate left-to-right, excep
 implication and power. `and`, `or`, implication, `default` and the guarded choice
 short-circuit. `xor` always evaluates both operands.
 
-> **Since: Unreleased** — lazy fallbacks
+> **Since: 0.7.0** — lazy fallbacks
 
 An operand that short-circuiting omits is not evaluated and has no effect: it draws
 no random value, sends no message, calls no extension or function and reads no store.
@@ -1590,17 +1590,17 @@ The source language recognizes these built-in types:
 - `:Range`
 - `:Message`
 - `:Handler`
-- `:HandlerSet` ([handler sets](#handler-sets), *Since: Unreleased*)
-- `:Type` ([type values](#type-values), *Since: Unreleased*)
+- `:HandlerSet` ([handler sets](#handler-sets), *Since: 0.7.0*)
+- `:Type` ([type values](#type-values), *Since: 0.7.0*)
 - `:Tag`
 - `:Text`
 - `:List`
 - `:Map`
 - `:Dice`
 - `:Bytes`
-- `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` ([date and time values](#date-and-time-values), *Since: Unreleased*)
+- `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` ([date and time values](#date-and-time-values), *Since: 0.7.0*)
 
-[Handle types](#handles), written `@Name`, come from schema sources and are no built-in types. *Since: Unreleased.*
+[Handle types](#handles), written `@Name`, come from schema sources and are no built-in types. *Since: 0.7.0.*
 
 ### Casts
 
@@ -1784,7 +1784,7 @@ corresponding runtime kind; a custom check requires the exact declared or
 external type name. An external value never passes as a Record type the Program
 knows, a script record, the record of an internal store or a known schema type,
 even under the same name ([Schemas](Schemas.md#schema-types-in-scripts));
-*Since: Unreleased*. `nothing` is written without `:` in casts and checks.
+*Since: 0.7.0*. `nothing` is written without `:` in casts and checks.
 
 Custom record types are type references using the same `:name` syntax:
 
@@ -1797,7 +1797,7 @@ record :Unit as {
 
 The schema types a Program knows through its declared handle types are type references
 too, in parameter hints, casts and checks, with fields the validator knows; they have no
-constructor ([Schemas](Schemas.md#schema-types-in-scripts)). *Since: Unreleased.*
+constructor ([Schemas](Schemas.md#schema-types-in-scripts)). *Since: 0.7.0.*
 
 ### Numbers
 
@@ -2036,7 +2036,7 @@ are different units even though both are a force times a distance: `N × m`
 derives `J`, and `N·m` arises only from a literal, a cast or a derivation of
 its own.
 
-> **Since: Unreleased** — byte through meter per watt
+> **Since: 0.7.0** — byte through meter per watt
 
 The byte carries an amount of data and the byte per second a data rate, such as
 a download size or a bandwidth. `:Quantity(B)` is a number of bytes; the
@@ -2116,7 +2116,7 @@ formats with the base symbol:
 | `mSv`, `µSv`/`uSv` | 0.001 Sv, 0.000001 Sv |
 | `m/kW` | 0.001 m/W |
 
-> **Since: Unreleased** — the spellings from `µs` on
+> **Since: 0.7.0** — the spellings from `µs` on
 
 Every prefixed spelling scales by an exact factor, an integer times a power of
 ten such as `36 × 10⁵` for `kWh`, `1024` for `KiB` or `125 × 10⁻³` for `bit`, so
@@ -2330,7 +2330,7 @@ multiplication is commutative; every other combination, such as `2N + 3J`,
 | `m/W × W` | `m` |
 | `m / (m/W)` | `W` |
 
-> **Since: Unreleased** — the derivations from `B / s` on
+> **Since: 0.7.0** — the derivations from `B / s` on
 
 So `1 / 2s` is `0.5Hz`; use `as :Quantity(none)` when a plain number is
 needed. The derivations apply to numbers and to a vector multiplied or divided
@@ -2458,7 +2458,7 @@ let decoded be :Text(utf8: :Bytes("6869"))    // "hi"
 
 ### Date and time values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The seven types `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` hold moments,
 local dates and times, ISO weeks, months and amounts of time without a time zone. They have no literal; their
@@ -2577,7 +2577,7 @@ Handler values are created with message-style parameter declarations:
 let callback be Done(value)
 ```
 
-> **Since: Unreleased** — signature checks
+> **Since: 0.7.0** — signature checks
 
 `value is Name(labels)` tests a message signature: it is true for a Message or a
 Handler whose name and ordered argument labels equal it, and false for every other
@@ -2596,7 +2596,7 @@ A bare message name is no value: `let x be Hit` stays invalid.
 
 ### Type values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A value of kind `:Type` holds a type reference: a built-in type from
 [Built-in Types](#built-in-types) except `:Nothing`, with `:Quantity(unit)` in its
@@ -2634,18 +2634,18 @@ write `:Type(reference)`; `parse` does not resolve the name inside it.
 A custom name may also name a [named type](Schemas.md#dependent-fields) of a schema set, such as `:Type(:Username)` for
 `type :Username as :Text max 24`, which a `:Type` field of a document or a store takes. It stays a name: a value carries
 no type name at run time, so `type of "ab"` is `:Type(:Text)` and `type of v = :Type(:Username)` is always false, and
-`:Type(:Username)` is not equal to `:Type(:Text)`. *Since: Unreleased — named types.* A tag set of a schema set is named
-the same way, `:Type(:Actor)` for `tags :Actor as (#office, #client)`. *Since: Unreleased — tag sets.*
+`:Type(:Username)` is not equal to `:Type(:Text)`. *Since: 0.7.0 — named types.* A tag set of a schema set is named
+the same way, `:Type(:Actor)` for `tags :Actor as (#office, #client)`. *Since: 0.7.0 — tag sets.*
 
 Documents and `parse` also read a List type as a type value: `:Type(:List(:Actor) max 3)`, with an element that is
 again a type reference or List type and an optional `max n` or `exactly n` ([Schemas](Schemas.md#dependent-fields) owns
 its form and canonical text). Source has no List type reference, so a script obtains such a value only as data, from a
 document, a store or `parse`, and compares it with `=`; no value has it as its runtime type, so `type of` a List is
-`:Type(:List)`. *Since: Unreleased — List types.*
+`:Type(:List)`. *Since: 0.7.0 — List types.*
 
 ### Handler sets
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A value of kind `:HandlerSet` holds distinct message signatures in a given order, as a
 Handler holds one. Source writes it in the explicit form `:HandlerSet(handler, ...)`, whose
@@ -2675,7 +2675,7 @@ for handler in actions { emit Offer(action: handler) }
 
 ### Handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A handle refers to an object that lives outside the host: a drone of the simulation, a radar contact, a unit definition.
 Its type is declared in a schema source as a [handle type](Schemas.md#handles) and reaches the compiler through the
@@ -2729,7 +2729,7 @@ Forget(target: target)` keeps one timer per target. A handle name differs from e
 
 #### Handle meta members
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A meta member reads the handle itself or what the host knows about its object; it never reads a state field and has
 no alias without `@`. Meta members chain like other members, so `h.@id.root` and `h.@root.@id` are valid.
@@ -2744,7 +2744,7 @@ no alias without `@`. Meta members chain like other members, so `h.@id.root` and
 | `h.@resolved` | whether the state the handler reads is current |
 | `h.@missing` | whether the object is missing, `nothing` when that is not known |
 
-`@id`, `@version`, `@root` and `@part` need no state and never resolve. *Since: Unreleased —* an id of several values,
+`@id`, `@version`, `@root` and `@part` need no state and never resolve. *Since: 0.7.0 —* an id of several values,
 also a root's in `root`, reads as the List or the Record of the schema that its canonical text stands for, with the units
 and kinds a field of the type decodes, an absent optional field as `nothing`; `h as :Text` still gives the
 [text form](#handle-text-form). A Text that is not canonical names no object, and its id reads as `nothing`. The host's
@@ -2769,7 +2769,7 @@ every receiver marks its arguments [`resolved`](#resolved-parameters) instead.
 
 #### Resolved parameters
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A handler parameter of a handle type may be marked `resolved`: the handler then runs only with the current state of
 that object.
@@ -2798,7 +2798,7 @@ Holding, ordering, replacing and dropping held messages are owned by
 
 #### Projections
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [projection](Schemas.md#projections) of a handle type's state names the part of the state a handle may read.
 `@Unit(:UnitDisplay)` is a handle of `@Unit` through which a script reads only `:UnitDisplay`, and `@Unit(:UnitDisplay)~`
@@ -2852,7 +2852,7 @@ reads no state and needs no resolver. A cast reads state only when its operand i
 
 #### Stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `@Name` followed by a selector reads the host's *store* of a handle type: every object of the type the host knows,
 such as the entries of a [store](Documents.md#stores) read from files. `@Name(root)` reads the parts of one root of a
@@ -2904,7 +2904,7 @@ on Inspect(fleet as @Fleet) {
 
 #### Internal stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A Program declares an *internal store* with `handle`: a handle type whose objects the host itself keeps, each entry a
 Record of a record type of the Program. Scripts change internal stores only in [transactions](#transactions).
@@ -2948,7 +2948,7 @@ handle @Part of :Part keyed by @Unit with part :Number integer between 0 and 7
 - **Transaction log.** The built-in internal type `@Transaction` needs no declaration; its entries are the latest
   transactions ([Transactions](#transactions)), and `@Transaction(id)` names the entry of a transaction id.
 - **Parked conflicts.** The built-in internal type `@Conflict` needs no declaration either; its entries are the
-  [parked conflicts](#parked-conflicts) of the host. *(Since: Unreleased)*
+  [parked conflicts](#parked-conflicts) of the host. *(Since: 0.7.0)*
 
 An invalid declaration is `validate.invalidHandleDeclaration`: a handle type declared twice, a record that the Program
 does not declare, a field without a bounded size, an unlabeled field, an empty or too large key range, a root that has a part, and a root
@@ -2958,7 +2958,7 @@ loaded Program shares its store when both declarations are equal; how the host k
 
 #### Ownership
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Every handle type has one *store*, the objects of the type, and in a host at most one *source* of it: the host's own
 storage, a native source, store files or a resolver of another side's objects. A host *owns* a type exactly when it holds
@@ -3001,7 +3001,7 @@ current; whether a block commits depends also on whether that source takes write
 
 #### Change requests
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A host that owns an external handle type may let other sides propose changes to it. A writer's `transaction` block on a
 type it does not own becomes a *change request* to the owner. The owner checks the request and then applies it or
@@ -3155,7 +3155,7 @@ keyed handle its own version after it:
 | --- | --- |
 | `@Target:3` | `@Target` with the integer id 3 |
 | `@Unit:'One Two'`, `@Unit:drone.gnabblo` | `@Unit` with a quoted or bare Text id |
-| `@WorkflowPage:'{"tags":["Partner"],"page":1}'` | `@WorkflowPage` with an [id of several values](Schemas.md#ids-of-several-values), whose Text is always quoted *Since: Unreleased.* |
+| `@WorkflowPage:'{"tags":["Partner"],"page":1}'` | `@WorkflowPage` with an [id of several values](Schemas.md#ids-of-several-values), whose Text is always quoted *Since: 0.7.0.* |
 | `@Drone:7~120` | `@Drone` 7 at revision 120 |
 | `@UnitFile:content~3f2a…/Units/Tier1/radar.basic.gesd` | the file of a repository at a commit |
 | `@UnitSlot:drone.gnabblo/1`, `@UnitSlot:drone.gnabblo~3f2a…/1` | slot 1 attached to a unit, with the root's version |
@@ -3341,7 +3341,7 @@ identity exception is introduced.
 `min`/`max` and `highest`/`lowest` return the winning source item, selected by
 the projection.
 
-> **Since: Unreleased** — `argmax` and `argmin`
+> **Since: 0.7.0** — `argmax` and `argmin`
 
 ```ges
 [3, 9, 9, 1][:argmax]
@@ -3720,7 +3720,7 @@ evaluation result.
 
 ### Standard host library
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The extension namespace `host` belongs to GES. A host that offers the *standard host library* gives the compiler its
 catalog and the host its function; without it, and for every name the library does not have, a `:host` call is
@@ -3777,7 +3777,7 @@ Field constraints:
   default; `default` before `computed by` is `parse.syntax`. A default means the
   same as a [schema default](Schemas.md#defaults): the value of a field that is
   left out; since `nothing` is absence in a script, an argument that gives
-  `nothing` counts as left out. *Since: Unreleased.*
+  `nothing` counts as left out. *Since: 0.7.0.*
 - `:List(T)` casts every element to `T` and gives the field `nothing` when an
   element does not convert. `max n` bounds it from above and `exactly n` makes
   it a fixed List of `n` elements, `n` being a positive whole number of at most
@@ -3787,7 +3787,7 @@ Field constraints:
   and a shorter List is filled at its end; without a default a shorter List
   gives `nothing`. `default []` on a fixed List, `clamped` on a List field and
   a bound other than a positive whole number are `parse.syntax`; an unknown
-  element type is `validate.invalidTypeConstructor`. *Since: Unreleased.*
+  element type is `validate.invalidTypeConstructor`. *Since: 0.7.0.*
 - `computed by expression` derives the field from constructor fields and fields
   computed earlier in declaration order, then casts the result to its field
   type.

@@ -17,7 +17,7 @@ tags: [stores, transactions, validation]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the compile-time rules of [transactions](../../../specs/Language.md#transactions) and
 [internal stores](../../../specs/Language.md#internal-stores): `validate.verbOutsideTransaction`,
@@ -493,7 +493,7 @@ error:
 
 ## Test: an internal store has no conflict policy
 
-The conflict and overwrite clauses belong to `.gess` handle declarations; an internal store's owner is its own host. *Since: Unreleased.*
+The conflict and overwrite clauses belong to `.gess` handle declarations; an internal store's owner is its own host. *Since: 0.7.0.*
 
 ### Case description
 
@@ -531,7 +531,7 @@ error:
 
 ## Test: an internal store is no lease type
 
-`leases` belongs to `.gess` handle declarations; an internal store is declared `with id` or `keyed by`. *Since: Unreleased.*
+`leases` belongs to `.gess` handle declarations; an internal store is declared `with id` or `keyed by`. *Since: 0.7.0.*
 
 ### Case description
 

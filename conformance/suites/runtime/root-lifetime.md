@@ -17,7 +17,7 @@ tags: [stores, host, ownership, subscriptions, projections]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the lifetime of [attached entries](../../../specs/HostRuntime.md#entries-and-their-root) in the host's own
 storage: they end with their root and do not exist without it, in blocks, change requests, compensations and loads alike.

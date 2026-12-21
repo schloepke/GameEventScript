@@ -17,7 +17,7 @@ tags: [stores, transactions, host, documents]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify [loading stores](../../../specs/HostRuntime.md#loading-stores): a store document replaces the
 entries of the requested types as one ordinary transaction, reads internal types against the Program that declares them
@@ -1076,7 +1076,7 @@ steps:
 The host keeps the internal type `@Unit`, the external type `@Drone` and a parked conflict, beside the writable source of
 `@Target` and the read-only one of `@Probe`. The print without names holds the first three, so the load changes one source and
 commits; the print of every owned type does not load back, since it names a read-only source, and neither does one of own storage
-and the writable source whose entries both change (`#severalSources`). *Since: Unreleased.*
+and the writable source whose entries both change (`#severalSources`). *Since: 0.7.0.*
 
 ### Case description
 
@@ -1257,7 +1257,7 @@ steps:
 ## Test: names under `or first` and `when` are checked when a document loads
 
 A load checks each entry against its own List as any document is checked: a name its List does not declare and a first
-name an empty List lacks load nothing. *Since: Unreleased.*
+name an empty List lacks load nothing. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1315,7 +1315,7 @@ steps:
 ## Test: names in other entries are not checked when a document loads
 
 A load takes a document whose names no longer fit the entries they are meant for, as a printed store may hold them after
-a commit; only reading a store compares them. *Since: Unreleased.*
+a commit; only reading a store compares them. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1369,7 +1369,7 @@ steps:
 ## Test: a restricted handle takes every entry when a document loads
 
 A load takes a handle whose entry does not pass the rule of its projection, as a printed store may hold it after a commit;
-only reading a store tests the rule. *Since: Unreleased.*
+only reading a store tests the rule. *Since: 0.7.0.*
 
 ### Case description
 

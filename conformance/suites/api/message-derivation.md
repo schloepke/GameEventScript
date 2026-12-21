@@ -15,7 +15,7 @@ tags: [portable-api]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies messages derived from checked parts ([message derivation](../../../specs/PublicApi.md#message-derivation)):
 checked tags created once from tag names, merged into a message, a leading argument put in front of a message's

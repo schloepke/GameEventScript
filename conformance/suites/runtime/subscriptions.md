@@ -17,7 +17,7 @@ tags: [stores, host, ownership, subscriptions]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify how a host counts [subscriptions](../../../specs/HostRuntime.md#subscriptions): an instance's
 `subscribe` of a routed type is counted host-wide and reaches the route only for the first holder, `unsubscribe` and

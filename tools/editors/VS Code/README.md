@@ -3,18 +3,19 @@
 
 # Game Event Script for Visual Studio Code
 
-Syntax highlighting for `.ges` source and `.gesa` assembler dumps, including
-embedded GES source in dumps. Includes line comments, GES bracket pairing and
+Syntax highlighting for `.ges` source, `.gesa` assembler dumps (including
+embedded GES source), `.gesd` documents and `.gess` schemas. Includes line comments, GES bracket pairing and
 automatic bracket indentation, GESA `.region` folding, syntax completions
 (keywords, built-in types and collection selectors, shared with Sublime Text and
-TextMate) and GES snippets: `ges-on`, `ges-iflet`, `ges-fold`, `ges-reduce`, and
-`ges-after`.
+TextMate) and snippets: `ges-on`, `ges-iflet`, `ges-fold`, `ges-reduce`,
+`ges-after`, `ges-handle`, `ges-transaction` and `ges-change-request` for GES, and
+`gess-block-word`, `gess-block-value`, `gess-block-body` and `gess-trim-text` for schemas.
 
 Markdown fenced blocks tagged `ges`, `gesa`, `gesd` or `gess` are highlighted both in the source
 editor and in VS Code's built-in Markdown preview. Backtick and tilde fences are
 supported, including uppercase language names. The editor uses the selected
 theme; the preview uses a light/dark palette and preserves high-contrast text.
-Both use the same GES/GESA TextMate grammars, including GES embedded in dumps.
+Both use the same TextMate grammars, including GES embedded in dumps.
 
 ## Binary viewer
 
@@ -84,8 +85,8 @@ In VS Code:
 1. Open the Command Palette (`Cmd+Shift+P` on macOS).
 2. Choose **Extensions: Install from VSIX...** and select
    `tools/editors/VS Code/GameEventScript-VSCode.vsix`.
-3. Reload the window if prompted and open a `.ges` or `.gesa` file.
-   The status bar should show **Game Event Script** or **Game Event Script Assembler**.
+3. Reload the window if prompted and open a `.ges`, `.gesa`, `.gesd` or `.gess` file.
+   The status bar should show the file's language, such as **Game Event Script**.
 
 Alternatively, if `code` is available on your PATH:
 

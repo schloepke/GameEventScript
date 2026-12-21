@@ -1714,7 +1714,7 @@ schema:
 
 ## Test: a named type as the type of a store entry's value
 
-A `:Type` field of a store entry takes a named type of the set, and `value of` checks the value with the named type's constraints. *Since: Unreleased.*
+A `:Type` field of a store entry takes a named type of the set, and `value of` checks the value with the named type's constraints. *Since: 0.7.0.*
 
 ### Case description
 
@@ -3139,7 +3139,7 @@ schema:
 ## Test: entries take the text defaults of the fields they leave out
 
 A store entry that leaves out a Text field with a text default holds the default, and its content hash counts it as
-written. *Since: Unreleased.*
+written. *Since: 0.7.0.*
 
 ### Case description
 
@@ -3240,7 +3240,7 @@ schema:
 ## Test: printed stores leave out text defaults
 
 A field equal to its text default is left out of the printed entry, as a field equal to any other default is.
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -3277,7 +3277,7 @@ schema:
 
 An entry's `:Type` field takes a tag set and a List type bare, as a state document does; it prints them bare in canonical
 form. A List type of handle types is written explicitly in a store, where `:List(@Generator)` would read as the List form
-of a reference, and prints so. *Since: Unreleased.*
+of a reference, and prints so. *Since: 0.7.0.*
 
 ### Case description
 
@@ -3425,7 +3425,7 @@ schema:
 
 A store entry checks a `name in vars` value inside an element of `vars` against the names of `vars`, a later entry's
 and its own included; a name no entry declares fails its store entry with `document.unknownName` at the name.
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -3467,7 +3467,7 @@ schema:
 ## Test: a store path relative to an absent optional sibling
 
 A store entry whose optional sibling `path` is absent reads `sections: party` in the view's `source`, as a plain path does; a
-name that is no field of the source fails its entry with `document.unknownName` at the path. *Since: Unreleased.*
+name that is no field of the source fails its entry with `document.unknownName` at the path. *Since: 0.7.0.*
 
 ### Case description
 
@@ -3508,7 +3508,7 @@ schema:
 
 ## Test: entries order by the scalar value of their ids
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Entries come sorted by id in [scalar order](../../../specs/Semantics/Determinism.md#text-order), not in UTF-16 code unit
 order: an id with U+FF01 orders before one with U+1F600 at the same position, also behind a shared prefix.
@@ -3615,7 +3615,7 @@ schema:
 
 ## Test: printed entries order by the scalar value of their ids
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A printed store writes its entries in [scalar order](../../../specs/Semantics/Determinism.md#text-order) of their ids.
 
@@ -3652,7 +3652,7 @@ schema:
 
 ## Test: created entries order by the scalar value of their ids
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A store created from handles sorts its entries as a read does, in
 [scalar order](../../../specs/Semantics/Determinism.md#text-order) of their ids.

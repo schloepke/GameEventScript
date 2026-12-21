@@ -17,7 +17,7 @@ tags: [portable-api, schemas]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies `or first` and `when t (#a, ...)` after `name in f` of [dependent fields](../../../specs/Schemas.md#dependent-fields): the schema check, the canonical form and hash, and the document check with its positions. Neither clause decides which alternative a union takes. *Since: Unreleased.*
+This suite verifies `or first` and `when t (#a, ...)` after `name in f` of [dependent fields](../../../specs/Schemas.md#dependent-fields): the schema check, the canonical form and hash, and the document check with its positions. Neither clause decides which alternative a union takes. *Since: 0.7.0.*
 
 ---
 

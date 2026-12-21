@@ -17,7 +17,7 @@ tags: [stores, transactions, host, ownership, change-requests, compensation]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify how an owner host [compensates](../../../specs/HostRuntime.md#compensation) a change request it
 applied: within the compensation window it undoes each entry the request wrote as a new transaction, by the inverse of

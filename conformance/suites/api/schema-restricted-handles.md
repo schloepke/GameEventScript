@@ -17,7 +17,7 @@ tags: [portable-api, schemas, documents, handles]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies [`@X in :P`](../../../specs/Schemas.md#restricted-handles): the schema check, the canonical form and hash, and the [last step of reading a store](../../../specs/Documents.md#reading-a-store), which tests the rule of the filtered projection on the entry each handle names. *Since: Unreleased.*
+This suite verifies [`@X in :P`](../../../specs/Schemas.md#restricted-handles): the schema check, the canonical form and hash, and the [last step of reading a store](../../../specs/Documents.md#reading-a-store), which tests the rule of the filtered projection on the entry each handle names. *Since: 0.7.0.*
 
 ---
 

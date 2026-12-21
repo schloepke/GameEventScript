@@ -17,7 +17,7 @@ tags: [values, host]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A lazy Record reaches a handler like any Record: scripts read its fields, test and compare it, and convert it exactly as
 the eager Record of the same fields ([lazy Records](../../../specs/PublicApi.md#lazy-records)). Reading a field costs

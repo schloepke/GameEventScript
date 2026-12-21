@@ -56,7 +56,7 @@ constant, such as `Game.ServerPublishesWorldEveryMicroseconds`.
 
 ### Text that people type
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A name typed as `"Hornet "` means `Hornet`. A network with `trim text from client` says that for every Text of its client;
 `untrimmed` excepts the types where a space at the end counts, such as a chat line:
@@ -204,7 +204,7 @@ last login. When the state no longer holds, the typed end's `server.Unpublish(Ga
 (Swift `try server.unpublish(.lobby)`) forgets it, so later clients receive nothing until the next
 publish; clients that hold it keep it. Send events that every client
 must see exactly once, such as a chat line, as messages of a `sends` route instead. `latest` topics
-reach a later client with the next tick that includes them (below). *Since: Unreleased.*
+reach a later client with the next tick that includes them (below). *Since: 0.7.0.*
 
 **Ticks.** A server that publishes several topics opens a tick, so a client receives them as one
 consistent state. A client that joins later gets the last state of every included topic with its
@@ -498,7 +498,7 @@ Datagrams hold at most 1200 bytes by default, which passes almost every path. A 
 most 64 clients that wait for the end, at most 8 of them from one IP address. Open the port for UDP
 in the firewall.
 
-**Client addresses.** *(Since: Unreleased)* `RemoteAddress(client)` (Swift `remoteAddress(client:)`) of
+**Client addresses.** *(Since: 0.7.0)* `RemoteAddress(client)` (Swift `remoteAddress(client:)`) of
 the server end and of its typed end gives the address a client connects from, also inside the handler:
 
 ```csharp
@@ -571,7 +571,7 @@ A TCP or WebSocket client sees the connection close, a UDP client times out. A s
 waits between its polls passes the listener the gate wraps, because the end only knows the gate:
 `await end.WaitAsync(listener)` or the blocking `end.Wait(listener)`, Swift `await end.wait(on: listener)`.
 
-**Reconnecting.** *(Since: Unreleased)* A client end with a reconnect policy connects again when its
+**Reconnecting.** *(Since: 0.7.0)* A client end with a reconnect policy connects again when its
 session loses the transport, times out or the server restarts; the connector opens a new socket for
 each attempt:
 
@@ -690,7 +690,7 @@ hands out socket sessions with their connection for a host that drives them this
 
 ## 9. Share stores over a session
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A record that names a [handle](Handles.md) sends only the handle's identity. The state behind it, such as a unit's name
 and position, lives in a [store](Stores.md) on the side that owns the type. An `owns` route lets the session carry that
@@ -806,7 +806,7 @@ its first `StoreUpdated` lists the entry in `Removed` with `NotVisible` although
 can show "private" at once instead of waiting. The subscription stays and counts toward the server's limits; when the
 entry becomes visible, its full state arrives in `Added`. A subscription to an entry the server has no object for is
 refused with `Missing` (`SubscriptionRefused`). A server that does not want to reveal whether an object exists answers
-`notVisible` for missing objects too. *Since: Unreleased.*
+`notVisible` for missing objects too. *Since: 0.7.0.*
 
 To let scripts read the cache, register the connection's resolver with the client's host. It answers from the cache;
 a handle the cache lacks reads as missing at first and is requested, so a later read finds it:
@@ -1000,7 +1000,7 @@ the rules; [Keep and change state with stores](Stores.md) shows the script side.
 
 ### An owner without a Program
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A server that keeps its units in its own game logic needs no script to decide change requests. The owner's checks
 (the route, `without overwrite`, the replay of every operation with its base, the field and record rules) are one
@@ -1337,7 +1337,7 @@ the rules; [generated party values](../../specs/Schemas.md#generated-party-value
 
 ### Let one client at a time edit an entry
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Two people who edit the same workflow for half an hour overwrite each other or lose their work to a `#conflict`. A *lease*
 tells everybody who works on an entry, and the server refuses changes from anyone else. The server keeps the leases in
@@ -1493,7 +1493,7 @@ answers `#conflict`. When the party values of a client change, its leases end, s
 
 ## 10. Reconnect and resume
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Browsers drop WebSockets when a laptop sleeps or the network changes, and phones lose a game for a
 few seconds in a tunnel. A client end with a [reconnect policy](#6-connect-two-machines-over-tcp)
@@ -1769,7 +1769,7 @@ weaker one. [Resuming](../../specs/Network.md#resuming) defines the exact rules.
 
 ## 11. Generic servers
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A typed end belongs to one network. A library that runs the sessions of *many* networks, such as a server kit shared by
 several apps, polls the untyped server end with `PollValues` (Swift `pollValues`) instead. It reports the events of `Poll`

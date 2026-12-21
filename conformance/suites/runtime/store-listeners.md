@@ -17,7 +17,7 @@ tags: [stores, transactions, host, ownership, subscriptions]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the host's [store listeners](../../../specs/HostRuntime.md#store-listeners): a listener hears the
 entries each commit or reported batch created, changed and removed in its store, once per commit, whether a block, a

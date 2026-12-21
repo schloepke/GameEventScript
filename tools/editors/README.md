@@ -128,7 +128,7 @@ these single-file actions.
 
 > **Since: 0.5.0**
 
-> **Since: Unreleased** — VS Code completions
+> **Since: 0.7.0** — VS Code completions
 
 Sublime and VS Code offer completion through their popup; TextMate uses its normal
 completion command (Escape by default). VS Code also opens it after `:` and `[`.

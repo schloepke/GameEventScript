@@ -284,7 +284,7 @@ message:
 
 ## Test: byte-quantity
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case verifies that a data size uses the byte symbol `B`.
 
@@ -319,7 +319,7 @@ message:
 
 ## Test: conductivity-quantity
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case verifies that a new derived unit uses its canonical symbol with a middle dot.
 
@@ -354,7 +354,7 @@ message:
 
 ## Test: character-quantity
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case verifies that a user-interface length in characters uses the symbol `ch`.
 
@@ -389,7 +389,7 @@ message:
 
 ## Test: meter-per-watt-quantity
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This case verifies that a range per power uses the symbol `m/W`.
 
@@ -986,7 +986,7 @@ message:
 
 ## Test: type-value-list
 
-This case verifies that a List type round-trips as a type value in its canonical text. *Since: Unreleased.*
+This case verifies that a List type round-trips as a type value in its canonical text. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1019,7 +1019,7 @@ message:
 
 ## Test: type-value-list-non-canonical
 
-This case verifies that a List type with other spacing than the canonical text is invalid. *Since: Unreleased.*
+This case verifies that a List type with other spacing than the canonical text is invalid. *Since: 0.7.0.*
 
 ### Case description
 

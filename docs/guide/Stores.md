@@ -3,7 +3,7 @@
 
 # Keep and change state with stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Script values never change. State that must outlive a handler lives in a *store*: the entries of one handle type,
 each entry one Record under a key. A Program can declare its own stores, and the host keeps them. Scripts read
@@ -279,7 +279,7 @@ all, *compensation* undoes it at the owner, within `WithCompensationWindow(micro
 
 ## Say what a removed root does to its entries
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A `keyed by` type has entries of its own below a root: their own versions, owner and rights. When the root goes, the last
 clause of the type decides what becomes of them:

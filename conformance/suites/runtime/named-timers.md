@@ -476,7 +476,7 @@ steps:
 
 ## Test: re-arming a heartbeat needs a queue slot
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The heartbeat handler fills the queue with two delayed sends. Its re-arming finds `MaxQueuedMessages` reached, so the
 timer ends and the observer learns of the limit, like a dropped emit.

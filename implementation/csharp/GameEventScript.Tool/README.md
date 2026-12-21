@@ -114,7 +114,7 @@ External type catalogs are not configurable through this command yet.
 
 ### Handle types
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `--schema <file.gess>` loads a schema set and declares its handle types
 (`handle @Name of ...`, see the [handles guide](../../../docs/guide/Handles.md))
@@ -720,7 +720,7 @@ checks a document with a header against its schema first, reporting its first er
 record, which converts a view written as nested Maps into blocks once; without it, blocks are written as records.
 Invalid arguments use `cli.usage` with exit code `2`.
 
-> **Since: Unreleased** — `document check --schema`
+> **Since: 0.7.0** — `document check --schema`
 
 `document check --schema <file.gess>` reads the given schema files as one strict
 UTF-8 schema set before any document; the option is repeatable and file-name
@@ -734,14 +734,14 @@ the given files. Errors with a position use `path(line,column): error code: mess
 errors without one, such as `schema.unknownName` for a schema the set does not
 hold, use `path: error code: message`. Documents without a header are only read.
 
-`--param name=literal` (repeatable, Since: Unreleased) binds a parameter of the schemas of `--schema`, such as
+`--param name=literal` (repeatable, Since: 0.7.0) binds a parameter of the schemas of `--schema`, such as
 `--param worldWidth=2000m`; the checks then test the bounds that name it, which they skip without a value. A source of
 `--schema` must declare the parameter (`error build.unknownParameter: No source of --schema declares the parameter
 'x'.`) with a literal of its kind and unit (`error build.parameterType`, as for
 [`build --param`](../../../specs/Build.md#running-a-build)); both exit with code `2` before any document is read, as
 does `--param` without `--schema` or not written `name=literal` (`cli.usage`).
 
-> **Since: Unreleased** — built-in schemas
+> **Since: 0.7.0** — built-in schemas
 
 The CLI knows GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`. A header that
 names one is checked against it without `--schema`, so `dotnet ges document check build.gesd` checks a build file;
@@ -751,7 +751,7 @@ Only GES's own schemas may declare names that begin with `Ges` and an uppercase 
 CLI reads a `.gess` file as GES's own when its text is a source it embeds. See
 [Built-in schemas](../../../specs/Build.md#built-in-schemas).
 
-> **Since: Unreleased** — store files, `document check --store` and `--program`
+> **Since: 0.7.0** — store files, `document check --store` and `--program`
 
 A document whose header is `:Store(@Type, ...)` is a [store file](../../../specs/Documents.md#stores)
 and requires `--schema` or `--program`. `document check` reads all given store files together
@@ -778,7 +778,7 @@ the field rules. Compile and link errors are reported as for `compile`.
 
 A document whose header names the state of a type the check reads as a store, such as a loadout
 `:Schema(:Composition)` beside the store of `@Composition`, is read after the stores as a
-[state document](../../../specs/Documents.md#state-documents) (Since: Unreleased): its references, such as
+[state document](../../../specs/Documents.md#state-documents) (Since: 0.7.0): its references, such as
 `[use: @chassis.rover.basic]`, name entries of the stores read, its own type's included, as those of a root entry do,
 and each error is reported at its position in the document, an unknown reference with a suggested id. When the stores
 have errors, such documents are not read. Without a store of its type in the check, the document is checked against
@@ -792,7 +792,7 @@ loads the file nor fails the session.
 
 ## Export stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 ```bash
 dotnet ges store export fleet.gesd crew.gesd --schema stores.gess --schema crew.gess -o stores.json
@@ -817,7 +817,7 @@ is no `--program`. The TypeScript client reads the export with `GesStaticStore`
 
 ## Run a build file
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 ```bash
 dotnet ges build
@@ -918,7 +918,7 @@ dotnet ges schema generate network.gess --root Game --param worldSize=2km --lang
 ```
 
 `generate` writes C# or Swift types that write and read the records of the roots without allocating, or
-TypeScript modules for browser and Node clients (Since: Unreleased; both CLIs write identical text, see
+TypeScript modules for browser and Node clients (Since: 0.7.0; both CLIs write identical text, see
 [TypeScript](../../../specs/Schemas.md#typescript)), whose models always convert to GES values and whose wire code
 rejects `--values` and `--models`; TypeScript rejects `--bindings`, `--documents`, `--stores`, `--use-models` and schema sets
 and exports every type, so `--access` there only prints `warning cli.ignoredAccess: --access has no effect for TypeScript,
@@ -948,7 +948,7 @@ model types of the schemas marked `model(group)`, which are never encoded; `--bi
 scripts as external types, `--values` converts them to and from the plain values that wire records read and write, and
 `--documents` adds `FromDocument` (Swift `init(document:)`) per root and a `Document` type (`ModelDocument` without a namespace) that reads GES document
 text by its `:Schema(:Name)` header, checked against the embedded schemas, with errors at their line, column and field path.
-`--stores` (Since: Unreleased) includes `--documents` and adds a typed store `<Name>Store` per handle type whose state
+`--stores` (Since: 0.7.0) includes `--documents` and adds a typed store `<Name>Store` per handle type whose state
 is a model root, whose id is Text and that has no root: it reads store documents, offers entries by id, module and
 handle and resolves the handle type for a host. See [Model stores](../../../specs/Schemas.md#model-stores).
 `--schemas <Name>` generates one public schema set type `Name` that embeds the sources once and holds their hash, the

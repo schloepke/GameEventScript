@@ -18,7 +18,7 @@ requires:
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The [type kinds](../../../specs/Bytecode.md#registers-and-coercion) `0x40..0x46` are valid `Cast`, `CheckType` and `TypeOf`
 operands and results, `ConstructData` accepts the seven constructor names with at most eight parameters, and the next

@@ -17,7 +17,7 @@ tags: [stores, transactions, host]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify [transactions](../../../specs/Language.md#transactions) over the
 [internal stores](../../../specs/Language.md#internal-stores) a program declares with `handle`: the store verbs, the

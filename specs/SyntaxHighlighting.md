@@ -47,7 +47,7 @@ token and Plain. A keyword-like word that names a record field in a
 declaration or after `.` has the field or member role and is Identifier, as it
 is as an argument label.
 
-> **Since: Unreleased** — transactions and deferred sends
+> **Since: 0.7.0** — transactions and deferred sends
 
 `transaction` is a keyword everywhere. A transaction verb, `handle`, `type` before `of`
 ([type values](Language.md#type-values)) and the
@@ -101,7 +101,7 @@ and `/` that follow it are Symbol; a quoted id, part or ref is String, a ref
 `#name` is Tag, an integer id or part and a version are Number, and other bare
 ids and parts are Plain. When the text after `@Type` is no well-formed handle,
 only `@Type` is categorized as a handle and the rest as other tokens. *Since:
-Unreleased — handles.*
+0.7.0 — handles.*
 
 A document whose first item is a `:Store` header is highlighted as a [store](Documents.md#stores) file;
 every other document as a state document a store may import, so references are allowed in both. In a store
@@ -110,7 +110,7 @@ and `module` that start an item, and `import` before an entry's path, are Keywor
 Identifier with its `.` as Symbol. A key is Identifier also when it starts with a digit, an uppercase letter or
 contains `-`. A reference such as `@hull.light~` is Identifier with its `@`, its `.` and `~` as Symbol; braces are
 Symbol. The diagnostics hold the first reading error of the file alone, never errors that need other files or the
-store; a reference in a document that is read on its own as a `GesDocument` is no highlighting error. *Since: Unreleased — stores.*
+store; a reference in a document that is read on its own as a `GesDocument` is no highlighting error. *Since: 0.7.0 — stores.*
 
 A document with a schema header and a store file are read with bare names and
 [blocks](Documents.md#blocks), so neither is a highlighting error there. The head word
@@ -118,7 +118,7 @@ of each block that reading reads before its first error is Tag; positional bare 
 stay Plain like other bare words, and labels are Identifier. Braces are Symbol in every
 document, and a `}` ends an unquoted value token and a handle. Without a header, a block keeps the
 first reading error of its text, such as `document.unquotedText` at its head word, which
-stays Plain. *Since: Unreleased — blocks.*
+stays Plain. *Since: 0.7.0 — blocks.*
 
 The diagnostics hold the document's first reading error, with the code and
 position [Documents](Documents.md#errors) defines. Its range covers the token
@@ -145,9 +145,9 @@ one Number. A word of ASCII letters and digits is Keyword when it is one of `sch
 `by`, `when`, `otherwise`, `or`, `not`, `of`, `min`, `clamp`, `abs`, `has`, `handle`, `attached`, `keyed`, `versioned`, `owns`, `projection` and `sending`, or `state` directly after `sending`, `to` directly after `attached`, `id` or `part` directly after `with`, or `revision` or `hash` directly after `by`, `block` directly before `word`, `value` or `body`, and those three directly after `block`, `on` directly before `remove`, `remove` directly after `on`, or `keep`, `cascade` or `restrict` directly after `on remove`, `leases` directly before a handle type such as `@Unit`, or `idle` or `grace` where the last word before it other than these two is such a `leases`, `untrimmed` where no `:` follows, `trim` directly before `text`, `text` directly after `trim` or `from` directly after `trim text`; otherwise a word that starts with an
 uppercase letter, joined like a Type, is Message, and any other word is Identifier. `@` before an uppercase letter
 starts a Type joined the same way, including a directly following `(:Name)` and `~`, as in `@Unit(:UnitDisplay)~`. `@` directly after `.` and before a lowercase letter starts a Builtin over
-letters and digits, as in `self.@root`. *Since: Unreleased — handles, meta members, projections, `sending state`, `exactly`, handle clauses, lease clauses, `shared`, block markers, `untrimmed` and `trim text from`.*
+letters and digits, as in `self.@root`. *Since: 0.7.0 — handles, meta members, projections, `sending state`, `exactly`, handle clauses, lease clauses, `shared`, block markers, `untrimmed` and `trim text from`.*
 A `"` or `'` starts a String that ends after the same quote, where a doubled quote stays inside, or else at the end of
-its line, as in `default "17:00"`. *Since: Unreleased — text defaults.*
+its line, as in `default "17:00"`. *Since: 0.7.0 — text defaults.*
 
 The diagnostics hold the first error of reading the source, with the code and position [Schemas](Schemas.md) defines.
 Its range covers the scalar at the position, both UTF-16 units of one outside the BMP, or has length zero at the end

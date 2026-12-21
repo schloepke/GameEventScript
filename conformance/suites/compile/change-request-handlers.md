@@ -17,7 +17,7 @@ tags: [handles, transactions, ownership, change-requests, diagnostics]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the compile-time rules of [change request handlers](../../../specs/Language.md#change-requests): a
 handler only reads, so a send, a transaction block or a random draw in it or in a function it calls is

@@ -17,7 +17,7 @@ tags: [stores, transactions, host, deferred-sends]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify [deferred sends](../../../specs/Language.md#deferred-sends) and their
 [host behavior](../../../specs/HostRuntime.md#deferred-sends): `emit on` a change, creation or removal of an entry, a

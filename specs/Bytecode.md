@@ -84,19 +84,19 @@ not serialized into the script binary. Export bind kinds occupy `0x10` through
 names are stored as `extension.function`; external-type import names
 are stored as the type name.
 
-**Since: Unreleased:** every [handle type](Language.md#handles) a Program names is a
+**Since: 0.7.0:** every [handle type](Language.md#handles) a Program names is a
 `HandleType` import (`0x22`) whose name is the handle type name without `@`. Its argument-name
 list holds the type's 64-bit [link hash](Schemas.md#canonical-form) as four `u16`
 elements, least significant first. Its `EntryAddress` is the first instruction that reads the
 type's state, a `MemberAccess` of a key without `@` or a
-`CastCustom` to its state schema, or (**Since: Unreleased**) a `MemberAccess` of `@id` or `@rootId` of a handle statically
+`CastCustom` to its state schema, or (**Since: 0.7.0**) a `MemberAccess` of `@id` or `@rootId` of a handle statically
 of a type whose id, or whose root's id, holds [several values](Schemas.md#ids-of-several-values), and `0xFFFF` when the
 Program reads none. Handle type names
 are unique among these imports. Instructions name handle types by text: `CheckCustomType` and
 `CastCustom` take `@Name` or `@Name~`, whose name must have a `HandleType` import; a
 `CastCustom` to `@Name` checks without converting and writes `nothing` on a mismatch.
 <a id="projected-handle-operands"></a>`@Name(:P)` and `@Name(:P)~` name the [projection](Language.md#projections) `P` of
-the state, a type name (**Since: Unreleased**): a `CastCustom` to one gives a matching handle that view, narrowing a wider
+the state, a type name (**Since: 0.7.0**): a `CastCustom` to one gives a matching handle that view, narrowing a wider
 one, and `nothing` for a handle whose view `P` does not narrow; `CheckCustomType` tests the same without converting. A
 `HandleStateRead` of a handle reads its view's state. A `CastCustom` to a projection's schema name `:P` converts a
 Record of a schema in `P`'s source chain to `P`, reading `P` from the host's registered handle types. A `CastCustom`
@@ -104,12 +104,12 @@ counts as a state read for an `EntryAddress` only when the compiler knows its op
 type; a conversion of any other value reads no state. The view is no part of the Program's
 other data and needs no import of its own. On a
 handle, `MemberAccess` reads the [meta members](Language.md#handle-meta-members) under keys that start with `@`
-(*Since: Unreleased*): `@version`, `@part`, `@cached`, `@resolved` and `@missing` read as their source members; `@id`
+(*Since: 0.7.0*): `@version`, `@part`, `@cached`, `@resolved` and `@missing` read as their source members; `@id`
 reads the identity as a Map with `root` and `part` for a handle with a part, as a Map with `root` alone for a handle
 whose host type has a root, and otherwise as the plain id; `@rootId` (the compiler emits it for `h.@id` of a type with a
 root and without a part) reads the identity as a Map with `root` and `part` or with `root` alone; an id of several
 values of a type the host registered, also a root's, reads as its value and a Text that is not its canonical text as
-`nothing` (**Since: Unreleased**); `@Root` (the root
+`nothing` (**Since: 0.7.0**); `@Root` (the root
 type's name with `@`, which needs a `HandleType` import) reads the root handle, without a version, of a type attached
 to or keyed by that root; `@root` reads the root handle of the type the host knows for the handle, otherwise `nothing`.
 Another key with `@` and a lowercase letter gives `nothing`, on a handle and on every other value. Every key without
@@ -208,7 +208,7 @@ instruction word are encoded by typed load opcodes:
   list is `[messageNameStringIndex, argumentNameStringIndex...]`.
 - `LoadType` stores a `StringPool` index in the primary `X` operand; the string is
   the canonical text of a [type value](Language.md#type-values), such as
-  `:Quantity(m/s)` or `@Drone(:View)` (*Since: Unreleased*). The validator rejects
+  `:Quantity(m/s)` or `@Drone(:View)` (*Since: 0.7.0*). The validator rejects
   any other text, also a List type such as `:List(:Actor) max 3`, which only data
   holds.
 
@@ -425,7 +425,7 @@ without a value uses `ReturnVoid`; returning a register value uses
 
 ### Modifiers
 
-> **Since: Unreleased** — per-opcode Modifiers
+> **Since: 0.7.0** — per-opcode Modifiers
 
 `Modifiers` is the second byte of every instruction. Its meaning is defined per opcode: each opcode lists the fields of
 its byte in the Modifiers column of the [canonical opcode field map](#canonical-opcode-field-map), and every bit an
@@ -516,7 +516,7 @@ room for likely game-domain units:
 | `50` | meter per watt | `meterPerWatt` | Range per power: how far a radar, lamp or transmitter reaches per watt. |
 | `51`–`63` | reserved | | Additional built-in or domain units. |
 
-> **Since: Unreleased** — UnitIds 31 to 50
+> **Since: 0.7.0** — UnitIds 31 to 50
 
 The six-bit unit field holds UnitIds 0 to 63. Programs may encode only the defined UnitIds 0 to 50;
 validation rejects the reserved ids 51 to 63. Unit arithmetic, symbols and literal spellings are
@@ -636,7 +636,7 @@ handler metadata, priority, and declaration order.
 `undeliverable` also supports tag filters; `initialization` is parameterless and
 does not use tag filters.
 
-**Since: Unreleased:** a [change request handler](Language.md#change-requests) is a
+**Since: 0.7.0:** a [change request handler](Language.md#change-requests) is a
 `ChangeRequestHandler` entry (`0x14`) whose name is the handle type name without `@`, with
 the single argument label `request`, ID `0xFFFF` and no tag filters; a Program has at most one
 per type. The host invokes it like a constructor with the request Record; `accept` returns
@@ -715,16 +715,16 @@ for `pc`-based execution.
 
 `Cast` and `CheckType` use `TypeOperand` as `GesBytecodeTypeKind`. Bytes are
 kind `0x0B`; `Cast :Bytes` converts as [Bytes](Language.md#bytes) defines.
-Handles are kind `0x12` (*Since: Unreleased*); it is no `Cast` or `CheckType` operand, because
+Handles are kind `0x12` (*Since: 0.7.0*); it is no `Cast` or `CheckType` operand, because
 handle types are checked by name with `CheckCustomType`.
-Type values are kind `0x13` (*Since: Unreleased*); `Cast :Type` keeps a type value and
+Type values are kind `0x13` (*Since: 0.7.0*); `Cast :Type` keeps a type value and
 writes `nothing` for every other value, and `CheckType :Type` tests the kind.
-Handler sets are kind `0x14` (*Since: Unreleased*), with `Cast` and `CheckType` alike.
+Handler sets are kind `0x14` (*Since: 0.7.0*), with `Cast` and `CheckType` alike.
 `ConstructData` with the type name `handlerSet` builds a [handler set](Language.md#handler-sets)
 from any number of unlabeled arguments (`_` labels), so this form alone is not bound by
 the eight-parameter maximum of the other forms; `Contains`, `Count` and `IteratorCreate`
 accept a handler set.
-*Since: Unreleased:* the [date and time](Semantics/Time.md) types are kinds `0x40` `Instant`,
+*Since: 0.7.0:* the [date and time](Semantics/Time.md) types are kinds `0x40` `Instant`,
 `0x41` `DateTime`, `0x42` `Date`, `0x43` `Time`, `0x44` `YearWeek`, `0x45` `YearMonth` and
 `0x46` `Duration`, valid as `Cast` and `CheckType` operands, as `TypeOf` results and as field
 types of external type declarations; `0x47` and above are undefined. `ConstructData` accepts the
@@ -1636,8 +1636,8 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x4B | `KeysOfParts` | Iterate 0x20 | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:keys]`: the List of part handles of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
 | 0x4C | `ValuesOfParts` | Iterate 0x20 | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:values]`: the List of part states of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
 | 0x4D | `EntriesOfParts` | Iterate 0x20 | result register | `XRegister`=root | `TypeOperand`=handle type string with a root and a part | - | Store read `@X(root)[:entries]`: the List of `{key, value}` Maps of one root in key order, `nothing` if the root is no handle of the root type or the resolver does not enumerate. |
-| 0x4E | `LoadType` | - | result register | `StringIndex`=canonical type reference | - | - | Loads a type value, such as `:Type(:Quantity(m))`. *Since: Unreleased.* |
-| 0x4F | `TypeOf` | - | result register | `XRegister`=source | - | - | Writes the runtime type of `X`: a type value, a Message's signature as a Handler, `nothing` for `nothing`. *Since: Unreleased.* |
+| 0x4E | `LoadType` | - | result register | `StringIndex`=canonical type reference | - | - | Loads a type value, such as `:Type(:Quantity(m))`. *Since: 0.7.0.* |
+| 0x4F | `TypeOf` | - | result register | `XRegister`=source | - | - | Writes the runtime type of `X`: a type value, a Message's signature as a Handler, `nothing` for `nothing`. *Since: 0.7.0.* |
 
 ### Group 2 - Boolean Algebra, Comparison, Math And Random
 
@@ -1852,8 +1852,8 @@ remain protection limits, not additional optimizer-observable effects.
 | 0xEF | `PublishOn` | Repeat 0x20, WithTags 0x40, Indirect 0x80 | Boolean result | binding ID or Message register | argument-register list, or zero if indirect | `AU`=tags if flagged, `BU`=watched register, `CU`=name register if named, `DU`=watch word | Sets up a deferred publish; see deferred-send instructions below. |
 | 0xF0 | `Subscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Subscribes the running instance; see subscription instructions below. |
 | 0xF1 | `Unsubscribe` | - | Boolean result | target register | root register in mode 2, else zero | `AU`=mode | Ends a subscription of the running instance; see subscription instructions below. |
-| 0xF2 | `CheckSignature` | - | Boolean result | `XRegister`=source | `ListIndex`=message shape | - | Writes whether `X` is a Message or Handler of exactly the signature `[messageNameStringIndex, argumentNameStringIndex...]`. *Since: Unreleased.* |
-| 0xF3 | `TransactionPath` | CheckedCast 0x40 | zero | store type name | handle | `AU`=value, `BU`=`ListIndex` of index registers, `CU`=path `StringPool` index, `DU`=verb | Stages a verb at a place inside a field of an entry; see transaction instructions below. *Since: Unreleased.* |
+| 0xF2 | `CheckSignature` | - | Boolean result | `XRegister`=source | `ListIndex`=message shape | - | Writes whether `X` is a Message or Handler of exactly the signature `[messageNameStringIndex, argumentNameStringIndex...]`. *Since: 0.7.0.* |
+| 0xF3 | `TransactionPath` | CheckedCast 0x40 | zero | store type name | handle | `AU`=value, `BU`=`ListIndex` of index registers, `CU`=path `StringPool` index, `DU`=verb | Stages a verb at a place inside a field of an entry; see transaction instructions below. *Since: 0.7.0.* |
 | 0xF4..0xFF | reserved | - | - | - | - | - | Reserved tail of Group 3: 0xF4..0xF7 for future standard opcodes; 0xF8..0xFF exclusively for local experiments. |
 
 ## Side-Table Summary
@@ -1899,7 +1899,7 @@ No fold/reduce opcode or implicit per-element budget surcharge is introduced.
 
 ### Named-timer instructions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `EmitNamed` (0xE1) and `PublishNamed` (0xE2) are result-bearing sends with the
 operand layout of `EmitAfter`/`PublishAfter`, plus `CU` as the timer-name
@@ -1919,7 +1919,7 @@ semantics are owned by [HostRuntime](HostRuntime.md#named-timers).
 
 ### Deferred-send instructions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `EmitOn` (0xEE) and `PublishOn` (0xEF) are result-bearing sends with the message, argument and tag operands of
 `EmitNamed`/`PublishNamed`. `BU` is the watched register and `DU` the watch word:
@@ -1942,7 +1942,7 @@ replaced by the firing entry's handle at every firing. Watching semantics are ow
 
 ### Subscriptions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `Subscribe` (0xF0) and `Unsubscribe` (0xF1) implement [subscriptions](Language.md#subscriptions) and write a Boolean
 to the destination register. `AU` selects the mode:
@@ -1960,7 +1960,7 @@ reachable from a change request handler may contain either opcode.
 
 ### Transactions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Opcodes `0xE4..0xED` and `0xF3` implement [transaction blocks](Language.md#transactions) on the
 host's [internal stores](HostRuntime.md#storage) and on the stores of external handle

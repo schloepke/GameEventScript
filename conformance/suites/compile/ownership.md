@@ -17,7 +17,7 @@ tags: [handles, transactions, ownership, diagnostics]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the compile-time half of [ownership](../../../specs/Language.md#ownership): a transaction block that
 writes an external handle type the compilation marks `readOnly` is `validate.invalidVerb`, a block that writes a type

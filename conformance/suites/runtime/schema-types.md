@@ -17,7 +17,7 @@ tags: [handles, schemas]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the [schema types in scripts](../../../specs/Schemas.md#schema-types-in-scripts) at run time: as
 parameter hints, casts and tests they behave as script records do. Each case declares its handle types in a `handles`

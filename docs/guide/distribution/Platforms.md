@@ -3,7 +3,7 @@
 
 # Platform support and release evidence
 
-For 0.6.0, support is scoped to the product and verification level below.
+For 0.7.0, support is scoped to the product and verification level below.
 The tables describe the configured checks, not a claim that an unreleased
 candidate has already passed them. A release must retain successful evidence
 for its exact source commit before claiming the corresponding support.
@@ -112,7 +112,7 @@ supported corpus through a wasm32 Conformance adapter passes after the 32-bit fi
 
 ## Apple platforms other than macOS
 
-> **Since: Unreleased** — declared iOS, tvOS and watchOS minimums
+> **Since: 0.7.0** — declared iOS, tvOS and watchOS minimums
 
 The root package and the local SwiftBridge and NetworkSockets packages declare iOS **13**, tvOS **13** and watchOS **6**
 beside macOS **10.15**; visionOS uses the default of SwiftPM and Xcode. `GameEventScriptNetworkSockets` uses Swift

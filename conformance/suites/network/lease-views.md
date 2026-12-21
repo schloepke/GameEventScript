@@ -17,7 +17,7 @@ tags: [portable-api, network]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies [lease views](../../../specs/Network.md#lease-views), the client's side of a lease. A `leaseView` step creates
 a view or calls it; the changes it reports follow the client's events of the same step. Other steps and trace lines follow the
@@ -27,7 +27,7 @@ a view or calls it; the changes it reports follow the client's events of the sam
 
 ## Test: A view takes, keeps and returns a lease
 
-Two views of entry 1 share what the client knows. Nothing is sent without a lease, the time to the next action runs from the request for the lease and covers both views, and a detached view reports nothing more. *Since: Unreleased.*
+Two views of entry 1 share what the client knows. Nothing is sent without a lease, the time to the next action runs from the request for the lease and covers both views, and a detached view reports nothing more. *Since: 0.7.0.*
 
 ### Case description
 
@@ -133,7 +133,7 @@ network:
 
 ## Test: A view tells of takeovers and refusals
 
-Another session holds the lease, keeps it when the client asks and loses it when the client takes over. Then it takes the lease back while the client saves: the view is told before the save is `#leased`. The lease ends and begins again, and the client takes it, which clears the reason and the refusal. *Since: Unreleased.*
+Another session holds the lease, keeps it when the client asks and loses it when the client takes over. Then it takes the lease back while the client saves: the view is told before the save is `#leased`. The lease ends and begins again, and the client takes it, which clears the reason and the refusal. *Since: 0.7.0.*
 
 ### Case description
 
@@ -272,7 +272,7 @@ network:
 
 ## Test: A lease ends without the client
 
-The client asks for 12 seconds of idle time, so an action passes after 4 seconds, and the lease ends 12 seconds after the last one. The next lease is released by the owner, and the third one is out of sight once its entry is hidden. Each time the view says `ended`. *Since: Unreleased.*
+The client asks for 12 seconds of idle time, so an action passes after 4 seconds, and the lease ends 12 seconds after the last one. The next lease is released by the owner, and the third one is out of sight once its entry is hidden. Each time the view says `ended`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -395,7 +395,7 @@ network:
 
 ## Test: Requests cross their answers
 
-A view keeps its state while a request to take or return the lease is unanswered: a lease that is returned before its answer is never shown, and one returned and taken again only with its new record. Another session takes over while the client returns the lease, which is no loss. The last request is refused with a detail, and one for an entry that does not exist without. *Since: Unreleased.*
+A view keeps its state while a request to take or return the lease is unanswered: a lease that is returned before its answer is never shown, and one returned and taken again only with its new record. Another session takes over while the client returns the lease, which is no loss. The last request is refused with a detail, and one for an entry that does not exist without. *Since: 0.7.0.*
 
 ### Case description
 
@@ -549,7 +549,7 @@ network:
 
 ## Test: Without a subscription or a session the state is unknown
 
-The view sends nothing before the session and without a subscription; a request right after the subscription passes. Without the subscription the client cannot tell how the lease stands, and when it subscribes again it finds its lease again. A closed connection loses the lease with its session. *Since: Unreleased.*
+The view sends nothing before the session and without a subscription; a request right after the subscription passes. Without the subscription the client cannot tell how the lease stands, and when it subscribes again it finds its lease again. A closed connection loses the lease with its session. *Since: 0.7.0.*
 
 ### Case description
 
@@ -663,7 +663,7 @@ network:
 
 ## Test: A view names a lease type and an entry of its root
 
-Another type, an entry of another type and an idle time of 0 are errors of the caller. *Since: Unreleased.*
+Another type, an entry of another type and an idle time of 0 are errors of the caller. *Since: 0.7.0.*
 
 ### Case description
 
@@ -720,7 +720,7 @@ network:
 
 ## Test: The owner refuses an action of the holder
 
-An owner without `GesLeases` decides the requests itself. It applies the request for the lease but shows no entry, and then answers `#acted` with `#leased` or `#indexOutOfBounds`: the client no longer holds what it thought it held. *Since: Unreleased.*
+An owner without `GesLeases` decides the requests itself. It applies the request for the lease but shows no entry, and then answers `#acted` with `#leased` or `#indexOutOfBounds`: the client no longer holds what it thought it held. *Since: 0.7.0.*
 
 ### Case description
 
@@ -822,7 +822,7 @@ network:
 
 ## Test: A view follows a resumed session
 
-While the transport is gone the state is unknown, and the resumed session shows the same lease again. Requests sent before and during the gap are delivered after it, and a lease that ended in the gap is lost. *Since: Unreleased.*
+While the transport is gone the state is unknown, and the resumed session shows the same lease again. Requests sent before and during the gap are delivered after it, and a lease that ended in the gap is lost. *Since: 0.7.0.*
 
 ### Case description
 
@@ -964,7 +964,7 @@ network:
 
 ## Test: A view never takes a lease back by itself
 
-The client reconnects without resuming, so its lease ended with the session and the open request is `#unreachable`. The application takes the lease again. *Since: Unreleased.*
+The client reconnects without resuming, so its lease ended with the session and the open request is `#unreachable`. The application takes the lease again. *Since: 0.7.0.*
 
 ### Case description
 

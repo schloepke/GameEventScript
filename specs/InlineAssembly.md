@@ -277,16 +277,16 @@ initialization, context, effect and resource checks.
 | `HasValue` | Direct; typed operands |
 | `IsEmpty` | Direct; typed operands |
 | `Default` | Direct; typed operands |
-| `CountStore` | Symbolic text pool reference (*Since: Unreleased*) |
-| `KeysOfStore` | Symbolic text pool reference (*Since: Unreleased*) |
-| `ValuesOfStore` | Symbolic text pool reference (*Since: Unreleased*) |
-| `EntriesOfStore` | Symbolic text pool reference (*Since: Unreleased*) |
-| `CountParts` | Symbolic text pool reference (*Since: Unreleased*) |
-| `KeysOfParts` | Symbolic text pool reference (*Since: Unreleased*) |
-| `ValuesOfParts` | Symbolic text pool reference (*Since: Unreleased*) |
-| `EntriesOfParts` | Symbolic text pool reference (*Since: Unreleased*) |
-| `LoadType` | Symbolic expansion (*Since: Unreleased*) |
-| `TypeOf` | Direct; typed operands (*Since: Unreleased*) |
+| `CountStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `KeysOfStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `ValuesOfStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `EntriesOfStore` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `CountParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `KeysOfParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `ValuesOfParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `EntriesOfParts` | Symbolic text pool reference (*Since: 0.7.0*) |
+| `LoadType` | Symbolic expansion (*Since: 0.7.0*) |
+| `TypeOf` | Direct; typed operands (*Since: 0.7.0*) |
 | `Or` | Direct; typed operands |
 | `And` | Direct; typed operands |
 | `Xor` | Direct; typed operands |
@@ -423,15 +423,15 @@ initialization, context, effect and resource checks.
 | `PublishAfter` | Symbolic expansion |
 | `ConstructData` | Symbolic expansion |
 | `SplitText` | Direct; typed operands |
-| `Cartesian` | Direct; typed operands (*Since: Unreleased*; the opcode since 0.4.0) |
-| `EmitNamed` | Symbolic expansion (*Since: Unreleased*) |
-| `PublishNamed` | Symbolic expansion (*Since: Unreleased*) |
-| `CancelTimers` | Direct; typed operands (*Since: Unreleased*) |
-| `EmitOn` | Symbolic expansion (*Since: Unreleased*) |
-| `PublishOn` | Symbolic expansion (*Since: Unreleased*) |
-| `Subscribe` | Direct; typed operands (*Since: Unreleased*) |
-| `Unsubscribe` | Direct; typed operands (*Since: Unreleased*) |
-| `CheckSignature` | Symbolic expansion (*Since: Unreleased*) |
+| `Cartesian` | Direct; typed operands (*Since: 0.7.0*; the opcode since 0.4.0) |
+| `EmitNamed` | Symbolic expansion (*Since: 0.7.0*) |
+| `PublishNamed` | Symbolic expansion (*Since: 0.7.0*) |
+| `CancelTimers` | Direct; typed operands (*Since: 0.7.0*) |
+| `EmitOn` | Symbolic expansion (*Since: 0.7.0*) |
+| `PublishOn` | Symbolic expansion (*Since: 0.7.0*) |
+| `Subscribe` | Direct; typed operands (*Since: 0.7.0*) |
+| `Unsubscribe` | Direct; typed operands (*Since: 0.7.0*) |
+| `CheckSignature` | Symbolic expansion (*Since: 0.7.0*) |
 
 Inventory: 214 defined opcodes; reserved numeric values are forbidden.
 The [experimental range 0xF8..0xFF](Bytecode.md#experimental-opcode-reservation)
@@ -478,11 +478,11 @@ Instruction names are case-sensitive. Immediate integers are range-checked.
 | `Subscribe result, #store, name` | Subscribe the store whose type name a Text register holds, as `Name` or `Name(:P)` |
 | `Subscribe result, #root, name, root` | Subscribe the parts of the root handle in `root` of the type named in `name` |
 
-> **Since: Unreleased** — `EmitNamed`, `EmitNamedEvery` and `CancelTimers`
+> **Since: 0.7.0** — `EmitNamed`, `EmitNamedEvery` and `CancelTimers`
 
-> **Since: Unreleased** — `EmitOn`, `EmitOnNamed` and `EmitOnEvery`
+> **Since: 0.7.0** — `EmitOn`, `EmitOnNamed` and `EmitOnEvery`
 
-> **Since: Unreleased** — `Subscribe` and `Unsubscribe`
+> **Since: 0.7.0** — `Subscribe` and `Unsubscribe`
 
 The deferred-send forms watch a register: they cannot watch a whole store or bind the firing entry (`as`); use
 ordinary GES for those. An unknown condition tag, or `EmitOnEvery` with an outcome condition, is

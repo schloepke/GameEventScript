@@ -2448,7 +2448,7 @@ error: { phase: compile, code: compile.unsupportedConstruct }
 
 ## Test: data, interface, mechanical and field units form one literal each
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Every new unit symbol and ASCII spelling forms one quantity literal; the dot operator U+22C5 reads as `·`, and case decides between `T` and `t` and between `B` and `dB`.
 
@@ -2555,7 +2555,7 @@ steps:
 
 ## Test: the new prefixed spellings scale by exact factors
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Prefixed spellings multiply the exact decimal by an integer times a power of ten before one rounding: `1KiB` is `1024B`, `1bit` is `0.125B`, `3rpm` is `18°/s` and `1L` is `0.001m³`; `µ` is also written as U+03BC or `u`.
 
@@ -2745,7 +2745,7 @@ steps:
 
 ## Test: the new derivations match for folded and runtime operands
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Data rates, impulse, spring stiffness, damping, volume flow, area density, attenuation, capacitance, illuminance, energy per area and thermal conductivity follow the derivation table, identically for constant-folded literals and runtime arguments.
 
@@ -2988,7 +2988,7 @@ steps:
 
 ## Test: the new units derive nothing beyond their table
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A tesla, henry, sievert, em or display point has no derivation, the new quotients exist only as listed, and different units never add; the same-unit rules, scaling and percentages still apply.
 
@@ -3079,7 +3079,7 @@ steps:
 
 ## Test: an `e` after the digits starts an exponent only before digits, and spellings are case-sensitive
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `2em` is two em, `1e2em` is `100em` and `2e3` is `2000`; `5dB` is a level and `5B` bytes, `2T` tesla and `2t` tonnes; a hexadecimal literal never takes a unit, so `0x1B` is 27; the ambiguous `5KB` stays Text for `parse`.
 
@@ -3161,7 +3161,7 @@ steps:
 
 ## Test: the new units are quantity types and format with their base symbol
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `:Quantity(...)` accepts every new symbol and ASCII spelling, a check matches the exact unit, and `as :Text` writes the canonical base symbol, also for prefixed literals.
 
@@ -3319,7 +3319,7 @@ steps:
 
 ## Test: `KB` after a number is ambiguous
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `KB` could mean `kB` or `KiB`, so it is no unit: directly after a number it is `parse.ambiguousUnit` with the spelling as its symbol, not an implicit product.
 
@@ -3357,7 +3357,7 @@ error:
 
 ## Test: `kb/s` after a number is ambiguous
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The rate spellings `KB/s`, `Kb/s` and `kb/s` are ambiguous like `KB`, and a lowercase `kb` is no implicit product with a binding `kb`.
 
@@ -3398,7 +3398,7 @@ error:
 
 ## Test: `KiB` is not a quantity type name
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Binary prefixes are literal sugar like every prefix, so the type names the base unit `B`.
 
@@ -3432,7 +3432,7 @@ error: { phase: compile, code: compile.unsupportedConstruct }
 
 ## Test: the character unit `ch` reads, converts and formats as its own unit
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `ch` is the character unit (UnitId 49): `40ch` is a literal of it, `parse` reads it also after an exponent, `:Quantity(ch)` is its type and `as :Text` writes `ch`; the spelling is case-sensitive and written directly after the number, and `ch` alone stays an ordinary name.
 
@@ -3512,7 +3512,7 @@ steps:
 
 ## Test: the character unit derives nothing
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Like the em and the display point, the character converts into no other unit and has no derivations: products and quotients with another unit and sums of different units are `nothing`, while the same-unit rules, scaling by a unitless number and percentages apply.
 
@@ -3589,7 +3589,7 @@ steps:
 
 ## Test: `CH` after a number is no unit
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Unit spellings are case-sensitive, so `5CH` is the number `5` followed by the message name `CH`, a syntax error in an argument list.
 
@@ -3622,7 +3622,7 @@ error: { phase: parse, code: parse.syntax }
 
 ## Test: the portable name `character` is not a quantity type name
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `:Quantity(...)` takes the symbol `ch`; the portable name `character`, like `displayPoint`, names no quantity type.
 
@@ -3655,7 +3655,7 @@ error: { phase: compile, code: compile.unsupportedConstruct }
 
 ## Test: the meter per watt `m/W` reads, converts and formats as its own unit
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `m/W` is the meter per watt (UnitId 50) and `m/kW`, 0.001 m/W, its only prefixed spelling: source and `parse` read both, `:Quantity(m/W)` is the type and `as :Text` writes `m/W`; no other prefix is read.
 
@@ -3750,7 +3750,7 @@ steps:
 
 ## Test: `5m/kW` is one literal, also beside a binding `kW`
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Directly attached, `5m/kW` is the literal 0.005 m/W although a binding `kW` is visible. With a space it divides by the binding, and every attached text that no spelling matches up to a boundary, such as `5m/kWh`, `5m/mW`, `5km/kW` or `50m/2kW`, divides as well.
 
@@ -3826,7 +3826,7 @@ steps:
 
 ## Test: the meter per watt derives from meters and watts
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A range per power follows three derivations, identically for constant-folded literals and runtime arguments: `m / W`, `m/W × W` in both orders and `m / (m/W)`, also for a vector in place of the meters. A range between two sectors, `power * (full + (focus - full) * share)`, is in meters, in a handler and as a computed field.
 
@@ -3938,7 +3938,7 @@ steps:
 
 ## Test: the meter per watt derives nothing beyond its table
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The three derivations are the only ones: every other product or quotient of a meter per watt, also a physically meaningful one such as `m/W × N`, and a sum with another unit are `nothing`, while the same-unit rules, scaling by a unitless number and percentages apply.
 
@@ -4029,7 +4029,7 @@ steps:
 
 ## Test: `m/kW` is not a quantity type name
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Like every prefixed spelling, `m/kW` names no quantity type.
 
@@ -4062,7 +4062,7 @@ error: { phase: compile, code: compile.unsupportedConstruct }
 
 ## Test: `5m/MW` is no literal
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `m/kW` is the only prefixed spelling, so `5m/MW` is `5m` divided by the message name `MW`, a syntax error.
 

@@ -189,18 +189,18 @@ written exponent has at most four digits. A [hexadecimal](Semantics/Numbers.md#a
 two digits and no sign, and its value is below 10^12, the value of 12 decimal digits: `max 10_000` and `max 0x400`. `depth`
 is such an integer from 1 to 999, and a [recursive List](#recursion) needs at least 2. Every literal, `integer` and `depth`
 is read by the one number reader of GES; the canonical form, the hash and generated code write their values in decimal,
-so `0xffff` and `65535` give the same hash. *Since: Unreleased — hexadecimal literals, maximums and depths.* A
+so `0xffff` and `65535` give the same hash. *Since: 0.7.0 — hexadecimal literals, maximums and depths.* A
 `LowerName` in a `value` or `maximum` names a `let` of the schema or, only in a range, a parameter of the file; in a
 `fallback` it names a `let` or a sibling field. An [expression](#computed-fields) has its own names. `text` is a GES
 [text literal](Language.md#lexical-rules) in single or double quotes, where only the doubled quote escapes the quote and
 a backslash is an ordinary character; since a [clause](#clauses-across-lines) stays on one line, it ends on the line where it starts, and one that
-does not is `schema.syntax`. *Since: Unreleased — text defaults.*
+does not is `schema.syntax`. *Since: 0.7.0 — text defaults.*
 
 **Layout.** Spaces and tabs may separate any two tokens, and a line comment may end any
 line. A source may start with a BOM. Fields, lets, axes and routes are separated by commas or line breaks,
 and repeated or trailing separators are allowed. Arguments, members and tags are separated by
 exactly one comma. A line break is allowed only in these places: between declarations, after
-`as`, inside the parentheses of an argument list, a member list, a tag set, the tag starts of `or t (…)`, the tags of `when t (…)`, the pairs of `by t (…)` (all *Since: Unreleased*) or a `:List`, inside
+`as`, inside the parentheses of an argument list, a member list, a tag set, the tag starts of `or t (…)`, the tags of `when t (…)`, the pairs of `by t (…)` (all *Since: 0.7.0*) or a `:List`, inside
 the braces of a schema, an axis block, a network or a handle, before or after each `|` of a union, and before each
 [clause](#clauses-across-lines) of a field and its type. Each field and each route otherwise stays on one line.
 
@@ -247,7 +247,7 @@ values and the id or part of a handle type. A clause itself stays on its line, a
 do the words that belong to a type, `in f` after `:Handler`, `in :P` after a handle type and those after `:Type`. A `computed by` expression keeps its
 [own line breaks](#computed-fields) and ends the field. At the start of a line, a word followed by `:`, also after spaces, is always
 the next field, so fields may be named `optional`, `key` or `max`; a line that starts with `with :Name` takes fields, while
-`with roots` continues a path. The `where` of a [projection](#filtered-projections) may start a line too. *Since: Unreleased — clauses across lines.*
+`with roots` continues a path. The `where` of a [projection](#filtered-projections) may start a line too. *Since: 0.7.0 — clauses across lines.*
 
 A role is written without spaces, as in `wire(world)`, and stands on the line of its
 declaration.
@@ -261,7 +261,7 @@ A source is a sequence of declarations in any order; a reference may come before
 - **`shared constant $name be literal`** names one value of every file of the set: each file uses it like a constant of
   its own, so `$maxWeight` declared once can bound fields in several files. Like a file constant it is replaced where it
   is used, so the canonical form, the hash and [generated code](#tools) are those of the literal written in its place.
-  *Since: Unreleased.*
+  *Since: 0.7.0.*
 - **`parameter name: kind`** names a value that is supplied at [binding](#binding), with its
   kind and unit and no other constraint. It serves only as a bound of a range in this file. A
   parameter that a root does not reach is not part of that root.
@@ -313,16 +313,16 @@ A source is a sequence of declarations in any order; a reference may come before
   of the listed messages, at least one, each once. Its encoding starts with the index of the chosen
   message, so a receiver learns which message follows; see [messages](#messages). A set
   can be a root and nothing else: it is not a type, and a message may belong to several sets. A set is
-  named like a message and without `:`, since it is something sent, not data. *Since: Unreleased — sets in the message
+  named like a message and without `:`, since it is something sent, not data. *Since: 0.7.0 — sets in the message
   namespace.*
 - **`messages Name(ids: ...) as (A, B)`** gives a message set [parameters](#set-parameters), values
-  that accompany whichever message it carries, such as the units a command addresses. *Since: Unreleased.*
+  that accompany whichever message it carries, such as the units a command addresses. *Since: 0.7.0.*
 - **`tags :Name as (#a, #b)`** names a closed tag set, each tag once. A field, argument, list element or union
   alternative of type `:Name` is the `:Tag(#a, #b)` written in place: the same constraints, encoding, values and
   [canonical form](#canonical-form), so the name belongs to no hash and renaming a set changes no bytes. A set
   is no root, and a union cannot hold it beside another Tag. [Generated code](#tools) declares one type per set
   that every field of it uses, instead of one per field. *Since: 0.5.0.* A set is a [type value](#dependent-fields) of
-  its own name, as a named type is. *Since: Unreleased — tag sets as type values.*
+  its own name, as a named type is. *Since: 0.7.0 — tag sets as type values.*
 - **`type :Name as :A | label: :B`** names a type of one or more alternatives, with the labels, constraints, tag sets
   and schema types of any union. Wherever it stands, as a field, argument, List element or Map value, `:Name` is its
   alternatives written in place: the same constraints, encoding, values, [canonical form](#canonical-form) and hash, so
@@ -345,16 +345,16 @@ A source is a sequence of declarations in any order; a reference may come before
   :Text max 24`, not `:Text`. There are no generic types. [Generated code](#model-types)
   declares one model type per named union and none for a named type of one alternative; the [generation](#generation-layout)
   and [model layouts](#model-layout) keep the name of a named type of one alternative where it is used, as `named`.
-  *Since: Unreleased.*
+  *Since: 0.7.0.*
 
 - **`network :Name as { ... }`** declares the routes between a client and a server: which side sends or publishes
   which wire root in which delivery class. [GES network](Network.md#declaration) owns its rules, errors, binding and
   hash. A network is no type; only code generation takes it as a root. *Since: 0.6.0.*
 - **`handle @Name of :State with id ...`** declares a [handle type](#handles): a reference to an object that lives
-  outside the host, optionally with the schema of its state. *Since: Unreleased.*
+  outside the host, optionally with the schema of its state. *Since: 0.7.0.*
 - **`projection :Name of :Source as { ... }`** declares a [projection](#projections): a schema of fields selected from
   another schema, through which a handle can be read; `where rule` makes it a
-  [filtered projection](#filtered-projections). *Since: Unreleased.*
+  [filtered projection](#filtered-projections). *Since: 0.7.0.*
 
 Schemas, tag sets, named types and networks share one namespace across all sources, the data namespace; messages and message sets
 share the other, the message namespace. Handle types, always written with `@`, have a third, so `handle @Unit of :Unit`
@@ -366,7 +366,7 @@ namespace. A root that the API or a tool names may be written plainly while only
 otherwise `:Name` selects the schema or network, `Name()` the message or message set, and the plain name is
 `schema.ambiguousName`. The spelling of 0.6.0, `messages :Name` and a route or tool naming a set with `:`, is
 `schema.syntax` and `schema.unknownName` respectively, each with a message that names the new spelling. *Since:
-Unreleased — message namespace.*
+0.7.0 — message namespace.*
 
 #### Reserved names
 
@@ -376,14 +376,14 @@ such as the [build schema](Build.md#schema), and to the runtime types that gener
 followed by a lowercase letter, a digit or `_`, as in `:Gesture` or `:Ges_Port`, stay free; constants, parameters, lets
 and fields are not covered. GES's own schemas are read by the tools that ship them, which recognize their sources; no
 option of the API or the CLI lifts the rule (the [CLI reads](Build.md#built-in-schemas) a source as GES's own when its
-text is one that it embeds). The error stands at the declaration. *Since: Unreleased.*
+text is one that it embeds). The error stands at the declaration. *Since: 0.7.0.*
 
 A union alternative may carry a label, as in `units: :List(:Text max 64 | bind: :Loadout_UnitBind)`. Generated code
 names the alternative after its label instead of its type (`.bind`, C# `Bind`); the label changes no bytes, values,
 paths, canonical form or hash, as alternatives are told apart by the kind of their value, a Quantity by its unit. An
 unlabeled Quantity in a union of several Quantity alternatives is named after the portable name of its unit instead, as if
 it carried that label: `:Quantity(dp) | :Quantity(em)` has the alternatives `displayPoint` and `em` (C# `DisplayPoint`,
-`Em`), and `:Quantity(dp) | wide: :Quantity(em)` the alternatives `displayPoint` and `wide`. *Since: Unreleased — names
+`Em`), and `:Quantity(dp) | wide: :Quantity(em)` the alternatives `displayPoint` and `wide`. *Since: 0.7.0 — names
 by unit.* A label stands only in a union
 of two or more alternatives and not on `:Nothing`, which has no value, or it is `schema.invalidUnion`; labels and the
 type names of unlabeled alternatives, with a label's first letter capitalized, differ within a union, or it is
@@ -407,7 +407,7 @@ schema :World_Bot as { id: :Number integer between 0 and 255 key }
 - **`wire(group)`** makes a schema, message or message set a wire root of the group: code that writes, reads,
   compares, quantizes and deltas its records. **`model(group)`** makes a schema or message set a model root of the group:
   a plain value type that is never encoded. A model message set generates only its value part, its messages as model
-  parts; see [model message sets](#model-message-sets). *Since: Unreleased — model message sets.* A role without a group belongs to the group `default`. A group is a `LowerName`.
+  parts; see [model message sets](#model-message-sets). *Since: 0.7.0 — model message sets.* A role without a group belongs to the group `default`. A group is a `LowerName`.
 - **Roles belong to roots.** A declaration without a role is a part: it is generated when a root reaches it, through
   fields, union alternatives, list elements or the members of a message set, and takes its form from that root. A part that
   a wire root and a model root both reach is generated in both forms, each in the output of its own generation.
@@ -450,7 +450,7 @@ Types:
 | `:Text max n`, `:Text` | a text of at most `n` UTF-8 bytes, or any text; `untrimmed` after it marks one whose [white space at both ends counts](#untrimmed-text) |
 | `:Bytes max n`, `:Bytes` | at most `n` bytes, or any [Bytes](Language.md#bytes) |
 | `:List(T) max n`, `:List(T)`, `:List` | at most `n` elements of `T`, any number of them, or any elements |
-| `:List(T) exactly n` | a [fixed List](#fixed-lists) of exactly `n` elements of `T` *Since: Unreleased.* |
+| `:List(T) exactly n` | a [fixed List](#fixed-lists) of exactly `n` elements of `T` *Since: 0.7.0.* |
 | `:List(:Self) max n depth d` | a [recursive List](#recursion) of the schema that declares it, at most `d` records deep |
 | `:Dice max n between a and b`, `:Dice` | at most `n` rolls, each within the range, or any rolls |
 | `:Name` | a Record of the schema `Name` |
@@ -468,7 +468,7 @@ A schema, message or message set cannot take the name of a built-in type of this
 
 ### Block forms
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A *block form* lets a document spell a record of a schema as a block: a head word, an optional positional value, labelled
 values and an optional body between braces. The block markers of a schema's fields declare it:
@@ -558,12 +558,12 @@ schema :Zone as {
 - Their values are the external values `:Box`, `:Poly` and `:Disc` of the library with the field's unit; another value or
   unit is `wire.typeMismatch`. A Box, Poly or Disc cannot be a key, has no default literal and cannot be read by a computed
   field.
-- A [handle resolver's](HostRuntime.md#handles) Record answer may hold these values in such a field (*Since: Unreleased*);
+- A [handle resolver's](HostRuntime.md#handles) Record answer may hold these values in such a field (*Since: 0.7.0*);
   the host checks each as its document form below, with the field's unit and block.
 
 ### Date and time
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` hold the
 [date and time values](Semantics/Time.md), so that a record carries a due date or a length of time as its own type instead
@@ -642,7 +642,7 @@ schema :DriveUnit as {
   value of the field does; `""` is a text default too. A [dependent](#dependent-fields) Text takes none. A bound that a
   parameter decides checks it at binding. Other types, apart from a schema with a record default, and unions take no
   literal default: their values have no literal in the schema language, and a literal that picks a union alternative by
-  its kind would add a rule for a rare case. *Since: Unreleased — text defaults.*
+  its kind would add a rule for a rare case. *Since: 0.7.0 — text defaults.*
 - **A sibling default** names another field of the same schema, whose value the field takes, after that field's own
   default; chains resolve in dependency order and must not form a cycle. Both have the same type, constraints included,
   so every value of one is valid for the other without a check on read; only `delta within` and [`untrimmed`](#untrimmed-text) may differ, since they constrain
@@ -657,13 +657,13 @@ schema :DriveUnit as {
   optional or accepts `:Nothing`; a required field without a default that it leaves out makes it
   `schema.invalidDefault`. It names no let, parameter or sibling, and no computed field, union, List, Bytes,
   Flags, spatial or other field without a literal: such a field keeps its own default or stays out. A Text field takes a
-  text literal, as in `[note: ""]`. *Since: Unreleased — text entries.* The literal applies
+  text literal, as in `[note: ""]`. *Since: 0.7.0 — text entries.* The literal applies
   only when the whole record is left out; a given record, even a partial one, takes the defaults of its own schema for
   what it leaves out.
 - **An empty default**, `[:]` for a `:Map` and `[]` for a `:List`, with or without an element type, gives the field an
   empty value. Only an empty literal is a default of these types; one with entries is `schema.invalidDefault`, as is `[]`
   for a Map, `[:]` for a List or either for another type. A Map or a List without an element type has no wire encoding,
-  so such a field belongs to a model root. *Since: Unreleased.*
+  so such a field belongs to a model root. *Since: 0.7.0.*
 
 ```gess
 schema :Unit_Consumer as {
@@ -690,7 +690,7 @@ model(data) schema :WeaponUnit as { electricity: :Unit_Consumer default [efficie
 
 ### Argument defaults
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A message argument may end with a literal **`default`**, which a [lenient read](#lenient-read) gives an argument that a
 message leaves out.
@@ -704,7 +704,7 @@ message Fire(count: :Number integer between 1 and 1024 default 1, mode: :FireMod
   and on its step, `true` or `false`, a tag of the set, a text of at most `max` UTF-8 bytes, or an
   [empty default](#defaults), `[]` for a List and `[:]` for a Map. A sibling, a record literal, a union argument and an
   argument that is also `optional` take none and are `schema.invalidDefault`; so is a Bytes or other argument without a
-  literal. *Since: Unreleased — empty argument defaults, text defaults.*
+  literal. *Since: 0.7.0 — empty argument defaults, text defaults.*
 - A defaulted argument is required on the wire: it has no presence bit, an encoder writes the value the message holds,
   and strict decoding gives every argument as before. A default never fills an argument while encoding or decoding.
 - The default belongs to the [canonical form](#canonical-form) and the hash, so both sides fill a left-out argument
@@ -713,7 +713,7 @@ message Fire(count: :Number integer between 1 and 1024 default 1, mode: :FireMod
 
 ### Set parameters
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A message set may declare parameters: values that accompany whichever message it carries, written like the arguments of a
 message.
@@ -829,7 +829,7 @@ schema :SoundMade as {
   fields; a guard on another field proves nothing. NaN, such as `0 / 0`, is no absence and stays allowed. A computed Boolean
   is never optional, so it guards or falls back. `has value` of a field that is never absent is allowed and simply true;
   schemas report errors, not notices, so it gives none.
-- <a id="computed-comparisons-of-tags-and-handles"></a>**Tags and handles are compared** (*Since: Unreleased*). A Tag
+- <a id="computed-comparisons-of-tags-and-handles"></a>**Tags and handles are compared** (*Since: 0.7.0*). A Tag
   field of a closed set (`:Tag(#a, #b)` or a set named by `tags`, see [Declarations](#declarations)) and a [handle](#handles) field are read only by `=`,
   `<>` and `has value`, as in `kind = #boss`, `kind = rank` or `owner = viewer`. Tags compare their names; handles
   compare their type and identity and ignore the version, as handle equality does in GES, so a viewer `@Profile:4~9` equals
@@ -839,7 +839,7 @@ schema :SoundMade as {
   operator, a tag compared with another type or a handle with a handle of another type, two tag sets that share no tag, a
   tag literal that is no member of the other side's set, and a tag or handle as a value of a choice or a side of
   `default`; compare first and fall back on the Boolean. An open tag (`:Tag`, `:Tag max n`) or a text stays unread.
-- **`self` and `party`** (*Since: Unreleased*) read the entry and the party in the
+- **`self` and `party`** (*Since: 0.7.0*) read the entry and the party in the
   [visibility rule](Network.md#visibility-rules) of a network's `owns` route: `self` is the entry's handle and
   `party.viewer` a [party value](Network.md#party-values) of the network. Both words are reserved in every computed
   expression, so a field named `self` or `party` is read in backticks there, as `` `party` ``; outside a visibility
@@ -853,7 +853,7 @@ schema :SoundMade as {
   in `steps[:sum s => s.notes[:count]]`, the element itself where it is a list, as in `rows[:sum row => row[:sum]]`, or a
   list of the record, as `notes[:sum]`; a second variable, as in `s.notes[:sum n => n * 2]`, is
   `schema.invalidExpression`.
-- <a id="computed-selectors"></a>**Counts and tests with a condition** (*Since: Unreleased*).
+- <a id="computed-selectors"></a>**Counts and tests with a condition** (*Since: 0.7.0*).
   `steps[:count step where step.active]` counts the elements whose condition is true, `steps[:any step where step.active]`
   tells whether there is one, and `steps[:all step where step.active]` whether every element is one. They are those of
   [scripts](Language.md#iterator-backed-selectors): a condition that gives false or nothing, such as a comparison with an
@@ -867,7 +867,7 @@ schema :SoundMade as {
   record is `schema.duplicateName`. Schemas have no `:filter`, whose list could only be counted or
   tested: `steps[:filter s where s.active][:count]` is `schema.syntax`, and `steps[:count s where s.active]` says it. The
   points of a Poly take `[:count]` alone.
-- <a id="computed-integers"></a>**Integers** (*Since: Unreleased*). `:Number integer computed by` and
+- <a id="computed-integers"></a>**Integers** (*Since: 0.7.0*). `:Number integer computed by` and
   `:Quantity(u) integer computed by` promise whole numbers: binding proves that the expression gives one within Int64
   whatever the fields hold, so the virtual machine stays in its exact Int64 values, generated code gives the property an
   [integer type](#integer-types), and a [`type at`](#dependent-fields) value at the field is whole. The word changes no
@@ -897,7 +897,7 @@ schema :SoundMade as {
   leave one out, and leaving out a field one reads is `schema.unknownName`. `all optional` makes a taken number optional.
 - **Not encoded.** The wire, deltas, the largest encoding and the binding hash ignore computed fields, and a document that
   sets one fails with `document.unknownField`. Decoding a [value](#record-values) adds them, as does the host to a
-  [resolved handle state](HostRuntime.md#handles) (*Since: Unreleased*), encoding ignores them, and they belong to the [canonical form](#canonical-form) and the schema hash, since both sides derive the same values.
+  [resolved handle state](HostRuntime.md#handles) (*Since: 0.7.0*), encoding ignores them, and they belong to the [canonical form](#canonical-form) and the schema hash, since both sides derive the same values.
 - **Not included:** the vector and point functions of GES other than `abs`, such as `distance`, `dot`, `normalize`,
   `cross` or `angle between`, and the functions `:geometry.*` of boxes, discs and polygons, such as `contains`; `wrap
   degree` and `chance`; the index of a tag in its set, which a script cannot compute; text and open tags; and functions with parameters,
@@ -962,7 +962,7 @@ schema :Ground as {
 
 #### Computed date and time
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A computed field reads [date and time](#date-and-time) fields as a script reads [date and time values](Semantics/Time.md):
 it compares them and takes their numeric parts, such as the day a task is due and whether it is late:
@@ -1006,7 +1006,7 @@ schema :Task as {
 
 ### Fixed lists
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `:List(T) exactly n` is a List of exactly `n` elements, such as the four wheels of a vehicle or the slots of a
 loadout; `max n` bounds a List from above only. Both are one concept: a bounded List, whose bound is written like a
@@ -1040,7 +1040,7 @@ schema :Loadout as {
 
 ### Untrimmed text
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A Text often comes from a person who types it into a field, and the white space at its ends is an accident there. A
 [network](Network.md#trimmed-text) that says `trim text from client` declares that for every Text its client sends.
@@ -1104,7 +1104,7 @@ schema nest in each other where `d` is the `depth`. A tree of binds needs one sc
   the List, whose message also names the depth. Data cannot be deeper, since a decoder reads nothing there. In a union
   element, too, a document check reports `document.tooDeep` at the List where the depth runs out, not
   `document.fieldType` at the union elements around it: a union whose alternatives all fail and one of them only for
-  data deeper than a depth reports that failure. *Since: Unreleased — the position in a union.*
+  data deeper than a depth reports that failure. *Since: 0.7.0 — the position in a union.*
 - **Taken by `with`.** Where [`with`](#declarations) copies a recursive List into another schema, it is an ordinary List
   of the declaring schema there, whose records nest up to the depth below it. The copy counts as a reference to the
   declaring schema, so a schema that holds it inside the declaring one forms a cycle.
@@ -1155,7 +1155,7 @@ one array of words, which reads and writes a word at a time.
 
 ### Handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A handle refers to an object that lives outside the host, such as a drone in the simulation, a contact on the radar or
 a unit definition in a repository. A handle type names the schema of the object's state and the form of its identity:
@@ -1188,14 +1188,14 @@ and `:ContentHash`, are `schema.syntax`, with a message that names the new form.
 - `attached to @Root [with part <type>]`: as a part of a root object;
 - `keyed by @Root [with part <type>]`: by a root object's id and a part, as an object of its own;
 - `leases @Root idle <time> [grace <time>]`: by a root object's id, as the [lease](#leases) on that object. *Since:
-  Unreleased.*
+  0.7.0.*
 
 An id or part is an `integer` Number with a closed range or a Text with `max`; its bounds are literals or file
 constants, never lets or parameters, since a handle type is no schema. It may also be a [named type](#declarations) whose
 single alternative is such an id, also through other named types: `type :Username as :Text max 24` allows `with id
 :Username`. The id is then that alternative written in place, with the same canonical form, hash and encoding; a named
 type of several alternatives or of another type, a tag set or any other name is `schema.invalidHandle`.
-*Since: Unreleased — named types.* An id, though not a part, may also be a List or a schema, for an
+*Since: 0.7.0 — named types.* An id, though not a part, may also be a List or a schema, for an
 [id of several values](#ids-of-several-values). Ids are unique per handle type, not across
 types: `@Drone` 3 and `@Target` 3 are different handles. A type with a root has no id of its own, and a type with
 `with id` has no root.
@@ -1253,7 +1253,7 @@ without it, it is document-only.
 sends only the parts is an open point; until it is specified, such a field is `schema.notEncodable`, while document
 checking accepts it.
 
-**Change policy.** *Since: Unreleased.* Two clauses after `versioned by` tell the owner how to treat
+**Change policy.** *Since: 0.7.0.* Two clauses after `versioned by` tell the owner how to treat
 [change requests](HostRuntime.md#change-requests) to the type, in this order:
 
 | Clause | Meaning |
@@ -1268,7 +1268,7 @@ policy word and a clause out of order are `schema.syntax`. The clauses are owner
 wire. An [internal store](Language.md#internal-stores) declared in a `.ges` source has no such clause; there it is
 `parse.syntax`.
 
-**Removal policy.** *Since: Unreleased.* The last clause of a `keyed by` type, after the change policy, says what happens to
+**Removal policy.** *Since: 0.7.0.* The last clause of a `keyed by` type, after the change policy, says what happens to
 the entries of a root when a transaction removes it from the [host's own storage](HostRuntime.md#entries-and-their-root):
 
 | Clause | Meaning |
@@ -1290,7 +1290,7 @@ owner policy only: it is part of no canonical form, hash, layout or encoding. A 
 own storage treats every policy as `keep`. Since a root has no root itself, a removal never reaches further than one level. An
 [internal store](Language.md#internal-stores) has no such clause, and its entries stay.
 
-<a id="leases"></a>**Leases.** *Since: Unreleased.* `leases @Root` declares the *lease type* of a root, whose entries say who works on
+<a id="leases"></a>**Leases.** *Since: 0.7.0.* `leases @Root` declares the *lease type* of a root, whose entries say who works on
 an entry of the root: one lease per entry, named by the root's id, with the record that the application gives its holder as
 state. The application names the type and the record, and GES adds no field to it:
 
@@ -1362,7 +1362,7 @@ before the storage limit or a `Commit`: a written field that the schema cannot h
 
 #### Ids of several values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 An object that several values name together, such as the page of a search result, has an id of a List or a schema:
 
@@ -1455,7 +1455,7 @@ stays a Number or a Text.
 
 ### Content hash
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The content hash of a type `versioned by hash(#ges)` is SHA-256 over the UTF-8 bytes of the compact
 [product JSON](MessageFormat.md#value-objects) value object of the state, normalized against the state schema:
@@ -1484,7 +1484,7 @@ further vectors for numbers, Text normalization, field order, defaults and absen
 
 ### Projections
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A projection is a schema whose fields are selected from another schema. A party that needs only part of an
 object's state, such as a unit list that shows names and icons, names the projection instead of the whole schema:
@@ -1617,7 +1617,7 @@ check of the type's members. Wire code has no rule tests.
 
 ### Schema types in scripts
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A program compiled with declared [handle types](#handles) knows their schema types by name: the state schema of each
 handle type that is not internal, its projections, and, transitively, every schema a field of these names, also as a List
@@ -1688,7 +1688,7 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
   sets the [range form of a delta](#delta-range) and does not change the encoding of a record.
 - Omitted axes of a spatial block are not transmitted and must be zero.
 - `key` marks the [key](#keys) of a schema. It is the first field, at most one per schema,
-  and an `integer` numeric, a `:Tag` or a `:Text` (*Since: Unreleased* for a Tag without a set and a Text); it excludes
+  and an `integer` numeric, a `:Tag` or a `:Text` (*Since: 0.7.0* for a Tag without a set and a Text); it excludes
   `optional` and `delta within` and cannot be a union. Anything else is `schema.invalidKey`. A Tag key spells every
   key as a name, a Text key any text.
 - A union lists the types a value may have:
@@ -1702,7 +1702,7 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
   distinguishes alternatives: `:Point(m) | :Point(s)` repeats `:Point`. A value selects the alternative of its own unit
   exactly, and no unit converts (see [Record values](#record-values)). Each Quantity of such a union names its unit in its
   [path](#writer-and-reader), as in `size:Quantity(displayPoint)`, and its alternative in generated code after the unit
-  unless it has a label. *Since: Unreleased — Quantities of different units.*
+  unless it has a label. *Since: 0.7.0 — Quantities of different units.*
 - A Dice has no constraint other than a range, whose bounds lie within `1` to `2^31 - 1`, as a roll is a
   positive Int32. Anything else is `schema.invalidConstraint` or `schema.invalidBound`.
 - A field with a [default](#defaults) may be left out, in a value and in a document, which gives it its default.
@@ -1729,7 +1729,7 @@ Together, the type and the constraints decide a field's [encoding](#field-encodi
 
 ### Dependent fields
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A field can hold a type, a set of message signatures, or a value whose type another field decides. Documents such as
 UI views use them to name a source and select its fields by path; [document checking](#document-checking) validates
@@ -1774,20 +1774,20 @@ schema :UI_Argument as {
 | `:Handler in f` | a signature of the set that `f` holds | a `:HandlerSet` |
 | `:Text … path in f` | a path of fields in the type that `f` holds | a `:Type` or `:Handler in` field, or a union of them |
 | `:Text … name in f`, `:Tag … name in f` | a name that an entry of the keyed List `f` declares | a keyed List, also of a union of schemas |
-| `… name in f or first` | the same; left out, it stands for the first name `f` declares *Since: Unreleased.* | a keyed List |
-| `… name in f when t (#a, …)` | such a name where the own record's Tag `t` holds a listed tag, elsewhere a plain Text or Tag *Since: Unreleased.* | a keyed List, and a closed `:Tag` field of the same record |
-| `… name in h.l` | the same in the List `l` of the entry that the handle `h` names; also with `or first` and `when` *Since: Unreleased.* | a handle field of one type whose state declares the keyed List `l` |
+| `… name in f or first` | the same; left out, it stands for the first name `f` declares *Since: 0.7.0.* | a keyed List |
+| `… name in f when t (#a, …)` | such a name where the own record's Tag `t` holds a listed tag, elsewhere a plain Text or Tag *Since: 0.7.0.* | a keyed List, and a closed `:Tag` field of the same record |
+| `… name in h.l` | the same in the List `l` of the entry that the handle `h` names; also with `or first` and `when` *Since: 0.7.0.* | a handle field of one type whose state declares the keyed List `l` |
 | `:Text … argument of f` | a label of the handler that `f` holds | a `:Handler in` field |
 | `type at f` | a value of the type that `f` selects | a `path in`, `name in` or `argument of` field |
 | `value of f` | a value of the type that `f` holds | a `:Type` field of the same record |
 | `:List(T) … covering f` | one element for each label of the handler that `f` holds | a `:Handler in` field |
-| `:List(T) … covering h.l by …` | one element for each name that the List `l` declares in the entry that the handle `h` names *Since: Unreleased.* | a handle field of one type whose state declares the keyed List `l` |
+| `:List(T) … covering h.l by …` | one element for each name that the List `l` declares in the entry that the handle `h` names *Since: 0.7.0.* | a handle field of one type whose state declares the keyed List `l` |
 
 - A type value names a built-in type, a schema or projection, a handle type, a [named type](#declarations) or a tag set
   of the set; schemas, named types and tag sets share the data namespace, so `:Name` names whichever the set declares,
   and `:Type of :Name` bounds the field to that schema, named type or tag set. A tag set stands for the Tag of its
   members, so `value of t` where `t` holds `:Actor`, declared `tags :Actor as (#office, #client)`, takes `#office` or
-  `#client`; `:Type named` takes it, since it is declared by its name as a named type is. *Since: Unreleased — tag sets.*
+  `#client`; `:Type named` takes it, since it is declared by its name as a named type is. *Since: 0.7.0 — tag sets.*
 - A type value may also be a List type, `:List(T)`, `:List(T) max n` or `:List(T) exactly n`, whose element `T` is
   again a type value, also a List type, at most 32 Lists deep, and whose bound `n` is a positive decimal integer below
   10^12 without a leading zero; constraints of other types, such as `:Text max 24`, are no type value, so a document
@@ -1797,7 +1797,7 @@ schema :UI_Argument as {
   takes a List of at most three members of `:Actor`, checked as the field `:List(:Actor) max 3` would be; `type at`
   a root of that type selects it the same way. A List type is not a named type and carries no name, and its canonical
   text writes the element without spaces and one space around `max` or `exactly`, as in `:List(:List(:Username) exactly
-  2) max 3` ([type values](Language.md#type-values)). *Since: Unreleased — List types.*
+  2) max 3` ([type values](Language.md#type-values)). *Since: 0.7.0 — List types.*
 - A named type keeps its name and its constraints: `value of t` where `t` holds `:Username`, declared `type :Username as
   :Text max 24`, takes a Text of at most 24 bytes and reports a longer one as the field `:Text max 24` would, and a
   named union takes a value of any of its alternatives. Type values are equal when their canonical texts are, so
@@ -1806,7 +1806,7 @@ schema :UI_Argument as {
   the [layouts](#generation-layout), and a `type at` field takes a value of it; a field declared `:Text max 24` selects
   `:Text` with that constraint. A value carries no type name at run time, so `type of "ab"` stays `:Type(:Text)` ([type
   values](Language.md#type-values)).
-  *Since: Unreleased — named types.*
+  *Since: 0.7.0 — named types.*
 - An anchor is looked up in the field's own record, then in the records that enclose it, outward along the way from
   the root; the nearest field of that name wins. A List or Map element belongs to the record of its field. Fields of
   siblings, other entries and other documents are never searched, so a node deep in a recursive List finds its view's
@@ -1815,7 +1815,7 @@ schema :UI_Argument as {
   outside the List does, so `[name: #a, follows: a]` names its own entry and a variable may name a later one as its
   conflict flag; `type at` such a value takes the named entry's type. A path `with roots` inside an entry of its own
   root list does not see that List: its first segment is read in the anchor's type.
-  *Since: Unreleased — anchors inside their own List.*
+  *Since: 0.7.0 — anchors inside their own List.*
 - A path is `LowerName` segments joined by `.`, read in the type its anchor holds: a schema's or projection's fields, a
   handle's state or the projection `@Name(:P)` names, or a handler's named parameters with the types its message set
   declares. An anchor that is a union reads in whichever alternative the document holds; a type without fields, such as
@@ -1829,7 +1829,7 @@ schema :UI_Argument as {
   computed field holds no record, so a segment after a computed scalar, like `canAddFavorite.x`, or a part a spatial type
   lacks, is `document.unknownName`, and a relative path or `relative to` never starts in one. A root's or anchor's fields
   and computed fields share one namespace, so a computed name also makes a root of that name ambiguous.
-  *Since: Unreleased — computed fields and spatial parts in paths.*
+  *Since: 0.7.0 — computed fields and spatial parts in paths.*
 - A keyed List is a `:List` of one schema with one `key` field of type `:Text` or of an open `:Tag` (`:Tag` or
   `:Tag max n`), whose value is the name an entry declares. `name in f` takes one of those names; a Tag is written
   `#showAll` where its entry declares it and bare, `showAll`, or as `#showAll` where a `:Tag … name in f` field names it.
@@ -1844,7 +1844,7 @@ schema :UI_Argument as {
   name takes the `:Type` field of the entry's alternative: the one the check chose, and for an entry not checked yet
   the one its head word names, or for a Map the first alternative that declares each of its labels and whose required
   fields it gives; an alternative without a `:Type` field selects no type. The canonical form, hash, wire format and
-  generated code do not change. *Since: Unreleased — keyed Lists of a union.*
+  generated code do not change. *Since: 0.7.0 — keyed Lists of a union.*
 - The nearest field of an anchor's name wins, so a field that shares the name of a keyed List hides that List from the
   `name in` values in its record and below it. Name such fields apart: a target whose members name steps declares
   `members`, never `steps`, or its members would look up its own field.
@@ -1884,7 +1884,7 @@ schema :UI_Argument as {
   plain type; it takes a bare name as any `name in` does, whatever the List declares and whether the clause applies. A name
   that fails is an error of the document once the outermost union has chosen, at the first such value, and never leads to
   another alternative. Without either clause a name the List does not declare still does.
-  *Since: Unreleased — `or first` and `when`.*
+  *Since: 0.7.0 — `or first` and `when`.*
 - `name in h.l` and `covering h.l by …` name entries of a List in another entry, see [below](#names-in-another-entry), and
   `@X in :P` names an entry that passes a rule, see [restricted handles](#restricted-handles).
 - `with roots r, …` lets a path also start at a name that an entry of the root list `r` declares; the path continues
@@ -1894,7 +1894,7 @@ schema :UI_Argument as {
   only the name selects the entry's type as a path to a field of that type does, so for `relative to` and `relative to
   enclosing` a root whose type value is a List of one schema, a List type or a named one such as `:WorkflowSteps`,
   selects that schema.
-  *Since: Unreleased — relative paths after a root.*
+  *Since: 0.7.0 — relative paths after a root.*
 - `relative to enclosing g` reads a path that starts at its anchor in the type that `g` selects in the nearest record
   that encloses the field's own record and whose `g` selects a schema or the element schema of a List of one schema;
   a `g` that selects anything else, such as a Boolean or a Text, keeps the start of the records around it and is
@@ -1905,7 +1905,7 @@ schema :UI_Argument as {
   its union, is `document.unknownName` at the path. When the document leaves an optional `g` out or holds `nothing` in
   it, the path starts at the anchor, as a plain `path in` does, so a record without `g` reads such paths in the anchor's
   type, and `type at` the path takes what they select there; only `g` decides this, not the fields `g` itself is relative to. A required `g` that is absent is
-  `document.missingAnchor` at the path, as a missing anchor is. *Since: Unreleased — an absent optional sibling.* Roots
+  `document.missingAnchor` at the path, as a missing anchor is. *Since: 0.7.0 — an absent optional sibling.* Roots
   are not relative.
 - `relative to enclosing g or t (#a: :A, #b: :B, …)` also lets an enclosing record start the path by its tag: `t`
   names a Tag field, closed or open, of the enclosing records, and each pair names a tag and the type a path starts in
@@ -1939,14 +1939,14 @@ schema :UI_Argument as {
   use for a named type, at the pair for a clause written in place.
   Like `with roots` and `relative`, `or t` and its `(` stay on the line of the path, so a line starting with `or` is
   `schema.syntax`; line breaks and comments may stand only between the parentheses and the pairs. *Since:
-  Unreleased — tag starts of enclosing records.*
+  0.7.0 — tag starts of enclosing records.*
 - `covering f` without a `.` stands on a List whose element is a schema, or a union of schemas, with an `argument of f` field each.
 - Each anchor is checked where the schema is reached: a missing one is `schema.unknownName` and one of the wrong type
   `schema.invalidAnchor` (`schema.invalidRoot` for a root list). A schema that no other declaration reaches is checked
   when the set is read, any other when it is bound or checks a document as a root. A type that a root reaches is checked
   with that root, so the [generation layout](#generation-layout), [generated value code](#tools) and
   `GesSchema.BindReached` (Swift `bindReached(parameters:)`) do not check it again where they bind the type on its own.
-  *Since: Unreleased — reached types in the generation layout and generated code.* Siblings whose `relative to`
+  *Since: 0.7.0 — reached types in the generation layout and generated code.* Siblings whose `relative to`
   form a cycle are `schema.cycle`.
 - A dependent constraint makes no key and takes no default. A union holds one dependent value at most, which repeats the
   type name, and a `:Text` or `:Tag` with an anchor repeats its type name: to tell a text from a path, give each its own schema with one
@@ -1955,7 +1955,7 @@ schema :UI_Argument as {
   types such an alternative selects, those `type at f` takes or `value of t` holds, join the union's other alternatives
   under the [union rules](#rules), and two that repeat a type name, such as `:Text` held by `type` beside the path's
   Text, make the union `document.ambiguousUnion` at the value, whatever value is written, since no value could say which
-  alternative it is. An alternative whose anchor gives no type takes no part. *Since: Unreleased — ambiguous unions.*
+  alternative it is. An alternative whose anchor gives no type takes no part. *Since: 0.7.0 — ambiguous unions.*
 - In a document, a record's fields are checked in document order, except that a field comes before the fields that
   name it: its own record's dependent fields, and the fields whose nested records hold dependent fields that look it up
   outside their own record. Enclosing records are checked first. Bare names stand for these values as in
@@ -1984,7 +1984,7 @@ schema :UI_Argument as {
 
 ### Names in another entry
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A value may name something that another entry of a store declares: a view passes arguments to the parameters of the view it
 uses and fills that view's slots. `h.l` stands for the keyed List `l` in the state of the entry that the handle field `h` names:
@@ -2086,7 +2086,7 @@ The schema check reports, where the schema is reached:
 
 ### Restricted handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `@X in :P` is a handle that a document may point only at an entry whose state passes the rule of the [filtered
 projection](#filtered-projections) `:P`. Where nothing can fill the slots of a view, a schema asks for one that needs none:
@@ -2196,15 +2196,15 @@ be encoded; binding a schema that reaches another type for encoding fails with
 
 Source errors use the phase `schema` with line and column, in the manner of
 [document errors](Documents.md#errors). An error between two declarations, a repeated constant or a file constant that
-takes a shared constant's name, also names the source, line and column of the other declaration. *Since: Unreleased —
+takes a shared constant's name, also names the source, line and column of the other declaration. *Since: 0.7.0 —
 the other declaration.*
 
 | Code | Condition |
 | --- | --- |
 | `schema.syntax` | the source does not match the grammar |
 | `schema.duplicateName` | a name repeats within its namespace, a message set and a message share a name, a set parameter is named `message`, or a schema, message or message set takes the name of a built-in type or `Record` |
-| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: Unreleased*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
-| `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: Unreleased.* |
+| `schema.unknownName` | a type, handle type, message, constant, let or parameter is not declared, the anchor or root of a [dependent field](#dependent-fields) is not found, the field that `when` names is none of its own record, a name of [`h.l`, `by` or `unless`](#names-in-another-entry) or the projection of [`@Name in :P`](#restricted-handles) is not declared (all *Since: 0.7.0*), `:Type of :Name` names neither a schema nor a named type nor a tag set, a step, delta range or `max` names no let of its schema, or a default names neither a field nor a let |
+| `schema.reservedName` | a schema, named type, tag set, network, message, message set or handle type takes a [reserved name](#reserved-names), `Ges` followed by an uppercase letter *Since: 0.7.0.* |
 | `schema.ambiguousName` | a root named by the API or a tool is written plainly, but a message or message set and a schema or network both take the name |
 | `schema.cycle` | schema references form a cycle, references or `:List` types nest more than 32 levels, sibling defaults form a cycle, sibling `relative to` paths do, or a [computed field](#computed-field-order) needs itself through a recursive List |
 | `schema.unitMismatch` | a bound, step, delta range or default has another unit than its field, a `max` names a let with a unit, or a computed expression combines units that have no result unit or gives another unit than its field, or a function, root or power reads a unit it does not take or a quantity's power has no literal exponent |
@@ -2213,10 +2213,10 @@ the other declaration.*
 | `schema.invalidConstraint` | `integer` with `step` or on a Percentage, a Dice constraint other than a range, a `max` that is not positive, `step` or `delta within` without a range, `delta within` without a step or not narrower than the field, a `max` that names a let other than a positive whole Number below 10^12, a `depth` other than on a field's List of its own schema, a second `depth` in a schema, or a depth of 1, or `exactly` with `depth` or on a [keyed list](#keyed-lists) |
 | `schema.notEncodable` | encoding reaches a document-only type, also when the sources are read for a [wire root](#roles) |
 | `schema.invalidKey` | a `key` breaks the [key rules](#rules), which a handle field does too |
-| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold, or a `when t (...)` whose `t` is no closed Tag, lists a tag that `t` cannot hold, or repeats a tag, or a [name in another entry](#names-in-another-entry) whose handle, `by` or `unless` field does not fit *Since: Unreleased.* |
-| `schema.invalidRoot` | a field that `name in`, or `l` of `h.l`, names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: Unreleased.* |
+| `schema.invalidAnchor` | the anchor of a [dependent field](#dependent-fields) has the wrong type, a `covering` List has an element without an `argument of` field, or a tag start of `relative to enclosing g or t (...)` repeats a tag, lists a type that is no schema and no List of one schema, or lists a tag that the `t` of no record that can enclose a field of the clause can hold, or a `when t (...)` whose `t` is no closed Tag, lists a tag that `t` cannot hold, or repeats a tag, or a [name in another entry](#names-in-another-entry) whose handle, `by` or `unless` field does not fit *Since: 0.7.0.* |
+| `schema.invalidRoot` | a field that `name in`, or `l` of `h.l`, names is no keyed List: no List of one schema, or of a union of schemas, whose alternatives each have one `:Text` or open `:Tag` key of the same name and kind; or one that `with roots` names is no List of one schema or has no `:Type` field *Since: 0.7.0.* |
 | `schema.invalidUnion` | a union alternative repeats a type name, for a Quantity with its unit, also `@Name` beside `@Name~` or two dependent values, or has `delta within`, or a union with `:Nothing` is `optional`, or two alternatives with a [block form](#block-forms) share a head word |
-| `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: Unreleased.* |
+| `schema.invalidBlock` | a [block marker](#block-forms) breaks its rules: `block value` or `block body` in a schema without `block word`, a second `block word`, `block value` or `block body` (also through `with`, then at the `with`), `block word` on a field that is no closed Tag or whose tags include `#true`, `#false` or `#nothing`, `block body` on a field that is no single `:List(...)`, or any marker on a computed field *Since: 0.7.0.* |
 | `schema.invalidBound` | an `integer` bound is fractional or outside Int64, or a Dice bound is outside `1` to `2^31 - 1` |
 | `schema.tooWide` | a quantized field exceeds the [limits](#quantization), a bound or default of a fractional field or a fractional let becomes infinite or zero in binary64, or Flags have more than 64 members |
 | `schema.tooLarge` | the [largest encoding](#largest-encoding) exceeds its limit or overflows, or a [network](Network.md#declaration) has too many routes |
@@ -2226,11 +2226,11 @@ the other declaration.*
 | `schema.packedTooWide` | a packed schema's fields take more than 64 bits or more than its declared `packed(n)` |
 | `schema.invalidAbstract` | an abstract schema is a field type, list element, union alternative, a bound or checked root, or a model root |
 | `schema.computedMayBeAbsent` | a required [computed field](#computed-fields), the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) reads an optional field that may be absent without `has value` or `default`; a party value, which may be absent too, never asks for a guard |
-| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints other than `integer`, an [`integer`](#computed-integers) expression that is not whole or may leave Int64 (*Since: Unreleased*), a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: Unreleased)* |
+| `schema.invalidExpression` | a [computed field](#computed-fields) has another type than its expression, constraints other than `integer`, an [`integer`](#computed-integers) expression that is not whole or may leave Int64 (*Since: 0.7.0*), a key or optional Boolean, reads a type or name it cannot (a later computed field of its schema, a union, a reserved GES name without backticks, an optional list in an aggregate or selector, a second variable in one), has a condition in a [selector](#computed-selectors) that is no Boolean, gives `hypot` or `atan2` another number of arguments, combines operands without a value, compares [tags or handles](#computed-comparisons-of-tags-and-handles) otherwise than with `=` or `<>` of one kind or never equally, or a sum of quantities or percentages stands inside arithmetic; the rule of a [filtered projection](#filtered-projections) or a [visibility rule](Network.md#visibility-rules) gives no Boolean; `self` or `party.name` stands outside a visibility rule, or `party` without `.name`; a [meta member](Network.md#visibility-meta-members) of a handle stands outside a visibility rule or names a root, id or part its handle does not have or that is a Text *(Since: 0.7.0)* |
 | `schema.invalidRoute` | a [network route](Network.md#declaration) breaks its rules |
 | `schema.duplicateRoute` | a network says [`trim text from client`](Network.md#trimmed-text) twice, a [network route](Network.md#declaration) repeats a root with the same side and verb, a second `owns` names the same handle type, a second `subscribes` the same view, or an [`owns` block](Network.md#owns-blocks) lists a view or attached type twice |
 | `schema.invalidHandle` | a [handle declaration](#handles) has a bound that is no literal or constant, a revision `max` that is no literal or constant, a hash other than `#ges`, `#sha256` or `#sha1`, a state that is not a declared non-abstract schema, a root that is no declared handle type or has a root itself, a [lease type](#leases) that has no state, whose root has none or already has a lease type, or whose `idle` or `grace` is no time or outside its bounds, an `on remove` clause of a type that is not `keyed by` a root, `on remove cascade` or `on remove restrict` where the type or its root has no state, `versioned by hash(#ges)` without a state, an id or part that is no id type nor a named type of one such alternative, an [id of several values](#ids-of-several-values) with a type it cannot hold or a longest text of more than 4096 bytes, or a role; a `~` on a type without a version; a Map key other than one handle type without `~`; an `owns` route of an attached type |
-| `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; `@Name in :P` names no [filtered projection](#restricted-handles) of the handle type or is a Map's key; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: Unreleased.* |
+| `schema.invalidProjection` | a [projection](#projections) names a source that is no declared non-abstract, unpacked schema or projection, a field the source or a Record on a path lacks, a path through anything but a Record or into a handle, a field twice, a computed field or a field of a recursive List, or projections form a cycle; `@Name(:P)` names no projection of the handle type, an attached or stateless type, or stands beside `@Name` of the same type in one union; `@Name in :P` names no [filtered projection](#restricted-handles) of the handle type or is a Map's key; in a network, an `owns ... as :P` whose `:P` does not narrow the state, or a route from the owner that carries the type in a view the network does not [list](Network.md#reading-handles) *Since: 0.7.0.* |
 | `schema.invalidDefault` | a [default](#defaults) lies outside its field's range or off its step, is fractional for an `integer` field, is no tag of the set, is a tag or text longer than `max`, has another kind than its field, stands on a key, a union, a dependent field or an optional field or argument with a literal, is no literal on an argument, names a sibling of another type or optionality, or names one for a type that generated code declares per field; a default of a [fixed List](#fixed-lists) that is no literal or record default of its single element type, a record literal on a field that is not one schema, or that names an unknown or computed field, a field twice, a field without a literal, a let or a parameter, or leaves out a required field without a default |
 
 `schema.notEncodable`, `schema.invalidRange`, `schema.invalidStep`, `schema.invalidBound`,
@@ -2351,7 +2351,7 @@ or ` keyed <Root>` for a type with a root, nothing for a type `with id`; a [leas
 type `with id` writes `id`, a type with a root and a part `part`; a part-less type writes neither. An
 [id of several values](#ids-of-several-values) writes `id set <n> <type>` for a List and `id record { <field> ; <field> }` for a
 schema, each field as in a `field` line without that word, without `untrimmed` and without the schema's name: the names of the
-fields are part of the text, the name of the schema is not (*Since: Unreleased*). Every type that is
+fields are part of the text, the name of the schema is not (*Since: 0.7.0*). Every type that is
 not attached writes `version`, where `<version>` is `none`, `hash(#ges)`, `hash(#sha256)`, `hash(#sha1)` or
 `revision Number integer`, the last with ` between 0e0 and <n>` for `revision max n`. A type with a root is followed by
 its root's declaration when first reached. Its state schema is not written, so the three forms of one name, id or
@@ -2360,17 +2360,17 @@ so the [network hash](Network.md#network-hash) can name it.
 Its *link hash*, which a Program records for the type, runs FNV-1a 64 over the same text followed by the line
 `state <hash>`, where `<hash>` is the state schema's hash as 16 lowercase hexadecimal digits; it therefore covers the
 name, the form, the id, part and version and the state schema. A stateless type has no state, so its link hash is its
-handle hash. *Since: Unreleased.*
+handle hash. *Since: 0.7.0.*
 When the state schema has [projections](#projections) in the schema set, the link hash adds one line
 `projection <Name> <hash>` per projection of the handle type, in scalar order of the name, after the `state` line,
 with the projection's schema hash, so a Program and a host agree on what each projection reads; without projections the
 link hash is unchanged. A projection's own canonical form is that of a schema with its taken fields, under its own name.
-*Since: Unreleased — projections.*
+*Since: 0.7.0 — projections.*
 A [filtered projection](#filtered-projections) adds, after those fields, one `where <rule>` line per rule of the
 projection and of the projections it selects from, the innermost source's first, in the prefix form of computed fields.
 Each `where` line is followed by the fields of its source that the rule reads, directly or through computed fields, in
 the source's order: `reads field ...` as a `field` line and `reads computed ...` as a `computed` line, so a change of
-what the rule reads changes the hash. *Since: Unreleased — filtered projections.*
+what the rule reads changes the hash. *Since: 0.7.0 — filtered projections.*
 
 A message set writes one `argument` line per [parameter](#set-parameters) after its `messages` line, before its `member`
 lines; a set without parameters writes none, so its form stays that of 0.6.0.
@@ -2380,17 +2380,17 @@ changes the hash. A schema writes its lets right after its `schema` line, in dec
 not matter; `<kind>` is `Number`, `Percentage` or `Quantity(<portable unit name>)`, as for a parameter. Its computed fields
 follow its fields, in the order they read each other, with the kind `Boolean` besides; the expression is a prefix form in
 parentheses: `(field a b)` for `a.b`, `(item b)` for a projected element, literals as `(number <n>)`, `(percentage <n>)`,
-`(quantity <unit> <n>)`, `(true)`, `(false)` and `(tag <name>)` (*Since: Unreleased*) with constants and lets replaced by their values, and every operation as
+`(quantity <unit> <n>)`, `(true)`, `(false)` and `(tag <name>)` (*Since: 0.7.0*) with constants and lets replaced by their values, and every operation as
 `(<name> <operands>)`: `negate`, `not`, `abs`, `add`, `subtract`, `multiply`, `divide`, `less`, `lessOrEqual`,
 `greater`, `greaterOrEqual`, `equal`, `notEqual`, `and`, `or`, `choice` with values and conditions in pairs and the
 fallback last, `min`, `max`, `clamp`, `default`, `hasValue`, `sum` with the list and an optional projection, `count` with
-the list and an optional condition, `any` and `all` with the list and the condition (*Since: Unreleased*), and
+the list and an optional condition, `any` and `all` with the list and the condition (*Since: 0.7.0*), and
 the functions `power` (also for `²` and `³`, whose exponent is `(number 2e0)` or `(number 3e0)`), `sqrt` (also for `√`),
 `cbrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `hypot`, `exp`, `ln`, `floor`, `ceil`, `truncate`,
 `roundHalfEven`, `roundHalfUp`, `roundHalfDown`, `rad` and `deg`. A name in backticks is written as its plain name.
 A [visibility rule](Network.md#visibility-rules) writes `self` as `(self)`, `party.name` as `(party <name>)` and a
 [meta member](Network.md#visibility-meta-members) as `(meta <name> <handle>)`, with `root`, `id` or `part` and the
-handle's own form, so `self.@root.@id` is `(meta id (meta root (self)))` (*Since: Unreleased*).
+handle's own form, so `self.@root.@id` is `(meta id (meta root (self)))` (*Since: 0.7.0*).
 The variable of a projection or condition is not written, so renaming it keeps the hash.
 
 `<type>` is written as:
@@ -2408,21 +2408,21 @@ The variable of a projection or condition is not written, so renaming it keeps t
 | `:Flags(#a, #b)` | `Flags(#a #b)` |
 | `:Text max n`, `:Text` | `Text max <n>`, `Text`, then ` untrimmed` when written, also before an anchor below |
 | `:Bytes max n`, `:Bytes` | `Bytes max <n>`, `Bytes` |
-| `:Date between 'a' and 'b'`, `:Instant`, ... | `Date between "<a>" "<b>"`, `Instant`, ...: the type, then the bounds as [written texts](Semantics/Time.md#writing) in double quotes *Since: Unreleased.* |
-| `:Duration exact between 'a' and 'b'`, `:Duration calendar` | `Duration exact between "<a>" "<b>"`, `Duration calendar`, `Duration` *Since: Unreleased.* |
+| `:Date between 'a' and 'b'`, `:Instant`, ... | `Date between "<a>" "<b>"`, `Instant`, ...: the type, then the bounds as [written texts](Semantics/Time.md#writing) in double quotes *Since: 0.7.0.* |
+| `:Duration exact between 'a' and 'b'`, `:Duration calendar` | `Duration exact between "<a>" "<b>"`, `Duration calendar`, `Duration` *Since: 0.7.0.* |
 | `:Dice max n between a and b`, `:Dice` | `Dice max <n> between <a> <b>`, each part only when written; `Dice` |
 | `:List(T) max n`, `:List(T) exactly n` | `List(<T>) max <n>`, `List(<T>) exactly <n>`; `List(<T>)` and `List` without `max` or `T`; ` depth <d>` follows a [recursive List](#recursion) |
 | `:TypeName`, `:Map`, ... | `TypeName`, `Map`, ... |
 | `@Name`, `@Name~` | `@Name`, `@Name~` |
-| `@Name(:P)`, `@Name(:P)~` | `@Name(P)`, `@Name(P)~` *Since: Unreleased.* |
-| `@Name in :P when t (#a, …)` | the handle type as above, ` in <P>`, and ` when <t> (<#tag> …)` when written; the rule of `P` is not written, so it changes only the hash of `P` *Since: Unreleased.* |
+| `@Name(:P)`, `@Name(:P)~` | `@Name(P)`, `@Name(P)~` *Since: 0.7.0.* |
+| `@Name in :P when t (#a, …)` | the handle type as above, ` in <P>`, and ` when <t> (<#tag> …)` when written; the rule of `P` is not written, so it changes only the hash of `P` *Since: 0.7.0.* |
 | `:Map(@Name → T) max n` | `Map(@Name -> <T>) max <n>`; `Map(@Name -> <T>)` without `max` |
-| `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema, a named type or a tag set *Since: Unreleased.* |
+| `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name`, `:Type of :Name` | `Type`, `Type handle`, `Type schema`, `Type named`, `Type of @Name`, `Type of Name`, where `Name` is a schema, a named type or a tag set *Since: 0.7.0.* |
 | `:HandlerSet`, `:Handler in f` | `HandlerSet`, `Handler in <f>` |
-| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written, the last followed by ` or <t> (<#tag> <type> …)` for a tag clause, each pair in written order and a named type as the type it stands for, such as ` or kind (#empty GridCell #stack List(GridCell) max 4)`; a listed schema is written by name and not reached (*Since: Unreleased — tag starts of enclosing records*); `Text … name in <f>`, `Tag … name in <f>`, each followed by ` or first` and ` when <t> (<#tag> <#tag> …)` when written, the tags in written order (*Since: Unreleased*); `<f>` is `<h>.<l>` for a List in another entry; `Text … argument of <f>` |
+| `:Text … path in f with roots r, s relative to g` | `Text … path in <f>`, then ` with roots <r> <s>` and ` relative`, ` relative to <g>` or ` relative to enclosing <g>` when written, the last followed by ` or <t> (<#tag> <type> …)` for a tag clause, each pair in written order and a named type as the type it stands for, such as ` or kind (#empty GridCell #stack List(GridCell) max 4)`; a listed schema is written by name and not reached (*Since: 0.7.0 — tag starts of enclosing records*); `Text … name in <f>`, `Tag … name in <f>`, each followed by ` or first` and ` when <t> (<#tag> <#tag> …)` when written, the tags in written order (*Since: 0.7.0*); `<f>` is `<h>.<l>` for a List in another entry; `Text … argument of <f>` |
 | `type at f`, `value of f` | `type at <f>`, `value of <f>` |
 | `covering f` | after a List, ` covering <f>` |
-| `covering h.l by t (#a: n, …) or first unless b when k (#c, …)` | after a List, ` covering <h>.<l> by <n>` or ` covering <h>.<l> by <t> (<#tag> <n> …)`, then ` or first`, ` unless <b>` and ` when <k> (<#tag> …)` when written; pairs and tags in written order, separated by a space *Since: Unreleased.* |
+| `covering h.l by t (#a: n, …) or first unless b when k (#c, …)` | after a List, ` covering <h>.<l> by <n>` or ` covering <h>.<l> by <t> (<#tag> <n> …)`, then ` or first`, ` unless <b>` and ` when <k> (<#tag> …)` when written; pairs and tags in written order, separated by a space *Since: 0.7.0.* |
 
 A numeric type is followed by its constraints, and any field or argument then by its
 marker, in this order: `integer`, `between <a> <b>` or `wrapping between <a> <b>`,
@@ -2768,7 +2768,7 @@ The payload of a changed keyed list starts with a form bit:
      which the key is neither written nor has a change bit.
 
 Keys compare by value: an `integer` numerically, a `:Tag` with a set in declared order, and a `:Text` or a `:Tag`
-without a set by its UTF-8 bytes, which is Unicode scalar order with a prefix first (*Since: Unreleased*), so a sender gets the
+without a set by its UTF-8 bytes, which is Unicode scalar order with a prefix first (*Since: 0.7.0*), so a sender gets the
 by-element form by keeping its lists sorted by key. Elements with the same key in baseline and
 record are kept, which makes them changed or unchanged. A key only in the baseline is removed, and a
 key only in the record is added. The result is the merge of kept and added elements by key. A key
@@ -2852,7 +2852,7 @@ check that needs the baseline takes place at the item that triggers it:
 
 ### Entry deltas
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 An entry is one object of a handle type on the wire: its identity, the entry hash of its *view state* and the view
 state encoded as a [full record](#records) of the view, the projection or state schema a side reads. Entries are
@@ -2946,7 +2946,7 @@ one record. Decoding fails without partial results for:
 | `wire.invalidNumber` | NaN or negative zero, or an infinity with a range |
 | `wire.outOfRange` | a fractional field without a step holds a finite binary64 outside its range, in a record or a raw delta value; the same code as when encoding it, since the pattern is a valid Number |
 | `wire.invalidPadding` | a padding bit is not zero |
-| `wire.invalidKeyOrder` | the keys of a handle Map are not strictly ascending *Since: Unreleased.* |
+| `wire.invalidKeyOrder` | the keys of a handle Map are not strictly ascending *Since: 0.7.0.* |
 | `wire.limitExceeded` | the record exceeds the caller's limit |
 | `wire.invalidDelta` | a delta is not [canonical](#canonical-delta-form), leaves its range, or its key differs from the baseline's |
 
@@ -2961,11 +2961,11 @@ complete:
 | `wire.nothingValue` | a field, argument or list element is `nothing` without being `optional` or having a `:Nothing` alternative |
 | `wire.typeMismatch` | a value has another kind or unit than its field, a handle another handle type, a nonzero omitted axis, a Message whose labels differ from its signature, or a Map with a key that a union alternative does not have |
 | `wire.unknownTag` | a tag is not in its set |
-| `wire.missingVersion` | an `@Name~` field receives a handle without a version *Since: Unreleased.* |
-| `wire.unresolvedRef` | a handle that still holds a [ref](Language.md#handles) reaches the wire; only documents and the host API hold refs *Since: Unreleased.* |
+| `wire.missingVersion` | an `@Name~` field receives a handle without a version *Since: 0.7.0.* |
+| `wire.unresolvedRef` | a handle that still holds a [ref](Language.md#handles) reaches the wire; only documents and the host API hold refs *Since: 0.7.0.* |
 | `wire.invalidTag` | a typed writer gives a `:Tag max n` no valid tag name |
 | `wire.tooLong` | a Text, Bytes, Tag, List or Dice exceeds its `max`, or a [fixed List](#fixed-lists) has more than `n` elements |
-| `wire.tooShort` | a [fixed List](#fixed-lists) has fewer than `n` elements and no default fills it, or a typed writer begins it with fewer *Since: Unreleased.* |
+| `wire.tooShort` | a [fixed List](#fixed-lists) has fewer than `n` elements and no default fills it, or a typed writer begins it with fewer *Since: 0.7.0.* |
 | `wire.tooDeep` | a [recursive List](#recursion) holds a record at its depth; the message names the depth |
 | `wire.bufferTooSmall` | the caller's buffer is too small |
 | `wire.fieldOrder` | a typed writer or reader uses a field out of order |
@@ -2997,7 +2997,7 @@ The convenient path converts between `GesValue` and the wire.
   is no Map `wire.typeMismatch`. Decoding gives a Map of the set members, each `true`, in key
   order, so `[armed:]` from a script's [flag Map](Language.md#maps) round-trips.
 - A handle field takes a handle of its type, and decoding gives a handle without state; an `@Name~` field gives one
-  with its version. A handle Map takes and gives a Map with handle keys. *Since: Unreleased.*
+  with its version. A handle Map takes and gives a Map with handle keys. *Since: 0.7.0.*
 - A `:Box`, `:Poly` or `:Disc` field takes the library's external value of its unit, and decoding gives one; a Box orders
   its corners, and a Disc takes its radius's magnitude.
 - A value selects a union alternative by its kind, with unit, or for a Record by its type name, and for a Box, Poly or Disc by
@@ -3035,7 +3035,7 @@ to a `GesSchema`, which ignores it, and takes optional parameters.
   among those that took its kind and failed with another error than `document.fieldType` at the value itself, the one
   whose error stands furthest in the document, the first written at the same place, at its own position and path. For a
   bare name, an alternative that takes no name reports the plain reading error and counts like `document.fieldType`.
-  Without one it is `document.fieldType` at the value (*Since: Unreleased* — the error of the alternative that got
+  Without one it is `document.fieldType` at the value (*Since: 0.7.0* — the error of the alternative that got
   furthest). A Map
   or a Record of that type satisfies a schema alternative when all its fields check. A
   model reads the alternative the check chose, also for each element of an explicit form
@@ -3075,7 +3075,7 @@ facing: #north
 - A [date and time](#date-and-time) field accepts its explicit form, `:Date('2026-12-16')`, and its quoted ISO text,
   `'2026-12-16'`, which a model reads as the value. A text that is not in the type's form is `document.invalidLiteral`, a
   value outside the range or with a part the Duration's form excludes `document.outOfRange`, and every other value
-  `document.fieldType`. A Text alternative before it keeps a text a text. *Since: Unreleased.*
+  `document.fieldType`. A Text alternative before it keeps a text a text. *Since: 0.7.0.*
 - A handle field accepts a [handle literal](Documents.md#handles) of its type, with a version or ref for `@Name~`;
   an id outside its range or `max`, another type, a missing version or a version on a type without versions is
   `document.fieldType` at the literal. Only an `@Name~` field takes a version or a ref: on an `@Name` field, a List
@@ -3083,7 +3083,7 @@ facing: #north
   every error of an alternative, it leaves the alternative unsatisfied. A handle Map accepts a Map whose keys are handle
   literals of its key type, and checks its values like every other field; a model reads each value with the alternative
   the check chose for its key. A free `:Map` or `:List` holds data without a field type, so its handles are not
-  checked. *Since: Unreleased.*
+  checked. *Since: 0.7.0.*
 - A value outside a closed range is an error. A wrapping field accepts any finite
   value. `max` and `integer` are checked; `step` and `delta within` are not.
 - A bound that uses an unbound parameter is not checked. A value that is given must have the
@@ -3092,7 +3092,7 @@ facing: #north
 
 ### Block documents
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [block](Documents.md#blocks), or a lone word as a *leaf*, spells a record of a schema `S` with a
 [block form](#block-forms) where the expected type is `S`, a union with exactly one alternative that has a block form,
@@ -3194,7 +3194,7 @@ var positionX = reader.ReadNumber(x);                             // double, wit
   `units[].name`, `#critical` for a message tag, `facing:Tag` for a union alternative or
   `units[]:Unit.name` inside one. A Quantity beside another Quantity in its union names its unit by its portable name,
   `size:Quantity(displayPoint)`, as the [canonical form](#canonical-form) writes it; any other Quantity alternative stays
-  `facing:Quantity`. *Since: Unreleased — paths by unit.* Reusing a handle costs no lookup.
+  `facing:Quantity`. *Since: 0.7.0 — paths by unit.* Reusing a handle costs no lookup.
 - Typed operations: `Boolean`, `Integer` (Int64), `Number` (binary64), `Index` (the raw
   wire index, for game code that stores quantized values and skips the conversion), `Tag`
   (index), `Flags` (a 64-bit mask whose bit `i` is the member at index `i`; a writer rejects a bit
@@ -3208,7 +3208,7 @@ var positionX = reader.ReadNumber(x);                             // double, wit
   `Integer` revision or the hash as `Bytes` of exactly 20 or 32 bytes) and `target.part` for a type with a root and a part,
   where `id` is the root's id. A handle Map is a list whose element `lastSeen[]` is entered with `BeginNested` and holds
   `lastSeen[].key`, a handle, and `lastSeen[].value`; the writer and reader leave the key order to the caller. A handle
-  alternative of a union is `subject:@Drone`. *Since: Unreleased.*
+  alternative of a union is `subject:@Drone`. *Since: 0.7.0.*
 - `WriteAbsent` marks an `optional` field as absent; any other write sets its presence bit.
   `ReadPresence` reads the bit, and a reader calls it before an `optional` field.
 - `SelectAlternative` writes the index of a union's alternative, in declared order, and `ReadAlternative`
@@ -3290,7 +3290,7 @@ not use it:
 - `Parameters`, the reached parameters in ascending name order, each with `Name`, `Kind` and `Unit`;
 - `Fields`, the fields or arguments in declared order, each with `Name`, `IsUnlabeled`,
   `IsOptional`, `IsKey`, `Block` (a `GesSchemaBlockPart`: `None`, `Word`, `Value` or `Body`, as its
-  [block marker](#block-forms) names it; Swift `block`) *Since: Unreleased — `Block`*, `Alternatives` and `Default`, a `GesSchemaDefaultInfo` with `Kind` (`Number`, `Boolean`, `Tag`,
+  [block marker](#block-forms) names it; Swift `block`) *Since: 0.7.0 — `Block`*, `Alternatives` and `Default`, a `GesSchemaDefaultInfo` with `Kind` (`Number`, `Boolean`, `Tag`,
   `Field` or `Record`), the exact `Number`, the `Boolean`, the `Name` of a tag without `#` or of the sibling, and the
   `Entries` of a record literal in the field order of its schema, each a `GesSchemaDefaultEntryInfo` with `Name` and
   `Value`, or null;
@@ -3310,7 +3310,7 @@ with a conversion to the closest binary64. `GesBoundSchema.Schema` leads back to
 
 ### Lenient read
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A lenient read completes a Message that leaves out arguments before it is typed or encoded. It accepts the declared labels
 of the message as any subsequence in declared order: an argument the message leaves out takes its
@@ -3376,7 +3376,7 @@ block; otherwise each further alternative of its union takes a line of its own, 
 field, with the marker after the last alternative. A line that is still wider ends with its type, and its
 [clauses](#clauses-across-lines) follow in groups, each on a line of its own: size with `untrimmed` and number constraints, the anchor, the marker, `block`,
 and `default` or `computed by`. Those of an alternative's type stand one level beyond the alternative, those of the field one level beyond the
-field. A polygon keeps its `max` before its axis block, and a group is never broken, however wide it is. *Since: Unreleased — clauses on their own lines.*
+field. A polygon keeps its `max` before its axis block, and a group is never broken, however wide it is. *Since: 0.7.0 — clauses on their own lines.*
 Message arguments stay on the line of their message. An option a command does not use is a usage error.
 `hash` prints the schema hash and, with parameters, the binding hash. A `--param` of `hash`
 or `dump` for a parameter the root does not reach fails with `schema.unknownName`, so that a
@@ -3406,7 +3406,7 @@ network with the roots of its routes in route order that are not roots yet, and 
 [network constants and typed functions](#network-constants) beside their types. *Since: 0.6.0.* `--all-roots` makes every declaration of the files
 except networks a root, in declaration order, apart from those that cannot be a root: an abstract schema, and a schema
 whose [dependent fields](#dependent-fields) look up an anchor or root list that only an enclosing record holds, which
-the declarations that hold it reach (*Since: Unreleased*). A root is written as in the [API](#declarations): plainly, or as `:Name` or
+the declarations that hold it reach (*Since: 0.7.0*). A root is written as in the [API](#declarations): plainly, or as `:Name` or
 `Name()` where a message shares its name. `--wire <group>` makes the [wire roots](#roles) of the group in the given files the roots,
 in declaration order, and `--model <group>` the model roots, which `layout` then prints as the [model layout](#model-layout)
 and `generate` writes as [model types](#model-types). Exactly one of `--root`, `--all-roots`, `--wire` and `--model` is
@@ -3416,7 +3416,7 @@ value; models reach no parameter, so every `--param` of a `--model` run fails, a
 error there.
 
 `generate` takes the same roots and parameters and writes code in the language of `--language`,
-`csharp` (C# 9, for Unity), `swift` (Swift 6, without Foundation) or [`typescript`](#typescript) (*Since: Unreleased*);
+`csharp` (C# 9, for Unity), `swift` (Swift 6, without Foundation) or [`typescript`](#typescript) (*Since: 0.7.0*);
 every CLI writes every language, and both CLIs write identical text. Each reached schema becomes one type that writes and reads its
 records over the [bit primitives](#bit-primitives) with the bytes, `wire.*` codes and field paths of
 the writer and reader, with parameters as constants. A type without Text, Bytes, List or Dice, directly or
@@ -3445,7 +3445,7 @@ takes its record. — **Since: 0.6.0**
 A set with [parameters](#set-parameters) holds them as fields before the selected member, generated like the arguments of
 a message, so `DroneCommands` has `ids` beside `selected` and its records; writing and reading the set write and read
 them first. Its `ToMessage` (Swift `toMessage()`) gives the envelope message and `ReadMessage` reads one. A parameter
-named like a generated member of the set, such as `selected` or `asCase`, is `generate.nameCollision`. *Since: Unreleased.*
+named like a generated member of the set, such as `selected` or `asCase`, is `generate.nameCollision`. *Since: 0.7.0.*
 A field named like its type, which C# does not allow, gets the suffix `Value` in every language.
 
 A schema with a [recursive List](#recursion) is a class whose List holds records of itself. Its internal methods take the
@@ -3497,7 +3497,7 @@ generation's parameters, and a binding hash that differs from the generated one 
 on its own as a type that a root reaches (`GesSchema.BindReached`, Swift `bindReached(parameters:)`), as the
 [generation layout](#generation-layout) binds it: a reached schema whose [dependent fields](#dependent-fields) look up
 an anchor in the record around it, such as a `name in` field of a keyed List of its root, converts its own records too,
-and its bytes are those it has inside that record, since a dependent field encodes as its base type. *Since: Unreleased
+and its bytes are those it has inside that record, since a dependent field encodes as its base type. *Since: 0.7.0
 — reached types.* It
 allocates and serves values from scripts, not the hot path. A message with an [argument default](#argument-defaults), and
 a message set with such a member, adds `ReadMessageLenient(message)` (Swift `read(lenientMessage:)`), which completes the
@@ -3549,7 +3549,7 @@ locals of generated code never take a declared name. C# code whose member hides 
 
 #### Message type names
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A message and a schema, message set, tag set or network may share a name ([declarations](#declarations)), but generated
 code declares both as types of one namespace. `--message-suffix <text>` (option `MessageSuffix`, Swift `messageSuffix`,
@@ -3562,7 +3562,7 @@ diagnostics, field paths and wire bytes. Generations with different suffixes the
 messages and interoperate. A generated message type that takes the name of another generated type, a tag set or a
 network, such as a message `Shield` beside `:Shield` without a suffix or `Shield` with the suffix `Message` beside
 `:ShieldMessage`, is `generate.nameCollision`, whose message names both declarations and suggests `--message-suffix`.
-*Since: Unreleased — model messages.*
+*Since: 0.7.0 — model messages.*
 
 #### Packed records and models
 
@@ -3588,7 +3588,7 @@ no element. Every wire record whose schema a model root of any group reaches als
 directly, field by field, without GES values and without the bytes: C# `ToModel()` and `CopyFrom(model)`, Swift
 `toModel()`, `read(model:)` and the model's `init(wire:)`. So does every wire message that a [model message
 set](#model-message-sets) reaches, into the message's model, and a wire message set that is also a model set (`wire model
-messages DroneCommands`) into its model set, with its parameters and the case of its selected member. *Since: Unreleased
+messages DroneCommands`) into its model set, with its parameters and the case of its selected member. *Since: 0.7.0
 — messages and sets.* The conversion compares the model type's `SchemaHash` with the
 record's, so a model generated from another state of the schema fails with C# `InvalidOperationException` or a Swift
 precondition and is never converted. Values are checked when the record is written, as for any value a caller sets.
@@ -3612,7 +3612,7 @@ models of those groups are generated with the same suffix. Two counted groups wh
 message `Shield` in one and a schema `:Shield` in the other without a suffix, would declare that name twice in the models'
 namespace and are `generate.nameCollision`, whose message names both groups and suggests generating the wire roots that
 reach each group separately, each with that group's namespace in `--models`, or a message suffix where a message is
-involved. *Since: Unreleased — only converted groups count.* A Swift file declares its namespace components as enums, extending those that another
+involved. *Since: 0.7.0 — only converted groups count.* A Swift file declares its namespace components as enums, extending those that another
 generation of the module declares, and then extends the whole namespace with its declarations (`enum Wire {}` then
 `extension Wire { … }`), as split files do; there Swift finds neither the members of an enclosing component nor a later
 component of the namespace. Swift wire code that shares packed types names the models' types through their namespace
@@ -3715,17 +3715,17 @@ reachable (C# `End` and `Connection`, Swift `end` and `connection`; on the serve
 writes the record into a buffer that the end owns, sized by the largest root encoding of the side, and returns the end's
 send status; a record that does not encode fails like its own write. A message-set root without
 [parameters](#set-parameters) also takes its [case](#message-cases); one with parameters takes the set record only, which
-holds them. *Since: Unreleased — set parameters.* The methods allocate nothing for a record. The typed end also forwards closing, and on the server
+holds them. *Since: 0.7.0 — set parameters.* The methods allocate nothing for a record. The typed end also forwards closing, and on the server
 refusing, per-client closing, and, when the side publishes topics, subscribing and unsubscribing with the nested enum
 `Topic` of its topics. When the server publishes a reliable topic, its typed end also forgets a topic's kept state with
 `Unpublish(Topic)` (Swift `unpublish(_:)`), which forwards to [`Unpublish`](Network.md#ends) and like it rejects a latest
-topic (C# `ArgumentException`, Swift `GesApiError.invalidArgument`). *Since: Unreleased — `Unpublish(Topic)`.* For
+topic (C# `ArgumentException`, Swift `GesApiError.invalidArgument`). *Since: 0.7.0 — `Unpublish(Topic)`.* For
 [reconnecting and resuming](Network.md#reconnecting) the client's typed end forwards `SetToken(token)` (Swift
 `setToken(_:)`, TypeScript `setToken(token)`) and the server's `Resume(client, previous)` (Swift
-`resume(client:previous:)`), each failing like the end's method. *Since: Unreleased — `SetToken`, `Resume`.* The
+`resume(client:previous:)`), each failing like the end's method. *Since: 0.7.0 — `SetToken`, `Resume`.* The
 server's `RemoteAddress(client)` (Swift `remoteAddress(client:)`) gives the [address](Network.md#client-addresses) of a
 client's transport like the end's method, also inside the handler methods, whose parameters do not carry it.
-*Since: Unreleased — `RemoteAddress`.*
+*Since: 0.7.0 — `RemoteAddress`.*
 
 **Ticks.** A side that publishes topics opens a [tick](Network.md#ticks) through its typed end. The nested `Tick` offers
 `Publish` per topic and `Include(Topic)`. C# `BeginTick()` returns it as a `readonly struct` whose `Dispose` closes the
@@ -3758,7 +3758,7 @@ the drop's code, detail and whether the server closed it) and `Reconnected` (sec
 the client, `Connecting` (token and the previous client whose resume key the hello presented, -1 without one),
 `ClientConnected`, `ClientDisconnected`, `ClientSuspended` (the drop's code, detail and whether the client closed it) and
 `ClientResumed` (security) on the server, `Tick`, `TransferProgress`, `TransferCancelled` and `Received`; server events
-carry the client id. *Since: Unreleased — reconnect and resume events, the previous client of `Connecting`.* *Since: Unreleased — store events.* An end whose side holds a store the other side owns
+carry the client id. *Since: 0.7.0 — reconnect and resume events, the previous client of `Connecting`.* *Since: 0.7.0 — store events.* An end whose side holds a store the other side owns
 ([stores](Network.md#stores)) also reports `StoreUpdated` with the store index and the [cache view](Network.md#cache-updates) `added`, `changed`,
 `removed` and `evicted`, the last two as removals with their [reasons](Network.md#removal-reasons); an end whose side owns a store accepting
 the other side's changes reports `ChangeRequested` and `CompensationRequested` with the store index and the request, and
@@ -3782,7 +3782,7 @@ try client.poll { event in
 
 ### Generated party values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A network root with [party values](Network.md#party-values) generates one type for them, nested in the network type:
 C# `readonly struct Party` and Swift `struct Party: Hashable, Sendable`, with one optional member per value in declared
@@ -3830,7 +3830,7 @@ public static class Account
 
 ### Generated visibility rules
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Per owned handle type with a [visibility rule](Network.md#visibility-rules) whose state record the generation holds (a
 root of the generation, or reached from one, and not packed), the network type gets a static function that tests the rule
@@ -3884,7 +3884,7 @@ qualified. The [split](#split-output) manifest names `schemaSet`, `useSchemaSet`
 
 ### Shared models
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Two model generations of one module, such as a client's `view` and its `data`, often reach the same schemas. Each would
 declare its own type for them, so a value of one could not stand in a field of the other. `--use-models <group>=<A.B>`
@@ -3900,7 +3900,7 @@ and uses a part of the other one when that part has the same name and lookup and
   protocols and conversion sources, and with which of its fields a projection renames;
 - the protocol of an abstract schema and a [handle type](#handles), compared the same way;
 - a tag set with the same name and tags;
-- a [named type](#declarations) with the same name and an equal layout of its alternatives. *Since: Unreleased.*
+- a [named type](#declarations) with the same name and an equal layout of its alternatives. *Since: 0.7.0.*
 
 A part is used only when every part it names is used too: the types, handles, tag sets, lists, unions and handle maps of
 its fields, the protocols it takes or declares, the sources it converts from and the root of a handle. What is not used
@@ -3942,7 +3942,7 @@ schema's file. `--split file` writes one file per `.gess` source with every type
 file of its declaration, so a type that another source reaches is never duplicated. `-o` together with `-d`, and `--split`
 without `-d`, fail with `generate.usage`.
 
-> **Since: Unreleased** — handle types
+> **Since: 0.7.0** — handle types
 
 The type `<Name>Handle` of a [handle type](#handles), in wire code and in models alike, follows the same rule: `--split
 schema` gives it a file of its own named `<Name>Handle` (`Wire.UnitHandle.swift`), and `--split file` puts it into the
@@ -4017,18 +4017,18 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 Each alternative is named by its label, else by its type; a Quantity beside another Quantity is named after its unit, so
 `:Quantity(dp) | :Quantity(em)` has the Swift cases `.displayPoint(Double)` and `.em(Double)`, the C# subclasses
 `DisplayPoint` and `Em` and the TypeScript kinds `displayPoint` and `em`, each holding the number in its unit. Converting
-a value selects the alternative of the value's unit, as [encoding](#record-values) does. *Since: Unreleased — names by unit.*
+a value selects the alternative of the value's unit, as [encoding](#record-values) does. *Since: 0.7.0 — names by unit.*
 | `:Name` of a [named union](#declarations) | one enum `Name` beside the records, as above, for every field of it | one abstract class `Name` beside the records, as above |
 | `optional`, `:Nothing` alternative | `Optional`; `nil` is absent or `nothing` | nullable; `null` is absent or `nothing` |
 
 A union with a `:Nothing` alternative becomes a nullable value without it, and when one alternative remains, that
 alternative's type. A list element type is named `<Field>Item`, so a closed Tag in a list is `<Field>ItemTag`. `:Range`,
-`:Series` and `:Message` have no model type yet: `generate.unsupported`. *Since: Unreleased* — the
+`:Series` and `:Message` have no model type yet: `generate.unsupported`. *Since: 0.7.0* — the
 [dependent field](#dependent-fields) types: a `:Text` or `:Tag` with an anchor is a text or tag and `covering` keeps a List; a model of them
 reads documents that write bare names, checked against their anchors, and their property documentation writes the
 constraints.
 
-**Ordinals.** *Since: Unreleased.* A closed Tag's enum, nested or of a tag set, and the `Member` enum of a
+**Ordinals.** *Since: 0.7.0.* A closed Tag's enum, nested or of a tag set, and the `Member` enum of a
 [model set](#model-message-sets) give each case its place in declared order, counted from 0. In C# it is the numeric value,
 `(int)tag`. The Swift enums keep the text as raw value, so they have a property `ordinal` for it, a `UInt8` up to 256 cases
 and a `UInt16` above, and hash by it instead of by the text. Swift's raw value, `Codable` form, GES values and documents
@@ -4037,7 +4037,7 @@ before others, as its hash does: it suits keys and bits in memory, not data that
 most 64 cases adopts `GesTag`, so a program can hold a set of its tags as a
 [`GesTagSet`](PublicApi.md#tag-sets), one 64-bit word; in C# the mask of a tag is `1UL << (int)tag`.
 
-**Named unions.** *Since: Unreleased.* A field, argument, List element or Map value that is a [named union](#declarations)
+**Named unions.** *Since: 0.7.0.* A field, argument, List element or Map value that is a [named union](#declarations)
 alone, `:Speed`, takes the one model type `Speed` that the generation declares beside the records, in name order after
 them like a tag set, with its cases named as above, by label, else by type. The nested types of its alternatives, a closed
 Tag, Flags or a union inside a List, stand inside that type and are named from its alternatives alone (`Speed.ModeTag`,
@@ -4048,14 +4048,14 @@ the union's type. Wire code is unchanged, holding the alternatives in each recor
 union's model type. A generated name of the union, its cases or nested types that collides is `generate.nameCollision`.
 A schema set without named unions generates the code it did before.
 
-**Projections.** *Since: Unreleased.* A [projection](#projections) is a model type like a schema with its taken fields. It
+**Projections.** *Since: 0.7.0.* A [projection](#projections) is a model type like a schema with its taken fields. It
 also converts from every schema it narrows that the generation declares: Swift `init(_ source: Composition)`, C# `static
 UnitDisplay From(Composition source)`, one per source, in the order of narrowing, nearest first. The conversion reads each
 taken field along its path and leaves a field absent when an optional Record on the path is absent; it never fails, since
 the model types already hold valid values. The result is a copy that shares no mutable value with its source. A source
 the generation does not declare gets no conversion.
 
-**Handles.** *Since: Unreleased.* Every handle type a generation reaches becomes one value type `<Name>Handle`, in
+**Handles.** *Since: 0.7.0.* Every handle type a generation reaches becomes one value type `<Name>Handle`, in
 models and wire code alike. A handle field reaches only its handle type and, for a type with a root and a part, its root's
 handle type, whose `<Name>Handle` it holds; it never reaches the state schema, which a handle names in its documentation
 only. The state is a model type of a generation only when a root reaches it otherwise or is itself a model root, as in
@@ -4093,7 +4093,7 @@ writes the canonical [handle text form](Language.md#handles), the text of C# `To
 field converts to and from the Runtime's `GesHandle`; the bindings declare no resolver, which the host [registers](HostRuntime.md#handles).
 A generated name that collides with a type or tag set of the file is `generate.nameCollision`.
 
-<a id="handle-projections"></a>**Projections of handles.** *Since: Unreleased.* The `<Name>Handle` of a type with
+<a id="handle-projections"></a>**Projections of handles.** *Since: 0.7.0.* The `<Name>Handle` of a type with
 [projections](#projections) in the generation holds the projection it reads its state through, like the Runtime's
 `GesHandle`: `projection` (C# `Projection`), the projection's name without the leading `:`, empty for the full view.
 `withProjection(_:)` (C# `WithProjection`) returns the handle with another projection and throws for a name the type
@@ -4105,7 +4105,7 @@ another projection is another form and fails, `toHandle()` (C# `ToHandle`) retur
 as for `GesHandle`; a handle read from them has the full view. A type without projections has no projection member.
 
 A `:Map` and a `:List` without an element type hold free data as the Runtime's GES values, so a model carries data whose
-shape its schema leaves open. *Since: Unreleased.* Reading a value or document takes a Map, or a List, whose entries
+shape its schema leaves open. *Since: 0.7.0.* Reading a value or document takes a Map, or a List, whose entries
 are data: nested Maps and Lists, scalars, Points, Vectors and Records, but no external value, which belongs to its host;
 any other value is `wire.typeMismatch` at the field's path. Equality and hashing compare the values as GES equality does.
 `GesDataMap` and `GesDataList` are immutable Runtime types that reject an external value when they are created
@@ -4174,7 +4174,7 @@ argument.
   property would need an allocating view; a program reads shared fields on models. *Since: 0.5.0.*
 - **Computed fields.** A [computed field](#computed-fields) is a read-only property of models and wire records alike,
   derived on each read: `Double` (C# `double`) for a number or percentage ratio, the [integer type](#integer-types) of its
-  proven range for an [`integer`](#computed-integers) field (*Since: Unreleased*), an optional one when it is `optional`,
+  proven range for an [`integer`](#computed-integers) field (*Since: 0.7.0*), an optional one when it is `optional`,
   and `Bool` for a Boolean; a required number that gives nothing reads as NaN, which an `integer` never does. A spatial field is the runtime's `GesVector`,
   `GesPoint`, `GesBox`, `GesDisc` or `GesPoly`, optional when the field is; a required one that gives nothing reads with NaN
   components, NaN corners, a NaN centre and radius, or a polygon without points. Spatial fields and the numbers that read
@@ -4193,7 +4193,7 @@ argument.
   generation's suffix without a namespace): no negative zero, where binding cannot exclude one; the equality of GES numbers
   (whole numbers exactly, others within two ULPs); `min`, `max` and `clamp`, which give nothing for nothing; three-valued
   `and`, `or` and comparisons; and the conversions to optional fields and ratios. Each sum is a private method with a loop, and
-  so is each count, `:any` and `:all` with a condition (*Since: Unreleased*), one method for both forms, which is left as soon
+  so is each count, `:any` and `:all` with a condition (*Since: 0.7.0*), one method for both forms, which is left as soon
   as the result is known.
   Functions and powers (*Since: 0.5.0*) call the same platform functions as the virtual machine: a square root is
   `Math.Sqrt` or `.squareRoot()` (through the helper `SquareRoot` only where the operand may be `-infinity`), rounding is
@@ -4231,11 +4231,11 @@ for a record of its schema, so that wire records and models meet there, also whe
   field in declared order, nested records as Records, Lists, numbers with their units and integral values as integers,
   Percentages, Tags for closed and open tags, Flags as the Map of their set members, Points and Vectors with their unit,
   Boxes, Polys and Discs as the library's external values with their unit, a union as its alternative's value and an absent
-  optional or `:Nothing` alternative as `nothing`. *Since: Unreleased —* A model of a schema leaves out an absent optional
+  optional or `:Nothing` alternative as `nothing`. *Since: 0.7.0 —* A model of a schema leaves out an absent optional
   field instead, at every depth, as the host keeps a [state](HostRuntime.md#model-answers); a union's `:Nothing`
   alternative and a computed field that gives `nothing` stay. Wire records keep the entry `nothing`, as decoding gives it,
   and reading takes either form.
-- *Since: Unreleased —* A model gives that Record as a [lazy Record](#lazy-model-values) over a snapshot of its fields.
+- *Since: 0.7.0 —* A model gives that Record as a [lazy Record](#lazy-model-values) over a snapshot of its fields.
 - Reading takes a Record of the schema's name, whose other fields are ignored, or a Map whose keys are all fields of it,
   and converts strictly as the [script bindings](#script-bindings) do. It fails with the codes of the
   [value path](#value-path), and a field it leaves out takes its [default](#defaults): a required field without a key or default is `wire.missingField`, `nothing` where a value is required
@@ -4248,11 +4248,11 @@ for a record of its schema, so that wire records and models meet there, also whe
 - So a wire record reads a model with `read(gesValue:)` (C# `ReadGesValue`), failing as a write would for a value out of
   range or a text too long, and a model reads a wire record's `toGesValue()` back. A model whose fields have no wire meaning, such
   as an unbounded text, still has a value; only the wire side checks constraints.
-- *Since: Unreleased —* Swift `func toStoredValue() -> GesValue` and C# `GesValue ToStoredValue()` give the same Record
+- *Since: 0.7.0 —* Swift `func toStoredValue() -> GesValue` and C# `GesValue ToStoredValue()` give the same Record
   with only the stored fields at every depth: a record with [computed fields](#computed-fields) leaves them out, in its
   nested records too. That is the value a store resolver, a `Commit` or a store's `Put` takes
   ([handles](HostRuntime.md#handles)); `toGesValue()` carries the computed fields and fails there.
-- *Since: Unreleased —* A model type of a schema (not of a message) adopts C# `IGesModel` (Swift `GesModel`) and names
+- *Since: 0.7.0 —* A model type of a schema (not of a message) adopts C# `IGesModel` (Swift `GesModel`) and names
   its schema with `SchemaName` (Swift `static let schemaName`) beside `SchemaHash`, so a resolver may answer the model
   itself ([model answers](HostRuntime.md#model-answers)) and [generic code](#generic-code-over-models) may read it back.
 - `--values` is independent of `--bindings`; both may be given.
@@ -4265,7 +4265,7 @@ a stored `hashValue` would otherwise satisfy the deprecated requirement in place
 
 #### Integer types
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A Swift model holds an `integer` Number or Quantity in an `Int` where both bounds of its range are literals
 within Int32, `-2^31` to `2^31 - 1` inclusive, and in an `Int64` where a bound is missing, names a parameter or lies
@@ -4281,7 +4281,7 @@ are no such values and stay `Int`.
 
 ### Model message sets
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A message set with the role `model(group)` generates its value part for programs that build, keep and compare messages,
 such as a server that hands a script's command on: a model type named after the set, and a model type for every message
@@ -4318,7 +4318,7 @@ it reaches, which every model set of the generation shares. Neither reads nor wr
 
 ### Generic code over models
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A library can read, build and dispatch the models of any generation without naming their members, through the Runtime's
 [model protocols](PublicApi.md#handle-api).
@@ -4344,7 +4344,7 @@ TypeScript models adopt nothing: a client dispatches a set by its `member`.
 
 ### Lazy model values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The [value](#model-types) that a model type of a schema gives (Swift `toGesValue()`, C# `ToGesValue()`) is a
 [lazy Record](PublicApi.md#lazy-records). Inside it, and in each argument or parameter of a model message or set, every
@@ -4396,7 +4396,7 @@ model code and does no file I/O: text goes in and a model comes out, or a model 
   [document checking](#document-checking) does, and converts its entries as `init(gesValue:)` does, so fields it leaves out take
   their [defaults](#defaults). A Box written as the Map of its corners, a Poly as the List of its points and a Disc as the
   Map of its centre and radius become the geometry library's values first.
-- *Since: Unreleased —* **Writing, per model root:** Swift `func document(format: GesDocumentFormat = .init()) throws -> String`,
+- *Since: 0.7.0 —* **Writing, per model root:** Swift `func document(format: GesDocumentFormat = .init()) throws -> String`,
   C# `string ToDocument(GesDocumentFormat? format = null)`, the counterpart of reading: the header `:Schema(:Name)` that
   reading requires, then the model's stored fields as `toStoredValue()` (C# `ToStoredValue`) gives them, in declared order
   and in the [recommended layout](Documents.md#recommended-layout) of a checked document: nested records as Maps, values
@@ -4423,7 +4423,7 @@ model code and does no file I/O: text goes in and a model comes out, or a model 
 
 ### Model stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `--stores` (option `Stores`) generates a typed [store](Documents.md#stores) for every handle type whose state is a
 model root, whose id is Text and that has no root: with `handle @Unit of :Unit with id :Text max 64 versioned by
@@ -4463,7 +4463,7 @@ let text = try GesStore.text([hulls.store, saved.store])   // one document of bo
 | handles of a projection | `index(_: UnitDisplay.Type) -> [UnitHandle]` | `IReadOnlyList<UnitHandle> UnitDisplayIndex` |
 | module of a projection | `module(_ name: String, _: UnitDisplay.Type) -> [UnitHandle]` | `IReadOnlyList<UnitHandle> UnitDisplayModule(string name)` |
 
-- **Projections.** *Since: Unreleased.* The store keeps one index per [projection](#projections) of its handle type
+- **Projections.** *Since: 0.7.0.* The store keeps one index per [projection](#projections) of its handle type
   that the generation declares: the handles of every entry, sorted by id, each with the version of the projection, the
   [content hash](#content-hash) of the projected state for a type `versioned by hash(#ges)` and the entry's version otherwise. Such a
   handle is what a script receives as `@Unit(:UnitDisplay)~`, so a receiver caches per handle and projection, and the
@@ -4534,7 +4534,7 @@ Reflection, so managed code stripping under IL2CPP removes nothing it needs. Wit
 
 ### TypeScript
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `generate --language typescript` writes one ES module (or, with `-d`, [split files](#split-output) that import each
 other) for browser and Node clients. It compiles with `tsc --strict` and `exactOptionalPropertyTypes` and imports only
@@ -4609,21 +4609,21 @@ absent one is not. A required List without a default starts empty when the const
 fields `computed` as in the generation layout, and `takes`, the schemas it takes unchanged, when it has any. A protocol has `name`, `abstract`, `takes` (the
 protocols it refines) and `fields` (the shared fields it requires besides those). A field has
 `name`, `path`, `optional`, `key`, `default` as in the generation layout when it has one, and `type`. A type has `kind`,
-`named` after it under the rule of the [generation layout](#generation-layout) (*Since: Unreleased*), and the members of its kind: `number` adds `type`, `unit`,
+`named` after it under the rule of the [generation layout](#generation-layout) (*Since: 0.7.0*), and the members of its kind: `number` adds `type`, `unit`,
 `integer`, `wrapping`, `lower`, `upper` and `step`, a bound as its canonical decimal or parameter name or `null`; `tag` adds
-`tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, an [untrimmed](#untrimmed-text) `text` `untrimmed` (`true`) (*Since: Unreleased*), `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
+`tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, an [untrimmed](#untrimmed-text) `text` `untrimmed` (`true`) (*Since: 0.7.0*), `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
 `vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
-with its name (*Since: Unreleased*), `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
-handle type, `max` and `value`, a field named `[]` (*Since: Unreleased* — handles); `instant`, `dateTime`, `date`, `time`,
+with its name (*Since: 0.7.0*), `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
+handle type, `max` and `value`, a field named `[]` (*Since: 0.7.0* — handles); `instant`, `dateTime`, `date`, `time`,
 `yearWeek`, `yearMonth` and `duration` add `lower` and `upper`, the counts of `between` or `null`, and `duration` adds
-`form` before them (*Since: Unreleased* — date and time);
+`form` before them (*Since: 0.7.0* — date and time);
 `boolean`, `nothing`, `map` and `values`, a `:List` without an element type, have none, and so do `type`, `handler`,
-`handlerSet` and `dependent` (a `type at` or `value of` value; *Since: Unreleased*). A missing `max` is `null`.
+`handlerSet` and `dependent` (a `type at` or `value of` value; *Since: 0.7.0*). A missing `max` is `null`.
 A [model message](#model-message-sets) is a type with `kind` `message`, its arguments as `fields` and `tags`, and a model
 set one with `kind` `messages`, its parameters as `fields` when it has any and `members`; schema types have `kind`
-`schema`, which only a generation with a model set writes. *Since: Unreleased.* When a type reaches a handle type, the layout adds `handles` last, ordered by name, each with `name`, `hash`,
+`schema`, which only a generation with a model set writes. *Since: 0.7.0.* When a type reaches a handle type, the layout adds `handles` last, ordered by name, each with `name`, `hash`,
 `state` (left out for a stateless type), `version` (`none`, `revision`, `sha1`, `sha256` or `ges`; an attached type's
-is its root's), for a type with a root `form` (`attached` or `keyed`) and `root`, and `part` or, without one, `id`, a key with `kind` `integer` and `lower` and `upper` or `kind` `text` and `max`. *Since: Unreleased* — handles.
+is its root's), for a type with a root `form` (`attached` or `keyed`) and `root`, and `part` or, without one, `id`, a key with `kind` `integer` and `lower` and `upper` or `kind` `text` and `max`. *Since: 0.7.0* — handles.
 A key written as a [named type](#declarations) has `named` after `kind`, as a field's type does: `with id :WorkflowQuery`
 with `type :WorkflowQuery as :Text max 32` gives `{"kind": "text", "named": "WorkflowQuery", "max": 32}`; a part-less type's
 `id` is its root's and names what the root's id names. When a value names a named type of one alternative, the layout adds
@@ -4633,8 +4633,8 @@ and `type`, the type it stands for as its declaration writes it, in the form of 
 named type (`[]` for a List's element). Its `named` is the named type that declaration names in turn, as `type :Notice as
 :FieldError` gives `FieldError`, which is listed too. A named union of several alternatives is not listed; its `union`
 names it where it is used. A client reads the type of a name the schemas declare from `namedTypes`, whichever value names
-it. *Since: Unreleased* — named types.
-*Since: Unreleased* — projections: a [projection](#projections) type adds `conversions` after `takes`, one per source the
+it. *Since: 0.7.0* — named types.
+*Since: 0.7.0* — projections: a [projection](#projections) type adds `conversions` after `takes`, one per source the
 generation declares, nearest first, each with `source` and `paths`, the path of every taken field from that source's root
 as `.`-joined field names in field order; a handle adds `projections`, the generated projections of its state, ordered by
 name, when it has any.
@@ -4650,7 +4650,7 @@ with the given parameters, which is sound because parameters belong to files: a 
 same wherever it is reached, so it appears exactly once even when several roots share it. A type
 that is no root is bound without the [anchor](#dependent-fields) check of a root, since its
 anchors were checked with the root that reaches it: a schema whose `name in` field looks up a
-keyed List of the record around it is a type of that record's layout. *Since: Unreleased.*
+keyed List of the record around it is a type of that record's layout. *Since: 0.7.0.*
 
 The JSON text has two spaces of indentation per level, one member or element per line, a
 closing bracket on its own line, `[]` for an empty array, members in the order below and a
@@ -4667,9 +4667,9 @@ exact decimals. Hashes are 16 lowercase hexadecimal digits, and a binary64 value
   `keyed`), then `id` (an `integer` or `text` encoding) or for a type with a root and a part `root` and `part` instead,
   a part-less type writing `root` before its root's `id`, and `version` (`kind` `none`, `revision` with the `integer`
   encoding, `sha1`, `sha256` or `ges`), which an attached type with a part leaves out; a part-less attached type writes
-  its root's. *Since: Unreleased.* An `id` or `part` written as a [named type](#declarations) has `named` like any other
+  its root's. *Since: 0.7.0.* An `id` or `part` written as a [named type](#declarations) has `named` like any other
   encoding; the generation layout lists no named types, which the [model layout](#model-layout) does. *Since:
-  Unreleased* — named types.
+  0.7.0* — named types.
 - A parameter has `name`, `type` (`Number`, `Quantity` or `Percentage`), `unit` (the portable
   unit name, or `none`) and `value`, the exact decimal of its value in base units as the binding
   hash spells it. Parameters are reached by any root and ordered by name.
@@ -4683,9 +4683,9 @@ any, then `members` and `memberWidth`; a schema
   parameter, `value`, its exact decimal in base units, and `integer`. A computed field, which no field
   of `fields` repeats, has `name`, `type` (`Number`, `Quantity`, `Percentage`, `Boolean`, `Vector`, `Point`, `Box`, `Disc`
   or `Poly`), `unit`, only for an [`integer`](#computed-integers) field `integer` (`true`) with its proven `lower` and
-  `upper` (*Since: Unreleased*), `optional`, `canonical`, its expression in the [canonical form](#canonical-form) the schema hash
+  `upper` (*Since: 0.7.0*), `optional`, `canonical`, its expression in the [canonical form](#canonical-form) the schema hash
   covers, and `expression`, a node with `op` (the names of the canonical form, and `literal`, `field` and `item`), `type`
-  (`Number`, `Percentage`, `Boolean`, `Record`, `List`, `Vector`, `Point`, `Box`, `Disc`, `Poly`, and *Since: Unreleased* `Tag` for a
+  (`Number`, `Percentage`, `Boolean`, `Record`, `List`, `Vector`, `Point`, `Box`, `Disc`, `Poly`, and *Since: 0.7.0* `Tag` for a
   closed tag and `Handle`) and `unit`; a literal adds `value` (an exact decimal, `true`, `false` or a tag's name without `#`) and `integer`, a path `path`, the four
   arithmetic operations `first`, `second` and `third`, the unit checks the virtual machine makes for them, and an operation
   `children`.
@@ -4699,15 +4699,15 @@ any, then `members` and `memberWidth`; a schema
   given parameters) and `routes` in route order; a route has `index`, `side` (`client` or `server`), `verb` (`sends` or
   `publishes`), `root`, `class` (`reliable`, `latest` or `bulk`) and `rateMicroseconds`, the rounded `at most every`
   interval or 0 without one. *Since: 0.6.0.* A network with [`trim text from client`](Network.md#trimmed-text) adds
-  `trimsText` (`true`) after its routes and party values. *Since: Unreleased.* A network with `owns` routes adds `owners`, one per view in the order of the `owns`
+  `trimsText` (`true`) after its routes and party values. *Since: 0.7.0.* A network with `owns` routes adds `owners`, one per view in the order of the `owns`
   lines of the [network hash](Network.md#network-hash), each with `side` and `handle`, the handle type's name without `@`, `projection`, the name of
   the projection after `as`, only with one, `sendingState: true` only with `sending state` and `acceptingChanges: true` only with `accepting changes from`; they
   have no index.
-  *Since: Unreleased.* A network whose blocks have [`attached` lines](Network.md#attached-types) adds `attached` after `owners`, one per line in
+  *Since: 0.7.0.* A network whose blocks have [`attached` lines](Network.md#attached-types) adds `attached` after `owners`, one per line in
   ascending scalar order of the handle types' names, written like an owner; it never has a `projection`.
-  *Since: Unreleased.* A network with `subscribes` routes adds `subscriptions` after `owners` and `attached`, in the order of their
+  *Since: 0.7.0.* A network with `subscribes` routes adds `subscriptions` after `owners` and `attached`, in the order of their
   stores, each with `side`, the subscribing side, `handle`, and `projection`, the name of the subscribed view, only
-  when the network lists several views of the type and the view is not the full state. *Since: Unreleased.*
+  when the network lists several views of the type and the view is not the full state. *Since: 0.7.0.*
   The `owners` and the handle types tell the [stores](Network.md#stores) of a network unless an [`owns`
   block](Network.md#owns-blocks) lists several views of a type, has an `attached` line or leaves a reached attached type without a
   store. Such a network adds `stores` after `subscriptions`, every store in store order, each with `handle`, `side`, the
@@ -4716,8 +4716,8 @@ any, then `members` and `memberWidth`; a schema
   view](Network.md#reading-handles), in ascending name order, then each only where it holds
   `sendingState: true`, `acceptingChanges: true`, `subscribed: true` and `withoutVersion: true`, the last for a store whose entries
   [carry no version](Network.md#reading-handles) although the type has one. In a layout with such a network, every
-  `handle` encoding of a field that reads through a projection names it as `projection`. *Since: Unreleased.*
-  *Since: Unreleased.* A network with [party values](Network.md#party-values) adds `parties` after `routes`, in declared
+  `handle` encoding of a field that reads through a projection names it as `projection`. *Since: 0.7.0.*
+  *Since: 0.7.0.* A network with [party values](Network.md#party-values) adds `parties` after `routes`, in declared
   order, each with `name` and `type`, the type as the [network hash](Network.md#network-hash) writes it; an owner with a
   [visibility rule](Network.md#visibility-rules) adds `visible` after its other members, with `canonical`, the rule's
   prefix form, and `rule`, its checked expression tree as a computed field's `expression` writes it, where a party value
@@ -4731,7 +4731,7 @@ any, then `members` and `memberWidth`; a schema
   gives `Notice` where a field is written `:Notice`. Inside a named type each value keeps the name it is written with
   there: a field of `type :Errors as :List(:FieldError) max 4` has `named` `Errors`, its element `FieldError`.
   A type written in place has no `named`, and neither has a union: a named union of several alternatives is named by the
-  model layout's `union`. The name belongs to no hash and changes no encoding. *Since: Unreleased* — `named`.
+  model layout's `union`. The name belongs to no hash and changes no encoding. *Since: 0.7.0* — `named`.
   - `boolean`: none.
   - `integer`, `quantized` and `float`: `type`, `unit`, `range`; `integer` and `quantized` add
     `wrapping`, `lower` and `maxIndex`; then `width`; `quantized` adds `numerator` and `tenPower`,
@@ -4741,9 +4741,9 @@ any, then `members` and `memberWidth`; a schema
     from, only then, and `width`.
   - `flags`: `tags`, the members without `#`, and `width`, their count.
   - `text`: `tagName` for a `:Tag max n`, `maxCount` and `width`, and for an [untrimmed](#untrimmed-text) Text
-    `untrimmed` (`true`) (*Since: Unreleased*). The `id` of a handle type with an [id of several
+    `untrimmed` (`true`) (*Since: 0.7.0*). The `id` of a handle type with an [id of several
     values](#ids-of-several-values) adds `set`, the `list` encoding of a List with its element `[]`, or `record`, the
-    schema's name, and `fields`, its fields written like a type's. *Since: Unreleased.*
+    schema's name, and `fields`, its fields written like a type's. *Since: 0.7.0.*
   - `bytes`: `maxCount` and `width`.
   - `list`: `dice`, `maxCount`, `width`, `fixed` (`true`) only for a [fixed List](#fixed-lists), whose `width` is 0,
     `keyed`, `positionWidth`, `depth` only for a [recursive List](#recursion), and `element`.
@@ -4755,12 +4755,12 @@ any, then `members` and `memberWidth`; a schema
   - `schema`: `name`, the type it refers to.
   - `union`: `width` and `alternatives`, in declared order.
   - `handle`: `name`, the handle type, `projection`, the projection the field reads through, only with one and only in a
-    layout with a network that lists `stores`, and `versioned`, whether the field carries the version. *Since: Unreleased.*
-  - `handleMap`: `key`, the handle type, `maxCount`, `width` and `value`, a field named `[]`. *Since: Unreleased.*
+    layout with a network that lists `stores`, and `versioned`, whether the field carries the version. *Since: 0.7.0.*
+  - `handleMap`: `key`, the handle type, `maxCount`, `width` and `value`, a field named `[]`. *Since: 0.7.0.*
   - `instant`, `dateTime`, `date`, `time`, `yearWeek` and `yearMonth`: `lower` and `upper`, the counts of the range, and
-    `width`. *Since: Unreleased.*
+    `width`. *Since: 0.7.0.*
   - `duration`: `form` (`full`, `exact` or `calendar`) and `parts`, the fields `months`, `days` and `milliseconds` it holds,
-    each an `integer`. *Since: Unreleased.*
+    each an `integer`. *Since: 0.7.0.*
   - `nothing`: none.
 
 The `depends` lists are not used for generation today; they name the constants that a later

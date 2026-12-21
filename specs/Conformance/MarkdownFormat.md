@@ -299,7 +299,7 @@ Enabling it implicitly requires the core capability `program-binary`.
 `maxLoopIterations`, `maxCallDepth`, `maxRandomScopeDepth`, `maxRangeItems`,
 `maxGeneratedCollectionItems`, `maxValueDepth`, `maxDiceCount`, `maxDiceSides`,
 `maxNamedTimers`, `maxPendingTransactions`, `maxTransactionLog`, `maxIdempotencyKeys`, `maxIdempotencyKeysPerParty`,
-`maxCompensationImages` and `idempotencyWindowMicroseconds`, the host's idempotency window (**Since: Unreleased**). Values
+`maxCompensationImages` and `idempotencyWindowMicroseconds`, the host's idempotency window (**Since: 0.7.0**). Values
 are positive integers; `maxCompensationImages` may also be 0, which disables its bound.
 Omitted fields use Core defaults.
 
@@ -428,7 +428,7 @@ ordered sequence, `priority` to zero, `initiallySubscribed` to true, `throw` to
 false, and `actions`/`emit` to empty. An emit entry requires `name` and exactly
 one of `forwardArguments: true` or an ordered `args` sequence.
 
-> **Since: Unreleased** — native tag filters
+> **Since: 0.7.0** — native tag filters
 
 The optional `matchingTags` and `withoutTags` lists, empty by default, give the
 subscription's tag filters as the host's `Subscribe` and `SubscribeMessageName`
@@ -507,7 +507,7 @@ closed host-action sequence used by native handlers. These actions execute
 immediately before that step's `Receive`. This makes enqueue/load ordering and
 changes while a VM is paused expressible without embedding test callbacks.
 
-> **Since: Unreleased** — host reset actions
+> **Since: 0.7.0** — host reset actions
 
 `resetHost: host` calls the host's reset and `startHost: host` calls Start; the
 target is always the literal `host`. Both are allowed in `stepActions` and
@@ -516,7 +516,7 @@ when the host rejects it (for example while it is pumping, which is always the
 case inside a native handler). Start reports whether the host is ready afterwards,
 and false when the call is rejected.
 
-> **Since: Unreleased** — wanted message actions
+> **Since: 0.7.0** — wanted message actions
 
 `wantsMessage: { name: Sensed, tags: ["#radar"] }` asks the host's
 [`Wants`](../HostRuntime.md#message-semantics) whether a current registration could take a message of that name and
@@ -526,13 +526,13 @@ names given with or without `#` and passed as given, empty by default. The name 
 the previous `handlerRevisionChanged` action of the scenario, or since the host was built; the target is always the
 literal `host`. Both are allowed in `stepActions` and native-handler actions and accept `expectResult`.
 
-> **Since: Unreleased** — storage limit action
+> **Since: 0.7.0** — storage limit action
 
 `setStorageLimit: "4096"` sets the host's [storage limit](../HostRuntime.md#storage) in logical bytes; its argument is a
 canonical nonnegative Int64 decimal string, and `"0"` removes the limit. It is allowed in `stepActions` and native-handler
 actions, accepts `expectResult` and reports true.
 
-> **Since: Unreleased** — reported changes action
+> **Since: 0.7.0** — reported changes action
 
 `reportChanges` reports one batch of changes of native sources to the host, as an embedding's
 [`ReportChanges`](../HostRuntime.md#deferred-sends) call does. Its target is a nonempty list of changes instead of a
@@ -544,7 +544,7 @@ The adapter's scripted resolver and source answer later reads with the reported 
 and native-handler actions, accepts `expectResult` and reports true; the batch is applied when the host's next pump
 starts, so all its changes fire each watcher at most once.
 
-> **Since: Unreleased** — accepted subscription action
+> **Since: 0.7.0** — accepted subscription action
 
 `acceptSubscription` reports an owner's acceptance of a subscription, as a network connection's call of
 [`AcceptSubscription`](../HostRuntime.md#subscriptions) does. Its target is a map: `target` names the subscription as
@@ -556,7 +556,7 @@ handles and answers later reads with their states without reporting changes, and
 covered filtered watches from them. It is allowed in `stepActions` and native-handler actions, accepts `expectResult`
 and reports the host's result.
 
-> **Since: Unreleased** — store load action
+> **Since: 0.7.0** — store load action
 
 `loadStores` loads a store document into the host's stores, as an embedding's
 [`LoadStores`](../HostRuntime.md#loading-stores) call does. Its target is a map instead of a string:
@@ -567,7 +567,7 @@ the transaction was rejected or the host refused the call (always the case insid
 cannot be read reports its diagnostics in phase `store` instead, with `code`, `line` and `column`; `expectError` and
 `expectErrors` constrain them exactly as for `loadProgram`.
 
-> **Since: Unreleased** — store print action
+> **Since: 0.7.0** — store print action
 
 `printStores` prints the host's owned stores as an embedding's
 [`PrintStores`](../HostRuntime.md#printing-stores) call does and keeps the text in the scenario; the printed layout is
@@ -577,7 +577,7 @@ optional `blocks: true`, which prints with the blocks layout option:
 refused the call: a type it does not own, or a call inside a native handler. `loadStores: { printed: true }` (with
 optional `types`) loads the text of the scenario's last successful print, or an empty text before any.
 
-> **Since: Unreleased** — change request actions
+> **Since: 0.7.0** — change request actions
 
 `submitChangeRequest` submits a [change request](../HostRuntime.md#change-requests) to the host as its owner, as an
 embedding's `SubmitChangeRequest` call does, with the adapter's recording answer sink. Its target is a map:
@@ -618,7 +618,7 @@ request or `{ id: 1, reason: conflict }` with `conflict`, `expired`, `notFound`,
 `ownerLimit`; it reports whether the host awaited that answer. All five actions are allowed in `stepActions` and native-handler actions and
 accept `expectResult`.
 
-> **Since: Unreleased** — lease action
+> **Since: 0.7.0** — lease action
 
 `lease` runs one step of a [`schemaApi` case with leases](#schemaapi) on the `leases` of the handle setup and reports true; its
 `advance` is only `0`, since `advanceMicroseconds` moves the clock. `submitChangeRequest` may add `session`, the number of the author's session in these leases, which the request
@@ -694,7 +694,7 @@ entry. Message lists and argument lists are order-sensitive. `local` observes
 both Emit and the local half of Publish; `outbound` observes messages handed to
 the configured publish sink in call order.
 
-**Input rejection** (**Since: Unreleased**). A step whose Receive throws instead of enqueuing its input, such as an argument holding a handle with an unresolved
+**Input rejection** (**Since: 0.7.0**). A step whose Receive throws instead of enqueuing its input, such as an argument holding a handle with an unresolved
 ref, expects `accepted: false` and a `rejection` with `phase: wire`, the stable `wire.*` `code` and optionally the
 argument `path` as the error reports it (`Message.label`, or the index of an unlabeled argument):
 
@@ -775,7 +775,7 @@ Boolean `publish` flag. A `scheduled` event of a
 [named timer](../HostRuntime.md#named-timers) additionally carries both its
 nonempty `name` and its `period` in microseconds as decimal text (`"0"` for a
 one-shot timer); an unnamed delayed send carries neither. `reset` has no fields
-and marks a host reset (**Since: Unreleased** — named timers and reset).
+and marks a host reset (**Since: 0.7.0** — named timers and reset).
 Message/value comparison uses the case's ordinary Binary64 comparison mode.
 
 An optional top-level `initialization` expectation has `local`, `outbound`,
@@ -804,7 +804,7 @@ Omission makes no assertion. The virtual clock starts at zero and existing
 `advanceMicroseconds` actions advance it without pumping, enabling exact elapsed
 time assertions without wall-clock sleeps.
 
-> **Since: Unreleased** — pending timers
+> **Since: 0.7.0** — pending timers
 
 Initialization and step expectations may assert `pendingTimers`, the exact
 ordered list of the host's pending named timers. Each entry has exactly the
@@ -815,7 +815,7 @@ A timer `name` here and in `scheduled` events is a handle's text form, such as `
 nonempty Text name as a single-quoted text literal with doubled quotes, such as `"'beat'"`, so a handle and a
 Text of the same spelling stay distinct.
 
-> **Since: Unreleased** — change requests
+> **Since: 0.7.0** — change requests
 
 Initialization and step expectations may assert `changeAnswers`, `changeProposals`, `changeChecks` and `changeSends`, the
 [change request](../HostRuntime.md#change-requests) answers the adapter's sink received, the proposals its
@@ -855,7 +855,7 @@ the handle's text form and, for an entry of the document, `line` and `column`. O
 
 ### Handle setup
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A `handles` mapping declares the [handle types](../Language.md#handles) of a `scriptApi`, `compileError`,
 `loadError`, `compileMetadata`, `bytecode` or `bytecodeSnapshot` case and how the host resolves their state:
@@ -889,7 +889,7 @@ handles:
 | `views` | mapping of type names without `@` to mappings of at least two view names without `:` to mappings of handle text forms to strict record literals | no | the [several views](../HostRuntime.md#several-views) of a type in `caches` and `routes`, each a projection or the state schema for the full state, with the entries its cache holds; its resolver and route report `HasViews`, and a projection without a view of its own reads none; default none; only `scriptApi` cases |
 | `held` | sequence of distinct handle text forms | no | handles the cache resolvers report as held; requires `caches`; only `scriptApi` cases |
 | `sources` | sequence of distinct type names without `@` | no | types whose resolver is a writable [source](../HostRuntime.md#sources) that keeps committed states; not in `caches`; only `scriptApi` cases |
-| `storage` | sequence of distinct type names without `@` | no | types the [host's own storage](../HostRuntime.md#storage) keeps, empty at the start; without a resolver in `resolvers`, not in `sources`, `caches` or `routes`; only `scriptApi` cases (Since: Unreleased) |
+| `storage` | sequence of distinct type names without `@` | no | types the [host's own storage](../HostRuntime.md#storage) keeps, empty at the start; without a resolver in `resolvers`, not in `sources`, `caches` or `routes`; only `scriptApi` cases (Since: 0.7.0) |
 | `streams` | sequence of distinct type names without `@` | no | scripted resolvers and sources that also [enumerate](../HostRuntime.md#stores) their listed handles in key order with their states, reading each state as the host takes it: a committed or reported state, else the next `record` answer; a `missing` answer skips the handle and any other answer fails; not in `caches`; only `scriptApi` cases |
 | `access` | mapping of type names without `@` to `writable`, `acceptsChanges`, `readOnly` or `cached` | no | the [access marks](../Language.md#ownership) the compiler is told; unmarked types are unknown |
 | `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail, issues }`; only `scriptApi` cases |
@@ -910,10 +910,10 @@ against the state schema), `record` (a data literal of the state record), `model
 host keeps it, defaults and computed fields included; the adapter answers a [model](../HostRuntime.md#model-answers) of
 the schema the literal names, whose value is a [lazy Record](../PublicApi.md#lazy-records) of the literal's fields, each of
 the kind a `form: lazy` input Record gives it; a case with a `model` answer requires the optional capability
-`lazy-records`; Since: Unreleased), `missing: true` (the object does not
-exist), `notVisible: true` (the reading party may not see the object, `SetNotVisible`; Since: Unreleased),
+`lazy-records`; Since: 0.7.0), `missing: true` (the object does not
+exist), `notVisible: true` (the reading party may not see the object, `SetNotVisible`; Since: 0.7.0),
 `unchanged: true` (the answer the asker holds is still current, [`SetUnchanged`](../HostRuntime.md#unchanged-answers);
-Since: Unreleased), `fail: true` (the resolver throws), `pending: true` (a cache answers a current read as pending and reports the arrival
+Since: 0.7.0), `fail: true` (the resolver throws), `pending: true` (a cache answers a current read as pending and reports the arrival
 before the next step) and `stalled: true` (like `pending`, but the arrival is never reported). A `document`, `record` or
 `model` answer may pass a `version` in the [portable value shape](#portable-message-and-value-shape), a `:Number.int64` or
 `:Bytes`; the other answers have none. The
@@ -1007,10 +1007,10 @@ Values use the existing portable conformance shape:
 | `:Bytes` | `value`: lowercase hexadecimal Text with two digits per byte |
 | `:Range.int64`, `:Range.binary64` | numeric strings `from`, `to`, `step`; the variant fixes all three storage kinds |
 | `:Message` | nested `message` |
-| `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:Duration` | `value`: the canonical [extended ISO text](../Semantics/Time.md#writing) (*Since: Unreleased*) |
-| any declared custom type | ordered `entries` sequence; optional `form` (*Since: Unreleased*) |
+| `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:Duration` | `value`: the canonical [extended ISO text](../Semantics/Time.md#writing) (*Since: 0.7.0*) |
+| any declared custom type | ordered `entries` sequence; optional `form` (*Since: 0.7.0*) |
 
-*Since: Unreleased:* An input Record may name its `form`. `form: lazy` makes the adapter build a
+*Since: 0.7.0:* An input Record may name its `form`. `form: lazy` makes the adapter build a
 [lazy Record](../PublicApi.md#lazy-records) over a source of the entries in their given order, followed by the
 declared but absent fields that the optional `absent` list names; each field's kind follows its value (a List, Map,
 Record or Message is nested, a handle a handle, Nothing, Boolean and numbers plain, everything else and every absent
@@ -1147,7 +1147,7 @@ containers and at infinity. A false expectation is a negative conformance
 comparison test, not a request to treat a failed case as passing. This pair is
 unavailable with an `error` expectation.
 
-> **Since: Unreleased** — `derive`
+> **Since: 0.7.0** — `derive`
 
 `messageApi.derive` derives a message from checked parts
 ([message derivation](../PublicApi.md#message-derivation)) and requires the
@@ -1275,7 +1275,7 @@ literal:
   unrecognized: true
 ```
 
-> **Since: Unreleased** — Text trimming input
+> **Since: 0.7.0** — Text trimming input
 
 Alternatively, `valueApi.trimText` is a non-empty list of Texts, each passed to
 `TrimText` ([Schemas](../Schemas.md#untrimmed-text)), and allows no other `valueApi`
@@ -1307,27 +1307,27 @@ contains any of `error` (`code` with optional `line` and `column`; it stands alo
 `error`) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
 
-*Since: Unreleased —* `handle` names a handle type, whose expectation `handle` holds its `canonical` form and `hash` and, where
+*Since: 0.7.0 —* `handle` names a handle type, whose expectation `handle` holds its `canonical` form and `hash` and, where
 its declaration has them, the owner's `changes` (`conflicts`, `maxConflicts`, `forbidsOverwrite`), `onRemove` (`cascade` or
 `restrict`) and the `lease` times (`idle` and `grace`) in microseconds.
 
-*Since: Unreleased —* ids. `ids` lists `values` in the `valueApi.value` transport and `texts` for the id of the type `handle` or of its
+*Since: 0.7.0 —* ids. `ids` lists `values` in the `valueApi.value` transport and `texts` for the id of the type `handle` or of its
 root. Its expectation `ids` holds, in their order, the id each value gives a handle, a Text or an integer, and the value each text
 stands for; `null` is one the type refuses ([ids of several values](../Schemas.md#ids-of-several-values)).
 
-*Since: Unreleased —* printing. `readDocument` (`text`, `expected` schema names) reads a document as a generated model
+*Since: 0.7.0 —* printing. `readDocument` (`text`, `expected` schema names) reads a document as a generated model
 does; its optional `print`, `true` or a print-format mapping as for `documentApi`, also prints the read value with
 `GesSchemaDocument.Print` and those layout options. Its expectation then holds `printed`, the exact text, and the printed
 text must read back to the expected `value`. A store input's optional `format` is such a mapping for its `print` or
 `create` print.
 
-*Since: Unreleased —* visibility rules. `visible` tests the [visibility rule](../Network.md#visibility-rules) of a
+*Since: 0.7.0 —* visibility rules. `visible` tests the [visibility rule](../Network.md#visibility-rules) of a
 store of `network`: `store` names its handle type without `@`, `state` is an entry's full state and `self` its
 `:Handle`, both in the `valueApi.value` transport, and the optional `party` holds the party values as a Map or Record;
 without it no party value is set. The expectation `visible` is the Boolean the rule gives, true where the store's
 owner shows the entry.
 
-*Since: Unreleased —* leases. `leases` drives a [`GesLeases`](../HostRuntime.md#leases) object of the lease type `handle`
+*Since: 0.7.0 —* leases. `leases` drives a [`GesLeases`](../HostRuntime.md#leases) object of the lease type `handle`
 with a virtual clock from 0 and one attached listener: `maxPerSession` optionally sets its limit, and `policy` lists the answers of its policy in
 the order it is asked, each `{ grant: literal }` with the granted record as a strict data literal and optional `idle` and `grace`
 microseconds, `{ leased: true }`, `{ refuse: true }` or `{ refuse: detail }`, or `{ fail: true }` for a policy that throws. Each
@@ -1379,45 +1379,45 @@ side's last `transmit` by index, `transmit: side` and `transportClosed: side` ac
 transmitted `packet` at an [address validation gate](../Network.md#address-validation) with `key`,
 `windowMicroseconds`, `now` and `address`. The [store](../Network.md#stores) steps take `side` and a handle `type`:
 `own` gives the side the `objects` it owns (each an `id`, an optional `part`, a `state` literal and an optional `revision`
-or `visible: false`, or *Since: Unreleased:* `visibleIf` naming a Boolean [party value](../Network.md#party-values),
+or `visible: false`, or *Since: 0.7.0:* `visibleIf` naming a Boolean [party value](../Network.md#party-values),
 whose resolver answers the object `notVisible` unless the call's party values hold it `true`; with `unchanged: true` its resolver answers
 [`unchanged`](../HostRuntime.md#unchanged-answers) while the held version is an object's `revision` and traces `<side>
 unchanged <id>` after the step), `fetch` asks for one `module`'s index, `resolve` asks for the `handles` (each a `type`, an `id` and
 an optional `part`; the id is the root's for a type with a root), `read` reads the side's cache and `list` lists its
-handles, of one `root` handle when given. *Since: Unreleased:* `compensate` sends the
+handles, of one `root` handle when given. *Since: 0.7.0:* `compensate` sends the
 [compensation](../HostRuntime.md#compensation) of the side's `transaction` on the channel of the store of `type`, and
 `compensationAnswer` answers the last compensation the side received with `reason`, `compensated` or a compensation
 reason; they trace `<side> compensationRequested <route> <author> <transaction> <type>` and `<side>
-compensationAnswered <route> <transaction> compensated|<reason>`. *Since: Unreleased:* `setParty` sets the
+compensationAnswered <route> <transaction> compensated|<reason>`. *Since: 0.7.0:* `setParty` sets the
 [party values](../Network.md#party-values) of the side's connection from the GES [document](../Documents.md) text
 `values`, whose root entries name them, or clears them without `values`, and traces `<side> setParty`; an `own` step
 with `traceParty: true` gives a resolver that traces `<side> partyValues <id> <value JSON>` with the party values of
-each resolve call after the step. *Since: Unreleased:* an `own` step with `decide: host` also registers the objects of the
+each resolve call after the step. *Since: 0.7.0:* an `own` step with `decide: host` also registers the objects of the
 type with the side's owner host without a Program (specs/HostRuntime.md#change-checks), behind the same resolver and with
 an accepting participant; each change request the side's connection reports is submitted to that host with the
 connection's answer sink and the host is pumped once, and the participant traces each proposed entry as `<side> proposal
 <id>[ <part>] <proposed value JSON> <field paths joined by ,>|-`. That host is also the one `Own` receives, so it answers for the
 [keys](../Network.md#rights-to-change) it knows, and an operation of a change request may name a view with `projection`.
-*Since: Unreleased:* `fetch`, `resolve`, `read`,
+*Since: 0.7.0:* `fetch`, `resolve`, `read`,
 `storeSubscribe` and `storeUnsubscribe` may name a [view](../Network.md#choosing-a-view) with `projection`, which trace lines
 write as `<type>(:<view>)`; an object of `own` and `storeChanged` with `count`, 1 to 1000, stands for that many objects with
 consecutive ids from its integer `id`; and an `own` step with `traceResolve: true` traces each resolve call after the step as
 `<side> resolves <id> full|<projection>[ held]`, `held` when the call passes a held version. A payload is lowercase hexadecimal or a mapping of `length`
 and `seed` whose byte *i* is (*i* + `seed`) mod 251.
 
-*Since: Unreleased:* `leases` creates the server's [leases](../Network.md#leases) of the lease type `type`, with the optional
+*Since: 0.7.0:* `leases` creates the server's [leases](../Network.md#leases) of the lease type `type`, with the optional
 `maxPerSession` and `policy` of a [`schemaApi` case with leases](#schemaapi), and hands them to the case's server end or, without
 one, to its connection with a session opened for the client. `lease` is one step of such a case on these leases, mostly for another
 session; its `advance` is only `0`, since the `advance` steps of the case move the clock. Each line such a step, the policy or
 the listener traces follows `lease`.
 
-*Since: Unreleased:* `leaseView: {view, type, entry}` creates a [lease view](../Network.md#lease-views) of the client under the name
+*Since: 0.7.0:* `leaseView: {view, type, entry}` creates a [lease view](../Network.md#lease-views) of the client under the name
 `view`, with the lease type's name and a handle as `"@Workflow:1"`; `leaseView: {view, call}` calls it with `acquire`, `takeOver`, `acted`,
 `release` or `detach`, the first two with an optional `idle` in microseconds. Creating traces `client view <view> <state>`, followed as they apply by
 the holder's record as value JSON, ` lost <reason>` and ` refused <reason>[ <detail>]`; a call traces `client view <view> <call> true|false`, `detach` without
 a value. Each change a view reports is traced as the same state line after the client's events of the step.
 
-*Since: Unreleased:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
+*Since: 0.7.0:* `serverEnd: {subscribeAll: true|false}` hands the server connection to a
 [server end](../Network.md#ends) created with that `subscribeAll`, in a case with `link: none`. The end accepts the client
 after its `connecting` event and serves the server's `send` and `publish` (to every client), `subscribe` and `unsubscribe`
 (of that client), `unpublish` (`side` and `route`, only in such a case), `beginTick`, `include`, `endTick` and `close`
@@ -1427,7 +1427,7 @@ message is traced as `server message <route> <value JSON>`, its value as canonic
 `clientConnected`, `closed` for `clientDisconnected`, `message`, `tick`, `progress` and `cancelled`, and the store and
 change events as a connection's; `received` adds no line.
 
-*Since: Unreleased:* A case with both `serverEnd` and `clientEnd` may use any `link` and every step but `accept`,
+*Since: 0.7.0:* A case with both `serverEnd` and `clientEnd` may use any `link` and every step but `accept`,
 `refuse` and `cookie`. `serverEnd` may add `maxSuspended`, the server end's bound on suspended clients, and `resume:
 true`, which resumes the previous client in every `connecting` event that names one
 ([resuming](../Network.md#resuming)); the server's options may set `resumeWindowMicroseconds`. Such an end traces
@@ -1437,7 +1437,7 @@ API steps and the final `server` mapping act on the resumed connection, while `t
 `transportClosed` act on the connection of the latest attempt, whose transport carries it. A server end that rejects
 `maxSuspended` gives the standalone error `invalidArgument`.
 
-*Since: Unreleased:* `clientEnd: {}` or `clientEnd: {reconnect: {...}}` hands the client connection to a
+*Since: 0.7.0:* `clientEnd: {}` or `clientEnd: {reconnect: {...}}` hands the client connection to a
 [client end](../Network.md#ends) whose connector returns links that move no packets, with a
 [reconnect policy](../Network.md#reconnecting) of the given `firstDelayMicroseconds`, `factorPercent`,
 `maxDelayMicroseconds`, `maxAttempts`, `jitterPercent` and `resume` (the others at their defaults); its clock is the
@@ -1466,7 +1466,7 @@ optional `client` and `server` mappings with any of `state`, `security` (`none`,
 `queuedSendBytes` and `pendingReceiveBytes`, or a standalone `error` with the `code` of a schema error
 or `invalidArgument` for options the connection rejects.
 
-*Since: Unreleased:* A case declares in `requires: { optional: [...] }` exactly the optional capabilities its session
+*Since: 0.7.0:* A case declares in `requires: { optional: [...] }` exactly the optional capabilities its session
 needs beyond a client over a stream or message transport that receives stores, otherwise the document is invalid:
 `network-datagram` when either side's `transport` is `datagram` or a step is `cookie`, `network-encryption` when a side
 sets a `clientSecurity` other than `none`, `serverSecurity: key` or a `testKeySeed`, and `network-client-stores` when a
@@ -1578,7 +1578,7 @@ At least one constraint is required. Opcode names are exact canonical names.
 `contains` means count greater than zero; `excludes` means zero.
 
 A `bytecode` or `compileMetadata` expectation may add `warnings`, the ordered sequence of the compiler's warnings
-(Since: Unreleased), each with the fields of a [`compileError` error](#compileerror-and-loaderror). It must match in
+(Since: 0.7.0), each with the fields of a [`compileError` error](#compileerror-and-loaderror). It must match in
 length and order; `warnings: []` requires none. Without `warnings` the compiler's warnings are not compared.
 
 ### `bytecodeSnapshot`

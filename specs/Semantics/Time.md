@@ -3,7 +3,7 @@
 
 # Date and time semantics
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This document is the normative cross-language contract for the seven date and time types `:Instant`, `:DateTime`,
 `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration`: their values, text forms, constructors, parts, offsets,

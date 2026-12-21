@@ -3,7 +3,7 @@
 
 # Build a project with a build file
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A project that generates schema code, checks documents and compiles scripts runs the same `ges` commands again and
 again. A build file writes them down once, and `ges build` runs them in the right order. The exact rules are in the

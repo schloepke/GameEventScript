@@ -17,7 +17,7 @@ tags: [handles, schemas, host]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify [handles](../../../specs/Language.md#handles) in scripts: handle parameter types and unions, `is`
 checks, the identity members, lazy state reads through the host's resolvers with their per-invocation cache, version
@@ -637,7 +637,7 @@ steps:
 
 A type keyed by a root is identified by the root's id and its part and carries a version of its own after both:
 `@Stats:3/7~12`. Versions do not take part in equality, a keyed handle never equals its root, and handles order by type,
-then root id, then part. A Text part with `~` or `/` is quoted. *Since: Unreleased.*
+then root id, then part. A Text part with `~` or `/` is quoted. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1203,7 +1203,7 @@ steps:
 
 ## Test: unchanged needs a held version
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A resolver may answer `unchanged` only for a read whose asker holds a version of a versioned type
 (specs/HostRuntime.md#unchanged-answers). A first read holds nothing, and a type without versions holds no version, so
@@ -1282,7 +1282,7 @@ steps:
 
 ## Test: the host holds states across handlers
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The host holds the state of a versioned type across handlers (specs/HostRuntime.md#state-cache): the first read of the
 next handler passes its version, and an `unchanged` answer reads the held state. A type without versions is not held,

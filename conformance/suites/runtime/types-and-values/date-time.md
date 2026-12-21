@@ -18,7 +18,7 @@ requires:
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases define the seven [date and time types](../../../../specs/Semantics/Time.md): their text forms, offsets,
 constructors, parts, casts, arithmetic, comparison, sorting and transport. Most cases emit `as :Text` of a List, the

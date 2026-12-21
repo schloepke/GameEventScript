@@ -154,7 +154,7 @@ bytes are those of three schemas, one per level, and the deepest List takes no b
 encode with `wire.tooDeep`, whose message names the depth, such as
 `wire.tooDeep at 'units[].units[].units': deeper than depth 3`. See [recursion](../../specs/Schemas.md#recursion).
 
-> **Since: Unreleased** — clauses on their own lines
+> **Since: 0.7.0** — clauses on their own lines
 
 A field with many clauses may go on over several lines, with comments between them:
 
@@ -299,7 +299,7 @@ schema :Quest as {
 schema :Step as { points: :Number integer between 0 and 100, done: :Boolean }
 ```
 
-> **Since: Unreleased** — `:count` with a condition, `:any` and `:all` in schemas, `integer` computed fields
+> **Since: 0.7.0** — `:count` with a condition, `:any` and `:all` in schemas, `integer` computed fields
 
 With `integer` a computed field is an integer in generated code too, here an `Int` in Swift and a `long` in C#, where
 `points` is a `Double`. Loading the schema proves that the expression is whole and fits Int64, so it takes sums,
@@ -512,7 +512,7 @@ schema :Loadout as {
 Types without a limit, such as `:Map` or `:Text` without `max`, are fine here. They only fail when you
 bind such a schema for encoding, with `schema.notEncodable`.
 
-> **Since: Unreleased** — blocks
+> **Since: 0.7.0** — blocks
 
 Tree-shaped records, such as views, read more easily as blocks. Mark the field that names the kind with
 `block word`, an optional main value with `block value` and the children with `block body`:
@@ -553,7 +553,7 @@ ges document format views/main.gesd --schema view.gess --blocks -o views/main.ge
 Embeddings choose the same with the `Blocks` layout option (Swift `blocks:`) of `GesDocumentFormat` when they
 print a document against a schema, print stores or print models.
 
-> **Since: Unreleased** — names of entries
+> **Since: 0.7.0** — names of entries
 
 A value can also name an entry of a list in the same document, and the check tells you when no such entry exists. Here a
 view declares slots and places them: only a `slot` names one, a `fill` holds any tag, and a `slot` without a name means
@@ -961,7 +961,7 @@ See [Packed schemas](../../specs/Schemas.md#packed-schemas) and
 
 ## 16. Give message arguments defaults
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A script often sends only the arguments that matter. An argument with `default` may be left out of a message before
 it is typed:
@@ -992,7 +992,7 @@ arguments come last. A script's own `emit Fire(mode: #snap)` stays as written; t
 
 ## 17. Carry values with every message of a set
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [message set](#7-choose-between-messages-with-a-message-set) may take parameters, values that go along with
 whichever message it carries, such as the drones a command is for:
@@ -1039,7 +1039,7 @@ and [Message type names](../../specs/Schemas.md#message-type-names).
 
 ## 18. Fixed lists, empty defaults and free data
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 ```gess
 model(units) schema :Vehicle as {
@@ -1067,7 +1067,7 @@ empty crew and `GesDataMap.empty` settings. See [Model types](../../specs/Schema
 
 ## 19. Name host objects with handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A schema source also declares *handle types*: references to objects the host owns, such as a drone in the
 simulation, together with the schema of their state:
@@ -1093,7 +1093,7 @@ Neither policy is part of the hash. How scripts read handles and how a host answ
 
 ## 20. Show only part of a state with projections
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A projection selects fields of another schema, for a party that needs only part of an object, such as a unit list that
 shows names and icons:

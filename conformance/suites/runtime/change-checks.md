@@ -17,7 +17,7 @@ tags: [stores, transactions, host, ownership, change-requests]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the [change check](../../../specs/HostRuntime.md#change-checks), the owner's checks of a change
 request as one public function. Each case checks requests with it against the types the host owns and submits the same

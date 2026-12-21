@@ -17,7 +17,7 @@ tags: [handles, schemas, host]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify what a host does with handles whose id is a List or a record
 ([Ids of several values](../../../specs/Schemas.md#ids-of-several-values)): such an id is a Text that names an entry only

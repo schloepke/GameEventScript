@@ -19,7 +19,7 @@ requires:
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the verbs of a [transaction block](../../../specs/Language.md#transactions) on fields of the
 [date and time types](../../../specs/Semantics/Time.md): in internal stores, on entries the host owns, as operations a block

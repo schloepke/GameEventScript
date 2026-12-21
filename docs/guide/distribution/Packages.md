@@ -42,7 +42,7 @@ Homebrew and local installers remain available. See [standalone CLI downloads](T
 installation and release verification. Deferred distribution work is tracked in
 [BACKLOG.md](../../../BACKLOG.md).
 
-> **Since: Unreleased** — npm packages, prepared, not published
+> **Since: 0.7.0** — npm packages, prepared, not published
 
 The TypeScript client packages `@gameeventscript/runtime` and `@gameeventscript/network`
 ([TypeScript client](../../../implementation/typescript/README.md)) carry their npm metadata at the
@@ -95,6 +95,25 @@ not silently redefine that contract under the label of a bug fix. If a fix
 requires an incompatible contract change, it belongs in the next minor release.
 Document observable corrections in the changelog, including any impact on users
 who relied on the incorrect behavior.
+
+### Feature stability
+
+> **Since: 0.7.0**
+
+Within the 0.x policy above, each release states how settled its larger features are. This table
+owns that statement; the [changelog](../../../CHANGELOG.md) links to it.
+
+- **Stable**: the design is settled. No change is planned; one that becomes necessary comes in a
+  minor release with migration notes.
+- **Preview**: complete and verified like the rest, but syntax, names, API, document or wire forms may
+  still change in any minor release as the feature sees more use.
+- **Not promised**: no compatibility between releases at all.
+
+| Status | Features in 0.7.0 |
+| --- | --- |
+| Stable | Network [ends](../../../specs/Network.md#ends), [reconnecting](../../../specs/Network.md#reconnecting) and [resuming](../../../specs/Network.md#resuming), the [transports](../../../specs/Network.md#transports) and [pairs](../../../specs/Network.md#pairs); [handles](../../../specs/HostRuntime.md#handles) and resolvers; [stores over the network](../../../specs/Network.md#stores); [store documents](../../../specs/Documents.md#stores); [transactions](../../../specs/Language.md#transactions) on [internal stores](../../../specs/HostRuntime.md#internal-stores) |
+| Preview | [Change requests](../../../specs/HostRuntime.md#change-requests); [leases](../../../specs/HostRuntime.md#leases); the host's own storage of handle types and [reading it from native code](../../../specs/HostRuntime.md#reading-the-storage); [ids of several values](../../../specs/Schemas.md#ids-of-several-values); [date and time types](../../../specs/Semantics/Time.md) |
+| Not promised | The [bytecode](../../../specs/Bytecode.md) format: keep your sources and recompile them with each release |
 
 ### From 1.0 onward
 
@@ -204,7 +223,7 @@ reviews.
 
 | Boundary reviewed | Result and remaining responsibility |
 | --- | --- |
-| Immutable Program and script data | The reusable Program and `.gesb` hold no application state. Since Unreleased a Program may declare internal stores, which the host keeps and only transactions change; their entries belong to the host, never to the Program. Application state outside them stays with the embedding. |
+| Immutable Program and script data | The reusable Program and `.gesb` hold no application state. Since 0.7.0 a Program may declare internal stores, which the host keeps and only transactions change; their entries belong to the host, never to the Program. Application state outside them stays with the embedding. |
 | Native handlers and extensions | Existing synchronous callbacks can perform game-state changes. The application defines their effects and error recovery. |
 | External values | Field access must preserve the logical-value stability required during a handler. An extension changing the game does not authorize changing the same exposed logical value underneath a running or paused handler. |
 | Startup and failures | Initialization stages GES outputs; it does not undo external effects already performed by callbacks. Applications needing all-or-nothing changes must provide their own staging or compensation. |
@@ -213,7 +232,7 @@ reviews.
 
 The remaining risks are integration responsibilities: partially completed native
 operations, changing external observations, and concurrent access to shared game
-state. Internal stores and transactions (Unreleased) change only host-kept
+state. Internal stores and transactions (since 0.7.0) change only host-kept
 entries and do not make native calls transactional. Revisit this review if the
 project proposes transactional native calls or persistence of live execution
 state.
@@ -311,7 +330,7 @@ the qualified measurement host without extending ordinary Swift PR CI.
 
 Release preparation also requires the [release consumer upgrade checks](../../../conformance/cross-language/ReleaseUpgrade.md).
 The C# Release Candidate workflow runs the separate C#/Swift upgrade workflow
-before preparation; it does not extend normal Swift PR CI. The selected 0.5.0
+before preparation; it does not extend normal Swift PR CI. The selected 0.6.0
 baseline is tested against the checked-out candidate commit without publication.
 
 
@@ -395,9 +414,10 @@ PR lists may supplement it.
    without the optional `v`, and select `publish=true`. Publication from a branch
    or a different version tag is rejected. The workflow must exist on the default
    branch before it can be dispatched normally through GitHub Actions.
-4. After both preparation jobs succeed, approve deployment to `nuget`. The upload
-   job downloads the verified artifacts from the same run and submits only the
-   seven selected-version library packages and their symbols.
+4. After the preparation jobs (`prepare`, `verify-swift-package` and `prepare-tools`)
+   succeed, approve deployment to `nuget`. The upload job downloads the verified
+   artifacts from the same run and submits only the seven selected-version library
+   packages with their symbols and the allowlisted CLI tool packages.
 5. Verify NuGet validation/indexing and consumption through Xcode/NuGet. A GitHub
    Release can then document the version and link to the packages.
 

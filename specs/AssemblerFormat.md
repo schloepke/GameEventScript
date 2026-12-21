@@ -138,9 +138,9 @@ label: .bind Kind id=(unsigned|none) name=TextLabel args=[TextLabel, ...]
        [excludedTags=[TextLabel, ...]]
 ```
 
-A `HandleType` bind writes `hash=0x…` with the type's 64-bit canonical hash in 16 hexadecimal digits instead of `args`, for example `HandleType_Drone: .bind HandleType id=none name=T_Drone hash=0x9478731644d8e1e5 // "@Drone"` (*Since: Unreleased*). A `StoreType` bind writes the same `hash=0x…` and then `state=` with the state record's name, `root=` with the root type's name when the store is keyed by a root, otherwise `id=` with the id form, `part=` with the part form when the store has parts and `entryBytes=` with the bytes of one full entry; a form is `integer(minimum..maximum)` or `text(maxLength)`, for example `StoreType_Part: .bind StoreType id=none name=T_Part hash=0x2c5502affb1ab64a state=T_Part root=T_Unit part=integer(0..7) entryBytes=24 // "@Part"` (*Since: Unreleased* — internal stores). The Lists segment keeps the binding's word list as its `.u16` entry. The `entry` field is present only when the bind has an entry address. Tag fields are emitted only when non-empty; `tagAlternatives` lists each alternative group in order; `resolvedArguments` lists the ascending argument positions a handler marks `resolved` and is emitted only when non-empty (*Since: Unreleased*). The trailing comment resolves the logical signature and tag constraints, writing each group as `#a | #b` inside the `matching` list.
+A `HandleType` bind writes `hash=0x…` with the type's 64-bit canonical hash in 16 hexadecimal digits instead of `args`, for example `HandleType_Drone: .bind HandleType id=none name=T_Drone hash=0x9478731644d8e1e5 // "@Drone"` (*Since: 0.7.0*). A `StoreType` bind writes the same `hash=0x…` and then `state=` with the state record's name, `root=` with the root type's name when the store is keyed by a root, otherwise `id=` with the id form, `part=` with the part form when the store has parts and `entryBytes=` with the bytes of one full entry; a form is `integer(minimum..maximum)` or `text(maxLength)`, for example `StoreType_Part: .bind StoreType id=none name=T_Part hash=0x2c5502affb1ab64a state=T_Part root=T_Unit part=integer(0..7) entryBytes=24 // "@Part"` (*Since: 0.7.0* — internal stores). The Lists segment keeps the binding's word list as its `.u16` entry. The `entry` field is present only when the bind has an entry address. Tag fields are emitted only when non-empty; `tagAlternatives` lists each alternative group in order; `resolvedArguments` lists the ascending argument positions a handler marks `resolved` and is emitted only when non-empty (*Since: 0.7.0*). The trailing comment resolves the logical signature and tag constraints, writing each group as `#a | #b` inside the `matching` list.
 
-Bind-label prefixes are `Handler`, `Function`, `Predicate`, `Extension`, `Outbound`, `Record`, `ExternalType`, `HandleType`, `StoreType` and, for a change request handler, `ChangeRequest` (*Since: Unreleased*), whose comment writes the type as `"@Name(request)"`. Unrecognized kinds use `Bind`. Labels derive from the binding name where possible and are made unique by numeric suffixes.
+Bind-label prefixes are `Handler`, `Function`, `Predicate`, `Extension`, `Outbound`, `Record`, `ExternalType`, `HandleType`, `StoreType` and, for a change request handler, `ChangeRequest` (*Since: 0.7.0*), whose comment writes the type as `"@Name(request)"`. Unrecognized kinds use `Bind`. Labels derive from the binding name where possible and are made unique by numeric suffixes.
 
 ## Code segment
 
@@ -273,7 +273,7 @@ Clamp uses `Clamp result, value, minimum, maximum, #numeric`.
 
 ### Named-timer instructions
 
-> **Since: Unreleased** — named timers
+> **Since: 0.7.0** — named timers
 
 Result-bearing sends print their nonzero flags in the order `Repeat`, `WithTags`,
 `Indirect`, for example `EmitNamed r3(ok), Outbound_Beat, Args_2, r1(delay), r2(name) flags=Repeat`.
@@ -282,7 +282,7 @@ as an integer immediate (`#0` key, `#1` named, `#2` all).
 
 ### Deferred-send instructions
 
-> **Since: Unreleased** — deferred sends
+> **Since: 0.7.0** — deferred sends
 
 `EmitOn` and `PublishOn` print like `EmitNamed`, with the watched register in place of the duration, the name register
 only when the watch word is Named, and the watch word last: its condition name (`Change`, `Creation`, `Removal`,
@@ -291,7 +291,7 @@ example `EmitOn r2(w2), Outbound_Changed, Args_5, r6, r7, Change+Named+Bound0 fl
 
 ### Transaction instructions
 
-> **Since: Unreleased** — transactions
+> **Since: 0.7.0** — transactions
 
 The [transaction instructions](Bytecode.md#transactions) print the store name as a text
 reference whose trailing comment quotes the name, for example

@@ -18,7 +18,7 @@ tags: [portable-api, schemas]
 > - Validate every edit with a conforming parser and runner.
 
 This suite verifies the declaration of [untrimmed Text](../../../specs/Schemas.md#untrimmed-text) and of the network line
-[`trim text from client`](../../../specs/Network.md#trimmed-text): canonical forms, hashes and errors. *Since: Unreleased.*
+[`trim text from client`](../../../specs/Network.md#trimmed-text): canonical forms, hashes and errors. *Since: 0.7.0.*
 
 ---
 

@@ -51,12 +51,12 @@ its line is an illegal token of that backtick alone. The parser compares
 contextual words such as `from`, `where` or `strict` with identifiers whose
 spelling is their value, so a name in backticks never matches one.
 
-> **Since: Unreleased** — handle types
+> **Since: 0.7.0** — handle types
 
 `@` directly followed by an ASCII uppercase letter starts one handle-type token over
 the name, joined like a type name, and a directly following `~`, as in `@Unit~`.
 A directly following `(:Name)` of a type name joins the token before the `~`, as in
-`@Unit(:UnitDisplay)~` (**Since: Unreleased** — projections); with whitespace or
+`@Unit(:UnitDisplay)~` (**Since: 0.7.0** — projections); with whitespace or
 anything else inside the parentheses the token ends before `(`.
 `@` before anything else keeps its existing meaning.
 
@@ -82,7 +82,7 @@ source nesting limit turns the innermost open statement and the rest of the
 source into one error node and ends parsing. The tree carries the source's
 syntax diagnostics in source order.
 
-> **Since: Unreleased** — internal stores and transactions
+> **Since: 0.7.0** — internal stores and transactions
 
 A `handle` declaration of an [internal store](Language.md#internal-stores) is a
 `HandleDefinition` node; `handle` starts one only when a handle-type token follows it,
@@ -93,14 +93,14 @@ word (`set`, `add`, `subtract`, `scale`, `raise`, `lower`, `append`, `remove`) s
 only when the next token on the same line can begin an operand, so a variable named like a
 verb still starts an expression statement.
 
-> **Since: Unreleased** — subscriptions
+> **Since: 0.7.0** — subscriptions
 
 `subscribe` and `unsubscribe` followed on the same line by a token that can begin an operand form a
 `SubscribeExpression` node, as a statement and inside an expression; otherwise both words keep their existing
 meanings. Placing one in a transaction block or a change request handler is checked on the tree
 ([Language](Language.md#subscriptions)).
 
-> **Since: Unreleased** — change requests
+> **Since: 0.7.0** — change requests
 
 `on changeRequest(...) for @Type { ... }` is a `ChangeRequestHandler` node. Inside its body,
 `accept` and `reject` at the start of a statement are a `DecisionStatement` node, `reject`
@@ -115,12 +115,12 @@ tag; otherwise `refuse` keeps its meaning as a name.
 The parser records a role for each token whose meaning depends on its
 position: bindings by their binding construct (let, condition, loop, selector,
 weight, fold accumulator, generated collection, deferred-send entry `as`
-(**Since: Unreleased**)), parameters and fields with or
+(**Since: 0.7.0**)), parameters and fields with or
 without label, called and declared callables, predicate tests, argument
 labels, members, map keys, message names, inline-assembly declarations,
 opcodes and labels, and identifiers that the grammar reads as contextual
 keywords such as `between` or `first`, including `handle`, `type` before `of`, the verb words and their
-connecting words such as `from` or `least` (**Since: Unreleased**). Other tokens have no role. Validation
+connecting words such as `from` or `least` (**Since: 0.7.0**). Other tokens have no role. Validation
 and highlighting read roles instead of reinterpreting the tokens.
 
 An expression node additionally records the token range its diagnostics point
@@ -142,12 +142,12 @@ bindings, the forms of the system endpoints, removed type names,
 shadowing, variable references without a visible binding, and the placement of
 verbs and transaction blocks (`validate.verbOutsideTransaction` for a verb outside a
 block, `validate.forbiddenInTransaction` for a send, `cancel` or nested block inside one;
-**Since: Unreleased**), and the use of a deferred send's `as` binding, which must be
+**Since: 0.7.0**), and the use of a deferred send's `as` binding, which must be
 the whole value of exactly one direct message argument (`validate.boundEntryArgument`;
-**Since: Unreleased**), and the form of a change request handler: its single untyped
+**Since: 0.7.0**), and the form of a change request handler: its single untyped
 parameter (`validate.invalidChangeRequestHandler`), the statements and expressions it may not
 contain (`validate.forbiddenInChangeRequest`) and a decision on every path
-(`validate.undecidedChangeRequest`; **Since: Unreleased**). It runs only on a
+(`validate.undecidedChangeRequest`; **Since: 0.7.0**). It runs only on a
 tree without syntax errors. The Compiler keeps
 the rules that need other sources, the external catalog or the host, and
 reports both groups in the order
@@ -183,7 +183,7 @@ number text of GES once, in source, documents, `parse`, casts and
 [schemas](Schemas.md#grammar), and converts it either to an exact Int64 or
 binary64 value or, for schemas, to an exact decimal.
 
-> **Since: Unreleased** — stores
+> **Since: 0.7.0** — stores
 
 The reader also reads [store files](Documents.md#store-files) into their header
 type, imports, module blocks and entries, and reads state documents in a mode that
@@ -192,7 +192,7 @@ Each file reports at most its first reading error. Runtime's store reading resol
 the imports through the host's files, the ids and references and the schema check, and
 builds the values; no step that needs other files lives in Syntax.
 
-> **Since: Unreleased** — blocks
+> **Since: 0.7.0** — blocks
 
 In the mode that reads bare names, the reader also reads [blocks](Documents.md#blocks)
 into neutral block nodes: the head word and its offset, the optional positional value,

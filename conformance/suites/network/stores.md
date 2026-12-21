@@ -1196,7 +1196,7 @@ network:
 
 ## Test: An owner answers unchanged entries without resolving them
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The owner passes the version its resolver answered for each entry the receiver holds as the held version
 (specs/Network.md#stores). Its resolver answers `unchanged` while that is the object's revision: a second resolve of
@@ -1398,7 +1398,7 @@ The server decides the requests its connection reports with a host that holds no
 the same read-only resolver as the connection and proposes each checked request to its participant
 (specs/HostRuntime.md#change-checks). A request whose base the owner's state no longer matches is answered `conflict`
 without a proposal; one whose base matches reaches the participant with the proposed state and changed fields, and its
-acceptance reaches the client as applied. *Since: Unreleased.*
+acceptance reaches the client as applied. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1451,7 +1451,7 @@ network:
 ## Test: A change request carries its bases and the overwrite flag
 
 Each base form crosses the connection unchanged, an operation without a base stays without one, and the overwrite flag
-of the block reaches the owner. *Since: Unreleased.*
+of the block reaches the owner. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1496,7 +1496,7 @@ network:
 
 The client's request with the overwrite flag and every base form is pinned as its packet, and the owner reads exactly
 those bytes: each port writes the same frame and reads the other's. The hash bases are those a parameterised `keep`
-state hashes from its JSON. *Since: Unreleased.*
+state hashes from its JSON. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1547,7 +1547,7 @@ network:
 
 Each operation writes its [change path](../../../specs/HostRuntime.md#change-paths) as one text: a field of a record, an
 element below an element and a List below an element, where every verb carries a base. A connection checks only the
-spelling: `crew` and `steps` are no fields of the state. *Since: Unreleased.*
+spelling: `crew` and `steps` are no fields of the state. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1596,7 +1596,7 @@ network:
 
 A keyed request sets flag bit 2 and writes the key after the flags byte: kind 0 with the UTF-8 length and bytes of a
 Text key, kind 1 with the length 8 and the Int64 little endian of a Number key. The owner reads the author's key back.
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1649,7 +1649,7 @@ network:
 ## Test: An unknown base form is malformed
 
 The client's request with one operation and the base `bytes:2a`, as the client's last packet shows, reaches the owner with the base
-form 4 instead of 2; the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+form 4 instead of 2; the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1694,7 +1694,7 @@ network:
 ## Test: A path of 17 parts in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `a.b.c.d.e.f.g.h.i.j.k.l.m.n.o.p.q`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1739,7 +1739,7 @@ network:
 ## Test: An element 0 in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `mass[0]`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1784,7 +1784,7 @@ network:
 ## Test: An index with a leading zero in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `mass[01]`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1829,7 +1829,7 @@ network:
 ## Test: An index without an end in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `mass[`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1874,7 +1874,7 @@ network:
 ## Test: An empty name in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `mass..name`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1919,7 +1919,7 @@ network:
 ## Test: An index without a name in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `[1]`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1964,7 +1964,7 @@ network:
 ## Test: An element of an element in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `mass[1][2]`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2009,7 +2009,7 @@ network:
 ## Test: A trailing dot in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `mass.`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2054,7 +2054,7 @@ network:
 ## Test: An index above 2³¹−1 in a change request is malformed
 
 The client's request, as its last packet shows, reaches the owner with the path `mass[2147483648]`, which is no
-[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+[change path](../../../specs/HostRuntime.md#change-paths); the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2099,7 +2099,7 @@ network:
 ## Test: An unknown change request flag is malformed
 
 The same request reaches the owner with the flags byte 4 instead of 0; only bit 1, overwrite, and bit 2, key, are
-defined, so the owner closes the connection with `network.malformed`. *Since: Unreleased.*
+defined, so the owner closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2145,7 +2145,7 @@ network:
 
 The same request reaches the owner with the flags byte 2, a key, instead of 0, so the operation count 1 reads as the
 kind of a Number key and the next byte 0 as its length; a Number key has 8 bytes, so the owner closes the connection with
-`network.malformed`. *Since: Unreleased.*
+`network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2280,7 +2280,7 @@ network:
 The owner refuses a request of two operations with the detail `#invalid` and an [issue](../../../specs/HostRuntime.md#answer-issues)
 for each, the first with the detail `#nameEmpty`, the second without one. After the conflict count the answer writes the
 issue count 2, then operation 0 with the Text `nameEmpty` and operation 1 with the empty Text; the writer reports them in
-order. *Since: Unreleased.*
+order. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2335,7 +2335,7 @@ network:
 
 An answer takes issues only with a rejection, in ascending operation order, for operations the request has, with a detail
 tag or none; the owner refuses every other answer as an invalid argument and keeps the request unanswered.
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -2398,7 +2398,7 @@ network:
 
 ## Test: An applied answer with issues is malformed
 
-The answer of the previous case reaches the writer with the reason `applied` instead of `refused`, of the same length, and still one issue; only a rejection carries issues, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+The answer of the previous case reaches the writer with the reason `applied` instead of `refused`, of the same length, and still one issue; only a rejection carries issues, so the writer closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2446,7 +2446,7 @@ network:
 
 ## Test: Issues out of operation order are malformed
 
-The answer with two issues reaches the writer with the second issue naming operation 0 again; issues name strictly ascending operations, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+The answer with two issues reaches the writer with the second issue naming operation 0 again; issues name strictly ascending operations, so the writer closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2494,7 +2494,7 @@ network:
 
 ## Test: An issue detail that is no tag is malformed
 
-The answer with two issues reaches the writer with the first detail `NameEmpty`, which starts with an uppercase letter and is no tag, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+The answer with two issues reaches the writer with the first detail `NameEmpty`, which starts with an uppercase letter and is no tag, so the writer closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2542,7 +2542,7 @@ network:
 
 ## Test: An issue count beyond the frame is malformed
 
-The answer with two issues reaches the writer with the issue count 3; the frame ends after two, so the writer closes the connection with `network.malformed`. *Since: Unreleased.*
+The answer with two issues reaches the writer with the issue count 3; the frame ends after two, so the writer closes the connection with `network.malformed`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -3319,7 +3319,7 @@ network:
 
 ## Test: A receiver's cache orders its entries by the scalar value of their ids
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The receiver's cache keeps its entries sorted by id in
 [scalar order](../../../specs/Semantics/Determinism.md#text-order): an id with U+FF01 before one with U+1F600, which

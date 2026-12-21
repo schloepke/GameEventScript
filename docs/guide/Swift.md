@@ -242,7 +242,7 @@ the same schemas.
 
 ## Reset the host and keep its state
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A host can restart its scripts and hold state of its own. Scripts change that
 state in [internal stores](Stores.md) through transaction blocks; your

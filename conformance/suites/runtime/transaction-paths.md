@@ -17,7 +17,7 @@ tags: [stores, transactions, host]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the verbs of a [transaction block](../../../specs/Language.md#transactions) at a
 [place inside a field](../../../specs/Language.md#places-inside-a-field) of an

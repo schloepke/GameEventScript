@@ -77,7 +77,7 @@ where a [computed expression](Schemas.md#computed-fields) may, after an operator
   named without `:` (`client sends Move reliable`, `client sends GameCommands reliable`), a
   schema with it, since messages and message sets have a [namespace of their
   own](Schemas.md#declarations). A set with [parameters](Schemas.md#set-parameters) carries
-  them with every message. *Since: Unreleased — message and set routes without `:`.*
+  them with every message. *Since: 0.7.0 — message and set routes without `:`.*
 - **`publishes`** names a schema with a `wire` role, a topic. Its class is `latest` or
   `reliable`. A topic carries states, not events ([topics](#topics)).
 - **`at most every`** stands only on `publishes` and states the shortest interval
@@ -90,7 +90,7 @@ where a [computed expression](Schemas.md#computed-fields) may, after an operator
   in at most one `owns` route, with or without a [block](#owns-blocks), and an attached type in none, since its root's owner owns it; a keyed type has a route of its own. An `owns` route carries no
   payload, has no class, rate, route index or channel and does not count towards the route limit. The owning side is
   the [owner](Documents.md#the-store-model) of the type's store and alone answers index and resolve requests; the
-  other side only reads. The session synchronizes the type's [store](#stores). *Since: Unreleased.*
+  other side only reads. The session synchronizes the type's [store](#stores). *Since: 0.7.0.*
 - **`as :P`** after `owns` names a [projection](Schemas.md#projections) of the handle type's state: the other side
   reads that type's state only as `:P`. Every handle of the type in a route from the owner, at any depth of its root,
   reads `:P` or a projection that narrows it (`@Unit(:UnitPublic)`); a full view or a wider projection would show the
@@ -98,27 +98,27 @@ where a [computed expression](Schemas.md#computed-fields) may, after an operator
   [pinned](Schemas.md#handles) `@X(:P)~` of a type with a revision version in a route from the owner is an error: a
   revision counts changes of the whole state, which the projected side cannot follow, so such handles cross that
   route unpinned. A content hash pins the projection's own hash. Without `as` the other side reads full views and
-  keeps revisions. *Since: Unreleased.*
+  keeps revisions. *Since: 0.7.0.*
 - **`sending state`** declares that the owner sends the state of its handles along with them, so the other side does
-  not resolve them; [sending state](#sending-state) owns the rules. *Since: Unreleased.*
+  not resolve them; [sending state](#sending-state) owns the rules. *Since: 0.7.0.*
 - **`accepting changes from`** names the other side, whose [change requests](HostRuntime.md#change-requests) to the
   type's store the owner accepts for its decision: `server owns @Unit accepting changes from client`. It needs a type
   with state. Without it the owner answers every change request to the store with `#noRight`; with it, the owner's host
   decides the requests whose operations the other side has the [right](#rights-to-change) to. `accepting changes from client where
   rule` adds a rule for the entries it may change, which reads what a [visibility rule](#visibility-rules) reads. In a
   [block](#owns-blocks) the clause belongs to its line. Without a block an attached type's store follows its root's route.
-  *Since: Unreleased.*
+  *Since: 0.7.0.*
 - **`subscribes`** names a handle type with state whose store the other side owns, directly or through its root:
   `client subscribes @Unit`, or one of its views, `client subscribes @Unit(:UnitPublic)`. The connection of that side keeps the whole store current through a
   [static subscription](#static-subscriptions). Like `owns` it carries no payload, has no class, rate, route index or
   channel and does not count towards the route limit; a network names a view in at most one `subscribes` route.
   Without a projection it means the [unnamed view](#choosing-a-view), and a named one must be a view the network lists.
-  *Since: Unreleased.*
-- **`party`** declares a [party value](#party-values): `party viewer: @Profile`. It is no route. *Since: Unreleased.*
+  *Since: 0.7.0.*
+- **`party`** declares a [party value](#party-values): `party viewer: @Profile`. It is no route. *Since: 0.7.0.*
 - **`trim text from client`** declares that white space at the ends of the client's Texts does not count:
-  [trimmed text](#trimmed-text). It is no route, stands anywhere among them and at most once. *Since: Unreleased.*
+  [trimmed text](#trimmed-text). It is no route, stands anywhere among them and at most once. *Since: 0.7.0.*
 - **`visible where`** after `owns` gives the type's store a [visibility rule](#visibility-rules): `server owns @Profile
-  visible where card.isPublic or self = party.viewer`. *Since: Unreleased.*
+  visible where card.isPublic or self = party.viewer`. *Since: 0.7.0.*
 - A side names a root at most once per verb.
 - A network holds 1 to 64 routes that send or publish. The position of a route, counting from 0, is its
   route index; its channel on the wire is the index plus 1. A network without such a route, even with `owns` routes, is `schema.syntax`, like an
@@ -138,11 +138,11 @@ nowhere in a network.
 | `schema.invalidHandle` | an `owns` route names an attached handle type or accepts changes to a type without state, a `subscribes` route names a type without state, or a route from the owner [pins a handle](#reading-handles) that reads a view without a version; reported at the route's root |
 | `schema.invalidProjection` | a projection after `as` does not narrow the handle type's state (reported at the projection), or a route from the owner carries a handle that [reads no listed view](#reading-handles) (reported at the route's root) |
 | `schema.tooLarge` | a network has more than 64 routes |
-| `schema.duplicateName` | a network declares a party value twice (reported at the second name) *Since: Unreleased.* |
+| `schema.duplicateName` | a network declares a party value twice (reported at the second name) *Since: 0.7.0.* |
 
 ### Trimmed text
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `trim text from client` declares the Texts that the client sends as input of a person, whose white space at the ends is an
 accident: a name typed with a space behind it means the name. It covers every Text of the client's
@@ -192,7 +192,7 @@ restores the state before the change as it was stored.
 
 ### Owns blocks
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A block lists several views of a handle type's state, each with clauses of its own, so parties with different rights
 read different fields and entries of the same objects:
@@ -295,7 +295,7 @@ carries it. A single view follows the rules of `as :P` above: its revision handl
 
 ### Party values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A party value is a value about the party at the other end of a connection that the embedding knows and the
 [visibility rules](#visibility-rules) of the network read: who the viewer is, which role, team or level it holds.
@@ -342,7 +342,7 @@ changed value.
 
 ### Visibility rules
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `visible where rule` after `owns @Name` or in a line of its [block](#owns-blocks) decides per entry and party whether the owner shows an entry of the type's store
 to the other side; it never changes an entry's content, encoding or version. The rule is a
@@ -420,7 +420,7 @@ route <client|server> <sends|publishes> <RootName> <class> <rate> <binding hash>
 ```
 
 One `route` line follows per route in route order, then one `party` line per [party value](#party-values) in declared
-order *(Since: Unreleased)*:
+order *(Since: 0.7.0)*:
 
 ```text
 party <name> <type>
@@ -429,9 +429,9 @@ party <name> <type>
 `<type>` is written as the [canonical form](Schemas.md#canonical-form) writes a field type, such as `@Profile`,
 `Boolean`, `Tag(#red #blue)` or `Number integer between 0e0 99e0`; a tag set or named type is written as the type it
 stands for. Then the line `trim client` follows only for a network with [`trim text from client`](#trimmed-text)
-*(Since: Unreleased)*, wherever the source has it, so every other network keeps its hash. Then one `owns` line follows per view of an `owns` route in ascending scalar order of the handle type's name,
+*(Since: 0.7.0)*, wherever the source has it, so every other network keeps its hash. Then one `owns` line follows per view of an `owns` route in ascending scalar order of the handle type's name,
 the views of one type with the full state first and then in ascending scalar order of the projection's name
-*(Since: Unreleased)*:
+*(Since: 0.7.0)*:
 
 ```text
 owns <client|server> <HandleName> <handle hash> <state hash> [as <ProjectionName> <projection hash>] [sending] [accepting [where <rule>]] [visible <rule>]
@@ -442,11 +442,11 @@ each as 16 lowercase hexadecimal digits, so both sides agree on the identity and
 `as` and the schema hash of the projection follow only with a projection, `sending` only with `sending state` and
 `accepting` only with `accepting changes from`, so an `owns` route without them keeps its line. `visible` and the
 [visibility rule](#visibility-rules) in the [prefix form](Schemas.md#canonical-form) of computed expressions follow only
-with a rule, and a network without party values and rules keeps its hash *(Since: Unreleased)*. `where` and the rule
+with a rule, and a network without party values and rules keeps its hash *(Since: 0.7.0)*. `where` and the rule
 of `accepting changes from` follow `accepting` in the same form.
 
 The `owns` lines of a type are followed by one line per [`attached` line](#attached-types) of its block that has a rule, in
-ascending scalar order of the attached type's name, with the handle hash and state hash of the attached type *(Since: Unreleased)*:
+ascending scalar order of the attached type's name, with the handle hash and state hash of the attached type *(Since: 0.7.0)*:
 
 ```text
 attached <client|server> <HandleName> <handle hash> <state hash> [accepting [where <rule>]] [visible <rule>]
@@ -461,7 +461,7 @@ store <HandleName> <client|server> <ViewName> <view binding hash> [sending] [acc
 
 `<ViewName>` is the projection or the state schema the other side reads, `<view binding hash>` its binding hash with
 the network's parameter values, `sending` marks a store whose owner sends state, `accepting` one whose owner accepts change requests
-and `subscribed` one the other side subscribes to with a `subscribes` route *(Since: Unreleased)*. A network without `owns` routes
+and `subscribed` one the other side subscribes to with a `subscribes` route *(Since: 0.7.0)*. A network without `owns` routes
 keeps its hash, and one without `subscribes` routes its hash of before.
 
  `<class>` is `reliable`, `latest` or
@@ -500,7 +500,7 @@ stateDiagram-v2
 
 A client of a [client end with a reconnect policy](#reconnecting) suspends instead of
 closing when its established session loses the transport, and so does a server with a
-[resume window](#resuming) whose client holds a resume key *(Since: Unreleased)*; the other
+[resume window](#resuming) whose client holds a resume key *(Since: 0.7.0)*; the other
 states and transitions are the same for every connection.
 
 1. The client sends `hello` with its network hash, the binding hash of every route, its
@@ -565,7 +565,7 @@ topic's schema, and the receiver gets the full record. On the wire a state trave
 full record or as a [delta](Schemas.md#deltas) against an earlier state the receiver has
 confirmed, whichever is shorter.
 
-*Since: Unreleased —* **States, not events.** A topic is a state, not a sequence of events: each
+*Since: 0.7.0 —* **States, not events.** A topic is a state, not a sequence of events: each
 state replaces the one before, and a receiver may miss states in between, start with the
 last one only or receive the last one again, as a client of a [server end](#ends) does when
 its subscription starts. A `reliable` topic delivers every state it sends, in order, but is
@@ -774,7 +774,7 @@ encoder's output and accepted and rejected streams.
 
 ### Stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A network synchronizes one [store](Documents.md#the-store-model) per view of a handle type it can carry with state:
 
@@ -820,7 +820,7 @@ stay pending, also when asked again, and the cache does not answer them as curre
 an identity a held message waits for arrives, the resolver reports it to the waiter of each host that asked; the host
 asks again in its next frame. Closing the connection reports an arrival to every waiter, and the cache then answers.
 
-*Since: Unreleased —* a handle whose [id of several values](Schemas.md#ids-of-several-values) is not its canonical text names no
+*Since: 0.7.0 —* a handle whose [id of several values](Schemas.md#ids-of-several-values) is not its canonical text names no
 entry: a connection neither requests nor subscribes to it, and an owner's reported change of one is not sent. A frame that
 carries one is `wire.invalidText`.
 
@@ -874,7 +874,7 @@ view encodes alike is not sent at all.
 
 #### Cache updates
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Each `storeUpdated` event carries the *cache view* of its change: four lists of identities, each in handle order, that
 tell what the cache holds now against what it held before.
@@ -883,7 +883,7 @@ tell what the cache holds now against what it held before.
 |---|---|
 | `added` | entries the cache did not hold, whatever brought them: an answer to a fetch or resolve, the initial state or a pushed frame of a [subscription](#store-subscriptions) or the [state sent](#sending-state) with a message |
 | `changed` | entries the cache held and now holds at another entry hash |
-| `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists; and an entry the cache did not hold that the owner answered `notVisible` while an unanswered [subscription](#store-subscriptions) covers it, such as the initial state of an entry subscription to an entry that is not visible *(Since: Unreleased)* |
+| `removed` | entries the cache held that the owner answered or pushed `missing`, `notVisible` or `removed`, or that an index no longer lists; and an entry the cache did not hold that the owner answered `notVisible` while an unanswered [subscription](#store-subscriptions) covers it, such as the initial state of an entry subscription to an entry that is not visible *(Since: 0.7.0)* |
 | `evicted` | entries this side [evicted](#cache-eviction) to make room |
 
 Each entry of `removed` and `evicted` carries its *removal reason*, so a view can tell a private object from a deleted one.
@@ -896,7 +896,7 @@ what a fill brings for the first time and what an eviction drops.
 
 ##### Removal reasons
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 | Reason | List | The cache dropped the entry because |
 |---|---|---|
@@ -936,7 +936,7 @@ resolver lists the cache alone.
 An owner without a registered resolver answers every index with no entries and every identity with `missing`. A resolver
 that throws, answers a handle of another type, or gives a state that does not encode in the view, and an entry that does
 not fit a store frame, close the connection with `network.storeFailed`; its detail names the handle type. *Since:
-Unreleased —* The error stays with the owner: when an error caused the close, such as one the resolver threw or the
+0.7.0 —* The error stays with the owner: when an error caused the close, such as one the resolver threw or the
 call rejected, the owner's own `closed` event (on a server end `clientDisconnected`) carries its description as the
 cause, and the `close` packet carries only the detail. A resolver of a type without `versioned by` that answers with a
 version is rejected at that call ([versions](HostRuntime.md#handles)).
@@ -972,7 +972,7 @@ answer on the request's channel regardless of the send queue's byte limit; an an
 connected is dropped. When the queue holds its largest number of messages, `AnswerChange` reports `queueFull`, and an
 automatic answer or one through the sink closes the connection with `network.queueFull`.
 
-<a id="rights-to-change"></a>**Rights to change** *(Since: Unreleased)*. The owner checks each operation of a request
+<a id="rights-to-change"></a>**Rights to change** *(Since: 0.7.0)*. The owner checks each operation of a request
 against the one store it names, so the rights of several views never add up. The other side has the right to an operation
 when all of the following hold:
 
@@ -1060,7 +1060,7 @@ The owner answers a subscribe frame in arrival order:
    refuses with `notEnumerable`. A store target covers every entry, a root target the parts of its root, an entry target
    its entry.
 3. It resolves them in one batch. The initial state is the visible entries and, for entries the receiver holds, the
-   `missing` or `notVisible` markers; its bytes are the encodings of the visible states in the view. *Since: Unreleased —*
+   `missing` or `notVisible` markers; its bytes are the encodings of the visible states in the view. *Since: 0.7.0 —*
    An entry target whose resolver answers `missing` is refused with `missing`, after a `missing` marker when the receiver
    holds the entry; only [leases](#pushed-leases) accept it. One whose resolver answers `notVisible` is accepted like any other: its initial state is the
    `notVisible` marker, whether or not the receiver holds the entry, with no bytes, and the subscription then holds the
@@ -1121,7 +1121,7 @@ page of a pushed frame, the receiver refuses its newest subscription with `limit
 the subscription in its receiving host and reports `subscriptionRefused`, and repeats this until the entries fit; only
 without a subscription left does it close with `network.queueFull`.
 
-*Since: Unreleased —* **Entries that are not visible.** A receiver that subscribes to an entry the owner does not show
+*Since: 0.7.0 —* **Entries that are not visible.** A receiver that subscribes to an entry the owner does not show
 reports a `storeUpdated` event whose `removed` list holds the entry with the [removal reason](#removal-reasons)
 `notVisible`, also when its cache did not hold the entry, and no change for the watches; then the acceptance. The cache
 holds no entry for it, and its resolver answers it as missing, without a request, as for any subscribed entry the cache
@@ -1135,7 +1135,7 @@ of its connections.
 
 #### Push work
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 An owning side does the work of a store change once wherever its result does not depend on the connection. A [server
 end](#ends) pushes each change to all its clients in one *push round*; a connection whose own `StoreListener` (Swift
@@ -1166,7 +1166,7 @@ pushed frame it would receive alone.
 
 #### Static subscriptions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A store that the network marks `subscribed` with a [`subscribes` route](#declaration) is subscribed by the connection
 itself, under the reserved subscription number `0` with the store target, without a subscribe frame and without
@@ -1188,7 +1188,7 @@ beside it.
 
 #### Leases
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A side that owns a [lease type](Schemas.md#leases) and its root may hand the connection the
 [`GesLeases`](HostRuntime.md#leases) of the type. Its connection then gives the other side a session, decides its requests
@@ -1364,7 +1364,7 @@ them, as a host does for ids it did not give; an application keeps its own ids b
 
 ### Sending state
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A route *carries state* when it is `reliable` or `latest` and its root reaches, at any depth, a handle type whose store
 its side owns with `sending state`. Binding the network computes this per route root once, through fields, union
@@ -1423,9 +1423,9 @@ the largest encodings of the roots of the bound network:
 | keepalive after the last sent packet, 0 to 1 h, 0 for none | 1 s | |
 | delay of an acknowledgement, 0 to 1 h | 10 ms | |
 | send budget in bytes per second, 0 to 1073741824, 0 for none | 0 | sending waits |
-| store bytes: encoded entries of all receiver caches, unfinished indexes and pushed frames, 1 to 1073741824 *(Since: Unreleased)* | 67108864 | newest subscription refused; `network.queueFull` |
-| subscriptions the other side holds on the stores this side owns, 0 to 1048576 *(Since: Unreleased)* | 256 | subscription refused with `limit` |
-| subscribed bytes: encoded initial states of those subscriptions, 0 to 1073741824, checked at subscribe *(Since: Unreleased)* | 67108864 | subscription refused with `limit` |
+| store bytes: encoded entries of all receiver caches, unfinished indexes and pushed frames, 1 to 1073741824 *(Since: 0.7.0)* | 67108864 | newest subscription refused; `network.queueFull` |
+| subscriptions the other side holds on the stores this side owns, 0 to 1048576 *(Since: 0.7.0)* | 256 | subscription refused with `limit` |
+| subscribed bytes: encoded initial states of those subscriptions, 0 to 1073741824, checked at subscribe *(Since: 0.7.0)* | 67108864 | subscription refused with `limit` |
 
 A message is longer than its route allows when its total length exceeds the
 [largest encoding](Schemas.md#largest-encoding) of the route's bound root, plus the mode
@@ -1476,7 +1476,7 @@ The keepalive also keeps intermediaries open. A reverse proxy, load balancer or 
 closes an idle TCP or WebSocket connection after a time of its own ends the session
 unless packets pass more often: keep the keepalive interval of both sides below the
 shortest idle timeout on the path, for example 1 s, the default, against a proxy's
-typical 60 s. *Since: Unreleased.*
+typical 60 s. *Since: 0.7.0.*
 
 The round-trip time is measured when an acknowledgement names a newer sequence than
 before and that packet asked for acknowledgement and is one of the last 256 data packets
@@ -1491,7 +1491,7 @@ transport follows [datagram delivery](#datagram-delivery) instead.
 
 ### Retention
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 On every transport a side keeps each reliable message, store frames included, and each
 transfer it sends in its send queue until the peer has acknowledged it. On a stream or
@@ -1513,7 +1513,7 @@ included, and the transfers, cancelled ones included, it has completely received
 The id of the next reliable message and of the next transfer it receives is the respective
 count modulo 65536. A [cancel frame](#control-frames) on a stream or message transport is
 likewise kept until the peer acknowledges the packet that carried it, so that a
-[resumed](#resuming) session sends it again *(Since: Unreleased)*.
+[resumed](#resuming) session sends it again *(Since: 0.7.0)*.
 
 ### Datagram delivery
 
@@ -1698,7 +1698,7 @@ with `network.transportClosed` unless it has closed already. After `closed` a
 connection ignores received data and sends nothing beyond its `close` packet.
 
 A server may close with `network.restarting` instead of `network.closed`, which asks the
-client to [reconnect](#reconnecting) *(Since: Unreleased)*. A client of a client end with a
+client to [reconnect](#reconnecting) *(Since: 0.7.0)*. A client of a client end with a
 reconnect policy whose established session ends with `network.transportClosed`,
 `network.timeout` or a received `network.restarting` reports no `closed`: it suspends, and
 the end connects again. A server with a [resume window](#resuming) whose client holds a resume
@@ -1713,15 +1713,15 @@ final.
 | `connected` | |
 | `message` | route index and payload; for a topic, the full record; for a transfer, its data and id |
 | `tick` | tick number; after the `message` events of the tick's changed members |
-| `closed` | code, detail, whether the peer sent it and, when an error made this side close, its local cause *(cause: Since: Unreleased)* |
+| `closed` | code, detail, whether the peer sent it and, when an error made this side close, its local cause *(cause: Since: 0.7.0)* |
 | `transferProgress` | route index, transfer id, bytes and total of the transfer's message |
 | `transferCancelled` | route index, transfer id, code and whether the peer cancelled it |
-| `storeUpdated` | store index, the [changes](#store-subscriptions) for the cache's watches and the [cache view](#cache-updates) `added`, `changed`, `removed`, `evicted`; a receiver cache changed *(Since: Unreleased)* |
-| `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: Unreleased)* |
-| `changeAnswered` | store index, transaction id, reason, detail, parked conflicts and [issues](HostRuntime.md#answer-issues) of an answer; receiver only *(Since: Unreleased)* |
-| `compensationRequested` | store index and the [compensation request](#change-requests); owner only *(Since: Unreleased)* |
-| `compensationAnswered` | store index, transaction id and reason of a compensation answer; receiver only *(Since: Unreleased)* |
-| `subscriptionRefused` | store index, target and refusal of an ended [subscription](#store-subscriptions); receiver only *(Since: Unreleased)* |
+| `storeUpdated` | store index, the [changes](#store-subscriptions) for the cache's watches and the [cache view](#cache-updates) `added`, `changed`, `removed`, `evicted`; a receiver cache changed *(Since: 0.7.0)* |
+| `changeRequested` | store index and the [change request](#change-requests); owner only *(Since: 0.7.0)* |
+| `changeAnswered` | store index, transaction id, reason, detail, parked conflicts and [issues](HostRuntime.md#answer-issues) of an answer; receiver only *(Since: 0.7.0)* |
+| `compensationRequested` | store index and the [compensation request](#change-requests); owner only *(Since: 0.7.0)* |
+| `compensationAnswered` | store index, transaction id and reason of a compensation answer; receiver only *(Since: 0.7.0)* |
+| `subscriptionRefused` | store index, target and refusal of an ended [subscription](#store-subscriptions); receiver only *(Since: 0.7.0)* |
 
 A connection reports events in the order they arise. A `message` event's payload is valid
 until the next event is taken.
@@ -1764,7 +1764,7 @@ its last field are `network.malformed`, and so is an unknown type.
 | transfer limit | varint, 0 to 1073741824 |
 | compressions | varint, bit 0 for Deflate; another bit set is `network.malformed` |
 | cookie | varint length up to 64, then the bytes; length `0` on a stream or message transport |
-| security | 1 byte: `0` plain, `1` key request, `2` sealed, `3` plain with a resume block, `4` sealed with a resume block *(3 and 4: Since: Unreleased)*; another value is `network.malformed` |
+| security | 1 byte: `0` plain, `1` key request, `2` sealed, `3` plain with a resume block, `4` sealed with a resume block *(3 and 4: Since: 0.7.0)*; another value is `network.malformed` |
 | ephemeral key | 32 bytes, the client's ephemeral public key; only when sealed |
 | token | varint length, then the bytes: up to 512 bytes when plain, `0` for a key request, 16 to 528 bytes when sealed, the [sealed token](#handshake-keys); with security `4`, 48 to 560 bytes, the token and the resume block sealed together |
 | resume block | only with security `3`: 32 bytes, see [resuming](#resuming) |
@@ -1782,7 +1782,7 @@ Both are checked before the security byte, so they close without encryption.
 **`welcome`** (server to client): version varint `1`, then the server's packet limit as a
 varint, 1200 to 65535, its baseline limit and its transfer limit as varints, 0 to
 1073741824 each, and its compressions as in `hello`. A server with a [resume window](#resuming)
-appends a resume field *(Since: Unreleased)*: the byte `1` and a resume key of 16 bytes for a
+appends a resume field *(Since: 0.7.0)*: the byte `1` and a resume key of 16 bytes for a
 new session, or the byte `2`, a resume key of 16 bytes and the server's received counts of
 reliable messages and transfers as 8 bytes each for a resumed one. Another byte, a shorter
 field, a count above 2^63-1 or the byte `2` in answer to a `hello` without a resume block is
@@ -1903,7 +1903,7 @@ leaves bytes over.
 
 ### Store frames
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A store frame is a reliable message on the channel of its [store](#stores). Both sides send on it, and it is
 numbered with the direction's reliable messages. Its largest length is the store frame limit of the network: at least
@@ -2015,7 +2015,7 @@ answer to a `hello` that is not sealed, and only with an empty cookie and a key;
 [datagram handshake](#datagram-handshake) processes a `retry` in the state `Hello` after
 the client sent its first `hello` and ignores it otherwise.
 
-> **Since: Unreleased** — clients without GES encryption
+> **Since: 0.7.0** — clients without GES encryption
 
 A client implementation without GES encryption, such as the TypeScript client, supports
 only the client security none and cannot send a sealed `hello`. It checks a `retry` as
@@ -2173,13 +2173,13 @@ vectors do not establish these properties; reviews of the code do.
 | `network.unexpectedRoute` | a frame uses a route the peer does not send |
 | `network.closed` | the host closed the connection |
 | `network.transportClosed` | the transport ended without a `close` packet |
-| `network.restarting` | the server closed the connection and asks the client to [reconnect](#reconnecting) *(Since: Unreleased)* |
-| `network.notResumed` | a suspended client of a server ended without being [resumed](#resuming): its resume window passed, a `hello` that presented its key started a new session or was refused, or the server end held more suspended clients than it keeps *(Since: Unreleased)* |
+| `network.restarting` | the server closed the connection and asks the client to [reconnect](#reconnecting) *(Since: 0.7.0)* |
+| `network.notResumed` | a suspended client of a server ended without being [resumed](#resuming): its resume window passed, a `hello` that presented its key started a new session or was refused, or the server end held more suspended clients than it keeps *(Since: 0.7.0)* |
 | `network.transferTooLarge` | a transfer's size exceeds the receiver's transfer limit; cancels the transfer |
 | `network.transferCorrupt` | a transfer's header, compressed data or hash is invalid; cancels the transfer |
 | `network.transferCancelled` | the host cancelled a transfer without its own code |
 | `network.insecure` | a server without a key receives a key request or a sealed `hello`; a client without GES encryption receives a `retry` with a key |
-| `network.storeFailed` | the owner's resolver of a [store](#stores) failed or gave an invalid answer, or an entry does not fit a store frame *(Since: Unreleased)* |
+| `network.storeFailed` | the owner's resolver of a [store](#stores) failed or gave an invalid answer, or an entry does not fit a store frame *(Since: 0.7.0)* |
 | `network.authenticationFailed` | a sealed `hello` does not authenticate, an X25519 result is 32 zero bytes, or a sealed `welcome` or packet does not authenticate on a stream or message transport |
 
 ## Security
@@ -2226,12 +2226,12 @@ WebSocket upgrade. Accepting pauses while it holds them all; a validated UDP `he
 beyond them is dropped, and the client sends it again. One IP address holds at most 8 of
 these clients: the listener closes its further TCP and WebSocket sockets and drops its
 further UDP `hello` packets. A client the host takes frees its place. The WebSocket clients
-of a [trusted proxy](#trusted-proxies) count for their own address *(Since: Unreleased)*.
+of a [trusted proxy](#trusted-proxies) count for their own address *(Since: 0.7.0)*.
 
 The WebSocket listener reads a request head of at most 16384 bytes including its empty
 line; a longer head is answered 400 and closed. A request on another path is answered
 404, a malformed upgrade request 400 and a WebSocket version other than 13 is answered 426.
-*Since: Unreleased* — 16384 bytes, formerly 8192.
+*Since: 0.7.0* — 16384 bytes, formerly 8192.
 
 A WebSocket listener may be given an allowlist of origins, such as
 `https://game.example`, compared without regard to ASCII case. With one, an upgrade
@@ -2241,7 +2241,7 @@ browser sends the page's origin, so the allowlist keeps pages of other sites fro
 opening sessions with a visitor's cookies or network position; clients outside a browser
 send none, so a listener for them has no allowlist, the default. An empty allowlist, or an
 origin that is empty or holds other characters than visible ASCII, is an invalid
-argument. *Since: Unreleased* — origin allowlist.
+argument. *Since: 0.7.0* — origin allowlist.
 
 A socket session hands its socket about 256 KiB of packets that are not yet written and
 then stops. Further packets wait in the connection, so a peer that reads slowly fills the
@@ -2375,7 +2375,7 @@ replaces. A newly arriving client receives the current state of either class:
 - **latest:** a tick that includes a topic gives a client that has not received that state
   the state itself, so a client that joined later holds the complete world after its first
   tick. A client that connects while a tick is open joins it. Subscribing sends nothing.
-- **reliable** *(Since: Unreleased)*: whenever the subscription of a connected client to a
+- **reliable** *(Since: 0.7.0)*: whenever the subscription of a connected client to a
   reliable topic starts, the end publishes the kept state to that client at once, as the
   topic's next reliable state on its connection. A subscription starts when the end
   subscribes the client as it connects, or later by `Subscribe` (Swift `subscribe`) of a
@@ -2395,8 +2395,8 @@ Since a topic is a [state](#topics), receiving the last one again is never wrong
 that needs every client to see an event once sends it as a message. A closed client leaves the end after
 its `clientDisconnected` event. The server end's `StoreListener` (Swift `storeListener`) pushes each commit of a store
 the server owns to every client's connection in one [push round](#push-work), each client receiving what its
-[subscriptions](#store-subscriptions) cover *(Since: Unreleased)*. `AddLeases` (Swift `addLeases(_:)`) enforces the
-[leases](#leases) of a lease type on every client *(Since: Unreleased)*.
+[subscriptions](#store-subscriptions) cover *(Since: 0.7.0)*. `AddLeases` (Swift `addLeases(_:)`) enforces the
+[leases](#leases) of a lease type on every client *(Since: 0.7.0)*.
 
 **Events.** An end reports the events of its connections, named by side, and adds
 `received`:
@@ -2405,17 +2405,17 @@ the server owns to every client's connection in one [push round](#push-work), ea
 | --- | --- |
 | `connecting` | server: client id, [address](#client-addresses), token and the [previous client](#resuming) whose resume key the `hello` presented, or none |
 | `connected` | client: the reached security level |
-| `reconnecting` | client: attempt, delay, and code, detail and whether the peer closed of the drop *(Since: Unreleased)* |
-| `reconnected` | client: the reached security level and whether the session resumed *(Since: Unreleased)* |
+| `reconnecting` | client: attempt, delay, and code, detail and whether the peer closed of the drop *(Since: 0.7.0)* |
+| `reconnected` | client: the reached security level and whether the session resumed *(Since: 0.7.0)* |
 | `clientConnected` | server: client id, [address](#client-addresses) and the reached security level |
-| `clientSuspended` | server: client id, and code, detail and whether the peer closed of the drop of a client with a [resume window](#resuming) *(Since: Unreleased)* |
-| `clientResumed` | server: client id, [address](#client-addresses) of the resumed client and the reached security level *(Since: Unreleased)* |
+| `clientSuspended` | server: client id, and code, detail and whether the peer closed of the drop of a client with a [resume window](#resuming) *(Since: 0.7.0)* |
+| `clientResumed` | server: client id, [address](#client-addresses) of the resumed client and the reached security level *(Since: 0.7.0)* |
 | `disconnected` | client: code, detail, whether the peer closed and the local cause |
 | `clientDisconnected` | server: client id, code, detail, whether the peer closed and the local cause |
 | `message` | client id on the server; route index and payload, borrowed until the handler returns |
 | `tick` | client id on the server; tick number |
 | `transferProgress`, `transferCancelled` | client id on the server; as the connection's events |
-| `storeUpdated`, `changeRequested`, `changeAnswered`, `compensationRequested`, `compensationAnswered`, `subscriptionRefused` | client id on the server; as the connection's events *(Since: Unreleased)* |
+| `storeUpdated`, `changeRequested`, `changeAnswered`, `compensationRequested`, `compensationAnswered`, `subscriptionRefused` | client id on the server; as the connection's events *(Since: 0.7.0)* |
 | `received` | the last event of every `poll` that reported at least one `message` or `tick` |
 
 After `received` every state of the latest complete tick and every message of the `poll`
@@ -2423,7 +2423,7 @@ has been reported, so a host commits its view there.
 
 <a id="decoded-messages"></a>
 
-**Decoded messages** *(Since: Unreleased)*. The untyped server end has a second poll, `PollValues` (Swift
+**Decoded messages** *(Since: 0.7.0)*. The untyped server end has a second poll, `PollValues` (Swift
 `pollValues`), for a host that serves a network it does not know at compile time. It does all `poll` does and reports the
 same events in the same order, each with a value. For a `message` event the value is the payload decoded with the route's
 root, as `GesSchemaValues.Decode` (Swift `decode`) gives it: a Message for a message set, for a set with
@@ -2441,14 +2441,14 @@ remain the polls without allocation.
 **Resuming.** A server end resumes clients of a server with a [resume window](#resuming)
 through `Resume` (Swift `resume(client:previous:)`) during their `connecting` event; it
 reports `clientSuspended` once per drop and `clientResumed` once the client's first packet
-commits the resumption *(Since: Unreleased)*.
+commits the resumption *(Since: 0.7.0)*.
 
 **Closing.** `close` closes the client's connection, one client's or every client's with
 a detail; the `close` packets leave with the next `poll`. A host that will not poll again, such
 as a page that is left, polls once after `close`; otherwise the peer only sees the transport end,
 and a server with a [resume window](#resuming) keeps the session until it passes. Closing every client with
 `reconnect` uses `network.restarting`, so that client ends with a reconnect policy connect
-again, for example to a restarted server *(Since: Unreleased)*. Releasing an end releases its
+again, for example to a restarted server *(Since: 0.7.0)*. Releasing an end releases its
 transports once the packets already handed to them have left; a released end cannot be
 polled.
 
@@ -2461,7 +2461,7 @@ handler works through the same interface.
 
 ### Reconnecting
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A client end created with a reconnect policy connects again when its established session
 loses the transport (`network.transportClosed`), times out (`network.timeout`) or the
@@ -2532,7 +2532,7 @@ set and none of the four steps above.
 
 ### Resuming
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A server with a resume window, an option of 0 to one hour in microseconds, 0 by default for
 none, keeps the session of a client whose transport ended, so that a reconnecting client end
@@ -2615,7 +2615,7 @@ suspended clients.
 
 ### Client addresses
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A server end knows the address of each client's transport, so a host can limit, ban or record
 it. The transport's link supplies the address as an optional value, and the end reads it once,
@@ -2661,7 +2661,7 @@ of it is the host's matter.
 
 ### Trusted proxies
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Behind a proxy or load balancer the peer of every socket is the proxy. A WebSocket listener
 therefore takes an optional list of trusted proxies: addresses (`10.0.0.5`, `2001:db8::5`)
@@ -2698,7 +2698,7 @@ deadline passes, whichever comes first, without polling: C# `WaitAsync` and a bl
 `Wait`, Swift `wait() async`. The core has no wait. Without an argument a server end can wait
 only when its acceptor is the socket listener itself.
 
-*(Since: Unreleased)* With a [wrapped acceptor](#client-addresses) the host passes the listener: C#
+*(Since: 0.7.0)* With a [wrapped acceptor](#client-addresses) the host passes the listener: C#
 `WaitAsync(listener)` and `Wait(listener)`, Swift `wait(on: listener) async`. It must be the one the
 end's acceptor takes its connections from. The socket package does not check this: with another
 listener the wait ends only at the end's deadline or for that listener's work. A connection the
@@ -2724,7 +2724,7 @@ modes:
   it. Advancing a realtime pair, or a pair while one of its ends is polled, is a usage
   error.
 
-A client end of a pair may have a [reconnect policy](#reconnecting) *(Since: Unreleased)*:
+A client end of a pair may have a [reconnect policy](#reconnecting) *(Since: 0.7.0)*:
 each attempt connects to a new server connection, which the server end accepts with its next
 `poll`. `DropTransport` (Swift `dropTransport`) ends the transport between the ends at once,
 as a network failure does: the packets on their way are lost and both connections see the
@@ -2761,6 +2761,6 @@ packets sent earlier; packets due at the same time arrive in the order sent, a p
 before its copy. Loss, duplicates and reordering require both connections to use the
 datagram transport.
 
-Dropping the transport *(Since: Unreleased)* loses every packet under way, reports the end
+Dropping the transport *(Since: 0.7.0)* loses every packet under way, reports the end
 of the transport to both connections and moves no further packet; a reconnecting client
 end connects to a new server connection over a new transport and a new simulated network.

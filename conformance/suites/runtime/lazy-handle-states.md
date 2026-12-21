@@ -17,7 +17,7 @@ tags: [handles, values, host]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A resolver that answers a model gives the host the model's value, which may be a [lazy Record](../../../specs/PublicApi.md#lazy-records)
 ([model answers](../../../specs/HostRuntime.md#model-answers)). Scripts read such a state like any other; reading its

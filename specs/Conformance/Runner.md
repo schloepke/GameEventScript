@@ -113,14 +113,14 @@ V1 defines these optional IDs:
 - `change-bases`: [change bases](../HostRuntime.md#change-bases) computed from a generation layout instead of schema
   sources (`schemaApi` cases with `changeBase`)
 - `temporal`: the seven [date and time](../Semantics/Time.md) types in source, values, product JSON and binaries
-  (*Since: Unreleased*)
+  (*Since: 0.7.0*)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
 `external-values`, `lazy-records` and `message-derivation`; its network client without datagrams, GES encryption and stores of its own omits
 `network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 
-> **Since: Unreleased** — `schema-values`, `schema-computed`, `lazy-records`, `message-derivation`
+> **Since: 0.7.0** — `schema-values`, `schema-computed`, `lazy-records`, `message-derivation`
 
 An environment that advertises `schema-values` without `schema-api` answers the codec cases of `schemaApi`: those
 without an expected error that encode or decode their root, bind by default, use none of the inputs `encodeExternal`,
@@ -134,7 +134,7 @@ each case's root from the generation layout that a schema implementation compute
 the TypeScript port's fixtures do. An environment with `schema-api` answers every case and ignores `schema-values`,
 `schema-computed` and `change-bases`.
 
-> **Since: Unreleased** — `change-bases`
+> **Since: 0.7.0** — `change-bases`
 
 An environment that advertises `change-bases` without `schema-api` likewise answers the `schemaApi` cases that expect a
 `changeBase`, and only `changeBase` is compared; without that capability such a case is `skipped` with

@@ -806,7 +806,7 @@ schema: {"changeBase": "none"}
 
 ## Test: a field of a record is its own encoding
 
-`card.bio` is the field `bio` of the record `card`. *Since: Unreleased.*
+`card.bio` is the field `bio` of the record `card`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -827,7 +827,7 @@ schema: {"changeBase": "bytes:22880d"}
 
 ## Test: a record on the path is encoded whole
 
-`card.rank` ends at the record, whose `bonus` holds the default of its sibling `level`. *Since: Unreleased.*
+`card.rank` ends at the record, whose `bonus` holds the default of its sibling `level`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -848,7 +848,7 @@ schema: {"changeBase": "bytes:55"}
 
 ## Test: a default inside a record comes from that record
 
-`bonus` takes `level` of its own record, 5, not of the state, 42. *Since: Unreleased.*
+`bonus` takes `level` of its own record, 5, not of the state, 42. *Since: 0.7.0.*
 
 ### Case description
 
@@ -869,7 +869,7 @@ schema: {"changeBase": "bytes:05"}
 
 ## Test: a field a record leaves out takes its default
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -890,7 +890,7 @@ schema: {"changeBase": "bytes:00"}
 
 ## Test: an absent optional field of a record is its presence bit
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -911,7 +911,7 @@ schema: {"changeBase": "bytes:00"}
 
 ## Test: a path below an absent optional record is absent
 
-The state holds no `look`, so the writer read nothing at `look.level`. *Since: Unreleased.*
+The state holds no `look`, so the writer read nothing at `look.level`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -932,7 +932,7 @@ schema: {"changeBase": "absent"}
 
 ## Test: an unknown name below an absent record has no base
 
-`look` is absent, but `:Rank` has no field `nope`. *Since: Unreleased.*
+`look` is absent, but `:Rank` has no field `nope`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -953,7 +953,7 @@ schema: {"changeBase": "none"}
 
 ## Test: Nothing is absent for a nested path as well
 
-The entry was missing. *Since: Unreleased.*
+The entry was missing. *Since: 0.7.0.*
 
 ### Case description
 
@@ -974,7 +974,7 @@ schema: {"changeBase": "absent"}
 
 ## Test: a fixed List of a record is filled with its default
 
-`card.cells` holds 1 and takes 2 twice. *Since: Unreleased.*
+`card.cells` holds 1 and takes 2 twice. *Since: 0.7.0.*
 
 ### Case description
 
@@ -995,7 +995,7 @@ schema: {"changeBase": "bytes:29"}
 
 ## Test: an element of a nested List is encoded alone
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1016,7 +1016,7 @@ schema: {"changeBase": "bytes:02"}
 
 ## Test: a path below an element gives the base of the whole element
 
-`steps[2].name` cuts to `steps[2]`: the Step `Bo` with the badges 3 and 9. *Since: Unreleased.*
+`steps[2].name` cuts to `steps[2]`: the Step `Bo` with the badges 3 and 9. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1037,7 +1037,7 @@ schema: {"changeBase": "bytes:22f4a649"}
 
 ## Test: the element itself has the same base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1058,7 +1058,7 @@ schema: {"changeBase": "bytes:22f4a649"}
 
 ## Test: the first index counts below a nested List
 
-`steps[2].badges[1]` cuts to `steps[2]` as well. *Since: Unreleased.*
+`steps[2].badges[1]` cuts to `steps[2]` as well. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1079,7 +1079,7 @@ schema: {"changeBase": "bytes:22f4a649"}
 
 ## Test: a path below an element beyond the List has no base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1100,7 +1100,7 @@ schema: {"changeBase": "none"}
 
 ## Test: a union ends a path
 
-`card.form` holds its second alternative, so one bit names it before the Text. *Since: Unreleased.*
+`card.form` holds its second alternative, so one bit names it before the Text. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1121,7 +1121,7 @@ schema: {"changeBase": "bytes:152606"}
 
 ## Test: a path through a union has no base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1142,7 +1142,7 @@ schema: {"changeBase": "none"}
 
 ## Test: a path through a field that is no record has no base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1163,7 +1163,7 @@ schema: {"changeBase": "none"}
 
 ## Test: an index on a record has no base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1184,7 +1184,7 @@ schema: {"changeBase": "none"}
 
 ## Test: a computed field of a record has no base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1205,7 +1205,7 @@ schema: {"changeBase": "none"}
 
 ## Test: a projection gives the base of a path in a record it takes
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1226,7 +1226,7 @@ schema: {"changeBase": "bytes:22880d"}
 
 ## Test: a path has up to 16 parts
 
-Names and indices count alone: 14 names and 2 indices. The base is that of `steps[1]`, whose names below it only the owner checks. *Since: Unreleased.*
+Names and indices count alone: 14 names and 2 indices. The base is that of `steps[1]`, whose names below it only the owner checks. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1247,7 +1247,7 @@ schema: {"changeBase": "bytes:1104"}
 
 ## Test: a path of 17 parts is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1268,7 +1268,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: a nested field of such a state hashes its value JSON
 
-`:Crate` reaches the parameter `maxCount`, though the record does not. *Since: Unreleased.*
+`:Crate` reaches the parameter `maxCount`, though the record does not. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1289,7 +1289,7 @@ schema: {"changeBase": "hash:03472ef1f82a87c2"}
 
 ## Test: a default of a record enters the JSON form
 
-`bonus` takes `level` of its record. *Since: Unreleased.*
+`bonus` takes `level` of its record. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1310,7 +1310,7 @@ schema: {"changeBase": "hash:03472ef1f82a87c2"}
 
 ## Test: a path below an absent optional record is absent in the JSON form too
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1331,7 +1331,7 @@ schema: {"changeBase": "absent"}
 
 ## Test: a path below an element hashes the whole element's value JSON
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1352,7 +1352,7 @@ schema: {"changeBase": "hash:45cb467d7a0f4aff"}
 
 ## Test: an index on a record has no JSON base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1373,7 +1373,7 @@ schema: {"changeBase": "none"}
 
 ## Test: a path through a number has no JSON base
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1394,7 +1394,7 @@ schema: {"changeBase": "none"}
 
 ## Test: an index with a leading zero is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1415,7 +1415,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: an index without an end is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1436,7 +1436,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: an empty name is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1457,7 +1457,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: an element of an element is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1478,7 +1478,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: a trailing dot is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1499,7 +1499,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: a signed index is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1520,7 +1520,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: an index above 2³¹−1 is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1541,7 +1541,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: an uppercase name is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1562,7 +1562,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: a space is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -1583,7 +1583,7 @@ schema: {"changeBase": "invalidArgument"}
 
 ## Test: an empty text is an argument error
 
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 

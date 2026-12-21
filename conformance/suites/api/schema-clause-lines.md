@@ -17,7 +17,7 @@ tags: [portable-api, schemas]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies line breaks and comments before the clauses of a field and its type: the canonical form and hash are those of the field on one line, words before `:` stay fields, and a clause itself stays on one line. *Since: Unreleased.*
+This suite verifies line breaks and comments before the clauses of a field and its type: the canonical form and hash are those of the field on one line, words before `:` stay fields, and a clause itself stays on one line. *Since: 0.7.0.*
 
 ---
 

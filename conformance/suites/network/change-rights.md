@@ -723,7 +723,7 @@ network:
 ## Test: An owner answers that an entry is leased
 
 An owner that finds the lease of another session in the way answers `#leased` with the operations concerned
-([Leases](../../../specs/HostRuntime.md#lease-checks)), and the writer receives both. *Since: Unreleased.*
+([Leases](../../../specs/HostRuntime.md#lease-checks)), and the writer receives both. *Since: 0.7.0.*
 
 ### Case description
 
@@ -898,7 +898,7 @@ always in the names of the state. `:Board` takes `icon` from inside `look`, so i
 `look.tone`; `:Slim` narrows `:Board` and grants only what both show. Entry 2 has no `look`: writing its icon would create a
 record without its tone, which is an ordinary broken rule.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 ### Case description
 

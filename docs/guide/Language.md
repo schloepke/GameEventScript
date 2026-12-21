@@ -160,7 +160,7 @@ means `base + base * bonus`. The example therefore prints `Damage: 120`, while
 `base` remains `100`. Similarly, `100 - 20%` gives `80`. The Percentage type
 matters: `100 + 0.2` is ordinary addition and gives `100.2`.
 
-> **Since: Unreleased** — date and time values
+> **Since: 0.7.0** — date and time values
 
 Dates, times and amounts of time have their own types, written as constructors over ISO 8601 text or numbers:
 
@@ -183,7 +183,7 @@ There are no global variables. Each handler invocation has fresh local
 bindings. State that outlives a handler lives in your application, in the
 messages you send, or in an internal store that the program declares itself.
 
-> **Since: Unreleased** — internal stores and transactions
+> **Since: 0.7.0** — internal stores and transactions
 
 `handle` declares a store whose entries the host keeps, one record per key, and
 a `transaction` block changes it all at once or not at all:
@@ -407,7 +407,7 @@ The CLI waits for delayed work in batch mode. Embedded hosts remain synchronous:
 your application's event loop or optional bridge runner resumes processing when
 work becomes due. `emit after 10 Ready()` is invalid because `10` has no time unit.
 
-> **Since: Unreleased** — named timers
+> **Since: 0.7.0** — named timers
 
 Name a delayed send to replace or cancel it later: `emit after 30s named 'timeout' GiveUp()`
 schedules a timeout, and sending it again with the same name restarts it.
@@ -415,7 +415,7 @@ schedules a timeout, and sending it again with the same name restarts it.
 `cancel named` stops all named timers of the program and `cancel all` also its
 unnamed delayed sends. See [named timers](../../specs/Language.md#named-timers-and-heartbeats).
 
-> **Since: Unreleased** — deferred sends
+> **Since: 0.7.0** — deferred sends
 
 A deferred send waits for a store event instead of a time:
 `emit on change of @Unit(id) Redraw(unit: @Unit(id))` sends `Redraw` after the

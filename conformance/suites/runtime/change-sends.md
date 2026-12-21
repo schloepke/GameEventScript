@@ -17,7 +17,7 @@ tags: [stores, transactions, host, ownership, change-requests]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify how a host [sends change requests](../../../specs/HostRuntime.md#change-requests) for a type another
 host owns: a block on a routed type stages no state, sends its operations in block order through the route and stays
@@ -999,7 +999,7 @@ steps:
 
 The owner answers that another session [leases](../../../specs/HostRuntime.md#leases) the entry: the transaction is
 `#rejected` with `#leased` and the issue of its operation, and the key is free again, so the same block sends anew once the lease may
-have ended. *Since: Unreleased.*
+have ended. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2092,7 +2092,7 @@ steps:
 Only an operation that replaces a place, a `set` or a `removeFirst`, covers it: a second `set` of the place goes without a
 [base](../../../specs/HostRuntime.md#change-bases), since the first carried it. An `append` and an element replace no
 List, so the `set` of the List after them carries the base the block read, and `removeFirst` covers the elements of its List.
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 

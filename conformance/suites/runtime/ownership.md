@@ -17,7 +17,7 @@ tags: [stores, transactions, host, ownership]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify [ownership](../../../specs/Language.md#ownership) of external handle types: a transaction block
 commits to a type the host owns through a writable [source](../../../specs/HostRuntime.md#sources), is rejected with

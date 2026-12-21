@@ -3,7 +3,7 @@
 
 # GameEventScript TypeScript port
 
-> **Since: Unreleased** — development only; no npm package is published.
+> **Since: 0.7.0** — development only; no npm package is published.
 
 A client-side runtime and network client for browsers and Node.js. It holds the GameEventScript values and messages,
 reads and writes message/value JSON V1 and connects to a GameEventScript network server, so that a game client can

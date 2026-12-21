@@ -260,7 +260,7 @@ schema:
 
 ## Test: new units bind with their portable names
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A display point and a byte field use their portable unit names in the canonical form, and binary prefixes are exact base values.
 
@@ -288,7 +288,7 @@ schema:
 
 ## Test: the character unit binds with its portable name
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A `ch` field uses the portable unit name `character` in the canonical form, and a unit union tells it apart from the em.
 
@@ -316,7 +316,7 @@ schema:
 
 ## Test: the meter per watt binds with its portable name
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A `m/W` field uses the portable unit name `meterPerWatt` in the canonical form, the bound `1m/kW` is `1e-3`, and a unit union tells it apart from the meter.
 
@@ -2746,7 +2746,7 @@ schema:
 
 A text literal is the default of a `:Text` field, in single or double quotes with the quote doubled inside, also in a
 record literal and as a message argument's default; the canonical form writes it in double quotes with each `"` doubled.
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -2772,7 +2772,7 @@ schema:
 
 ## Test: the description of a text default
 
-A text default keeps its kind and its decoded text. *Since: Unreleased.*
+A text default keeps its kind and its decoded text. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2816,7 +2816,7 @@ schema:
 ## Test: a value takes the text defaults of the fields it leaves out
 
 A left-out Text field takes its text default, also as the element that fills a fixed List; the wire carries every field.
-*Since: Unreleased.*
+*Since: 0.7.0.*
 
 ### Case description
 
@@ -2867,7 +2867,7 @@ schema:
 
 ## Test: a text default longer than its maximum
 
-A text default of a `:Text max n` has at most `n` UTF-8 bytes. *Since: Unreleased.*
+A text default of a `:Text max n` has at most `n` UTF-8 bytes. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2894,7 +2894,7 @@ schema:
 
 ## Test: a text default counts UTF-8 bytes
 
-`max` counts the UTF-8 bytes of a text default, not its characters. *Since: Unreleased.*
+`max` counts the UTF-8 bytes of a text default, not its characters. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2921,7 +2921,7 @@ schema:
 
 ## Test: a text default of another kind
 
-A text literal is the default of a Text field only. *Since: Unreleased.*
+A text literal is the default of a Text field only. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2948,7 +2948,7 @@ schema:
 
 ## Test: a text default of a dependent field
 
-A dependent Text takes no default, since its anchor decides its values. *Since: Unreleased.*
+A dependent Text takes no default, since its anchor decides its values. *Since: 0.7.0.*
 
 ### Case description
 
@@ -2975,7 +2975,7 @@ schema:
 
 ## Test: a text default that does not end on its line
 
-A clause stays on one line, so its text literal closes there. *Since: Unreleased.*
+A clause stays on one line, so its text literal closes there. *Since: 0.7.0.*
 
 ### Case description
 
@@ -3002,7 +3002,7 @@ schema:
 
 ## Test: a text default in a record literal of a field that is no Text
 
-A record literal gives a text only to a Text field. *Since: Unreleased.*
+A record literal gives a text only to a Text field. *Since: 0.7.0.*
 
 ### Case description
 
@@ -4714,7 +4714,7 @@ schema:
 
 ## Test: a range derived from the range per power
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Power times a meter per watt gives meters in either order, meters over watts give a meter per watt and meters over a meter per watt give watts, for numbers and vectors, with the values a script record gives. The quantized `50m/kW` and `100m/kW` are 0.05 m/W and 0.1 m/W.
 
@@ -4831,7 +4831,7 @@ schema:
 
 ## Test: a document with ranges per power
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A document states the range per power with `m/kW` and fits the `:Quantity(m/W)` fields of its schema.
 
@@ -4859,7 +4859,7 @@ schema:
 
 ## Test: a meter per watt derives no other unit
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A meter per watt times joules has no derivation, so the expression is `schema.unitMismatch`.
 
@@ -30810,7 +30810,7 @@ schema: {"error": {"code": "schema.invalidDefault", "line": 1, "column": 29}}
 ## Test: a text argument default completes a message
 
 A Text argument takes a text literal as its default, checked against its `max`, and a lenient read fills a left-out
-argument with it. *Since: Unreleased.*
+argument with it. *Since: 0.7.0.*
 
 ### Case description
 
@@ -30831,7 +30831,7 @@ schema: {"canonical": "gess1\nmessage Note\nargument text Text max 8 default \"h
 
 ## Test: an invalid argument default: text above its maximum
 
-A text default of an argument has at most `max` UTF-8 bytes. *Since: Unreleased.*
+A text default of an argument has at most `max` UTF-8 bytes. *Since: 0.7.0.*
 
 ### Case description
 
@@ -31875,7 +31875,7 @@ schema:
 
 ## Test: named type fields
 
-`:Type named` holds a named type, and `:Type of :Name` one named type, as it holds one schema. *Since: Unreleased.*
+`:Type named` holds a named type, and `:Type of :Name` one named type, as it holds one schema. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33128,7 +33128,7 @@ schema:
 
 ## Test: names of a keyed List of a union of schemas
 
-A keyed List may hold a union of schemas, also through a named union, when every alternative has one `key` field of the same name and kind; the canonical form is that of any union List. *Since: Unreleased.*
+A keyed List may hold a union of schemas, also through a named union, when every alternative has one `key` field of the same name and kind; the canonical form is that of any union List. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33154,7 +33154,7 @@ schema:
 
 ## Test: a keyed union List whose keys differ in name
 
-Every alternative keys its entries by a field of the same name, so an entry declares its name before its alternative is known. *Since: Unreleased.*
+Every alternative keys its entries by a field of the same name, so an entry declares its name before its alternative is known. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33182,7 +33182,7 @@ schema:
 
 ## Test: a keyed union List whose keys differ in kind
 
-The keys of all alternatives are of one kind: all `:Text` or all open `:Tag`. *Since: Unreleased.*
+The keys of all alternatives are of one kind: all `:Text` or all open `:Tag`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33210,7 +33210,7 @@ schema:
 
 ## Test: a keyed union List with an alternative without key
 
-Each alternative of a keyed union List has a `key` field. *Since: Unreleased.*
+Each alternative of a keyed union List has a `key` field. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33238,7 +33238,7 @@ schema:
 
 ## Test: a keyed union List with an alternative that is no schema
 
-Every alternative of a keyed union List is a schema. *Since: Unreleased.*
+Every alternative of a keyed union List is a schema. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33266,7 +33266,7 @@ schema:
 
 ## Test: roots in a union List
 
-A root list stays a List of one schema, also when every alternative of a union would have a key and a `:Type` field. *Since: Unreleased.*
+A root list stays a List of one schema, also when every alternative of a union would have a key and a `:Type` field. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33490,7 +33490,7 @@ schema:
 
 ## Test: a type of a tag set
 
-`:Type of :Mode` names a tag set as it names a named type. *Since: Unreleased.*
+`:Type of :Mode` names a tag set as it names a named type. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33625,7 +33625,7 @@ schema:
 
 ## Test: a named type as a type value
 
-A `:Type` field takes a named type, which `value of` checks with its constraints. *Since: Unreleased.*
+A `:Type` field takes a named type, which `value of` checks with its constraints. *Since: 0.7.0.*
 
 ### Case description
 
@@ -33987,7 +33987,7 @@ schema:
 
 ## Test: a tag set as a type value
 
-A `:Type` field takes a tag set, which stands for a Tag of its members: `value of` takes one of them, `:Type named` and `:Type of :Actor` take the tag set. *Since: Unreleased.*
+A `:Type` field takes a tag set, which stands for a Tag of its members: `value of` takes one of them, `:Type named` and `:Type of :Actor` take the tag set. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34100,7 +34100,7 @@ schema:
 
 ## Test: List types as type values
 
-A plain `:Type` field takes a List type of any type value the set declares, bare or explicit, with an optional `max n` or `exactly n`; `value of` checks a List of that element within the bound. *Since: Unreleased.*
+A plain `:Type` field takes a List type of any type value the set declares, bare or explicit, with an optional `max n` or `exactly n`; `value of` checks a List of that element within the bound. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34358,7 +34358,7 @@ schema:
 
 ## Test: a sibling path relative to a path that starts at a root
 
-`relative to g` reads in the type `g` selects, also when `g` starts at a root: a state variable of a named List type of a schema, like a field of that List, selects its element, so `key` and `movable` name fields of `:Step` as they do for `path: steps`. A node below continues the root's element through `relative to enclosing`, and a sibling relative to that path continues further. *Since: Unreleased.*
+`relative to g` reads in the type `g` selects, also when `g` starts at a root: a state variable of a named List type of a schema, like a field of that List, selects its element, so `key` and `movable` name fields of `:Step` as they do for `path: steps`. A node below continues the root's element through `relative to enclosing`, and a sibling relative to that path continues further. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34494,7 +34494,7 @@ schema:
 
 ## Test: a sibling path relative to an absent optional path
 
-When the document leaves the optional sibling `path` of `relative to path` out or holds `nothing` in it, the path starts at the anchor, as a plain `path in source` does: `sections` names fields of `:Actor`, also several segments deep, and `type at sections` takes the type that path selects. A present `path` still decides, also in other elements of a List. *Since: Unreleased.*
+When the document leaves the optional sibling `path` of `relative to path` out or holds `nothing` in it, the path starts at the anchor, as a plain `path in source` does: `sections` names fields of `:Actor`, also several segments deep, and `type at sections` takes the type that path selects. A present `path` still decides, also in other elements of a List. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34717,7 +34717,7 @@ schema:
 
 ## Test: a name in a keyed List from inside an element of that List
 
-A `name in vars` value inside an element of `vars`, also in a record nested in it, checks against the names of `vars` as a sibling's does: a name of an earlier or a later entry, or of its own entry. *Since: Unreleased.*
+A `name in vars` value inside an element of `vars`, also in a record nested in it, checks against the names of `vars` as a sibling's does: a name of an earlier or a later entry, or of its own entry. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34853,7 +34853,7 @@ schema:
 
 ## Test: names across the alternatives of a keyed union List
 
-Entries of every alternative declare names, written as blocks or as Maps; a value names an entry of any alternative, also a later block of another alternative, from inside the List or outside it. *Since: Unreleased.*
+Entries of every alternative declare names, written as blocks or as Maps; a value names an entry of any alternative, also a later block of another alternative, from inside the List or outside it. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34879,7 +34879,7 @@ schema:
 
 ## Test: an unknown name in a keyed union List
 
-A name that no entry of any alternative declares is `document.unknownName` at the value. *Since: Unreleased.*
+A name that no entry of any alternative declares is `document.unknownName` at the value. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34908,7 +34908,7 @@ schema:
 
 ## Test: an unknown name inside an entry of a keyed union List
 
-A value inside an entry checks against the names of the whole List as well. *Since: Unreleased.*
+A value inside an entry checks against the names of the whole List as well. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34937,7 +34937,7 @@ schema:
 
 ## Test: a name declared by entries of two alternatives
 
-Names are unique across all alternatives: the second declaration is `document.duplicateName`. *Since: Unreleased.*
+Names are unique across all alternatives: the second declaration is `document.duplicateName`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34966,7 +34966,7 @@ schema:
 
 ## Test: a name declared twice in Map entries of two alternatives
 
-A Map entry declares its name in the key field all alternatives share. *Since: Unreleased.*
+A Map entry declares its name in the key field all alternatives share. *Since: 0.7.0.*
 
 ### Case description
 
@@ -34995,7 +34995,7 @@ schema:
 
 ## Test: a type at a name of a keyed union List
 
-`type at` a name takes the `:Type` field of the alternative its entry is, also of a later entry. *Since: Unreleased.*
+`type at` a name takes the `:Type` field of the alternative its entry is, also of a later entry. *Since: 0.7.0.*
 
 ### Case description
 
@@ -35021,7 +35021,7 @@ schema:
 
 ## Test: a type at a name of an alternative without a type
 
-An entry whose alternative has no `:Type` field selects no type, which no value fits. *Since: Unreleased.*
+An entry whose alternative has no `:Type` field selects no type, which no value fits. *Since: 0.7.0.*
 
 ### Case description
 
@@ -35050,7 +35050,7 @@ schema:
 
 ## Test: a type at a name of a later entry of a keyed union List that does not fit
 
-A later entry's type is read from the alternative whose fields it gives. *Since: Unreleased.*
+A later entry's type is read from the alternative whose fields it gives. *Since: 0.7.0.*
 
 ### Case description
 
@@ -35079,7 +35079,7 @@ schema:
 
 ## Test: a rooted path inside an entry of its own roots List
 
-Only `name in` sees a keyed List from inside its entries; a path `with roots vars` inside an entry of `vars` does not see that List, so a first segment that an entry declares and the anchor holds as a field is the anchor's field. *Since: Unreleased.*
+Only `name in` sees a keyed List from inside its entries; a path `with roots vars` inside an entry of `vars` does not see that List, so a first segment that an entry declares and the anchor holds as a field is the anchor's field. *Since: 0.7.0.*
 
 ### Case description
 
@@ -35134,7 +35134,7 @@ schema:
 
 ## Test: a value of type that repeats a fixed alternative
 
-A union of a `path in` Text and `value of type` cannot tell a Text value from a path where the document's `type` is `:Text`: `document.ambiguousUnion` at the value, whatever it writes. *Since: Unreleased.*
+A union of a `path in` Text and `value of type` cannot tell a Text value from a path where the document's `type` is `:Text`: `document.ambiguousUnion` at the value, whatever it writes. *Since: 0.7.0.*
 
 ### Case description
 

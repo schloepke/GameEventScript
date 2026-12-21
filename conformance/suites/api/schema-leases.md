@@ -24,7 +24,7 @@ leased, and that they are keyed types everywhere else ([Handles](../../../specs/
 
 ## Test: a lease type
 
-A lease type is the keyed type of its root without part and version; its canonical form does not name its times. *Since: Unreleased.*
+A lease type is the keyed type of its root without part and version; its canonical form does not name its times. *Since: 0.7.0.*
 
 ### Case description
 
@@ -47,7 +47,7 @@ schema: {"handle": {"canonical": "gess1\nhandle WorkflowLease keyed Workflow\nve
 
 ## Test: other times keep the hash
 
-The times are owner policy outside every hash; without `grace` a lease ends with the suspended session at once. Compare `lease-canonical`. *Since: Unreleased.*
+The times are owner policy outside every hash; without `grace` a lease ends with the suspended session at once. Compare `lease-canonical`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -70,7 +70,7 @@ schema: {"handle": {"canonical": "gess1\nhandle WorkflowLease keyed Workflow\nve
 
 ## Test: a keyed type has the same form
 
-The same type declared `keyed by` has the canonical form and hash of `lease-canonical`. *Since: Unreleased.*
+The same type declared `keyed by` has the canonical form and hash of `lease-canonical`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -93,7 +93,7 @@ schema: {"handle": {"canonical": "gess1\nhandle WorkflowLease keyed Workflow\nve
 
 ## Test: the leased type keeps its form
 
-A lease type changes nothing of the type it leases. *Since: Unreleased.*
+A lease type changes nothing of the type it leases. *Since: 0.7.0.*
 
 ### Case description
 
@@ -116,7 +116,7 @@ schema: {"handle": {"canonical": "gess1\nhandle Workflow\nid Text max 16\nversio
 
 ## Test: clauses of a lease type on their own lines
 
-A line break or a comment may precede `leases`, `idle` and `grace`; the times may be constants. *Since: Unreleased.*
+A line break or a comment may precede `leases`, `idle` and `grace`; the times may be constants. *Since: 0.7.0.*
 
 ### Case description
 
@@ -139,7 +139,7 @@ schema: {"handle": {"canonical": "gess1\nhandle WorkflowLease keyed Workflow\nve
 
 ## Test: the shortest times
 
-`idle` takes 10 seconds and `grace` none. *Since: Unreleased.*
+`idle` takes 10 seconds and `grace` none. *Since: 0.7.0.*
 
 ### Case description
 
@@ -162,7 +162,7 @@ schema: {"handle": {"canonical": "gess1\nhandle WorkflowLease keyed Workflow\nve
 
 ## Test: the longest times
 
-`idle` takes 24 hours and `grace` one hour. *Since: Unreleased.*
+`idle` takes 24 hours and `grace` one hour. *Since: 0.7.0.*
 
 ### Case description
 
@@ -185,7 +185,7 @@ schema: {"handle": {"canonical": "gess1\nhandle WorkflowLease keyed Workflow\nve
 
 ## Test: times round up to microseconds
 
-A part of a microsecond rounds up, as in a [rate](../../../specs/Network.md#declaration). *Since: Unreleased.*
+A part of a microsecond rounds up, as in a [rate](../../../specs/Network.md#declaration). *Since: 0.7.0.*
 
 ### Case description
 
@@ -208,7 +208,7 @@ schema: {"handle": {"canonical": "gess1\nhandle WorkflowLease keyed Workflow\nve
 
 ## Test: an idle time just below 10 seconds
 
-The bounds hold for the time as written, before it rounds. *Since: Unreleased.*
+The bounds hold for the time as written, before it rounds. *Since: 0.7.0.*
 
 ### Case description
 
@@ -231,7 +231,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 63}}
 
 ## Test: an idle time just above 24 hours
 
-The bounds hold for the time as written. *Since: Unreleased.*
+The bounds hold for the time as written. *Since: 0.7.0.*
 
 ### Case description
 
@@ -254,7 +254,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 63}}
 
 ## Test: a grace time just above one hour
 
-The bounds hold for the time as written. *Since: Unreleased.*
+The bounds hold for the time as written. *Since: 0.7.0.*
 
 ### Case description
 
@@ -277,7 +277,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 74}}
 
 ## Test: a negative grace time
 
-No time is negative, however small. *Since: Unreleased.*
+No time is negative, however small. *Since: 0.7.0.*
 
 ### Case description
 
@@ -300,7 +300,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 74}}
 
 ## Test: an idle time without a unit
 
-A time is a time quantity. *Since: Unreleased.*
+A time is a time quantity. *Since: 0.7.0.*
 
 ### Case description
 
@@ -323,7 +323,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 63}}
 
 ## Test: a grace time of another unit
 
-A time is a time quantity. *Since: Unreleased.*
+A time is a time quantity. *Since: 0.7.0.*
 
 ### Case description
 
@@ -346,7 +346,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 74}}
 
 ## Test: a percentage as grace time
 
-A time is a time quantity. *Since: Unreleased.*
+A time is a time quantity. *Since: 0.7.0.*
 
 ### Case description
 
@@ -369,7 +369,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 74}}
 
 ## Test: an undeclared constant as idle time
 
-A constant is declared or shared. *Since: Unreleased.*
+A constant is declared or shared. *Since: 0.7.0.*
 
 ### Case description
 
@@ -392,7 +392,7 @@ schema: {"error": {"code": "schema.unknownName", "line": 8, "column": 63}}
 
 ## Test: a parameter as idle time
 
-A time is a literal or a constant, since a handle type is no schema. *Since: Unreleased.*
+A time is a literal or a constant, since a handle type is no schema. *Since: 0.7.0.*
 
 ### Case description
 
@@ -415,7 +415,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 63}}
 
 ## Test: a lease type without idle time
 
-`idle` is required. *Since: Unreleased.*
+`idle` is required. *Since: 0.7.0.*
 
 ### Case description
 
@@ -438,7 +438,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 57}}
 
 ## Test: the grace time before the idle time
 
-`idle` stands first. *Since: Unreleased.*
+`idle` stands first. *Since: 0.7.0.*
 
 ### Case description
 
@@ -461,7 +461,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 58}}
 
 ## Test: a part of a lease type
 
-A lease type has one entry per entry of its root. *Since: Unreleased.*
+A lease type has one entry per entry of its root. *Since: 0.7.0.*
 
 ### Case description
 
@@ -484,7 +484,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 58}}
 
 ## Test: a version of a lease type
 
-A lease has no version. *Since: Unreleased.*
+A lease has no version. *Since: 0.7.0.*
 
 ### Case description
 
@@ -507,7 +507,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 68}}
 
 ## Test: a conflict policy of a lease type
 
-A lease type has no change policy. *Since: Unreleased.*
+A lease type has no change policy. *Since: 0.7.0.*
 
 ### Case description
 
@@ -530,7 +530,7 @@ schema: {"error": {"code": "schema.syntax", "line": 9, "column": 3}}
 
 ## Test: overwrites of a lease type
 
-A lease type has no change policy. *Since: Unreleased.*
+A lease type has no change policy. *Since: 0.7.0.*
 
 ### Case description
 
@@ -553,7 +553,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 68}}
 
 ## Test: a removal policy of a lease type
 
-A lease type has no removal policy. *Since: Unreleased.*
+A lease type has no removal policy. *Since: 0.7.0.*
 
 ### Case description
 
@@ -576,7 +576,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 68}}
 
 ## Test: a lease type with an id
 
-The identity of a lease is its root's id. *Since: Unreleased.*
+The identity of a lease is its root's id. *Since: 0.7.0.*
 
 ### Case description
 
@@ -599,7 +599,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 61}}
 
 ## Test: a lease type with a second form
 
-A handle type has one form. *Since: Unreleased.*
+A handle type has one form. *Since: 0.7.0.*
 
 ### Case description
 
@@ -622,7 +622,7 @@ schema: {"error": {"code": "schema.syntax", "line": 8, "column": 60}}
 
 ## Test: a lease type without a state
 
-The state of a lease type is the record of its holder. *Since: Unreleased.*
+The state of a lease type is the record of its holder. *Since: 0.7.0.*
 
 ### Case description
 
@@ -645,7 +645,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 30}}
 
 ## Test: a lease type of a stateless type
 
-A type without state has no entries to lease. *Since: Unreleased.*
+A type without state has no entries to lease. *Since: 0.7.0.*
 
 ### Case description
 
@@ -668,7 +668,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 8, "column": 48}}
 
 ## Test: a lease type with an abstract state
 
-The record of the holder follows the rules of every state. *Since: Unreleased.*
+The record of the holder follows the rules of every state. *Since: 0.7.0.*
 
 ### Case description
 
@@ -691,7 +691,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 9, "column": 26}}
 
 ## Test: a lease type of an attached type
 
-An attached entry belongs to its root, which is what a lease covers. *Since: Unreleased.*
+An attached entry belongs to its root, which is what a lease covers. *Since: 0.7.0.*
 
 ### Case description
 
@@ -714,7 +714,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 9, "column": 48}}
 
 ## Test: a lease type of a keyed type
 
-A type with a root cannot be leased. *Since: Unreleased.*
+A type with a root cannot be leased. *Since: 0.7.0.*
 
 ### Case description
 
@@ -737,7 +737,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 9, "column": 48}}
 
 ## Test: a lease type of a lease type
 
-A lease type has a root itself. *Since: Unreleased.*
+A lease type has a root itself. *Since: 0.7.0.*
 
 ### Case description
 
@@ -760,7 +760,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 9, "column": 48}}
 
 ## Test: a type keyed by a lease type
 
-A lease type has a root itself, so it is none. *Since: Unreleased.*
+A lease type has a root itself, so it is none. *Since: 0.7.0.*
 
 ### Case description
 
@@ -783,7 +783,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 9, "column": 36}}
 
 ## Test: two lease types of one type
 
-A type has at most one lease type, also across files; the second one is reported. *Since: Unreleased.*
+A type has at most one lease type, also across files; the second one is reported. *Since: 0.7.0.*
 
 ### Case description
 
@@ -806,7 +806,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 1, "column": 40, "sou
 
 ## Test: a pinned lease handle
 
-A lease has no version to pin. *Since: Unreleased.*
+A lease has no version to pin. *Since: 0.7.0.*
 
 ### Case description
 
@@ -829,7 +829,7 @@ schema: {"error": {"code": "schema.invalidHandle", "line": 9, "column": 31}}
 
 ## Test: the words of a lease type as names
 
-`leases`, `idle` and `grace` stay names of fields, parameters and constants. *Since: Unreleased.*
+`leases`, `idle` and `grace` stay names of fields, parameters and constants. *Since: 0.7.0.*
 
 ### Case description
 
@@ -854,7 +854,7 @@ schema: {"encoded": {"bytes": "010203"}}
 
 ## Test: a lease handle on the wire
 
-A lease handle is written as that of its root: the root's id without a version. *Since: Unreleased.*
+A lease handle is written as that of its root: the root's id without a version. *Since: 0.7.0.*
 
 ### Case description
 
@@ -878,7 +878,7 @@ schema: {"encoded": {"bytes": "25cd8d4eee4d25cd8d4eeeadbcd5d1c9bd01"}}
 
 ## Test: a network with a lease store
 
-A lease type has an `owns` route of its own with every clause of a keyed type. *Since: Unreleased.*
+A lease type has an `owns` route of its own with every clause of a keyed type. *Since: 0.7.0.*
 
 ### Case description
 
@@ -901,7 +901,7 @@ schema: {"network": {"canonical": "gesn1\nnetwork App\nroute server publishes Wo
 
 ## Test: other times keep the network hash
 
-Compare `lease-network`. *Since: Unreleased.*
+Compare `lease-network`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -924,7 +924,7 @@ schema: {"network": {"canonical": "gesn1\nnetwork App\nroute server publishes Wo
 
 ## Test: a keyed type gives the same network
 
-A peer whose declaration says `keyed by` agrees on the network. Compare `lease-network`. *Since: Unreleased.*
+A peer whose declaration says `keyed by` agrees on the network. Compare `lease-network`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -947,7 +947,7 @@ schema: {"network": {"canonical": "gesn1\nnetwork App\nroute server publishes Wo
 
 ## Test: a lease type in the block of its root
 
-A lease type is not attached to its root, so a block has no line for it. *Since: Unreleased.*
+A lease type is not attached to its root, so a block has no line for it. *Since: 0.7.0.*
 
 ### Case description
 
@@ -970,7 +970,7 @@ schema: {"error": {"code": "schema.invalidRoute", "line": 14, "column": 14}}
 
 ## Test: a network with a lease store alone
 
-The owner of the leases needs the store of the leased type, whose rights a request for a lease needs. *Since: Unreleased.*
+The owner of the leases needs the store of the leased type, whose rights a request for a lease needs. *Since: 0.7.0.*
 
 ### Case description
 
@@ -993,7 +993,7 @@ schema: {"error": {"code": "schema.invalidRoute", "line": 12, "column": 15}}
 
 ## Test: a lease store of another owner
 
-One side owns the workflows and their leases. *Since: Unreleased.*
+One side owns the workflows and their leases. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1016,7 +1016,7 @@ schema: {"error": {"code": "schema.invalidRoute", "line": 12, "column": 15}}
 
 ## Test: a lease entry in a store file
 
-A store file holds the entries of a lease type under the ids of their roots, as those of a keyed type. *Since: Unreleased.*
+A store file holds the entries of a lease type under the ids of their roots, as those of a keyed type. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1039,7 +1039,7 @@ schema: {"store": {"entries": [{"id": "intro", "handle": "@Workflow:intro", "ori
 
 ## Test: a lease entry without its root
 
-The entry's root names an entry. *Since: Unreleased.*
+The entry's root names an entry. *Since: 0.7.0.*
 
 ### Case description
 

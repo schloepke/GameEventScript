@@ -3,7 +3,7 @@
 
 # @gameeventscript/runtime
 
-> **Since: Unreleased** — prepared for npm; not published yet.
+> **Since: 0.7.0** — prepared for npm; not published yet.
 
 The GameEventScript client runtime for browsers and Node.js 20 or later, without dependencies: the immutable GES values
 and messages, handles, type references and signatures, message/value JSON V1, the schema wire primitives

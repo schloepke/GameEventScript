@@ -3,7 +3,7 @@
 
 # @gameeventscript/network
 
-> **Since: Unreleased** — prepared for npm; not published yet.
+> **Since: 0.7.0** — prepared for npm; not published yet.
 
 The client end of a GameEventScript network session for browsers and Node.js 20 or later: handshake, reliable, latest
 and bulk delivery, ticks, topics with deltas, transfers with Deflate and the caches of the stores the server owns,

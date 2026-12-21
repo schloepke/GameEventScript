@@ -770,7 +770,7 @@ literal:
 
 ## Test: literal parsing does not recognize a handle
 
-The data-only literal parser has no handle form: a handle's text stays Text, as for every unrecognized input. Only documents and `GesHandle.Parse` read handles ([Handle text form](../../../specs/Language.md#handle-text-form)). *Since: Unreleased.*
+The data-only literal parser has no handle form: a handle's text stays Text, as for every unrecognized input. Only documents and `GesHandle.Parse` read handles ([Handle text form](../../../specs/Language.md#handle-text-form)). *Since: 0.7.0.*
 
 ### Case description
 
@@ -799,7 +799,7 @@ literal:
 
 ## Test: strict literal parsing rejects a handle
 
-`ParseLiteralStrict` reports a handle's text as unrecognized instead of reading a handle. *Since: Unreleased.*
+`ParseLiteralStrict` reports a handle's text as unrecognized instead of reading a handle. *Since: 0.7.0.*
 
 ### Case description
 

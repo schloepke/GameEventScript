@@ -17,7 +17,7 @@ tags: [stores, transactions, host, ownership, change-requests, handles]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify a host that owns a leased type and [has its leases](../../../specs/HostRuntime.md#leases-in-a-host): scripts
 read and watch them as a read-only store, the host checks them once more when it decides a change request and before it

@@ -17,7 +17,7 @@ tags: [portable-api, network]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies stores of handle types whose id is a List or a record
 ([Ids of several values](../../../specs/Schemas.md#ids-of-several-values)). A step may give the id of a handle as a value,

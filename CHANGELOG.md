@@ -10,6 +10,32 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 
 ## Unreleased
 
+## [0.7.0] — 2026-12-21
+
+This release lets scripts work with objects that live outside a Program and share them over the network. Handles such
+as `@Unit:scout` name objects of the embedding, and resolvers answer their state, typed by a schema and narrowed by
+projections. Programs declare internal stores that the host keeps and that only `transaction` blocks change, all or
+nothing; store documents (`.gesd`) load, check and print them. Network sessions carry stores: the owner answers
+indexes, resolves and subscriptions, pushes only what changed, applies party values and visibility rules and takes
+change requests; sessions reconnect and resume. Further themes:
+
+- Leases record who works on an entry, and a host keeps its own storage of handle types that native code reads directly.
+- Seven date and time types (`:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:Duration`) in
+  scripts, schemas and documents.
+- Ids of several values, named types, type values, handler sets, block documents and many computed-field additions in
+  schemas.
+- A TypeScript client (runtime and network client end, prepared but not yet published to npm) and TypeScript output of
+  `ges schema generate`.
+- `ges build` and `ges launch` run the steps of a `build.gesd` file, incrementally and with `--watch`.
+- Named timers, heartbeats and deferred sends (`emit on change of …`), `Host.Reset()`, twenty new physical units
+  (UnitIds 31 to 50) and faster VMs, lazy Records and lazy model values.
+
+The [feature stability](docs/guide/distribution/Packages.md#feature-stability) table states what is settled: network
+ends, reconnecting and resuming, transports and pairs, handles and resolvers, stores over the network, store documents
+and transactions on internal stores are stable; change requests, leases, the host's own storage of handle types and
+reading it from native code, ids of several values and the date and time types are previews that may still change;
+the bytecode format is not promised between releases.
+
 ### Added
 - Date and time values (specs/Semantics/Time.md): seven built-in types `:Instant`, `:DateTime`,
   `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration`, without time zones, over the years 0001 to 9999 in
@@ -612,22 +638,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the entry as an accepted subscription holds one that leaves the view, so the full state follows when the entry becomes
   visible. The receiver reports the entry in the `Removed` list of its first `StoreUpdated` event with the removal reason
   `NotVisible` (Swift `.notVisible`, TypeScript `"notVisible"`), also when its cache never held it, so a view tells a
-  private entry from one still waiting for data. Breaking: a subscription to an entry the owner has no object for is
-  now refused with the new `GesSubscriptionRefusal.Missing` (Swift `.missing`, TypeScript `"missing"`), after a
-  `missing` marker when the receiver holds the entry; `GesSubscriptionRefusal.NotVisible` is gone, and the
-  subscription answer byte `2` on the wire now means `missing`. An owner that does not want to reveal existence answers
+  private entry from one still waiting for data. A subscription to an entry the owner has no object for is
+  refused with `GesSubscriptionRefusal.Missing` (Swift `.missing`, TypeScript `"missing"`, subscription answer byte
+  `2`), after a `missing` marker when the receiver holds the entry. An owner that does not want to reveal existence answers
   `notVisible` for missing objects too. specs/Network.md#store-subscriptions, specs/Network.md#cache-updates.
-- A reliable topic reaches a client that connects later: the server end keeps the last published state of every topic,
-  and whenever a client's subscription to a reliable topic starts, as it connects or by a later `Subscribe` (Swift
-  `subscribe(client:route:)`), it publishes that state to the client at once, after the reliable messages queued to it
-  before. A lobby published as `server publishes :Lobby reliable` thus no longer stays unseen until the next change.
-  `GesNetworkServerEnd.Unpublish(route)` (Swift `unpublish(route:)`) forgets a reliable topic's kept state, so later
-  clients receive nothing until the next publish; clients that hold it keep it and nothing is sent. Behavior change: a
-  server end now sends this state where it sent nothing before. A topic is a state, not a sequence of events; send
-  events every client must see once as messages. Latest topics are unchanged: a later client receives them with the
-  next tick that includes them. A replay that does not fit the client's send queue closes its connection with
-  `network.queueFull`. The conformance network input gains `serverEnd` and the `unpublish` step, under the optional
-  capability `network-server-end`. specs/Network.md#ends, specs/Network.md#topics.
 - `scripts/stage-typescript-packages.py --build --pack` compiles the TypeScript workspace, stages
   `@gameeventscript/runtime` and `@gameeventscript/network` and writes their npm tarballs to `artifacts/typescript/npm`,
   so a project can install both from a checkout before they are published (docs/guide/distribution/Packages.md).
@@ -671,21 +685,21 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   ambiguous `KB`, `Kb`, `kb` and their `/s` forms are rejected as `parse.ambiguousUnit` (source, symbol = spelling)
   and `document.ambiguousUnit`, pointing to `kB` or `KiB`. Swift, the `@GesField` macro, TypeScript units, both
   generators, GESA, highlighting and the editor grammars follow; specs/Language.md#quantities, specs/Bytecode.md.
-- TypeScript client runtime, phase A (development only, not published): `@gameeventscript/runtime` under
+- TypeScript client runtime (not published to npm): `@gameeventscript/runtime` under
   `implementation/typescript` holds the value model, messages, signatures, handles, type references and message/value
   JSON V1 for browsers and Node.js without dependencies, verified by the shared `valueApi` and `messageApi` corpus. The
   Conformance runner gains the optional capabilities `literal-parsing` and `external-values`, which the C# and Swift
   adapters advertise and the client runtime omits.
-- TypeScript network client, phase B1 (development only, not published): `@gameeventscript/network` binds a network
+- TypeScript network client (not published to npm): `@gameeventscript/network` binds a network
   from the generation layout of `ges schema layout` and runs a client connection and client end over the message and
   stream transports: handshake, acknowledgements, keepalive, timeout and close, reliable, latest and bulk delivery,
-  ticks, topics with deltas and transfers with Deflate, without GES encryption, datagrams or stores. A WebSocket
+  ticks, topics with deltas and transfers with Deflate, without GES encryption or datagrams. A WebSocket
   connector (binary messages, no subprotocol; a text message closes with `network.malformed`) and an in-memory
   transport come with it; the runtime gains the bit reader and writer, wire rules and schema deltas. A client without
   GES encryption closes a `retry` with a key with `network.insecure`. The networkApi corpus runs the TypeScript client
   against a server recorded from C#; the Conformance runner gains the optional capabilities `network-datagram` and
   `network-encryption`, which every network case that needs them declares.
-- TypeScript network client, phase B2 (development only, not published): the client receives the stores the server
+- TypeScript client stores (not published to npm): the client receives the stores the server
   owns. `GesNetworkConnection.store(type)` returns a `GesNetworkCache` that a view reads as a `GesStoreSource`
   (entries with handle, view Record, full record, entry hash and native version; modules, handles of a root,
   listeners) and that fetches indexes, resolves handles, subscribes to a store, a root or an entry, sends change
@@ -696,7 +710,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   content hash input). The fixture exporter records the server's store steps and events, so every networkApi store
   case runs against the TypeScript client; the optional capability `network-client-stores` replaces `network-stores`
   and marks only the cases whose client owns stores with objects (C# and Swift adapters advertise it).
-- TypeScript schema code, phases D1 and D2 (development only): `ges schema generate --language typescript` (both CLIs,
+- TypeScript schema code: `ges schema generate --language typescript` (both CLIs,
   C# `GesSchemaLanguage.TypeScript` and Swift `GesSchemaLanguage.typescript`, with identical output) writes strict ES modules that import only
   `@gameeventscript/runtime` and `@gameeventscript/network`: wire codecs with deltas, packed and keyed lists, recursion
   and geometry; models with defaults, computed fields (bit-exact binary64 through a generated `GesComputed`), GES value
@@ -705,14 +719,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   network (`Game.Client`) with its stores. Integers are `number` when their range lies within ±(2^53−1), otherwise
   `bigint`. Split output and the manifest work as for C# and Swift (specs/Schemas.md#typescript). Binary64 fields
   travel as `number` through `GesBitWriter.writeBinary64` and `GesBitReader.readBinary64`, without a `bigint`.
-- Static stores, phase C of the TypeScript client (development only): `ges store export <store files> --schema
+- Static stores of the TypeScript client: `ges store export <store files> --schema
   <schemas> [--store @Type] [--format json] [-o file]` in both CLIs reads store files as `document check` does and
   writes one store export, identical bytes in every port: per handle type its entries in id order with the handle and
   its version, the state as a value JSON V1 value object and the content hash (specs/Documents.md#store-exports). The
   TypeScript `GesStaticStore` reads it as a `GesStoreSource` with the requests of the network cache: requests answer at
   once, subscriptions are held without effect, listeners never fire and change requests and compensations fail with
   `store.readOnly`; the runtime gains `GesValueJson` for documents that embed value objects.
-- TypeScript client, phase E (development only, not published): `@gameeventscript/runtime` and `@gameeventscript/network`
+- TypeScript client packages (prepared, not published to npm): `@gameeventscript/runtime` and `@gameeventscript/network`
   carry npm metadata at the shared release version (ES module `exports` with type declarations, `sideEffects: false`,
   Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
   `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
@@ -1191,7 +1205,6 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `GesDataMap` and `GesDataList` are immutable Maps and Lists of data that reject external values when created; in
   Swift they are `Sendable`. Swift `GesValue`, `GesDataMap` and `GesDataList` are `Codable` as the value object of the
   V1 value JSON (specs/PublicApi.md#free-data).
-
 - Message sets take parameters: `messages DroneCommands(ids: :List(:DroneId) max 64 default []) as (MoveTo, Hold)`
   writes the parameters before the member index, and its value form is a message named after the set with the
   parameters and the argument `message` holding the carried message. Generated wire sets expose the parameters next to
@@ -1474,6 +1487,17 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   code unit before; the result differs only where a scalar above U+FFFF meets one in U+E000..U+FFFF at the first
   difference (U+FF01 now orders before U+1F600). Equality is unchanged, and no `.gesb`, GESA, schema hash, generation
   layout of valid names, wire byte or network recording changes.
+- A reliable topic reaches a client that connects later: the server end keeps the last published state of every topic,
+  and whenever a client's subscription to a reliable topic starts, as it connects or by a later `Subscribe` (Swift
+  `subscribe(client:route:)`), it publishes that state to the client at once, after the reliable messages queued to it
+  before. A lobby published as `server publishes :Lobby reliable` thus no longer stays unseen until the next change.
+  `GesNetworkServerEnd.Unpublish(route)` (Swift `unpublish(route:)`) forgets a reliable topic's kept state, so later
+  clients receive nothing until the next publish; clients that hold it keep it and nothing is sent. A server end
+  now sends this state where it sent nothing before. A topic is a state, not a sequence of events; send
+  events every client must see once as messages. Latest topics are unchanged: a later client receives them with the
+  next tick that includes them. A replay that does not fit the client's send queue closes its connection with
+  `network.queueFull`. The conformance network input gains `serverEnd` and the `unpublish` step, under the optional
+  capability `network-server-end`. specs/Network.md#ends, specs/Network.md#topics.
 
 ### Fixed
 - The C# TCP and WebSocket listeners go on after a client that resets its connection right after connecting. Such a client
@@ -1520,17 +1544,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Generated documentation of network routes spells each route as its network declares it, including its rate
   (`server publishes :World latest at most every 50ms`); message sets keep their bare name.
 - `install-swift-tool.sh` builds the Swift `ges` for macOS 15 like the release archives, without the linker warnings
-  about the SDK's Swift runtime libraries; the store loader no longer warns about an unused `load` result. The CLI
+  about the SDK's Swift runtime libraries. The CLI
   package now requires macOS 13 (was 10.15.4), the target of those libraries, so source builds and tests link without
   warnings too.
-- Performance: the Swift VM fetches instructions from owned storage without a redundant bounds check, and both VMs
-  keep frequent opcodes in the dispatch loop and the rest out of line. The compute benchmark drops from about 14.4 to
-  11.5 ms in Swift (0.5.0: 11.8 ms), from 10.3 to 7.5 ms in C# JIT and from 15.4 to 12.0 ms in C# NativeAOT. Map and
-  Record values store one word less (docs/development/HostDataReadPerformance.md).
-- Performance: the Swift VM retains and releases less. Values hold their payloads as native Swift class references,
-  integer-range loops and Map/Record member reads borrow instead of copy, and values without a payload are copied
-  field by field. ARC calls per VM instruction fall from 1.49 to 1.04 and the compute benchmark from about 11.5 to
-  9.9 ms (docs/development/HostDataReadPerformance.md#7-step-15-reference-counting-and-short-lived-objects).
 - `a default b` evaluates `b` only when `a` has no value, and a chain stops at the first operand with a value, so an
   unchosen fallback no longer draws random numbers, sends, or calls extensions or functions; the guarded choice and its
   `otherwise` were already lazy (specs/Language.md#presence-and-emptiness). A literal fallback, a negated number literal
@@ -1567,6 +1583,61 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   List element held the schema itself, so it was never freed. A field type's link that would close such a cycle of
   references between the schemas and handle types of a set is now weak; it gives the same object while the set or the
   object holding it lives, and nil only after both were freed.
+
+### Performance
+- The Swift VM fetches instructions from owned storage without a redundant bounds check, and both VMs
+  keep frequent opcodes in the dispatch loop and the rest out of line. The compute benchmark drops from about 14.4 to
+  11.5 ms in Swift (0.5.0: 11.8 ms), from 10.3 to 7.5 ms in C# JIT and from 15.4 to 12.0 ms in C# NativeAOT. Map and
+  Record values store one word less (docs/development/HostDataReadPerformance.md).
+- The Swift VM retains and releases less. Values hold their payloads as native Swift class references,
+  integer-range loops and Map/Record member reads borrow instead of copy, and values without a payload are copied
+  field by field. ARC calls per VM instruction fall from 1.49 to 1.04 and the compute benchmark from about 11.5 to
+  9.9 ms (docs/development/HostDataReadPerformance.md#7-step-15-reference-counting-and-short-lived-objects).
+
+### Migrating from 0.6.0
+
+- Upgrade the GES libraries together and recompile scripts with the matching Compiler and Runtime. GESB remains V1,
+  but Programs that use the new opcodes (transactions, named timers, deferred sends and others) need the 0.7.0 Runtime,
+  and the bytecode format is not promised between releases: keep sources and recompile.
+- `cancel` and `transaction` are reserved keywords. Rename functions, predicates, bindings and argument labels of these
+  names or write them in backticks (`` `cancel` ``); `transaction` stays usable as an argument label.
+- The bytecode instruction byte `UnitAndFlags` is now `Modifiers` (C# `GesBytecodeInstruction.Modifiers`, Swift
+  `modifiers`); both validators now reject a unit or the `0x20` bit on opcodes that do not define them. Programs from
+  either compiler are unaffected.
+- `GesQuantityUnit` has new cases for UnitIds 31 to 50, so an exhaustive Swift `switch` over it must handle them (or add
+  a `default`). Products and quotients that now derive one of the new units no longer give `nothing`, for example
+  `50m / 2kW` (`0.025m/W`) or `2N * 3s` (`N·s`), and an attached `5m/kW` is now one literal even where a binding `kW` is
+  visible; write `5m / kW` to divide by the binding.
+- Schemas: names that begin with `Ges` and an uppercase letter are reserved (`schema.reservedName`); rename such
+  declarations, for example `:GesUnit` to `:Unit`. Message sets are declared without `:` (`messages Name as (...)`),
+  may no longer share a name with a message, and routes name messages and message sets without `:`
+  (`client sends Move reliable`); `:Name` in a route names only a schema.
+- Regenerate all checked-in generated code; it needs the 0.7.0 Runtime. Value members are renamed (models
+  `ToValue`/`FromValue` → `ToGesValue`/`FromGesValue`, wire records `ToValue`/`ReadValue` → `ToGesValue`/`ReadGesValue`,
+  bindings `ToGesValue`/`FromGesValue` → `ToExternalValue`/`FromExternalValue`, with the matching Swift spellings).
+  Generated Swift models type an `integer` as `Int64` where its range may leave Int32, so callers may need `Int64(...)`
+  conversions; Swift tag enums gain `ordinal` and hash by it, so delete hand-written `ordinal` or `hash(into:)`
+  extensions. Generated typed server handlers take the previous client in `OnConnecting(client, token, previous)` (Swift
+  `connecting(client:token:previous:)`). Fields, arguments or types named `SchemaName`, `messageName`, `modelReader`
+  (C#), `Hasher` or `UInt16` (Swift), and received routes named `Reconnecting`, `Reconnected`, `ClientSuspended` or
+  `ClientResumed`, now fail with `generate.nameCollision`; rename them. Models leave absent optional fields out of
+  `ToGesValue()` instead of holding them as `nothing`.
+- Swift `receive(_:)`, `GesContext.emit(_:)` and `GesContext.publish(_:)` now throw `GesWireError`; add `try`.
+- Network: a sent reliable message or transfer stays in the send queue until the peer acknowledges it on every
+  transport, so `QueuedSendBytes` includes unacknowledged bytes, a send right after a large one may report `QueueFull`
+  for about one round trip, and a transfer that was written can no longer be cancelled. A server end now sends the last
+  state of a reliable topic to every client whose subscription starts later; send events that every client must see
+  once as messages, and call `Unpublish` to forget a topic's state.
+- Swift consumers that build for iOS, tvOS or watchOS must declare at least iOS 13, tvOS 13 and watchOS 6. Building
+  the Swift CLI from source requires macOS 13.
+- Sorted text, such as layout lists, generated file names and sorted CLI inputs, now orders by Unicode scalar value;
+  only texts where a scalar above U+FFFF meets one in U+E000..U+FFFF order differently.
+- `a default b` evaluates `b` only when `a` has no value, so side effects of an unchosen fallback (random draws, sends,
+  extension calls) no longer happen.
+- Review document checks and tests that expect `document.fieldType` at a union value: such errors now report the
+  error of the alternative that got furthest. An external value no longer passes `as`, `is` or a parameter hint of a
+  Record type the Program knows. `ges document format` keeps the entry order of the document text.
+- Perform a clean rebuild of C# consumers after updating packages.
 
 ## [0.6.0] — 2026-11-23
 
@@ -2918,6 +2989,9 @@ First public development release of the immutable, event-driven core.
   execution, binary inspection and interactive use.
 - Documented installation and the pre-1.0 compatibility policy.
 
+[0.7.0]: https://github.com/schloepke/GameEventScript/compare/0.6.0...0.7.0
+[0.6.0]: https://github.com/schloepke/GameEventScript/compare/0.5.0...0.6.0
+[0.5.0]: https://github.com/schloepke/GameEventScript/compare/0.4.0...0.5.0
 [0.4.0]: https://github.com/schloepke/GameEventScript/compare/0.3.0...0.4.0
 [0.3.0]: https://github.com/schloepke/GameEventScript/compare/0.2.0...0.3.0
 [0.2.0]: https://github.com/schloepke/GameEventScript/compare/0.1.0...0.2.0

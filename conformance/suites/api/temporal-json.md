@@ -18,7 +18,7 @@ requires:
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [date and time value](../../../specs/MessageFormat.md) is `{"type":"Date","value":"2026-12-16"}` with the canonical
 extended text; readers refuse every other spelling with `message.invalidValue`.

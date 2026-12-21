@@ -25,7 +25,7 @@ change request of another session meets.
 
 ## Test: a free entry is leased
 
-A set without operand asks the policy and begins the lease with the granted record, whose defaults are applied; the entry of the lease type is created. *Since: Unreleased.*
+A set without operand asks the policy and begins the lease with the granted record, whose defaults are applied; the entry of the lease type is created. *Since: 0.7.0.*
 
 ### Case description
 
@@ -67,7 +67,7 @@ schema:
 
 ## Test: the holder acquires again
 
-Acquiring again is an action like any other: it restarts the idle time without asking the policy and changes no entry. Its operand is ignored, so a lease keeps its idle time. *Since: Unreleased.*
+Acquiring again is an action like any other: it restarts the idle time without asking the policy and changes no entry. Its operand is ignored, so a lease keeps its idle time. *Since: 0.7.0.*
 
 ### Case description
 
@@ -110,7 +110,7 @@ schema:
 
 ## Test: another session is rejected
 
-The policy hears of the holder and decides; the rejection names the operation. *Since: Unreleased.*
+The policy hears of the holder and decides; the rejection names the operation. *Since: 0.7.0.*
 
 ### Case description
 
@@ -152,7 +152,7 @@ schema:
 
 ## Test: a policy may give a held entry away without a takeover
 
-The policy owns the rule; without the writer asking to overwrite it may grant the entry as well. *Since: Unreleased.*
+The policy owns the rule; without the writer asking to overwrite it may grant the entry as well. *Since: 0.7.0.*
 
 ### Case description
 
@@ -196,7 +196,7 @@ schema:
 
 ## Test: a takeover is a removed and a created entry, also with an equal record
 
-Two sessions of one user have equal records. The entry is still removed and created in two changes, never changed, so that every reader learns that the session changed. *Since: Unreleased.*
+Two sessions of one user have equal records. The entry is still removed and created in two changes, never changed, so that every reader learns that the session changed. *Since: 0.7.0.*
 
 ### Case description
 
@@ -242,7 +242,7 @@ schema:
 
 ## Test: a refused takeover leaves the holder
 
-A refusal may say why; the lease and its time stay. *Since: Unreleased.*
+A refusal may say why; the lease and its time stay. *Since: 0.7.0.*
 
 ### Case description
 
@@ -290,7 +290,7 @@ schema:
 
 ## Test: acting restarts the idle time
 
-The operand `#acted` of the holder restarts the idle time. *Since: Unreleased.*
+The operand `#acted` of the holder restarts the idle time. *Since: 0.7.0.*
 
 ### Case description
 
@@ -336,7 +336,7 @@ schema:
 
 ## Test: acting never begins a lease
 
-A late `#acted` after the lease ended finds no lease, and after another session took the entry it finds that session; neither asks the policy, also in an overwriting request. *Since: Unreleased.*
+A late `#acted` after the lease ended finds no lease, and after another session took the entry it finds that session; neither asks the policy, also in an overwriting request. *Since: 0.7.0.*
 
 ### Case description
 
@@ -389,7 +389,7 @@ schema:
 
 ## Test: a lease ends at its deadline
 
-One microsecond before its deadline a lease holds; at the deadline it has ended. *Since: Unreleased.*
+One microsecond before its deadline a lease holds; at the deadline it has ended. *Since: 0.7.0.*
 
 ### Case description
 
@@ -432,7 +432,7 @@ schema:
 
 ## Test: a due deadline applies before every question
 
-Nobody calls advance: the questions and requests after the deadline still find no lease. *Since: Unreleased.*
+Nobody calls advance: the questions and requests after the deadline still find no lease. *Since: 0.7.0.*
 
 ### Case description
 
@@ -490,7 +490,7 @@ schema:
 
 ## Test: a wish shortens the idle time and never extends it
 
-The operand is a time in seconds, rounded up to whole microseconds; the policy sees the time the lease would have. *Since: Unreleased.*
+The operand is a time in seconds, rounded up to whole microseconds; the policy sees the time the lease would have. *Since: 0.7.0.*
 
 ### Case description
 
@@ -558,7 +558,7 @@ schema:
 
 ## Test: the policy shortens both times and never extends them
 
-A grant below one microsecond of idle time counts as one, a negative grace time as none. *Since: Unreleased.*
+A grant below one microsecond of idle time counts as one, a negative grace time as none. *Since: 0.7.0.*
 
 ### Case description
 
@@ -619,7 +619,7 @@ schema:
 
 ## Test: only the holder releases
 
-A remove of the holder ends the lease; one of another session, also of an entry without a lease, is accepted and does nothing. *Since: Unreleased.*
+A remove of the holder ends the lease; one of another session, also of an entry without a lease, is accepted and does nothing. *Since: 0.7.0.*
 
 ### Case description
 
@@ -668,7 +668,7 @@ schema:
 
 ## Test: the application ends leases
 
-By entry, whoever holds it and however its handle names it, and all of a session, which stays open. *Since: Unreleased.*
+By entry, whoever holds it and however its handle names it, and all of a session, which stays open. *Since: 0.7.0.*
 
 ### Case description
 
@@ -734,7 +734,7 @@ schema:
 
 ## Test: a removed entry ends its lease
 
-A new entry of the same id starts without a lease. Entries without a lease, of an attached type and of other types are ignored. *Since: Unreleased.*
+A new entry of the same id starts without a lease. Entries without a lease, of an attached type and of other types are ignored. *Since: 0.7.0.*
 
 ### Case description
 
@@ -782,7 +782,7 @@ schema:
 
 ## Test: closing a session ends its leases
 
-All of them in the order they began and as one change; its number is never used again, and it holds nothing. *Since: Unreleased.*
+All of them in the order they began and as one change; its number is never used again, and it holds nothing. *Since: 0.7.0.*
 
 ### Case description
 
@@ -836,7 +836,7 @@ schema:
 
 ## Test: a suspended session keeps its leases for the grace time
 
-They hold against others until it ends. A session that resumes before keeps them with its record, one that resumes later has none. *Since: Unreleased.*
+They hold against others until it ends. A session that resumes before keeps them with its record, one that resumes later has none. *Since: 0.7.0.*
 
 ### Case description
 
@@ -894,7 +894,7 @@ schema:
 
 ## Test: the grace time ends at its deadline
 
-At the deadline the lease has ended, also when the session resumes at that moment and nobody called advance. *Since: Unreleased.*
+At the deadline the lease has ended, also when the session resumes at that moment and nobody called advance. *Since: 0.7.0.*
 
 ### Case description
 
@@ -934,7 +934,7 @@ schema:
 
 ## Test: without a grace time a suspended session loses its leases at once
 
-The session itself stays and may lease again after it resumed. *Since: Unreleased.*
+The session itself stays and may lease again after it resumed. *Since: 0.7.0.*
 
 ### Case description
 
@@ -978,7 +978,7 @@ schema:
 
 ## Test: a suspended session begins no lease
 
-It neither acquires nor acts, but may release. *Since: Unreleased.*
+It neither acquires nor acts, but may release. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1024,7 +1024,7 @@ schema:
 
 ## Test: leases end in the order of their deadlines
 
-Several due leases end as one change: the earliest deadline first, equal ones in the order they began. *Since: Unreleased.*
+Several due leases end as one change: the earliest deadline first, equal ones in the order they began. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1077,7 +1077,7 @@ schema:
 
 ## Test: a session holds at most its limit
 
-A further lease is rejected before the policy is asked, also by a takeover; acting and releasing go on, and another session has its own count. *Since: Unreleased.*
+A further lease is rejected before the policy is asked, also by a takeover; acting and releasing go on, and another session has its own count. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1138,7 +1138,7 @@ schema:
 
 ## Test: a session holds 16 leases by default
 
-The seventeenth is rejected. *Since: Unreleased.*
+The seventeenth is rejected. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1249,7 +1249,7 @@ schema:
 
 ## Test: a failing policy begins no lease
 
-It throws, or it grants a record that does not fit the state of the lease type: another type, a missing field, a value outside its range or no Record. The request is refused, the application hears the failure and a holder stays. *Since: Unreleased.*
+It throws, or it grants a record that does not fit the state of the lease type: another type, a missing field, a value outside its range or no Record. The request is refused, the application hears the failure and a holder stays. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1318,7 +1318,7 @@ schema:
 
 ## Test: any other request is refused
 
-One operation on the whole entry, a set without base or a remove, is all a lease type takes; the operand is Nothing, a time greater than zero or `#acted`. *Since: Unreleased.*
+One operation on the whole entry, a set without base or a remove, is all a lease type takes; the operand is Nothing, a time greater than zero or `#acted`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1382,7 +1382,7 @@ schema:
 
 ## Test: an entry the type cannot name
 
-An id outside the leased type has no entry. *Since: Unreleased.*
+An id outside the leased type has no entry. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1416,7 +1416,7 @@ schema:
 
 ## Test: a check names every operation against a lease of another session
 
-It covers the leased type and the types attached to it, but neither a type keyed by it nor the lease type. The holder passes; a request without a session, 0, holds no lease. *Since: Unreleased.*
+It covers the leased type and the types attached to it, but neither a type keyed by it nor the lease type. The holder passes; a request without a session, 0, holds no lease. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1458,7 +1458,7 @@ schema:
 
 ## Test: removing all entries meets every lease of another session
 
-Of a type as a whole any lease of another session stands in the way, of an attached type with a root only that of the root. *Since: Unreleased.*
+Of a type as a whole any lease of another session stands in the way, of an attached type with a root only that of the root. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1507,7 +1507,7 @@ schema:
 
 ## Test: which handles name an entry
 
-The leased type, its attached types and the lease type itself; a handle of another type names no lease. *Since: Unreleased.*
+The leased type, its attached types and the lease type itself; a handle of another type names no lease. *Since: 0.7.0.*
 
 ### Case description
 

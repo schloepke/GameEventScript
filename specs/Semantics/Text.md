@@ -172,14 +172,14 @@ of source quoting.
 | empty Bytes | `:Bytes("")` |
 | Vector with components `10`, `20`, `0` | `:Vector(x: 10, y: 20, z: 0)` |
 | Point with components `1m`, `2m`, `0m` | `:Point(x: 1m, y: 2m, z: 0m)` |
-| Date 2026-12-16 | `:Date("2026-12-16")` (*Since: Unreleased*) |
-| Duration of 36 hours | `:Duration("PT36H")` (*Since: Unreleased*) |
+| Date 2026-12-16 | `:Date("2026-12-16")` (*Since: 0.7.0*) |
+| Duration of 36 hours | `:Duration("PT36H")` (*Since: 0.7.0*) |
 
 Dice output lists the stored results in descending dice order, retaining
 duplicates, with comma and space separators. Each roll uses decimal integer
 digits. It describes results rather than a random draw or a number of sides.
 
-*Since: Unreleased:* the seven [date and time](Time.md) types write their type name and their
+*Since: 0.7.0:* the seven [date and time](Time.md) types write their type name and their
 [extended ISO text](Time.md#writing) as one double-quoted argument, for example
 `:Instant("2026-12-16T09:00Z")`, `:YearWeek("2026-W21")` and `:Duration("-P1Y2M")`.
 
@@ -397,7 +397,7 @@ The case-sensitive constructor forms in
 [Language](../Language.md#explicit-data-constructors) also accept literal arguments
 inside Text. This includes Number with an optional unit, Percentage, Boolean,
 Text, Tag, Nothing, List, Map, Dice, Range, built-in Series, Handler, Message and
-Record data, and the [date and time](Time.md#constructors) forms (*Since: Unreleased*), which read the
+Record data, and the [date and time](Time.md#constructors) forms (*Since: 0.7.0*), which read the
 extended and the basic ISO text. Existing literals remain accepted, and guessing/fallback behavior is
 unchanged. Explicit forms allow disambiguation such as `:Text("123")`.
 *Since: 0.5.0 — the rules of this paragraph.* As in source, the type name follows its `:` directly: `: Number(5)` and
@@ -409,7 +409,7 @@ are Record constructors, not Vector or Point forms.
 `:Series(fibonacci, offset: ...)` or `:Series(factorial, offset: ...)`, Handler as
 `:Handler(Done(value, _))`, Message as `:Message(Done(value: ...) with #ready)`,
 a type value as `:Type(:Quantity(m))` and a handler set as
-`:HandlerSet(SetLevel(level), Stop())` (*Since: Unreleased*),
+`:HandlerSet(SetLevel(level), Stop())` (*Since: 0.7.0*),
 and Records as `:Record("TypeName", [field: value, ...])`. All nested Text values
 are quoted using the ordinary doubled-delimiter grammar, including message
 arguments and Record fields. Top-level Text still returns itself unchanged.

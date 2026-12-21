@@ -17,7 +17,7 @@ tags: [handles, stores, host]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify [store reads](../../../specs/Language.md#stores): `@X[:count]`, `@X[:keys]`, `@X[:values]` and
 `@X[:entries]` over every object of a handle type, the same over the parts of one root with `@X(root)`, and a type whose

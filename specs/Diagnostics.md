@@ -37,7 +37,7 @@ for the portable source limits defined in [Language](Language.md#source-nesting-
 directly followed by an [ambiguous data spelling](Language.md#quantities) such
 as `5KB`; its symbol is that spelling (`KB`, `Kb`, `kb`, `KB/s`, `Kb/s` or `kb/s`),
 from which the suggested `kB`/`KiB` follows. It is a syntax error in every other
-respect, so parsing resumes as after `parse.syntax`. **Since: Unreleased**
+respect, so parsing resumes as after `parse.syntax`. **Since: 0.7.0**
 Validation uses the following semantic codes:
 
 - `validate.duplicateType`, `validate.duplicatePredicate`,
@@ -52,7 +52,7 @@ Validation uses the following semantic codes:
   a visible binding, see [Syntax](Syntax.md#validation));
 - `validate.invalidIdentifierCase`, `validate.invalidMessageCase`,
   `validate.invalidTypeConstructor` (also a [date and time](Semantics/Time.md#binding-errors) constructor or cast
-  with constant arguments that make no value, and a constant calendar Duration as a delay; **Since: Unreleased**),
+  with constant arguments that make no value, and a constant calendar Duration as a delay; **Since: 0.7.0**),
   `validate.invalidTag` (the literal `nothing` or a
   constant with that value in a tag clause; **Since: 0.5.0**),
   `validate.invalidTagFilter` (a `|` alternative inside a `without` filter;
@@ -61,12 +61,12 @@ Validation uses the following semantic codes:
   compilation declares) and `validate.invalidHandleUse` (`as @Name` outside a parameter or
   field, `@Name~` or `h.version` of a type without versions, a union mixing handle and other
   types, a [store read](Language.md#stores) with another selector, a version or projection,
-  or of the parts of a type without a part); **Since: Unreleased**.
+  or of the parts of a type without a part); **Since: 0.7.0**.
 - `validate.invalidProjection` (`@Name(:P)` with a `:P` that is no
   [projection](Schemas.md#projections) of the type's state schema, or `as :P` from a
   value that is not of a source of `:P`) and `validate.handleWidening` (a handle of a
   projection converted or passed to the full view or to a projection it does not
-  narrow); **Since: Unreleased**.
+  narrow); **Since: 0.7.0**.
 - `validate.verbOutsideTransaction` (a [verb](Language.md#transactions) outside a
   `transaction` block), `validate.forbiddenInTransaction` (`emit`, `publish`, `cancel` or
   another `transaction` block inside a `transaction` block),
@@ -76,18 +76,18 @@ Validation uses the following semantic codes:
   start at a handle of a known type, that writes a computed field, a store the Program does
   not declare or a read-only type, or that applies to a value of the wrong kind) and
   `validate.internalHandleOutbound` (a handle of an internal type in a `publish` or an outbound
-  send); **Since: Unreleased** — transactions. `validate.invalidTransactionKey` (the key of a
+  send); **Since: 0.7.0** — transactions. `validate.invalidTransactionKey` (the key of a
   `transaction keyed by` block is statically known to be neither a Text of 1 to 128 UTF-8 bytes
-  nor an integral unitless Number); **Since: Unreleased** — transaction keys.
+  nor an integral unitless Number); **Since: 0.7.0** — transaction keys.
 - `validate.invalidWatch` (a [deferred send](Language.md#deferred-sends) whose watched operand
   has a known type of the wrong kind: an outcome condition on a value that is not an
   `@Transaction`, or `change`, `creation` or `removal` on a value that is not a handle or a
   store, or on a type without state) and `validate.boundEntryArgument` (the `as` name of a deferred send not used exactly
-  once, as the whole value of one argument of the message literal); **Since: Unreleased** —
+  once, as the whole value of one argument of the message literal); **Since: 0.7.0** —
   deferred sends.
 - `validate.invalidSubscription` (the operand of a [subscription](Language.md#subscriptions) has a
   known type that cannot be subscribed: a value that is not a handle, an `@Transaction` or `@Conflict`,
-  or a type without state); **Since: Unreleased** — subscriptions.
+  or a type without state); **Since: 0.7.0** — subscriptions.
 - `validate.forbiddenInChangeRequest` (a [change request handler](Language.md#change-requests)
   that writes stores, sends or cancels, or draws random values, in its body or a routine it
   calls), `validate.undecidedChangeRequest` (a path through such a handler that ends without
@@ -95,10 +95,10 @@ Validation uses the following semantic codes:
   type in one Program) and `validate.invalidChangeRequestHandler` (a handler without exactly one untyped
   parameter, or one for an internal type or a type marked read only or
   accepts changes); an unknown type is
-  `validate.unknownHandleType`; **Since: Unreleased** — change requests.
+  `validate.unknownHandleType`; **Since: 0.7.0** — change requests.
 - `validate.invalidRefusal` (the place of a [`refuse`](Language.md#change-requests) names a field the
   state's record lacks or a computed field, goes on through anything but a record or one List element,
-  has more than 16 parts, or lies in a type without a state); **Since: Unreleased** — change requests.
+  has more than 16 parts, or lies in a type without a state); **Since: 0.7.0** — change requests.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an
@@ -106,10 +106,10 @@ error. The warning codes are `validate.handleTypeNotEnumerable`, a store read of
 host did not name as enumerable ([Host runtime](HostRuntime.md#stores)), located at the read, and
 `validate.unreachableStatement`, a statement after `accept` or `reject` in the same block of a
 [change request handler](Language.md#change-requests), located at that statement;
-**Since: Unreleased**.
+**Since: 0.7.0**.
 
 Documents use the `document.*` codes of [Documents](Documents.md#errors) and stores the
-`store.*` codes of [reading a store](Documents.md#reading-a-store); **Since: Unreleased**
+`store.*` codes of [reading a store](Documents.md#reading-a-store); **Since: 0.7.0**
 — stores.
 
 Compiler lowering/resource analysis uses `compile.unsupportedConstruct`,
@@ -184,15 +184,15 @@ Linking uses `link.requiredRegisterCountExceeded`,
 `link.requiredCallStackDepthExceeded`, `link.invalidExtensionReference`,
 `link.missingExtension`, `link.missingExternalTypeConstructor`,
 `link.mismatchedExternalTypeConstructor`, `link.cyclicCallGraph`, and
-`link.invalidProgram`; **Since: Unreleased:** `link.missingHandleResolver` (the
+`link.invalidProgram`; **Since: 0.7.0:** `link.missingHandleResolver` (the
 Program reads the state, or an [id of several values](Schemas.md#ids-of-several-values), of a handle type without a
 registered resolver) and
 `link.mismatchedHandleType` (the registered handle type's link hash differs from the
-Program's), both with the handle type name in `symbol`. **Since: Unreleased:**
+Program's), both with the handle type name in `symbol`. **Since: 0.7.0:**
 `link.mismatchedStoreType` (the Program declares an internal handle type that a loaded
 Program declared differently, whose entry size is below its complete key, or whose name a handle resolver of the host already owns;
 [Host runtime](HostRuntime.md#internal-stores)) with the Program's module name in
-`programName`. **Since: Unreleased:** `link.invalidChangeRequestHandler` (the Program has a
+`programName`. **Since: 0.7.0:** `link.invalidChangeRequestHandler` (the Program has a
 [change request handler](Language.md#change-requests) for a type without a source on the host
 that takes change requests: an internal type, a type without a source, or a read-only source
 without a participant) with the Program's module name in `programName`. `link.initializationQueueFull` rejects loading when the
@@ -234,7 +234,7 @@ Runtime uses these stable codes:
   `runtime.invalidExternalTypeBinding`, `runtime.invalidMessageShape`, and
   `runtime.invalidSeriesKind`;
 - `runtime.unhandledFailure`, `runtime.nativeHandlerFailure`,
-  `runtime.publishSinkFailure`, and `runtime.storeListenerFailure` (**Since: Unreleased**);
+  `runtime.publishSinkFailure`, and `runtime.storeListenerFailure` (**Since: 0.7.0**);
 - `runtime.extensionCallFailed`, `runtime.externalConstructorFailed`, and
   `runtime.externalFieldAccessFailed`;
 - `runtime.handleResolveFailed` (a handle resolver threw a non-fatal error or
@@ -247,19 +247,19 @@ Runtime uses these stable codes:
   missing handle or one of another type or root, lists a handle twice or out of key
   order, or when a commit ended the enumeration it still reads
   ([Stores](HostRuntime.md#stores)); a state read without a registered resolver, which only a read without a
-  static handle type reaches, gives `nothing` instead; **Since: Unreleased**.
+  static handle type reaches, gives `nothing` instead; **Since: 0.7.0**.
 - `runtime.handleNotVisible` (a resolver answered that the asking party may not see
   the object) reaches only the host observer, with the handle's text form in
   `symbol`; the read yields `nothing` as for a missing state and the handler
-  continues; **Since: Unreleased**.
+  continues; **Since: 0.7.0**.
 - `runtime.internalHandleOutbound` (a published or outbound scheduled message holds a
   handle of one of the host's internal types; the send fails and ends the handler), with the
   message name and the argument's label, or its zero-based index without one, joined by `.` in
   `symbol`;
-  **Since: Unreleased** — transactions.
+  **Since: 0.7.0** — transactions.
 - `runtime.invalidTransactionKey` (the key of a `transaction keyed by` block is neither a Text
   of 1 to 128 UTF-8 bytes nor an integral unitless Number in the Int64 range; the handler stops
-  before the block begins); **Since: Unreleased** — transaction keys.
+  before the block begins); **Since: 0.7.0** — transaction keys.
 
 `runtime.randomStackUnderflow` reports an attempted pop across an active runtime
 boundary, while `runtime.randomScopeImbalance` reports scopes left open by a
@@ -315,7 +315,7 @@ absent.
 A publish-sink exception remains a rejected outbound attempt: local dispatch is
 unchanged, the observer receives `runtime.publishSinkFailure`, and the sink
 failure alone does not turn the execution result into `RuntimeError`. A store
-listener's exception (**Since: Unreleased**) likewise leaves the commit and the sends it fires unchanged;
+listener's exception (**Since: 0.7.0**) likewise leaves the commit and the sends it fires unchanged;
 the observer receives `runtime.storeListenerFailure`
 (specs/HostRuntime.md#store-listeners).
 

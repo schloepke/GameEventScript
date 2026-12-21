@@ -17,7 +17,7 @@ tags: [stores, host, ownership, subscriptions, projections]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the scripts of a host that caches [several views](../../../specs/HostRuntime.md#several-views) of one
 handle type: subscriptions, watches, store reads, conversions and changes each belong to one view.

@@ -17,7 +17,7 @@ tags: [handles, schemas, diagnostics]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the [schema types in scripts](../../../specs/Schemas.md#schema-types-in-scripts): the schema types
 the declared handle types reach read as records of their fields with their script types, without a constructor. Each

@@ -19,7 +19,7 @@ requires:
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies [date and time fields](../../../specs/Schemas.md#date-and-time): their declarations and refusals, the
 canonical form and hash, the wire, which writes each value as an integer with a range, and documents checked against a

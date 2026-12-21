@@ -58,7 +58,7 @@ only trivia, with or without a schema header, is an empty root.
 ```text
 document   = [ header ] { entry }
 entry      = key ":" [ value ]
-key        = LowerName | quoted Text | handle     ; handle: Since: Unreleased
+key        = LowerName | quoted Text | handle     ; handle: Since: 0.7.0
 ```
 
 - Keys follow the Map literal rules of `parse`: a bare
@@ -96,7 +96,7 @@ directly, as in `:Vector(...)` or `:Record(...)`.
 
 ### Handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Documents also read [handles](Language.md#handles), which `parse` does not: a value or a Map key that starts with
 `@` is a handle in its [text form](Language.md#handle-text-form).
@@ -145,7 +145,7 @@ ref        = "#" TagName | quoted Text
 
 ### Type-directed names
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Checked against a [schema](#checking-against-a-schema), a document may write some values by their bare name, where
 the field's type says what the name means:
@@ -176,14 +176,14 @@ label      = LowerName | "_"
   [named type](Schemas.md#dependent-fields), a tag set, a handle type, a built-in type, or a List type of any of them.
   A name the set does not declare is `document.unknownName`; a type of the wrong kind for the field's
   bound is `document.fieldType`. A bare message set the set does not declare is `document.unknownName`, a message
-  `document.fieldType`. *Since: Unreleased — tag sets and List types.*
+  `document.fieldType`. *Since: 0.7.0 — tag sets and List types.*
 - A List type, bare or inside `:Type(...)`, may hold spaces or tabs inside its parentheses and before and after `max` or
   `exactly`, never a line break; `bound` is a positive decimal integer below 10^12 without a leading zero, and List
   types nest at most 32 deep. Other text, as `max 0` or `:List(:Text max 8)`, is no type reference: explicit, it is
   `document.invalidLiteral`; bare, it keeps the error plain reading reports. The value is the canonical text that
   [Schemas](Schemas.md#dependent-fields) defines. In a store, `:List(@Generator)` reads as the List form of a
   [reference](#references), so a List type of handle types is written explicitly there, `:Type(:List(@Generator))`,
-  and prints so. *Since: Unreleased — List types.*
+  and prints so. *Since: 0.7.0 — List types.*
 - [Store files](#stores) read their entries and imported state documents this way, since each entry is checked
   against its type's state schema; an entry of an internal type, which has no schema, keeps the plain reading errors.
   In a store, `@Name` without `~` is a [reference](#references), except where only a `:Type` value fits and no handle
@@ -193,7 +193,7 @@ label      = LowerName | "_"
 
 ### Type-directed values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Checked against a schema, a field of a [date and time type](Schemas.md#date-and-time) also reads its value from quoted
 ISO text in the type's [form](Semantics/Time.md#reading):
@@ -214,7 +214,7 @@ ISO text in the type's [form](Semantics/Time.md#reading):
 
 ### Blocks
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Read like bare names, a document may spell a record of a schema with a [block form](Schemas.md#block-forms) as a
 *block*: a head word, an optional positional value, labelled values and an optional body between braces.
@@ -337,7 +337,7 @@ to a file and its root schema. Plain reading stays as specified here; the separa
 operation [`CheckDocument`](Schemas.md#document-checking) of a schema set reports missing,
 unknown and mistyped fields and values out of range with their document positions, without
 implicit unit casts. A handle whose type, id or version does not fit its field is `document.fieldType`; a version or
-a ref on a handle of an `@Name` field, which takes neither, is `document.unexpectedVersion` (*Since: Unreleased* —
+a ref on a handle of an `@Name` field, which takes neither, is `document.unexpectedVersion` (*Since: 0.7.0* —
 handles). A document never sets a schema's [computed fields](Schemas.md#computed-fields); one that does fails
 with `document.unknownField`.
 
@@ -361,7 +361,7 @@ order, which evaluates arguments before their form and siblings left to right.
 | `document.duplicateKey` | a key or label repeats in the same container | start of the repeated key |
 | `document.unquotedText` | a value token that starts with an ASCII letter or `_` is not a literal | start of the token |
 | `document.unknownUnit` | a number is followed by a suffix that is not a unit spelling | start of the token |
-| `document.ambiguousUnit` | a number is followed by exactly one of the ambiguous data spellings `KB`, `Kb`, `kb`, `KB/s`, `Kb/s` or `kb/s`, which mean `kB` or `KiB` (*Since: Unreleased*) | start of the token |
+| `document.ambiguousUnit` | a number is followed by exactly one of the ambiguous data spellings `KB`, `Kb`, `kb`, `KB/s`, `Kb/s` or `kb/s`, which mean `kB` or `KiB` (*Since: 0.7.0*) | start of the token |
 | `document.invalidLiteral` | any other value or explicit form is not a valid literal, or a number token or explicit form constructs `nothing` | start of the value; the `:` of a form |
 | `document.unknownType` | a typed form names an unknown or non-constructible type | the `:` of the form |
 | `document.unexpectedToken` | input appears where an entry, separator or closing bracket is expected | that input |
@@ -369,9 +369,9 @@ order, which evaluates arguments before their form and siblings left to right.
 | `document.unclosedText` | the text ends inside quoted Text | the opening delimiter |
 | `document.invalidSchemaHeader` | the header has no, a non-schema or a labeled argument, or a built-in type name | start of the offending argument |
 | `document.misplacedSchemaHeader` | a header follows the first entry or another header | the `:` of that header |
-| `document.invalidHandle` | a value or key starting with `@` is not a well-formed handle, or a handle key has a version or ref *Since: Unreleased.* | the `@` |
-| `document.unexpectedModule` | a `module` block appears outside a [store](#stores) file *Since: Unreleased.* | the word `module` |
-| `document.invalidBlock` | the [schema check](Schemas.md#block-documents) finds a positional value or a body in a block whose schema has no `block value` or `block body` field *Since: Unreleased.* | the positional value; the `{` |
+| `document.invalidHandle` | a value or key starting with `@` is not a well-formed handle, or a handle key has a version or ref *Since: 0.7.0.* | the `@` |
+| `document.unexpectedModule` | a `module` block appears outside a [store](#stores) file *Since: 0.7.0.* | the word `module` |
+| `document.invalidBlock` | the [schema check](Schemas.md#block-documents) finds a positional value or a body in a block whose schema has no `block value` or `block body` field *Since: 0.7.0.* | the positional value; the `{` |
 | `document.limitExceeded` | a literal parsing limit is exceeded | see below |
 
 The token of `document.unquotedText`, `document.unknownUnit`, `document.ambiguousUnit` and
@@ -395,7 +395,7 @@ Documents use the fixed [literal parsing limits](HostRuntime.md#literal-parsing-
 of the public literal parsing API: at most 1,048,576 input scalars, 64 nested
 containers, 65,536 entries and items in total and a total of 10,000 Range items
 materialized into Lists. Root entries count as items; the root itself does not
-consume a nesting level. *Since: Unreleased — blocks:* a [block](#blocks) with parts or a body counts like its Map and List spelling: the
+consume a nesting level. *Since: 0.7.0 — blocks:* a [block](#blocks) with parts or a body counts like its Map and List spelling: the
 block one nesting level and its head one item, the positional value and each labelled value one item, the body one
 further nesting level and one item, and each element one item; a lone word counts as one item, like any value. Exceeding a limit fails with `document.limitExceeded`,
 which additionally exposes the stable limit name and its value. The position is
@@ -449,7 +449,7 @@ Printed text must satisfy these rules so that every implementation can read it:
 - Keys that are `LowerName` are written bare; other keys are written as quoted
   Text. Text values are quoted with doubled delimiters. Text containing line
   breaks is written with its line breaks inside the quotes.
-- A handle is written in its text form; a ref is written as read. *Since: Unreleased.*
+- A handle is written in its text form; a ref is written as read. *Since: 0.7.0.*
 - A Quantity may be written with a prefixed unit spelling only if reading that
   spelling yields exactly the same value; otherwise it uses the base symbol.
 
@@ -462,7 +462,7 @@ Printed text must satisfy these rules so that every implementation can read it:
   formatter of document text, such as `ges document format`, keeps the entry order
   of that text in every Map instead, and a record written as a block or lone word keeps the order of its parts: the
   head word's field, the positional value's, the labels', the body's; entries the text does not write, such as schema
-  defaults, follow in Map order. *Since: Unreleased.*
+  defaults, follow in Map order. *Since: 0.7.0.*
 - Print a List, Map or the field Map of a `:Record(...)` form inline, such as
   `[a: 1, b: 2]`, when the complete line, including indentation and key, fits the
   line width and the container contains no Text with a line break. Otherwise use
@@ -486,21 +486,21 @@ Printed text must satisfy these rules so that every implementation can read it:
   header, then the entries of a single type at the root, or each type with entries as
   a section `@Type {` … `}` whose entries are indented one level, each entry as
   `key: [fields]` with the key in the text of its handle without type and version.
-  A type with a state schema writes its entries by the schema-directed rule below. *Since: Unreleased.*
-- Print a document checked against the schema its header names by the schema-directed rule. *Since: Unreleased.*
+  A type with a state schema writes its entries by the schema-directed rule below. *Since: 0.7.0.*
+- Print a document checked against the schema its header names by the schema-directed rule. *Since: 0.7.0.*
 - The schema-directed rule writes a value by its [bare name](#type-directed-names) where its field reads one and the
   name reads back as that value: a type, a handler, a Text or Tag with an anchor, and a handler set that a message set
   of the schema set declares in the same order, the first such set in code-point order of the names. A name under
   [`when`](Schemas.md#conditions-of-a-name) always keeps its explicit form, `#body` or `'body'`, which reads back whether
-  or not the clause applies. *Since: Unreleased
+  or not the clause applies. *Since: 0.7.0
   —* A word that an alternative before the one reading the name could read first keeps its explicit form, such as
   `'spacer'`: a schema with a [block form](Schemas.md#block-forms) whose head words contain it, which would read it as a
   lone word, or a [dependent type](Schemas.md#dependent-fields), whose types the document selects. A nested record
   whose field holds exactly that one schema is written as a Map of its fields, whose values follow the same rule;
-  every other value keeps its explicit form. *Since: Unreleased —* A Box, Poly or Disc of the geometry library is written
+  every other value keeps its explicit form. *Since: 0.7.0 —* A Box, Poly or Disc of the geometry library is written
   as a document writes it, the Map `[lower: ..., upper: ...]` of its corners, the List of its points and the Map
   `[center: ..., radius: ...]`, each Point in the unit of the value.
-- *Since: Unreleased —* blocks. With the blocks option, the schema-directed rule writes a record of a schema with a
+- *Since: 0.7.0 —* blocks. With the blocks option, the schema-directed rule writes a record of a schema with a
   [block form](Schemas.md#block-forms) as a [block](#blocks) wherever reading that block back gives the same record:
   where the [block document](Schemas.md#block-documents) rule chooses the record's schema for the head word, and, for a
   record that holds only its head word, written as a lone word, where no alternative before the record's schema could
@@ -528,7 +528,7 @@ printed as a document. A value that contains [handles](#handles) reads back only
 
 ## Stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A store is a set of documents that together describe many objects of one
 [handle type](Schemas.md#handles), each under a stable id: the units, hulls or
@@ -652,7 +652,7 @@ is `store.invalidId` at the key:
   an exponent, a leading zero or `+` does not fit.
 - A type with an [id of several values](Schemas.md#ids-of-several-values) takes a quoted key, its canonical text:
   `'["Partner","urgent"]': { ... }`. Another spelling does not fit, and the message names the right one. Like a Number id it
-  is the whole id, so a `module` block is `store.unexpectedModule`. *Since: Unreleased.*
+  is the whole id, so a `module` block is `store.unexpectedModule`. *Since: 0.7.0.*
 - A type with a root takes its root's id form, and a part in that type's part form
   exactly when the type declares one: `alpha/3` for `attached to @Tag with part
   :Number`, `alpha` for `attached to @Tag`. The root must be an entry of the root type's
@@ -717,7 +717,7 @@ there is no suggestion.
 
 ### State documents
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A state document of a handle type may also be read alone, outside a store, against stores already read
 (`GesStore.ReadState`, Swift `GesStore.readState`): a loadout that names the units of a store, for instance. Its
@@ -793,13 +793,13 @@ no error:
    entry check skips an entry whose key the id check rejects: an invalid id, a module of a
    type without modules, or an id that repeats an earlier one. So a repeated id and an
    unknown reference or schema error of another entry are reported together. *Since:
-   Unreleased — one pass.*
+   0.7.0 — one pass.*
 3. The names that entries give to [Lists of other entries](Schemas.md#names-in-another-entry) are compared with the
    checked states of those entries, defaults included, and the entry each [restricted handle](Schemas.md#restricted-handles)
    names is tested by the rule of its projection (`document.invalidEntry`), whatever file or order they come from; entries
    may name each other in a circle. This step also runs when entries failed in the second one and reports every error of an
    entry. An entry with an error of the second step is neither checked here nor checked against, and neither is a handle
-   whose entry is missing or whose type has no known store. *Since: Unreleased.*
+   whose entry is missing or whose type has no known store. *Since: 0.7.0.*
 
 Errors of all types of a read share this order and fail the whole read.
 
@@ -835,7 +835,7 @@ omitted, a written field the constructor does not take, a computed field include
 
 ### Reading from handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A store may also be read from versioned sources, such as a repository at a commit. Each
 root is then a *root handle* with the path of its root file: a handle of a type without a
@@ -870,7 +870,7 @@ the host as for every resolver and fails with `runtime.handleVersionMismatch`.
 
 ### Creating and printing stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A store can also be *created* from its entries without files, as a native source or a database holds them: a handle type
 with a state that is not [internal](Language.md#internal-stores), and for each entry a handle of that type and its state,
@@ -892,7 +892,7 @@ rule](#recommended-layout), with the given [layout options](#recommended-layout)
 
 ### Store exports
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A store export carries the entries of read stores to a party that reads them without the store files and without
 schemas, such as a browser client. The CLI command `ges store export` writes it from one
@@ -913,7 +913,7 @@ leaves its host and has no export. The export is one JSON document:
   - `state`: the entry's state as a value object, the Record of the state type with the schema's defaults applied, as the
     store holds it, with only its stored fields: a reader that holds the [generation layout](Schemas.md#generation-layout)
     or the [model layout](Schemas.md#model-layout) of the state types derives [computed fields](Schemas.md#computed-fields) from it as decoding does (TypeScript
-    `GesStaticStore.read(json, layout)`); *Since: Unreleased — derived computed fields.*
+    `GesStaticStore.read(json, layout)`); *Since: 0.7.0 — derived computed fields.*
   - `contentHash`: the [content hash](Schemas.md#content-hash) of the state, for every type, as 64 lowercase hexadecimal
     digits.
 - Writers write compact JSON as [product JSON](MessageFormat.md#envelope-and-canonical-writing) does: no whitespace,

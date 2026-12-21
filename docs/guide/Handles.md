@@ -3,7 +3,7 @@
 
 # Refer to host objects with handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A handle points at an object that lives outside the script: a drone in the simulation, a contact on the radar, a unit
 definition in a repository. The script passes handles around, compares them, uses them as Map keys and timer names,
@@ -235,7 +235,7 @@ It prints the same `Alpha @Target:3`.
 
 ## Name an object by several values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Sometimes several values together name an object: the page of a search result is named by the tags, the state and the page
 number someone asked for. Declare a schema of those values, or a List, as the id:

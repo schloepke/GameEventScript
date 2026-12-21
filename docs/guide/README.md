@@ -30,11 +30,11 @@ consult the [changelog](../../CHANGELOG.md) when targeting a published release.
   steps, messages and message sets, binding, the hash and document checks.
 - [Connect a client and a server](Network.md) declares a `network`, connects two sides in one
   process and over TCP or WebSocket, and sends records between them.
-- [Refer to host objects with handles](Handles.md) (**Since: Unreleased**) declares handle types in a schema, uses
+- [Refer to host objects with handles](Handles.md) (**Since: 0.7.0**) declares handle types in a schema, uses
   them in scripts, resolves their state in C# and Swift, and writes them in documents and with refs.
-- [Keep and change state with stores](Stores.md) (**Since: Unreleased**) declares internal stores, changes them
+- [Keep and change state with stores](Stores.md) (**Since: 0.7.0**) declares internal stores, changes them
   with transactions, reacts to changes and takes change requests from other hosts.
-- [Build a project with a build file](Build.md) (**Since: Unreleased**) writes the generate, check and compile
+- [Build a project with a build file](Build.md) (**Since: 0.7.0**) writes the generate, check and compile
   commands of a project into `build.gesd` and runs them in order with `ges build`;
   `ges launch` starts a server and its client together.
 

@@ -118,7 +118,7 @@ Scripts and extension contexts have no loading API.
 
 The initial lifecycle is summarized below. The readiness barrier completes
 initializations before ordinary message dispatch begins. The two Reset
-transitions are *Since: Unreleased* ([host reset](#host-reset)).
+transitions are *Since: 0.7.0* ([host reset](#host-reset)).
 
 ```mermaid
 flowchart TD
@@ -151,7 +151,7 @@ and publish counters; these exclude subsequent ordinary dispatch. A runtime faul
 `RuntimeLimitReached`, with a structured diagnostic. Failure removes the group's
 registrations and discards all its queued outputs, reporting each discarded
 message as defined in [Send IDs](#send-ids). The host remains not ready and
-cannot be started again until a [reset](#host-reset) (*Since: Unreleased*). Repeating Start returns its
+cannot be started again until a [reset](#host-reset) (*Since: 0.7.0*). Repeating Start returns its
 original result without executing code. Reentrant Start and pump calls are rejected.
 
 ### Later instances
@@ -201,7 +201,7 @@ message chains.
 
 ### Subscriptions
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A host keeps the entries of a type another host owns only as a cache. A [subscription](Language.md#subscriptions) asks
 that owner, through the type's change route, to keep the cache current. A `GesSubscriptionTarget` names what is
@@ -237,7 +237,7 @@ several fail.
 for the entries it covers ([store subscriptions](Network.md#store-subscriptions)). A network connection passes such a
 refusal to its receiving host itself; another route's embedding passes it to `RefuseSubscription(target, reason)` (Swift `refuseSubscription(_:reason:)`), with a `GesSubscriptionRefusal` of
 `Limit` (a limit of the owner or of the cache), `Missing` (the owner has no object for an entry target; one it does not
-show is accepted, *Since: Unreleased*), `NotEnumerable` (the owner cannot list the entries of a store or root target) or
+show is accepted, *Since: 0.7.0*), `NotEnumerable` (the owner cannot list the entries of a store or root target) or
 `NotShared` (the network does not list the target's view; the connection refuses it itself while `Subscribe` yields false, so no
 instance holds it yet and only the observer hears it). Every instance gives the target up, its
 count becomes 0, and the observer hears `SubscriptionRefused(target, reason)` (Swift `subscriptionRefused(_:reason:)`);
@@ -282,7 +282,7 @@ commit of an owned store, without a transaction log entry.
 
 ### Several views
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The owner of a type may share it in several [views](Network.md#owns-blocks), each with entries, states and changes of its own.
 Two members tell the host; a [network connection](Network.md#stores) answers both, and by default there are no views:
@@ -320,7 +320,7 @@ its own and one view, so both tell it apart from its root.
 
 ### Host reset
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `Reset()` (Swift `reset()`) discards all queued, delayed and active work and
 returns the host to the loading state. It keeps the loaded Programs, their
@@ -344,7 +344,7 @@ publish-sink callback of a host operation outside pumping, such as `Detach` or a
 captured context's `Emit` or `Publish`; the rejection changes nothing.
 
 `Reset(keepStorage)` (Swift `reset(keepStorage:)`) also decides the host's
-[storage](#storage) (*Since: Unreleased*). By default every store the host keeps itself,
+[storage](#storage) (*Since: 0.7.0*). By default every store the host keeps itself,
 internal or [external](#sources), is emptied, the transaction log cleared, transaction ids start again at 1 and the VM
 drops its cached handle states; with `keepStorage` the stores and the log keep their
 contents. Either way the declared store types, the storage limit and the
@@ -416,7 +416,7 @@ implementation and therefore does not depend on C# reflection.
 
 ## Handles
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [handle](Language.md#handles) refers to an object outside the host. Like external types, handles use two separate
 inputs: compilation receives the declarative [handle types](PublicApi.md#handle-api), and the host receives one
@@ -426,7 +426,7 @@ resolver per handle type that reads state. GES never owns, stores or changes the
 **Program and link.** A Program records every handle type it names, with the [link hash](Schemas.md#canonical-form) of
 the declaration the compiler used, which covers its state schema, and whether the Program reads state of that type: a
 plain member, which is no [meta member](Language.md#handle-meta-members), or a cast of a statically typed handle to the state schema or, **Since:
-Unreleased**, to one of its projections; a cast of any other value reads no state. *Since: Unreleased —* `@id` of a
+0.7.0**, to one of its projections; a cast of any other value reads no state. *Since: 0.7.0 —* `@id` of a
 statically typed handle whose id, or whose root's id, holds [several values](Schemas.md#ids-of-several-values) counts as
 such a read, since the host's type gives its value. Load compares each recorded link hash with
 the host's catalog, if one is configured, and fails with
@@ -446,17 +446,17 @@ receives the handle, with its version if it carries one, and answers synchronous
 - *missing*: the object does not exist, so every state read gives `nothing` and `h as :State` gives `nothing`.
 
 The host checks the answer against the state schema as [document checking](Schemas.md#document-checking) does, with
-defaults applied. *Since: Unreleased —* A Record answer may hold the [geometry library's](PublicApi.md#geometry-library)
+defaults applied. *Since: 0.7.0 —* A Record answer may hold the [geometry library's](PublicApi.md#geometry-library)
 `:Box`, `:Poly` and `:Disc` values wherever the schema declares that shape, at any depth; each is checked as the document
 form of that field, so a unit, an axis or a radius outside the field's block fails like a document, and a shape where the
 schema declares none fails. The host then adds the state's [computed fields](Schemas.md#computed-fields) in declaration
 order, as decoding does, so `h.field` and `h as :State` read them; an answer that sets one fails, and the
 [content hash](Schemas.md#content-hash) stays over the stored fields. This holds for every state that is not the host's
 own: resolvers, store files and external stores. A writable source's `Commit` takes, and an external store keeps, only
-the stored fields at every depth. *Since: Unreleased —* A generated model gives exactly that value through
+the stored fields at every depth. *Since: 0.7.0 —* A generated model gives exactly that value through
 `ToStoredValue()` (Swift `toStoredValue()`, [PublicApi](PublicApi.md#schema-code-generation)), so a resolver, a `Commit`
 or a store's `Put` takes a model's value as it is; its `ToGesValue()` carries the computed fields and fails as a Record answer. The
-host computes each computed field once, from the stored fields alone. *Since: Unreleased —* The host checks a value
+host computes each computed field once, from the stored fields alone. *Since: 0.7.0 —* The host checks a value
 answer directly on the value, with the same rules that check a [document](Schemas.md#document-checking): it accepts exactly the
 states whose printed document would read and fit, without printing one. A state that does not fit, a document that does not read or names another schema, and an answer
 without a result fail with `runtime.invalidHandleState`. A resolver that throws or reports a failure fails with
@@ -472,19 +472,19 @@ when it passes none for a state, the version the handle carries applies, because
 handle that carries none fails with `runtime.invalidHandleState`, because no receiver could cache the state. A
 *missing* answer needs no version. A passed version that differs from the computed hash, or from the version the
 handle carries, fails with `runtime.handleVersionMismatch`. A resolver of an unversioned type passes none: *Since:
-Unreleased —* `SetState` or `SetDocument` with a version other than Nothing rejects the call itself with an invalid
+0.7.0 —* `SetState` or `SetDocument` with a version other than Nothing rejects the call itself with an invalid
 argument (C# `ArgumentException`, Swift `GesApiError.invalidArgument`) whose message names the type, such as `@Profile has
 no version.`, so a resolver that lets it escape fails the read with `runtime.handleResolveFailed`. A handle read without a version
 picks up the resolved version for `as :State` and later reads in the same handler, but `h.@version` keeps
 reporting the version the value itself carries.
 
-**Ids of several values.** *Since: Unreleased.* A handle of a type with an [id of several
+**Ids of several values.** *Since: 0.7.0.* A handle of a type with an [id of several
 values](Schemas.md#ids-of-several-values), or of one that takes such an id from its root, names an object only with the canonical
 text. With any other Text it reads as *missing* without a call of the resolver, its [ref](#handles) finds no version, it has no parts, a
 subscription to it is refused, and a verb on it rejects the transaction with `#typeMismatch`, also in a change request. A
 resolver or source that lists one fails with `runtime.handleResolveFailed`; a change it reports for one is ignored.
 
-**Projections.** *Since: Unreleased.* A handle that a parameter or field of type `@Name(:P)` bound carries the
+**Projections.** *Since: 0.7.0.* A handle that a parameter or field of type `@Name(:P)` bound carries the
 [projection](Schemas.md#projections) `P`; reading its state passes `P` to the resolver (C# `call.Projection`, Swift
 `call.projection`, absent for the full view). The resolver answers with the state of the whole object, which the host
 converts to `P`, or with a Record or document of `P` itself; the host checks the answer against the schema it names and
@@ -503,14 +503,14 @@ reads: an object that fails it reads as *missing* through that view and has no v
 `nothing` for it. A resolver that answers with a Record or document of the filtered projection itself is trusted to
 deliver a member of the view; the host does not test the rule on that answer.
 
-**Parties and visibility.** *Since: Unreleased.* Each read names the party it is for (C# `call.Party`, Swift
+**Parties and visibility.** *Since: 0.7.0.* Each read names the party it is for (C# `call.Party`, Swift
 `call.party`): 0 for the host itself, otherwise the host-local number that a [network](Network.md) assigns to a
 connection. A resolver may answer *not visible* (`SetNotVisible`, Swift `setNotVisible()`) when that party may not see
 the object at all. The script cannot tell it from *missing*: every state read gives `nothing`, so the answer does not
 reveal that the object exists. The host reports it to the observer with the diagnostic code `runtime.handleNotVisible`,
 which no handler sees and which does not stop the handler. A not-visible answer is cached like a missing one.
 
-**Batches.** *Since: Unreleased.* The first state read of a handle that is an element of a List the handler's message
+**Batches.** *Since: 0.7.0.* The first state read of a handle that is an element of a List the handler's message
 delivered, at any depth of its arguments, resolves that List's other elements of the same type and projection that are
 not cached yet, together: the host calls the resolver's batch entry once (C# `ResolveMany`, Swift `resolveMany`) with
 all of them, the read handle first and the rest in List order, and caches every answer. Each element is answered with
@@ -543,7 +543,7 @@ specifies.
 
 ### Model answers
 
-*Since: Unreleased.* A resolver may answer with a generated [model](Schemas.md#model-types) instead of a Record: C#
+*Since: 0.7.0.* A resolver may answer with a generated [model](Schemas.md#model-types) instead of a Record: C#
 `call.SetState(model)` or `SetState(model, version)` with an `IGesModel`, Swift `call.setState(model, version:)` with a
 `GesModel`. The model must be of the state schema, of the read projection or of a projection between them, as a Record
 answer may be: its `SchemaName` names that schema and its `SchemaHash` must equal the hash the host's schema set has for
@@ -555,7 +555,7 @@ follow the rules above. For a type `versioned by hash(#ges)` without a passed ve
 hash of that value, a canonical encoding and a hash per answer; a resolver that knows the hash passes it instead. The
 host trusts a content hash passed with a model as it trusts the model, without computing it again, so a wrong one is
 the version of the state; only with model checks it computes the hash and a passed one that differs fails with
-`runtime.handleVersionMismatch`. *Since: Unreleased.* The content hash of a projected view of a model state, when the
+`runtime.handleVersionMismatch`. *Since: 0.7.0.* The content hash of a projected view of a model state, when the
 read projection is narrower than the model, is always computed.
 
 The model's value may be a [lazy Record](PublicApi.md#lazy-records), as a generated model's is
@@ -578,7 +578,7 @@ Native code that wants a resolver's answer creates its own call (C#
 Map otherwise), passes it to the resolver and reads the model through
 `call.Model` (Swift `call.model(as:)`); the host offers no read of its own for native code.
 
-*Since: Unreleased.* A resolver's answer depends only on the inputs of its call: the handle, the handle type, the
+*Since: 0.7.0.* A resolver's answer depends only on the inputs of its call: the handle, the handle type, the
 projection, the party, the party values and the held version. An asker may answer several reads with equal inputs by one
 call, as a network owner does for the connections of a [push round](Network.md#push-work); a resolver that reads other
 state of a reader, such as the client it believes to be current, sees one call for all of them. What differs between
@@ -586,7 +586,7 @@ readers belongs into their party values.
 
 ### Unchanged answers
 
-*Since: Unreleased.* A read of a versioned type passes the version of the answer the asker holds for exactly this read,
+*Since: 0.7.0.* A read of a versioned type passes the version of the answer the asker holds for exactly this read,
 handle, projection and party, as `HeldVersion` (Swift `heldVersion`); it is Nothing when the asker holds none and always
 for a type without versions. While the object has not changed since that version for this read, the resolver may answer
 `SetUnchanged()` (Swift `setUnchanged()`), and the host keeps the answer it holds without a new state, check, hash or
@@ -605,7 +605,7 @@ version it holds to the call's constructor and reads `Unchanged` (Swift `isUncha
 
 ### State cache
 
-*Since: Unreleased.* A host holds the states of versioned types across handlers, so that the first read of an object in
+*Since: 0.7.0.* A host holds the states of versioned types across handlers, so that the first read of an object in
 a later handler can pass a held version and the resolver can answer [unchanged](#unchanged-answers):
 
 - **Entries.** An entry is keyed by handle type, identity, projection and party and holds the last checked state of that
@@ -628,7 +628,7 @@ a later handler can pass a held version and the resolver can answer [unchanged](
 
 ### Resolver authority
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A resolver declares its authority (C# `Authority`, Swift `authority`, a `GesHandleAuthority`):
 
@@ -647,7 +647,7 @@ script that branches on them is not deterministic on receivers ([meta members](L
 
 ### Resolved arguments
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A handler parameter marked [`resolved`](Language.md#resolved-parameters) needs the current state of its argument before
 the handler runs. The Program records the positions of these parameters per handler; a message whose captured handlers
@@ -692,7 +692,7 @@ mark none is queued as before.
 
 ### Stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [store read](Language.md#stores) asks the resolver of the type for its handles (C# `Handles`, Swift `handles`):
 with no root for every object of the type, with the root's handle, without version, for the parts of one root. The
@@ -734,7 +734,7 @@ resolver answers in any order, and the host checks the answer and sorts it into 
 
 ### Sources
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A host has at most one *source* per handle type; it decides whether the host [owns](Language.md#ownership) the type and
 whether transaction blocks commit to it. The builder registers it, and a second registration for a type that already has
@@ -789,7 +789,7 @@ SHA digests.
 
 ### Store listeners
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A *store listener* is native code that hears the changes of one type the host owns, for example a connection that
 pushes them to its subscribers. The builder registers it with `WithStoreListener(typeName, listener)` (Swift
@@ -815,7 +815,7 @@ internal type is named before a Program declares it.
 
 ## Storage
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Each host owns the storage of the [internal stores](Language.md#internal-stores) its
 Programs declare and of the external types it [stores itself](#sources), a storage limit, the transaction ids and the
@@ -926,7 +926,7 @@ limit. Lowering the limit below the usage keeps the stored entries.
 
 ### Entries and their root
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Some types tie their entries to their root: an [attached](Schemas.md#handles) type always, and a `keyed by` type with
 [`on remove cascade` or `on remove restrict`](Schemas.md#handles). When the host's own storage (`WithHandleStorage`) keeps both
@@ -1014,7 +1014,7 @@ one.
 
 ### Reading the storage
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Native code reads the committed entries of the types the host [stores itself](#sources) (`WithHandleStorage`) without a
 copy; a script's internal stores stay private to its Programs.
@@ -1052,7 +1052,7 @@ copy; a script's internal stores stay private to its Programs.
 `PrintStores(types, format)` (Swift `printStores(_:format:)`) prints the entries of handle types the
 host owns as one [store document](Documents.md#stores) that `LoadStores` reads back to
 the same entries, with the given [layout options](Documents.md#recommended-layout); the
-blocks option writes records of state schemas with a block form as blocks. *Since: Unreleased — format.* `types` names the types without `@`, in the order of the header and
+blocks option writes records of state schemas with a block form as blocks. *Since: 0.7.0 — format.* `types` names the types without `@`, in the order of the header and
 the sections. Without it, the types the [host's own storage](#sources) keeps are printed in code-point order of the
 names: the internal types, those of `WithHandleStorage`, and `@Conflict` while it holds
 [parked conflicts](#parked-conflicts). A type with a native source, read-only or writable, and a
@@ -1080,7 +1080,7 @@ while a script handler is paused, with `InvalidOperationException` (Swift
 `GesApiError.invalidOperation`).
 
 Entries that no host owns print the same document through
-[stores created from them](Documents.md#creating-and-printing-stores). *Since: Unreleased.*
+[stores created from them](Documents.md#creating-and-printing-stores). *Since: 0.7.0.*
 
 ### Transaction log
 
@@ -1091,13 +1091,13 @@ resolves with revision 0 and a Record of type `Transaction` with the fields
 
 | Field | Value |
 | --- | --- |
-| `compensated` | true once the owner confirmed the [compensation](#compensation) of a change request this host settled `#unreachable`, false otherwise (*Since: Unreleased*) |
-| `conflicts` | the number of [parked conflicts](#parked-conflicts) of a change request rejected with `#conflict`, 0 otherwise (*Since: Unreleased*) |
-| `detail` | the detail tag a [change request](#change-requests) was rejected with, absent otherwise (*Since: Unreleased*) |
-| `issues` | the [issues](#answer-issues) of a rejected change request as a List of `ChangeIssue` Records, empty otherwise (*Since: Unreleased*) |
-| `orphanType` | the name of the type, as Text without `@`, whose entry would have [no root](#entries-and-their-root) in a transaction this host rejected with `#missingRoot`, absent otherwise (*Since: Unreleased*) |
+| `compensated` | true once the owner confirmed the [compensation](#compensation) of a change request this host settled `#unreachable`, false otherwise (*Since: 0.7.0*) |
+| `conflicts` | the number of [parked conflicts](#parked-conflicts) of a change request rejected with `#conflict`, 0 otherwise (*Since: 0.7.0*) |
+| `detail` | the detail tag a [change request](#change-requests) was rejected with, absent otherwise (*Since: 0.7.0*) |
+| `issues` | the [issues](#answer-issues) of a rejected change request as a List of `ChangeIssue` Records, empty otherwise (*Since: 0.7.0*) |
+| `orphanType` | the name of the type, as Text without `@`, whose entry would have [no root](#entries-and-their-root) in a transaction this host rejected with `#missingRoot`, absent otherwise (*Since: 0.7.0*) |
 | `reason` | the reason tag of a rejected block or change request ([Language](Language.md#transactions)), absent for a committed or pending one |
-| `status` | `#applied`, `#rejected`, or `#pending` while a change request waits for its participant (*Since: Unreleased*) |
+| `status` | `#applied`, `#rejected`, or `#pending` while a change request waits for its participant (*Since: 0.7.0*) |
 
 An id that was never assigned or that the log has already dropped resolves as missing.
 A pending transaction stays readable beyond the log's capacity until it is answered, and
@@ -1108,7 +1108,7 @@ order.
 
 ### Idempotency keys
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The host keeps the first result of each [keyed transaction](Language.md#transaction-keys)
 in a key table, by author and key: author 0 for the host's own blocks. An entry lives from
@@ -1133,7 +1133,7 @@ touch it.
 
 ### Change requests
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A host that owns a handle type takes *change requests* for it: the transaction of another party, as a list of the
 verbs of a [transaction block](Language.md#transactions) in block order. An embedding or the network layer submits one
@@ -1148,8 +1148,8 @@ the constructor rejects another value and normalizes an integral Float to Int64)
 `GesChangeOperation` has a `Verb` (`Set`, `Add`, `Subtract`, `Scale`, `Raise`, `Lower`, `Append`, `RemoveFirst`,
 `Remove`, `RemoveAll`), a `TypeName` without `@`, an optional `Entry` handle, the optional [`Path`](#change-paths) of a
 place in the entry's state, the `Operand` and the `Projection` whose [view](Network.md#rights-to-change) a network sends it through,
-empty for none, which no host reads *(Since: Unreleased)*. `RemoveAll` without an entry removes every entry of the type, with a root
-handle every part of the root. A request may also name its sender's session in [leases](#leases-in-a-host) the host enforces *(Since: Unreleased)*.
+empty for none, which no host reads *(Since: 0.7.0)*. `RemoveAll` without an entry removes every entry of the type, with a root
+handle every part of the root. A request may also name its sender's session in [leases](#leases-in-a-host) the host enforces *(Since: 0.7.0)*.
 
 **Queue.** A submitted request counts as a queued message for `MaxQueuedMessages`. When the queue is full, the host
 answers at once, before `SubmitChangeRequest` returns, with id 0 and `#ownerLimit`. Otherwise the next frame checks the
@@ -1163,7 +1163,7 @@ the route and the other checks:
    ([Sources](#sources)): an internal type or one without a source is `#notOwned`, a type with a read-only source and no
    participant is `#readOnly`.
 2. *Leases and validators.* A host with [leases](#leases-in-a-host) rejects a request that changes an entry another session
-   leases with `#leased` *(Since: Unreleased)*. Then the native validator of each type, once per type in first-named order (`WithChangeValidator`, Swift
+   leases with `#leased` *(Since: 0.7.0)*. Then the native validator of each type, once per type in first-named order (`WithChangeValidator`, Swift
    `withChangeValidator(_:_:)`), decides `Accept` or `Reject(reason, detail, issues)`, usually `#noRight` or `#refused`,
    with optional [issues](#answer-issues). No decision (C# null, Swift nil), a throwing validator and a decision with
    an issue for an operation the request does not have are `#undecided`.
@@ -1262,7 +1262,7 @@ change.
 
 ### Change paths
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The `Path` of an operation names the place in the entry's state that its verb changes, as one text; without a path the
 operation concerns the whole entry.
@@ -1302,7 +1302,7 @@ argument error. `Set` takes a path or none, `Remove` and `RemoveAll` take none, 
 
 ### Change checks
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Checks 1 and 3 to 6 of [change requests](#change-requests), without the read-only rule of check 1 and without parking,
 are one public function: C# `GesChangeCheck.Check(request, reader)`, Swift `GesChangeCheck.check(_:reader:)`
@@ -1329,7 +1329,7 @@ a `conflicts keep` type, since parking writes the owner's `@Conflict` store.
 
 ### Answer issues
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A rejected change request carries, beside its one reason and detail, a list of *issues*: each a `GesChangeIssue` with
 the 0-based position of an `Operation` in the request and an optional `Detail` tag that names the problem for the writer,
@@ -1394,7 +1394,7 @@ writable source with `WithHandleSource`, or its resolver with `WithHandleResolve
 
 ### Leases
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A *lease* says which session works on an entry of a type that has a [lease type](Schemas.md#leases). The leases of one
 lease type are one object, `GesLeases` ([PublicApi](PublicApi.md#leases)), which their owner creates with the type, a
@@ -1539,7 +1539,7 @@ answers `#conflict`. This also holds for an entry that the sender of the compens
 
 ### Change bases
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 An operation may carry a *base*, the value its writer read before it changed the entry or a place in it, so
 that the owner can find a concurrent change by another writer. Only `Set`, `RemoveFirst` and `Remove` carry one, and, on a
@@ -1605,7 +1605,7 @@ The state that a base comes from is always the whole state: a field the state or
 default, a sibling default reads the sibling, and a fixed List shorter than its count is filled with its default before
 its base or that of an element is taken. In the hashed form a place normalizes on its own as it would within the whole state.
 
-> **Since: Unreleased** — public base computation
+> **Since: 0.7.0** — public base computation
 
 The function is public, so that a writer without a script host computes the same bases as a host: C#
 `GesChangeBase.Of(type, state, path)`, Swift `GesChangeBase(of:state:path:)` and TypeScript
@@ -1624,7 +1624,7 @@ parameter, as its layout's `bindingHashDepends` lists, takes the `Hash` form of 
 
 ### Parked conflicts
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A host *parks* the conflicts of a change request instead of only rejecting it when every conflict the
 [bases](#change-requests) leave is on a type declared `conflicts keep` ([Schemas](Schemas.md#handles)) whose source is
@@ -1660,7 +1660,7 @@ apply to it, and counts toward the storage limit: a park beyond it rejects the r
 
 ### Compensation
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A writer's host that settled a routed [change request](#change-requests) `#unreachable` may learn later that the owner
 applied it after all. *Compensation* undoes such a request at the owner, so that both sides agree it did not happen.
@@ -1735,7 +1735,7 @@ clears them and answers queued compensations with `#unreachable`.
   create one, as [Program validation](Bytecode.md) rejects them outside handler entries. An observer
   still sees the host's initialization message, and `Receive` rejects it. Signatures
   and handlers keep the names to subscribe.
-- *Since: Unreleased.* `Wants(name, tags)` (Swift `wants(_:tags:)`) answers whether a
+- *Since: 0.7.0.* `Wants(name, tags)` (Swift `wants(_:tags:)`) answers whether a
   current registration could take a message of that name and those tags, without building
   or receiving one. It is true exactly when the host is ready, the normalized name is a
   message name (not empty, `initialization` or `undeliverable`), and either some current
@@ -1750,7 +1750,7 @@ clears them and answers queued compensations with `#unreachable`.
   Name and tags are normalized and checked as message construction does, and malformed ones
   are rejected the same way; tags may be checked tag values or tags as given, with or
   without `#`.
-- *Since: Unreleased.* `HandlerRevision` (Swift `handlerRevision`) starts at 0 and changes,
+- *Since: 0.7.0.* `HandlerRevision` (Swift `handlerRevision`) starts at 0 and changes,
   by an unspecified amount, on every successful Load, successful detach (including the detaches of a
   failed Start and of a failed later initialization), native subscribe, successful
   unsubscribe, Start that makes the host ready, and Reset. Receive, Emit, Publish, pumping,
@@ -1964,7 +1964,7 @@ costs no walk of its items.
 
 ### Lazy records
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [lazy Record](PublicApi.md#lazy-records) is a Record whose fields its embedding's source reads on demand. Every
 instruction of a script handler is one execution step of `MaxExecutionSteps`. Reading a field, testing the type, `type of`,
@@ -2176,7 +2176,7 @@ Bridges and command-line adapters own timers and serialize all Host access.
 
 ## Wall clock
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 Each Host also borrows a wall clock reporting whole milliseconds since 1970-01-01T00:00Z, the system's by default; an
 embedding can supply one (C# `IGesWallClock`, Swift `GesWallClock`) for simulation or testing, such as the virtual wall
@@ -2191,7 +2191,7 @@ like the monotonic clock's ([Determinism](Semantics/Determinism.md)), so a repla
 
 ## Named timers
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A named send (`emit|publish after|every duration named key`,
 [Language](Language.md#named-timers-and-heartbeats)) registers a named timer under
@@ -2267,7 +2267,7 @@ Unnamed delayed sends report no name and period 0.
 
 ## Deferred sends
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A deferred send (`emit|publish on … of`, [Language](Language.md#deferred-sends)) registers a watcher under the sending
 Program instance. Only script handlers set one up; a send without an active instance or during an active random-scope

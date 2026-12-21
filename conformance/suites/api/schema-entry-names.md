@@ -17,7 +17,7 @@ tags: [portable-api, schemas, documents, handles]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies `name in h.l` and `covering h.l by …` of [dependent fields](../../../specs/Schemas.md#names-in-another-entry): the schema check, the canonical form and hash, and the [last step of reading a store](../../../specs/Documents.md#reading-a-store), which compares the names a document gives with the entries its handles name. *Since: Unreleased.*
+This suite verifies `name in h.l` and `covering h.l by …` of [dependent fields](../../../specs/Schemas.md#names-in-another-entry): the schema check, the canonical form and hash, and the [last step of reading a store](../../../specs/Documents.md#reading-a-store), which compares the names a document gives with the entries its handles name. *Since: 0.7.0.*
 
 ---
 

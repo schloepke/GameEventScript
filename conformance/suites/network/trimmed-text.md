@@ -21,7 +21,7 @@ This suite verifies what the server of a network with the line
 [`trim text from client`](../../../specs/Network.md#trimmed-text) receives: messages, topics and transfers without the white space
 at both ends of their Texts, and change requests whose operands are trimmed before anything checks them. Traces follow the
 [session suite](sessions.md), the [decoded messages](server-values.md) and the [rights suite](change-rights.md). The payloads of
-`:Line` start with the byte count of its Text and end with its number `07`. *Since: Unreleased.*
+`:Line` start with the byte count of its Text and end with its number `07`. *Since: 0.7.0.*
 
 ---
 

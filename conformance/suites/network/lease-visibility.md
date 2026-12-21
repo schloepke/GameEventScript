@@ -17,7 +17,7 @@ tags: [portable-api, network]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies [who sees a lease](../../../specs/Network.md#who-sees-a-lease): a lease shows only to a side that sees the
 entry it stands for. Steps and trace lines follow the [lease suite](leases.md); session 2 stands for another client.
@@ -26,7 +26,7 @@ entry it stands for. Steps and trace lines follow the [lease suite](leases.md); 
 
 ## Test: The lease of a hidden entry looks like no lease
 
-Another session leases entry 1, which the client sees, and entry 2, which it does not. The listing, a resolve, entry subscriptions and a store subscription show the lease of entry 1 only: entry 2 answers like entry 3, which is hidden and free, and entry 4, which does not exist. A request for any of these three is `#noRight`. *Since: Unreleased.*
+Another session leases entry 1, which the client sees, and entry 2, which it does not. The listing, a resolve, entry subscriptions and a store subscription show the lease of entry 1 only: entry 2 answers like entry 3, which is hidden and free, and entry 4, which does not exist. A request for any of these three is `#noRight`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -123,7 +123,7 @@ network:
 
 ## Test: A lease appears and disappears with its entry
 
-The leased entry 1 becomes visible, changes, is hidden and shown again, and is removed; entry 2 is free. Every time the client hears of the entry first and of its lease second, as two pushed frames. A change that leaves the entry visible sends no lease, and a lease that ends and begins while the entry is hidden sends nothing. *Since: Unreleased.*
+The leased entry 1 becomes visible, changes, is hidden and shown again, and is removed; entry 2 is free. Every time the client hears of the entry first and of its lease second, as two pushed frames. A change that leaves the entry visible sends no lease, and a lease that ends and begins while the entry is hidden sends nothing. *Since: 0.7.0.*
 
 ### Case description
 
@@ -248,7 +248,7 @@ network:
 
 ## Test: Other party values show and hide leases
 
-Without party values the client sees no entry and no lease. Each new user, an administrator and the logout show and hide the leases with their entries, after them; an administrator who becomes another one hears nothing. *Since: Unreleased.*
+Without party values the client sees no entry and no lease. Each new user, an administrator and the logout show and hide the leases with their entries, after them; an administrator who becomes another one hears nothing. *Since: 0.7.0.*
 
 ### Case description
 
@@ -358,7 +358,7 @@ network:
 
 ## Test: Any view of the entry shows its lease
 
-The client sees its own entries in full and archived ones through a filtered projection, and the lease of an entry that either view shows. Two entries that swap their places in the projection swap their leases too, and an entry that leaves the full view takes its lease with it, although the client subscribes only to the projection. Seeing an entry through the projection gives no right to lease it. *Since: Unreleased.*
+The client sees its own entries in full and archived ones through a filtered projection, and the lease of an entry that either view shows. Two entries that swap their places in the projection swap their leases too, and an entry that leaves the full view takes its lease with it, although the client subscribes only to the projection. Seeing an entry through the projection gives no right to lease it. *Since: 0.7.0.*
 
 ### Case description
 
@@ -452,7 +452,7 @@ network:
 
 ## Test: A lease line adds its own rule and view
 
-The full record shows only the leases of team 2, or every one to an administrator, and a projection without the user shows those of the teams below. Both views need the entry as well: a lease whose own rule holds stays hidden with its entry, and a lease whose entry shows stays hidden by its rule, as missing and never as not visible. *Since: Unreleased.*
+The full record shows only the leases of team 2, or every one to an administrator, and a projection without the user shows those of the teams below. Both views need the entry as well: a lease whose own rule holds stays hidden with its entry, and a lease whose entry shows stays hidden by its rule, as missing and never as not visible. *Since: 0.7.0.*
 
 ### Case description
 
@@ -553,7 +553,7 @@ network:
 
 ## Test: Without a source of the entries no lease is visible
 
-The client subscribes to the leases before the owner registers a source of the leased type, and sees none. Once the owner registers it, the lease of the visible entry arrives. *Since: Unreleased.*
+The client subscribes to the leases before the owner registers a source of the leased type, and sees none. Once the owner registers it, the lease of the visible entry arrives. *Since: 0.7.0.*
 
 ### Case description
 
@@ -613,7 +613,7 @@ network:
 
 ## Test: The packets of a lease that follows its entry
 
-One commit shows a leased entry and a second hides it. Each sends the frame of the entry's store and then that of the lease's, although the lease's store comes first in the network; the hidden entry is `notVisible` and its lease `missing`. *Since: Unreleased.*
+One commit shows a leased entry and a second hides it. Each sends the frame of the entry's store and then that of the lease's, although the lease's store comes first in the network; the hidden entry is `notVisible` and its lease `missing`. *Since: 0.7.0.*
 
 ### Case description
 

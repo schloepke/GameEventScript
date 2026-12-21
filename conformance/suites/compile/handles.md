@@ -17,7 +17,7 @@ tags: [handles, schemas, linking, diagnostics]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify where scripts may name [handle types](../../../specs/Language.md#handles), the diagnostics
 `validate.unknownHandleType`, `validate.invalidHandleUse`, `validate.invalidProjection` and
@@ -277,7 +277,7 @@ error:
 
 ## Test: a state member of a stateless type
 
-A type without `of` has no state: a member other than `id`, `version` and `root` is `validate.invalidHandleUse`, whose message names the missing `of :State`. *Since: Unreleased.*
+A type without `of` has no state: a member other than `id`, `version` and `root` is `validate.invalidHandleUse`, whose message names the missing `of :State`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -318,7 +318,7 @@ error:
 
 ## Test: reading a stateless type as a schema
 
-`as :State` reads state, so it is `validate.invalidHandleUse` on a stateless type. *Since: Unreleased.*
+`as :State` reads state, so it is `validate.invalidHandleUse` on a stateless type. *Since: 0.7.0.*
 
 ### Case description
 
@@ -870,7 +870,7 @@ errors:
 
 ## Test: the host's handle type must have the compiled state schema
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The link hash covers the state schema: a host whose `:Contact` has another field range fails loading `@Target` with `link.mismatchedHandleType`, although id and version are the same and the Program reads no state.
 
@@ -914,7 +914,7 @@ errors:
 
 ## Test: an internal type keyed by an external root links against the root's schema
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `@Crew` is an internal store keyed by the external `@Hull`; its root link goes through the `@Hull` handle type, so a
 host whose `@Hull` has another id form fails loading with `link.mismatchedHandleType` before any entry exists.

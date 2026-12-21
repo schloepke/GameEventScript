@@ -50,7 +50,7 @@ GameEventScript Network Sockets (optional)
   TCP, WebSocket and UDP transports (.NET 8 sockets; SwiftNIO)
   -> depends only on GameEventScript Network and Runtime; no portable module depends on it
 
-TypeScript client (npm, Since: Unreleased)
+TypeScript client (npm, Since: 0.7.0)
   @gameeventscript/runtime: values, messages, message/value JSON, schema wire primitives, generation layout
   @gameeventscript/network: network client end, message transports, store caches, static stores
   -> network depends only on runtime; no compiler, VM, host or server; see TypeScript below
@@ -231,7 +231,7 @@ It owns snapshots of all inputs needed after an operation returns.
 | `WithDebugInfo(options)` | Replaces the debug emission mask. `None`, `DebugSymbols`, `SourceMap`, and `SourceArchive` are independent flags; `All` is their union. |
 | `WithProgramVersion(version)` | Sets the exact unsigned 64-bit application program version; zero means development/unspecified. |
 | `WithExternalTypeCatalog(catalog)` | Sets the immutable declarative catalog used for compile-time resolution. The catalog is required when configured and contains no runtime callbacks. |
-| `WithHandleTypes(types)` | Declares the [handle types](#handle-api) the sources may name. *Since: Unreleased.* |
+| `WithHandleTypes(types)` | Declares the [handle types](#handle-api) the sources may name. *Since: 0.7.0.* |
 | `Compile(options)` | Parses all added sources as one compilation, validates, optimizes, materializes an immutable Program, and validates that Program before returning it. Sources retain their AddScript order and source IDs. |
 
 `CompileOptions` is an immutable or snapshot-at-call value containing
@@ -289,7 +289,7 @@ The Program also reports `EntryBytesOf(typeName)` (Swift `entryBytes(of:)`): the
 [logical bytes](HostRuntime.md#logical-bytes) of one entry of an internal store type it
 declares, named without `@`, with a Text key at its maximum length and every List full,
 the value a script reads as `@Name[:entryBytes]`; 0 when it declares no internal type of
-that name. A null name is an invalid argument. *Since: Unreleased.*
+that name. A null name is an invalid argument. *Since: 0.7.0.*
 
 Segments and sections are read-only: they have no public constructors, because
 only the Compiler and the binary Reader create Programs
@@ -319,7 +319,7 @@ The portable segment model contains these data records and operations:
   `RequiredTagAlternatives`, Swift `requiredTagAlternatives`; empty without
   alternatives; **Since: 0.6.0**) and the ascending indices of its `resolved`
   arguments (C# `ResolvedArguments`, Swift `resolvedArguments`; empty without
-  them; **Since: Unreleased**).
+  them; **Since: 0.7.0**).
 - `CodeSegment`: ordered 16-byte logical instructions; `Count`/`Length` and
   indexed access do not expose mutable program storage.
 
@@ -362,7 +362,7 @@ predicate operations never use locale; formatting returns canonical GES text.
 
 > **Since: 0.6.0** — `UnitPascal` through `UnitCoulomb`
 
-> **Since: Unreleased** — `UnitByte` through `UnitMeterPerWatt`, `parse.ambiguousUnit`
+> **Since: 0.7.0** — `UnitByte` through `UnitMeterPerWatt`, `parse.ambiguousUnit`
 
 `QuantityUnit` has one member per defined UnitId: C# `UnitNone`, `UnitDegree`,
 `UnitMeter`, `UnitSecond`, `UnitMeterPerSecond`, `UnitMeterPerSecondSquared`,
@@ -475,7 +475,7 @@ defined by [Host runtime](HostRuntime.md).
 | `CreateSignatureId(name, parameters)` | Returns canonical `Name(label,...)` from normalized content. |
 | `Matches(message)` | True exactly when normalized name and complete signature ID are equal ordinally. Message tags and values are ignored. |
 | `CreateMessage(values)` | Binds values in parameter order. Returns absence when arity does not match, the signature is Empty or it names a system endpoint. |
-| `CreateMessage(values, tags)` | The same binding with [checked tags](#message-tags) (absent means none), without checking the name, labels or tags again (*Since: Unreleased*, [message derivation](#message-derivation)). |
+| `CreateMessage(values, tags)` | The same binding with [checked tags](#message-tags) (absent means none), without checking the name, labels or tags again (*Since: 0.7.0*, [message derivation](#message-derivation)). |
 | `WithArguments(values...)` | Same binding, but invalid arity or a system endpoint is a synchronous argument error. |
 
 Signature equality and hashing use canonical signature content. `Empty` is a
@@ -505,7 +505,7 @@ Human formatting is diagnostic only and must not be parsed as transport.
 
 ### Message tags
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `MessageTags` (C# `GesMessageTags`, Swift `GesMessageTags`) holds checked delivery
 tags: normalized, unique and in first-occurrence order, immutable and reusable for
@@ -524,7 +524,7 @@ tags.
 
 ### Message derivation
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A message can be derived from checked parts so that only what is new is checked.
 Every derived message equals, hashes, formats and serializes exactly like the
@@ -559,9 +559,9 @@ struct or another compact representation. Public factory operations create:
   copy-on-write array);
 - immutable List and Map;
 - Handler signature and Message;
-- immutable Record by type name and ordered fields, or [lazily from a record source](#lazy-records) (*Since: Unreleased*);
-- [handles](#handle-api) (*Since: Unreleased*);
-- [date and time values](#date-and-time-values) (*Since: Unreleased*);
+- immutable Record by type name and ordered fields, or [lazily from a record source](#lazy-records) (*Since: 0.7.0*);
+- [handles](#handle-api) (*Since: 0.7.0*);
+- [date and time values](#date-and-time-values) (*Since: 0.7.0*);
 - External values through the external-type boundary.
 
 Factory operations snapshot mutable arrays/maps before returning. The portable
@@ -596,7 +596,7 @@ the member read never run host code.
 A `ValueMap` can be traversed in canonical key order; `Length`, `Key(index)` and
 `Value(index)` are its minimal form.
 
-> **Since: Unreleased** — handle keys
+> **Since: 0.7.0** — handle keys
 
 A Map key is a Text or a [handle](#handle-api). Handle keys follow every Text key, in handle order. `Key(index)` of a
 handle key is the handle's text form; `HandleKey(index)` (Swift `handleKey(at:)`) returns the handle and null for a
@@ -607,7 +607,7 @@ entry of an equal key wins. A handle key keeps the version it was created with; 
 
 #### Date and time values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The seven [date and time types](Semantics/Time.md) have value types of the same names in the Runtime: `GesInstant`,
 `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and `GesDuration`, C# `readonly struct`s in the
@@ -640,7 +640,7 @@ and the six other factories of the same names (Swift `GesValue.instant(_:)`, `.d
 
 #### Lazy records
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A lazy Record is a Record whose fields an embedding's record source reads on demand, so that a message built from a
 model costs no map and a handler that reads a few fields reads only those. `GesValue.GesRecord(IGesRecordSource source)`
@@ -678,7 +678,7 @@ returns an eager Record.
 
 #### Free data
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 `GesDataMap` and `GesDataList` hold free data: an immutable plain Map or List whose values contain no external value
 anywhere inside, not in nested Lists, Maps, Records or Message arguments. Generated
@@ -689,7 +689,7 @@ it. `GesHandlerSet` holds the distinct signatures of a `:HandlerSet` in their or
 with a trap: C# throws `ArgumentException` and `TryCreate` returns `null`, Swift `init(_:)` throws `.invalidArgument`
 (`try?` gives nil). Values, documents and JSON never reach that failure: a document reports `document.duplicateKey` and
 the value JSON rejects the set. It offers `Length` (Swift `count`), `signatures` in Swift, an indexer, `Contains`, `FromValue`/`init?(value:)`,
-`ToValue()` and enumeration in order; equality compares the signatures in order. *Since: Unreleased* — `GesDataValue`,
+`ToValue()` and enumeration in order; equality compares the signatures in order. *Since: 0.7.0* — `GesDataValue`,
 `GesHandlerSet`.
 
 | Operation | C# | Swift |
@@ -866,14 +866,14 @@ rules of `parse` and `parse strict` as owned by
 | lenient | `GesValue GesValue.ParseLiteral(string input)` | `GesValue(literal:) throws` |
 | strict | `GesValue? GesValue.ParseLiteralStrict(string input)` | `GesValue(strictLiteral:) throws`, failable |
 
-A [type value](Language.md#type-values) *(Since: Unreleased)* holds one type reference:
+A [type value](Language.md#type-values) *(Since: 0.7.0)* holds one type reference:
 
 | Concept | C# | Swift |
 | --- | --- | --- |
 | reference | `sealed class GesTypeReference` with `Kind` (`GesTypeReferenceKind`: `BuiltIn`, `Custom`, `Handle`, `List`), `Name`, `Unit` (the unit of `:Quantity(unit)`, else `UnitNone`), `Projection` (the projection of a handle type or empty), `Element`, `Max` and `IsExact` (the element and bound of a List type such as `:List(:Actor) max 3`, else null, null and false), `Text` (the canonical text, such as `:Quantity(m/s)`), `static Parse(text)`, `ToString()`; `IEquatable<GesTypeReference>` by `Text` | `struct GesTypeReference` with `kind` (`GesTypeReferenceKind`: `.builtIn`, `.custom`, `.handle`, `.list`), `name`, `unit`, `projection`, `element`, `max`, `isExact`, `text`, `init(parsing:) throws`, `description`; `Hashable`, `Sendable`, `Codable` |
 | value | `GesValue.GesType(reference)`, `ValueKind == GesBytecodeTypeKind.Type`, `TypeReference` (null for another kind) | `GesValue.type(_:)`, `kind == .type`, `typeReference` |
 
-A [handler set](Language.md#handler-sets) *(Since: Unreleased)* holds distinct message signatures in order:
+A [handler set](Language.md#handler-sets) *(Since: 0.7.0)* holds distinct message signatures in order:
 
 | Concept | C# | Swift |
 | --- | --- | --- |
@@ -903,7 +903,7 @@ with an optional schema reference, read from and printed to `.gesd` text.
 | root, schema, entries | `Value`, `Schema`, `Entries` | `value`, `schema`, `entries` |
 | schema reference | `sealed record GesDocumentSchema(GesDocumentSchemaKind Kind, string Name)` | `struct GesDocumentSchema` with `kind`, `name`, `.type(_:)`, `.file(_:)` |
 | schema kind | `enum GesDocumentSchemaKind { Type, File }` | `enum GesDocumentSchemaKind { case type, file }` |
-| layout options | `sealed record GesDocumentFormat` with `Indentation`, `LineWidth`, `PrefixedUnits`, `Blocks` *(Since: Unreleased)* | `struct GesDocumentFormat` with `indentation`, `lineWidth`, `prefixedUnits`, `blocks` *(Since: Unreleased)*; `init(indentation:lineWidth:prefixedUnits:blocks:)` |
+| layout options | `sealed record GesDocumentFormat` with `Indentation`, `LineWidth`, `PrefixedUnits`, `Blocks` *(Since: 0.7.0)* | `struct GesDocumentFormat` with `indentation`, `lineWidth`, `prefixedUnits`, `blocks` *(Since: 0.7.0)*; `init(indentation:lineWidth:prefixedUnits:blocks:)` |
 | reading error | `GesDocumentException` with `Code`, `Line`, `Column`, `LimitName`, `Limit`, `Path` | `GesDocumentError` with `code`, `line`, `column`, `limitName`, `limit`, `path`, `message` |
 | single-value printer | `string GesValue.Format(GesDocumentFormat? format = null)` | `GesValue.formatted(_:) throws -> String` |
 
@@ -925,7 +925,7 @@ clamped to that range. Equality compares the root values and schema references.
 
 #### Stores
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 A [store](Documents.md#the-store-model) is one read API whatever its source: it is read from named roots through
 a host-provided file source, or from root handles through a versioned source; Runtime does no file I/O.
@@ -941,11 +941,11 @@ a host-provided file source, or from root handles through a versioned source; Ru
 | source | `interface IGesStoreSource` with `GesStoreFile Read(GesHandle root, string path)` | `protocol GesStoreSource` with `read(root:path:) throws -> GesStoreFile` |
 | read from handles | `static GesStore GesStore.Read(GesHandleType type, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_:roots:source:dependencies:) throws` |
 | read several types from handles | `static IReadOnlyList<GesStore> GesStore.Read(IReadOnlyList<GesHandleType> types, IReadOnlyList<GesStoreSourceRoot> roots, IGesStoreSource source, IReadOnlyList<GesStore>? dependencies = null)` | `static func GesStore.read(_ types: [GesHandleType], roots:source:dependencies:) throws -> [GesStore]` |
-| read a state document *(Since: Unreleased)* | `static GesValue GesStore.ReadState(GesHandleType type, string text, IReadOnlyList<GesStore>? stores = null)` | `static func GesStore.readState(_ type: GesHandleType, text: String, stores: [GesStore] = []) throws -> GesValue` |
+| read a state document *(Since: 0.7.0)* | `static GesValue GesStore.ReadState(GesHandleType type, string text, IReadOnlyList<GesStore>? stores = null)` | `static func GesStore.readState(_ type: GesHandleType, text: String, stores: [GesStore] = []) throws -> GesValue` |
 | store | `sealed class GesStore : IGesHandleResolver` with `Type`, `Sources`, `Entries`, `this[id]`, `Module(name)`, `Index(projection)`, `Contains(handle)` | `final class GesStore: GesHandleResolver` with `type`, `sources`, `entries`, `subscript(_:)`, `module(_:)`, `index(_:)`, `contains(_:)` |
-| create *(Since: Unreleased)* | `static GesStore GesStore.Create(GesHandleType type, IEnumerable<(GesHandle Handle, GesValue State)> entries)` | `convenience init(_ type: GesHandleType, entries: [(handle: GesHandle, state: GesValue)]) throws` |
-| print *(Since: Unreleased)* | `string Print(GesDocumentFormat? format = null)` | `func text(format: GesDocumentFormat = .init()) throws -> String` |
-| print several types *(Since: Unreleased)* | `static string GesStore.Print(IReadOnlyList<GesStore> stores, GesDocumentFormat? format = null)` | `static func GesStore.text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String` |
+| create *(Since: 0.7.0)* | `static GesStore GesStore.Create(GesHandleType type, IEnumerable<(GesHandle Handle, GesValue State)> entries)` | `convenience init(_ type: GesHandleType, entries: [(handle: GesHandle, state: GesValue)]) throws` |
+| print *(Since: 0.7.0)* | `string Print(GesDocumentFormat? format = null)` | `func text(format: GesDocumentFormat = .init()) throws -> String` |
+| print several types *(Since: 0.7.0)* | `static string GesStore.Print(IReadOnlyList<GesStore> stores, GesDocumentFormat? format = null)` | `static func GesStore.text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String` |
 | entry | `sealed class GesStoreEntry` with `Id`, `Handle`, `Value`, `Origin` | `struct GesStoreEntry` with `id`, `handle`, `value`, `origin` |
 | error | `GesStoreException` with `Diagnostics` and a constant per `store.*` code | `GesStoreError` with `diagnostics` and a static constant per code |
 | diagnostic | `sealed class GesStoreDiagnostic` with `Code`, `Message`, `Location`, `FieldPath`, `Other`, `Suggestion` | `struct GesStoreDiagnostic` with `code`, `message`, `location`, `fieldPath`, `other`, `suggestion` |
@@ -963,7 +963,7 @@ unknown id yields null (Swift nil), an unknown module an empty list. `Index(proj
 entries in id order, through a [filtered projection](Schemas.md#filtered-projections) only those whose state passes its rule, each carrying the projection and its version; a projection of another state schema throws
 `ArgumentException` (Swift `GesApiError.invalidArgument`).
 
-*Since: Unreleased* — creating and printing. `Create` builds a store from handles and states as
+*Since: 0.7.0* — creating and printing. `Create` builds a store from handles and states as
 [Documents](Documents.md#creating-and-printing-stores) describes, without files and without a host; `Print` (Swift `text`)
 prints one store or the stores of several types as one store document, the text a host owning the same entries prints
 with `PrintStores`. A type without a state or an internal type, a handle that does not fit the type or carries a
@@ -973,7 +973,7 @@ stores; printing one network cache throws `InvalidOperationException` (Swift `Ge
 example, a server that keeps entries in a database prints them with
 `GesStore.Create(type, rows).Print()` (Swift `try GesStore(type, entries: rows).text()`).
 
-*Since: Unreleased* — reading from handles. The source overload reads every root as
+*Since: 0.7.0* — reading from handles. The source overload reads every root as
 [Documents](Documents.md#reading-from-handles) describes: it asks the source for each file by the root
 handle and the file's root-relative path. A root handle names its source logically, carries no part and may
 carry a version or a ref; root handles must be distinct; otherwise C# throws `ArgumentException` and Swift
@@ -999,8 +999,8 @@ GES schemas ([Schemas](Schemas.md)) live in Runtime. Apart from the value path, 
 | document check by header | `CheckDocument(text, parameters)` | `checkDocument(_:parameters:)` |
 | document read as a model reads it | `sealed class GesSchemaDocument` with `static Read(schemas, text, params expected)`, `Schema`, `Value`, `Locate(GesWireException)` and the constant `SchemaMismatch` | `struct GesSchemaDocument` with `init(_:schemas:expected:) throws(GesDocumentError)`, `schema`, `value`, `error(for:)` and the constant `schemaMismatch` |
 | document printed as a model prints it | `static string GesSchemaDocument.Print(schemas, record, GesDocumentFormat? format = null)` | `static func GesSchemaDocument.text(_:schemas:format:) throws(GesApiError) -> String` |
-| description | `sealed class GesSchema` with `Name`, `Kind`, `WireGroup`, `ModelGroup`, `IsAbstract`, `PackedWidth`, `PackedBits`, `Source`, `Takes`, `Hash`, `CanonicalForm`, `Parameters`, `Fields`, `ComputedFields`, `Constants`, `Tags`, `Members`, `Bind(parameters)`, `BindReached(parameters)` (binds a type that a root reaches without checking the anchors only an enclosing record holds, as generated code does; [dependent fields](Schemas.md#dependent-fields), *Since: Unreleased*), `CheckDocument(text, parameters)` | `final class GesSchema` with `name`, `kind`, `wireGroup`, `modelGroup`, `isAbstract`, `packedWidth`, `packedBits`, `source`, `takes`, `hash`, `canonicalForm`, `parameters`, `fields`, `computedFields`, `constants`, `tags`, `members`, `bind(parameters:)`, `bindReached(parameters:)`, `checkDocument(_:parameters:)` |
-| description parts | `enum GesSchemaKind`, `GesSchemaTypeKind`, `GesSchemaDefaultKind` (`Number`, `Boolean`, `Tag`, `Field`, `Record`, `Empty` and `Text`, a text literal whose text `GesSchemaDefaultInfo.Name` holds; *Since: Unreleased — `Text`*), `GesSchemaTypeBound`, `GesSchemaAnchorKind`, `GesSchemaBlockPart` (`None`, `Word`, `Value`, `Body`; *Since: Unreleased*); `sealed class GesSchemaParameterInfo`, `GesSchemaConstantInfo` (a `let` with `Name`, `Kind`, `Unit`, `IsInteger` and `Value`), `GesSchemaFieldInfo` (with `Default` and `Block`, the field's [block marker](Schemas.md#block-forms)), `GesSchemaDefaultInfo` (a field's `default` with `Kind`, `Number`, `Boolean`, `Name` and `Entries`, the fields of a record literal), `GesSchemaDefaultEntryInfo` (with `Name` and `Value`), `GesSchemaTakeInfo` (a `with` with `Schema`, `IsAllOptional`, `Without` and `IsUnchanged`), `GesSchemaComputedFieldInfo` (a field written `computed by` with `Name`, `Kind`, `Unit`, `IsInteger` (written [`integer`](Schemas.md#computed-integers), *Since: Unreleased*), `IsOptional` and `Expression`, the prefix form of the canonical form), `GesSchemaType` (with `TagSet`, the name of a declared tag set, `Union`, the name of a named union the type stands for alone or empty, `Named`, the name of the named type of one alternative it was written as or empty, `Label`, the label of a union alternative, `Depth`, the depth of a recursive List or 0, `IsExact`, true for a fixed List `exactly n`, `IsUntrimmed`, true for a Text written [`untrimmed`](Schemas.md#untrimmed-text) (*Since: Unreleased*), `DurationForm`, the `GesSchemaDurationForm` (`Full`, `Exact` or `Calendar`) of a [Duration](Schemas.md#date-and-time) (*Since: Unreleased*), and `Projection`, the projection of a handle written `@Name(:P)` or null, and `Within`, the filtered projection of a [handle written `@Name in :P`](Schemas.md#restricted-handles) or null (*Since: Unreleased — `Within`*); for [dependent fields](Schemas.md#dependent-fields) `Bound`, the kind of type a `:Type` holds (`Any`, `Handle`, `Schema` or `Named`), `BoundType`, the named type of `:Type of :Name` or empty, `AnchorKind` and `Anchor`, the field a constraint names, `AnchorList`, the List `l` of `name in h.l` and `covering h.l by …` or empty (*Since: Unreleased — `AnchorList`*), `Roots`, `IsRelative`, `RelativeTo` and `RelativeToEnclosing`), `GesSchemaAxisInfo`; `readonly struct GesSchemaBound` with `ToDouble()` | `enum GesSchemaKind`, `GesSchemaTypeKind`, `GesSchemaDefaultKind` (with `.text`, whose text `name` holds), `GesSchemaTypeBound`, `GesSchemaAnchorKind`, `GesSchemaBlockPart` (`.none`, `.word`, `.value`, `.body`); `struct GesSchemaParameterInfo`, `GesSchemaConstantInfo` (with `name`, `kind`, `unit`, `isInteger` and `value`), `GesSchemaFieldInfo` (with `defaultValue` and `block`), `GesSchemaDefaultInfo` (with `kind`, `number`, `boolean`, `name` and `entries`), `GesSchemaDefaultEntryInfo` (with `name` and `value`), `GesSchemaTakeInfo` (with `schema`, `isAllOptional`, `without` and `isUnchanged`), `GesSchemaComputedFieldInfo` (with `name`, `kind`, `unit`, `isInteger`, `isOptional` and `expression`), `GesSchemaType` (with `tagSet`, `union`, `named`, `label`, `depth`, `isExact`, `durationForm` (`GesSchemaDurationForm` `.full`, `.exact`, `.calendar`), `projection`, `within`, `bound`, `boundType`, `anchorKind`, `anchor`, `anchorList`, `roots`, `isRelative`, `relativeTo` and `relativeToEnclosing`), `GesSchemaAxisInfo`, `GesSchemaBound` with `doubleValue` |
+| description | `sealed class GesSchema` with `Name`, `Kind`, `WireGroup`, `ModelGroup`, `IsAbstract`, `PackedWidth`, `PackedBits`, `Source`, `Takes`, `Hash`, `CanonicalForm`, `Parameters`, `Fields`, `ComputedFields`, `Constants`, `Tags`, `Members`, `Bind(parameters)`, `BindReached(parameters)` (binds a type that a root reaches without checking the anchors only an enclosing record holds, as generated code does; [dependent fields](Schemas.md#dependent-fields), *Since: 0.7.0*), `CheckDocument(text, parameters)` | `final class GesSchema` with `name`, `kind`, `wireGroup`, `modelGroup`, `isAbstract`, `packedWidth`, `packedBits`, `source`, `takes`, `hash`, `canonicalForm`, `parameters`, `fields`, `computedFields`, `constants`, `tags`, `members`, `bind(parameters:)`, `bindReached(parameters:)`, `checkDocument(_:parameters:)` |
+| description parts | `enum GesSchemaKind`, `GesSchemaTypeKind`, `GesSchemaDefaultKind` (`Number`, `Boolean`, `Tag`, `Field`, `Record`, `Empty` and `Text`, a text literal whose text `GesSchemaDefaultInfo.Name` holds; *Since: 0.7.0 — `Text`*), `GesSchemaTypeBound`, `GesSchemaAnchorKind`, `GesSchemaBlockPart` (`None`, `Word`, `Value`, `Body`; *Since: 0.7.0*); `sealed class GesSchemaParameterInfo`, `GesSchemaConstantInfo` (a `let` with `Name`, `Kind`, `Unit`, `IsInteger` and `Value`), `GesSchemaFieldInfo` (with `Default` and `Block`, the field's [block marker](Schemas.md#block-forms)), `GesSchemaDefaultInfo` (a field's `default` with `Kind`, `Number`, `Boolean`, `Name` and `Entries`, the fields of a record literal), `GesSchemaDefaultEntryInfo` (with `Name` and `Value`), `GesSchemaTakeInfo` (a `with` with `Schema`, `IsAllOptional`, `Without` and `IsUnchanged`), `GesSchemaComputedFieldInfo` (a field written `computed by` with `Name`, `Kind`, `Unit`, `IsInteger` (written [`integer`](Schemas.md#computed-integers), *Since: 0.7.0*), `IsOptional` and `Expression`, the prefix form of the canonical form), `GesSchemaType` (with `TagSet`, the name of a declared tag set, `Union`, the name of a named union the type stands for alone or empty, `Named`, the name of the named type of one alternative it was written as or empty, `Label`, the label of a union alternative, `Depth`, the depth of a recursive List or 0, `IsExact`, true for a fixed List `exactly n`, `IsUntrimmed`, true for a Text written [`untrimmed`](Schemas.md#untrimmed-text) (*Since: 0.7.0*), `DurationForm`, the `GesSchemaDurationForm` (`Full`, `Exact` or `Calendar`) of a [Duration](Schemas.md#date-and-time) (*Since: 0.7.0*), and `Projection`, the projection of a handle written `@Name(:P)` or null, and `Within`, the filtered projection of a [handle written `@Name in :P`](Schemas.md#restricted-handles) or null (*Since: 0.7.0 — `Within`*); for [dependent fields](Schemas.md#dependent-fields) `Bound`, the kind of type a `:Type` holds (`Any`, `Handle`, `Schema` or `Named`), `BoundType`, the named type of `:Type of :Name` or empty, `AnchorKind` and `Anchor`, the field a constraint names, `AnchorList`, the List `l` of `name in h.l` and `covering h.l by …` or empty (*Since: 0.7.0 — `AnchorList`*), `Roots`, `IsRelative`, `RelativeTo` and `RelativeToEnclosing`), `GesSchemaAxisInfo`; `readonly struct GesSchemaBound` with `ToDouble()` | `enum GesSchemaKind`, `GesSchemaTypeKind`, `GesSchemaDefaultKind` (with `.text`, whose text `name` holds), `GesSchemaTypeBound`, `GesSchemaAnchorKind`, `GesSchemaBlockPart` (`.none`, `.word`, `.value`, `.body`); `struct GesSchemaParameterInfo`, `GesSchemaConstantInfo` (with `name`, `kind`, `unit`, `isInteger` and `value`), `GesSchemaFieldInfo` (with `defaultValue` and `block`), `GesSchemaDefaultInfo` (with `kind`, `number`, `boolean`, `name` and `entries`), `GesSchemaDefaultEntryInfo` (with `name` and `value`), `GesSchemaTakeInfo` (with `schema`, `isAllOptional`, `without` and `isUnchanged`), `GesSchemaComputedFieldInfo` (with `name`, `kind`, `unit`, `isInteger`, `isOptional` and `expression`), `GesSchemaType` (with `tagSet`, `union`, `named`, `label`, `depth`, `isExact`, `durationForm` (`GesSchemaDurationForm` `.full`, `.exact`, `.calendar`), `projection`, `within`, `bound`, `boundType`, `anchorKind`, `anchor`, `anchorList`, `roots`, `isRelative`, `relativeTo` and `relativeToEnclosing`), `GesSchemaAxisInfo`, `GesSchemaBound` with `doubleValue` |
 | parameters | `sealed class GesSchemaParameters` with `With(name, literal)`, `With(name, long, unit)`, `With(name, double, unit)` | `final class GesSchemaParameters` with `with(_:literal:)`, `with(_:_:unit:)` |
 | bound schema | `sealed class GesBoundSchema` with `Schema`, `Name`, `MaxByteCount`, `Hash`, `BindingHash`, `HasKey`, `Field(path)`, `Member(name)`, `MemberIndex(name)` | `final class GesBoundSchema` with `schema`, `name`, `maxByteCount`, `hash`, `bindingHash`, `hasKey`, `field(_:)`, `member(_:)`, `memberIndex(_:)` |
 | field handle | `readonly struct GesSchemaField` with `Path` | `struct GesSchemaField` with `path` |
@@ -1013,7 +1013,7 @@ GES schemas ([Schemas](Schemas.md)) live in Runtime. Apart from the value path, 
 | bit reader | `ref struct GesBitReader(ReadOnlySpan<byte>, byteLimit)`: `BitPosition`, `RemainingBits`, `Read(width, path)`, `ReadBytes`, `Require`, `Seek`, `Finish` | `struct GesBitReader(data:byteLimit:)`: `bitPosition`, `remainingBits`, `read(_:path:)`, `readBytes(into:path:)`, `readBytes(_:into:path:)` into a `[UInt8]` that keeps its capacity, `require(_:path:)`, `seek(to:)`, `finish()` |
 | wire rules | `static class GesWireRules`: `IsValidUtf8`, `IsTagName`, `QuantizedIndex`, `WrappedQuantizedIndex`, `QuantizedValue`, `WrappedIndex`, `WriteDeltaRange`, `ReadDeltaRange`, `WriteText`, `ReadText` | `enum GesWireRules`: `isValidUTF8(_:)`, `isTagName(_:)`, `quantizedIndex(_:lowerValue:upperValue:tenPower:numerator:lower:path:)`, `wrappedQuantizedIndex(_:tenPower:numerator:lower:period:path:)`, `quantizedValue(_:lower:numerator:tenPower:)`, `wrappedIndex(_:lower:period:)`, `writeDeltaRange(_:index:held:maxIndex:wrapping:deltaRange:deltaWidth:width:)`, `readDeltaRange(_:held:maxIndex:wrapping:deltaRange:deltaWidth:width:path:)`, `writeText(_:_:width:maxCount:path:)`, `readText(_:width:maxCount:current:path:)` |
 | deltas | `static GesSchemaDelta.Encode(schema, record, baseline, buffer)`, `Decode(schema, delta, baseline, buffer, byteLimit)` returning `GesSchemaDeltaDecoded` with `ByteCount`, `DeltaByteCount` | `GesSchemaDelta.encode(_:record:baseline:into:)`, `decode(_:delta:baseline:into:byteLimit:)` returning `GesSchemaDeltaDecoded` with `byteCount`, `deltaByteCount` |
-| value path (Runtime) | `static GesSchemaValues.Encode`, `Decode` returning `GesSchemaDecoded`, `ReadKey`, each `Encode` and `Decode` also with a baseline value, and the [lenient read](Schemas.md#lenient-read) `CompleteMessage(schema, message)` for a `GesSchema` or a `GesBoundSchema`; `TrimText(text)` returning a Text without the [white space at both ends](Schemas.md#untrimmed-text), the same instance when there is none (*Since: Unreleased*) | `GesSchemaValues.encode`, `decode` returning `GesSchemaDecoded`, `readKey`, each `encode` and `decode` also with `baseline:`, and `completeMessage(_:_:)` for both; `trimText(_:)` |
+| value path (Runtime) | `static GesSchemaValues.Encode`, `Decode` returning `GesSchemaDecoded`, `ReadKey`, each `Encode` and `Decode` also with a baseline value, and the [lenient read](Schemas.md#lenient-read) `CompleteMessage(schema, message)` for a `GesSchema` or a `GesBoundSchema`; `TrimText(text)` returning a Text without the [white space at both ends](Schemas.md#untrimmed-text), the same instance when there is none (*Since: 0.7.0*) | `GesSchemaValues.encode`, `decode` returning `GesSchemaDecoded`, `readKey`, each `encode` and `decode` also with `baseline:`, and `completeMessage(_:_:)` for both; `trimText(_:)` |
 | dump | `static GesSchemaDump.Read(schema, data)`, also with a baseline record | `GesSchemaDump.read(_:data:)`, also with `baseline:` |
 
 `GesSchemaDocument` reads a document as [generated models](Schemas.md#model-documents) do: its header must name one of the
@@ -1025,7 +1025,7 @@ library's values.
 `Locate` places a `GesWireException` of converting it into a model at the deepest entry its path names, a List for an
 element, and keeps its code and path.
 
-*Since: Unreleased —* `Print` (Swift `text(_:schemas:format:)`) is its counterpart, which generated models use to print
+*Since: 0.7.0 —* `Print` (Swift `text(_:schemas:format:)`) is its counterpart, which generated models use to print
 their documents: it writes a Record of a concrete schema of the set with the header `:Schema(:Name)` of its type name and
 its entries in Record order in the [recommended layout](Documents.md#recommended-layout) of a checked document, nested
 records as Maps and the values the schema reads by name bare, as `ges document format --schema` writes them, and a Box,
@@ -1058,10 +1058,10 @@ depends on it, so a game never ships it. It is synchronous, reads no files and r
 | options | `sealed class GesSchemaGenerateOptions` with `Language`, `Namespace`, `Access`, `Values`, `CheckedExclusivity`, `Bindings`, `Documents`, `Stores`, `Split`, `Models`, `ExtendNamespace`, `SchemaSet`, `UseSchemaSet`, `Imports`, `MessageSuffix`, `UseModels` (a list of `GesSchemaUsedModels`) | `struct GesSchemaGenerateOptions` with `init(language:namespace:access:values:checkedExclusivity:bindings:documents:stores:split:models:extendNamespace:schemaSet:useSchemaSet:imports:messageSuffix:useModels:)` and the same properties |
 | used models | `sealed class GesSchemaUsedModels(string @namespace, IReadOnlyList<string> roots)` with `Namespace` and `Roots` | `struct GesSchemaUsedModels` with `init(namespace:roots:)`, `namespace` and `roots` |
 | split | `enum GesSchemaSplit` with `None`, `Schema`, `File` | `enum GesSchemaSplit` with `none`, `schema`, `file` |
-| target language | `enum GesSchemaLanguage` with `CSharp`, `Swift`, `TypeScript` (*Since: Unreleased*) | `enum GesSchemaLanguage` with `csharp`, `swift`, `typescript` (*Since: Unreleased*) |
+| target language | `enum GesSchemaLanguage` with `CSharp`, `Swift`, `TypeScript` (*Since: 0.7.0*) | `enum GesSchemaLanguage` with `csharp`, `swift`, `typescript` (*Since: 0.7.0*) |
 | access | `enum GesSchemaAccess` with `Public`, `Internal` | `enum GesSchemaAccess` with `public`, `internal` |
 | generation error | `GesGeneratorException` with `Code` | `GesGeneratorError` with `code`, `message` |
-| warnings | `Warnings(set, roots, parameters, options)` returning `IReadOnlyList<GesGeneratorWarning>`; `sealed class GesGeneratorWarning` with `Code`, `Message` (*Since: Unreleased*) | `warnings(_:roots:parameters:options:)` returning `[GesGeneratorWarning]`; `struct GesGeneratorWarning` with `code`, `message` (*Since: Unreleased*) |
+| warnings | `Warnings(set, roots, parameters, options)` returning `IReadOnlyList<GesGeneratorWarning>`; `sealed class GesGeneratorWarning` with `Code`, `Message` (*Since: 0.7.0*) | `warnings(_:roots:parameters:options:)` returning `[GesGeneratorWarning]`; `struct GesGeneratorWarning` with `code`, `message` (*Since: 0.7.0*) |
 
 The roots are schema, message or message set names of the set; a repeated root counts once, and an empty
 list fails with `generate.usage`. Errors of the sources, of binding and of parameters keep their `schema.*`
@@ -1070,7 +1070,7 @@ codes and types (`GesSchemaException`, `GesSchemaError`), so a root that names n
 unchecked exclusivity in Swift classes, as the CLI's defaults do. Equal inputs give identical text in every
 port.
 
-> **Since: Unreleased** — TypeScript
+> **Since: 0.7.0** — TypeScript
 
 `TypeScript` writes [TypeScript code](Schemas.md#typescript) for the ES modules `@gameeventscript/runtime` and
 `@gameeventscript/network`; the C# and Swift generators write identical text. Its wire code takes no
@@ -1080,7 +1080,7 @@ schema sets or shared models; those fail with `generate.usage`.
 `generate.clientOwnedStore` for each network whose client owns stores when TypeScript is generated (see
 [TypeScript networks](Schemas.md#typescript)). Generation itself never warns, and C# and Swift give no warnings.
 
-> **Since: Unreleased** — party values and visibility rules
+> **Since: 0.7.0** — party values and visibility rules
 
 The generated code of a network with [party values](Network.md#party-values) holds them in the nested type `Party`
 (C# `readonly struct`, Swift `struct`, TypeScript interface `<Network>_Party`) with `ToGesValue()` (Swift `toGesValue()`)
@@ -1098,13 +1098,13 @@ for `SetParty`, and every typed C# and Swift end of such a network gets `SetPart
 [model types](Schemas.md#model-types) of schema roots and the [model sets](Schemas.md#model-message-sets) of message set
 roots, where `Values` adds their plain values; any other root fails with `generate.usage`, and so do the wire-only options `CheckedExclusivity` and `Models`; `MessageSuffix` names the model messages as it names wire messages ([message type names](Schemas.md#message-type-names)); `Generate` rejects the model-only options
 `Bindings`, `Documents` and `Stores` with `generate.usage`. A reached type without a model type fails with `generate.unsupported`.
-`Stores` (*Since: Unreleased*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`. With `Values`, a model's
-`ToStoredValue()` (Swift `toStoredValue()`, *Since: Unreleased*) gives its value without computed fields, which a store
+`Stores` (*Since: 0.7.0*) adds the [model stores](Schemas.md#model-stores) and includes `Documents`. With `Values`, a model's
+`ToStoredValue()` (Swift `toStoredValue()`, *Since: 0.7.0*) gives its value without computed fields, which a store
 resolver, `Commit` or `Put` takes as it is; `ToGesValue()` carries them ([handles](HostRuntime.md#handles)).
 Message models and, with `Values`, schema models implement the Runtime's model protocols, so that libraries handle them
-generically ([generic code](Schemas.md#generic-code-over-models), *Since: Unreleased*).
+generically ([generic code](Schemas.md#generic-code-over-models), *Since: 0.7.0*).
 
-> **Since: Unreleased** — integer types
+> **Since: 0.7.0** — integer types
 
 Generated Swift models hold an integer in an `Int` or an `Int64` by its declared range, so that the same code builds and
 holds every value on 64-bit and 32-bit platforms (wasm32); the rule is owned by
@@ -1131,13 +1131,13 @@ The optional Sockets package (C# `GameEventScript.Network.Sockets`, .NET 8; Swif
 
 | Concept | C# | Swift |
 | --- | --- | --- |
-| declaration | `GesSchemaSet.Network(name)` returning `sealed class GesNetwork` with `Name`, `Routes`, `Owners`, `Subscriptions` (the `GesNetworkSubscription`s of the `subscribes` routes, *Since: Unreleased*), `TrimsText` (whether it says [`trim text from client`](Network.md#trimmed-text), *Since: Unreleased*), `Bind(parameters)` | `network(_:)` (throwing) returning `final class GesNetwork` with `name`, `routes`, `owners`, `subscriptions`, `trimsText`, `bind(parameters:)` |
-| subscription *(Since: Unreleased)* | `sealed class GesNetworkSubscription` with `Side` (the subscribing side), `Handle` (`GesHandleType`), `Projection` (`GesSchema?`, the subscribed view, null for the full state) | `final class GesNetworkSubscription` with `side`, `handle`, `projection` |
-| owner, one per [view](Network.md#owns-blocks) *(Since: Unreleased)* | `sealed class GesNetworkOwner` with `Side`, `Handle` (`GesHandleType`), `Projection` (`GesSchema?`, the projection the other side reads), `SendsState`, `AcceptsChanges` (the route accepts change requests from the other side) | `final class GesNetworkOwner` with `side`, `handle`, `projection` (`GesSchema?`), `sendsState`, `acceptsChanges` |
+| declaration | `GesSchemaSet.Network(name)` returning `sealed class GesNetwork` with `Name`, `Routes`, `Owners`, `Subscriptions` (the `GesNetworkSubscription`s of the `subscribes` routes, *Since: 0.7.0*), `TrimsText` (whether it says [`trim text from client`](Network.md#trimmed-text), *Since: 0.7.0*), `Bind(parameters)` | `network(_:)` (throwing) returning `final class GesNetwork` with `name`, `routes`, `owners`, `subscriptions`, `trimsText`, `bind(parameters:)` |
+| subscription *(Since: 0.7.0)* | `sealed class GesNetworkSubscription` with `Side` (the subscribing side), `Handle` (`GesHandleType`), `Projection` (`GesSchema?`, the subscribed view, null for the full state) | `final class GesNetworkSubscription` with `side`, `handle`, `projection` |
+| owner, one per [view](Network.md#owns-blocks) *(Since: 0.7.0)* | `sealed class GesNetworkOwner` with `Side`, `Handle` (`GesHandleType`), `Projection` (`GesSchema?`, the projection the other side reads), `SendsState`, `AcceptsChanges` (the route accepts change requests from the other side) | `final class GesNetworkOwner` with `side`, `handle`, `projection` (`GesSchema?`), `sendsState`, `acceptsChanges` |
 | route | `sealed class GesNetworkRoute` with `Index`, `Channel`, `Side`, `Verb`, `Root`, `DeliveryClass`, `RateMicroseconds` | `final class GesNetworkRoute` with the same properties in lower camel case |
 | route enums | `GesNetworkSide`, `GesNetworkVerb`, `GesNetworkClass` | the same enums |
 | bound network | `sealed class GesBoundNetwork` with `Network`, `Roots`, `Stores`, `FindStore(typeName)` and `FindStore(typeName, viewName)` ([choosing a view](Network.md#choosing-a-view)), `CanonicalForm`, `Hash` | `final class GesBoundNetwork` with `network`, `roots`, `stores`, `findStore(_:)`, `findStore(_:_:)`, `canonicalForm`, `hash` |
-| store *(Since: Unreleased)* | `sealed class GesNetworkStore` with `Index`, `Channel`, `Type` (`GesHandleType`), `Side` (the owner), `Projection` (`GesSchema?`, null for the full state), `View` (`GesSchema`, the state or projection that travels), `BoundView`, `SendsState`, `AcceptsChanges`, `Subscribed` (the other side subscribes to the whole store with a `subscribes` route) | `final class GesNetworkStore` with the same properties in lower camel case |
+| store *(Since: 0.7.0)* | `sealed class GesNetworkStore` with `Index`, `Channel`, `Type` (`GesHandleType`), `Side` (the owner), `Projection` (`GesSchema?`, null for the full state), `View` (`GesSchema`, the state or projection that travels), `BoundView`, `SendsState`, `AcceptsChanges`, `Subscribed` (the other side subscribes to the whole store with a `subscribes` route) | `final class GesNetworkStore` with the same properties in lower camel case |
 | connection | `sealed class GesNetworkConnection` with `CreateClient(network, token, now, options)`, `CreateServer(network, now, options)` | `final class GesNetworkConnection` with `makeClient(network:token:now:options:)`, `makeServer(network:now:options:)` |
 | driving | `Receive(data, now)`, `Advance(now)`, `Transmit(buffer)`, `NextDeadline`, `TransportClosed()` | `receive(_:now:)`, `advance(_:)`, `transmit(into:)`, `nextDeadline`, `transportClosed()` |
 | session control | `Send(route, payload)`, `Publish(route, payload)`, `Accept()`, `Refuse(detail)`, `Close(detail)`, `NextEvent()` | `send(route:payload:)`, `publish(route:payload:)`, `accept()`, `refuse(_:)`, `close(_:)`, `nextEvent()` |
@@ -1150,27 +1150,27 @@ The optional Sockets package (C# `GameEventScript.Network.Sockets`, .NET 8; Swif
 | security | `sealed class GesNetworkClientSecurity` with `None`, `Development`, `Pinned(serverPublicKey)`, `Level`, `ServerPublicKey` (span); `sealed class GesNetworkServerSecurity` with `None`, `Key(key)`, `ServerKey` | `struct GesNetworkClientSecurity` with `unencrypted`, `development`, `pinned(_:)` (throwing), `level`, `serverPublicKey`; `struct GesNetworkServerSecurity` with `unencrypted`, `key(_:)`, `serverKey` |
 | encryption | `sealed class GesNetworkKey` with `Generate()`, `FromPrivateKey(privateKey)`, `PublicKey` (span), `CopyPrivateKey(destination)`; `enum GesNetworkSecurity` with `None`, `Encrypted`, `Verified` | `struct GesNetworkKey` with `generate()`, `init(privateKey:)` (throwing), `publicKey`, `copyPrivateKey(into:)` (throwing); `enum GesNetworkSecurity` with `none`, `encrypted`, `verified` |
 | codes | `static class GesNetworkCodes` with `const string` members | `enum GesNetworkCodes` with `static let` members |
-| stores *(Since: Unreleased)* | owner `Own(type, resolver, party)` with optional party, once per type for all its [views](Network.md#owns-blocks); receiver `Fetch(type, module, projection)` and `Resolve(handles, projection)` returning `GesNetworkSendStatus`, `Store(type, projection)` returning the cache `GesStore`, each with an optional `projection` naming the [view](Network.md#choosing-a-view), `Resolver(type)` reading the caches of all views; event kind `StoreUpdated` with the store index in `Route`; option `MaxStoreBytes`; code `StoreFailed` ([stores](Network.md#stores)) | `own(_:resolver:party:)`, `fetch(_:module:projection:)`, `resolve(_:projection:)`, `store(_:projection:)`, `resolver(_:)`, all throwing; event kind `storeUpdated`; option `maxStoreBytes`; code `storeFailed` |
-| store subscriptions *(Since: Unreleased)* | `Own(type, resolver, party, host)` with optional host counting owned subscriptions, whose [known keys](Network.md#rights-to-change) pass the checks of rights; `StoreListener` (`IGesStoreListener`) on a connection and on the server end; event kind `SubscriptionRefused` with `Subscription` and `Refusal`, and `Changes` of a `StoreUpdated` event, on connection and end events; the [cache view](Network.md#cache-updates) `Added` and `Changed` (`IReadOnlyList<GesHandle>`) and `Removed` and `Evicted` (`IReadOnlyList<GesStoreRemoval>`, a `readonly struct` with `Handle`, `Reason` and the constructor `(handle, reason)`; `enum GesStoreRemovalReason { Missing, NotVisible, Removed, Unlisted, Evicted, Reset }`, [removal reasons](Network.md#removal-reasons)) of a `StoreUpdated` event; options `MaxSubscriptions` and `MaxSubscribedBytes`; `ReceivingHost` (`GameEventScriptHost?`) on a connection, whose `AcceptSubscription` receives accepted answers and `RefuseSubscription` refusals ([store subscriptions](Network.md#store-subscriptions)) | `own(_:resolver:party:host:)`; `receivingHost` (weak `GameEventScriptHost?`); `storeListener` (`GesStoreListener`) on a connection and on the server end; event kind `subscriptionRefused` with `subscription` and `refusal`, and `changes`; `added` and `changed` (`[GesHandle]`), `removed` and `evicted` (`[GesStoreRemoval]`, a `Hashable` struct with `handle`, `reason` and `init(handle:reason:)`; `enum GesStoreRemovalReason` with `missing`, `notVisible`, `removed`, `unlisted`, `evicted`, `reset`); options `maxSubscriptions` and `maxSubscribedBytes` |
-| party values *(Since: Unreleased)* | `SetParty(values)` on a connection and `SetParty(client, values)` on the server end, setting all [party values](Network.md#party-values) from a Map or Record (Nothing clears all); `Party` (a Map) on a connection | `setParty(_:)` on a connection and `setParty(_:client:)` on the server end, throwing; `party` |
-| visibility test *(Since: Unreleased)* | `GesSchemaValues.IsVisible(store, state, handle, partyValues = default)` testing a store's [visibility rule](Network.md#visibility-rules) for one entry as its owner does | `GesSchemaValues.isVisible(_:state:handle:partyValues:)`, throwing |
-| change requests *(Since: Unreleased)* | `ChangeRoute` (`IGesChangeRoute`) for a writer host's `WithChangeRoute`, `ChangeAnswers` (`IGesChangeAnswerSink`) for the owner's `SubmitChangeRequest`, `AnswerChange(request, reason, detail, conflicts, issues)` with optional detail, [parked conflicts](HostRuntime.md#parked-conflicts) and [issues](HostRuntime.md#answer-issues) (`IReadOnlyList<GesChangeIssue>`, `ArgumentException` for issues that do not fit the request or come with an application) returning `GesNetworkSendStatus`; event kinds `ChangeRequested` with `ChangeRequest` and `ChangeAnswered` with `Transaction`, `Reason`, `Detail`, `Conflicts` and `Issues`, both with the store index in `Route`; `CompensationAnswers` (`IGesCompensationSink`) for the owner's `CompensateChangeRequest`, event kinds `CompensationRequested` with `CompensationRequest` and `CompensationAnswered` with `Transaction` and `Reason`; `Own` requires a party of at least 1 on a store that accepts changes ([change requests](Network.md#change-requests)) | `changeRoute` (`GesChangeRoute`), `changeAnswers` (`GesChangeAnswerSink`), `answerChange(_:reason:detail:conflicts:issues:)` (throwing) with defaulted detail, conflicts and issues; event kinds `changeRequested` with `changeRequest` and `changeAnswered` with `transaction`, `reason`, `detail`, `conflicts` and `issues`; `compensationAnswers` (`GesCompensationSink`), event kinds `compensationRequested` with `compensationRequest` and `compensationAnswered` with `transaction` and `reason` |
-| leases *(Since: Unreleased)* | `UseLeases(leases, session)` on a connection without an end, `AddLeases(leases)` on the server end, both `ArgumentException` without an owned store of the leased type, for leases or another source the type has already and for a session that is not open; `LeaseSession(type)` on a connection and `LeaseSession(client, type)` on the server end returning `long`, 0 without a session ([leases](Network.md#leases)) | `useLeases(_:session:)`, `addLeases(_:)` and `leaseSession(client:type:)`, throwing; `leaseSession(_:)`; a connection or end that is dropped without `close` or `release()` leaves its sessions open |
-| lease view *(Since: Unreleased)* | `sealed class GesLeaseView(connection, leaseType, entry)` with a `GesHandleType` and a handle of the leased entry or its lease, `ArgumentException` for a type that is no lease type or has no store here and for an entry of another type; `Lease` (the handle to subscribe to), `State`, `Holder` (`GesValue`), `LostReason` (`GesLeaseLostReason?`), `Refusal` (`GesTransactionReason`), `RefusalDetail`, the event `Changed`; `Acquire(idleMicroseconds = null)`, `TakeOver(idleMicroseconds = null)`, `Acted()` and `Release()` returning whether a request was sent, `Detach()`; `enum GesLeaseViewState` with `Unknown`, `Mine`, `Other`, `Free`; `enum GesLeaseLostReason` with `TakenOver`, `Ended`, `Session`, `Refused` ([lease views](Network.md#lease-views)) | `final class GesLeaseView` with `init(connection:leaseType:entry:) throws`, the same members in camel case, `onChange` in place of the event and `detach()`; the connection does not retain the view; both enums with the cases in camel case |
+| stores *(Since: 0.7.0)* | owner `Own(type, resolver, party)` with optional party, once per type for all its [views](Network.md#owns-blocks); receiver `Fetch(type, module, projection)` and `Resolve(handles, projection)` returning `GesNetworkSendStatus`, `Store(type, projection)` returning the cache `GesStore`, each with an optional `projection` naming the [view](Network.md#choosing-a-view), `Resolver(type)` reading the caches of all views; event kind `StoreUpdated` with the store index in `Route`; option `MaxStoreBytes`; code `StoreFailed` ([stores](Network.md#stores)) | `own(_:resolver:party:)`, `fetch(_:module:projection:)`, `resolve(_:projection:)`, `store(_:projection:)`, `resolver(_:)`, all throwing; event kind `storeUpdated`; option `maxStoreBytes`; code `storeFailed` |
+| store subscriptions *(Since: 0.7.0)* | `Own(type, resolver, party, host)` with optional host counting owned subscriptions, whose [known keys](Network.md#rights-to-change) pass the checks of rights; `StoreListener` (`IGesStoreListener`) on a connection and on the server end; event kind `SubscriptionRefused` with `Subscription` and `Refusal`, and `Changes` of a `StoreUpdated` event, on connection and end events; the [cache view](Network.md#cache-updates) `Added` and `Changed` (`IReadOnlyList<GesHandle>`) and `Removed` and `Evicted` (`IReadOnlyList<GesStoreRemoval>`, a `readonly struct` with `Handle`, `Reason` and the constructor `(handle, reason)`; `enum GesStoreRemovalReason { Missing, NotVisible, Removed, Unlisted, Evicted, Reset }`, [removal reasons](Network.md#removal-reasons)) of a `StoreUpdated` event; options `MaxSubscriptions` and `MaxSubscribedBytes`; `ReceivingHost` (`GameEventScriptHost?`) on a connection, whose `AcceptSubscription` receives accepted answers and `RefuseSubscription` refusals ([store subscriptions](Network.md#store-subscriptions)) | `own(_:resolver:party:host:)`; `receivingHost` (weak `GameEventScriptHost?`); `storeListener` (`GesStoreListener`) on a connection and on the server end; event kind `subscriptionRefused` with `subscription` and `refusal`, and `changes`; `added` and `changed` (`[GesHandle]`), `removed` and `evicted` (`[GesStoreRemoval]`, a `Hashable` struct with `handle`, `reason` and `init(handle:reason:)`; `enum GesStoreRemovalReason` with `missing`, `notVisible`, `removed`, `unlisted`, `evicted`, `reset`); options `maxSubscriptions` and `maxSubscribedBytes` |
+| party values *(Since: 0.7.0)* | `SetParty(values)` on a connection and `SetParty(client, values)` on the server end, setting all [party values](Network.md#party-values) from a Map or Record (Nothing clears all); `Party` (a Map) on a connection | `setParty(_:)` on a connection and `setParty(_:client:)` on the server end, throwing; `party` |
+| visibility test *(Since: 0.7.0)* | `GesSchemaValues.IsVisible(store, state, handle, partyValues = default)` testing a store's [visibility rule](Network.md#visibility-rules) for one entry as its owner does | `GesSchemaValues.isVisible(_:state:handle:partyValues:)`, throwing |
+| change requests *(Since: 0.7.0)* | `ChangeRoute` (`IGesChangeRoute`) for a writer host's `WithChangeRoute`, `ChangeAnswers` (`IGesChangeAnswerSink`) for the owner's `SubmitChangeRequest`, `AnswerChange(request, reason, detail, conflicts, issues)` with optional detail, [parked conflicts](HostRuntime.md#parked-conflicts) and [issues](HostRuntime.md#answer-issues) (`IReadOnlyList<GesChangeIssue>`, `ArgumentException` for issues that do not fit the request or come with an application) returning `GesNetworkSendStatus`; event kinds `ChangeRequested` with `ChangeRequest` and `ChangeAnswered` with `Transaction`, `Reason`, `Detail`, `Conflicts` and `Issues`, both with the store index in `Route`; `CompensationAnswers` (`IGesCompensationSink`) for the owner's `CompensateChangeRequest`, event kinds `CompensationRequested` with `CompensationRequest` and `CompensationAnswered` with `Transaction` and `Reason`; `Own` requires a party of at least 1 on a store that accepts changes ([change requests](Network.md#change-requests)) | `changeRoute` (`GesChangeRoute`), `changeAnswers` (`GesChangeAnswerSink`), `answerChange(_:reason:detail:conflicts:issues:)` (throwing) with defaulted detail, conflicts and issues; event kinds `changeRequested` with `changeRequest` and `changeAnswered` with `transaction`, `reason`, `detail`, `conflicts` and `issues`; `compensationAnswers` (`GesCompensationSink`), event kinds `compensationRequested` with `compensationRequest` and `compensationAnswered` with `transaction` and `reason` |
+| leases *(Since: 0.7.0)* | `UseLeases(leases, session)` on a connection without an end, `AddLeases(leases)` on the server end, both `ArgumentException` without an owned store of the leased type, for leases or another source the type has already and for a session that is not open; `LeaseSession(type)` on a connection and `LeaseSession(client, type)` on the server end returning `long`, 0 without a session ([leases](Network.md#leases)) | `useLeases(_:session:)`, `addLeases(_:)` and `leaseSession(client:type:)`, throwing; `leaseSession(_:)`; a connection or end that is dropped without `close` or `release()` leaves its sessions open |
+| lease view *(Since: 0.7.0)* | `sealed class GesLeaseView(connection, leaseType, entry)` with a `GesHandleType` and a handle of the leased entry or its lease, `ArgumentException` for a type that is no lease type or has no store here and for an entry of another type; `Lease` (the handle to subscribe to), `State`, `Holder` (`GesValue`), `LostReason` (`GesLeaseLostReason?`), `Refusal` (`GesTransactionReason`), `RefusalDetail`, the event `Changed`; `Acquire(idleMicroseconds = null)`, `TakeOver(idleMicroseconds = null)`, `Acted()` and `Release()` returning whether a request was sent, `Detach()`; `enum GesLeaseViewState` with `Unknown`, `Mine`, `Other`, `Free`; `enum GesLeaseLostReason` with `TakenOver`, `Ended`, `Session`, `Refused` ([lease views](Network.md#lease-views)) | `final class GesLeaseView` with `init(connection:leaseType:entry:) throws`, the same members in camel case, `onChange` in place of the event and `detach()`; the connection does not retain the view; both enums with the cases in camel case |
 | ticks | `BeginTick()`, `Include(route)`, `EndTick()` returning `GesNetworkSendStatus`; event kind `Tick` with `TickNumber` | `beginTick()`, `include(route:)`, `endTick()`, all throwing; event kind `tick` with `tickNumber` |
 | simulated network | `GesNetworkSimulator(client, server, seed, latencyMicroseconds, jitterMicroseconds, lossPerMille, duplicatePerMille, reorder)` with optional last three and `Advance(now)` | `GesNetworkSimulator(client:server:seed:latencyMicroseconds:jitterMicroseconds:lossPerMille:duplicatePerMille:reorder:)` (throwing) with defaulted last three and `advance(_:)` |
-| transport plug-ins | interfaces `IGesNetworkLink` (`Connection`, `RemoteAddress` with the default null *(Since: Unreleased)*, `Receive(now)`, `Transmit()`), `IGesNetworkConnector` (`Transport`, `Connect(connection)`), `IGesNetworkAcceptor` (`Accept(now)`) | protocols `GesNetworkLink` (`connection`, `remoteAddress` with the default nil, `receive(now:)`, `transmit()`, `close()`), `GesNetworkConnector` (`transport`, `connect(_:)`), `GesNetworkAcceptor` (`accept(now:)` returning its `Accepted` link type, `close()`), throwing where they do I/O |
+| transport plug-ins | interfaces `IGesNetworkLink` (`Connection`, `RemoteAddress` with the default null *(Since: 0.7.0)*, `Receive(now)`, `Transmit()`), `IGesNetworkConnector` (`Transport`, `Connect(connection)`), `IGesNetworkAcceptor` (`Accept(now)`) | protocols `GesNetworkLink` (`connection`, `remoteAddress` with the default nil, `receive(now:)`, `transmit()`, `close()`), `GesNetworkConnector` (`transport`, `connect(_:)`), `GesNetworkAcceptor` (`accept(now:)` returning its `Accepted` link type, `close()`), throwing where they do I/O |
 | client end | `sealed class GesNetworkClientEnd(network, connector, options, token, clock)` with `Connection`, `Network`, `Connector`, `Clock`, `NextDeadline`, `Send(route, payload)`, `Publish(route, payload)`, the tick members, `Close(detail)`, `Poll(ref handler)`, `Dispose()` | `final class GesNetworkClientEnd(network:connector:options:token:clock:)` (throwing) with `connection`, `network`, `connector`, `clock`, `nextDeadline`, `send(route:payload:)`, `publish(route:payload:)` with a buffer or `[UInt8]`, the tick members, `close(_:)`, `poll(_:)` (throwing), `release()` |
-| reconnect *(Since: Unreleased)* | `sealed class GesNetworkReconnect(firstDelayMicroseconds, factorPercent, maxDelayMicroseconds, maxAttempts, jitterPercent, resume)` with optional arguments (500000, 200, 30000000, 0, 20, true), the same read-only properties, `const long MaximumDelayMicroseconds` and `ArgumentOutOfRangeException` outside the [ranges](Network.md#reconnecting); optional last argument `reconnect` of the client end's constructor, `Reconnect`, `IsReconnecting`, `ReconnectAttempt`, `SetToken(token)`; end event kinds `Reconnecting` with `Attempt`, `DelayMicroseconds`, `Code`, `Detail`, `ByPeer` and `Reconnected` with `Security` and `Resumed`; `GesNetworkState.Suspended`, `GesNetworkCodes.Restarting`, `GesStoreRemovalReason.Reset`; `Close(detail, reconnect)` on a connection (`InvalidOperationException` on a client) and on the server end; `DropTransport()` on the pair and the simulated network; optional `reconnect` of both pair factories | `struct GesNetworkReconnect` with `init(firstDelayMicroseconds:factorPercent:maxDelayMicroseconds:maxAttempts:jitterPercent:resume:)` (throwing) with defaulted arguments, the same properties in lower camel case and `maximumDelayMicroseconds`; `reconnect:` of the client end's initializer, `reconnect`, `isReconnecting`, `reconnectAttempt`, `setToken(_:)` (throwing); event kinds `reconnecting` with `attempt`, `delayMicroseconds`, `code`, `detail`, `byPeer` and `reconnected` with `security` and `resumed`; `suspended`, `restarting`, `reset`; `close(_:reconnect:)` on a connection (throwing) and on the server end; `dropTransport()` on the pair (throwing) and the simulated network; `reconnect:` of both pair factories |
-| resume *(Since: Unreleased)* | `GesNetworkOptions.ResumeWindowMicroseconds` (`long`, 0 to 3600000000, `ArgumentOutOfRangeException` when a connection is created outside it); optional last argument `int maxSuspended = 256` of the server end's constructor (`ArgumentOutOfRangeException` when negative); `GesNetworkServerEnd.Resume(int client, int previous)` (`ArgumentException` for an unknown client or a previous client other than the event's, `InvalidOperationException` outside the client's `Connecting` event); end event kinds `ClientSuspended` with `Code`, `Detail`, `ByPeer` and `ClientResumed` with `Security`; `GesNetworkEndEvent.Previous` (`-1` without one); `GesNetworkCodes.NotResumed`; `GesNetworkReconnect.Resume` asks for a [resumption](Network.md#resuming) | `resumeWindowMicroseconds` (`Int64`, `GesApiError.invalidArgument` outside the range); `maxSuspended: Int = 256` of the server end's initializer (throwing when negative); `resume(client:previous:)` (throwing `invalidArgument` or `invalidOperation`); event kinds `clientSuspended` and `clientResumed`; `previous` (`-1` without one); `notResumed`; `resume` asks for a resumption |
-| server end | `sealed class GesNetworkServerEnd(network, acceptor, clock, subscribeAll)` with optional `subscribeAll`, `Network`, `Acceptor`, `Clock`, `ClientCount`, `NextDeadline`, `Connection(client)`, `RemoteAddress(client)` (`GesNetworkAddress?`, `ArgumentException` for an unknown client) *(Since: Unreleased)*, `Send(route, payload)`, `Send(route, payload, client)`, `Publish(route, payload)`, the tick members, `Subscribe(client, route)`, `Unsubscribe(client, route)`, `Unpublish(route)` *(Since: Unreleased)*, `Refuse(client, detail)`, `Close(client, detail)`, `Close(detail)`, `Poll(ref handler)`, `PollValues<THandler>(ref THandler handler) where THandler : IGesNetworkValueHandler` for [decoded messages](Network.md#decoded-messages) *(Since: Unreleased)*, `Dispose()` | `final class GesNetworkServerEnd(network:acceptor:clock:subscribeAll:)` (throwing) with the same members in lower camel case, `connection(client:)`, `remoteAddress(client:)`, `send(route:payload:client:)`, `subscribe(client:route:)`, `unsubscribe(client:route:)`, `unpublish(route:)`, `refuse(client:detail:)`, `close(client:detail:)` throwing, `pollValues(_ handler: (GesNetworkEndEvent, GesValue) throws -> Void) throws` *(Since: Unreleased)*, `release()` |
-| end events | `IGesNetworkEndHandler` with `Handle(GesNetworkEndEvent)`; `IGesNetworkValueHandler` with `Handle(GesNetworkEndEvent networkEvent, GesValue value)` *(Since: Unreleased)*; `readonly ref struct GesNetworkEndEvent` with `Kind`, `Client`, `RemoteAddress` (`GesNetworkAddress?`, *Since: Unreleased*), `Route`, `Payload` (span), `Code`, `Detail`, `Cause`, `ByPeer`, `Security`, `TickNumber`, `TransferId`, `Bytes`, `Total`, `ChangeRequest`, `Transaction`, `Reason`, `Issues`; `enum GesNetworkEndEventKind` | a non-escaping closure over `struct GesNetworkEndEvent`, for `pollValues` also over the `GesValue`, with the same properties in lower camel case and a borrowed `UnsafeRawBufferPointer`; `enum GesNetworkEndEventKind` |
-| client address *(Since: Unreleased)* | `readonly struct GesNetworkAddress(ReadOnlySpan<byte> bytes, int port = 0)` (`ArgumentException`, `ArgumentOutOfRangeException`) with `IsIPv4`, `Bytes` (`GesReadOnlyArray<byte>`), `Port`, `WithoutPort`, `Prefix(length)`, `IsIn(network, length)` (`ArgumentOutOfRangeException`), value equality, `static Parse(text)` (`FormatException`) and `ToString()`; see [client addresses](Network.md#client-addresses) | `struct GesNetworkAddress` (`Hashable`, `Sendable`, `LosslessStringConvertible`) with `init(bytes:port:)`, `init?(_:)`, `isIPv4`, `bytes` (`[UInt8]`), `port`, `withoutPort`, `prefix(_:)`, `isIn(_:length:)` and `description`, throwing `GesApiError.invalidArgument` |
+| reconnect *(Since: 0.7.0)* | `sealed class GesNetworkReconnect(firstDelayMicroseconds, factorPercent, maxDelayMicroseconds, maxAttempts, jitterPercent, resume)` with optional arguments (500000, 200, 30000000, 0, 20, true), the same read-only properties, `const long MaximumDelayMicroseconds` and `ArgumentOutOfRangeException` outside the [ranges](Network.md#reconnecting); optional last argument `reconnect` of the client end's constructor, `Reconnect`, `IsReconnecting`, `ReconnectAttempt`, `SetToken(token)`; end event kinds `Reconnecting` with `Attempt`, `DelayMicroseconds`, `Code`, `Detail`, `ByPeer` and `Reconnected` with `Security` and `Resumed`; `GesNetworkState.Suspended`, `GesNetworkCodes.Restarting`, `GesStoreRemovalReason.Reset`; `Close(detail, reconnect)` on a connection (`InvalidOperationException` on a client) and on the server end; `DropTransport()` on the pair and the simulated network; optional `reconnect` of both pair factories | `struct GesNetworkReconnect` with `init(firstDelayMicroseconds:factorPercent:maxDelayMicroseconds:maxAttempts:jitterPercent:resume:)` (throwing) with defaulted arguments, the same properties in lower camel case and `maximumDelayMicroseconds`; `reconnect:` of the client end's initializer, `reconnect`, `isReconnecting`, `reconnectAttempt`, `setToken(_:)` (throwing); event kinds `reconnecting` with `attempt`, `delayMicroseconds`, `code`, `detail`, `byPeer` and `reconnected` with `security` and `resumed`; `suspended`, `restarting`, `reset`; `close(_:reconnect:)` on a connection (throwing) and on the server end; `dropTransport()` on the pair (throwing) and the simulated network; `reconnect:` of both pair factories |
+| resume *(Since: 0.7.0)* | `GesNetworkOptions.ResumeWindowMicroseconds` (`long`, 0 to 3600000000, `ArgumentOutOfRangeException` when a connection is created outside it); optional last argument `int maxSuspended = 256` of the server end's constructor (`ArgumentOutOfRangeException` when negative); `GesNetworkServerEnd.Resume(int client, int previous)` (`ArgumentException` for an unknown client or a previous client other than the event's, `InvalidOperationException` outside the client's `Connecting` event); end event kinds `ClientSuspended` with `Code`, `Detail`, `ByPeer` and `ClientResumed` with `Security`; `GesNetworkEndEvent.Previous` (`-1` without one); `GesNetworkCodes.NotResumed`; `GesNetworkReconnect.Resume` asks for a [resumption](Network.md#resuming) | `resumeWindowMicroseconds` (`Int64`, `GesApiError.invalidArgument` outside the range); `maxSuspended: Int = 256` of the server end's initializer (throwing when negative); `resume(client:previous:)` (throwing `invalidArgument` or `invalidOperation`); event kinds `clientSuspended` and `clientResumed`; `previous` (`-1` without one); `notResumed`; `resume` asks for a resumption |
+| server end | `sealed class GesNetworkServerEnd(network, acceptor, clock, subscribeAll)` with optional `subscribeAll`, `Network`, `Acceptor`, `Clock`, `ClientCount`, `NextDeadline`, `Connection(client)`, `RemoteAddress(client)` (`GesNetworkAddress?`, `ArgumentException` for an unknown client) *(Since: 0.7.0)*, `Send(route, payload)`, `Send(route, payload, client)`, `Publish(route, payload)`, the tick members, `Subscribe(client, route)`, `Unsubscribe(client, route)`, `Unpublish(route)` *(Since: 0.7.0)*, `Refuse(client, detail)`, `Close(client, detail)`, `Close(detail)`, `Poll(ref handler)`, `PollValues<THandler>(ref THandler handler) where THandler : IGesNetworkValueHandler` for [decoded messages](Network.md#decoded-messages) *(Since: 0.7.0)*, `Dispose()` | `final class GesNetworkServerEnd(network:acceptor:clock:subscribeAll:)` (throwing) with the same members in lower camel case, `connection(client:)`, `remoteAddress(client:)`, `send(route:payload:client:)`, `subscribe(client:route:)`, `unsubscribe(client:route:)`, `unpublish(route:)`, `refuse(client:detail:)`, `close(client:detail:)` throwing, `pollValues(_ handler: (GesNetworkEndEvent, GesValue) throws -> Void) throws` *(Since: 0.7.0)*, `release()` |
+| end events | `IGesNetworkEndHandler` with `Handle(GesNetworkEndEvent)`; `IGesNetworkValueHandler` with `Handle(GesNetworkEndEvent networkEvent, GesValue value)` *(Since: 0.7.0)*; `readonly ref struct GesNetworkEndEvent` with `Kind`, `Client`, `RemoteAddress` (`GesNetworkAddress?`, *Since: 0.7.0*), `Route`, `Payload` (span), `Code`, `Detail`, `Cause`, `ByPeer`, `Security`, `TickNumber`, `TransferId`, `Bytes`, `Total`, `ChangeRequest`, `Transaction`, `Reason`, `Issues`; `enum GesNetworkEndEventKind` | a non-escaping closure over `struct GesNetworkEndEvent`, for `pollValues` also over the `GesValue`, with the same properties in lower camel case and a borrowed `UnsafeRawBufferPointer`; `enum GesNetworkEndEventKind` |
+| client address *(Since: 0.7.0)* | `readonly struct GesNetworkAddress(ReadOnlySpan<byte> bytes, int port = 0)` (`ArgumentException`, `ArgumentOutOfRangeException`) with `IsIPv4`, `Bytes` (`GesReadOnlyArray<byte>`), `Port`, `WithoutPort`, `Prefix(length)`, `IsIn(network, length)` (`ArgumentOutOfRangeException`), value equality, `static Parse(text)` (`FormatException`) and `ToString()`; see [client addresses](Network.md#client-addresses) | `struct GesNetworkAddress` (`Hashable`, `Sendable`, `LosslessStringConvertible`) with `init(bytes:port:)`, `init?(_:)`, `isIPv4`, `bytes` (`[UInt8]`), `port`, `withoutPort`, `prefix(_:)`, `isIn(_:length:)` and `description`, throwing `GesApiError.invalidArgument` |
 | pair | `sealed class GesNetworkPair` with `Realtime(network, token, options)`, `Synchronous(network, token, options)` with optional options, `Client`, `Server`, `IsSynchronous`, `Now`, `Advance(microseconds)`, `Dispose()` | `final class GesNetworkPair` with `realtime(network:token:options:)`, `synchronous(network:token:options:)` (throwing) with defaulted token and options, `client`, `server`, `isSynchronous`, `now`, `advance(by:)` (throwing), `release()` |
-| socket connector and wait | `GesNetworkSocketConnector.Tcp(host, port)`, `WebSocket(uri)`, `Udp(host, port)`; `Wait()` and `WaitAsync(cancellationToken)` extensions of both ends; `Wait(listener)` and `WaitAsync(listener, cancellationToken)` on a server end whose acceptor [wraps the listener](Network.md#waiting) *(Since: Unreleased)* | `GesNetworkSocketConnector.tcp(host:port:)`, `webSocket(_:)`, `udp(host:port:)` (throwing); `wait()` (async, throwing) on both ends; `wait(on: listener)` (async) on a server end *(Since: Unreleased)* |
+| socket connector and wait | `GesNetworkSocketConnector.Tcp(host, port)`, `WebSocket(uri)`, `Udp(host, port)`; `Wait()` and `WaitAsync(cancellationToken)` extensions of both ends; `Wait(listener)` and `WaitAsync(listener, cancellationToken)` on a server end whose acceptor [wraps the listener](Network.md#waiting) *(Since: 0.7.0)* | `GesNetworkSocketConnector.tcp(host:port:)`, `webSocket(_:)`, `udp(host:port:)` (throwing); `wait()` (async, throwing) on both ends; `wait(on: listener)` (async) on a server end *(Since: 0.7.0)* |
 | address validation | `sealed class GesNetworkCookies(key, windowMicroseconds)` with `Check(packet, address, now, retry)` returning `GesNetworkCookieResult`, `RetryBytes`, `Dispose()` | `final class GesNetworkCookies(key:windowMicroseconds:)` (throwing) with `check(_:address:now:retry:)` returning `GesNetworkCookieResult`, `retryBytes` |
-| socket listener | `GesNetworkSocketListener.ListenTcp(endPoint, network, options)`, `ListenWebSocket(endPoint, path, network, options, allowedOrigins, trustedProxies)` with optional `allowedOrigins` (`IEnumerable<string>?`, *Since: Unreleased*, [origins](Network.md#api)) and `trustedProxies` (`IEnumerable<string>?`, *Since: Unreleased*, [trusted proxies](Network.md#trusted-proxies)), `ListenUdp(endPoint, network, options)`, `Accept(now)`, `Dispose()` | `GesNetworkSocketListener.listenTcp(host:port:network:options:)`, `listenWebSocket(host:port:path:network:options:allowedOrigins:trustedProxies:)` with defaulted `allowedOrigins` and `trustedProxies` (`[String]?`), `listenUdp(host:port:network:options:)` (async), `accept(now:)`, `close()` |
-| socket session | `GesNetworkSocketSession.ConnectTcpAsync(host, port, connection, cancellationToken)`, `ConnectWebSocketAsync(uri, connection, cancellationToken)`, `ConnectUdpAsync(host, port, connection, cancellationToken)`, `Update(now)`, `Connection`, `RemoteAddress` *(Since: Unreleased)*, `Dispose()` | `GesNetworkSocketSession.connectTcp(host:port:connection:)`, `connectWebSocket(url:connection:)`, `connectUdp(host:port:connection:)` (async), `update(now:)`, `connection`, `remoteAddress`, `close()` |
+| socket listener | `GesNetworkSocketListener.ListenTcp(endPoint, network, options)`, `ListenWebSocket(endPoint, path, network, options, allowedOrigins, trustedProxies)` with optional `allowedOrigins` (`IEnumerable<string>?`, *Since: 0.7.0*, [origins](Network.md#api)) and `trustedProxies` (`IEnumerable<string>?`, *Since: 0.7.0*, [trusted proxies](Network.md#trusted-proxies)), `ListenUdp(endPoint, network, options)`, `Accept(now)`, `Dispose()` | `GesNetworkSocketListener.listenTcp(host:port:network:options:)`, `listenWebSocket(host:port:path:network:options:allowedOrigins:trustedProxies:)` with defaulted `allowedOrigins` and `trustedProxies` (`[String]?`), `listenUdp(host:port:network:options:)` (async), `accept(now:)`, `close()` |
+| socket session | `GesNetworkSocketSession.ConnectTcpAsync(host, port, connection, cancellationToken)`, `ConnectWebSocketAsync(uri, connection, cancellationToken)`, `ConnectUdpAsync(host, port, connection, cancellationToken)`, `Update(now)`, `Connection`, `RemoteAddress` *(Since: 0.7.0)*, `Dispose()` | `GesNetworkSocketSession.connectTcp(host:port:connection:)`, `connectWebSocket(url:connection:)`, `connectUdp(host:port:connection:)` (async), `update(now:)`, `connection`, `remoteAddress`, `close()` |
 
 `Send` and `Publish` never throw; they report `GesNetworkSendStatus`, including `NotSubscribed` for a server topic without subscription. `Subscribe` and `Unsubscribe` are idempotent and throw on a client or on a route that is no server topic. A sent transfer gets the next id of the bulk numbering across all bulk routes, which `LastTransferId` reports; `Cancel` returns `false` without a connection and for an unknown or completely sent transfer and throws on a route this side does not send in bulk or an invalid code. An event's payload stays valid until the next
 `NextEvent` call. A peer's violation closes the connection with a `network.*` code and never throws; API misuse
@@ -1198,17 +1198,17 @@ reentrancy requirements of those callbacks.
 | `WithRandomSequence(values, fallbackSeed?)` | Copies a finite Binary64 start sequence, optionally selects a deterministic fallback seed, and clears a prior direct seed. Exhaustion continues with the private fallback generator. |
 | `WithExtensionRegistry(registry)` | Selects the extension registry. Absence is represented by an empty registry, not null. |
 | `WithExternalTypeRegistry(registry)` | Selects the runtime external-constructor registry. |
-| `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api); a type named `Transaction`, which the host's transaction log owns, is an invalid argument. *Since: Unreleased.* |
-| `WithStorageLimit(bytes)` | Sets the [storage limit](HostRuntime.md#transactions) of the hosts it builds in logical bytes; 0 or less, the default, means no limit. *Since: Unreleased.* |
-| `WithModelChecks(enabled = true)` | Makes the hosts it builds check [model answers](HostRuntime.md#model-answers) like Record answers instead of trusting them; off by default. *Since: Unreleased.* |
-| `WithHandleCacheLimit(entries)` | Sets how many handle states the hosts it builds hold across handlers ([state cache](HostRuntime.md#state-cache)), 1024 by default; 0 holds none, a negative limit is an invalid argument. *Since: Unreleased.* |
-| `WithConflictTextLimit(bytes)` | Sets the most UTF-8 bytes of one printed value of a [parked conflict](HostRuntime.md#parked-conflicts), 4096 by default; less than 1 is an invalid argument. *Since: Unreleased.* |
-| `WithIdempotencyWindow(microseconds)` | Sets how long the host keeps the first result of a [keyed transaction](HostRuntime.md#idempotency-keys), 60,000,000 microseconds (60 s) by default; 0 or less turns keys off. *Since: Unreleased.* |
+| `WithHandleResolver(type, resolver)` | Registers the resolver of one [handle type](#handle-api); a type named `Transaction`, which the host's transaction log owns, is an invalid argument. *Since: 0.7.0.* |
+| `WithStorageLimit(bytes)` | Sets the [storage limit](HostRuntime.md#transactions) of the hosts it builds in logical bytes; 0 or less, the default, means no limit. *Since: 0.7.0.* |
+| `WithModelChecks(enabled = true)` | Makes the hosts it builds check [model answers](HostRuntime.md#model-answers) like Record answers instead of trusting them; off by default. *Since: 0.7.0.* |
+| `WithHandleCacheLimit(entries)` | Sets how many handle states the hosts it builds hold across handlers ([state cache](HostRuntime.md#state-cache)), 1024 by default; 0 holds none, a negative limit is an invalid argument. *Since: 0.7.0.* |
+| `WithConflictTextLimit(bytes)` | Sets the most UTF-8 bytes of one printed value of a [parked conflict](HostRuntime.md#parked-conflicts), 4096 by default; less than 1 is an invalid argument. *Since: 0.7.0.* |
+| `WithIdempotencyWindow(microseconds)` | Sets how long the host keeps the first result of a [keyed transaction](HostRuntime.md#idempotency-keys), 60,000,000 microseconds (60 s) by default; 0 or less turns keys off. *Since: 0.7.0.* |
 | `WithPublishSink(sink)` | Selects the single outbound sink. Not calling it means no sink. |
 | `WithProfiler(profiler)` | Selects optional synchronous opcode instrumentation; omission disables it. See [opcode instrumentation](#opcode-instrumentation). |
 | `WithRuntimeObserver(observer)` | Selects the single observer. Not calling it means no observer. |
 | `WithClock(clock)` | Selects the borrowed monotonic clock; omission uses the system clock. See [delayed-send scheduling](#monotonic-scheduling-api). |
-| `WithWallClock(clock)` | Selects the wall clock `:host.now()` reads; omission uses the system's. See [wall clock API](#wall-clock-api). *Since: Unreleased.* |
+| `WithWallClock(clock)` | Selects the wall clock `:host.now()` reads; omission uses the system's. See [wall clock API](#wall-clock-api). *Since: 0.7.0.* |
 | `Build()` | Validates configuration and returns a new loading, native-capable Host with no loaded Program or subscription. |
 
 ### RuntimeLimits
@@ -1234,17 +1234,17 @@ nesting depth, dice count, dice sides, named timers, the transaction log, pendin
 | `MaxValueDepth` *(Since: 0.5.0)* | 64 |
 | `MaxDiceCount` | 1,000 |
 | `MaxDiceSides` | 1,000,000 |
-| `MaxNamedTimers` *(Since: Unreleased)* | 0 (unlimited) |
-| `MaxTransactionLog` *(Since: Unreleased)* | 64 |
-| `MaxPendingTransactions` *(Since: Unreleased)* | 64 |
-| `MaxIdempotencyKeys` *(Since: Unreleased)* | 1,024 |
-| `MaxIdempotencyKeysPerParty` *(Since: Unreleased)* | 256 |
-| `MaxCompensationImages` *(Since: Unreleased)* | 4,096 |
+| `MaxNamedTimers` *(Since: 0.7.0)* | 0 (unlimited) |
+| `MaxTransactionLog` *(Since: 0.7.0)* | 64 |
+| `MaxPendingTransactions` *(Since: 0.7.0)* | 64 |
+| `MaxIdempotencyKeys` *(Since: 0.7.0)* | 1,024 |
+| `MaxIdempotencyKeysPerParty` *(Since: 0.7.0)* | 256 |
+| `MaxCompensationImages` *(Since: 0.7.0)* | 4,096 |
 
 A nonpositive value disables the processed-event, queue, execution-step, loop,
 range, generated-item, value-depth, dice-count, dice-side, named-timer, pending-transaction, idempotency-key or compensation-image limit. A nonpositive register
 limit selects the portable default capacity of 512, and a nonpositive
-`MaxTransactionLog` the default of 64 logged transactions ([Host runtime](HostRuntime.md#transaction-log); *Since: Unreleased*). Call depth is clamped to the
+`MaxTransactionLog` the default of 64 logged transactions ([Host runtime](HostRuntime.md#transaction-log); *Since: 0.7.0*). Call depth is clamped to the
 encoded `u16` range for linking; zero permits only root handlers. Random scope
 depth alone must be in `0...65535` and is validated at Build. Host.Load checks
 static register/call requirements before registration. Dynamic limit exhaustion
@@ -1267,18 +1267,18 @@ rules are in [Host runtime](HostRuntime.md).
 | `Subscribe(signature, handler, matchingTags?, withoutTags?, priority = 0)` | Adds one exact-signature native subscription and returns a Subscription. Inputs are copied/retained as immutable registration data. |
 | `SubscribeMessageName(name, handler, matchingTags?, withoutTags?, priority = 0)` | Adds a native subscription matching every signature of that normalized message name. |
 | `Receive(message)` | Captures current matching subscriptions and attempts to enqueue the logical message locally. Returns whether accepted. Before Start succeeds it returns false. It never pumps and never publishes outbound. |
-| `Wants(name, tags)` | Answers whether a current registration of that name, or an `undeliverable` one, accepts the tags by its tag filters on a ready host; arguments, labels and queue capacity are ignored, so only a false answer is a promise (every `Receive` of that name and those tags is refused until `HandlerRevision` changes). Tags are a `GesMessageTags` or tags as given (`IReadOnlyList<string>?`, with or without `#`, default none); neither form allocates for a normalized name. Malformed names and tags throw `ArgumentException` as message construction does; an empty name and the system endpoints answer false. Swift `wants(_:tags:)` for `GesMessageTags` and `[String]`, throwing `GesMessageError`. See [Message Semantics](HostRuntime.md#message-semantics). *Since: Unreleased.* |
-| `HandlerRevision` | Int64 that changes on every successful Load, successful detach, native subscribe, successful unsubscribe, successful Start and Reset, and never on receiving, pumping or dispatch; `Wants` answers stay valid while it is unchanged. Swift `handlerRevision`. *Since: Unreleased.* |
+| `Wants(name, tags)` | Answers whether a current registration of that name, or an `undeliverable` one, accepts the tags by its tag filters on a ready host; arguments, labels and queue capacity are ignored, so only a false answer is a promise (every `Receive` of that name and those tags is refused until `HandlerRevision` changes). Tags are a `GesMessageTags` or tags as given (`IReadOnlyList<string>?`, with or without `#`, default none); neither form allocates for a normalized name. Malformed names and tags throw `ArgumentException` as message construction does; an empty name and the system endpoints answer false. Swift `wants(_:tags:)` for `GesMessageTags` and `[String]`, throwing `GesMessageError`. See [Message Semantics](HostRuntime.md#message-semantics). *Since: 0.7.0.* |
+| `HandlerRevision` | Int64 that changes on every successful Load, successful detach, native subscribe, successful unsubscribe, successful Start and Reset, and never on receiving, pumping or dispatch; `Wants` answers stay valid while it is unchanged. Swift `handlerRevision`. *Since: 0.7.0.* |
 | `ExecuteFrame(opcodeBudget)` | Synchronously pumps on the caller until the scheduler budget pauses script execution, the Host becomes idle, or a runtime limit/error ends the call. Budget must be positive and the host must be ready. |
 | `RunToCompletion()` | Synchronously pumps until idle, only future messages remain, or a runtime limit/error terminates this pump call. The host must be ready. It creates no worker thread. |
 | `IsIdle` | True only when no active message/handler and no queued logical message exists. |
 | `IdleDurationMicroseconds` | Optional Int64 idle duration on a ready Host; see [idle observation](HostRuntime.md#idle-duration-observation). |
 | `PendingMessageCount` | Number of queued logical messages according to HostRuntime, held messages included; it never counts handler invocations. |
-| `Receive(message, source, route, latestReplaces)` | Receives a message on an ordered route of one source; it may be held until the state of its `resolved` arguments is current, and with `latestReplaces` it drops the held messages of its route and signature. Swift `receive(_:source:route:latestReplaces:)`; see [resolved arguments](HostRuntime.md#resolved-arguments). *Since: Unreleased.* |
-| `HeldMessageCount` | Number of messages held for their `resolved` arguments. Swift `heldMessageCount`. *Since: Unreleased.* |
-| `SkippedDispatchCount` | Number of handler dispatches skipped because a `resolved` argument was missing, since the host was built. Swift `skippedDispatchCount`. *Since: Unreleased.* |
-| `DiscardHeld(source)` | Drops the held messages of one source and returns their number; each is reported as discarded. Swift `discardHeld(source:)`. *Since: Unreleased.* |
-| `ResolveRef(handle)` | Returns the handle with its ref resolved to a version; see [Handle API](#handle-api). *Since: Unreleased.* |
+| `Receive(message, source, route, latestReplaces)` | Receives a message on an ordered route of one source; it may be held until the state of its `resolved` arguments is current, and with `latestReplaces` it drops the held messages of its route and signature. Swift `receive(_:source:route:latestReplaces:)`; see [resolved arguments](HostRuntime.md#resolved-arguments). *Since: 0.7.0.* |
+| `HeldMessageCount` | Number of messages held for their `resolved` arguments. Swift `heldMessageCount`. *Since: 0.7.0.* |
+| `SkippedDispatchCount` | Number of handler dispatches skipped because a `resolved` argument was missing, since the host was built. Swift `skippedDispatchCount`. *Since: 0.7.0.* |
+| `DiscardHeld(source)` | Drops the held messages of one source and returns their number; each is reported as discarded. Swift `discardHeld(source:)`. *Since: 0.7.0.* |
+| `ResolveRef(handle)` | Returns the handle with its ref resolved to a version; see [Handle API](#handle-api). *Since: 0.7.0.* |
 | `PendingTimers` | A new snapshot list of `TimerInfo` values for the registered named timers, ordered by deadline and then send ID; reading never pumps. |
 
 Equal priority uses stable registration order. A logical message completes all
@@ -1299,7 +1299,7 @@ message and never attaches to another Host.
 `IsSubscribed` reports that transition. Both handle types retain host identity
 and a stable non-reused host-local registration ID, not a closure.
 
-> **Since: Unreleased** — `Reset`, `PendingTimers` and `TimerInfo`
+> **Since: 0.7.0** — `Reset`, `PendingTimers` and `TimerInfo`
 
 `TimerInfo` (C# and Swift `GesTimerInfo`) is an immutable snapshot of one named
 timer with `Name` (the key as a Text or handle value), `Deadline` (the current firing's absolute
@@ -1321,7 +1321,7 @@ that instance. Repeated Start returns the original counters.
 
 ### Host storage
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The host exposes its [storage](HostRuntime.md#storage) for inspection; reading never
 pumps.
@@ -1365,7 +1365,7 @@ the snapshot's members are `typeName`, `bytes`, `fieldNames`, `count`, `handle(a
 
 ### Host state cache
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 The host exposes its [state cache](HostRuntime.md#state-cache); none of these members pumps or calls a resolver.
 
@@ -1435,7 +1435,7 @@ RuntimeObserver receives synchronous callbacks in exact dispatch order:
 - `DispatchCompleted(message, id, dispatchSignatureId)` when the handler boundary closes, including cleanup after a handler failure or limit;
 - `DispatchSkipped(message, id, dispatchSignatureId, argument)` (Swift `dispatchSkipped(_:id:signatureID:argument:)`)
   instead of the two dispatch callbacks when a `resolved` argument of the handler is missing or its resolver failed,
-  with the argument's zero-based position; a failure is reported through `RuntimeError` first (*Since: Unreleased*);
+  with the argument's zero-based position; a failure is reported through `RuntimeError` first (*Since: 0.7.0*);
 - `RuntimeLimitReached(name, detail, limit)` for a limit stop;
 - `RuntimeError(diagnostic)` for a runtime diagnostic;
 - `MessageScheduled(message, id, deadline, publish, name, period)` once when a
@@ -1446,7 +1446,7 @@ RuntimeObserver receives synchronous callbacks in exact dispatch order:
 - `HostReset()` once for each successful `Reset()`, which reports no individual discards;
 - `TransactionCommitted(id, delta)` after the writes of a committed transaction block, with its transaction id and the
   change of the host's logical bytes, and `TransactionRejected(id, reason)` for a rejected one with its
-  `GesTransactionReason` ([Host runtime](HostRuntime.md#transactions); *Since: Unreleased*).
+  `GesTransactionReason` ([Host runtime](HostRuntime.md#transactions); *Since: 0.7.0*).
 
 Swift spells these `messageEmitted(_:id:accepted:)`, `messagePublished(_:id:result:)`,
 `dispatchStarted(_:id:signatureID:)`, `dispatchCompleted(_:id:signatureID:)`,
@@ -1460,7 +1460,7 @@ Swift spells these `messageEmitted(_:id:accepted:)`, `messagePublished(_:id:resu
 that was not queued and for a Publish the Host did not accept. The same section
 defines when `MessageDiscarded` occurs; scheduling deadlines are defined in
 `HostRuntime.md#delayed-dispatch`, timer names, periods and re-arming in
-`HostRuntime.md#named-timers` (**Since: Unreleased**, as is `HostReset`). Every callback has an empty default
+`HostRuntime.md#named-timers` (**Since: 0.7.0**, as is `HostReset`). Every callback has an empty default
 implementation in both ports, so an observer implements only the callbacks it
 needs.
 
@@ -1683,7 +1683,7 @@ responsibilities.
 
 ## Handle API
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 [Handles](Language.md#handles) refer to objects outside the host. Their types come from schema sources; the compiler
 receives the declarations, the host one resolver per type that reads state. Contract:
@@ -1694,21 +1694,21 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | handle value | `sealed class GesHandle` with `TypeName`, `Id`, `Version`, `Ref`, `Part`, `HasPart`, `IsKeyed`, `HasVersion`, `Projection` (the projection name or empty), `static Create(typeName, id)`, `Create(typeName, id, version)`, `CreateAttached(typeName, root, part)`, `CreateKeyed(typeName, root, part, version)`, `WithVersion(version)`, `WithProjection(projection)`, `static Parse(text)`, `ToString()`; `IEquatable<GesHandle>`, `IComparable<GesHandle>` | `final class GesHandle` with `typeName`, `id`, `version`, `ref`, `part`, `hasPart`, `isKeyed`, `hasVersion`, `projection`, `init(typeName:id:version:)`, `init(typeName:attachedTo:part:)`, `init(typeName:keyedBy:part:version:)`, `withVersion(_:)`, `withProjection(_:)`, `init(parsing:) throws`, `description`; `Hashable`, `Comparable`, `Sendable` |
 | value | `GesValue.GesHandle(handle)`, `ValueKind == GesBytecodeTypeKind.Handle`, `Handle` (null for another kind) | `GesValue.handle(_:)`, `kind == .handle`, `handleValue` |
 | fixed hashes | `readonly struct GesHash20`, `GesHash32` with `static Parse(hex)`, `FromBytes(span)`, `CopyTo(span)`, `ToString()` (lowercase hex), equality and order by bytes | `struct GesHash20`, `GesHash32` with `init?(hex:)`, `init?(bytes:)`, `bytes`, `description`, `Hashable`, `Comparable`, `Sendable`, `Codable` |
-| handle type | `sealed class GesHandleType` with `Name`, `StateName`, `Id` and `Part` (`GesHandleKey` or null), `Version` (`GesHandleVersionKind`), `Root` (`GesHandleType` or null), `IsKeyed`, `HasState`, `Projections` (the [projections](Schemas.md#projections) of the state schema, `IReadOnlyList<GesSchema>` in name order), `Hash`, `LinkHash`, `CanonicalForm`, and *(Since: Unreleased)* the [change policy](Schemas.md#handles) `Conflicts` (`GesConflictPolicy`: `Reject`, `Keep`), `MaxConflicts` (the `max` of `conflicts keep`, 64 by default, 0 for `Reject`) and `ForbidsOverwrite`, and the [removal policy](Schemas.md#handles) `OnRemove` (`GesRemovePolicy`: `Keep`, `Cascade`, `Restrict`; `Cascade` for an attached type) | `final class GesHandleType` with `name`, `stateName`, `id`, `part`, `version`, `root`, `isKeyed`, `hasState`, `projections`, `hash`, `linkHash`, `canonicalForm`, `conflicts` (`GesConflictPolicy`: `.reject`, `.keep`), `maxConflicts`, `forbidsOverwrite`, `onRemove` (`GesRemovePolicy`: `.keep`, `.cascade`, `.restrict`) |
-| id of a value *(Since: Unreleased)* | `GesHandle GesHandleType.CreateHandle(GesValue value)`, `GesValue GesHandleType.IdValue(GesHandle handle)`, both throwing `ArgumentException` | `GesHandleType.handle(_:) throws -> GesHandle`, `idValue(_:) throws -> GesValue`, both throwing `GesApiError.invalidArgument` |
-| key description | `readonly struct GesHandleKey` with `IsText`, `Minimum`, `Maximum` (integer) or `MaxLength` (Text), and *(Since: Unreleased)* `Takes(GesValue)`, whether a value is a key of this form | `struct GesHandleKey` with `isText`, `minimum`, `maximum`, `maxLength`, `takes(_:)` |
+| handle type | `sealed class GesHandleType` with `Name`, `StateName`, `Id` and `Part` (`GesHandleKey` or null), `Version` (`GesHandleVersionKind`), `Root` (`GesHandleType` or null), `IsKeyed`, `HasState`, `Projections` (the [projections](Schemas.md#projections) of the state schema, `IReadOnlyList<GesSchema>` in name order), `Hash`, `LinkHash`, `CanonicalForm`, and *(Since: 0.7.0)* the [change policy](Schemas.md#handles) `Conflicts` (`GesConflictPolicy`: `Reject`, `Keep`), `MaxConflicts` (the `max` of `conflicts keep`, 64 by default, 0 for `Reject`) and `ForbidsOverwrite`, and the [removal policy](Schemas.md#handles) `OnRemove` (`GesRemovePolicy`: `Keep`, `Cascade`, `Restrict`; `Cascade` for an attached type) | `final class GesHandleType` with `name`, `stateName`, `id`, `part`, `version`, `root`, `isKeyed`, `hasState`, `projections`, `hash`, `linkHash`, `canonicalForm`, `conflicts` (`GesConflictPolicy`: `.reject`, `.keep`), `maxConflicts`, `forbidsOverwrite`, `onRemove` (`GesRemovePolicy`: `.keep`, `.cascade`, `.restrict`) |
+| id of a value *(Since: 0.7.0)* | `GesHandle GesHandleType.CreateHandle(GesValue value)`, `GesValue GesHandleType.IdValue(GesHandle handle)`, both throwing `ArgumentException` | `GesHandleType.handle(_:) throws -> GesHandle`, `idValue(_:) throws -> GesValue`, both throwing `GesApiError.invalidArgument` |
+| key description | `readonly struct GesHandleKey` with `IsText`, `Minimum`, `Maximum` (integer) or `MaxLength` (Text), and *(Since: 0.7.0)* `Takes(GesValue)`, whether a value is a key of this form | `struct GesHandleKey` with `isText`, `minimum`, `maximum`, `maxLength`, `takes(_:)` |
 | version kinds | `enum GesHandleVersionKind { None, Revision, Sha1, Sha256, GesHash }` | `enum GesHandleVersionKind` with the same cases |
 | from schemas | `GesSchemaSet.HandleTypes`, `HandleType(name)` | `GesSchemaSet.handleTypes`, `handleType(_:)` |
 | compiler | `GesProgramBuilder.WithHandleTypes(types)` | `withHandleTypes(_:)` |
-| access marks | `GesProgramBuilder.WithHandleTypes(types, access)` with `enum GesHandleAccess { Unknown, Writable, AcceptsChanges, ReadOnly, Cached }` *Since: Unreleased.* | `withHandleTypes(_:access:)`, `enum GesHandleAccess` with `unknown`, `writable`, `acceptsChanges`, `readOnly`, `cached` |
-| enumerable types | `GesProgramBuilder.WithEnumerableHandleTypes(names)`, `Warnings` (`IReadOnlyList<GesDiagnostic>`) *Since: Unreleased.* | `withEnumerableHandleTypes(_:)`, `warnings` |
-| resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)`, `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, `Enumerate(GesHandle? root)` returning `IEnumerable<(GesHandle Handle, GesValue State)>?`, `HasViews` and `Handles(GesHandle? root, string projection)` for [several views](HostRuntime.md#several-views) *(Since: Unreleased)*, `Authority` returning `GesHandleAuthority`, `Contains(GesHandle handle)` returning `bool?` and `ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)`, all but the first two with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws`, `handles(root:) throws -> [GesHandle]?`, `enumerate(root:) throws -> GesHandleEnumeration?` (a struct over a throwing `next()`, made from a closure or a `Sequence` of entries), `hasViews` and `handles(root:projection:) throws -> [GesHandle]?` *(Since: Unreleased)*, `authority`, `contains(_:) throws -> Bool?` and `resolveCurrent(_:waiter:) throws`, all but the first two with a default implementation in a protocol extension |
+| access marks | `GesProgramBuilder.WithHandleTypes(types, access)` with `enum GesHandleAccess { Unknown, Writable, AcceptsChanges, ReadOnly, Cached }` *Since: 0.7.0.* | `withHandleTypes(_:access:)`, `enum GesHandleAccess` with `unknown`, `writable`, `acceptsChanges`, `readOnly`, `cached` |
+| enumerable types | `GesProgramBuilder.WithEnumerableHandleTypes(names)`, `Warnings` (`IReadOnlyList<GesDiagnostic>`) *Since: 0.7.0.* | `withEnumerableHandleTypes(_:)`, `warnings` |
+| resolver | `interface IGesHandleResolver` with `Resolve(GesHandleResolveCall call)` and `ResolveRef(GesHandle handle)` returning a version `GesValue`, `ResolveMany(GesHandleResolveBatch batch)`, `Handles(GesHandle? root)` returning `IReadOnlyList<GesHandle>?`, `Enumerate(GesHandle? root)` returning `IEnumerable<(GesHandle Handle, GesValue State)>?`, `HasViews` and `Handles(GesHandle? root, string projection)` for [several views](HostRuntime.md#several-views) *(Since: 0.7.0)*, `Authority` returning `GesHandleAuthority`, `Contains(GesHandle handle)` returning `bool?` and `ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)`, all but the first two with a default implementation | `protocol GesHandleResolver` with `resolve(_:) throws`, `resolveRef(_:) throws -> GesValue`, `resolveMany(_:) throws`, `handles(root:) throws -> [GesHandle]?`, `enumerate(root:) throws -> GesHandleEnumeration?` (a struct over a throwing `next()`, made from a closure or a `Sequence` of entries), `hasViews` and `handles(root:projection:) throws -> [GesHandle]?` *(Since: 0.7.0)*, `authority`, `contains(_:) throws -> Bool?` and `resolveCurrent(_:waiter:) throws`, all but the first two with a default implementation in a protocol extension |
 | authority | `enum GesHandleAuthority` with `Authoritative` and `Cache` | `enum GesHandleAuthority` with `authoritative` and `cache` |
 | waiter | `interface IGesHandleWaiter` with `Arrived()` | `protocol GesHandleWaiter: AnyObject` with `arrived()` |
 | resolve call | `sealed class GesHandleResolveCall` with `Handle`, `HandleType`, `Projection` (`GesSchema` or null), `Party` (0 for the local host), `Repeated`, `SetState(record)`, `SetState(record, version)`, `SetState(model)`, `SetState(model, version)`, `Model` (`IGesModel` or null), `HeldVersion`, `PartyValues` (a Map, empty without party values), `SetUnchanged()`, `Unchanged`, a public constructor `(handle, handleType, projection = null, party = 0, heldVersion = default, partyValues = default)` for native callers, `SetDocument(text)`, `SetDocument(text, version)`, `SetMissing()`, `SetNotVisible()`, `SetPending()` | `final class GesHandleResolveCall` with `handle`, `handleType`, `projection`, `party`, `isRepeated`, `setState(_:version:)` for a Record or a `GesModel`, `model(as:)`, `heldVersion`, `partyValues`, `setUnchanged()`, `isUnchanged`, `init(handle:handleType:projection:party:heldVersion:partyValues:)`, `setDocument(_:version:)`, `setMissing()`, `setNotVisible()`, `setPending()` |
-| model | `interface IGesModel` with `SchemaName`, `SchemaHash`, `ToGesValue()` and `ToStoredValue()`, which generated models with values implement *Since: Unreleased.* | `protocol GesModel` with `static var schemaName`, `static var schemaHash`, `toGesValue()`, `toStoredValue()` and `init(gesValue:) throws(GesWireError)` |
-| message model | `interface IGesMessageModel` with `MessageName`, `SchemaHash` and `ToMessage()`, which generated [message models](Schemas.md#generic-code-over-models) implement *Since: Unreleased.* | `protocol GesMessageModel` with `static var messageName`, `static var schemaHash`, `init(message:) throws(GesWireError)` and `toMessage()` |
-| model readers | `abstract class GesModelReader<TModel>` with `SchemaName`, `SchemaHash` and `Read(GesValue)`, and `abstract class GesMessageModelReader<TModel>` with `MessageName`, `SchemaHash` and `Read(GameEventScriptMessage)`, both with a protected constructor `(name, schemaHash)`; every generated model declares its own as the static field `ModelReader`, since a C# interface cannot require a static member here *Since: Unreleased.* | the protocols' initializers |
+| model | `interface IGesModel` with `SchemaName`, `SchemaHash`, `ToGesValue()` and `ToStoredValue()`, which generated models with values implement *Since: 0.7.0.* | `protocol GesModel` with `static var schemaName`, `static var schemaHash`, `toGesValue()`, `toStoredValue()` and `init(gesValue:) throws(GesWireError)` |
+| message model | `interface IGesMessageModel` with `MessageName`, `SchemaHash` and `ToMessage()`, which generated [message models](Schemas.md#generic-code-over-models) implement *Since: 0.7.0.* | `protocol GesMessageModel` with `static var messageName`, `static var schemaHash`, `init(message:) throws(GesWireError)` and `toMessage()` |
+| model readers | `abstract class GesModelReader<TModel>` with `SchemaName`, `SchemaHash` and `Read(GesValue)`, and `abstract class GesMessageModelReader<TModel>` with `MessageName`, `SchemaHash` and `Read(GameEventScriptMessage)`, both with a protected constructor `(name, schemaHash)`; every generated model declares its own as the static field `ModelReader`, since a C# interface cannot require a static member here *Since: 0.7.0.* | the protocols' initializers |
 | resolve batch | `sealed class GesHandleResolveBatch` with `Count` and `this[index]` returning a `GesHandleResolveCall` | `final class GesHandleResolveBatch` with `count` and `subscript(_:)` |
 | host builder | `WithHandleResolver(type, resolver)` | `withHandleResolver(_:for:)` |
 | refs | `GameEventScriptHost.ResolveRef(handle)` returning `GesHandle?` | `GameEventScriptHost.resolveRef(_:) throws -> GesHandle?` |
@@ -1748,7 +1748,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
   [model](HostRuntime.md#model-answers), `SetDocument`
   `.gesd` text; the version is an integer Number or Bytes. A version other than Nothing for a type without
   `versioned by` is an invalid argument at the call (C# `ArgumentException`, Swift `GesApiError.invalidArgument`,
-  [versions](HostRuntime.md#handles)) *(Since: Unreleased)*. Not calling any of the three, calling two of them, or
+  [versions](HostRuntime.md#handles)) *(Since: 0.7.0)*. Not calling any of the three, calling two of them, or
   throwing ends the read as `runtime.invalidHandleState` or `runtime.handleResolveFailed`; a fatal runtime failure
   (C# `GesFatalRuntimeException`, Swift `GesFatalRuntimeError`) propagates unchanged, as for extensions.
 - A resolver's `ResolveRef` returns the version of the ref's current object, or Nothing when it knows no such ref. Its
@@ -1762,24 +1762,24 @@ receives the declarations, the host one resolver per type that reads state. Cont
   hash nor text form.
 - `Authority`, `Contains` and `ResolveCurrent` follow [resolver authority](HostRuntime.md#resolver-authority) and
   [resolved arguments](HostRuntime.md#resolved-arguments). `ResolveCurrent` may answer a call with `SetPending()`
-  (Swift `setPending()`) and keep the waiter until the answer arrives; its default calls `ResolveMany`. *Since: Unreleased.*
+  (Swift `setPending()`) and keep the waiter until the answer arrives; its default calls `ResolveMany`. *Since: 0.7.0.*
 - `ResolveMany` receives the uncached handles of one type and projection of a List in the current message, the read
   handle first; its default calls `Resolve` for each call in order. Every call of the batch follows the rules of a
   single call; an exception ends only the read of the first handle, the others stay unresolved.
 - `Handles` lists the objects of a type for a [store read](Language.md#stores): with a null root (Swift nil) all of
   them, with a root the parts of that root. Its default returns null (Swift nil), so the type is not enumerable and a
   store read yields Nothing. `GesStore` lists all its entries and no parts. The host checks the list as
-  [Host runtime](HostRuntime.md#stores) describes. *Since: Unreleased.*
+  [Host runtime](HostRuntime.md#stores) describes. *Since: 0.7.0.*
 - `Enumerate` lists the same objects with their full states in ascending key order, for a read of states without one
   resolve call per object; its default returns null (Swift nil), and the host lists through `Handles`. The host takes
   the entries one at a time, shares one enumeration among the reads of a type and root and disposes the enumerator
   (Swift: releases the `GesHandleEnumeration`) when it completes, fails, the last lazy read ends early or the
   invocation ends. Swift's `GesHandleEnumeration` wraps a throwing `next()`, made from a closure or a `Sequence`, so
   a source can fail mid-way like a C# enumerator. `GesStore` enumerates unless it is a view of a network cache. The host checks the entries as
-  [Host runtime](HostRuntime.md#stores) describes. *Since: Unreleased.*
+  [Host runtime](HostRuntime.md#stores) describes. *Since: 0.7.0.*
 - `WithEnumerableHandleTypes` names the handle types whose resolver lists its objects; a store read of another type
   compiles with the warning `validate.handleTypeNotEnumerable` in `Warnings`, which hold the warnings of the last
-  `Compile` call. Without the call every type counts as enumerable. *Since: Unreleased.*
+  `Compile` call. Without the call every type counts as enumerable. *Since: 0.7.0.*
 - The host's `ResolveRef` returns the handle with the version the type's resolver returns for its ref, the handle itself
   if it carries none, and null (Swift nil) when the resolver returns Nothing. A type without a resolver, a resolver
   result that is not a valid version, and a resolver failure throw `GesHandleException` (Swift `GesHandleError`) with
@@ -1790,7 +1790,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 
 ### Handle sources
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 [Sources](HostRuntime.md#sources) decide which external handle types a host [owns](Language.md#ownership).
 
@@ -1798,10 +1798,10 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | --- | --- | --- |
 | host's own storage | `GesHostBuilder.WithHandleStorage(type)` | `withHandleStorage(_:) throws` |
 | writable source | `GesHostBuilder.WithHandleSource(type, source)` with `interface IGesHandleSource : IGesHandleResolver` and `Commit(IReadOnlyList<GesHandleChange> changes)` | `withHandleSource(_:for:) throws` with `protocol GesHandleSource: GesHandleResolver` and `commit(_:) throws` |
-| change | `readonly struct GesHandleChange` with `Kind`, `Handle`, `State`, `Projection` (the [view](HostRuntime.md#several-views) the entry changed in, *Since: Unreleased*) and the constructors `(kind, handle)`, `(kind, handle, state)` and `(kind, handle, state, projection)`; `enum GesHandleChangeKind { Created, Changed, Removed }` | `struct GesHandleChange` with `kind`, `handle`, `state`, `projection`, `init(kind:handle:state:projection:)`; `enum GesHandleChangeKind` with `created`, `changed`, `removed` |
+| change | `readonly struct GesHandleChange` with `Kind`, `Handle`, `State`, `Projection` (the [view](HostRuntime.md#several-views) the entry changed in, *Since: 0.7.0*) and the constructors `(kind, handle)`, `(kind, handle, state)` and `(kind, handle, state, projection)`; `enum GesHandleChangeKind { Created, Changed, Removed }` | `struct GesHandleChange` with `kind`, `handle`, `state`, `projection`, `init(kind:handle:state:projection:)`; `enum GesHandleChangeKind` with `created`, `changed`, `removed` |
 | reports | `GameEventScriptHost.ReportChanges(changes)` | `reportChanges(_:) throws` |
 | watches | `IGesHandleResolver.WatchesChanged(host)` (default nothing), `GameEventScriptHost.IsWatched(typeName)`, `WatchedHandles(typeName)` returning `IReadOnlyList<GesHandle>?` | `watchesChanged(_:) throws` (default nothing), `isWatched(_:)`, `watchedHandles(_:)` returning `[GesHandle]?` |
-| store listener *(Since: Unreleased)* | `GesHostBuilder.WithStoreListener(type, listener)` with `interface IGesStoreListener { void StoreChanged(typeName, created, changed, removed) }` ([store listeners](HostRuntime.md#store-listeners)) | `withStoreListener(_:for:) throws` with `protocol GesStoreListener` and `storeChanged(_:created:changed:removed:) throws` |
+| store listener *(Since: 0.7.0)* | `GesHostBuilder.WithStoreListener(type, listener)` with `interface IGesStoreListener { void StoreChanged(typeName, created, changed, removed) }` ([store listeners](HostRuntime.md#store-listeners)) | `withStoreListener(_:for:) throws` with `protocol GesStoreListener` and `storeChanged(_:created:changed:removed:) throws` |
 | host library | `static class GesHostLibrary` with `Namespace`, `Types`, `Catalog(next)`, `Extensions(next)` | `enum GesHostLibrary` with `namespace`, `types`, `catalog(next:)`, `extensions(next:)` |
 
 - A type takes one registration: `WithHandleResolver`, `WithHandleStorage` and `WithHandleSource` throw
@@ -1834,7 +1834,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 
 ### Reading the storage
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 [Reading the storage](HostRuntime.md#reading-the-storage) of the types a host stores itself.
 
@@ -1852,20 +1852,20 @@ receives the declarations, the host one resolver per type that reads state. Cont
 
 ### Change requests
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 [Change requests](HostRuntime.md#change-requests) let another party write the types a host owns.
 
 | Concept | C# | Swift |
 | --- | --- | --- |
 | request | `sealed class GesChangeRequest(author, transaction, operations, overwrite = false, key = default)` with `Author`, `Transaction`, `Operations`, `Overwrite`, `Key` (Nothing for none; an invalid key throws `ArgumentException`) | `struct GesChangeRequest` with `init(author:transaction:operations:overwrite:key:) throws` (overwrite defaults to false, key to nil), `author`, `transaction`, `operations`, `overwrite`, `key` (`GesValue?`) |
-| operation | `sealed class GesChangeOperation(verb, typeName, entry, path, operand, base = null, projection = "")` with the same properties, `Path` (`string?`) naming the [place in the state](HostRuntime.md#change-paths), such as `card.bio` or `tags[2]`, null for the whole entry, `Projection` naming the [view](Network.md#rights-to-change) the operation goes through, empty for none *(Since: Unreleased)*; `enum GesChangeVerb { Set, Add, Subtract, Scale, Raise, Lower, Append, RemoveFirst, Remove, RemoveAll }` | `struct GesChangeOperation` with `init(verb:typeName:entry:path:operand:base:projection:) throws` and `path` (`String?`) (operand defaults to Nothing, base defaults to nil, projection to `""`); `enum GesChangeVerb` with the lower-camel-case cases |
-| base *(Since: Unreleased)* | `sealed class GesChangeBase : IEquatable<GesChangeBase>` with static `Absent`, `FromBytes(ReadOnlySpan<byte>)` (at most `MaxBytes` = 8, else `ArgumentException`), `FromHash(ulong)`, `Kind` (`GesChangeBaseKind`: `Absent`, `Bytes`, `Hash`), `Bytes` and `Hash` ([change bases](HostRuntime.md#change-bases)); static `Of(GesHandleType type, GesValue state, string? path = null)` computes a base from a read state as a host does, `null` where none exists, `ArgumentException` for a text that is no change path, a type without state or a whole-entry base of a Record of another type or of a Map or Record that lacks a stored field other than an optional one | `struct GesChangeBase: Hashable, Sendable` with static `absent`, `init(bytes:) throws` (at most `maxBytes` = 8), `init(hash:)`, `kind` (`GesChangeBaseKind`: `.absent`, `.bytes`, `.hash`), `bytes` and `hash`; `init?(of:state:path:) throws` (path defaults to nil) computes a base, nil where none exists, `GesApiError.invalidArgument` for the argument errors of C# |
-| check *(Since: Unreleased)* | `static class GesChangeCheck` with `Check(GesChangeRequest request, IGesChangeReader reader)` returning `GesChangeCheckResult` ([change checks](HostRuntime.md#change-checks)); `interface IGesChangeReader { GesHandleType? HandleType(string typeName); IGesHandleResolver Resolver(GesHandleType type); }`; `sealed class GesChangeCheckResult` with `Accepted`, `Reason`, `Changes` (`IReadOnlyList<GesChangeEntry>`) and `Issues` (`IReadOnlyList<GesChangeIssue>`); `ArgumentNullException` for a null argument, `InvalidOperationException` for a reader that answers a type of another name or no resolver, `GesFatalRuntimeException` from a failing resolver | `enum GesChangeCheck` with `static check(_:reader:) throws -> GesChangeCheckResult`; `protocol GesChangeReader` with `handleType(_:) -> GesHandleType?` and `resolver(for:) -> any GesHandleResolver`; `struct GesChangeCheckResult` with `accepted`, `reason`, `changes` (`[GesChangeEntry]`) and `issues` (`[GesChangeIssue]`); `GesApiError.invalidOperation` for a reader that answers a type of another name, a `GesFatalRuntimeError` from a failing resolver |
+| operation | `sealed class GesChangeOperation(verb, typeName, entry, path, operand, base = null, projection = "")` with the same properties, `Path` (`string?`) naming the [place in the state](HostRuntime.md#change-paths), such as `card.bio` or `tags[2]`, null for the whole entry, `Projection` naming the [view](Network.md#rights-to-change) the operation goes through, empty for none *(Since: 0.7.0)*; `enum GesChangeVerb { Set, Add, Subtract, Scale, Raise, Lower, Append, RemoveFirst, Remove, RemoveAll }` | `struct GesChangeOperation` with `init(verb:typeName:entry:path:operand:base:projection:) throws` and `path` (`String?`) (operand defaults to Nothing, base defaults to nil, projection to `""`); `enum GesChangeVerb` with the lower-camel-case cases |
+| base *(Since: 0.7.0)* | `sealed class GesChangeBase : IEquatable<GesChangeBase>` with static `Absent`, `FromBytes(ReadOnlySpan<byte>)` (at most `MaxBytes` = 8, else `ArgumentException`), `FromHash(ulong)`, `Kind` (`GesChangeBaseKind`: `Absent`, `Bytes`, `Hash`), `Bytes` and `Hash` ([change bases](HostRuntime.md#change-bases)); static `Of(GesHandleType type, GesValue state, string? path = null)` computes a base from a read state as a host does, `null` where none exists, `ArgumentException` for a text that is no change path, a type without state or a whole-entry base of a Record of another type or of a Map or Record that lacks a stored field other than an optional one | `struct GesChangeBase: Hashable, Sendable` with static `absent`, `init(bytes:) throws` (at most `maxBytes` = 8), `init(hash:)`, `kind` (`GesChangeBaseKind`: `.absent`, `.bytes`, `.hash`), `bytes` and `hash`; `init?(of:state:path:) throws` (path defaults to nil) computes a base, nil where none exists, `GesApiError.invalidArgument` for the argument errors of C# |
+| check *(Since: 0.7.0)* | `static class GesChangeCheck` with `Check(GesChangeRequest request, IGesChangeReader reader)` returning `GesChangeCheckResult` ([change checks](HostRuntime.md#change-checks)); `interface IGesChangeReader { GesHandleType? HandleType(string typeName); IGesHandleResolver Resolver(GesHandleType type); }`; `sealed class GesChangeCheckResult` with `Accepted`, `Reason`, `Changes` (`IReadOnlyList<GesChangeEntry>`) and `Issues` (`IReadOnlyList<GesChangeIssue>`); `ArgumentNullException` for a null argument, `InvalidOperationException` for a reader that answers a type of another name or no resolver, `GesFatalRuntimeException` from a failing resolver | `enum GesChangeCheck` with `static check(_:reader:) throws -> GesChangeCheckResult`; `protocol GesChangeReader` with `handleType(_:) -> GesHandleType?` and `resolver(for:) -> any GesHandleResolver`; `struct GesChangeCheckResult` with `accepted`, `reason`, `changes` (`[GesChangeEntry]`) and `issues` (`[GesChangeIssue]`); `GesApiError.invalidOperation` for a reader that answers a type of another name, a `GesFatalRuntimeError` from a failing resolver |
 | submit | `GameEventScriptHost.SubmitChangeRequest(request, sink)` with `interface IGesChangeAnswerSink { ChangeAnswered(request, answer) }` | `submitChangeRequest(_:sink:)` with `protocol GesChangeAnswerSink` and `changeAnswered(_:answer:)` |
 | answer | `sealed class GesChangeAnswer` with `TransactionId`, `Status`, `Reason`, `Detail`, `Conflicts` (the [parked conflicts](HostRuntime.md#parked-conflicts), 0 unless `Conflict`), `Issues`; `enum GesChangeStatus { Applied, Rejected }` | `struct GesChangeAnswer` with `transactionId`, `status`, `reason`, `detail`, `conflicts`, `issues`; `enum GesChangeStatus` with `applied`, `rejected` |
-| issue *(Since: Unreleased)* | `readonly struct GesChangeIssue(int operation, string? detail = null) : IEquatable<GesChangeIssue>` with `Operation` and `Detail` ([answer issues](HostRuntime.md#answer-issues)); `ArgumentOutOfRangeException` for a negative operation, `ArgumentException` for a detail that is no tag name | `struct GesChangeIssue: Hashable, Sendable` with `init(operation:detail:) throws` (detail defaults to nil), `operation`, `detail`; `GesApiError.invalidArgument` for the argument errors of C# |
-| issue at a place *(Since: Unreleased)* | `readonly struct GesChangePlaceIssue(GesHandle entry, string? path = null, string? detail = null) : IEquatable<GesChangePlaceIssue>` with `Entry`, `Path` (null for the whole entry) and `Detail`; `GesChangeRequest.IssuesAt(IReadOnlyList<GesChangePlaceIssue> places)` returning the `IReadOnlyList<GesChangeIssue>` they concern ([issues at places](HostRuntime.md#issues-at-places)), for `Reject(reason, detail, issues)` or `AnswerChange`; `ArgumentNullException` for a null entry or list, `ArgumentException` for a path that is no [change path](HostRuntime.md#change-paths), a detail that is no tag name, a default place and a place on an entry no operation is on | `struct GesChangePlaceIssue: Hashable, Sendable` with `init(entry:path:detail:) throws(GesApiError)` (path and detail default to nil), `entry`, `path`, `detail`; `GesChangeRequest.issues(at:) throws(GesApiError) -> [GesChangeIssue]`; `GesApiError.invalidArgument` for the argument errors of C# |
+| issue *(Since: 0.7.0)* | `readonly struct GesChangeIssue(int operation, string? detail = null) : IEquatable<GesChangeIssue>` with `Operation` and `Detail` ([answer issues](HostRuntime.md#answer-issues)); `ArgumentOutOfRangeException` for a negative operation, `ArgumentException` for a detail that is no tag name | `struct GesChangeIssue: Hashable, Sendable` with `init(operation:detail:) throws` (detail defaults to nil), `operation`, `detail`; `GesApiError.invalidArgument` for the argument errors of C# |
+| issue at a place *(Since: 0.7.0)* | `readonly struct GesChangePlaceIssue(GesHandle entry, string? path = null, string? detail = null) : IEquatable<GesChangePlaceIssue>` with `Entry`, `Path` (null for the whole entry) and `Detail`; `GesChangeRequest.IssuesAt(IReadOnlyList<GesChangePlaceIssue> places)` returning the `IReadOnlyList<GesChangeIssue>` they concern ([issues at places](HostRuntime.md#issues-at-places)), for `Reject(reason, detail, issues)` or `AnswerChange`; `ArgumentNullException` for a null entry or list, `ArgumentException` for a path that is no [change path](HostRuntime.md#change-paths), a detail that is no tag name, a default place and a place on an entry no operation is on | `struct GesChangePlaceIssue: Hashable, Sendable` with `init(entry:path:detail:) throws(GesApiError)` (path and detail default to nil), `entry`, `path`, `detail`; `GesChangeRequest.issues(at:) throws(GesApiError) -> [GesChangeIssue]`; `GesApiError.invalidArgument` for the argument errors of C# |
 | decision | `sealed class GesChangeDecision` with `Accept`, `Reject(reason, detail = null, issues = null)`, `Accepted`, `Reason`, `Detail`, `Issues` | `struct GesChangeDecision` with `accept`, `reject(_:detail:issues:) throws`, `accepted`, `reason`, `detail`, `issues` |
 | validator | `GesHostBuilder.WithChangeValidator(type, validator)` with `interface IGesChangeValidator { GesChangeDecision? Validate(typeName, request) }` | `withChangeValidator(_:for:) throws` with `protocol GesChangeValidator` and `validate(_:request:) throws -> GesChangeDecision?` |
 | participant | `GesHostBuilder.WithChangeParticipant(type, participant)` with `interface IGesChangeParticipant { GesChangeDecision? Decide(proposal) }` | `withChangeParticipant(_:for:) throws` with `protocol GesChangeParticipant` and `decide(_:) throws -> GesChangeDecision?` |
@@ -1880,12 +1880,12 @@ receives the declarations, the host one resolver per type that reads state. Cont
 | compensation request | `sealed class GesCompensationRequest(author, transaction, typeName, projection = "")` with `Author`, `Transaction`, `TypeName`, `Projection` | `struct GesCompensationRequest` with `init(author:transaction:typeName:projection:) throws` (projection defaults to `""`), `author`, `transaction`, `typeName`, `projection` |
 | compensate | `GameEventScriptHost.CompensateChangeRequest(request, sink)` with `interface IGesCompensationSink { CompensationAnswered(request, reason) }` | `compensateChangeRequest(_:sink:)` with `protocol GesCompensationSink` and `compensationAnswered(_:reason:)` |
 | send compensation | `IGesChangeRoute.Compensate(transactionId, typeName)` | `GesChangeRoute.compensate(_:typeName:) throws` |
-| subscription *(Since: Unreleased)* | `IGesChangeRoute.Subscribe(target)` returning `bool`, `Unsubscribe(target)` and `SubscribesStore(typeName, projection)` returning `bool` for a [static subscription](HostRuntime.md#subscriptions) ([subscriptions](HostRuntime.md#subscriptions)); `HasViews(typeName)` returning `bool` and `ReadView(typeName, projection)` returning `string?`, both with a default implementation ([several views](HostRuntime.md#several-views)); `sealed class GesSubscriptionTarget : IEquatable<GesSubscriptionTarget>` with static `ForStore(typeName, projection = "")`, `ForHandle(handle, root, projection = "")`, `TypeName`, `Kind` (`GesSubscriptionKind`: `Store`, `Root`, `Entry`), `Handle` (null for a store) and `Projection`, the name of the [view](Network.md#choosing-a-view), empty when it names none | `GesChangeRoute.subscribe(_:) throws -> Bool`, `unsubscribe(_:) throws` and `subscribesStore(_:projection:) throws -> Bool`; `hasViews(_:) throws -> Bool` and `readView(_:projection:) throws -> String?`, both with a default implementation; `struct GesSubscriptionTarget: Hashable, Sendable` with static `forStore(_:projection:)`, `forHandle(_:root:projection:)`, `typeName`, `kind` (`GesSubscriptionKind`: `.store`, `.root`, `.entry`), `handle` (nil for a store) and `projection` |
+| subscription *(Since: 0.7.0)* | `IGesChangeRoute.Subscribe(target)` returning `bool`, `Unsubscribe(target)` and `SubscribesStore(typeName, projection)` returning `bool` for a [static subscription](HostRuntime.md#subscriptions) ([subscriptions](HostRuntime.md#subscriptions)); `HasViews(typeName)` returning `bool` and `ReadView(typeName, projection)` returning `string?`, both with a default implementation ([several views](HostRuntime.md#several-views)); `sealed class GesSubscriptionTarget : IEquatable<GesSubscriptionTarget>` with static `ForStore(typeName, projection = "")`, `ForHandle(handle, root, projection = "")`, `TypeName`, `Kind` (`GesSubscriptionKind`: `Store`, `Root`, `Entry`), `Handle` (null for a store) and `Projection`, the name of the [view](Network.md#choosing-a-view), empty when it names none | `GesChangeRoute.subscribe(_:) throws -> Bool`, `unsubscribe(_:) throws` and `subscribesStore(_:projection:) throws -> Bool`; `hasViews(_:) throws -> Bool` and `readView(_:projection:) throws -> String?`, both with a default implementation; `struct GesSubscriptionTarget: Hashable, Sendable` with static `forStore(_:projection:)`, `forHandle(_:root:projection:)`, `typeName`, `kind` (`GesSubscriptionKind`: `.store`, `.root`, `.entry`), `handle` (nil for a store) and `projection` |
 | owner's compensation answer | `GameEventScriptHost.ReceiveCompensationAnswer(transactionId, reason)` returning `bool` | `receiveCompensationAnswer(_:reason:) -> Bool` |
 | failed compensation | `IGesRuntimeObserver.CompensationFailed(id, part, reason)` (part 0 in this version) | `compensationFailed(id:part:reason:)` |
-| accepted subscription *(Since: Unreleased)* | `GameEventScriptHost.AcceptSubscription(target)` returning `bool` ([subscriptions](HostRuntime.md#subscriptions)) | `acceptSubscription(_:) -> Bool` |
-| refused subscription *(Since: Unreleased)* | `GameEventScriptHost.RefuseSubscription(target, reason)` returning `bool`, `enum GesSubscriptionRefusal { Limit, Missing, NotEnumerable, NotShared }`, `IGesRuntimeObserver.SubscriptionRefused(target, reason)` ([subscriptions](HostRuntime.md#subscriptions)) | `refuseSubscription(_:reason:) -> Bool`, `enum GesSubscriptionRefusal` (`.limit`, `.missing`, `.notEnumerable`, `.notShared`), `subscriptionRefused(_:reason:)` |
-| removal rule without effect *(Since: Unreleased)* | `IGesRuntimeObserver.RootRuleInactive(typeName, rootName)` ([entries and their root](HostRuntime.md#entries-and-their-root)) | `rootRuleInactive(_:rootName:)` |
+| accepted subscription *(Since: 0.7.0)* | `GameEventScriptHost.AcceptSubscription(target)` returning `bool` ([subscriptions](HostRuntime.md#subscriptions)) | `acceptSubscription(_:) -> Bool` |
+| refused subscription *(Since: 0.7.0)* | `GameEventScriptHost.RefuseSubscription(target, reason)` returning `bool`, `enum GesSubscriptionRefusal { Limit, Missing, NotEnumerable, NotShared }`, `IGesRuntimeObserver.SubscriptionRefused(target, reason)` ([subscriptions](HostRuntime.md#subscriptions)) | `refuseSubscription(_:reason:) -> Bool`, `enum GesSubscriptionRefusal` (`.limit`, `.missing`, `.notEnumerable`, `.notShared`), `subscriptionRefused(_:reason:)` |
+| removal rule without effect *(Since: 0.7.0)* | `IGesRuntimeObserver.RootRuleInactive(typeName, rootName)` ([entries and their root](HostRuntime.md#entries-and-their-root)) | `rootRuleInactive(_:rootName:)` |
 
 - An operation's constructor throws `ArgumentException` (Swift `GesApiError.invalidArgument`) for a text that is
   no [change path](HostRuntime.md#change-paths) and an entry or path that does not fit the verb: every verb but `RemoveAll`
@@ -1922,7 +1922,7 @@ receives the declarations, the host one resolver per type that reads state. Cont
 
 ### Leases
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 An owner keeps the [leases](HostRuntime.md#leases) of one [lease type](Schemas.md#leases) in `GesLeases`, with or without a host; a network
 connection or server end [enforces them](Network.md#leases) on its clients, and a [host](HostRuntime.md#leases-in-a-host) on the requests it decides.
@@ -1949,7 +1949,7 @@ until `Detach`; attaching it again or detaching another one does nothing. A clie
 
 ## Tag sets
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These types exist in Swift only. A generated Swift tag enum has its text as raw value, so a host's own sets of tags need a
 type of their own. C# needs none: its enums are
@@ -2192,7 +2192,7 @@ value for each normalized label. Ordered tuple inputs support positional labels.
 Built-in conformances cover Boolean, Text, signed and unsigned fixed-width Swift
 integers, Float/Double, Optional, Array, String-keyed Dictionary and GesValue, and the date and time types
 `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and `GesDuration`, each from its own
-kind only (*Since: Unreleased*); `@GesField` infers their type names.
+kind only (*Since: 0.7.0*); `@GesField` infers their type names.
 `[UInt8]` converts to and from Bytes rather than a List, as C# `byte[]` does in
 extension parameters, results and external fields.
 Native decoding checks kind and units, rejects fractional or out-of-range integer
@@ -2224,7 +2224,7 @@ optional type name defaults to the Swift name. `@GesField` exposes only the
 annotated stored or computed instance property, using its name unless overridden.
 Fields require explicit Swift type annotations. Standard numeric types infer
 Number, Bool infers Boolean, String infers Text, Array infers List and Dictionary
-infers Map, and each date and time type its own type name, as `GesDate` infers Date (*Since: Unreleased*);
+infers Map, and each date and time type its own type name, as `GesDate` infers Date (*Since: 0.7.0*);
 Optional delegates to its wrapped type. Aliases, custom convertible
 types and GesValue require explicit `typeName`. Swift compiler type checking
 still requires the existing strict value-conversion conformances.
@@ -2254,7 +2254,7 @@ The C# `GesBridgeExternalTypeRegistry.Create(types)` reads `[GesType]`, `[GesFie
 through Reflection and decides each member's conversion from its CLR type at registration, as the Swift macros and type
 checker do at compile time. A field may hold `GesValue`, `bool`, `string`, `byte[]`, `double`, `float`, `long`, `int`,
 `short`, `byte`, `GesPoint`, `GesVector`, `GesBox`, `GesPoly`, `GesDisc` (with the declared unit), `GesInstant`, `GesDateTime`,
-`GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth`, `GesDuration` (each from its own kind only; *Since: Unreleased*), a Message, a Handler signature, a
+`GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth`, `GesDuration` (each from its own kind only; *Since: 0.7.0*), a Message, a Handler signature, a
 nullable form of a value type, or a class with `[GesType]`; a constructor parameter the same types except Message and
 Handler signature. Any other type, such as `decimal` or an enum, and an external class that the same registry does not
 register fail `Create` with `ArgumentException`. A constructor argument converts strictly as for
@@ -2280,7 +2280,7 @@ Reflection, and both follow one set of rules:
   only from a Boolean, and Nothing only to an Optional (C# nullable value type), which receives nil or null; neither a
   Boolean nor a Percentage converts to a number. The types are numbers, Booleans, Text, `GesPoint`, `GesVector`,
   `GesBox`, `GesPoly` and `GesDisc`, the date and time types `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`,
-  `GesYearWeek`, `GesYearMonth` and `GesDuration`, each from its own kind only (*Since: Unreleased*), Optionals (C# nullable value types), and in Swift every `GesBridgeValueConvertible`; a `GesValue`
+  `GesYearWeek`, `GesYearMonth` and `GesDuration`, each from its own kind only (*Since: 0.7.0*), Optionals (C# nullable value types), and in Swift every `GesBridgeValueConvertible`; a `GesValue`
   parameter receives the raw argument. A declared parameter unit (Swift `units: ["distance": .meter]`, since Swift has no
   attributes on parameters; C# `[GesParam(name, kind, unit)]`) must match exactly and is removed; without one the argument
   must be unitless. The result converts back; a declared result unit (`unit:`, C# `[GesFunction(name, kind, unit)]` or
@@ -2337,7 +2337,7 @@ Blocking on another caller while inside a callback is outside this contract.
 
 ### TypeScript
 
-> **Since: Unreleased** — prepared for npm, not published
+> **Since: 0.7.0** — prepared for npm, not published
 
 The TypeScript port is a client subset for browsers and Node.js 20 or later: it holds values
 and messages and runs the client end of a [network](#network) session, but has no compiler,
@@ -2364,12 +2364,12 @@ values are `bigint`, binary64 numbers `number`; times are microseconds as `numbe
 | schema wire | `GesBitWriter`, `GesBitReader` (binary64 fields through `writeBinary64`/`readBinary64` as `number`), `GesWireRules`, `GesSchemaDelta`, `GesSchemaValues`; `GesSchemaLayout` reads the [generation layout](Schemas.md#generation-layout) or the [model layout](Schemas.md#model-layout), binds `GesBoundSchema` of schemas, messages and message sets and adds computed fields with `withComputedFields(value)` | `GesBoundNetwork.fromLayout`/`fromLayoutText` with `routes` and `stores` |
 | schema values | `GesSchemaValues.decode(schema, bytes)` turns a full record into a Record, a message into a `GameEventScriptMessage` value and a message set into the Message of its member (with the set's parameters, a Message of the set's name with the argument `message`); entry point `@gameeventscript/runtime/encode`: `GesSchemaEncoder.encode(schema, value)` and `encodeInto(schema, value, buffer)`, and `GesSchemaEncoder.trimText(text)`, a Text without the [white space at both ends](Schemas.md#untrimmed-text) as C# `GesSchemaValues.TrimText` gives it | |
 | change bases | the type `GesChangeBase` (`absent`, `bytes` or `hash`); entry point `@gameeventscript/runtime/encode`: `GesChangeBase.of(layout, typeName, state, path)`, the base of a read state as C# `GesChangeBase.Of` computes it, `undefined` where none exists, `GesApiError` for its argument errors and for a layout without the handle type or its state schema ([change bases](HostRuntime.md#change-bases)) | `GesChangeOperation.base` takes it; its optional `path` names the [place in the state](HostRuntime.md#change-paths) that the verb changes, checked by `requestChange`, its `projection` names another [view](Network.md#rights-to-change) than that of the cache whose `requestChange` sends it, and the first operation must belong to this cache |
-| sessions | `GesClock`, `GesSystemClock`, `GesVirtualClock` | `GesNetworkClientEnd(network, connector, options, token, clock, reconnect)` with `poll(handler)`, `send`, `publish`, the tick members, `cancel`, `close` and `release`; with a `GesNetworkReconnect` (`new GesNetworkReconnect(options)` over `GesNetworkReconnectOptions`, `GesApiError` outside the [ranges](Network.md#reconnecting); the client has no test key seed, so the jitter is drawn from `crypto.getRandomValues`) also `reconnect`, `isReconnecting`, `reconnectAttempt`, `setToken(token)` and the end events `reconnecting` and `reconnected`, whose `resumed` tells a [resumed](Network.md#resuming) session when the policy's `resume` (true by default) asked for one *(Since: Unreleased)*; `GesNetworkConnection` (client only), `GesNetworkOptions`, `GesNetworkCodes`, events and enums as string unions |
+| sessions | `GesClock`, `GesSystemClock`, `GesVirtualClock` | `GesNetworkClientEnd(network, connector, options, token, clock, reconnect)` with `poll(handler)`, `send`, `publish`, the tick members, `cancel`, `close` and `release`; with a `GesNetworkReconnect` (`new GesNetworkReconnect(options)` over `GesNetworkReconnectOptions`, `GesApiError` outside the [ranges](Network.md#reconnecting); the client has no test key seed, so the jitter is drawn from `crypto.getRandomValues`) also `reconnect`, `isReconnecting`, `reconnectAttempt`, `setToken(token)` and the end events `reconnecting` and `reconnected`, whose `resumed` tells a [resumed](Network.md#resuming) session when the policy's `resume` (true by default) asked for one *(Since: 0.7.0)*; `GesNetworkConnection` (client only), `GesNetworkOptions`, `GesNetworkCodes`, events and enums as string unions |
 | transports | | `GesNetworkWebSocketConnector(url)` over the global `WebSocket` (binary messages, no subprotocol), `GesNetworkMessageConnector` over any `GesNetworkMessageTransport`, `GesNetworkMemoryTransport.pair()` |
 | stores | | `GesNetworkConnection.store(type, projection = "")` returning a `GesNetworkCache`, one per [view](Network.md#choosing-a-view), `readStore(handle)` returning the cache of the view a handle [reads](Network.md#reading-handles) or `undefined`, `resolve(handles, projection = "")`, `subscribeStore(target)` and `unsubscribeStore(target)`; `GesStaticStore.read(json, layout?)` over a [store export](Documents.md#store-exports); both are a `GesStoreSource` of `GesStoreEntry` values (`id`, `handle`, `value`, `entryHash`, `nativeVersion`, `encoded`; `entryHash` is the [entry hash](Schemas.md#entry-deltas) in a cache and the export's content hash in a static store) with `GesSubscriptionTarget` (`store(type, projection = "")`, `root(handle, projection = "")`, `entry(handle, projection = "")` and the member `projection`) and `GesStoreEvent`, whose `updated` event lists its `removed` and `evicted` entries as `GesStoreRemoval` with a `GesStoreRemovalReason` string union, and whose `changeAnswered` event carries `issues` as `GesChangeIssue` objects `{ operation, detail }`, the detail `""` for none ([answer issues](HostRuntime.md#answer-issues)) ([removal reasons](Network.md#removal-reasons)), and whose `subscriptionRefused` event carries a `GesSubscriptionRefusal` string union `"limit" \| "missing" \| "notEnumerable" \| "notShared"` |
-| handle ids *(Since: Unreleased)* | entry point `@gameeventscript/runtime/handle-id`: `createHandle(type, value)` and `idValue(type, handle)` over a `GesLayoutHandleType` of `GesSchemaLayout.handleType(name)`, as C# `GesHandleType.CreateHandle` and `IdValue` for an [id of several values](Schemas.md#ids-of-several-values), whose form the layout carries; `GesApiError` for a value the id does not take and for a handle of another type or with a text that is no id. The base runtime takes a received id as its Text; only these functions and [generated handles](Schemas.md#ids-of-several-values) check its spelling | |
-| leases *(Since: Unreleased)* | | entry point `@gameeventscript/network/lease`: `new GesLeaseView(connection, leaseType, entry)` with the type's name and a handle of the leased entry or its lease, `GesApiError` for a type without a store here or that cannot be a lease type and for an entry of another type; `lease`, `state` (`GesLeaseViewState`: `"unknown" \| "mine" \| "other" \| "free"`), `holder`, `lostReason` (`GesLeaseLostReason`: `"takenOver" \| "ended" \| "session" \| "refused"`, or `undefined`), `refusal`, `refusalDetail`, `onChange`, `acquire(idleMicroseconds)`, `takeOver(idleMicroseconds)`, `acted()`, `release()` and `detach()` ([lease views](Network.md#lease-views)). The layout does not tell a lease type from another keyed type without a part |
-| date and time *(Since: Unreleased)* | the seven [date and time values](#date-and-time-values) `GesInstant` (`epochMilliseconds`), `GesDateTime` (`millisecondCount`, `date`, `time`), `GesDate` (`dayCount`, `year`, `month`, `day`), `GesTime` (`millisecondOfDay`, `hour`, `minute`, `second`, `millisecond`), `GesYearWeek` (`weekCount`), `GesYearMonth` (`monthCount`, `year`, `month`) and `GesDuration` (`months`, `days`, `milliseconds`, `isExact`, `isCalendar`), each immutable with a constructor from its count, zero by default, `GesApiError` for a value outside its range, `equals`, `hashCode`, `compareTo` (not `GesDuration`), `toString()` and `toJSON()` with the [extended text](Semantics/Time.md#writing) and a static `parse(text)` that takes only that canonical text and gives `undefined` otherwise; `GesValue.date(value)` and the other factories, `dateValue` and the other accessors; entry point `@gameeventscript/runtime/time`: `readInstant`, `readDateTime`, `readDate`, `readTime`, `readYearWeek`, `readYearMonth` and `readDuration` read every [text form](Semantics/Time.md#reading) as C# `Parse` does; `dateFrom`, `dateTimeFrom`, `timeFrom`, `yearWeekFrom`, `yearMonthFrom` and `durationFrom` make a value of an object of its parts (the shape of a `Temporal.PlainDate` and its siblings, a Duration with years and weeks), `GesApiError` for parts that give none; `weekday`, `dayOfYear`, `yearWeekOf`, `weekYear`, `week`, `start`, `end` and `days` give the calendar parts of C#'s `GesDate`, `GesYearWeek` and `GesYearMonth` and a month's first and last day; importing the entry point lets `GesSchemaValues.decode` derive [computed fields over date and time values](Schemas.md#computed-date-and-time), which give a `TypeError` without it; `add`, `subtract`, `multiply`, `negate`, `abs`, `at`, `compare`, `min`, `max` and `clamp` follow the [arithmetic](Semantics/Time.md#arithmetic) and [comparison](Semantics/Time.md#comparison), `undefined` where the virtual machine gives `nothing`. The core leaves construction from parts, the ISO week and the full reader to that entry point, so a client that only shows values stays within its size budget | |
+| handle ids *(Since: 0.7.0)* | entry point `@gameeventscript/runtime/handle-id`: `createHandle(type, value)` and `idValue(type, handle)` over a `GesLayoutHandleType` of `GesSchemaLayout.handleType(name)`, as C# `GesHandleType.CreateHandle` and `IdValue` for an [id of several values](Schemas.md#ids-of-several-values), whose form the layout carries; `GesApiError` for a value the id does not take and for a handle of another type or with a text that is no id. The base runtime takes a received id as its Text; only these functions and [generated handles](Schemas.md#ids-of-several-values) check its spelling | |
+| leases *(Since: 0.7.0)* | | entry point `@gameeventscript/network/lease`: `new GesLeaseView(connection, leaseType, entry)` with the type's name and a handle of the leased entry or its lease, `GesApiError` for a type without a store here or that cannot be a lease type and for an entry of another type; `lease`, `state` (`GesLeaseViewState`: `"unknown" \| "mine" \| "other" \| "free"`), `holder`, `lostReason` (`GesLeaseLostReason`: `"takenOver" \| "ended" \| "session" \| "refused"`, or `undefined`), `refusal`, `refusalDetail`, `onChange`, `acquire(idleMicroseconds)`, `takeOver(idleMicroseconds)`, `acted()`, `release()` and `detach()` ([lease views](Network.md#lease-views)). The layout does not tell a lease type from another keyed type without a part |
+| date and time *(Since: 0.7.0)* | the seven [date and time values](#date-and-time-values) `GesInstant` (`epochMilliseconds`), `GesDateTime` (`millisecondCount`, `date`, `time`), `GesDate` (`dayCount`, `year`, `month`, `day`), `GesTime` (`millisecondOfDay`, `hour`, `minute`, `second`, `millisecond`), `GesYearWeek` (`weekCount`), `GesYearMonth` (`monthCount`, `year`, `month`) and `GesDuration` (`months`, `days`, `milliseconds`, `isExact`, `isCalendar`), each immutable with a constructor from its count, zero by default, `GesApiError` for a value outside its range, `equals`, `hashCode`, `compareTo` (not `GesDuration`), `toString()` and `toJSON()` with the [extended text](Semantics/Time.md#writing) and a static `parse(text)` that takes only that canonical text and gives `undefined` otherwise; `GesValue.date(value)` and the other factories, `dateValue` and the other accessors; entry point `@gameeventscript/runtime/time`: `readInstant`, `readDateTime`, `readDate`, `readTime`, `readYearWeek`, `readYearMonth` and `readDuration` read every [text form](Semantics/Time.md#reading) as C# `Parse` does; `dateFrom`, `dateTimeFrom`, `timeFrom`, `yearWeekFrom`, `yearMonthFrom` and `durationFrom` make a value of an object of its parts (the shape of a `Temporal.PlainDate` and its siblings, a Duration with years and weeks), `GesApiError` for parts that give none; `weekday`, `dayOfYear`, `yearWeekOf`, `weekYear`, `week`, `start`, `end` and `days` give the calendar parts of C#'s `GesDate`, `GesYearWeek` and `GesYearMonth` and a month's first and last day; importing the entry point lets `GesSchemaValues.decode` derive [computed fields over date and time values](Schemas.md#computed-date-and-time), which give a `TypeError` without it; `add`, `subtract`, `multiply`, `negate`, `abs`, `at`, `compare`, `min`, `max` and `clamp` follow the [arithmetic](Semantics/Time.md#arithmetic) and [comparison](Semantics/Time.md#comparison), `undefined` where the virtual machine gives `nothing`. The core leaves construction from parts, the ISO week and the full reader to that entry point, so a client that only shows values stays within its size budget | |
 | errors | `GesError`, the base class of every thrown port error; `GesApiError` and `GesMessageError` with a `reason`, `GesMessageFormatError` and `GesWireError` with a stable `code` | `GesStoreError` with a stable `code` such as `store.readOnly` |
 
 `GesSchemaValues` and `GesSchemaEncoder` follow C# `GesSchemaValues.Decode`/`Encode` with the
@@ -2379,28 +2379,28 @@ that only receives. Decoding derives the [computed fields](Schemas.md#computed-f
 first, from the checked expressions the generation layout carries, with the virtual machine's exact Int64 and binary64
 rules, as C# `GesSchemaValues.Decode` does; `decodeState` leaves them out. `GesSchemaLayout.withComputedFields(value)` adds
 them to a value of stored fields, and a `GesNetworkCache` entry and, with a layout, `GesStaticStore.read(json, layout)`
-hold them too, while content hashes cover only the stored fields. *Since: Unreleased — computed fields in the TypeScript
+hold them too, while content hashes cover only the stored fields. *Since: 0.7.0 — computed fields in the TypeScript
 client.* `GesSchemaLayout.parse` also reads a [model layout](Schemas.md#model-layout) (`isModel` true), which carries the
 same expressions, so `withComputedFields` and `GesStaticStore.read(json, layout)` derive the same fields from it; binding,
-handle types and networks need a generation layout and fail on a model layout with `GesApiError`. *Since: Unreleased —
+handle types and networks need a generation layout and fail on a model layout with `GesApiError`. *Since: 0.7.0 —
 model layouts in the TypeScript client.* Date and time fields decode to and encode from their values, Durations as the
 parts their form holds, with the C# codes and paths; value JSON writes `{"type":"Date","value":"2026-12-16"}` and reads
-only the canonical text, any other `message.invalidValue`. *Since: Unreleased — date and time in the TypeScript client.* Box, Disc and Poly fields, stored or computed, decode with `GesApiError` and encode with `wire.typeMismatch`.
+only the canonical text, any other `message.invalidValue`. *Since: 0.7.0 — date and time in the TypeScript client.* Box, Disc and Poly fields, stored or computed, decode with `GesApiError` and encode with `wire.typeMismatch`.
 `GesSchemaLayout.network(name)` also reads a network's [party values](Network.md#party-values) as `parties` (each
 `name` and canonical `type`, empty without any) and each owner's [visibility rule](Network.md#visibility-rules) as
 `visible`, its canonical prefix form, empty without one; the client sets no party values and applies no rule, which
 generated code tests with `<Network>.is<Type>Visible` ([generated visibility
-rules](Schemas.md#generated-visibility-rules)). *Since: Unreleased — party values in the layout reader.*
+rules](Schemas.md#generated-visibility-rules)). *Since: 0.7.0 — party values in the layout reader.*
 A network that lists several [views](Network.md#owns-blocks) of a handle type gives `stores` in the layout reader
 (`GesLayoutStore`, empty otherwise) and one `GesNetworkStore` per view in `GesBoundNetwork.stores`, with `projection`,
 `readBy` and `hidesVersion`; `findStore(type, view)` and `readStore(handle)` choose among them. Decoded handles then carry the
 projection of their field. On a `GesNetworkCache` a target that names no view means the view of the cache, and one that
 names another view is answered false; `GesNetworkConnection.subscribeStore(target)` takes the view from the target and
 refuses one the network does not list, or an [attached type](Network.md#attached-types) without a line, with a
-`subscriptionRefused` event of the route -1 and the refusal `notShared`, without a frame. `store` and `resolve` fail there with `GesApiError`. *Since: Unreleased — several views in the TypeScript
+`subscriptionRefused` event of the route -1 and the refusal `notShared`, without a frame. `store` and `resolve` fail there with `GesApiError`. *Since: 0.7.0 — several views in the TypeScript
 client.*
 `GesSchemaLayout.handleType(name)` reports the [named type](Schemas.md#declarations) an `id` or `part` is written as in
-`GesLayoutHandleKey.named`, without `:`, empty for one written in place. *Since: Unreleased — named handle ids.*
+`GesLayoutHandleKey.named`, without `:`, empty for one written in place. *Since: 0.7.0 — named handle ids.*
 
 API misuse throws `GesApiError`; invalid input data throws the error with the stable code of
 its format. Every operation is synchronous apart from the transport's own events, which the
@@ -2480,7 +2480,7 @@ reschedule when new work arrives and cancel wake-ups when closed/disposed.
 
 ## Wall clock API
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 C# `IGesWallClock.UnixMilliseconds` and Swift `GesWallClock.unixMilliseconds` provide a borrowed Int64 count of whole
 milliseconds since 1970-01-01T00:00Z, negative before it, which may jump and go back. Host builders accept
@@ -2528,6 +2528,6 @@ The public bytecode opcode enumeration assigns `Cartesian` the stable value
 Iterator modes and component output reuse existing instruction words and the
 UInt16 list pool; no mutable iterator is added to the portable Program API.
 
-*Since: Unreleased* — per-opcode `Modifiers`. Every bit of `Modifiers` is defined per opcode, such as the Numeric flag of `Add` or the unit field of `LoadInteger`;
+*Since: 0.7.0* — per-opcode `Modifiers`. Every bit of `Modifiers` is defined per opcode, such as the Numeric flag of `Add` or the unit field of `LoadInteger`;
 bits an opcode does not define are zero. The layouts are owned by [Bytecode](Bytecode.md#modifiers); interpret the byte
 by opcode.

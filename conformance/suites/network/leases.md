@@ -17,7 +17,7 @@ tags: [portable-api, network]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 This suite verifies [leases across a connection](../../../specs/Network.md#leases): requests for a lease and their rights, the
 check of every other change request, the pushed changes and the life of a client's session. A `leases` step creates the
@@ -29,7 +29,7 @@ follow the [subscription suite](subscriptions.md).
 
 ## Test: The packets of a lease
 
-The client takes a lease, acts, loses it to another session and saves too late. Taking it sends the entry to the subscribed client before the answer, acting sends only the answer, and the takeover sends the removal and the new entry as two pushed frames. The late save is `#leased`, and giving back what it no longer holds is applied without effect. *Since: Unreleased.*
+The client takes a lease, acts, loses it to another session and saves too late. Taking it sends the entry to the subscribed client before the answer, acting sends only the answer, and the takeover sends the removal and the new entry as two pushed frames. The late save is `#leased`, and giving back what it no longer holds is applied without effect. *Since: 0.7.0.*
 
 ### Case description
 
@@ -143,7 +143,7 @@ network:
 
 ## Test: A save passes with the lease and not against one
 
-The client leases entry 1 and saves it; entry 2 belongs to another session, so its save is `#leased` with an issue and the owner reports no request. The policy leaves the lease there when the client asks and gives it up when the client takes over, after which the save passes. *Since: Unreleased.*
+The client leases entry 1 and saves it; entry 2 belongs to another session, so its save is `#leased` with an issue and the owner reports no request. The policy leaves the lease there when the client asks and gives it up when the client takes over, after which the save passes. *Since: 0.7.0.*
 
 ### Case description
 
@@ -266,7 +266,7 @@ network:
 
 ## Test: A takeover with an equal record is two changes
 
-The other session is granted the same record the client's lease had. The client still receives the removal and then the entry as two pushed frames, each with its own event. *Since: Unreleased.*
+The other session is granted the same record the client's lease had. The client still receives the removal and then the entry as two pushed frames, each with its own event. *Since: 0.7.0.*
 
 ### Case description
 
@@ -340,7 +340,7 @@ network:
 
 ## Test: A save and the release after it keep their order
 
-The client sends a save, gives the lease back and saves again without waiting. All three are applied in their order, the last on an entry nobody leases. While another session holds the lease, a save is `#leased`, and once the owner released it, it passes again. *Since: Unreleased.*
+The client sends a save, gives the lease back and saves again without waiting. All three are applied in their order, the last on an entry nobody leases. While another session holds the lease, a save is `#leased`, and once the owner released it, it passes again. *Since: 0.7.0.*
 
 ### Case description
 
@@ -456,7 +456,7 @@ network:
 
 ## Test: A lease covers the entry and the entries attached to it
 
-Entry 1 is leased by another session and entry 2 by the client. A request with held and free entries passes, one that also names entry 1 is refused as a whole with an issue for that operation, and so are operations on the attached entries of entry 1 and removing all entries. A type keyed by the leased one has a life of its own. *Since: Unreleased.*
+Entry 1 is leased by another session and entry 2 by the client. A request with held and free entries passes, one that also names entry 1 is refused as a whole with an issue for that operation, and so are operations on the attached entries of entry 1 and removing all entries. A type keyed by the leased one has a life of its own. *Since: 0.7.0.*
 
 ### Case description
 
@@ -567,7 +567,7 @@ network:
 
 ## Test: Every answer to a request for a lease
 
-The policy refuses with a detail and fails, which is `#refused`, and grants with a shorter time. A third lease is beyond the session's limit. `#acted` keeps the client's own lease and is `#indexOutOfBounds` for a free entry and `#leased` for that of another session. Two operations, a field, another operand and another verb are `#refused`. The owner reports no request for any of them. *Since: Unreleased.*
+The policy refuses with a detail and fails, which is `#refused`, and grants with a shorter time. A third lease is beyond the session's limit. `#acted` keeps the client's own lease and is `#indexOutOfBounds` for a free entry and `#leased` for that of another session. Two operations, a field, another operand and another verb are `#refused`. The owner reports no request for any of them. *Since: 0.7.0.*
 
 ### Case description
 
@@ -726,7 +726,7 @@ network:
 
 ## Test: Removing the entry ends its lease
 
-The owner reports both leased entries as removed, and the client learns that their leases ended. *Since: Unreleased.*
+The owner reports both leased entries as removed, and the client learns that their leases ended. *Since: 0.7.0.*
 
 ### Case description
 
@@ -804,7 +804,7 @@ network:
 
 ## Test: Other party values end the session's leases
 
-The client's lease stays when its party values are set to equal ones, ends when another user takes the connection over, and ends again at the logout. *Since: Unreleased.*
+The client's lease stays when its party values are set to equal ones, ends when another user takes the connection over, and ends again at the logout. *Since: 0.7.0.*
 
 ### Case description
 
@@ -897,7 +897,7 @@ network:
 
 ## Test: A subscription to a free entry hears its leases
 
-The client subscribes to the lease of one entry while nobody holds it. The owner accepts the subscription with the missing entry as its state, and every later lease of that entry arrives, unlike that of another entry. *Since: Unreleased.*
+The client subscribes to the lease of one entry while nobody holds it. The owner accepts the subscription with the missing entry as its state, and every later lease of that entry arrives, unlike that of another entry. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1003,7 +1003,7 @@ network:
 
 ## Test: Rights come before leases
 
-Entry 2 is locked and leased, entries 3 and 4 belong to others and entry 99 does not exist: every request for them is `#noRight`, whether or not somebody holds a lease, and a save with one such operation names only those. A line with a projection grants no lease. The policy's first record for entry 1 is of another team, which the lease line refuses. The next one passes, and so does entry 5, which the client may change through the projection alone. Giving back needs no right to the entry. The lease on entry 1 whose record the lease line hides cannot be taken over, but a save by whoever may change the entry is `#leased`. *Since: Unreleased.*
+Entry 2 is locked and leased, entries 3 and 4 belong to others and entry 99 does not exist: every request for them is `#noRight`, whether or not somebody holds a lease, and a save with one such operation names only those. A line with a projection grants no lease. The policy's first record for entry 1 is of another team, which the lease line refuses. The next one passes, and so does entry 5, which the client may change through the projection alone. Giving back needs no right to the entry. The lease on entry 1 whose record the lease line hides cannot be taken over, but a save by whoever may change the entry is `#leased`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1157,7 +1157,7 @@ network:
 
 ## Test: A network without the lease store enforces leases
 
-The network lists no store for the lease type, so the client can neither ask for a lease nor see one; a save against one is `#leased` all the same. *Since: Unreleased.*
+The network lists no store for the lease type, so the client can neither ask for a lease nor see one; a save against one is `#leased` all the same. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1224,7 +1224,7 @@ network:
 
 ## Test: An entry nobody may change cannot be leased
 
-The store of the leased type accepts no changes, so a request for a lease is `#noRight`. Giving back is applied and leaves the lease of the other session. *Since: Unreleased.*
+The store of the leased type accepts no changes, so a request for a lease is `#noRight`. Giving back is applied and leaves the lease of the other session. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1287,7 +1287,7 @@ network:
 
 ## Test: Without a source of the leased type nothing is decided
 
-Until the owner names the source of the workflows, a request for a lease is `#notOwned`; afterwards the missing entry is `#noRight`. *Since: Unreleased.*
+Until the owner names the source of the workflows, a request for a lease is `#notOwned`; afterwards the missing entry is `#noRight`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1349,7 +1349,7 @@ network:
 
 ## Test: The store of the leases has no second source
 
-While leases serve the store, the owner registers no resolver for it. *Since: Unreleased.*
+While leases serve the store, the owner registers no resolver for it. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1392,7 +1392,7 @@ network:
 
 ## Test: A store with a source takes no leases
 
-The lease type has a resolver already. *Since: Unreleased.*
+The lease type has a resolver already. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1425,7 +1425,7 @@ network:
 
 ## Test: A known key gets its first answer
 
-The client repeats an applied save whose key the owner's host knows, after another session leased the entry: it receives the first answer. A new key is `#leased`, and since that leaves the key free, the same request passes once the lease ended. *Since: Unreleased.*
+The client repeats an applied save whose key the owner's host knows, after another session leased the entry: it receives the first answer. A new key is `#leased`, and since that leaves the key free, the same request passes once the lease ended. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1511,7 +1511,7 @@ network:
 
 ## Test: A lease is not compensated
 
-The compensation of a request for a lease is `#notFound`. *Since: Unreleased.*
+The compensation of a request for a lease is `#notFound`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1573,7 +1573,7 @@ network:
 
 ## Test: A resumed session still holds its lease
 
-The client's transport ends and it resumes within the `grace` time: the lease stands all the time, and the save passes. *Since: Unreleased.*
+The client's transport ends and it resumes within the `grace` time: the lease stands all the time, and the save passes. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1649,7 +1649,7 @@ network:
 
 ## Test: Both changes wait in a suspended session
 
-The client comes back after its lease ended with the `grace` time and another session was granted an equal record. The resumed session delivers the removal and the new entry as two events, and the client's save is `#leased`. *Since: Unreleased.*
+The client comes back after its lease ended with the `grace` time and another session was granted an equal record. The resumed session delivers the removal and the new entry as two events, and the client's save is `#leased`. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1738,7 +1738,7 @@ network:
 
 ## Test: The end of the resume window ends the lease
 
-The resume window of two seconds is shorter than the `grace` time, so the lease ends with the client. *Since: Unreleased.*
+The resume window of two seconds is shorter than the `grace` time, so the lease ends with the client. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1802,7 +1802,7 @@ network:
 
 ## Test: A new session of the same client holds nothing
 
-The server does not resume the client, so its new session replaces the previous one, whose lease ends before the client's first request. *Since: Unreleased.*
+The server does not resume the client, so its new session replaces the previous one, whose lease ends before the client's first request. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1884,7 +1884,7 @@ network:
 
 ## Test: The end notices the idle time
 
-The client acts once after five seconds. Ten seconds later the server end's poll ends the lease and tells the client; acting then finds no lease. *Since: Unreleased.*
+The client acts once after five seconds. Ten seconds later the server end's poll ends the lease and tells the client; acting then finds no lease. *Since: 0.7.0.*
 
 ### Case description
 
@@ -1964,7 +1964,7 @@ network:
 
 ## Test: Closing the connection ends the lease
 
-The client closes properly, so its session ends at once, whatever the `grace` time. *Since: Unreleased.*
+The client closes properly, so its session ends at once, whatever the `grace` time. *Since: 0.7.0.*
 
 ### Case description
 

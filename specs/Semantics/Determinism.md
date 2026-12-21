@@ -245,9 +245,9 @@ The script operators `=` and `<>` use script equality:
 - Vector and point require the same kind and unit. Handlers require the same
   signature. Series require the same signature and offset. Ranges require the
   same representation and bounds/step. Type values require the same canonical
-  text, handler sets the same signatures in the same order (*Since: Unreleased*).
+  text, handler sets the same signatures in the same order (*Since: 0.7.0*).
 - Date and time values require the same kind and count, Durations the same months, days and
-  milliseconds (*Since: Unreleased*; [Time](Time.md#comparison)).
+  milliseconds (*Since: 0.7.0*; [Time](Time.md#comparison)).
 - Lists, maps, records, and message arguments use structural value equality for
   their nested values. Structural equality requires the same value kind and
   unit; it does not apply top-level numeric coercion or the two-ULP tolerance.
@@ -265,7 +265,7 @@ never exposed as ordinary script values.
 
 ### Text order
 
-> **Since: Unreleased — one text order everywhere**
+> **Since: 0.7.0 — one text order everywhere**
 
 Every order of text in GES is *scalar order*: ascending lexicographic order of
 the Unicode scalar values, a text that is a prefix of another first. This is
@@ -318,20 +318,20 @@ portable heterogeneous rank is:
 | 12 | map |
 | 13 | dice when the other value is not numeric-capable |
 | 14 | bytes |
-| 15 | instant, date-time, date, time, year-week, year-month, duration (*Since: Unreleased*) |
+| 15 | instant, date-time, date, time, year-week, year-month, duration (*Since: 0.7.0*) |
 
 There is intentionally no rank 7 in the V1 contract. When same-rank supported
 values have no finer ordering, their comparison is equal and stable source
 order is retained. Bytes order lexicographically by unsigned byte, and a
-shorter prefix comes first. **Since: Unreleased:** handles take rank 8 and order
+shorter prefix comes first. **Since: 0.7.0:** handles take rank 8 and order
 among themselves by the [handle key order](../Language.md#handles).
-**Since: Unreleased:** [type values](../Language.md#type-values) and
+**Since: 0.7.0:** [type values](../Language.md#type-values) and
 [handler sets](../Language.md#handler-sets) take rank 8 and order among themselves by their
 canonical text in Unicode scalar order.
 
 #### Date and time values
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 All seven [date and time](Time.md) kinds take rank 15 in `:sort`, `:order by`, `:take highest`, `:take lowest`, `:drop
 highest` and `:drop lowest`. Within the rank they order by kind, in the order Instant, DateTime, Date, Time, YearWeek,
@@ -370,7 +370,7 @@ numeric-to-numeric comparison still takes precedence. Within rank 12, a Map
 precedes a custom value. Text/Tag pairs of the same kind compare by Unicode
 scalars; vectors/points of the same kind compare units first, then coordinates
 lexicographically; Bytes compare as in the sort order; type values and handler sets compare by their
-canonical text in Unicode scalar order (*Since: Unreleased*). Other same-rank pairs have no finer ordering.
+canonical text in Unicode scalar order (*Since: 0.7.0*). Other same-rank pairs have no finer ordering.
 
 Equal candidates retain source order. `take highest/lowest` selects successive
 extrema in that stable order; `drop highest/lowest` removes those candidates and

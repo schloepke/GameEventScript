@@ -17,7 +17,7 @@ tags: [stores, host, ownership, subscriptions, projections]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-> **Since: Unreleased**
+> **Since: 0.7.0**
 
 These cases verify the `on remove` rule of [keyed handle types](../../../specs/Schemas.md#handles) in the host's own storage:
 what happens to the entries of a root when a block, a change request, a compensation or a load removes it

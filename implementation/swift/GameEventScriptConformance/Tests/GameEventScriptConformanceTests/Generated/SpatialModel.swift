@@ -623,11 +623,11 @@ extension SpatialModel {
 
             init(_ record: Ground) {
                 self.record = record
-                value0 = __GesModelValues8e3847bedb6a3e80.value(record.arena, stored: false)
+                value0 = try! .record(__GesModelValues8e3847bedb6a3e80.Arena__Source(record.arena))
                 value1 = record.origin.value(unit: .meter)
                 value2 = __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) })
                 value3 = .list(record.marks.map { $0.value(unit: .meter) })
-                value4 = .list(record.posts.map { __GesModelValues8e3847bedb6a3e80.value($0, stored: false) })
+                value4 = .list(record.posts.map { try! .record(__GesModelValues8e3847bedb6a3e80.Post__Source($0)) })
                 computed0 = GesComputed.gesValue(record.__size_(), .meter)
                 computed1 = GesComputed.gesValue(record.__bounds_(), .meter)
                 computed2 = GesComputed.gesValue(record.__middle_(), .meter)

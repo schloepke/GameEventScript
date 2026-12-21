@@ -4,6 +4,7 @@
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 using ComputedModel = GameEventScript.Tests.Generator.Computed.Model;
+using ContactModel = GameEventScript.Tests.Generator.Contacts.Model;
 using ScannerModel = GameEventScript.Tests.Generator.Scanner.Model;
 using SensedModel = GameEventScript.Tests.Generator.Sensed.Model;
 
@@ -12,7 +13,8 @@ namespace GameEventScript.Tests.Generator;
 // The generated ToGesValue() of a model record gives a lazy Record over a snapshot of the record (specs/Schemas.md#lazy-model-values)
 // that equals the eager Record the generated values class builds: equal, with the same hash, text, JSON and map, read back as an
 // equal record without a map, and unchanged by later changes of the model. A record whose computed field or kept field gives
-// nothing gives the eager Record. Mirrors the Swift tests (GeneratedLazyModelValueTests).
+// nothing gives the eager Record. Nested records and the records of Lists are lazy Records of their own, in values and in message
+// arguments. Mirrors the Swift tests (GeneratedLazyModelValueTests).
 [TestClass]
 public sealed class GesLazyModelValueTests
 {
@@ -55,6 +57,49 @@ public sealed class GesLazyModelValueTests
         Assert.AreEqual(heat["margin"], heatValue["margin"]);
         Assert.AreEqual(before, ScannerModel.ScannerState.FromGesValue(value));
         Assert.AreNotEqual(resolver.ScannerState, ScannerModel.ScannerState.FromGesValue(value));
+    }
+
+    // A nested record, optional or not, and every record of a List, in a value and in a message argument, is a lazy Record over
+    // a snapshot of its own that equals the eager Record, taken with the outer snapshot.
+    [TestMethod]
+    public void NestedModelRecordsAreLazy()
+    {
+        var resolver = new GesHandleStateBenchmarkTests.ContactResolver();
+        for (var tick = 0; tick < 3; tick++)
+        {
+            resolver.Advance();
+            var readings = resolver.Readings.ToGesValue();
+            AssertLazy(readings, ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Readings, false), "ScannerReadings");
+            AssertLazy(readings["latestReading"], ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Readings.LatestReading!, false), "latestReading");
+            AssertLazy(readings["previousReading"], ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Readings.PreviousReading!, false), "previousReading");
+            Assert.AreEqual(resolver.Readings, ContactModel.ScannerReadings.FromGesValue(readings));
+            var passive = resolver.Passive.ToGesValue();
+            AssertLazy(passive, ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Passive, false), "PassiveSignals");
+            var signals = passive["signals"].AsList();
+            Assert.AreEqual(resolver.Passive.Signals.Count, signals.Length);
+            for (var index = 0; index < signals.Length; index++)
+                AssertLazy(signals[index], ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Passive.Signals[index], false), "signal");
+            Assert.AreEqual(resolver.Passive, ContactModel.PassiveSignals.FromGesValue(passive));
+            var contacts = resolver.Contacts.ToGesValue();
+            AssertLazy(contacts, ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Contacts, false), "ScannerContacts");
+            Assert.AreEqual(resolver.Contacts, ContactModel.ScannerContacts.FromGesValue(contacts));
+            var message = resolver.Sweep().ToMessage();
+            var arguments = message.Arguments.ValueAt(1).AsList();
+            Assert.AreEqual(resolver.Contacts.Contacts.Count, arguments.Length);
+            for (var index = 0; index < arguments.Length; index++)
+                AssertLazy(arguments[index], ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Contacts.Contacts[index], false), "argument");
+            Assert.AreEqual(resolver.Sweep(), ContactModel.SweepCompleted.FromMessage(message));
+        }
+
+        // The nested snapshots are taken with the outer one: changing a nested record of the model afterwards changes no value.
+        var expected = ContactModel.__GesModelValues9e399d0aa060ccdf.Value(resolver.Readings, false);
+        var value = resolver.Readings.ToGesValue();
+        var before = ContactModel.ScannerReadings.FromGesValue(value);
+        resolver.Readings.LatestReading!.Range = -1;
+        resolver.Readings.PreviousReading = null;
+        Assert.AreEqual(expected, value);
+        Assert.AreEqual(before, ContactModel.ScannerReadings.FromGesValue(value));
+        Assert.AreNotEqual(resolver.Readings, ContactModel.ScannerReadings.FromGesValue(value));
     }
 
     [TestMethod]

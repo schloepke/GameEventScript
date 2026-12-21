@@ -1,0 +1,67 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the nested model value benchmark: the sensor states a game server's resolver answers as models, per tick
+// with a new revision. Two readings of a 16-field contact, all fields optional (numbers, quantities, two points, a closed
+// tag, a Boolean and a handle), up to eight passive signals of three fields, the contacts of a radar's last two sweeps as
+// Lists of contacts, reached as a game's bot reads them: its view holds a Map of part handles, a part view holds the handle
+// of the contacts. A message carries the contacts of one sweep.
+tags :ContactKind as (#unknown, #bot, #obstacle, #foliage, #projectile)
+
+handle @Entity with id :Number integer between 0 and 65535 versioned by revision
+
+model(contacts) schema :SensorContact as {
+  range: :Quantity(m) optional
+  bearing: :Quantity(°) optional
+  elevation: :Quantity(°) optional
+  speed: :Quantity(m/s) optional
+  heading: :Quantity(°) optional
+  size: :Quantity(m) optional
+  strength: :Number optional
+  confidence: :Number optional
+  age: :Quantity(s) optional
+  tick: :Number integer optional
+  count: :Number integer optional
+  position: :Point(m) optional
+  velocity: :Point(m) optional
+  kind: :ContactKind optional
+  friendly: :Boolean optional
+  target: @Entity optional
+}
+
+model(contacts) schema :ScannerReadings as {
+  latestReading: :SensorContact optional
+  previousReading: :SensorContact optional
+}
+handle @Readings of :ScannerReadings keyed by @Entity with part :Number integer between 0 and 63 versioned by revision
+
+model(contacts) schema :SensorSignal as {
+  bearing: :Quantity(°)
+  strength: :Number
+  kind: :ContactKind
+}
+
+model(contacts) schema :PassiveSignals as {
+  signals: :List(:SensorSignal) max 8 default []
+}
+handle @Passive of :PassiveSignals keyed by @Entity with part :Number integer between 0 and 63 versioned by revision
+
+model(contacts) schema :ScannerContacts as {
+  contacts: :List(:SensorContact) max 16 default []
+  previousContacts: :List(:SensorContact) max 16 default []
+}
+handle @ScannerContacts of :ScannerContacts keyed by @Entity with part :Number integer between 0 and 63 versioned by revision
+
+model(contacts) schema :PartView as {
+  key: :Text max 32
+  scannerContacts: @ScannerContacts optional
+}
+handle @Part of :PartView keyed by @Entity with part :Number integer between 0 and 63 versioned by revision
+
+model(contacts) schema :BotView as {
+  parts: :Map
+}
+handle @Bot of :BotView keyed by @Entity versioned by revision
+
+model(contacts) messages ContactEvents as (SweepCompleted)
+
+message SweepCompleted(part: :Text, contacts: :List(:SensorContact) max 16)

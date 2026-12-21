@@ -194,8 +194,7 @@ extension GesSwiftModelEmitter {
         code.line("static let \(type.name)__Signature = try! GesMessageSignature(name: \(literal(type.declared)), parameters: [\(labels.map { literal($0) }.joined(separator: ", "))])")
     }
 
-    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a copy of it, through the schema's
-    // lazyValue when a computed field or a Nothing entry may need the eager Record.
+    // The value of an argument or parameter, as a lazy Record's source holds a field.
     private static func argument(
         _ field: GesModelPlanField,
         _ owner: String,
@@ -205,15 +204,38 @@ extension GesSwiftModelEmitter {
         _ lazy: Set<String>,
         _ layout: GesModelLayout
     ) -> String {
-        let expression = holder + "." + member(field.base)
-        guard field.value.kind == .schema, lazy.contains(field.value.model.schema) else {
-            return encode(field.value, owner, expression, helper, support, plain: true, stored: "false")
+        lazyEncode(field.value, owner, holder + "." + member(field.base), helper, support, lazy, layout, "")
+    }
+
+    // Whether a value holds a record of a lazy schema directly, optionally or as the element of a List at any depth.
+    private static func holdsLazy(_ value: GesModelPlanValue, _ lazy: Set<String>) -> Bool {
+        switch value.kind {
+        case .schema: return lazy.contains(value.model.schema)
+        case .list: return holdsLazy(value.element!, lazy)
+        default: return false
         }
-        let checks = GesModelPlanner.checksLazy(layout.type(field.value.model.schema))
+    }
 
-        func record(_ record: String) -> String { checks ? "lazyValue(\(record))" : "try! .record(\(field.value.model.schema)__Source(\(record)))" }
-
-        return field.value.nullable ? "\(support).present(\(expression), { \(record("$0")) })" : record(expression)
+    // The value of a field of a lazy Record's source or of an argument (specs/Schemas.md#lazy-model-values): every record of a
+    // lazy schema that it holds directly, optionally or as the element of a List at any depth as a lazy Record over a copy of
+    // that record, through the schema's lazyValue when a computed field or a Nothing entry may need the eager Record; every other
+    // value, Maps, unions and handle maps of records included, as its eager value. `scope` qualifies the values enum's members
+    // where a source class calls them.
+    private static func lazyEncode(
+        _ value: GesModelPlanValue,
+        _ owner: String,
+        _ expression: String,
+        _ helper: String,
+        _ support: String,
+        _ lazy: Set<String>,
+        _ layout: GesModelLayout,
+        _ scope: String,
+        nullable: Bool = true
+    ) -> String {
+        guard holdsLazy(value, lazy) else { return encode(value, owner, expression, helper, support, nullable: nullable, plain: true, stored: "false") }
+        if nullable && value.nullable { return "\(support).present(\(expression), { \(lazyEncode(value, owner, "$0", helper, support, lazy, layout, scope, nullable: false)) })" }
+        if value.kind == .list { return ".list(\(expression).map { \(lazyEncode(value.element!, owner, "$0", helper, support, lazy, layout, scope)) })" }
+        return GesModelPlanner.checksLazy(layout.type(value.model.schema)) ? "\(scope)lazyValue(\(expression))" : "try! .record(\(scope)\(value.model.schema)__Source(\(expression)))"
     }
 
     // The value that a record's toGesValue gives: a lazy Record over a copy of the record, or, when a computed field gives
@@ -233,9 +255,11 @@ extension GesSwiftModelEmitter {
 
     // The source of a schema's lazy Records: a copy of a record taken when its value or a message is built, which reading it
     // back gives as it is. Booleans, numbers and closed tags convert on each read; every other field converts once with the
-    // copy, and the computed fields are evaluated once with it. The shape is made once for the schema.
+    // copy, a nested record of a lazy schema into its own lazy Record over a copy of it, and the computed fields are evaluated
+    // once with it. The shape is made once for the schema.
     static func sourceType(
         _ code: inout Code,
+        _ layout: GesModelLayout,
         _ type: GesModelType,
         _ fields: [GesModelPlanField],
         _ reference: String,
@@ -243,7 +267,8 @@ extension GesSwiftModelEmitter {
         _ keys: String,
         _ helper: String,
         _ support: String,
-        _ computed: GesComputedEmitter
+        _ computed: GesComputedEmitter,
+        _ lazy: Set<String>
     ) {
         let kinds = fields.map { "." + GesSchemaPlanner.camel(GesModelPlanner.sourceKindName($0.value)) } + type.computed.map { "." + GesSchemaPlanner.camel(GesModelPlanner.computedKindName($0)) }
         code.line("// A lazy Record of the schema: a copy of the record taken when its value or a message is built, whose Booleans,")
@@ -269,7 +294,7 @@ extension GesSwiftModelEmitter {
             if GesModelPlanner.sourceKind(field.value) == .scalar {
                 if field.value.nullable { present.append("if \(fieldMember) != nil { count += 1 }") } else { required += 1 }
             } else {
-                code.line("value\(index) = \(encode(field.value, type.name, fieldMember, helper, support, plain: true, stored: "false"))")
+                code.line("value\(index) = \(lazyEncode(field.value, type.name, fieldMember, helper, support, lazy, layout, helper + "."))")
                 present.append("if !value\(index).isNothing { count += 1 }")
             }
         }

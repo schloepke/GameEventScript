@@ -648,8 +648,8 @@ namespace GameEventScript.Tests.Generator.Shared.Data
 
             internal Entity__Source(global::GameEventScript.Tests.Generator.Shared.Data.Entity record)
             {
-                Value0 = Value(record.Body, false);
-                Value1 = Value(record.Look, false);
+                Value0 = GesValue.GesRecord(new Body__Source(record.Body));
+                Value1 = GesValue.GesRecord(new BodyLook__Source(record.Look));
                 Value2 = Value(record.Weather, false);
                 Value3 = record.Map.ToValue(false);
                 Field4 = record.Rain;

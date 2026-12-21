@@ -705,14 +705,14 @@ extension PackedModel {
             init(_ record: Grid) {
                 self.record = record
                 value0 = .text(record.name)
-                value1 = .list(record.cells.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: false) })
-                value2 = .list(record.pairs.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: false) })
-                value3 = __GesModelValuesccffb4914c9f4f34.value(record.origin, stored: false)
+                value1 = .list(record.cells.map { try! .record(__GesModelValuesccffb4914c9f4f34.Cell__Source($0)) })
+                value2 = .list(record.pairs.map { try! .record(__GesModelValuesccffb4914c9f4f34.Pair__Source($0)) })
+                value3 = try! .record(__GesModelValuesccffb4914c9f4f34.Cell__Source(record.origin))
                 value4 = __GesModelsccffb4914c9f4f34.present(record.note, { .text($0) })
                 value5 = __GesModelsccffb4914c9f4f34.present(record.reading, { __GesModelValuesccffb4914c9f4f34.value($0) })
                 value6 = .list(record.labels.map { .text($0) })
-                value8 = .list(record.rows.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: false) })
-                value9 = __GesModelValuesccffb4914c9f4f34.value(record.offset, stored: false)
+                value8 = .list(record.rows.map { try! .record(__GesModelValuesccffb4914c9f4f34.Grid_Row__Source($0)) })
+                value9 = try! .record(__GesModelValuesccffb4914c9f4f34.Offset__Source(record.offset))
                 var count = 1
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }
@@ -829,7 +829,7 @@ extension PackedModel {
 
             init(_ record: Grid_Row) {
                 self.record = record
-                value1 = .list(record.cells.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: false) })
+                value1 = .list(record.cells.map { try! .record(__GesModelValuesccffb4914c9f4f34.Cell__Source($0)) })
                 var count = 1
                 if !value1.isNothing { count += 1 }
                 presentFieldCount = count
@@ -961,8 +961,8 @@ extension PackedModel {
 
             init(_ record: Pair) {
                 self.record = record
-                value0 = __GesModelValuesccffb4914c9f4f34.value(record.low, stored: false)
-                value1 = __GesModelValuesccffb4914c9f4f34.value(record.high, stored: false)
+                value0 = try! .record(__GesModelValuesccffb4914c9f4f34.Cell__Source(record.low))
+                value1 = try! .record(__GesModelValuesccffb4914c9f4f34.Cell__Source(record.high))
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }

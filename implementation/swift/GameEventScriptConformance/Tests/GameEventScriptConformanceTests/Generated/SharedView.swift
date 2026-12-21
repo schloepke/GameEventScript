@@ -408,7 +408,7 @@ extension SharedView {
 
             init(_ record: BodyLook) {
                 self.record = record
-                value0 = __GesModelValues0c83352c4a70fef2.value(record.shape, stored: false)
+                value0 = __GesModelValues0c83352c4a70fef2.lazyValue(record.shape)
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 presentFieldCount = count
@@ -572,10 +572,10 @@ extension SharedView {
 
             init(_ record: EntityView) {
                 self.record = record
-                value0 = __GesModelValues0c83352c4a70fef2.value(record.look, stored: false)
-                value1 = __GesModels0c83352c4a70fef2.present(record.weather, { __GesModelValues0c83352c4a70fef2.value($0, stored: false) })
+                value0 = try! .record(__GesModelValues0c83352c4a70fef2.BodyLook__Source(record.look))
+                value1 = __GesModels0c83352c4a70fef2.present(record.weather, { try! .record(__GesModelValues0c83352c4a70fef2.Weather__Source($0)) })
                 value2 = record.map.toValue(versioned: false)
-                value3 = __GesModels0c83352c4a70fef2.present(record.footprint, { __GesModelValues0c83352c4a70fef2.value($0, stored: false) })
+                value3 = __GesModels0c83352c4a70fef2.present(record.footprint, { __GesModelValues0c83352c4a70fef2.lazyValue($0) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }

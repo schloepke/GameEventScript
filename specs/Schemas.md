@@ -4233,12 +4233,18 @@ TypeScript models adopt nothing: a client dispatches a set by its `member`.
 > **Since: Unreleased**
 
 The [value](#model-types) that a model type of a schema gives (Swift `toGesValue()`, C# `ToGesValue()`) is a
-[lazy Record](PublicApi.md#lazy-records), and a model message or set passes each argument or parameter that holds a model
-record directly, not inside a List, Map or union, as one too. A lazy Record is equal to, hashes, prints, converts to JSON
-and to a Map like the eager Record of the same fields, and scripts read the same values from it, so a resolver that
-answers a model ([model answers](HostRuntime.md#model-answers)) gives the host a state whose fields are converted only
-when a script reads them. `toStoredValue()` (C# `ToStoredValue()`), nested records inside fields and every other value stay
-eager.
+[lazy Record](PublicApi.md#lazy-records). Inside it, and in each argument or parameter of a model message or set, every
+record of a lazy schema (one with a source, below) that a field holds directly, as an optional value or as the element of
+a List at any depth is a lazy Record of its own over a snapshot of that record, built as its own value is built; a List
+of such records is an ordinary List of lazy Records. Records inside Maps, unions and handle Maps stay eager. A lazy Record
+is equal to, hashes, prints, converts to JSON and to a Map like the eager Record of the same fields, and scripts read the
+same values from it, so a resolver that answers a model ([model answers](HostRuntime.md#model-answers)) gives the host a
+state whose fields are converted only when a script reads them: reading `latest.range` converts one field of the nested
+record, `[:count]` of a List of records converts no element and `contacts[0].range` one field of one element. A nested
+lazy Record is charged to the host of the Record that holds it ([lazy Records](HostRuntime.md#lazy-records)): a whole
+use of it (`as :Text`, equality, `[:keys]`, storing it) costs one step per declared field of that record, once; field
+reads, `[:count]`, `type of` and `has value` cost nothing. `toStoredValue()` (C# `ToStoredValue()`) and every other value
+stay eager.
 
 - **Source.** Per model type of a schema the values code declares one source type (`<Schema>__Source`, C# a private
   sealed class, Swift a final class) with one shape for all its records; a schema that another generation declares has one
@@ -4247,12 +4253,13 @@ eager.
   changes neither the value nor a record read back from it; a resolver's model answer is taken when the host takes the
   answer. Booleans, Numbers and closed Tags convert on each read from the snapshot's native value (`Plain`); Text, Bytes,
   Dice, open Tags, Points and Vectors convert once with the snapshot and are read as held (`Plain`); handles are `Handle`
-  and every other value, including nested records as eager Records, Lists, Maps, unions and geometry, converts once with
-  the snapshot as `Nested`. Generated sources use no `Cached` field, so reading a field allocates nothing.
+  and every other value, including nested records, Lists, Maps, unions and geometry, converts once with the snapshot as
+  `Nested`, a nested record of a lazy schema into its lazy Record, which takes a snapshot of its own at the same time.
+  Generated sources use no `Cached` field, so reading a field allocates nothing.
 - **Computed fields** are evaluated once with the snapshot and held after the stored fields, a Box, Poly or Disc as
   `Nested` and every other result as `Plain`. A lazy Record cannot hold a Nothing entry, so a record of which a computed
   field, or a field that its value keeps as `nothing` (a union's `:Nothing` alternative of a required field), gives
-  `nothing` gives the eager Record instead, as a value and as a message argument.
+  `nothing` gives the eager Record instead, as a value, as a nested record and as a message argument.
 - **Reading back.** `init(gesValue:)`, `init(message:)`, `FromGesValue`, `FromMessage` and every read of the record's
   value in the same file take a lazy Record of their own source without reading a map: Swift returns the held copy, C#
   builds a new model of the snapshot's fields. Every other Record of the schema, eager or lazy, reads as before.

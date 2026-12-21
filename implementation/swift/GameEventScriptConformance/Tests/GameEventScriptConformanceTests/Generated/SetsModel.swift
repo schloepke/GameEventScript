@@ -441,7 +441,7 @@ extension SetsModel {
         }
 
         static func message(_ set: DroneCommands) -> GameEventScriptMessage {
-            DroneCommands__Signature.makeMessage([.list(set.ids.map { __GesModelValuesc26957170c5e3a9f.value($0, stored: false) }), __GesModelsc26957170c5e3a9f.present(set.urgent, { .boolean($0) }), .message(message(set.message))], tags: .empty)!
+            DroneCommands__Signature.makeMessage([.list(set.ids.map { try! .record(DroneId__Source($0)) }), __GesModelsc26957170c5e3a9f.present(set.urgent, { .boolean($0) }), .message(message(set.message))], tags: .empty)!
         }
 
         static func readDroneCommandsMessage(_ message: GameEventScriptMessage, _ path: String) throws(GesWireError) -> DroneCommands {

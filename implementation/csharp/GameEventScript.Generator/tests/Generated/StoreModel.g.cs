@@ -1598,7 +1598,7 @@ namespace GameEventScript.Tests.Generator.Store.Model
                 Value1 = record.Hull.ToValue(true);
                 Value2 = __GesModels614175444c65c71a.List(record.Escorts, x0 => x0.ToValue(false));
                 Field3 = record.Speed;
-                Value4 = record.Look is { } value4_0 ? Value(value4_0, false) : GesValue.GesNothing();
+                Value4 = record.Look is { } value4_0 ? GesValue.GesRecord(new Look__Source(value4_0)) : GesValue.GesNothing();
                 PresentFieldCount = 1 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1);
             }
 

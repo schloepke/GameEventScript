@@ -892,7 +892,7 @@ namespace GameEventScript.Tests.Generator.Shared.View
 
             internal BodyLook__Source(global::GameEventScript.Tests.Generator.Shared.View.BodyLook record)
             {
-                Value0 = Value(record.Shape, false);
+                Value0 = LazyValue(record.Shape);
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1);
             }
 
@@ -1101,10 +1101,10 @@ namespace GameEventScript.Tests.Generator.Shared.View
 
             internal EntityView__Source(global::GameEventScript.Tests.Generator.Shared.View.EntityView record)
             {
-                Value0 = Value(record.Look, false);
-                Value1 = record.Weather is { } value1_0 ? Value(value1_0, false) : GesValue.GesNothing();
+                Value0 = GesValue.GesRecord(new BodyLook__Source(record.Look));
+                Value1 = record.Weather is { } value1_0 ? GesValue.GesRecord(new Weather__Source(value1_0)) : GesValue.GesNothing();
                 Value2 = record.Map.ToValue(false);
-                Value3 = record.Footprint is { } value3_0 ? Value(value3_0, false) : GesValue.GesNothing();
+                Value3 = record.Footprint is { } value3_0 ? LazyValue(value3_0) : GesValue.GesNothing();
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
             }
 

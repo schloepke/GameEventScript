@@ -1087,7 +1087,7 @@ namespace GameEventScript.Tests.Generator.Sets.Model
                 global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands.Case.Stop held => Message(held.Value),
                 _ => throw new global::System.ArgumentException("The set carries no message.", nameof(set))
             };
-            return DroneCommands__Signature.CreateMessage(new GesValue[] { __GesModelsc26957170c5e3a9f.List(set.Ids, x0 => Value(x0, false)), set.Urgent is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing(), GesValue.GesMessage(carried) }, GesMessageTags.Empty)!;
+            return DroneCommands__Signature.CreateMessage(new GesValue[] { __GesModelsc26957170c5e3a9f.List(set.Ids, x0 => GesValue.GesRecord(new DroneId__Source(x0))), set.Urgent is { } value1_0 ? GesValue.GesBoolean(value1_0) : GesValue.GesNothing(), GesValue.GesMessage(carried) }, GesMessageTags.Empty)!;
         }
 
         internal static global::GameEventScript.Tests.Generator.Sets.Model.DroneCommands ReadDroneCommandsMessage(GameEventScriptMessage message, string path)

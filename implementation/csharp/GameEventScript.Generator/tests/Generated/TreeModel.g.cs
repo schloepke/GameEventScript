@@ -763,7 +763,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             internal Bind__Source(global::GameEventScript.Tests.Generator.Tree.Model.Bind record)
             {
                 Value0 = GesValue.GesText(record.Name);
-                Value1 = __GesModels11c860af28a25901.List(record.Units, x0 => Value(x0, false));
+                Value1 = __GesModels11c860af28a25901.List(record.Units, x0 => GesValue.GesRecord(new Bind__Source(x0)));
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1);
             }
 
@@ -934,7 +934,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             internal Leaf__Source(global::GameEventScript.Tests.Generator.Tree.Model.Leaf record)
             {
                 Value0 = GesValue.GesText(record.Tag);
-                Value1 = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, false));
+                Value1 = __GesModels11c860af28a25901.List(record.Kids, x0 => GesValue.GesRecord(new Node__Source(x0)));
                 Value2 = GesValue.GesText(record.Name);
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1);
             }
@@ -1015,10 +1015,10 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
             internal Loadout__Source(global::GameEventScript.Tests.Generator.Tree.Model.Loadout record)
             {
-                Value0 = Value(record.Root, false);
-                Value1 = Value(record.Team, false);
-                Value2 = Value(record.Leaf, false);
-                Value3 = Value(record.Crew, false);
+                Value0 = GesValue.GesRecord(new Bind__Source(record.Root));
+                Value1 = GesValue.GesRecord(new Unit__Source(record.Team));
+                Value2 = GesValue.GesRecord(new Leaf__Source(record.Leaf));
+                Value3 = GesValue.GesRecord(new Crew__Source(record.Crew));
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
             }
 
@@ -1100,7 +1100,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             internal Node__Source(global::GameEventScript.Tests.Generator.Tree.Model.Node record)
             {
                 Value0 = GesValue.GesText(record.Tag);
-                Value1 = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, false));
+                Value1 = __GesModels11c860af28a25901.List(record.Kids, x0 => GesValue.GesRecord(new Node__Source(x0)));
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1);
             }
 
@@ -1172,7 +1172,7 @@ namespace GameEventScript.Tests.Generator.Tree.Model
             internal Unit__Source(global::GameEventScript.Tests.Generator.Tree.Model.Unit record)
             {
                 Field0 = record.Id;
-                Value1 = __GesModels11c860af28a25901.List(record.Units, x0 => Value(x0, false));
+                Value1 = __GesModels11c860af28a25901.List(record.Units, x0 => GesValue.GesRecord(new Unit__Source(x0)));
                 PresentFieldCount = 1 + (Value1.IsNothing ? 0 : 1);
             }
 

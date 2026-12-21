@@ -468,7 +468,7 @@ extension FreeDataModel {
                 self.record = record
                 value0 = .text(record.name)
                 value1 = __GesModelsde0f9d8828ecec6c.present(record.notes, { $0.toValue() })
-                value2 = .list(record.programs.map { __GesModelValuesde0f9d8828ecec6c.value($0, stored: false) })
+                value2 = .list(record.programs.map { try! .record(__GesModelValuesde0f9d8828ecec6c.Program__Source($0)) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }

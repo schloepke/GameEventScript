@@ -2242,7 +2242,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
             internal Branch__Source(global::GameEventScript.Tests.Generator.Computed.Model.Branch record)
             {
                 Field0 = record.Own;
-                Value1 = __GesModelsb29fc79dc88aecce.List(record.Branches, x0 => Value(x0, false));
+                Value1 = __GesModelsb29fc79dc88aecce.List(record.Branches, x0 => LazyValue(x0));
                 Computed0 = GesComputed.ToGesValue(GesComputed.Read(record.Below), GesQuantityUnit.UnitNone);
                 Computed1 = GesComputed.ToGesValue(GesComputed.Read(record.Grand), GesQuantityUnit.UnitNone);
                 Computed2 = GesComputed.ToGesValue(GesComputed.Read(record.Size), GesQuantityUnit.UnitNone);
@@ -2712,7 +2712,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
                 Field0 = record.Limit;
                 Value1 = record.Owner is { } value1_0 ? value1_0.ToValue(false) : GesValue.GesNothing();
                 Field2 = record.Open;
-                Value3 = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => Value(x0, false));
+                Value3 = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => LazyValue(x0));
                 Value4 = __GesModelsb29fc79dc88aecce.List(record.Levels, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
                 Value5 = __GesModelsb29fc79dc88aecce.List(record.Ranks, x0 => __GesModelsb29fc79dc88aecce.Tag(x0));
                 Value6 = __GesModelsb29fc79dc88aecce.List(record.Watchers, x0 => x0.ToValue(false));
@@ -2976,7 +2976,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
                 Field1 = record.Duration;
                 Field2 = record.Boost;
                 Field3 = record.Trim;
-                Value4 = __GesModelsb29fc79dc88aecce.List(record.Cells, x0 => Value(x0, false));
+                Value4 = __GesModelsb29fc79dc88aecce.List(record.Cells, x0 => LazyValue(x0));
                 Field5 = record.Ticks;
                 Field6 = record.Span;
                 Field7 = record.Heading;
@@ -3140,7 +3140,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
                 Value1 = __GesModelsb29fc79dc88aecce.List(record.Ticks, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
                 Field2 = record.Active;
                 Field3 = record.Extra;
-                Value4 = Value(record.Card, false);
+                Value4 = GesValue.GesRecord(new StepCard__Source(record.Card));
                 Computed0 = GesComputed.ToGesValue(GesComputed.Read(record.Points), GesQuantityUnit.UnitNone);
                 PresentFieldCount = 2 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Field3.HasValue ? 1 : 0) + (Value4.IsNothing ? 0 : 1);
             }
@@ -3465,12 +3465,12 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
             internal Totals__Source(global::GameEventScript.Tests.Generator.Computed.Model.Totals record)
             {
-                Value0 = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => Value(x0, false));
+                Value0 = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => LazyValue(x0));
                 Field1 = record.Bonus;
                 Field2 = record.Seed;
                 Field3 = record.Ticks;
-                Value4 = Value(record.Lane, false);
-                Value5 = record.Spare is { } value5_0 ? Value(value5_0, false) : GesValue.GesNothing();
+                Value4 = LazyValue(record.Lane);
+                Value5 = record.Spare is { } value5_0 ? LazyValue(value5_0) : GesValue.GesNothing();
                 Computed0 = GesComputed.ToGesValue(GesComputed.Read(record.Passed), GesQuantityUnit.UnitNone);
                 Computed1 = GesComputed.ToGesValue(GesComputed.Read(record.Noted), GesQuantityUnit.UnitNone);
                 Computed2 = GesComputed.ToGesValue(GesComputed.Read(record.Points), GesQuantityUnit.UnitNone);
@@ -3629,7 +3629,7 @@ namespace GameEventScript.Tests.Generator.Computed.Model
             internal Workflow__Source(global::GameEventScript.Tests.Generator.Computed.Model.Workflow record)
             {
                 Value0 = __GesModelsb29fc79dc88aecce.List(record.Notes, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-                Value1 = __GesModelsb29fc79dc88aecce.List(record.Steps, x0 => Value(x0, false));
+                Value1 = __GesModelsb29fc79dc88aecce.List(record.Steps, x0 => LazyValue(x0));
                 Value2 = __GesModelsb29fc79dc88aecce.List(record.Rows, x0 => __GesModelsb29fc79dc88aecce.List(x0, x1 => GesValue.GesInteger(x1, GesQuantityUnit.UnitNone)));
                 Computed0 = GesComputed.ToGesValue(GesComputed.Read(record.Counted), GesQuantityUnit.UnitNone);
                 Computed1 = GesComputed.ToGesValue(GesComputed.Read(record.Summed), GesQuantityUnit.UnitNone);

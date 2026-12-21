@@ -226,6 +226,9 @@ FILLS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/fills.gess"
 SENSED_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/sensed.gess"
 # The handle states of the handle state benchmark: a scanner state, its projection, a computed state, a hashed definition and a part view.
 SCANNER_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/scanner.gess"
+# The sensor states of the nested model value benchmark: nested records, Lists of records, a Map of part handles and a message
+# carrying a List of records.
+CONTACTS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/contacts.gess"
 # Integers at the bounds of Int32 and beyond, whose Swift type follows their range: models and wire code converting to them.
 INTEGERS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/integers.gess"
 ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
@@ -316,6 +319,8 @@ GOLDENS = (
     (TAGSETS_FIXTURE.parent, [TAGSETS_FIXTURE.name], ["--model", "tagsets", "--values"], "swift", "TagSetsModel", SWIFT_GENERATED / "TagSetsModel.swift"),
     (SCANNER_FIXTURE.parent, [SCANNER_FIXTURE.name], ["--model", "scanner", "--values"], "csharp", "GameEventScript.Tests.Generator.Scanner.Model", CSHARP_GENERATED / "ScannerModel.g.cs"),
     (SCANNER_FIXTURE.parent, [SCANNER_FIXTURE.name], ["--model", "scanner", "--values"], "swift", "ScannerModel", SWIFT_GENERATED / "ScannerModel.swift"),
+    (CONTACTS_FIXTURE.parent, [CONTACTS_FIXTURE.name], ["--model", "contacts", "--values"], "csharp", "GameEventScript.Tests.Generator.Contacts.Model", CSHARP_GENERATED / "ContactsModel.g.cs"),
+    (CONTACTS_FIXTURE.parent, [CONTACTS_FIXTURE.name], ["--model", "contacts", "--values"], "swift", "ContactsModel", SWIFT_GENERATED / "ContactsModel.swift"),
     (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--model", "integers", "--values"], "csharp", "GameEventScript.Tests.Generator.Integers.Model", CSHARP_GENERATED / "IntegersModel.g.cs"),
     (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--model", "integers", "--values"], "swift", "IntegersModel", SWIFT_GENERATED / "IntegersModel.swift"),
     (INTEGERS_FIXTURE.parent, [INTEGERS_FIXTURE.name], ["--wire", "integers", "--values", "--models", "GameEventScript.Tests.Generator.Integers.Model"], "csharp",

@@ -1331,7 +1331,7 @@ internal static partial class GesCSharpModelEmitter
                 if (source is not null) Lazy(code, type, record, source);
             }
 
-            if (source is not null) Source(code, type, fields, record, source, keys, qualifier, support, computed);
+            if (source is not null) Source(code, layout, type, fields, record, source, keys, qualifier, support, computed, lazy);
             code.Line($"internal static {record} Read{type.Name}(in GesValue value, string path{(carried.Length > 0 ? $", {record}.Case message" : "")})");
             code.Open("{");
             if (source is not null) code.Line($"if (value.RecordSource is {source} source && Decode{type.Name}(source, out var held)) return held;");

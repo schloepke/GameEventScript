@@ -1130,15 +1130,15 @@ namespace GameEventScript.Tests.Generator.Packed.Model
             internal Grid__Source(global::GameEventScript.Tests.Generator.Packed.Model.Grid record)
             {
                 Value0 = GesValue.GesText(record.Name);
-                Value1 = __GesModelsccffb4914c9f4f34.List(record.Cells, x0 => Value(x0, false));
-                Value2 = __GesModelsccffb4914c9f4f34.List(record.Pairs, x0 => Value(x0, false));
-                Value3 = Value(record.Origin, false);
+                Value1 = __GesModelsccffb4914c9f4f34.List(record.Cells, x0 => GesValue.GesRecord(new Cell__Source(x0)));
+                Value2 = __GesModelsccffb4914c9f4f34.List(record.Pairs, x0 => GesValue.GesRecord(new Pair__Source(x0)));
+                Value3 = GesValue.GesRecord(new Cell__Source(record.Origin));
                 Value4 = record.Note is { } value4_0 ? GesValue.GesText(value4_0) : GesValue.GesNothing();
                 Value5 = record.Reading is { } value5_0 ? Value(value5_0) : GesValue.GesNothing();
                 Value6 = __GesModelsccffb4914c9f4f34.List(record.Labels, x0 => GesValue.GesText(x0));
                 Field7 = record.Depth;
-                Value8 = __GesModelsccffb4914c9f4f34.List(record.Rows, x0 => Value(x0, false));
-                Value9 = Value(record.Offset, false);
+                Value8 = __GesModelsccffb4914c9f4f34.List(record.Rows, x0 => GesValue.GesRecord(new Grid_Row__Source(x0)));
+                Value9 = GesValue.GesRecord(new Offset__Source(record.Offset));
                 PresentFieldCount = 1 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value8.IsNothing ? 0 : 1) + (Value9.IsNothing ? 0 : 1);
             }
 
@@ -1277,7 +1277,7 @@ namespace GameEventScript.Tests.Generator.Packed.Model
             internal Grid_Row__Source(global::GameEventScript.Tests.Generator.Packed.Model.Grid_Row record)
             {
                 Field0 = record.Index;
-                Value1 = __GesModelsccffb4914c9f4f34.List(record.Cells, x0 => Value(x0, false));
+                Value1 = __GesModelsccffb4914c9f4f34.List(record.Cells, x0 => GesValue.GesRecord(new Cell__Source(x0)));
                 PresentFieldCount = 1 + (Value1.IsNothing ? 0 : 1);
             }
 
@@ -1450,8 +1450,8 @@ namespace GameEventScript.Tests.Generator.Packed.Model
 
             internal Pair__Source(global::GameEventScript.Tests.Generator.Packed.Model.Pair record)
             {
-                Value0 = Value(record.Low, false);
-                Value1 = Value(record.High, false);
+                Value0 = GesValue.GesRecord(new Cell__Source(record.Low));
+                Value1 = GesValue.GesRecord(new Cell__Source(record.High));
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1);
             }
 

@@ -16,8 +16,8 @@ import XCTest
 /// are ratchets; times are printed, not asserted. Phase A measured the eager model answers here, phase C the lazy ones of the
 /// generated models (artifacts/design/lazy-handle-states-draft.md). Mirrors the C# tests (GesHandleStateBenchmarkTests).
 final class GeneratedHandleStateBenchmarkTests: XCTestCase {
-    private static let warmupTicks = 2000
-    private static let measuredTicks = 10000
+    static let warmupTicks = 2000
+    static let measuredTicks = 10000
     private static let handlerCount = 64
 
     // Upper bounds of the allocations per tick by each row. A benchmark that allocates less lowers its bound in the same
@@ -72,7 +72,7 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
         ("64 handlers, 1 field", parameters, "let bearing be scanner.bearing\nif bearing = nothing { emit Out(value: 0) }", handlerCount),
     ]
 
-    private struct Sample {
+    struct Sample {
         var microseconds: Double
         var allocations: Double
         var bytes: Double
@@ -150,7 +150,7 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
         #endif
     }
 
-    private func format(_ value: Double, _ digits: Int) -> String {
+    func format(_ value: Double, _ digits: Int) -> String {
         let scale = Double([1, 10, 100, 1000][digits])
         return "\((value * scale).rounded() / scale)"
     }

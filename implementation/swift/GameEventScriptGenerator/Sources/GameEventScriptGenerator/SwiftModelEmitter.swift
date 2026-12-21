@@ -1129,7 +1129,7 @@ enum GesSwiftModelEmitter {
                 code.blank()
                 if let source { lazyValue(&code, type, reference, source) }
             }
-            if let source { sourceType(&code, type, fields, reference, source, keys, name, support, computed) }
+            if let source { sourceType(&code, layout, type, fields, reference, source, keys, name, support, computed, lazy) }
             if !set || !fields.isEmpty {
                 code.open("static func read\(type.name)(_ value: GesValue, _ path: String\(set ? ", _ message: \(type.name).Case" : "")) throws(GesWireError) -> \(reference) {")
                 if let source { code.line("if let source = value.recordSource as? \(source) { return source.record }") }

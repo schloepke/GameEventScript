@@ -784,7 +784,7 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
             {
                 Value0 = GesValue.GesText(record.Name);
                 Value1 = record.Notes is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-                Value2 = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => Value(x0, false));
+                Value2 = __GesModelsde0f9d8828ecec6c.List(record.Programs, x0 => GesValue.GesRecord(new Program__Source(x0)));
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1);
             }
 

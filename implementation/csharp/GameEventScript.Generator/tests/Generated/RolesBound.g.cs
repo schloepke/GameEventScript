@@ -3300,8 +3300,8 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
                 Value7 = __GesModels50c3c3e7054686ea.Tag(record.Team);
                 Value8 = record.Position.ToValue(GesQuantityUnit.UnitMeter);
                 Value9 = record.Velocity.ToValue(GesQuantityUnit.UnitMeter);
-                Value10 = Value(record.Body, false);
-                Value11 = record.Radar is { } value11_0 ? Value(value11_0, false) : GesValue.GesNothing();
+                Value10 = LazyValue(record.Body);
+                Value11 = record.Radar is { } value11_0 ? GesValue.GesRecord(new RadarView__Source(value11_0)) : GesValue.GesNothing();
                 Value12 = record.Facing is { } value12_0 ? Value(value12_0) : GesValue.GesNothing();
                 Value13 = record.Note is { } value13_0 ? GesValue.GesText(value13_0) : GesValue.GesNothing();
                 Value14 = __GesModels50c3c3e7054686ea.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
@@ -3962,7 +3962,7 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
                 Field2 = record.Load;
                 Value3 = record.Spot.ToValue(GesQuantityUnit.UnitMeter);
                 Value4 = record.Note is { } value4_0 ? GesValue.GesText(value4_0) : GesValue.GesNothing();
-                Value5 = __GesModels50c3c3e7054686ea.List(record.Entries, x0 => Value(x0, false));
+                Value5 = __GesModels50c3c3e7054686ea.List(record.Entries, x0 => GesValue.GesRecord(new Panel_Entry__Source(x0)));
                 Value6 = record.Reading is { } value6_0 ? Value(value6_0) : GesValue.GesNothing();
                 Value7 = Value(record.Alarms);
                 PresentFieldCount = 2 + (Value0.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value7.IsNothing ? 0 : 1);
@@ -4356,8 +4356,8 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
             {
                 Value0 = record.Note is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
                 Field1 = record.Level;
-                Value2 = Value(record.Spare, false);
-                Value3 = Value(record.Tuning, false);
+                Value2 = GesValue.GesRecord(new Tuning__Source(record.Spare));
+                Value3 = GesValue.GesRecord(new Tuning__Source(record.Tuning));
                 Field4 = record.Slot;
                 PresentFieldCount = 2 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
             }
@@ -4569,14 +4569,14 @@ namespace GameEventScript.Tests.Generator.Roles.Bound
                 Field0 = record.Tick;
                 Field1 = record.Time;
                 Value2 = record.Arena.ToValue(GesQuantityUnit.UnitMeter);
-                Value3 = __GesModels50c3c3e7054686ea.List(record.Bots, x0 => Value(x0, false));
-                Value4 = record.Badge is { } value4_0 ? Value(value4_0, false) : GesValue.GesNothing();
-                Value5 = __GesModels50c3c3e7054686ea.List(record.Gear, x0 => Value(x0, false));
-                Value6 = record.Preset is { } value6_0 ? Value(value6_0, false) : GesValue.GesNothing();
-                Value7 = record.Echo is { } value7_0 ? Value(value7_0, false) : GesValue.GesNothing();
-                Value8 = Value(record.Rig, false);
-                Value9 = Value(record.Tuning, false);
-                Value10 = Value(record.Boost, false);
+                Value3 = __GesModels50c3c3e7054686ea.List(record.Bots, x0 => LazyValue(x0));
+                Value4 = record.Badge is { } value4_0 ? GesValue.GesRecord(new Panel_Badge__Source(value4_0)) : GesValue.GesNothing();
+                Value5 = __GesModels50c3c3e7054686ea.List(record.Gear, x0 => GesValue.GesRecord(new GearView__Source(x0)));
+                Value6 = record.Preset is { } value6_0 ? GesValue.GesRecord(new GearPreset__Source(value6_0)) : GesValue.GesNothing();
+                Value7 = record.Echo is { } value7_0 ? LazyValue(value7_0) : GesValue.GesNothing();
+                Value8 = GesValue.GesRecord(new Rig__Source(record.Rig));
+                Value9 = GesValue.GesRecord(new Tuning__Source(record.Tuning));
+                Value10 = GesValue.GesRecord(new Tuning__Source(record.Boost));
                 PresentFieldCount = 2 + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1) + (Value6.IsNothing ? 0 : 1) + (Value7.IsNothing ? 0 : 1) + (Value8.IsNothing ? 0 : 1) + (Value9.IsNothing ? 0 : 1) + (Value10.IsNothing ? 0 : 1);
             }
 

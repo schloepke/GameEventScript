@@ -337,20 +337,32 @@ internal static partial class GesCSharpModelEmitter
     private static string Values(List<string> values)
         => values.Count == 0 ? "global::System.Array.Empty<GesValue>()" : $"new GesValue[] {{ {string.Join(", ", values)} }}";
 
-    // The value of an argument or parameter: a record of a lazy schema as a lazy Record over a snapshot of it, through the
-    // schema's LazyValue when a computed field or a Nothing entry may need the eager Record.
+    // The value of an argument or parameter, as a lazy Record's source holds a field.
     private static string Argument(GesModelPlanField field, string owner, string holder, int index, string qualifier, string support, HashSet<string> lazy, GesModelLayout layout)
+        => LazyEncode(field.Value, owner, holder + "." + field.Base, qualifier, support, "value" + Depth(index) + "_", lazy, layout);
+
+    // Whether a value holds a record of a lazy schema directly, optionally or as the element of a List at any depth.
+    private static bool HoldsLazy(GesModelPlanValue value, HashSet<string> lazy) => value.Kind switch
     {
-        var expression = holder + "." + field.Base;
-        if (field.Value.Kind != GesModelKind.Schema || !lazy.Contains(field.Value.Model.Schema))
-            return Encode(field.Value, owner, expression, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "false");
-        var held = "value" + Depth(index) + "_0";
-        string Record(string record) => GesModelPlanner.ChecksLazy(layout.Type(field.Value.Model.Schema))
-            ? $"LazyValue({record})"
-            : $"GesValue.GesRecord(new {field.Value.Model.Schema}__Source({record}))";
-        return field.Value.Nullable
-            ? $"{expression} is {{ }} {held} ? {Record(held)} : GesValue.GesNothing()"
-            : Record(expression);
+        GesModelKind.Schema => lazy.Contains(value.Model.Schema),
+        GesModelKind.List => HoldsLazy(value.Element!, lazy),
+        _ => false,
+    };
+
+    // The value of a field of a lazy Record's source or of an argument (specs/Schemas.md#lazy-model-values): every record of a
+    // lazy schema that it holds directly, optionally or as the element of a List at any depth as a lazy Record over a snapshot
+    // of that record, through the schema's LazyValue when a computed field or a Nothing entry may need the eager Record; every
+    // other value, Maps, unions and handle maps of records included, as its eager value.
+    private static string LazyEncode(GesModelPlanValue value, string owner, string expression, string qualifier, string support, string pattern, HashSet<string> lazy, GesModelLayout layout,
+        int depth = 0, bool nullable = true)
+    {
+        if (!HoldsLazy(value, lazy)) return Encode(value, owner, expression, qualifier, support, depth, nullable, plain: true, pattern: pattern, stored: "false");
+        var at = Depth(depth);
+        if (nullable && value.Nullable)
+            return $"{expression} is {{ }} {pattern}{at} ? {LazyEncode(value, owner, pattern + at, qualifier, support, pattern, lazy, layout, depth + 1, false)} : GesValue.GesNothing()";
+        if (value.Kind == GesModelKind.List)
+            return $"{support}.List({expression}, x{at} => {LazyEncode(value.Element!, owner, "x" + at, qualifier, support, pattern, lazy, layout, depth + 1)})";
+        return GesModelPlanner.ChecksLazy(layout.Type(value.Model.Schema)) ? $"LazyValue({expression})" : $"GesValue.GesRecord(new {value.Model.Schema}__Source({expression}))";
     }
 
     // The value that a record's ToGesValue gives: a lazy Record over a snapshot of the record, or, when a computed field gives
@@ -374,10 +386,10 @@ internal static partial class GesCSharpModelEmitter
 
     // The source of a schema's lazy Records: an immutable snapshot of a record taken when its value or a message is built, never
     // the mutable record itself. Booleans, numbers and closed tags keep their native values and convert on each read; every
-    // other field converts once with the snapshot, and the computed fields are evaluated once with it. The shape is made once
-    // for the schema.
-    private static void Source(GesSchemaPlanner.Code code, GesModelType type, List<GesModelPlanField> fields, string record, string source, string keys, string qualifier, string support,
-        GesComputedEmitter computed)
+    // other field converts once with the snapshot, a nested record of a lazy schema into its own lazy Record over a snapshot of
+    // it, and the computed fields are evaluated once with it. The shape is made once for the schema.
+    private static void Source(GesSchemaPlanner.Code code, GesModelLayout layout, GesModelType type, List<GesModelPlanField> fields, string record, string source, string keys, string qualifier,
+        string support, GesComputedEmitter computed, HashSet<string> lazy)
     {
         var kinds = fields.ConvertAll(field => "GesRecordFieldKind." + GesModelPlanner.SourceKindName(field.Value));
         foreach (var field in type.Computed) kinds.Add("GesRecordFieldKind." + GesModelPlanner.ComputedKindName(field));
@@ -411,7 +423,7 @@ internal static partial class GesCSharpModelEmitter
             }
             else
             {
-                code.Line($"Value{at} = {Encode(field.Value, type.Name, "record." + field.Base, qualifier, support, plain: true, pattern: "value" + at + "_", stored: "false")};");
+                code.Line($"Value{at} = {LazyEncode(field.Value, type.Name, "record." + field.Base, qualifier, support, "value" + at + "_", lazy, layout)};");
                 present.Add($"(Value{at}.IsNothing ? 0 : 1)");
             }
         }

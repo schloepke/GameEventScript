@@ -48,12 +48,12 @@ namespace GameEventScript.Tool.Build
 
             internal GesBuild__Source(global::GameEventScript.Tool.Build.GesBuild record)
             {
-                Value0 = record.Variables is { } value0_0 ? __GesModels93ea4b826a97615a.List(value0_0, x1 => Value(x1, false)) : GesValue.GesNothing();
-                Value1 = record.Sets is { } value1_0 ? __GesModels93ea4b826a97615a.List(value1_0, x1 => Value(x1, false)) : GesValue.GesNothing();
-                Value2 = record.Defaults is { } value2_0 ? Value(value2_0, false) : GesValue.GesNothing();
+                Value0 = record.Variables is { } value0_0 ? __GesModels93ea4b826a97615a.List(value0_0, x1 => GesValue.GesRecord(new GesBuild_Variable__Source(x1))) : GesValue.GesNothing();
+                Value1 = record.Sets is { } value1_0 ? __GesModels93ea4b826a97615a.List(value1_0, x1 => GesValue.GesRecord(new GesBuild_Set__Source(x1))) : GesValue.GesNothing();
+                Value2 = record.Defaults is { } value2_0 ? GesValue.GesRecord(new GesBuild_Defaults__Source(value2_0)) : GesValue.GesNothing();
                 Value3 = __GesModels93ea4b826a97615a.List(record.Steps, x0 => Value(x0, false));
-                Value4 = record.Targets is { } value4_0 ? __GesModels93ea4b826a97615a.List(value4_0, x1 => Value(x1, false)) : GesValue.GesNothing();
-                Value5 = record.Launches is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => Value(x1, false)) : GesValue.GesNothing();
+                Value4 = record.Targets is { } value4_0 ? __GesModels93ea4b826a97615a.List(value4_0, x1 => GesValue.GesRecord(new GesBuild_Target__Source(x1))) : GesValue.GesNothing();
+                Value5 = record.Launches is { } value5_0 ? __GesModels93ea4b826a97615a.List(value5_0, x1 => GesValue.GesRecord(new GesBuild_Launch__Source(x1))) : GesValue.GesNothing();
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1) + (Value5.IsNothing ? 0 : 1);
             }
 
@@ -556,7 +556,7 @@ namespace GameEventScript.Tool.Build
 
             internal GesBuild_Defaults__Source(global::GameEventScript.Tool.Build.GesBuild_Defaults record)
             {
-                Value0 = record.Generate is { } value0_0 ? Value(value0_0, false) : GesValue.GesNothing();
+                Value0 = record.Generate is { } value0_0 ? GesValue.GesRecord(new GesBuild_GenerateDefaults__Source(value0_0)) : GesValue.GesNothing();
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1);
             }
 
@@ -1456,8 +1456,8 @@ namespace GameEventScript.Tool.Build
                 Value0 = __GesModels93ea4b826a97615a.Tag(record.Name);
                 Field1 = record.Kind;
                 Value2 = record.Build is { } value2_0 ? __GesModels93ea4b826a97615a.Tag(value2_0) : GesValue.GesNothing();
-                Value3 = record.Parameters is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => Value(x1, false)) : GesValue.GesNothing();
-                Value4 = __GesModels93ea4b826a97615a.List(record.Processes, x0 => Value(x0, false));
+                Value3 = record.Parameters is { } value3_0 ? __GesModels93ea4b826a97615a.List(value3_0, x1 => GesValue.GesRecord(new GesBuild_LaunchParameter__Source(x1))) : GesValue.GesNothing();
+                Value4 = __GesModels93ea4b826a97615a.List(record.Processes, x0 => GesValue.GesRecord(new GesBuild_Process__Source(x0)));
                 PresentFieldCount = 1 + (Value0.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1);
             }
 

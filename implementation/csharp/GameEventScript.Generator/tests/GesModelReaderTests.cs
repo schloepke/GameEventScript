@@ -4,6 +4,7 @@
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 using ComputedModel = GameEventScript.Tests.Generator.Computed.Model;
+using ContactModel = GameEventScript.Tests.Generator.Contacts.Model;
 using IntegersModel = GameEventScript.Tests.Generator.Integers.Model;
 using PackedModel = GameEventScript.Tests.Generator.Packed.Model;
 using SensedModel = GameEventScript.Tests.Generator.Sensed.Model;
@@ -59,6 +60,11 @@ public sealed class GesModelReaderTests
         // The type takes the message suffix of its generation, the message keeps its declared name.
         Check(ShieldModel.ShieldMessage.ModelReader, "Shield", new ShieldModel.ShieldMessage(12.5));
         foreach (var contact in GesSensedMessageBenchmarkTests.Contacts()) Check(SensedModel.Sensed.ModelReader, "Sensed", new SensedModel.Sensed("nose", contact));
+        // A List of nested records, each a lazy Record of its own in the message.
+        var contacts = new GesHandleStateBenchmarkTests.ContactResolver();
+        contacts.Advance();
+        Check(ContactModel.SweepCompleted.ModelReader, "SweepCompleted", contacts.Sweep());
+        Check(ContactModel.SweepCompleted.ModelReader, "SweepCompleted", new ContactModel.SweepCompleted("radar", []));
         Check(IntegersModel.Tally.ModelReader, "Tally", new IntegersModel.Tally(int.MinValue, int.MaxValue));
         Check(IntegersModel.Tallies.ModelReader, "Tallies", new IntegersModel.Tallies(new IntegersModel.Tallies.Case.Tally(new IntegersModel.Tally(1, 2)), 2147483648));
         Check(UnionsModel.Head.ModelReader, "Head", new UnionsModel.Head(new UnionsModel.Bearing.Degrees(90), new UnionsModel.Speed.Percentage(0.5)));
@@ -109,5 +115,11 @@ public sealed class GesModelReaderTests
         Check(PackedModel.Pair.ModelReader, "Pair", new PackedModel.Pair(cell, cell));
         // Absent optional fields, which both values leave out.
         foreach (var contact in GesSensedMessageBenchmarkTests.Contacts()) Check(SensedModel.SensorContact.ModelReader, "SensorContact", contact);
+        // Nested records and Lists of records, which the lazy value holds as lazy Records of their own.
+        var resolver = new GesHandleStateBenchmarkTests.ContactResolver();
+        resolver.Advance();
+        Check(ContactModel.ScannerReadings.ModelReader, "ScannerReadings", resolver.Readings);
+        Check(ContactModel.ScannerReadings.ModelReader, "ScannerReadings", new ContactModel.ScannerReadings());
+        Check(ContactModel.ScannerContacts.ModelReader, "ScannerContacts", resolver.Contacts);
     }
 }

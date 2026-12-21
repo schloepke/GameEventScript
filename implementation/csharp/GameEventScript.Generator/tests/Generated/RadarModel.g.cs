@@ -345,7 +345,7 @@ namespace GameEventScript.Tests.Generator.Radar.Model
             {
                 Field0 = record.Power;
                 Field1 = record.Share;
-                Value2 = Value(record.PerPower, false);
+                Value2 = GesValue.GesRecord(new ScanRange__Source(record.PerPower));
                 Computed0 = GesComputed.ToGesValue(GesComputed.Read(record.Range), GesQuantityUnit.UnitMeter);
                 Computed1 = GesComputed.ToGesValue(GesComputed.Read(record.Measured), GesQuantityUnit.UnitMeterPerWatt);
                 Computed2 = GesComputed.ToGesValue(GesComputed.Read(record.Needed), GesQuantityUnit.UnitWatt);

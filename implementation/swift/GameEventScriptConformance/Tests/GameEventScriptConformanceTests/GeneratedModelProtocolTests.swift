@@ -55,6 +55,11 @@ final class GeneratedModelProtocolTests: XCTestCase {
         // The type takes the message suffix of its generation, the message keeps its declared name.
         try check(ShieldModel.ShieldMessage(range: 12.5), "Shield")
         for contact in try GeneratedSensedMessageBenchmarkTests.contacts() { try check(SensedModel.Sensed(part: "nose", contact: contact), "Sensed") }
+        // A List of nested records, each a lazy Record of its own in the message.
+        let contacts = try GeneratedHandleStateBenchmarkTests.ContactResolver()
+        contacts.advance()
+        try check(contacts.sweep(), "SweepCompleted")
+        try check(ContactsModel.SweepCompleted(part: "radar"), "SweepCompleted")
         try check(IntegersModel.Tally(narrow: -2_147_483_648, wide: 2_147_483_647), "Tally")
         try check(IntegersModel.Tallies(round: 2_147_483_648, .tally(IntegersModel.Tally(narrow: 1, wide: 2))), "Tallies")
         try check(UnionsModel.Head(bearing: .degrees(90), speed: .percentage(0.5)), "Head")
@@ -87,5 +92,11 @@ final class GeneratedModelProtocolTests: XCTestCase {
         try check(PackedModel.Pair(low: cell, high: cell), "Pair")
         // Absent optional fields, which both values leave out.
         for contact in try GeneratedSensedMessageBenchmarkTests.contacts() { try check(contact, "SensorContact") }
+        // Nested records and Lists of records, which the lazy value holds as lazy Records of their own.
+        let resolver = try GeneratedHandleStateBenchmarkTests.ContactResolver()
+        resolver.advance()
+        try check(resolver.readings, "ScannerReadings")
+        try check(ContactsModel.ScannerReadings(), "ScannerReadings")
+        try check(resolver.contacts, "ScannerContacts")
     }
 }

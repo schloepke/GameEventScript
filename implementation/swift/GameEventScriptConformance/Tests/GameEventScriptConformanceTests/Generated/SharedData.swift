@@ -381,8 +381,8 @@ extension SharedData {
 
             init(_ record: Entity) {
                 self.record = record
-                value0 = __GesModelValues754ed198cfd97068.value(record.body, stored: false)
-                value1 = __GesModelValues754ed198cfd97068.value(record.look, stored: false)
+                value0 = try! .record(__GesModelValues754ed198cfd97068.Body__Source(record.body))
+                value1 = try! .record(__GesModelValues754ed198cfd97068.BodyLook__Source(record.look))
                 value2 = __GesModelValues754ed198cfd97068.value(record.weather, stored: false)
                 value3 = record.map.toValue(versioned: false)
                 value5 = .list(record.shapes.map { __GesModelValues754ed198cfd97068.value($0, stored: false) })

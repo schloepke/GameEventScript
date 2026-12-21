@@ -113,7 +113,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   generated `ToGesValue()` (Swift `toGesValue()`) of every model type of a schema gives a lazy Record over its generated
   source, a snapshot of the model taken when it is called (C# copies the fields, Swift the struct); computed fields are
   evaluated with the snapshot, and a record whose computed field or `:Nothing` union alternative gives `nothing` gives the
-  eager Record, which keeps that entry. Nested records, `ToStoredValue()` and the TypeScript output stay eager. A
+  eager Record, which keeps that entry. Every record of such a schema that a field holds directly, optionally or as a List
+  element at any depth is a lazy Record of its own over a snapshot taken with the outer one, also in message arguments, so a
+  List of records is a List of lazy Records whose `[:count]` converts no element; records in Maps, unions and handle Maps,
+  `ToStoredValue()` and the TypeScript output stay eager. A
   resolver's model answer whose value is such a lazy Record stays lazy in the host: scripts read a handle member by the
   field index each linked Program caches per name and shape, without building the state (Swift no longer builds the full
   map on the first member read); an unfiltered projection of a lazy state is a lazy Record over it; a state versioned by
@@ -124,9 +127,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a message holds reads only the handle and nested fields of lazy Records. Scripted conformance resolvers answer `model`
   literals (capability `lazy-records`). Reading one field of a 19-field handle state with a new revision per tick now
   costs 312 instead of 1,672 bytes in C# (0.58 instead of 1.39 µs) and 4 instead of 12 allocations in Swift (2.1 instead of
-  6.8 µs). Regenerate checked-in models.
-- Lazy message arguments (specs/Schemas.md#lazy-model-values): a generated model message or set passes each argument
-  that holds a model record as a lazy Record over a generated source (`<Schema>__Source`), a snapshot taken when the
+  6.8 µs). A whole use of a nested lazy Record (`as :Text`, equality, storing it) costs one step per declared field of that
+  record, once; field reads cost nothing. Reading one field of a nested 16-field record of a state with a new revision per
+  tick now costs 1,656 instead of 3,624 bytes in C# (0.53 instead of 1.84 µs) and 19 instead of 30 allocations in Swift
+  (2.6 instead of 8.1 µs); counting a List of eight such records reached through a Map of part handles costs 12,072 instead
+  of 27,816 bytes in C# (2.4 instead of 12.2 µs) and 107 instead of 202 allocations in Swift (10.6 instead of 56.3 µs).
+  Regenerate checked-in models.
+- Lazy message arguments (specs/Schemas.md#lazy-model-values): a generated model message or set passes each model record
+  an argument holds, directly, optionally or as a List element, as a lazy Record over a generated source
+  (`<Schema>__Source`), a snapshot taken when the
   message is built (with computed fields as for model values above), and binds its values to a signature and tags held
   once (`GesMessageSignature.CreateMessage`, Swift `makeMessage`); closed tags convert through one checked Tag value per
   case. `init(message:)` and `FromMessage` take such a Record back without reading a map (Swift returns the held copy,

@@ -1016,7 +1016,7 @@ extension StoreModel {
                 value0 = .text(record.name)
                 value1 = record.hull.toValue(versioned: true)
                 value2 = .list(record.escorts.map { $0.toValue(versioned: false) })
-                value4 = __GesModels614175444c65c71a.present(record.look, { __GesModelValues614175444c65c71a.value($0, stored: false) })
+                value4 = __GesModels614175444c65c71a.present(record.look, { try! .record(__GesModelValues614175444c65c71a.Look__Source($0)) })
                 var count = 1
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }

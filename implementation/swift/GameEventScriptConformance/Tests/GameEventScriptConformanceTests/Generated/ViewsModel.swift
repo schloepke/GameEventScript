@@ -821,8 +821,8 @@ extension ViewsModel {
                 value0 = __GesModels4f315fed5fcced65.present(record.path, { .text($0) })
                 value1 = __GesModels4f315fed5fcced65.present(record.initial, { $0.toValue() })
                 value2 = __GesModels4f315fed5fcced65.present(record.send, { .handler($0) })
-                value3 = __GesModels4f315fed5fcced65.present(record.arguments, { .list($0.map { __GesModelValues4f315fed5fcced65.value($0, stored: false) }) })
-                value4 = __GesModels4f315fed5fcced65.present(record.children, { .list($0.map { __GesModelValues4f315fed5fcced65.value($0, stored: false) }) })
+                value3 = __GesModels4f315fed5fcced65.present(record.arguments, { .list($0.map { try! .record(__GesModelValues4f315fed5fcced65.UI_Argument__Source($0)) }) })
+                value4 = __GesModels4f315fed5fcced65.present(record.children, { .list($0.map { try! .record(__GesModelValues4f315fed5fcced65.UI_Node__Source($0)) }) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }
@@ -982,8 +982,8 @@ extension ViewsModel {
                 self.record = record
                 value0 = .type(record.source)
                 value1 = __GesModels4f315fed5fcced65.present(record.actions, { $0.toValue() })
-                value2 = __GesModels4f315fed5fcced65.present(record.state, { .list($0.map { __GesModelValues4f315fed5fcced65.value($0, stored: false) }) })
-                value3 = __GesModelValues4f315fed5fcced65.value(record.body, stored: false)
+                value2 = __GesModels4f315fed5fcced65.present(record.state, { .list($0.map { try! .record(__GesModelValues4f315fed5fcced65.UI_Variable__Source($0)) }) })
+                value3 = try! .record(__GesModelValues4f315fed5fcced65.UI_Node__Source(record.body))
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }

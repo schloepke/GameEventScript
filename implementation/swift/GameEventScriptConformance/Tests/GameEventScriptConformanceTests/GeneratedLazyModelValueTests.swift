@@ -7,10 +7,12 @@ import XCTest
 /// The generated `toGesValue()` of a model record gives a lazy Record over a copy of the record (specs/Schemas.md#lazy-model-values)
 /// that equals the eager Record the generated values enum builds: equal, with the same hash, text, JSON and map, read back as
 /// an equal record without a map, and unchanged by later changes of the model. A record whose computed field or kept field
-/// gives nothing gives the eager Record. Mirrors the C# tests (GesLazyModelValueTests).
+/// gives nothing gives the eager Record. Nested records and the records of Lists are lazy Records of their own, in values and in
+/// message arguments. Mirrors the C# tests (GesLazyModelValueTests).
 final class GeneratedLazyModelValueTests: XCTestCase {
     private typealias ScannerValues = ScannerModel.__GesModelValues28d100524ec1ac72
     private typealias ComputedValues = ComputedModel.__GesModelValuesb29fc79dc88aecce
+    private typealias ContactValues = ContactsModel.__GesModelValues9e399d0aa060ccdf
 
     func testScannerModelsGiveTheirEagerRecordsLazily() throws {
         let resolver = try GeneratedHandleStateBenchmarkTests.Resolver()
@@ -44,6 +46,43 @@ final class GeneratedLazyModelValueTests: XCTestCase {
         XCTAssertEqual(heatValue.asMap?.get("margin"), heat.asMap?.get("margin"))
         XCTAssertEqual(try ScannerModel.ScannerState(gesValue: value), before)
         XCTAssertNotEqual(try ScannerModel.ScannerState(gesValue: value), resolver.scannerState)
+    }
+
+    /// A nested record, optional or not, and every record of a List, in a value and in a message argument, is a lazy Record over
+    /// a copy of its own that equals the eager Record, taken with the outer copy.
+    func testNestedModelRecordsAreLazy() throws {
+        let resolver = try GeneratedHandleStateBenchmarkTests.ContactResolver()
+        for _ in 0..<3 {
+            resolver.advance()
+            let readings = resolver.readings.toGesValue()
+            try assertLazy(readings, ContactValues.value(resolver.readings, stored: false), "ScannerReadings")
+            try assertLazy(readings["latestReading"], ContactValues.value(resolver.readings.latestReading!, stored: false), "latestReading")
+            try assertLazy(readings["previousReading"], ContactValues.value(resolver.readings.previousReading!, stored: false), "previousReading")
+            XCTAssertEqual(try ContactsModel.ScannerReadings(gesValue: readings), resolver.readings)
+            let passive = resolver.passive.toGesValue()
+            try assertLazy(passive, ContactValues.value(resolver.passive, stored: false), "PassiveSignals")
+            let signals = passive["signals"].asList
+            XCTAssertEqual(signals.count, resolver.passive.signals.count)
+            for (index, signal) in signals.enumerated() { try assertLazy(signal, ContactValues.value(resolver.passive.signals[index], stored: false), "signal") }
+            XCTAssertEqual(try ContactsModel.PassiveSignals(gesValue: passive), resolver.passive)
+            let contacts = resolver.contacts.toGesValue()
+            try assertLazy(contacts, ContactValues.value(resolver.contacts, stored: false), "ScannerContacts")
+            XCTAssertEqual(try ContactsModel.ScannerContacts(gesValue: contacts), resolver.contacts)
+            let message = resolver.sweep().toMessage()
+            let arguments = message.arguments[1].asList
+            XCTAssertEqual(arguments.count, resolver.contacts.contacts.count)
+            for (index, argument) in arguments.enumerated() { try assertLazy(argument, ContactValues.value(resolver.contacts.contacts[index], stored: false), "argument") }
+            XCTAssertEqual(try ContactsModel.SweepCompleted(message: message), resolver.sweep())
+        }
+        // The nested copies are taken with the outer one: changing a nested record of the model afterwards changes no value.
+        var readings = resolver.readings
+        let expected = ContactValues.value(readings, stored: false)
+        let value = readings.toGesValue()
+        readings.latestReading!.range = -1
+        readings.previousReading = nil
+        XCTAssertEqual(value, expected)
+        XCTAssertEqual(try ContactsModel.ScannerReadings(gesValue: value), resolver.readings)
+        XCTAssertNotEqual(try ContactsModel.ScannerReadings(gesValue: value), readings)
     }
 
     func testSensedContactsGiveTheirEagerRecordsLazily() throws {

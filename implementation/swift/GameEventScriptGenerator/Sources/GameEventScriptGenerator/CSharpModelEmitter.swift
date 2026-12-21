@@ -1351,7 +1351,7 @@ enum GesCSharpModelEmitter {
                 code.blank()
                 if let source { lazyValue(&code, type, record, source) }
             }
-            if let source { sourceType(&code, type, fields, record, source, keys, qualifier, support, computed) }
+            if let source { sourceType(&code, layout, type, fields, record, source, keys, qualifier, support, computed, lazy) }
             code.line("internal static \(record) Read\(type.name)(in GesValue value, string path\(carried.isEmpty ? "" : ", \(record).Case message"))")
             code.open("{")
             if let source { code.line("if (value.RecordSource is \(source) source && Decode\(type.name)(source, out var held)) return held;") }

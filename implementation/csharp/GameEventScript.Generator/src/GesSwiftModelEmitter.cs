@@ -1140,7 +1140,7 @@ internal static partial class GesSwiftModelEmitter
                 if (source is not null) Lazy(code, type, reference, source);
             }
 
-            if (source is not null) Source(code, type, fields, reference, source, keys, name, support, computed);
+            if (source is not null) Source(code, layout, type, fields, reference, source, keys, name, support, computed, lazy);
             if (!set || fields.Count > 0)
             {
                 code.Open($"static func read{type.Name}(_ value: GesValue, _ path: String{(set ? $", _ message: {type.Name}.Case" : "")}) throws(GesWireError) -> {reference} {{");

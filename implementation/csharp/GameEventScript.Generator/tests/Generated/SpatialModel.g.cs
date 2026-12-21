@@ -939,11 +939,11 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
             internal Ground__Source(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record)
             {
-                Value0 = Value(record.Arena, false);
+                Value0 = GesValue.GesRecord(new Arena__Source(record.Arena));
                 Value1 = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
                 Value2 = record.Drift is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
                 Value3 = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-                Value4 = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => Value(x0, false));
+                Value4 = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => GesValue.GesRecord(new Post__Source(x0)));
                 Computed0 = GesComputed.ToGesValue(record.__Size_(), GesQuantityUnit.UnitMeter);
                 Computed1 = GesComputed.ToGesValue(record.__Bounds_(), GesQuantityUnit.UnitMeter);
                 Computed2 = GesComputed.ToGesValue(record.__Middle_(), GesQuantityUnit.UnitMeter);

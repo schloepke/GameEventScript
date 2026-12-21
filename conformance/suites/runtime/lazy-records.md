@@ -403,6 +403,198 @@ steps:
 
 ---
 
+## Test: a nested lazy Record is charged once to the Record that holds it
+
+A lazy Record that holds lazy Records, as a generated model holds its nested records
+([lazy model values](../../../specs/Schemas.md#lazy-model-values)): `Whole` executes seven instructions and builds the
+nested `latest` once for `as :Text`, which charges its three declared fields; `as :Map` uses the built map. Ten steps fit.
+`Read` executes ten instructions: reading a nested field, the count of a List of lazy Records and a field of its first element
+cost no step, so it fits the same budget.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-charged-once
+requires:
+  optional: [lazy-records]
+runtimeLimits:
+  maxExecutionSteps: 10
+sources:
+  - name: nested-charged-once.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Whole(readings) {
+  emit Out(text: readings.latest as :Text, map: readings.latest as :Map)
+}
+on Read(readings) {
+  emit Out(range: readings.latest.range, count: readings.signals[:count], bearing: readings.signals[1].bearing)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| whole | Whole | completion | |
+| read | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  whole:
+    input:
+      args:
+        - name: readings
+          value:
+            type: ":Readings"
+            form: lazy
+            entries:
+              - key: latest
+                value:
+                  type: ":Contact"
+                  form: lazy
+                  entries:
+                    - { key: label, value: { type: ":Text", value: "rock" } }
+                    - { key: strength, value: { type: ":Number.int64", value: "7" } }
+                  absent: [range]
+              - key: signals
+                value:
+                  type: ":List"
+                  items:
+                    - { type: ":Signal", form: lazy, entries: [{ key: bearing, value: { type: ":Number.int64", value: "10" } }], absent: [kind] }
+                    - { type: ":Signal", form: lazy, entries: [{ key: bearing, value: { type: ":Number.int64", value: "20" } }], absent: [kind] }
+    local:
+      - name: Out
+        args:
+          - name: text
+            value: { type: ":Text", value: ":Record(\"Contact\", [label: \"rock\", strength: 7])" }
+          - name: map
+            value:
+              type: ":Map"
+              entries:
+                - { key: label, value: { type: ":Text", value: "rock" } }
+                - { key: strength, value: { type: ":Number.int64", value: "7" } }
+    runtimeLimits:
+      exclude:
+        - any: true
+  read:
+    input:
+      args:
+        - name: readings
+          value:
+            type: ":Readings"
+            form: lazy
+            entries:
+              - key: latest
+                value:
+                  type: ":Contact"
+                  form: lazy
+                  entries:
+                    - { key: label, value: { type: ":Text", value: "rock" } }
+                    - { key: strength, value: { type: ":Number.int64", value: "7" } }
+                  absent: [range]
+              - key: signals
+                value:
+                  type: ":List"
+                  items:
+                    - { type: ":Signal", form: lazy, entries: [{ key: bearing, value: { type: ":Number.int64", value: "10" } }], absent: [kind] }
+                    - { type: ":Signal", form: lazy, entries: [{ key: bearing, value: { type: ":Number.int64", value: "20" } }], absent: [kind] }
+    local:
+      - name: Out
+        args:
+          - name: range
+            value: { type: ":Nothing" }
+          - name: count
+            value: { type: ":Number.int64", value: "2" }
+          - name: bearing
+            value: { type: ":Number.int64", value: "10" }
+    runtimeLimits:
+      exclude:
+        - any: true
+```
+
+---
+
+## Test: building a nested lazy Record charges its fields
+
+With a budget of 8 the seven instructions of `Whole` and the three fields of the nested `latest` do not fit: the handler
+stops with `MaxExecutionSteps` before it emits. Eager nested Records would cost nothing and fit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: nested-build-exceeds-budget
+requires:
+  optional: [lazy-records]
+runtimeLimits:
+  maxExecutionSteps: 8
+sources:
+  - name: nested-build-exceeds-budget.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Whole(readings) {
+  emit Out(text: readings.latest as :Text, map: readings.latest as :Map)
+}
+on Read(readings) {
+  emit Out(range: readings.latest.range, count: readings.signals[:count], bearing: readings.signals[1].bearing)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| whole | Whole | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  whole:
+    input:
+      args:
+        - name: readings
+          value:
+            type: ":Readings"
+            form: lazy
+            entries:
+              - key: latest
+                value:
+                  type: ":Contact"
+                  form: lazy
+                  entries:
+                    - { key: label, value: { type: ":Text", value: "rock" } }
+                    - { key: strength, value: { type: ":Number.int64", value: "7" } }
+                  absent: [range]
+              - key: signals
+                value:
+                  type: ":List"
+                  items:
+                    - { type: ":Signal", form: lazy, entries: [{ key: bearing, value: { type: ":Number.int64", value: "10" } }], absent: [kind] }
+                    - { type: ":Signal", form: lazy, entries: [{ key: bearing, value: { type: ":Number.int64", value: "20" } }], absent: [kind] }
+    local: []
+    runtimeLimits:
+      include:
+        - name: "MaxExecutionSteps"
+```
+
+---
+
 ## Test: Receive rejects a lazy Record that holds a ref
 
 The ref scan reads a lazy Record's handle fields through its source, so a handle with a ref fails `wire.unresolvedRef`

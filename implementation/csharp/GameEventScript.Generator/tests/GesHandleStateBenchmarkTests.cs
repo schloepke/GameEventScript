@@ -20,7 +20,7 @@ namespace GameEventScript.Tests.Generator;
 // (GeneratedHandleStateBenchmarkTests).
 [TestClass]
 [DoNotParallelize]
-public sealed class GesHandleStateBenchmarkTests
+public sealed partial class GesHandleStateBenchmarkTests
 {
     private const int WarmupTicks = 2_000;
     private const int MeasuredTicks = 10_000;

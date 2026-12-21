@@ -260,7 +260,7 @@ extension TreeModel {
             init(_ record: Bind) {
                 self.record = record
                 value0 = .text(record.name)
-                value1 = .list(record.units.map { __GesModelValues11c860af28a25901.value($0, stored: false) })
+                value1 = .list(record.units.map { try! .record(__GesModelValues11c860af28a25901.Bind__Source($0)) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }
@@ -403,7 +403,7 @@ extension TreeModel {
             init(_ record: Leaf) {
                 self.record = record
                 value0 = .text(record.tag)
-                value1 = .list(record.kids.map { __GesModelValues11c860af28a25901.value($0, stored: false) })
+                value1 = .list(record.kids.map { try! .record(__GesModelValues11c860af28a25901.Node__Source($0)) })
                 value2 = .text(record.name)
                 var count = 0
                 if !value0.isNothing { count += 1 }
@@ -476,10 +476,10 @@ extension TreeModel {
 
             init(_ record: Loadout) {
                 self.record = record
-                value0 = __GesModelValues11c860af28a25901.value(record.root, stored: false)
-                value1 = __GesModelValues11c860af28a25901.value(record.team, stored: false)
-                value2 = __GesModelValues11c860af28a25901.value(record.leaf, stored: false)
-                value3 = __GesModelValues11c860af28a25901.value(record.crew, stored: false)
+                value0 = try! .record(__GesModelValues11c860af28a25901.Bind__Source(record.root))
+                value1 = try! .record(__GesModelValues11c860af28a25901.Unit__Source(record.team))
+                value2 = try! .record(__GesModelValues11c860af28a25901.Leaf__Source(record.leaf))
+                value3 = try! .record(__GesModelValues11c860af28a25901.Crew__Source(record.crew))
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }
@@ -553,7 +553,7 @@ extension TreeModel {
             init(_ record: Node) {
                 self.record = record
                 value0 = .text(record.tag)
-                value1 = .list(record.kids.map { __GesModelValues11c860af28a25901.value($0, stored: false) })
+                value1 = .list(record.kids.map { try! .record(__GesModelValues11c860af28a25901.Node__Source($0)) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }
@@ -615,7 +615,7 @@ extension TreeModel {
 
             init(_ record: Unit) {
                 self.record = record
-                value1 = .list(record.units.map { __GesModelValues11c860af28a25901.value($0, stored: false) })
+                value1 = .list(record.units.map { try! .record(__GesModelValues11c860af28a25901.Unit__Source($0)) })
                 var count = 1
                 if !value1.isNothing { count += 1 }
                 presentFieldCount = count

@@ -1322,8 +1322,8 @@ namespace GameEventScript.Tests.Generator.Views.Model
                 Value0 = record.Path is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
                 Value1 = record.Initial is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
                 Value2 = record.Send is { } value2_0 ? GesValue.GesHandler(value2_0) : GesValue.GesNothing();
-                Value3 = record.Arguments is { } value3_0 ? __GesModels4f315fed5fcced65.List(value3_0, x1 => Value(x1, false)) : GesValue.GesNothing();
-                Value4 = record.Children is { } value4_0 ? __GesModels4f315fed5fcced65.List(value4_0, x1 => Value(x1, false)) : GesValue.GesNothing();
+                Value3 = record.Arguments is { } value3_0 ? __GesModels4f315fed5fcced65.List(value3_0, x1 => GesValue.GesRecord(new UI_Argument__Source(x1))) : GesValue.GesNothing();
+                Value4 = record.Children is { } value4_0 ? __GesModels4f315fed5fcced65.List(value4_0, x1 => GesValue.GesRecord(new UI_Node__Source(x1))) : GesValue.GesNothing();
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1) + (Value4.IsNothing ? 0 : 1);
             }
 
@@ -1499,8 +1499,8 @@ namespace GameEventScript.Tests.Generator.Views.Model
             {
                 Value0 = GesValue.GesType(record.Source);
                 Value1 = record.Actions is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-                Value2 = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => Value(x1, false)) : GesValue.GesNothing();
-                Value3 = Value(record.Body, false);
+                Value2 = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => GesValue.GesRecord(new UI_Variable__Source(x1))) : GesValue.GesNothing();
+                Value3 = GesValue.GesRecord(new UI_Node__Source(record.Body));
                 PresentFieldCount = 0 + (Value0.IsNothing ? 0 : 1) + (Value1.IsNothing ? 0 : 1) + (Value2.IsNothing ? 0 : 1) + (Value3.IsNothing ? 0 : 1);
             }
 

@@ -47,12 +47,12 @@ extension Build {
 
             init(_ record: GesBuild) {
                 self.record = record
-                value0 = __GesModels14944b1632c0cea1.present(record.variables, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
-                value1 = __GesModels14944b1632c0cea1.present(record.sets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
-                value2 = __GesModels14944b1632c0cea1.present(record.defaults, { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value0 = __GesModels14944b1632c0cea1.present(record.variables, { .list($0.map { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_Variable__Source($0)) }) })
+                value1 = __GesModels14944b1632c0cea1.present(record.sets, { .list($0.map { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_Set__Source($0)) }) })
+                value2 = __GesModels14944b1632c0cea1.present(record.defaults, { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_Defaults__Source($0)) })
                 value3 = .list(record.steps.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
-                value4 = __GesModels14944b1632c0cea1.present(record.targets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
-                value5 = __GesModels14944b1632c0cea1.present(record.launches, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
+                value4 = __GesModels14944b1632c0cea1.present(record.targets, { .list($0.map { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_Target__Source($0)) }) })
+                value5 = __GesModels14944b1632c0cea1.present(record.launches, { .list($0.map { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_Launch__Source($0)) }) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 if !value1.isNothing { count += 1 }
@@ -422,7 +422,7 @@ extension Build {
 
             init(_ record: GesBuild_Defaults) {
                 self.record = record
-                value0 = __GesModels14944b1632c0cea1.present(record.generate, { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value0 = __GesModels14944b1632c0cea1.present(record.generate, { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_GenerateDefaults__Source($0)) })
                 var count = 0
                 if !value0.isNothing { count += 1 }
                 presentFieldCount = count
@@ -1166,8 +1166,8 @@ extension Build {
                 self.record = record
                 value0 = __GesModels14944b1632c0cea1.tag(record.name)
                 value2 = __GesModels14944b1632c0cea1.present(record.build, { __GesModels14944b1632c0cea1.tag($0) })
-                value3 = __GesModels14944b1632c0cea1.present(record.parameters, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) }) })
-                value4 = .list(record.processes.map { __GesModelValues14944b1632c0cea1.value($0, stored: false) })
+                value3 = __GesModels14944b1632c0cea1.present(record.parameters, { .list($0.map { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_LaunchParameter__Source($0)) }) })
+                value4 = .list(record.processes.map { try! .record(__GesModelValues14944b1632c0cea1.GesBuild_Process__Source($0)) })
                 var count = 1
                 if !value0.isNothing { count += 1 }
                 if !value2.isNothing { count += 1 }

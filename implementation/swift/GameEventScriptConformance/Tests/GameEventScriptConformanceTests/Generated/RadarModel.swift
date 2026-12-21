@@ -188,7 +188,7 @@ extension RadarModel {
 
             init(_ record: Radar) {
                 self.record = record
-                value2 = __GesModelValuesc05e02252d722110.value(record.perPower, stored: false)
+                value2 = try! .record(__GesModelValuesc05e02252d722110.ScanRange__Source(record.perPower))
                 computed0 = GesComputed.gesValue(GesComputed.read(record.range), .meter)
                 computed1 = GesComputed.gesValue(GesComputed.read(record.measured), .meterPerWatt)
                 computed2 = GesComputed.gesValue(GesComputed.read(record.needed), .watt)

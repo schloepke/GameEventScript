@@ -991,8 +991,8 @@ extension RolesModel {
                 value7 = __GesModels50c3c3e7054686ea.tag(record.team)
                 value8 = record.position.value(unit: .meter)
                 value9 = record.velocity.value(unit: .meter)
-                value10 = __GesModelValues50c3c3e7054686ea.value(record.body, stored: false)
-                value11 = __GesModels50c3c3e7054686ea.present(record.radar, { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
+                value10 = __GesModelValues50c3c3e7054686ea.lazyValue(record.body)
+                value11 = __GesModels50c3c3e7054686ea.present(record.radar, { try! .record(__GesModelValues50c3c3e7054686ea.RadarView__Source($0)) })
                 value12 = __GesModels50c3c3e7054686ea.present(record.facing, { __GesModelValues50c3c3e7054686ea.value($0) })
                 value13 = __GesModels50c3c3e7054686ea.present(record.note, { .text($0) })
                 value14 = .list(record.marks.map { $0.value(unit: .meter) })
@@ -1501,7 +1501,7 @@ extension RolesModel {
                 value0 = .text(record.title)
                 value3 = record.spot.value(unit: .meter)
                 value4 = __GesModels50c3c3e7054686ea.present(record.note, { .text($0) })
-                value5 = .list(record.entries.map { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
+                value5 = .list(record.entries.map { try! .record(__GesModelValues50c3c3e7054686ea.Panel_Entry__Source($0)) })
                 value6 = __GesModels50c3c3e7054686ea.present(record.reading, { __GesModelValues50c3c3e7054686ea.value($0) })
                 value7 = __GesModelValues50c3c3e7054686ea.value(record.alarms)
                 var count = 2
@@ -1819,8 +1819,8 @@ extension RolesModel {
             init(_ record: Rig) {
                 self.record = record
                 value0 = __GesModels50c3c3e7054686ea.present(record.note, { .text($0) })
-                value2 = __GesModelValues50c3c3e7054686ea.value(record.spare, stored: false)
-                value3 = __GesModelValues50c3c3e7054686ea.value(record.tuning, stored: false)
+                value2 = try! .record(__GesModelValues50c3c3e7054686ea.Tuning__Source(record.spare))
+                value3 = try! .record(__GesModelValues50c3c3e7054686ea.Tuning__Source(record.tuning))
                 var count = 2
                 if !value0.isNothing { count += 1 }
                 if !value2.isNothing { count += 1 }
@@ -1989,14 +1989,14 @@ extension RolesModel {
             init(_ record: WorldView) {
                 self.record = record
                 value2 = record.arena.value(unit: .meter)
-                value3 = .list(record.bots.map { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
-                value4 = __GesModels50c3c3e7054686ea.present(record.badge, { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
-                value5 = .list(record.gear.map { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
-                value6 = __GesModels50c3c3e7054686ea.present(record.preset, { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
-                value7 = __GesModels50c3c3e7054686ea.present(record.echo, { __GesModelValues50c3c3e7054686ea.value($0, stored: false) })
-                value8 = __GesModelValues50c3c3e7054686ea.value(record.rig, stored: false)
-                value9 = __GesModelValues50c3c3e7054686ea.value(record.tuning, stored: false)
-                value10 = __GesModelValues50c3c3e7054686ea.value(record.boost, stored: false)
+                value3 = .list(record.bots.map { __GesModelValues50c3c3e7054686ea.lazyValue($0) })
+                value4 = __GesModels50c3c3e7054686ea.present(record.badge, { try! .record(__GesModelValues50c3c3e7054686ea.Panel_Badge__Source($0)) })
+                value5 = .list(record.gear.map { try! .record(__GesModelValues50c3c3e7054686ea.GearView__Source($0)) })
+                value6 = __GesModels50c3c3e7054686ea.present(record.preset, { try! .record(__GesModelValues50c3c3e7054686ea.GearPreset__Source($0)) })
+                value7 = __GesModels50c3c3e7054686ea.present(record.echo, { __GesModelValues50c3c3e7054686ea.lazyValue($0) })
+                value8 = try! .record(__GesModelValues50c3c3e7054686ea.Rig__Source(record.rig))
+                value9 = try! .record(__GesModelValues50c3c3e7054686ea.Tuning__Source(record.tuning))
+                value10 = try! .record(__GesModelValues50c3c3e7054686ea.Tuning__Source(record.boost))
                 var count = 2
                 if !value2.isNothing { count += 1 }
                 if !value3.isNothing { count += 1 }

@@ -1283,7 +1283,7 @@ extension ComputedModel {
 
             init(_ record: Branch) {
                 self.record = record
-                value1 = .list(record.branches.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: false) })
+                value1 = .list(record.branches.map { __GesModelValuesb29fc79dc88aecce.lazyValue($0) })
                 computed0 = GesComputed.gesValue(GesComputed.read(record.below), .none)
                 computed1 = GesComputed.gesValue(GesComputed.read(record.grand), .none)
                 computed2 = GesComputed.gesValue(GesComputed.read(record.size), .none)
@@ -1664,7 +1664,7 @@ extension ComputedModel {
             init(_ record: Checklist) {
                 self.record = record
                 value1 = __GesModelsb29fc79dc88aecce.present(record.owner, { $0.toValue(versioned: false) })
-                value3 = .list(record.checks.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: false) })
+                value3 = .list(record.checks.map { __GesModelValuesb29fc79dc88aecce.lazyValue($0) })
                 value4 = .list(record.levels.map { .integer($0, unit: .none) })
                 value5 = .list(record.ranks.map { __GesModelsb29fc79dc88aecce.tag($0) })
                 value6 = .list(record.watchers.map { $0.toValue(versioned: false) })
@@ -1896,7 +1896,7 @@ extension ComputedModel {
 
             init(_ record: Reactor) {
                 self.record = record
-                value4 = .list(record.cells.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: false) })
+                value4 = .list(record.cells.map { __GesModelValuesb29fc79dc88aecce.lazyValue($0) })
                 computed0 = GesComputed.gesValue(GesComputed.read(record.power), .watt)
                 computed1 = GesComputed.gesValue(GesComputed.read(record.boosted), .watt)
                 computed2 = GesComputed.gesValue(GesComputed.read(record.level), .none)
@@ -2044,7 +2044,7 @@ extension ComputedModel {
                 self.record = record
                 value0 = .list(record.notes.map { .integer(Int64($0), unit: .none) })
                 value1 = .list(record.ticks.map { .integer($0, unit: .none) })
-                value4 = __GesModelValuesb29fc79dc88aecce.value(record.card, stored: false)
+                value4 = try! .record(__GesModelValuesb29fc79dc88aecce.StepCard__Source(record.card))
                 computed0 = GesComputed.gesValue(GesComputed.read(record.points), .none)
                 var count = 2
                 if !value0.isNothing { count += 1 }
@@ -2324,9 +2324,9 @@ extension ComputedModel {
 
             init(_ record: Totals) {
                 self.record = record
-                value0 = .list(record.checks.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: false) })
-                value4 = __GesModelValuesb29fc79dc88aecce.value(record.lane, stored: false)
-                value5 = __GesModelsb29fc79dc88aecce.present(record.spare, { __GesModelValuesb29fc79dc88aecce.value($0, stored: false) })
+                value0 = .list(record.checks.map { __GesModelValuesb29fc79dc88aecce.lazyValue($0) })
+                value4 = __GesModelValuesb29fc79dc88aecce.lazyValue(record.lane)
+                value5 = __GesModelsb29fc79dc88aecce.present(record.spare, { __GesModelValuesb29fc79dc88aecce.lazyValue($0) })
                 computed0 = GesComputed.gesValue(GesComputed.read(record.passed), .none)
                 computed1 = GesComputed.gesValue(GesComputed.read(record.noted), .none)
                 computed2 = GesComputed.gesValue(GesComputed.read(record.points), .none)
@@ -2477,7 +2477,7 @@ extension ComputedModel {
             init(_ record: Workflow) {
                 self.record = record
                 value0 = .list(record.notes.map { .integer(Int64($0), unit: .none) })
-                value1 = .list(record.steps.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: false) })
+                value1 = .list(record.steps.map { __GesModelValuesb29fc79dc88aecce.lazyValue($0) })
                 value2 = .list(record.rows.map { .list($0.map { .integer(Int64($0), unit: .none) }) })
                 computed0 = GesComputed.gesValue(GesComputed.read(record.counted), .none)
                 computed1 = GesComputed.gesValue(GesComputed.read(record.summed), .none)

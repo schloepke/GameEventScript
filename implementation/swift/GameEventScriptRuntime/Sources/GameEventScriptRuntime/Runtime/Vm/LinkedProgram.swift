@@ -84,6 +84,20 @@ final class GesLinkedProgram {
         return memberIndexes[slot].index
     }
 
+    // Per string constant, the parts of a handle type text, located on first use (Doctrine-2, R9).
+    @exclusivity(unchecked) private var handleTypeTexts: [GesVirtualMachine.HandleTypeText?] = []
+
+    /// The parts of the handle type text of a CastCustom, CheckCustomType or store read constant, located on first use; the
+    /// validator guarantees that the text names a handle type.
+    func handleTypeText(_ stringIndex: UInt16) -> GesVirtualMachine.HandleTypeText {
+        let slot = Int(stringIndex)
+        if handleTypeTexts.isEmpty { handleTypeTexts = .init(repeating: nil, count: program.stringConstants.count) }
+        if let text = handleTypeTexts[slot] { return text }
+        let text = GesVirtualMachine.HandleTypeText(program.stringConstants[slot])
+        handleTypeTexts[slot] = text
+        return text
+    }
+
     private var recordTypeNames: Set<String>?
 
     // Whether the Program knows a type name as a Record type: a script record it constructs, the state of an internal store

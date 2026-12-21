@@ -249,8 +249,8 @@ extension GesVirtualMachine {
             let type = text(instruction.word2)
             // A handle type checks without converting; a handle casts only to its type's state schema.
             if type.utf8.first == UInt8(ascii: "@") {
-                let handleText = HandleTypeText(type)
-                if !isHandleType(value, type) {
+                let handleText = linked!.handleTypeText(instruction.word2)
+                if !isHandleType(value, handleText) {
                     setNothing(d)
                 } else if handleText.projected {
                     try castHandleView(d, value, value.handleValue!, handleText)
@@ -281,7 +281,7 @@ extension GesVirtualMachine {
         case .parseLiteral: try GesLiteralParser.evaluate(value(x), strict: instruction.modifiers & 64 != 0, context: context, state: self, destination: d)
         case .checkCustomType:
             let type = text(instruction.word2)
-            setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), type) : isCustomType(value(x), type))
+            setBoolean(d, type.utf8.count > 1 && type.utf8.first == UInt8(ascii: "@") ? isHandleType(value(x), linked!.handleTypeText(instruction.word2)) : isCustomType(value(x), type))
         case .transactionBegin: executeTransactionBegin(instruction)
         case .transactionArithmetic: try executeTransactionArithmetic(instruction)
         case .transactionStore: try executeTransactionStore(instruction)
@@ -293,14 +293,14 @@ extension GesVirtualMachine {
         case .storeBytes: executeStoreBytes(instruction)
         case .transactionPath: try executeTransactionPath(instruction)
         case .transactionDefaults: executeTransactionDefaults(instruction)
-        case .countStore: try executeCountStore(d, text(instruction.word2))
-        case .keysOfStore: try executeKeysOfStore(d, text(instruction.word2), instruction.modifiers)
-        case .valuesOfStore: try executeValuesOfStore(d, text(instruction.word2), instruction.modifiers)
-        case .entriesOfStore: try executeEntriesOfStore(d, text(instruction.word2), instruction.modifiers)
-        case .countParts: try executeCountParts(d, text(instruction.word2), value(x))
-        case .keysOfParts: try executeKeysOfParts(d, text(instruction.word2), value(x), instruction.modifiers)
-        case .valuesOfParts: try executeValuesOfParts(d, text(instruction.word2), value(x), instruction.modifiers)
-        case .entriesOfParts: try executeEntriesOfParts(d, text(instruction.word2), value(x), instruction.modifiers)
+        case .countStore: try executeCountStore(d, linked!.handleTypeText(instruction.word2))
+        case .keysOfStore: try executeKeysOfStore(d, linked!.handleTypeText(instruction.word2), instruction.modifiers)
+        case .valuesOfStore: try executeValuesOfStore(d, linked!.handleTypeText(instruction.word2), instruction.modifiers)
+        case .entriesOfStore: try executeEntriesOfStore(d, linked!.handleTypeText(instruction.word2), instruction.modifiers)
+        case .countParts: try executeCountParts(d, linked!.handleTypeText(instruction.word2), value(x))
+        case .keysOfParts: try executeKeysOfParts(d, linked!.handleTypeText(instruction.word2), value(x), instruction.modifiers)
+        case .valuesOfParts: try executeValuesOfParts(d, linked!.handleTypeText(instruction.word2), value(x), instruction.modifiers)
+        case .entriesOfParts: try executeEntriesOfParts(d, linked!.handleTypeText(instruction.word2), value(x), instruction.modifiers)
         case .checkUnit:
             let value = self.value(x)
             setBoolean(d, ((value.kind == .integer || value.kind == .float) || value.spatialValue != nil) && value.unit == instruction.decodedUnit)

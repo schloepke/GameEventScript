@@ -30,24 +30,24 @@ extension GesVirtualMachine {
 
     // The opcode handlers of the eight store reads; with the Iterate flag a read of keys, values or entries writes an
     // iterator that reads the store lazily (specs/Bytecode.md#canonical-opcode-field-map).
-    func executeCountStore(_ destination: Int, _ typeText: String) throws { try readStore(destination, typeText, .count, 0) }
+    func executeCountStore(_ destination: Int, _ typeText: HandleTypeText) throws { try readStore(destination, typeText, .count, 0) }
 
-    func executeKeysOfStore(_ destination: Int, _ typeText: String, _ flags: UInt8) throws { try readStore(destination, typeText, .keys, flags) }
+    func executeKeysOfStore(_ destination: Int, _ typeText: HandleTypeText, _ flags: UInt8) throws { try readStore(destination, typeText, .keys, flags) }
 
-    func executeValuesOfStore(_ destination: Int, _ typeText: String, _ flags: UInt8) throws { try readStore(destination, typeText, .values, flags) }
+    func executeValuesOfStore(_ destination: Int, _ typeText: HandleTypeText, _ flags: UInt8) throws { try readStore(destination, typeText, .values, flags) }
 
-    func executeEntriesOfStore(_ destination: Int, _ typeText: String, _ flags: UInt8) throws { try readStore(destination, typeText, .entries, flags) }
+    func executeEntriesOfStore(_ destination: Int, _ typeText: HandleTypeText, _ flags: UInt8) throws { try readStore(destination, typeText, .entries, flags) }
 
-    func executeCountParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue) throws { try readStoreParts(destination, typeText, rootValue, .count, 0) }
+    func executeCountParts(_ destination: Int, _ typeText: HandleTypeText, _ rootValue: GesValue) throws { try readStoreParts(destination, typeText, rootValue, .count, 0) }
 
-    func executeKeysOfParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue, _ flags: UInt8) throws { try readStoreParts(destination, typeText, rootValue, .keys, flags) }
+    func executeKeysOfParts(_ destination: Int, _ typeText: HandleTypeText, _ rootValue: GesValue, _ flags: UInt8) throws { try readStoreParts(destination, typeText, rootValue, .keys, flags) }
 
-    func executeValuesOfParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue, _ flags: UInt8) throws { try readStoreParts(destination, typeText, rootValue, .values, flags) }
+    func executeValuesOfParts(_ destination: Int, _ typeText: HandleTypeText, _ rootValue: GesValue, _ flags: UInt8) throws { try readStoreParts(destination, typeText, rootValue, .values, flags) }
 
-    func executeEntriesOfParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue, _ flags: UInt8) throws { try readStoreParts(destination, typeText, rootValue, .entries, flags) }
+    func executeEntriesOfParts(_ destination: Int, _ typeText: HandleTypeText, _ rootValue: GesValue, _ flags: UInt8) throws { try readStoreParts(destination, typeText, rootValue, .entries, flags) }
 
-    func readStore(_ destination: Int, _ typeText: String, _ selector: StoreSelector, _ flags: UInt8) throws {
-        guard let (binding, projection) = storeBinding(HandleTypeText(typeText)) else {
+    func readStore(_ destination: Int, _ typeText: HandleTypeText, _ selector: StoreSelector, _ flags: UInt8) throws {
+        guard let (binding, projection) = storeBinding(typeText) else {
             setNothing(destination)
             return
         }
@@ -55,9 +55,9 @@ extension GesVirtualMachine {
         try readStore(destination, binding, projection, nil, selector, flags)
     }
 
-    func readStoreParts(_ destination: Int, _ typeText: String, _ rootValue: GesValue, _ selector: StoreSelector, _ flags: UInt8) throws {
+    func readStoreParts(_ destination: Int, _ typeText: HandleTypeText, _ rootValue: GesValue, _ selector: StoreSelector, _ flags: UInt8) throws {
         // Only a handle of the root type names a root; any other value, like a type without a resolver, reads nothing.
-        guard let (binding, projection) = storeBinding(HandleTypeText(typeText)), binding.type.part != nil, let rootType = binding.type.root, let given = rootValue.handleValue, !given.hasPart,
+        guard let (binding, projection) = storeBinding(typeText), binding.type.part != nil, let rootType = binding.type.root, let given = rootValue.handleValue, !given.hasPart,
             given.typeName.utf8.elementsEqual(rootType.name.utf8)
         else {
             setNothing(destination)
@@ -92,8 +92,7 @@ extension GesVirtualMachine {
     // the type or the type no such projection.
     private func storeBinding(_ text: HandleTypeText) -> (GesHandleBinding, GesSchema?)? {
         guard let resolvers = linked!.handleResolvers else { return nil }
-        let name = String(decoding: text.text.dropFirst().prefix(text.nameLength), as: UTF8.self)
-        guard let binding = resolvers[name] else { return nil }
+        guard let binding = resolvers[text.name] else { return nil }
         if !text.projected { return (binding, nil) }
         guard let projection = binding.type.findProjection(text.projection) else { return nil }
         return (binding, projection)

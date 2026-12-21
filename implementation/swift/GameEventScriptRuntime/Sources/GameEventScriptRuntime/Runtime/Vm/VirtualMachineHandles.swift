@@ -145,50 +145,39 @@ extension GesVirtualMachine {
         for entry in snapshot.states { cacheHandleState(entry.handle, entry.state) }
     }
 
-    // The parts of a handle type text `@Name`, `@Name(:P)`, `@Name~` or `@Name(:P)~`, located without allocating.
+    // The parts of a handle type text `@Name`, `@Name(:P)`, `@Name~` or `@Name(:P)~`. The linked Program keeps them per string
+    // constant (`GesLinkedProgram.handleTypeText(_:)`), so a handler's handle parameters, casts, tests and store reads compare
+    // names without locating them in the text on every call (Doctrine-2, R9).
     struct HandleTypeText {
-        let text: String.UTF8View
-        let nameLength: Int
-        let projectionStart: Int
-        let projectionLength: Int
+        let name: String
+        let projection: String
         let versioned: Bool
 
         init(_ typeName: String) {
-            let utf8 = typeName.utf8
-            text = utf8
-            versioned = utf8.last == UInt8(ascii: "~")
-            let end = utf8.count - (versioned ? 1 : 0)
-            let open = utf8.firstIndex(of: UInt8(ascii: "(")).map { utf8.distance(from: utf8.startIndex, to: $0) } ?? -1
+            let bytes = Array(typeName.utf8)
+            versioned = bytes.last == UInt8(ascii: "~")
+            let end = bytes.count - (versioned ? 1 : 0)
+            let open = bytes.firstIndex(of: UInt8(ascii: "(")) ?? -1
             if open < 0 || open >= end {
-                nameLength = end - 1
-                projectionStart = 0
-                projectionLength = 0
+                name = String(decoding: bytes[1..<end], as: UTF8.self)
+                projection = ""
             } else {
-                nameLength = open - 1
-                projectionStart = open + 2
-                projectionLength = end - 1 - projectionStart
+                name = String(decoding: bytes[1..<open], as: UTF8.self)
+                projection = String(decoding: bytes[min(open + 2, end - 1)..<(end - 1)], as: UTF8.self)
             }
         }
 
-        var projected: Bool { projectionLength > 0 }
+        var projected: Bool { !projection.isEmpty }
 
-        func namesType(_ typeName: String) -> Bool { typeName.utf8.count == nameLength && typeName.utf8.elementsEqual(slice(1, nameLength)) }
+        func namesType(_ typeName: String) -> Bool { GesText.scalarEqual(typeName, name) }
 
-        func namesProjection(_ projection: String) -> Bool { projection.utf8.count == projectionLength && projection.utf8.elementsEqual(slice(projectionStart, projectionLength)) }
-
-        var projection: String { String(decoding: slice(projectionStart, projectionLength), as: UTF8.self) }
-
-        private func slice(_ start: Int, _ length: Int) -> Substring.UTF8View {
-            let from = text.index(text.startIndex, offsetBy: start)
-            return Substring(text[from..<text.index(from, offsetBy: length)]).utf8
-        }
+        func namesProjection(_ projection: String) -> Bool { GesText.scalarEqual(projection, self.projection) }
     }
 
     // `@Name` matches a handle of that type with the full view, `@Name(:P)` one whose view is `P` or can narrow to it,
     // and `~` one that also carries a version.
-    func isHandleType(_ value: GesValue, _ typeName: String) -> Bool {
+    func isHandleType(_ value: GesValue, _ text: HandleTypeText) -> Bool {
         guard let handle = value.handleValue else { return false }
-        let text = HandleTypeText(typeName)
         if !text.namesType(handle.typeName) || text.versioned && !handle.hasVersion { return false }
         if !text.projected { return handle.projection.isEmpty }
         return handle.projection.isEmpty || text.namesProjection(handle.projection) || canNarrow(handle, text.projection)

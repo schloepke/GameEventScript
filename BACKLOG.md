@@ -280,6 +280,15 @@ here.
   shape would keep both lazy. The public `GesSchemaValues.Project` (Swift `project(_:state:)`) also still returns an
   eager Record. Deferred until an embedding uses filtered views or visibility rules on hot paths.
 
+- Lazy model values beyond Lists of lazy Records (Doctrine-2, deferred): a lazy Record reads its handle and nested fields
+  at creation to compute its nesting word (`ReadsAtCreation`), so every nested lazy Record of a model state is created
+  with the state, only without converting its fields. A shape that declares a static nesting word (public API on
+  `GesRecordShape`) would create nothing until it is read; estimated another 20–25 % of a Swift nested-field read, and
+  more for bots that run a list operator over every element. Decide with Doctrine's think-phase share. Records in Maps,
+  unions and handle Maps of model values stay eager (none on Doctrine's hot path). A lazy List value kind (built element
+  by element, `[:count]` without building the List) would touch every List operation in both VMs; a List of lazy
+  Records already counts without converting an element.
+
 - Handle refs and `@Root`: `Receive`, `Emit`, `Publish` and callback results check every argument for a handle with a
   ref by walking Lists, Maps, Records and Messages (`HoldsRef`, O(n) per value), and each `.@Root` read allocates a new
   root handle. Give composite values a cached "may contain a ref" flag, set when a handle with a ref enters them, so the

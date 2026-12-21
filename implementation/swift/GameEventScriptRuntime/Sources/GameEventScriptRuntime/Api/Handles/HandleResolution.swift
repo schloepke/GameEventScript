@@ -489,20 +489,19 @@ public final class GesHandleResolveCall {
         committed = false
     }
 
+    // Drops the references the call holds, so that it keeps no state, model or text alive between invocations. Scalars stay:
+    // `begin` sets every one of them, and a public member read outside the invocation traps on the absent handle (Doctrine-2,
+    // R9). Held version and version may hold Bytes; type and projection are unowned and cost nothing to clear.
     func end() {
         currentHandle = nil
         currentHandleType = nil
         currentProjection = nil
-        currentParty = 0
-        repeated = false
         currentHeldVersion = .nothing
-        currentPartyValues = Self.noPartyValues
+        currentPartyValues = .nothing
         record = .nothing
         answeredModel = nil
         text = nil
         version = .nothing
-        unversioned = false
-        committed = false
     }
 
     /// Marks the call as a repeated ask after an arrival, as a host does for a held message; network tests use it

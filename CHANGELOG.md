@@ -126,12 +126,15 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   projections, filter rules) cost nothing and the `hash(#ges)` content hash builds none. Collecting the Lists of handles
   a message holds reads only the handle and nested fields of lazy Records. Scripted conformance resolvers answer `model`
   literals (capability `lazy-records`). Reading one field of a 19-field handle state with a new revision per tick now
-  costs 312 instead of 1,672 bytes in C# (0.58 instead of 1.39 µs) and 4 instead of 12 allocations in Swift (2.1 instead of
+  costs 312 instead of 1,672 bytes in C# (0.58 instead of 1.39 µs) and 4 instead of 12 allocations in Swift (2.0 instead of
   6.8 µs). A whole use of a nested lazy Record (`as :Text`, equality, storing it) costs one step per declared field of that
   record, once; field reads cost nothing. Reading one field of a nested 16-field record of a state with a new revision per
   tick now costs 1,656 instead of 3,624 bytes in C# (0.53 instead of 1.84 µs) and 14 instead of 30 allocations in Swift
   (1.8 instead of 8.1 µs); counting a List of eight such records reached through a Map of part handles costs 12,072 instead
-  of 27,816 bytes in C# (2.4 instead of 12.2 µs) and 87 instead of 202 allocations in Swift (7.8 instead of 56.3 µs).
+  of 27,816 bytes in C# (2.4 instead of 12.2 µs) and 87 instead of 202 allocations in Swift (7.7 instead of 56.3 µs). A
+  read the resolver answers unchanged allocates nothing in either port (0.21 µs in C#, 0.50 µs in Swift). Swift locates
+  the parts of each handle type text once per linked Program, so a handler's handle parameters cost 0.12 instead of
+  0.23 µs for three of them and a tick of 64 handlers with five handle parameters each 34 instead of 45 µs.
   Regenerate checked-in models.
 - Lazy message arguments (specs/Schemas.md#lazy-model-values): a generated model message or set passes each model record
   an argument holds, directly, optionally or as a List element, as a lazy Record over a generated source

@@ -415,21 +415,20 @@ public sealed class GesHandleResolveCall
         Committed = false;
     }
 
+    // Drops the references the call holds, so that it keeps no state, model or text alive between invocations. Scalars stay:
+    // Begin sets every one of them, and a public member read outside the invocation fails on the absent handle (Doctrine-2,
+    // R9). Held version and version may hold Bytes.
     internal void End()
     {
         _handle = null;
         _handleType = null;
         _projection = null;
-        _party = 0;
         _partyValues = default;
-        _repeated = false;
         _heldVersion = default;
         Record = default;
         Model = null;
         Text = null;
         Version = default;
-        Unversioned = false;
-        Committed = false;
     }
 
     internal void MarkRepeated() => _repeated = true;

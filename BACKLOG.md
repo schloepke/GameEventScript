@@ -163,6 +163,14 @@ here.
   sent with every part, the own part's compensation (its before-images kept until the saga settles), participant parts
   and `IGesCompensatingParticipant` (a participant without it cannot be compensated), participant late acceptance, the
   warning, and cross-port frame and after-load cases.
+- Date and time follow-ups that UI-6 left out (specs/Semantics/Time.md): time zone names and zone-aware conversion;
+  intervals, recurring intervals, ISO 8601-2, expanded years and month-day values; a literal syntax; `step`, `key`,
+  handle ids and store keys of these types; arithmetic in computed fields and computed fields of a date or time type;
+  `scale` on Durations, Duration division, date ranges and iterating a month; a typed check of script operators;
+  folding temporal constants and `constant $x be` with a date; leap seconds and sub-millisecond resolution; Durations
+  in the lease protocol; C# `DateOnly`/`TimeOnly` overloads once a library targets .NET 6+. The TypeScript client
+  keeps parts, arithmetic and temporal computed evaluation in `@gameeventscript/runtime/time`, because the
+  runtime + network client gate had about 100 bytes left after UI-6.
 
 ## Language ports and distribution
 

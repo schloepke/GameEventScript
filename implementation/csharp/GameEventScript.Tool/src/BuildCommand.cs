@@ -375,7 +375,8 @@ and a changed build file is read again, an invalid one leaving the previous in u
             }
         }
 
-        // Ctrl-C: stops the running program with everything it started, removes the temporary folder and exits with 130.
+        // Ctrl-C: stops the running program with everything it started, removes the temporary folder and exits with 130. It waits
+        // for the killed program, so that it has ended when the CLI exits.
         private void Interrupt(PosixSignalContext context)
         {
             context.Cancel = true;
@@ -384,6 +385,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
                 try
                 {
                     _program?.Kill(entireProcessTree: true);
+                    _program?.WaitForExit(5000);
                 }
                 catch (Exception exception) when (exception is InvalidOperationException or Win32Exception or NotSupportedException)
                 {

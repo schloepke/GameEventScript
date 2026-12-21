@@ -1102,10 +1102,16 @@ final class BuildContext {
         return .done
     }
 
-    // Ctrl-C: stops the running program with everything it started, removes the temporary folder and exits with 130.
+    // Ctrl-C: stops the running program with everything it started, removes the temporary folder and exits with 130. It waits
+    // for the killed program, so that it has ended when the CLI exits; a wait of the run step that has reaped it already ends
+    // at once.
     private func interrupt() {
         gate.lock()
         ges_build_kill(program)
+        if program > 0 {
+            var code: Int32 = 0
+            _ = ges_build_wait(program, &code)
+        }
         removeTemporary()
         fflush(nil)
         _exit(130)

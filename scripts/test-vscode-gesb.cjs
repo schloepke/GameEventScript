@@ -444,7 +444,7 @@ test('a store type shows its record, root, hash and entry size and no entry poin
 
 test('every checked-in binary is readable', () => {
     const root = path.join(__dirname, '..');
-    const directories = ['conformance/fixtures/GesbV1', 'conformance/fixtures/Release050', 'examples/cli-example', 'examples/compute-benchmark'];
+    const directories = ['conformance/fixtures/GesbV1', 'conformance/fixtures/Release060', 'examples/cli-example', 'examples/compute-benchmark'];
     let count = 0;
     for (const directory of directories) {
         for (const name of fs.readdirSync(path.join(root, directory)).filter(item => item.endsWith('.gesb'))) {

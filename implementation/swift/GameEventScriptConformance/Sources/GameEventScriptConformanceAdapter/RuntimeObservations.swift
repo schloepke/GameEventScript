@@ -69,6 +69,7 @@ final class HostScenario {
             .withRandomSequence(sequence, fallbackSeed: seed ?? 0)
             .withRuntimeLimits(limits)
             .withExtensionRegistry(GesHostLibrary.extensions(next: GesGeometryLibrary.extensions(next: RuntimeFixtures())))
+            .withWallClock(SteppingWallClock())
         if let observer { builder.withRuntimeObserver(observer) }
         switch test["externalTypeRegistry"]?.stringValue {
         case "absent": break
@@ -500,4 +501,17 @@ extension RuntimeObservations {
 
 func runtime(_ programs: [(id: String, program: GameEventScriptProgram)], _ input: Input, handles: AdapterHandles? = nil) throws -> [String: Any] {
     try ["hosts": (0..<(input["hostCount"]?.integerValue ?? 1)).map { _ in try HostScenario(input, programs: programs, handles: handles).run() }]
+}
+
+// The wall clock of every script host of the corpus: it starts at 2026-12-16T09:00Z and goes one second on at each reading, so
+// that a case sees how often the host reads it (specs/HostRuntime.md#wall-clock).
+final class SteppingWallClock: GesWallClock {
+    static let start: Int64 = 1_797_411_600_000
+    private var next = SteppingWallClock.start
+
+    var unixMilliseconds: Int64 {
+        let reading = next
+        next += 1_000
+        return reading
+    }
 }

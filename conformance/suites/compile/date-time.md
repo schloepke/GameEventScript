@@ -451,3 +451,73 @@ on Ping {}
 gesBlock: expect
 error: { phase: validate, code: validate.invalidTypeConstructor, sourceName: date-delay.ges, line: 3, column: 14 }
 ```
+
+---
+
+## Test: scale on a date field
+
+A transaction verb `scale` has no factor for a date or time field, while `add`, `subtract`, `raise` and `lower` apply.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: scale-date-field
+sources:
+  - name: scale-date-field.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+record :Task as { due: :Date default :Date('2026-01-31'), span: :Duration }
+handle @Task of :Task with id :Number integer between 1 and 99
+on Go {
+  transaction {
+    add :Duration('P1D') to @Task(1).due
+    raise @Task(1).due to at least :Date('2026-03-01')
+    scale @Task(1).span by 2
+  }
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.invalidVerb, symbol: "scale", sourceName: scale-date-field.ges, line: 8, column: 5 }
+```
+
+---
+
+## Test: the host clock takes no argument
+
+`:host.now()` of the standard host library has no parameters, so a call with an argument names no function of the library.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: host-now-argument
+sources:
+  - name: host-now-argument.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+module main
+on Start {
+  emit Out(now: :host.now(1))
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error: { phase: validate, code: validate.missingCallable, symbol: "host.now", sourceName: host-now-argument.ges, line: 3, column: 17 }
+```

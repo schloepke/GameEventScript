@@ -433,24 +433,24 @@ class ChangeBaseTests(unittest.TestCase):
 
     def test_change_bases_answer_only_the_change_base_cases(self):
         bases = [case for case in self.cases if change_base_case(case)]
-        self.assertEqual(75, len(bases))
+        self.assertEqual(81, len(bases))
         self.assertTrue(all(not codec_case(case, computed=True) for case in bases))
         codec = [case for case in self.cases if codec_case(case) and 'decoded' not in case.expected['schema']][:3]
         cases = bases + codec
         def observe(case):
             return {'status': 'ok', 'schema': {key: case.expected['schema'][key] for key in ('encoded', 'changeBase') if key in case.expected['schema']}}
         result = verify(cases, self.observations(cases, ['change-bases'], observe))
-        self.assertEqual({'passed': 75, 'failed': 0, 'error': 0, 'skipped': 3}, result['summary'])
+        self.assertEqual({'passed': 81, 'failed': 0, 'error': 0, 'skipped': 3}, result['summary'])
         self.assertTrue(all(r['missing'] == ['schema-values'] for r in result['results'] if r['status'] == 'skipped'))
         # Without change-bases a codec environment skips them; a wrong base fails.
         result = verify(cases, self.observations(cases, ['schema-values'], observe))
-        self.assertEqual({'passed': 3, 'failed': 0, 'error': 0, 'skipped': 75}, result['summary'])
+        self.assertEqual({'passed': 3, 'failed': 0, 'error': 0, 'skipped': 81}, result['summary'])
         self.assertTrue(all(r['missing'] == ['change-bases'] for r in result['results'] if r['status'] == 'skipped'))
         def wrong(case):
             return {'status': 'ok', 'schema': {'changeBase': 'none' if case.expected['schema']['changeBase'] != 'none' else 'absent'}}
-        self.assertEqual(75, verify(bases, self.observations(bases, ['change-bases'], wrong))['summary']['failed'])
+        self.assertEqual(81, verify(bases, self.observations(bases, ['change-bases'], wrong))['summary']['failed'])
         # An environment with schema-api compares the base as well.
-        self.assertEqual(75, verify(bases, self.observations(bases, ['schema-api'], wrong))['summary']['failed'])
+        self.assertEqual(81, verify(bases, self.observations(bases, ['schema-api'], wrong))['summary']['failed'])
 
 
 if __name__ == '__main__':

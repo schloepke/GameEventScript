@@ -998,9 +998,9 @@ from there [inside the field](#places-inside-a-field):
 | Verb | Path | Effect |
 | --- | --- | --- |
 | `set P to E` | entry, field or element | writes `E`; an entry takes a Record of its type, a field is cast to its type, and `nothing` resets a field to its default |
-| `add E to P`, `subtract E from P` | number field or element | adds or subtracts `E` |
+| `add E to P`, `subtract E from P` | number, date or time field or element | adds or subtracts `E` |
 | `scale P by E` | number field or element | multiplies by a unitless or percentage `E` |
-| `raise P to at least E`, `lower P to at most E` | number field or element | keeps the larger or smaller of both |
+| `raise P to at least E`, `lower P to at most E` | number, date or time field or element | keeps the larger or smaller of both |
 | `append E to P` | bounded List field | appends `E`, cast to the element type |
 | `remove first from P` | bounded List field | removes the first element |
 | `remove P` | entry, `@Name(root)` of a type with a part, or `@Name` | removes the entry, every part of the root, or every entry |
@@ -1008,8 +1008,17 @@ from there [inside the field](#places-inside-a-field):
 An arithmetic verb on a whole number List applies to each element. A List index in a path counts from 1, as in a
 read. A path that names no entry of a store with a state, an external type marked read only
 ([Ownership](#ownership)), a field the record lacks, a computed field, a verb its
-target does not admit (such as `append` to a List with an exact length, or `add` to a Text field), and a `.@member`
+target does not admit (such as `append` to a List with an exact length, `add` to a Text field or `scale` of a date), and a `.@member`
 are `validate.invalidVerb`.
+
+<a id="date-and-time-verbs"></a>**Date and time fields.** On a field or element of one of the [date and time types](Semantics/Time.md)
+*(Since: Unreleased)* `set` casts `E` to the field's type as `E as :T` does, also on an external type, where the owner casts:
+Text in another form or a value of another kind is `#typeMismatch` at that verb. `add` and `subtract` compute
+`P + E` and `P - E` ([Arithmetic](Semantics/Time.md#arithmetic)) with a Duration or a seconds Quantity `E`, so
+`add :Duration('P1M') to task.due` clamps to the month's end. `raise` and `lower` take `E` of the same type and keep the later
+or earlier value where the two [compare](Semantics/Time.md#comparison). An arithmetic result that is `nothing` and an `E`
+these verbs do not take are `#typeMismatch`, never a dropped write; a result outside the field's `between` breaks its rule
+(`#fieldRule`). `scale` does not apply.
 
 <a id="places-inside-a-field"></a>**Places inside a field.** The path may go on through records and elements of Lists of records, and every verb but
 `remove` works at the place it ends at:
@@ -3721,9 +3730,13 @@ registration ([Public API](PublicApi.md#handle-sources)).
 | Call | Result |
 | --- | --- |
 | `:host.storage()` | `:HostStorage(free:, bytes:, limit:)`, Number fields with exact integer [logical bytes](HostRuntime.md#logical-bytes) of the host's own storage, read once per call |
+| `:host.now()` | the `:Instant` of the host's [wall clock](HostRuntime.md#wall-clock), read once per logical message |
 
 `bytes` is what the host's own stores hold, `limit` its [storage limit](HostRuntime.md#storage) and `free` is
 `limit - bytes`, never below 0. Without a limit, `limit` and `free` are `nothing`. Entries of native sources do not count.
+
+`:host.now()` gives the same instant to every call in one logical message, in each of its handlers; a reading outside the
+years 0001 to 9999 is `nothing`. Computed fields cannot call it.
 
 ## Records and Custom Types
 

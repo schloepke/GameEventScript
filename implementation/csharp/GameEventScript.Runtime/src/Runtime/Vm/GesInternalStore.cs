@@ -167,6 +167,15 @@ internal sealed class GesInternalStore : IGesHandleResolver
         return -1;
     }
 
+    // The state schema's field at a canonical index of an external store; null for an internal one, whose Program casts.
+    internal GesResolvedField? StateField(int field)
+    {
+        if (!External) return null;
+        foreach (var candidate in Type.Resolved.State!.Fields)
+            if (string.Equals(candidate.Name, _fieldNames[field], StringComparison.Ordinal)) return candidate;
+        return null;
+    }
+
     // The most elements an append may leave in a list field; long.MaxValue without a bound.
     internal long ListBound(int field) => field < _listBounds.Length && _listBounds[field] > 0 ? _listBounds[field] : long.MaxValue;
 

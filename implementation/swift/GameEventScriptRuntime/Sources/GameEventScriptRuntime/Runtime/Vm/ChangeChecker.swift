@@ -215,7 +215,7 @@ final class GesChangeChecker {
         let written =
             path.isNested
             ? GesStatePlaces.write(storage, store.type.resolved.state!, &slot, path, operation.verb, operand)
-            : GesStatePlaces.apply(storage, &slot, path.index, operation.verb, operand, store.listBound(field), store.defaults[field])
+            : GesStatePlaces.apply(storage, &slot, path.index, operation.verb, operand, store.listBound(field), store.defaults[field], store.stateField(field))
         if written { storage.setField(row, field, slot) }
     }
 

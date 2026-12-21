@@ -291,6 +291,9 @@ public final class GesHandleType: @unchecked Sendable {
         switch type.kind {
         case .number: "number"
         case .quantity: "quantity:" + type.unit.suffix
+        case .dateTime: "dateTime"
+        case .yearWeek: "yearWeek"
+        case .yearMonth: "yearMonth"
         default: type.kind.rawValue.lowercased()
         }
     }

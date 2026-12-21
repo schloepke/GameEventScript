@@ -59,7 +59,19 @@ public sealed class GameEventScriptPortableBoundaryTests
             .OrderBy(name => name, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.HasCount(0, dependencies, "Ambient clock and identifier sources belong outside portable libraries; entropy is acquired only through the platform seam: " + string.Join(", ", dependencies));
+        // The system wall clock is the Runtime's platform seam for `:host.now()` (specs/HostRuntime.md#wall-clock), as the
+        // entropy seam is for random seeds: only GesSystemWallClock may name DateTimeOffset, and nothing reads DateTime.
+        if (assemblyType == typeof(GameEventScriptProgram))
+        {
+            var readers = Directory.EnumerateFiles(TestRepositoryPaths.LibraryProjectDirectory, "*.cs", SearchOption.AllDirectories)
+                .Where(file => File.ReadAllText(file).Contains("DateTimeOffset", StringComparison.Ordinal))
+                .Select(file => Path.GetRelativePath(TestRepositoryPaths.LibraryProjectDirectory, file).Replace('\\', '/'))
+                .ToArray();
+            CollectionAssert.AreEqual(new[] { "Api/GesWallClock.cs" }, readers, "Only the system wall clock reads the platform's time.");
+            dependencies = dependencies.Where(name => name != "System.DateTimeOffset").ToArray();
+        }
+
+        Assert.HasCount(0, dependencies, "Ambient clock and identifier sources belong outside portable libraries; entropy and the wall clock are acquired only through their platform seams: " + string.Join(", ", dependencies));
     }
 
     /// <summary>Verifies that unordered dictionary input adapters remain in CSharpBridge.</summary>

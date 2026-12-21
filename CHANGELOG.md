@@ -39,6 +39,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   client has the seven classes with canonical `parse` and parts, `GesValue` factories and accessors, product JSON and
   schema values; its entry point `@gameeventscript/runtime/time` reads every text form, makes values from their parts
   (`dateFrom`, ...), gives the ISO week and adds the arithmetic and comparison. Its runtime budget grows by 2 KiB to 32 KiB, the client budgets to 59 and 64 KiB.
+  Transactions change date and time fields (specs/Language.md#date-and-time-verbs): `set` and `append` cast to the field's type,
+  also on external types, whose owner casts routed operands; `add` and `subtract` take a Duration (`add :Duration('P1M') to
+  task.due`), `raise` and `lower` keep the later or earlier value; a result that is `nothing` and an operand these verbs do not
+  take are `#typeMismatch`, and `scale` is `validate.invalidVerb`. Change checks and change bases handle such fields, and printed
+  stores load back. The standard host library gains `:host.now()`, the `:Instant` of the host's wall clock, read once per logical
+  message (specs/HostRuntime.md#wall-clock); C# `IGesWallClock`, `GesSystemWallClock`, `GesVirtualWallClock` and
+  `GesHostBuilder.WithWallClock`, Swift `GesWallClock`, `GesSystemWallClock`, `GesVirtualWallClock` and `withWallClock(_:)`.
 - Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
   type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
   tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and

@@ -44,6 +44,17 @@ public sealed class GesHostBuilder
         return this;
     }
 
+    private IGesWallClock? _wallClock;
+
+    /// <summary>Configures the wall clock that <c>:host.now()</c> reads in subsequently built hosts, instead of the system's.</summary>
+    /// <param name="clock">A serially accessed clock; it may jump and go back, and each host reads it at most once per logical message.</param>
+    /// <returns>This builder.</returns>
+    public GesHostBuilder WithWallClock(IGesWallClock clock)
+    {
+        _wallClock = clock ?? throw new ArgumentNullException(nameof(clock));
+        return this;
+    }
+
     /// <summary>Configures the deterministic seed used to create this host's private random generator.</summary>
     /// <param name="seed">The complete signed 64-bit seed.</param>
     /// <returns>This builder.</returns>
@@ -491,7 +502,7 @@ public sealed class GesHostBuilder
         else
             random = GesRandomGenerator.CreateForHost(maxRandomScopeDepth);
 
-        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler) { ModelChecks = _modelChecks, HandleCache = new(_handleCacheLimit) };
+        var host = new GameEventScriptHost(random, _observer, _extensionRegistry, _externalTypeRegistry, _limits, _publishSink, _clock, _profiler) { ModelChecks = _modelChecks, HandleCache = new(_handleCacheLimit), WallClock = _wallClock ?? GameEventScriptHost.SystemWallClock };
         if (_handleResolvers is { } resolvers)
             foreach (var binding in resolvers)
                 host.AddSource(binding.Value);

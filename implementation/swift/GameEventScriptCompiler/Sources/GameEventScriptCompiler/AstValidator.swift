@@ -543,6 +543,10 @@ final class GesAstValidator {
             guard target.kind == .field || target.kind == .element, let field else { return "'\(verbName(verb))' changes a number field or element." }
             let numberType = target.kind == .element || field.isTypedList ? field.elementType : field.type
             if let numberType, numberType == "number" || numberType.hasPrefix("quantity:") { return nil }
+            // A date or time value takes a Duration and the later or earlier of two values, but no factor (specs/Language.md#transactions).
+            if let numberType, GesLiteralForms.isTemporal(numberType) {
+                return verb == .scale ? "'scale' changes numbers, but '\(field.name)' holds ':\(numberType)', which has no factor." : nil
+            }
             return "'\(verbName(verb))' changes numbers, but '\(field.name)' holds ':\(numberType ?? "")'."
         }
     }

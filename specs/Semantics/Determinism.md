@@ -155,13 +155,14 @@ platform entropy source. Host configuration may provide an explicit fallback
 seed; Markdown conformance uses seed `0`, so an exhausted test sequence remains
 portable and reproducible.
 
-The portable core has two platform-specific default services: entropy acquisition
-and a monotonic clock. Each language port supplies native implementations. Default
+The portable core has three platform-specific default services: entropy acquisition,
+a monotonic clock and a wall clock. Each language port supplies native implementations. Default
 entropy never participates in the deterministic contract; Conformance cases pin
 an explicit seed, fixed entropy bytes, or a sequence with a deterministic fallback
 seed. Time-dependent execution additionally requires identical observed clock
-readings and pump calls for reproduction. Conformance supplies a controlled clock.
-The clock and delayed-delivery contract is owned by [HostRuntime](../HostRuntime.md).
+readings, of both clocks, and pump calls for reproduction. Conformance supplies controlled clocks.
+The clock and delayed-delivery contract is owned by [HostRuntime](../HostRuntime.md), the wall clock by
+[HostRuntime](../HostRuntime.md#wall-clock).
 
 A host never accepts or retains an externally owned mutable generator. Its
 builder accepts a seed, entropy bytes, or immutable sequence values and

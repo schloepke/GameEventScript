@@ -2174,6 +2174,21 @@ retains its frame-budget meaning. Errors and limits retain precedence.
 whole microseconds, clamped to zero, or no value when there is no delayed entry.
 Bridges and command-line adapters own timers and serialize all Host access.
 
+## Wall clock
+
+> **Since: Unreleased**
+
+Each Host also borrows a wall clock reporting whole milliseconds since 1970-01-01T00:00Z, the system's by default; an
+embedding can supply one (C# `IGesWallClock`, Swift `GesWallClock`) for simulation or testing, such as the virtual wall
+clock, which is set by hand and may go back. Only `:host.now()` of the
+[standard host library](Language.md#standard-host-library) reads it: delays, timers, leases, deadlines and idempotency
+windows stay on the monotonic clock.
+
+The host reads the wall clock at most once per logical message, at the first call of `:host.now()`, and every later call in
+that message, in each of its handlers, initialization included, gives the same `:Instant`. A message that does not call it
+reads nothing. A reading outside the [range](Semantics/Time.md) of `:Instant` gives `nothing`. A reading is an observed input
+like the monotonic clock's ([Determinism](Semantics/Determinism.md)), so a replay with the same readings repeats exactly.
+
 ## Named timers
 
 > **Since: Unreleased**

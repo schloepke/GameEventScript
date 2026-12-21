@@ -29,7 +29,7 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
     {
         var observer = new RuntimeObservations(request.GetProperty("publishSink").GetString()!);
         var clock = new VirtualClock();
-        var builder = GameEventScriptHost.CreateBuilder().WithClock(clock).WithRuntimeObserver(observer)
+        var builder = GameEventScriptHost.CreateBuilder().WithClock(clock).WithWallClock(new SteppingWallClock()).WithRuntimeObserver(observer)
             .WithExternalTypeRegistry(GameEventScript.Tests.Conformance.GameEventScriptConformanceExternalTypes.Registry)
             .WithExtensionRegistry(GesHostLibrary.Extensions(GesGeometryLibrary.Extensions(new RuntimeFixtures()))).WithRuntimeLimits(CreateLimits(request.GetProperty("limits")));
         if (request.GetProperty("publishSink").GetString() != "absent") builder.WithPublishSink(observer);
@@ -256,5 +256,23 @@ internal sealed class RuntimeObservations(string publishSink) : IGesRuntimeObser
         var value = CompilerObservations.Diagnostic(diagnostic);
         _diagnostics.Add(value);
         _trace.Add(new() { ["event"] = "diagnostic", ["diagnostic"] = value });
+    }
+}
+
+// The wall clock of every script host of the corpus: it starts at 2026-12-16T09:00Z and goes one second on at each reading, so
+// that a case sees how often the host reads it (specs/HostRuntime.md#wall-clock).
+internal sealed class SteppingWallClock : IGesWallClock
+{
+    internal const long Start = 1797411600000;
+    private long _next = Start;
+
+    public long UnixMilliseconds
+    {
+        get
+        {
+            var reading = _next;
+            _next += 1000;
+            return reading;
+        }
     }
 }

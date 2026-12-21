@@ -78,7 +78,7 @@ enum GesStatePlaces {
         // A field set to Nothing is left out, so that the schema gives it its default.
         if position == path.lastStep {
             let bound = field.alternatives.count == 1 && type.kind == .list ? type.max ?? .max : .max
-            return apply(storage, &slot, index, verb, operand, bound, .nothing)
+            return apply(storage, &slot, index, verb, operand, bound, .nothing, field)
         }
         if index == 0 { return writeInto(storage, type.reference!, &slot, path, position + 1, verb, operand) }
         guard let element = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(index))) else { return false }
@@ -169,16 +169,20 @@ enum GesStatePlaces {
     }
 
     // Applies a verb to a field's value or to one element of its List; returns whether it wrote the value, which is always a
-    // new one. `bound` is the most elements an append may leave, `fallback` the value a field set to Nothing takes.
+    // new one. `bound` is the most elements an append may leave, `fallback` the value a field set to Nothing takes; `field` is the
+    // schema's field of an external store, whose date and time places cast what `set` and `append` write.
     static func apply(
         _ storage: GesStorage,
         _ slot: inout GesValue,
         _ index: Int,
         _ verb: GesChangeVerb,
-        _ operand: GesValue,
+        _ written: GesValue,
         _ bound: Int64,
-        _ fallback: @autoclosure () -> GesValue
+        _ fallback: @autoclosure () -> GesValue,
+        _ field: GesResolvedField? = nil
     ) -> Bool {
+        var operand = written
+        if !castTemporal(storage, field, index, verb, &operand) { return false }
         if index > 0 {
             guard let position = GesVirtualMachine.elementIndex(storage, slot, .integer(Int64(index))) else { return false }
             var copy = slot.listValue!
@@ -216,6 +220,23 @@ enum GesStatePlaces {
         guard var copy = slot.listValue else { return combine(storage, verb, &slot, operand) }
         for at in copy.indices where !combine(storage, verb, &copy[at], operand) && storage.rejected { return false }
         slot = .list(copy)
+        return true
+    }
+
+    // The operand a `set` or `append` writes at a date or time place of a schema, cast to the place's type
+    // (specs/Language.md#transactions): Text in another form or a value of another kind rejects the block as a type mismatch, and
+    // Nothing stays Nothing. Returns false when it rejects.
+    static func castTemporal(_ storage: GesStorage, _ field: GesResolvedField?, _ index: Int, _ verb: GesChangeVerb, _ operand: inout GesValue) -> Bool {
+        guard let field, !operand.isNothing, verb == .set || verb == .append, field.alternatives.count == 1 else { return true }
+        var type = field.alternatives[0]
+        if index > 0 || verb == .append {
+            guard type.kind == .list, let element = type.element, element.count == 1 else { return true }
+            type = element[0]
+        }
+        if !type.kind.isTemporal { return true }
+        let cast = GesTemporalOperations.cast(operand, GesSchemaValues.valueKind(type.kind))
+        if cast.isNothing { return rejected(storage, .typeMismatch) }
+        operand = cast
         return true
     }
 

@@ -1599,3 +1599,131 @@ schemaApi: {"sources": ["parameter maxCount: :Number\nschema :Rank as {\n  level
 gesBlock: expect
 schema: {"changeBase": "invalidArgument"}
 ```
+
+---
+
+## Test: a date field is its count in the field's range
+
+`due` 2026-01-31 is day 30 of its `between`, in the 11 bits that 1,826 days need.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: temporal-date-field
+schemaApi: {"sources": ["schema :Plan as {\n  due: :Date between '2026-01-01' and '2030-12-31'\n  start: :DateTime optional\n  span: :Duration exact optional\n  period: :Duration\n  days: :List(:Date) max 3 default []\n}\nhandle @Plan of :Plan with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Plans as {\n  server publishes :Tick latest\n  server owns @Plan\n}\n"], "root": "Plan", "network": "Plans", "handle": "Plan", "changeBase": {"state": {"type": ":Plan", "entries": [{"key": "due", "value": {"type": ":Date", "value": "2026-01-31"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1M30S"}}, {"key": "period", "value": {"type": ":Duration", "value": "P1M2D"}}, {"key": "days", "value": {"type": ":List", "items": [{"type": ":Date", "value": "2026-05-01"}, {"type": ":Date", "value": "1970-01-02"}]}}]}, "path": "due"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "bytes:1e00"}
+```
+
+---
+
+## Test: a Duration field longer than 8 bytes is hashed
+
+`period` P1M2D sends its months, days and milliseconds, each signed over its bound in 18, 23 and 50 bits, so the base is the hash of
+those 12 bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: temporal-duration-field
+schemaApi: {"sources": ["schema :Plan as {\n  due: :Date between '2026-01-01' and '2030-12-31'\n  start: :DateTime optional\n  span: :Duration exact optional\n  period: :Duration\n  days: :List(:Date) max 3 default []\n}\nhandle @Plan of :Plan with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Plans as {\n  server publishes :Tick latest\n  server owns @Plan\n}\n"], "root": "Plan", "network": "Plans", "handle": "Plan", "changeBase": {"state": {"type": ":Plan", "entries": [{"key": "due", "value": {"type": ":Date", "value": "2026-01-31"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1M30S"}}, {"key": "period", "value": {"type": ":Duration", "value": "P1M2D"}}, {"key": "days", "value": {"type": ":List", "items": [{"type": ":Date", "value": "2026-05-01"}, {"type": ":Date", "value": "1970-01-02"}]}}]}, "path": "period"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "hash:923c610ca3427c1d"}
+```
+
+---
+
+## Test: an exact Duration field encodes its milliseconds
+
+`span` PT1M30S sends 90,000 milliseconds, signed over their bound in 50 bits, and no months or days; the optional field starts
+with its presence bit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: temporal-exact-duration-field
+schemaApi: {"sources": ["schema :Plan as {\n  due: :Date between '2026-01-01' and '2030-12-31'\n  start: :DateTime optional\n  span: :Duration exact optional\n  period: :Duration\n  days: :List(:Date) max 3 default []\n}\nhandle @Plan of :Plan with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Plans as {\n  server publishes :Tick latest\n  server owns @Plan\n}\n"], "root": "Plan", "network": "Plans", "handle": "Plan", "changeBase": {"state": {"type": ":Plan", "entries": [{"key": "due", "value": {"type": ":Date", "value": "2026-01-31"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1M30S"}}, {"key": "period", "value": {"type": ":Duration", "value": "P1M2D"}}, {"key": "days", "value": {"type": ":List", "items": [{"type": ":Date", "value": "2026-05-01"}, {"type": ":Date", "value": "1970-01-02"}]}}]}, "path": "span"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "bytes:1f279cc8f53d02"}
+```
+
+---
+
+## Test: an absent optional date field is its presence bit
+
+`start` is left out, so its base is the cleared presence bit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: temporal-absent-field
+schemaApi: {"sources": ["schema :Plan as {\n  due: :Date between '2026-01-01' and '2030-12-31'\n  start: :DateTime optional\n  span: :Duration exact optional\n  period: :Duration\n  days: :List(:Date) max 3 default []\n}\nhandle @Plan of :Plan with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Plans as {\n  server publishes :Tick latest\n  server owns @Plan\n}\n"], "root": "Plan", "network": "Plans", "handle": "Plan", "changeBase": {"state": {"type": ":Plan", "entries": [{"key": "due", "value": {"type": ":Date", "value": "2026-01-31"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1M30S"}}, {"key": "period", "value": {"type": ":Duration", "value": "P1M2D"}}, {"key": "days", "value": {"type": ":List", "items": [{"type": ":Date", "value": "2026-05-01"}, {"type": ":Date", "value": "1970-01-02"}]}}]}, "path": "start"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "bytes:00"}
+```
+
+---
+
+## Test: a date element encodes alone over the full range
+
+`days[2]` 1970-01-02 is day 719,163 of the full date range in 22 bits.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: temporal-date-element
+schemaApi: {"sources": ["schema :Plan as {\n  due: :Date between '2026-01-01' and '2030-12-31'\n  start: :DateTime optional\n  span: :Duration exact optional\n  period: :Duration\n  days: :List(:Date) max 3 default []\n}\nhandle @Plan of :Plan with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Plans as {\n  server publishes :Tick latest\n  server owns @Plan\n}\n"], "root": "Plan", "network": "Plans", "handle": "Plan", "changeBase": {"state": {"type": ":Plan", "entries": [{"key": "due", "value": {"type": ":Date", "value": "2026-01-31"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1M30S"}}, {"key": "period", "value": {"type": ":Duration", "value": "P1M2D"}}, {"key": "days", "value": {"type": ":List", "items": [{"type": ":Date", "value": "2026-05-01"}, {"type": ":Date", "value": "1970-01-02"}]}}]}, "path": "days[2]"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "bytes:3bf90a"}
+```
+
+---
+
+## Test: a part of a Duration has no base
+
+A Duration ends a path as a union does: `period.months` names no place of the state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: temporal-duration-part
+schemaApi: {"sources": ["schema :Plan as {\n  due: :Date between '2026-01-01' and '2030-12-31'\n  start: :DateTime optional\n  span: :Duration exact optional\n  period: :Duration\n  days: :List(:Date) max 3 default []\n}\nhandle @Plan of :Plan with id :Number integer between 0 and 255\nwire schema :Tick as { tick: :Number integer between 0 and 255 }\nnetwork :Plans as {\n  server publishes :Tick latest\n  server owns @Plan\n}\n"], "root": "Plan", "network": "Plans", "handle": "Plan", "changeBase": {"state": {"type": ":Plan", "entries": [{"key": "due", "value": {"type": ":Date", "value": "2026-01-31"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1M30S"}}, {"key": "period", "value": {"type": ":Duration", "value": "P1M2D"}}, {"key": "days", "value": {"type": ":List", "items": [{"type": ":Date", "value": "2026-05-01"}, {"type": ":Date", "value": "1970-01-02"}]}}]}, "path": "period.months"}}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"changeBase": "none"}
+```

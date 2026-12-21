@@ -62,7 +62,11 @@ extension GesVirtualMachine {
         let slot = storage.field(row, Int(field))
         // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
         let written = instruction.modifiers & Self.checkedCastFlag != 0 && self.value(Int(instruction.d)).isNothing
-        if instruction.modifiers & Self.elementFlag != 0 {
+        let element = instruction.modifiers & Self.elementFlag != 0
+        // An external store's date and time places cast what the block writes, as the replay of a change request does.
+        var cast = value
+        if store.external && !GesStatePlaces.castTemporal(storage, store.stateField(Int(field)), element ? 1 : 0, .set, &cast) { return }
+        if element {
             if value.isNothing || written {
                 storage.reject(.typeMismatch)
                 return
@@ -70,7 +74,7 @@ extension GesVirtualMachine {
 
             guard let index = Self.elementIndex(storage, slot, self.value(Int(instruction.b))) else { return }
             var copy = slot.listValue!
-            copy[index] = value
+            copy[index] = cast
             storage.setField(row, Int(field), .list(copy))
             return
         }
@@ -85,7 +89,7 @@ extension GesVirtualMachine {
             return
         }
 
-        storage.setField(row, Int(field), value)
+        storage.setField(row, Int(field), cast)
     }
 
     func executeTransactionArithmetic(_ instruction: GesBytecodeInstruction) throws {
@@ -282,11 +286,12 @@ extension GesVirtualMachine {
 
         let items = slot.listValue ?? []
         if kind == .append {
-            let value = self.value(Int(instruction.a))
+            var value = self.value(Int(instruction.a))
             if value.isNothing {
                 storage.reject(.typeMismatch)
                 return
             }
+            if store.external && !GesStatePlaces.castTemporal(storage, store.stateField(field), 0, .append, &value) { return }
 
             if items.count >= Int(instruction.b) {
                 storage.reject(.indexOutOfBounds)
@@ -680,6 +685,7 @@ extension GesVirtualMachine {
     // Applies an arithmetic verb to one number: units must agree (a scale factor is unitless or a percentage), a
     // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
     static func combine(_ op: GesTransactionOperator, _ target: inout GesValue, _ operand: GesValue) -> ArithmeticStatus {
+        if target.isTemporalValue { return combineTemporal(op, &target, operand) }
         guard isNumber(target), isNumber(operand) else { return .mismatch }
         let result: GesValue
         switch op {
@@ -716,6 +722,27 @@ extension GesVirtualMachine {
         }
 
         if result.isNothing { return .notANumber }
+        target = result
+        return .changed
+    }
+
+    // Applies an arithmetic verb to a date or time value (specs/Language.md#transactions): `add` and `subtract` take a Duration or a
+    // seconds Quantity as `target ± operand` does, `raise` and `lower` the later or earlier of two values of the type that compare,
+    // and `scale` none. A result that is no value of the type is a mismatch, never a dropped write.
+    private static func combineTemporal(_ op: GesTransactionOperator, _ target: inout GesValue, _ operand: GesValue) -> ArithmeticStatus {
+        let result: GesValue
+        switch op {
+        case .add, .subtract:
+            if GesTemporalOperations.readDuration(operand) == nil { return .mismatch }
+            result = op == .add ? GesTemporalOperations.add(target, operand) : GesTemporalOperations.subtract(target, operand)
+        case .raise, .lower:
+            guard let order = GesTemporalOperations.compare(target, operand) else { return .mismatch }
+            result = (op == .raise ? order < 0 : order > 0) ? operand : target
+        case .scale:
+            return .mismatch
+        }
+
+        if result.kind != target.kind { return .mismatch }
         target = result
         return .changed
     }

@@ -1208,6 +1208,7 @@ reentrancy requirements of those callbacks.
 | `WithProfiler(profiler)` | Selects optional synchronous opcode instrumentation; omission disables it. See [opcode instrumentation](#opcode-instrumentation). |
 | `WithRuntimeObserver(observer)` | Selects the single observer. Not calling it means no observer. |
 | `WithClock(clock)` | Selects the borrowed monotonic clock; omission uses the system clock. See [delayed-send scheduling](#monotonic-scheduling-api). |
+| `WithWallClock(clock)` | Selects the wall clock `:host.now()` reads; omission uses the system's. See [wall clock API](#wall-clock-api). *Since: Unreleased.* |
 | `Build()` | Validates configuration and returns a new loading, native-capable Host with no loaded Program or subscription. |
 
 ### RuntimeLimits
@@ -2475,6 +2476,18 @@ microseconds without pumping. `Waiting` / `waiting` extends execution results
 when only delayed work remains. The authoritative timing and lifecycle rules
 are in HostRuntime. C# and Swift automatic runners arm wake-ups outside Runtime,
 reschedule when new work arrives and cancel wake-ups when closed/disposed.
+
+## Wall clock API
+
+> **Since: Unreleased**
+
+C# `IGesWallClock.UnixMilliseconds` and Swift `GesWallClock.unixMilliseconds` provide a borrowed Int64 count of whole
+milliseconds since 1970-01-01T00:00Z, negative before it, which may jump and go back. Host builders accept
+`WithWallClock` / `withWallClock`; without one a host uses C# `GesSystemWallClock` / Swift `GesSystemWallClock`, which
+read the system's time without allocating. C# `GesVirtualWallClock` and Swift `GesVirtualWallClock` hold a time that
+only setting `UnixMilliseconds` / `unixMilliseconds` changes, zero or an explicit start by default, and may go back.
+A host reads its wall clock serially, at most once per logical message
+([HostRuntime](HostRuntime.md#wall-clock)); a clock shared between hosts is read serially by its embedding.
 
 ## Explicit product JSON codec
 

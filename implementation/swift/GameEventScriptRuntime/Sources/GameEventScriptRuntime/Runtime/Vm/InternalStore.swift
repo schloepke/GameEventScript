@@ -134,6 +134,12 @@ final class GesInternalStore: GesHandleResolver {
     // The field's index in canonical order, or -1.
     func fieldIndex(_ name: String) -> Int { fieldNames.firstIndex { GesText.scalarEqual($0, name) } ?? -1 }
 
+    // The state schema's field at a canonical index of an external store; nil for an internal one, whose Program casts.
+    func stateField(_ field: Int) -> GesResolvedField? {
+        guard external else { return nil }
+        return type.resolved.state!.fields.first { GesText.scalarEqual($0.name, fieldNames[field]) }
+    }
+
     // The most elements an append may leave in a list field; Int64.max without a bound.
     func listBound(_ field: Int) -> Int64 { field < listBounds.count && listBounds[field] > 0 ? listBounds[field] : Int64.max }
 

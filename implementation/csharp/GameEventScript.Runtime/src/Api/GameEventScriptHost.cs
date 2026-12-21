@@ -724,9 +724,26 @@ public sealed partial class GameEventScriptHost
             HandlerName: _activeHandler?.DispatchSignatureId,
             TechnicalDetails: technicalDetails);
 
+    // The wall clock that `:host.now()` reads, the system's by default, and its reading for the running logical message, which the
+    // first call takes (specs/HostRuntime.md#wall-clock).
+    internal IGesWallClock WallClock { get; init; } = SystemWallClock;
+
+    internal static readonly GesSystemWallClock SystemWallClock = new();
+    private long _wallReading;
+    private bool _wallRead;
+
+    internal long ReadWallClock()
+    {
+        if (_wallRead) return _wallReading;
+        _wallReading = WallClock.UnixMilliseconds;
+        _wallRead = true;
+        return _wallReading;
+    }
+
     private bool StartNextMessage()
     {
         if (!(_starting ? _startupQueue : _queue).Dequeue(out _activeMessage)) return false;
+        _wallRead = false;
         _initializationInstance = _activeMessage.Initialization;
         _initializationOpcodes = _initializationEmits = _initializationPublishes = 0;
         _initializationDiagnostic = null;

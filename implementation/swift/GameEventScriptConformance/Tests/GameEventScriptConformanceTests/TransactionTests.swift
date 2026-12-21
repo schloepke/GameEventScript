@@ -293,6 +293,78 @@ final class TransactionTests: XCTestCase {
         _ = try host.startForTest()
     }
 
+    func testPrintedDateAndTimeFieldsLoadBackEqual() throws {
+        // A Program's record holds free values, which print in their constructor form.
+        let host = try start(
+            """
+            record :Task as { due: :Date default :Date('2026-01-31'), span: :Duration }
+            handle @Task of :Task with id :Number integer between 1 and 99
+            on Go(key) {
+              transaction {
+                add :Duration('P1M') to @Task(key).due
+                set @Task(key).span to 'P1DT2H'
+              }
+            }
+            """
+        )
+        try send(host, 4)
+        let printed = try host.printStores()
+        XCTAssertEqual(printed, ":Store(@Task)\n4: [due: :Date(\"2026-02-28\"), span: :Duration(\"P1DT2H\")]\n")
+        try host.reset()
+        XCTAssertTrue(try host.loadStores(printed).isCommitted)
+        XCTAssertEqual(try host.printStores(), printed)
+    }
+
+    private final class CountingWallClock: GesWallClock {
+        private(set) var readings: Int64 = 0
+
+        var unixMilliseconds: Int64 {
+            defer { readings += 1 }
+            return readings * 1_000
+        }
+    }
+
+    func testTheHostReadsItsWallClockOncePerLogicalMessage() throws {
+        let program = try GesProgramBuilder().withExternalTypeCatalog(GesHostLibrary.catalog()).addScript(
+            """
+            on Go(key) { emit Seen(reason: :host.now().iso) }
+            on Go(key) { emit Seen(reason: :host.now().iso) }
+            on Quiet(key) { emit Seen(reason: 'quiet') }
+            """
+        ).compile()
+
+        func build(_ clock: any GesWallClock) throws -> GameEventScriptHost {
+            let host = try GameEventScriptHost.makeBuilder().withExtensionRegistry(GesHostLibrary.extensions()).withWallClock(clock).build()
+            _ = try host.load(program)
+            return try host.startForTest()
+        }
+
+        // A clock that moves at each reading shows one reading per message that calls it, none for one that does not.
+        let counting = CountingWallClock()
+        var host = try build(counting)
+        var seen = try subscribe(host)
+        try send(host, 1)
+        XCTAssertTrue(try host.receive(.init(name: "Quiet", arguments: [.init(name: "key", value: .integer(1))])))
+        _ = try host.runToCompletion()
+        try send(host, 2)
+        XCTAssertEqual(counting.readings, 2)
+        XCTAssertEqual(seen.seen, ["1970-01-01T00:00Z", "1970-01-01T00:00Z", "quiet", "1970-01-01T00:00:01Z", "1970-01-01T00:00:01Z"])
+
+        // A virtual clock goes back when set; a reading outside the years 0001 to 9999 is nothing.
+        let clock = GesVirtualWallClock(unixMilliseconds: 1_797_411_600_000)
+        host = try build(clock)
+        seen = try subscribe(host)
+        try send(host, 1)
+        clock.unixMilliseconds = -62_135_596_800_000
+        try send(host, 2)
+        clock.unixMilliseconds = -62_135_596_800_001
+        try send(host, 3)
+        XCTAssertEqual(seen.seen, ["2026-12-16T09:00Z", "2026-12-16T09:00Z", "0001-01-01T00:00Z", "0001-01-01T00:00Z", "", ""])
+        // Later than 2026-01-01 and earlier than 2100-01-01.
+        XCTAssertGreaterThan(GesSystemWallClock().unixMilliseconds, 1_767_225_600_000)
+        XCTAssertLessThan(GesSystemWallClock().unixMilliseconds, 4_102_444_800_000)
+    }
+
     func testPrintedStoresLoadBackEqual() throws {
         // Keys with and without a part, defaults left out, a computed field never written.
         let host = try start(

@@ -210,6 +210,9 @@ with mixed Duration signs is `nothing`.
 - **Clamping** means that `x + P1M + P1M` may differ from `x + P2M`.
 - `min of`, `max of` and `clamp … between` take values of one type that [compare](#comparison); otherwise they give
   `nothing`.
+- The transaction verbs `add`, `subtract`, `raise` and `lower` on a date or time field use these rules, `set` and `append`
+  cast to the field's type; [Language](../Language.md#date-and-time-verbs) owns what they reject. `:host.now()` gives the
+  `Instant` of the host's [wall clock](../HostRuntime.md#wall-clock).
 
 ## Comparison
 

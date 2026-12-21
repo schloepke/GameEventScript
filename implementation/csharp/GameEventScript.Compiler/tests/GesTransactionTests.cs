@@ -212,6 +212,75 @@ public sealed class GesTransactionTests
     }
 
     [TestMethod]
+    public void PrintedDateAndTimeFieldsLoadBackEqual()
+    {
+        // A Program's record holds free values, which print in their constructor form.
+        var host = Start("""
+            record :Task as { due: :Date default :Date('2026-01-31'), span: :Duration }
+            handle @Task of :Task with id :Number integer between 1 and 99
+            on Go(key) {
+              transaction {
+                add :Duration('P1M') to @Task(key).due
+                set @Task(key).span to 'P1DT2H'
+              }
+            }
+            """);
+        Send(host, 4);
+        var printed = host.PrintStores();
+        Assert.AreEqual(":Store(@Task)\n4: [due: :Date(\"2026-02-28\"), span: :Duration(\"P1DT2H\")]\n", printed);
+        host.Reset();
+        Assert.IsTrue(host.LoadStores(printed).IsCommitted);
+        Assert.AreEqual(printed, host.PrintStores());
+    }
+
+    [TestMethod]
+    public void TheHostReadsItsWallClockOncePerLogicalMessage()
+    {
+        var program = new GesProgramBuilder().WithExternalTypeCatalog(GesHostLibrary.Catalog()).AddScript("""
+            on Go(key) { emit Seen(reason: :host.now().iso) }
+            on Go(key) { emit Seen(reason: :host.now().iso) }
+            on Quiet(key) { emit Seen(reason: 'quiet') }
+            """).Compile();
+        GameEventScriptHost Build(IGesWallClock clock)
+        {
+            var host = GameEventScriptHost.CreateBuilder().WithExtensionRegistry(GesHostLibrary.Extensions()).WithWallClock(clock).Build();
+            host.Load(program);
+            Assert.AreEqual(GesStartState.Ready, host.Start().State);
+            return host;
+        }
+
+        // A clock that moves at each reading shows one reading per message that calls it, none for one that does not.
+        var counting = new CountingWallClock();
+        var host = Build(counting);
+        var seen = Subscribe(host);
+        Send(host, 1);
+        if (!host.Receive(GameEventScriptMessage.Create("Quiet", [new("key", GesValue.GesInteger(1))]))) Assert.Fail();
+        host.RunToCompletion();
+        Send(host, 2);
+        Assert.AreEqual(2, counting.Readings);
+        CollectionAssert.AreEqual(new[] { "1970-01-01T00:00Z", "1970-01-01T00:00Z", "quiet", "1970-01-01T00:00:01Z", "1970-01-01T00:00:01Z" }, seen);
+
+        // A virtual clock goes back when set; a reading outside the years 0001 to 9999 is nothing.
+        var clock = new GesVirtualWallClock(1_797_411_600_000);
+        host = Build(clock);
+        seen = Subscribe(host);
+        Send(host, 1);
+        clock.UnixMilliseconds = -62_135_596_800_000;
+        Send(host, 2);
+        clock.UnixMilliseconds = -62_135_596_800_001;
+        Send(host, 3);
+        CollectionAssert.AreEqual(new[] { "2026-12-16T09:00Z", "2026-12-16T09:00Z", "0001-01-01T00:00Z", "0001-01-01T00:00Z", "", "" }, seen);
+        Assert.IsLessThan(60_000L, Math.Abs(new GesSystemWallClock().UnixMilliseconds - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+    }
+
+    private sealed class CountingWallClock : IGesWallClock
+    {
+        public int Readings { get; private set; }
+
+        public long UnixMilliseconds => Readings++ * 1000L;
+    }
+
+    [TestMethod]
     public void PrintedStoresLoadBackEqual()
     {
         // Keys with and without a part, defaults left out, a computed field never written.

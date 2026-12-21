@@ -444,6 +444,9 @@ internal static class GesVerbPaths
     {
         GesSchemaTypeKind.Number => "number",
         GesSchemaTypeKind.Quantity => "quantity:" + type.Unit.ToSuffix(),
+        GesSchemaTypeKind.DateTime => "dateTime",
+        GesSchemaTypeKind.YearWeek => "yearWeek",
+        GesSchemaTypeKind.YearMonth => "yearMonth",
         _ => type.Kind.ToString().ToLowerInvariant(),
     };
 

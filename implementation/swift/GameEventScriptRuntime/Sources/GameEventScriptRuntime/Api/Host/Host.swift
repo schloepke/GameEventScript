@@ -93,6 +93,18 @@ public final class GameEventScriptHost {
     // `handle` a loaded Program declares (specs/HostRuntime.md#storage). Each linked Program copies it at link time, after
     // its own stores are declared.
     var handleResolvers: [String: GesHandleBinding] = [:]
+    // The wall clock that `:host.now()` reads, the system's by default, and its reading for the running logical message, which the
+    // first call takes (specs/HostRuntime.md#wall-clock).
+    var wallClock: any GesWallClock = GesSystemWallClock()
+    private var wallReading: Int64?
+
+    func readWallClock() -> Int64 {
+        if let wallReading { return wallReading }
+        let reading = wallClock.unixMilliseconds
+        wallReading = reading
+        return reading
+    }
+
     // Whether model answers are checked like Record answers (GesHostBuilder.withModelChecks).
     @_spi(Network) public internal(set) var modelChecks = false
     // The states the host holds across handler invocations (specs/HostRuntime.md#state-cache).
@@ -504,6 +516,7 @@ public final class GameEventScriptHost {
                 }
                 active = starting ? startupQueue.dequeue() : queue.dequeue()
                 if active == nil { break }
+                wallReading = nil
                 if let timer = active!.timer { startTimerDispatch(timer) } else if let watcher = active!.watcher { startWatchDispatch(watcher, active!.id) }
                 initializationInstance = active?.initialization
                 initializationOpcodes = 0

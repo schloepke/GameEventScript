@@ -20,6 +20,15 @@ public final class GesHostBuilder {
         return self
     }
 
+    private var wallClock: (any GesWallClock)?
+
+    /// Sets the wall clock that `:host.now()` reads in subsequently built hosts, instead of the system's. The clock may jump and go
+    /// back; each host reads it at most once per logical message, serially. Returns this builder.
+    @discardableResult public func withWallClock(_ clock: any GesWallClock) -> Self {
+        wallClock = clock
+        return self
+    }
+
     private var seed: Int64?
     private var sequence: [Double] = []
     private var limits = GesRuntimeLimits()
@@ -357,6 +366,7 @@ public final class GesHostBuilder {
         if !storeListeners.isEmpty { host.storage.setListeners(storeListeners) }
         host.storage.limit = storageLimit
         host.modelChecks = modelChecks
+        if let wallClock { host.wallClock = wallClock }
         host.handleCache = GesHandleCache(limit: handleCacheLimit)
         host.storage.conflictTextLimit = conflictTextLimit
         host.storage.keys.window = idempotencyWindow

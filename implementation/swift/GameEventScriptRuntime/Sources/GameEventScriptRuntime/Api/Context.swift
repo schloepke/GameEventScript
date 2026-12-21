@@ -39,6 +39,9 @@ public final class GesContext {
     // The host's internal stores and transactions; only an executing handler asks, while its host exists.
     var storage: GesStorage { host!.storage }
 
+    // The host's wall clock reading of the running logical message in milliseconds since 1970-01-01T00:00Z (specs/HostRuntime.md#wall-clock).
+    var wallMilliseconds: Int64 { host!.readWallClock() }
+
     var runtimeObserver: (any GesRuntimeObserver)? { observer }
     lazy var budget = GesRuntimeBudget(context: self)
 

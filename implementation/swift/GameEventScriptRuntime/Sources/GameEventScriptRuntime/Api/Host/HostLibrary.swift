@@ -1,8 +1,8 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-/// The standard host library (specs/Language.md#standard-host-library): the extension function `:host.storage()` and its
-/// result type `:HostStorage`, which let scripts read what their host holds.
+/// The standard host library (specs/Language.md#standard-host-library): the extension functions `:host.storage()` with its
+/// result type `:HostStorage` and `:host.now()`, which let scripts read what their host holds and the time of its wall clock.
 ///
 /// A host that offers it passes ``catalog(next:)`` to the compiler and ``extensions(next:)`` to the host, each in front of
 /// its own catalog or registry. The namespace `host` belongs to GES: without the library a call of it is a compile error,
@@ -12,6 +12,10 @@
 /// (specs/HostRuntime.md#storage), read once per call: `bytes` is what it holds, `limit` the storage limit and `free` is
 /// `limit - bytes`, never below 0. Without a limit, `limit` and `free` are `nothing`. Entries of native sources are not the
 /// host's storage and do not count.
+///
+/// `:host.now()` returns an `:Instant` of the host's wall clock (``GesHostBuilder/withWallClock(_:)``), which the host reads once
+/// per logical message, at the first call, so that every handler of the message and every call in it sees the same instant
+/// (specs/HostRuntime.md#wall-clock). A reading outside the years 0001 to 9999 is `nothing`.
 public enum GesHostLibrary {
     /// The extension namespace of the functions.
     public static let namespace = "host"
@@ -45,7 +49,7 @@ public enum GesHostLibrary {
 
     /// Whether the library has a function of this name and argument count.
     @_spi(Compiler)
-    public static func hasFunction(_ name: String, _ argumentCount: Int) -> Bool { name == "storage" && argumentCount == 0 }
+    public static func hasFunction(_ name: String, _ argumentCount: Int) -> Bool { (name == "storage" || name == "now") && argumentCount == 0 }
 
     private struct CatalogOverlay: GesExternalTypeCatalog {
         let next: (any GesExternalTypeCatalog)?
@@ -60,7 +64,11 @@ public enum GesHostLibrary {
 
         func resolve(_ reference: GesExtensionReference) throws -> (any GesExtensionFunction)? {
             if reference.extensionName != namespace { return try next?.resolve(reference) }
-            return reference.signatureID == "host.storage()" ? StorageFunction() : nil
+            switch reference.signatureID {
+            case "host.storage()": return StorageFunction()
+            case "host.now()": return NowFunction()
+            default: return nil
+            }
         }
     }
 
@@ -68,6 +76,12 @@ public enum GesHostLibrary {
         func invoke(_ call: GesExtensionCall) throws {
             let storage = call.context.storage
             call.setValue(.external(StorageValue(bytes: storage.bytes, limit: storage.limit)))
+        }
+    }
+
+    private struct NowFunction: GesExtensionFunction {
+        func invoke(_ call: GesExtensionCall) throws {
+            call.setValue(.temporalOrNothing(.instant, call.context.wallMilliseconds))
         }
     }
 

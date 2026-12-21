@@ -46,6 +46,9 @@ public sealed class GesContext
     // The host's internal stores and transactions.
     internal GesStorage Storage => _host.Storage;
 
+    // The host's wall clock reading of the running logical message in milliseconds since 1970-01-01T00:00Z (specs/HostRuntime.md#wall-clock).
+    internal long WallMilliseconds => _host.ReadWallClock();
+
     internal IGesRuntimeObserver? RuntimeObserver => _runtimeObserver;
     /// <summary>
     /// Gets a value indicating whether the host has neither active nor queued work.

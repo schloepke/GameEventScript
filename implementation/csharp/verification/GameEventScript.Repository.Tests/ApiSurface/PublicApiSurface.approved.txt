@@ -1192,6 +1192,7 @@ sealed class GameEventScript.Api.GesHostBuilder
   method GameEventScript.Api.GesHostBuilder WithRuntimeObserver(GameEventScript.Api.IGesRuntimeObserver observer)
   method GameEventScript.Api.GesHostBuilder WithStorageLimit(System.Int64 bytes)
   method GameEventScript.Api.GesHostBuilder WithStoreListener(System.String typeName, GameEventScript.Api.IGesStoreListener listener)
+  method GameEventScript.Api.GesHostBuilder WithWallClock(GameEventScript.Api.IGesWallClock clock)
 static class GameEventScript.Api.GesHostLibrary
   field static System.String Namespace
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
@@ -2117,6 +2118,9 @@ sealed class GameEventScript.Api.GesSubscriptionTarget
 sealed class GameEventScript.Api.GesSystemClock
   ctor GesSystemClock()
   property System.Int64 ElapsedMicroseconds { get }
+sealed class GameEventScript.Api.GesSystemWallClock
+  ctor GesSystemWallClock()
+  property System.Int64 UnixMilliseconds { get }
 struct GameEventScript.Api.GesTime
   ctor GesTime(System.Int32 hour, System.Int32 minute, System.Int32 second, System.Int32 millisecond)
   method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesTime other)
@@ -2231,6 +2235,9 @@ sealed class GameEventScript.Api.GesVirtualClock
   ctor GesVirtualClock(System.Int64 elapsedMicroseconds)
   method System.Void Advance(System.Int64 microseconds)
   property System.Int64 ElapsedMicroseconds { get }
+sealed class GameEventScript.Api.GesVirtualWallClock
+  ctor GesVirtualWallClock(System.Int64 unixMilliseconds)
+  property System.Int64 UnixMilliseconds { get set }
 sealed class GameEventScript.Api.GesWireException
   ctor GesWireException(System.String code, System.String path)
   ctor GesWireException(System.String code, System.String path, System.String detail)
@@ -2422,6 +2429,8 @@ interface GameEventScript.Api.IGesStoreListener
   method System.Void StoreChanged(System.String typeName, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> created, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> changed, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesHandle> removed)
 interface GameEventScript.Api.IGesStoreSource
   method GameEventScript.Api.GesStoreFile Read(GameEventScript.Api.GesHandle root, System.String path)
+interface GameEventScript.Api.IGesWallClock
+  property System.Int64 UnixMilliseconds { get }
 static class GameEventScript.CSharpBridge.GesBridgeContextExtensions
   method static GameEventScript.Api.GesPublishResult Publish(GameEventScript.Api.GesContext context, GameEventScript.Api.GesMessageSignature signature, System.Collections.Generic.IReadOnlyDictionary<System.String, GameEventScript.Runtime.Values.GesValue> arguments)
   method static GameEventScript.Api.GesPublishResult Publish(GameEventScript.Api.GesContext context, System.String message, System.ValueTuple<System.String, GameEventScript.Runtime.Values.GesValue>[] arguments)

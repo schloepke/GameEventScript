@@ -8,8 +8,8 @@ using GameEventScript.Runtime.Values;
 namespace GameEventScript.Api;
 
 /// <summary>
-/// The standard host library (specs/Language.md#standard-host-library): the extension function <c>:host.storage()</c> and its
-/// result type <c>:HostStorage</c>, which let scripts read what their host holds. A host that offers it passes
+/// The standard host library (specs/Language.md#standard-host-library): the extension functions <c>:host.storage()</c> with its
+/// result type <c>:HostStorage</c> and <c>:host.now()</c>, which let scripts read what their host holds and the time of its wall clock. A host that offers it passes
 /// <see cref="Catalog"/> to the compiler and <see cref="Extensions"/> to the host, each in front of its own catalog or
 /// registry. The namespace <c>host</c> belongs to GES: without the library a call of it is a compile error, and the
 /// library never hands a <c>host</c> call to the registry behind it.
@@ -19,6 +19,11 @@ namespace GameEventScript.Api;
 /// storage (specs/HostRuntime.md#storage), read once per call: <c>bytes</c> is what it holds, <c>limit</c> the storage limit
 /// and <c>free</c> is <c>limit - bytes</c>, never below 0. Without a limit, <c>limit</c> and <c>free</c> are <c>nothing</c>.
 /// Entries of native sources are not the host's storage and do not count.
+/// <para>
+/// <c>:host.now()</c> returns an <c>:Instant</c> of the host's wall clock (<see cref="GesHostBuilder.WithWallClock"/>), which the host
+/// reads once per logical message, at the first call, so that every handler of the message and every call in it sees the same instant
+/// (specs/HostRuntime.md#wall-clock). A reading outside the years 0001 to 9999 is <c>nothing</c>.
+/// </para>
 /// </remarks>
 public static class GesHostLibrary
 {
@@ -48,7 +53,7 @@ public static class GesHostLibrary
     internal static bool IsOffered(IGesExternalTypeCatalog catalog) => ReferenceEquals(catalog.Resolve("HostStorage"), StorageDefinition);
 
     /// <summary>Whether the library has a function of this name and argument count.</summary>
-    internal static bool HasFunction(string name, int argumentCount) => name == "storage" && argumentCount == 0;
+    internal static bool HasFunction(string name, int argumentCount) => name is "storage" or "now" && argumentCount == 0;
 
     private sealed class CatalogOverlay(IGesExternalTypeCatalog? next) : IGesExternalTypeCatalog
     {
@@ -71,12 +76,18 @@ public static class GesHostLibrary
     private sealed class ExtensionOverlay(IGesExtensionRegistry? next) : IGesExtensionRegistry
     {
         private static readonly StorageFunction Storage = new();
+        private static readonly NowFunction Now = new();
 
         public IGesExtensionFunction? Resolve(GesExtensionReference reference)
         {
             if (reference is null) throw new ArgumentNullException(nameof(reference));
             if (reference.ExtensionName != Namespace) return next?.Resolve(reference);
-            return reference.SignatureId == "host.storage()" ? Storage : null;
+            return reference.SignatureId switch
+            {
+                "host.storage()" => Storage,
+                "host.now()" => Now,
+                _ => null
+            };
         }
     }
 
@@ -87,6 +98,11 @@ public static class GesHostLibrary
             var storage = call.Context.Storage;
             call.SetValue(GesValue.GesExternal(new StorageValue(storage.Bytes, storage.Limit)));
         }
+    }
+
+    private sealed class NowFunction : IGesExtensionFunction
+    {
+        public void Invoke(GesExtensionCall call) => call.SetValue(GesValue.TemporalOrNothing(GesBytecodeTypeKind.Instant, call.Context.WallMilliseconds));
     }
 
     /// <summary>A <c>:HostStorage</c> read by one call.</summary>

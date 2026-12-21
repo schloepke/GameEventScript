@@ -382,9 +382,11 @@ internal static class GesAstValidator
             default:
                 if (target.Kind is not (GesVerbTargetKind.Field or GesVerbTargetKind.Element)) return $"'{VerbName(verb)}' changes a number field or element.";
                 var numberType = target.Kind == GesVerbTargetKind.Element || field!.IsTypedList ? field!.ElementTypeName : field!.TypeName;
-                return numberType is "number" || numberType?.StartsWith("quantity:", StringComparison.Ordinal) == true
-                    ? null
-                    : $"'{VerbName(verb)}' changes numbers, but '{field.Name}' holds ':{numberType}'.";
+                if (numberType is "number" || numberType?.StartsWith("quantity:", StringComparison.Ordinal) == true) return null;
+                // A date or time value takes a Duration and the later or earlier of two values, but no factor (specs/Language.md#transactions).
+                if (numberType is not null && GameEventScript.Syntax.GesLiteralForms.IsTemporal(numberType))
+                    return verb == GesVerbKind.Scale ? $"'scale' changes numbers, but '{field.Name}' holds ':{numberType}', which has no factor." : null;
+                return $"'{VerbName(verb)}' changes numbers, but '{field.Name}' holds ':{numberType}'.";
         }
     }
 

@@ -84,7 +84,11 @@ internal partial class GesVirtualMachine
         ref var slot = ref storage.Field(row, field);
         // A nothing written as such stays nothing even where the cast to the field's type turns it into a value, such as Text.
         var written = (instruction.InstructionFlags & GesInstructionFlag.CheckedCast) != 0 && Register(instruction.DU).IsNothing;
-        if ((instruction.InstructionFlags & GesInstructionFlag.Element) != 0)
+        var element = (instruction.InstructionFlags & GesInstructionFlag.Element) != 0;
+        // An external store's date and time places cast what the block writes, as the replay of a change request does.
+        var cast = value;
+        if (store.External && !GesStatePlaces.CastTemporal(storage, store.StateField(field), element ? 1 : 0, GesChangeVerb.Set, ref cast)) return;
+        if (element)
         {
             if (value.IsNothing || written)
             {
@@ -94,7 +98,7 @@ internal partial class GesVirtualMachine
 
             if (ElementIndex(storage, in slot, in Register(instruction.BU)) is not { } index) return;
             var copy = CopyList(in slot);
-            copy[index] = value;
+            copy[index] = cast;
             slot.SetList(copy);
             return;
         }
@@ -108,7 +112,7 @@ internal partial class GesVirtualMachine
             return;
         }
 
-        slot = value;
+        slot = cast;
     }
 
     private void ExecuteTransactionArithmetic(in GesBytecodeInstruction instruction)
@@ -347,12 +351,14 @@ internal partial class GesVirtualMachine
 
         if (kind == GesTransactionVerbKind.Append)
         {
-            ref readonly var value = ref Register(instruction.AU);
+            var value = Register(instruction.AU);
             if (value.IsNothing)
             {
                 storage.Reject(GesTransactionReason.TypeMismatch);
                 return;
             }
+
+            if (store.External && !GesStatePlaces.CastTemporal(storage, store.StateField(field), 0, GesChangeVerb.Append, ref value)) return;
 
             if (length >= instruction.BU)
             {
@@ -805,6 +811,7 @@ internal partial class GesVirtualMachine
     // percentage adds to a quantity by its own magnitude, and a result that is not a number keeps the old value.
     internal static ArithmeticStatus Combine(GesTransactionOperator op, ref GesValue target, in GesValue operand)
     {
+        if (target.IsTemporalValue) return CombineTemporal(op, ref target, in operand);
         if (target.Kind is not (Integer or Float or Percentage) || operand.Kind is not (Integer or Float or Percentage)) return ArithmeticStatus.Mismatch;
         var result = new GesValue();
         switch (op)
@@ -855,6 +862,31 @@ internal partial class GesVirtualMachine
         }
 
         if (result.IsNothing) return ArithmeticStatus.NotANumber;
+        target = result;
+        return ArithmeticStatus.Changed;
+    }
+
+    // Applies an arithmetic verb to a date or time value (specs/Language.md#transactions): `add` and `subtract` take a Duration or a
+    // seconds Quantity as `target ± operand` does, `raise` and `lower` the later or earlier of two values of the type that compare,
+    // and `scale` none. A result that is no value of the type is a mismatch, never a dropped write.
+    private static ArithmeticStatus CombineTemporal(GesTransactionOperator op, ref GesValue target, in GesValue operand)
+    {
+        GesValue result;
+        switch (op)
+        {
+            case GesTransactionOperator.Add or GesTransactionOperator.Subtract:
+                if (!GesTemporalOperations.ReadDuration(in operand, out _, out _, out _)) return ArithmeticStatus.Mismatch;
+                result = op == GesTransactionOperator.Add ? GesTemporalOperations.Add(in target, in operand) : GesTemporalOperations.Subtract(in target, in operand);
+                break;
+            case GesTransactionOperator.Raise or GesTransactionOperator.Lower:
+                if (GesTemporalOperations.Compare(in target, in operand) is not { } order) return ArithmeticStatus.Mismatch;
+                result = (op == GesTransactionOperator.Raise ? order < 0 : order > 0) ? operand : target;
+                break;
+            default:
+                return ArithmeticStatus.Mismatch;
+        }
+
+        if (result.Kind != target.Kind) return ArithmeticStatus.Mismatch;
         target = result;
         return ArithmeticStatus.Changed;
     }

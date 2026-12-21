@@ -4,6 +4,7 @@
 using System;
 using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 using static GameEventScript.Api.GesBytecodeTypeKind;
 
 namespace GameEventScript.Runtime.Vm;
@@ -74,7 +75,7 @@ internal static class GesStatePlaces
         var type = field.Alternatives[0];
         var at = path.Step(step).Index;
         // A field set to Nothing is left out, so that the schema gives it its default.
-        if (step == path.LastStep) return Apply(storage, ref slot, at, verb, operand, field.Alternatives is [{ Kind: GesSchemaTypeKind.List, Max: { } max }] ? max : long.MaxValue, default);
+        if (step == path.LastStep) return Apply(storage, ref slot, at, verb, operand, field.Alternatives is [{ Kind: GesSchemaTypeKind.List, Max: { } max }] ? max : long.MaxValue, default, field);
         if (at == 0) return WriteInto(storage, type.Reference!, ref slot, path, step + 1, verb, operand);
         if (GesVirtualMachine.ElementIndex(storage, in slot, GesValue.GesInteger(at)) is not { } position) return false;
         var item = slot.AsList()[position];
@@ -160,8 +161,11 @@ internal static class GesStatePlaces
 
     // Applies a verb to a field's value or to one element of its List; returns whether it wrote the value, which is always a
     // new one. `bound` is the most elements an append may leave, `fallback` the value a field set to Nothing takes.
-    internal static bool Apply(GesStorage storage, ref GesValue slot, int index, GesChangeVerb verb, in GesValue operand, long bound, in GesValue fallback)
+    // `field` is the schema's field of an external store, whose date and time places cast what `set` and `append` write.
+    internal static bool Apply(GesStorage storage, ref GesValue slot, int index, GesChangeVerb verb, in GesValue written, long bound, in GesValue fallback, GesResolvedField? field = null)
     {
+        var operand = written;
+        if (!CastTemporal(storage, field, index, verb, ref operand)) return false;
         if (index > 0)
         {
             var element = default(GesValue);
@@ -220,6 +224,25 @@ internal static class GesStatePlaces
         }
 
         slot.SetList(combined);
+        return true;
+    }
+
+    // The operand a `set` or `append` writes at a date or time place of a schema, cast to the place's type
+    // (specs/Language.md#transactions): Text in another form or a value of another kind rejects the block as a type mismatch, and
+    // Nothing stays Nothing. Returns false when it rejects.
+    internal static bool CastTemporal(GesStorage storage, GesResolvedField? field, int index, GesChangeVerb verb, ref GesValue operand)
+    {
+        if (field is null || operand.IsNothing || verb is not (GesChangeVerb.Set or GesChangeVerb.Append) || field.Alternatives is not [var type]) return true;
+        if (index > 0 || verb == GesChangeVerb.Append)
+        {
+            if (type.Kind != GesSchemaTypeKind.List || type.Element is not [var element]) return true;
+            type = element;
+        }
+
+        if (!GesSchemaTypeNames.IsTemporal(type.Kind)) return true;
+        var cast = GesTemporalOperations.Cast(in operand, GesSchemaValues.BytecodeKind(type.Kind));
+        if (cast.IsNothing) return Rejected(storage, GesTransactionReason.TypeMismatch);
+        operand = cast;
         return true;
     }
 

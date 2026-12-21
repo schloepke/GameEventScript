@@ -1563,6 +1563,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Swift writes binary64 values from 1e15 up to below 1e17 in plain digits, as C# does, in product JSON, `as :Text`,
   `hash(#ges)` and hashed change bases; it used an exponent above 2^53. `MessageFormat.md` now states this
   number writing rule, and the content hash and change bases cite it.
+- Swift frees the `GesSchema` of a recursive schema, one holding a List with `depth` of itself, once nothing holds it: its
+  List element held the schema itself, so it was never freed. A field type's link that would close such a cycle of
+  references between the schemas and handle types of a set is now weak; it gives the same object while the set or the
+  object holding it lives, and nil only after both were freed.
 
 ## [0.6.0] — 2026-11-23
 

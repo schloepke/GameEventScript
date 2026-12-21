@@ -119,10 +119,10 @@ public struct GesSchemaType: Sendable {
     /// z, x and y of a Poly, or x, y and the radius of a Disc.
     public let axes: [GesSchemaAxisInfo]
     /// The schema a `.reference` refers to, or that a `.type` written `:Type of :Name` names.
-    public let schema: GesSchema?
+    public var schema: GesSchema? { schemaLink.target }
     /// The handle type of a `.handle`, the key type of a handle Map, or the handle type a `.type` written `:Type of @Name`
     /// names; nil for every other type.
-    public let handleType: GesHandleType?
+    public var handleType: GesHandleType? { handleTypeLink.target }
     /// The kind of type a `.type` holds; `.any` for every other type (specs/Schemas.md#dependent-fields).
     public let bound: GesSchemaTypeBound
     /// The named type a `.type` written `:Type of :Name` names, `type :Name as ...`, or an empty string; a schema it names is
@@ -155,13 +155,56 @@ public struct GesSchemaType: Sendable {
     /// Whether a handle is written `@Name~` and carries its version.
     public let isVersioned: Bool
     /// The projection a handle written `@Name(:P)` reads through; nil for every other type (specs/Schemas.md#projections).
-    public let projection: GesSchema?
+    public var projection: GesSchema? { projectionLink.target }
 
     /// The filtered projection of a handle written `@Name in :P`, whose rule the entry a document names passes when a store is
     /// read; the handle itself keeps its full view. Nil for every other type (specs/Schemas.md#restricted-handles).
-    public let within: GesSchema?
+    public var within: GesSchema? { withinLink.target }
 
-    init(_ type: GesResolvedType) {
+    // The links to the schemas and handle types of the set that the four properties above give.
+    private let schemaLink: Link<GesSchema>
+    private let handleTypeLink: Link<GesHandleType>
+    private let projectionLink: Link<GesSchema>
+    private let withinLink: Link<GesSchema>
+
+    // A field type's link to a schema or handle type of its set. It holds the target strongly, unless the link would close a
+    // cycle of strong references between the public objects of the set (`GesSchemaSet.cycleLinks`): a field of a handle
+    // type's state or projection that holds a handle of that type, its state or projection (both held by the type), or a
+    // recursive schema. Such a link is weak, since Swift frees no cycle; C# holds it strongly, as its collector frees cycles.
+    // The target of a weak link is held along the cycle by the object that the link points back to: while the set or that
+    // object lives, the link gives the same object as a strong one would; once both are freed it gives nil, never a freed
+    // object. Field types are read when describing or generating code, never when a host reads a state.
+    private enum Link<Target: AnyObject & Sendable>: Sendable {
+        case owned(Target?)
+        case cycle(WeakTarget<Target>)
+
+        var target: Target? {
+            switch self {
+            case .owned(let target): target
+            case .cycle(let link): link.target
+            }
+        }
+
+        // The link to `target`, which `resolved` declares: weak when the declaration's links to `resolved` close a cycle.
+        init(_ target: Target?, _ resolved: AnyObject?, _ cycles: Set<ObjectIdentifier>) {
+            if let target, let resolved, cycles.contains(ObjectIdentifier(resolved)) {
+                self = .cycle(WeakTarget(target))
+            } else {
+                self = .owned(target)
+            }
+        }
+    }
+
+    // The weak side of a link; immutable after its creation, so it can be shared between threads.
+    private final class WeakTarget<Target: AnyObject & Sendable>: @unchecked Sendable {
+        weak var target: Target?
+
+        init(_ target: Target) { self.target = target }
+    }
+
+    // A type outside a declaration, such as a named type, links its targets strongly; a field type of a declaration takes the
+    // targets whose links close a cycle from `cycles`.
+    init(_ type: GesResolvedType, _ cycles: Set<ObjectIdentifier> = []) {
         kind = type.kind
         unit = type.unit
         let constraints = type.constraints
@@ -180,14 +223,16 @@ public struct GesSchemaType: Sendable {
         max = type.max
         isUntrimmed = type.untrimmed
         isExact = type.exact
-        element = (type.element ?? []).map(GesSchemaType.init)
+        element = (type.element ?? []).map { GesSchemaType($0, cycles) }
         depth = type.depth
         axes = (type.axes ?? []).map(GesSchemaAxisInfo.init)
-        schema = type.reference?.schema ?? type.boundSchema?.schema
-        handleType = type.handle?.publicType ?? type.boundHandle?.publicType
+        let schema = type.reference?.schema != nil ? type.reference : type.boundSchema
+        schemaLink = Link(schema?.schema, schema, cycles)
+        let handle = type.handle?.publicType != nil ? type.handle : type.boundHandle
+        handleTypeLink = Link(handle?.publicType, handle, cycles)
         isVersioned = type.versioned
-        projection = type.projection?.schema
-        within = type.within?.schema
+        projectionLink = Link(type.projection?.schema, type.projection, cycles)
+        withinLink = Link(type.within?.schema, type.within, cycles)
         bound = type.bound
         boundType = type.boundNamed
         anchorKind = type.anchor
@@ -270,13 +315,13 @@ public struct GesSchemaFieldInfo: Sendable {
     /// The value the field takes when a value or document leaves it out, or nil when it has none.
     public let defaultValue: GesSchemaDefaultInfo?
 
-    init(_ field: GesResolvedField) {
+    init(_ field: GesResolvedField, _ cycles: Set<ObjectIdentifier>) {
         name = field.name
         isUnlabeled = field.unlabeled
         isOptional = field.marker == .optional
         isKey = field.marker == .key
         block = field.block
-        alternatives = field.alternatives.map(GesSchemaType.init)
+        alternatives = field.alternatives.map { GesSchemaType($0, cycles) }
         defaultValue = field.defaultValue.map(GesSchemaDefaultInfo.init)
     }
 }
@@ -560,15 +605,16 @@ public final class GesSchema: @unchecked Sendable {
         try GesSchemaSet.check(try GesSchemaSet.readDocument(text), declaration, parameters, names)
     }
 
-    // Declarations can refer to each other, so the sets are filled once every declaration has its object.
-    func complete() throws {
+    // Declarations can refer to each other, so the sets are filled once every declaration has its object. `cycles` holds the
+    // declarations and handles that the field types link weakly (`GesSchemaSet.cycleLinks`).
+    func complete(_ cycles: Set<ObjectIdentifier>) throws {
         var declarations: [GesResolvedDeclaration] = []
         var reached: [String: GesSchemaTypeSyntax] = [:]
         try GesSchemaCanonical.reach(declaration, &declarations, &reached)
         parameters = reached.keys.sorted(by: GesText.scalarLess).map { GesSchemaParameterInfo(name: $0, kind: reached[$0]!.kind, unit: reached[$0]!.unit) }
         hash = GesSchemaCanonical.hash(try GesSchemaCanonical.form(declaration))
         declaration.schemaHash = hash
-        fields = declaration.fields.map(GesSchemaFieldInfo.init)
+        fields = declaration.fields.map { GesSchemaFieldInfo($0, cycles) }
         computedFields = declaration.computed.map(GesSchemaComputedFieldInfo.init)
         constants = declaration.lets.map(GesSchemaConstantInfo.init)
         members = declaration.members.map { $0.schema! }

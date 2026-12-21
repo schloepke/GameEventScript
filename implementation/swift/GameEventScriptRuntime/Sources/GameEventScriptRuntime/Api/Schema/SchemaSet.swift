@@ -135,7 +135,8 @@ public final class GesSchemaSet: @unchecked Sendable {
             declaration.schema = schema
             return schema
         }
-        for schema in schemas { try schema.complete() }
+        let cycles = Self.cycleLinks(ordered, orderedHandles)
+        for schema in schemas { try schema.complete(cycles[ObjectIdentifier(schema.declaration)] ?? []) }
         for type in handleTypes {
             type.completeLinkHash()
             if type.isKeyed && type.livesWithRoot { type.root!.ruledTypes.append(type.name) }
@@ -150,6 +151,131 @@ public final class GesSchemaSet: @unchecked Sendable {
         }
         for network in networks { networksByName[network.name] = network }
         self.networks = networks
+    }
+
+    // The links of field types that would close a cycle of strong references between the public objects of the set, by the
+    // declaration whose fields hold them, as the declarations and handles they name (`GesSchemaType.Link`). The objects are
+    // the nodes: a handle type holds its root, its state and its projections, a schema the schemas it takes and its members,
+    // all strongly; these links form no cycle. A field type links the schemas, projections and handle types it names; such a
+    // link is weak when it lies in a cycle and points back in an order in which every type comes before its state, its
+    // projections and its root, each earlier handle type before a later one: the strong links then form no cycle either.
+    private static func cycleLinks(_ declarations: [GesResolvedDeclaration], _ handles: [GesResolvedHandle]) -> [ObjectIdentifier: Set<ObjectIdentifier>] {
+        var nodes: [ObjectIdentifier: Int] = [:]
+        var objects: [AnyObject] = []
+        for handle in handles {
+            nodes[ObjectIdentifier(handle)] = objects.count
+            objects.append(handle)
+        }
+        for declaration in declarations {
+            nodes[ObjectIdentifier(declaration)] = objects.count
+            objects.append(declaration)
+        }
+        let count = objects.count
+        var held = [[Int]](repeating: [], count: count)
+        var links = [[Int]](repeating: [], count: count)
+
+        func add(_ target: AnyObject?, _ list: inout [Int]) {
+            if let target, let node = nodes[ObjectIdentifier(target)], !list.contains(node) { list.append(node) }
+        }
+
+        func linkTypes(_ types: [GesResolvedType], _ list: inout [Int]) {
+            for type in types {
+                add(type.reference?.schema != nil ? type.reference : type.boundSchema, &list)
+                add(type.handle?.publicType != nil ? type.handle : type.boundHandle, &list)
+                add(type.projection, &list)
+                add(type.within, &list)
+                if let element = type.element { linkTypes(element, &list) }
+            }
+        }
+
+        for (index, handle) in handles.enumerated() {
+            add(handle.root, &held[index])
+            if let state = handle.state {
+                add(state, &held[index])
+                for declaration in declarations where declaration.narrows(state) { add(declaration, &held[index]) }
+            }
+        }
+        for (offset, declaration) in declarations.enumerated() {
+            let index = handles.count + offset
+            for take in declaration.takes { add(take.schema, &held[index]) }
+            for member in declaration.members { add(member, &held[index]) }
+            for field in declaration.fields { linkTypes(field.alternatives, &links[index]) }
+        }
+        let component = components(count) { held[$0] + links[$0] }
+        // Positions in an order of the held links, from a walk that starts at the handle types in reverse source order and
+        // numbers each node down from the end once its held targets are numbered.
+        var position = [Int](repeating: -1, count: count)
+        var next = count
+        for start in Array((0..<handles.count).reversed()) + Array(handles.count..<count) where position[start] < 0 {
+            var walk = [(node: start, edge: 0)]
+            position[start] = Int.max
+            while let (node, edge) = walk.last {
+                if edge < held[node].count {
+                    walk[walk.count - 1].edge += 1
+                    let target = held[node][edge]
+                    if position[target] < 0 {
+                        position[target] = Int.max
+                        walk.append((target, 0))
+                    }
+                } else {
+                    walk.removeLast()
+                    next -= 1
+                    position[node] = next
+                }
+            }
+        }
+        var result: [ObjectIdentifier: Set<ObjectIdentifier>] = [:]
+        for node in 0..<count {
+            for target in links[node] where component[target] == component[node] && position[target] <= position[node] {
+                result[ObjectIdentifier(objects[node]), default: []].insert(ObjectIdentifier(objects[target]))
+            }
+        }
+        return result
+    }
+
+    // The strongly connected component of each of `count` nodes (Tarjan's algorithm, without recursion).
+    private static func components(_ count: Int, _ targets: (Int) -> [Int]) -> [Int] {
+        var order = [Int](repeating: -1, count: count)
+        var low = [Int](repeating: 0, count: count)
+        var component = [Int](repeating: -1, count: count)
+        var stack: [Int] = []
+        var counter = 0
+        var components = 0
+        for start in 0..<count where order[start] < 0 {
+            var walk: [(node: Int, edges: [Int], edge: Int)] = []
+
+            func enter(_ node: Int) {
+                order[node] = counter
+                low[node] = counter
+                counter += 1
+                stack.append(node)
+                walk.append((node, targets(node), 0))
+            }
+
+            enter(start)
+            while let (node, edges, edge) = walk.last {
+                if edge < edges.count {
+                    walk[walk.count - 1].edge += 1
+                    let target = edges[edge]
+                    if order[target] < 0 {
+                        enter(target)
+                    } else if component[target] < 0 {
+                        low[node] = min(low[node], order[target])
+                    }
+                } else {
+                    walk.removeLast()
+                    if let parent = walk.last?.node { low[parent] = min(low[parent], low[node]) }
+                    if low[node] == order[node] {
+                        while let member = stack.popLast() {
+                            component[member] = components
+                            if member == node { break }
+                        }
+                        components += 1
+                    }
+                }
+            }
+        }
+        return component
     }
 
     /// Composes the schemas a schema takes before it, so that it copies their complete fields; `with` must not form a cycle.

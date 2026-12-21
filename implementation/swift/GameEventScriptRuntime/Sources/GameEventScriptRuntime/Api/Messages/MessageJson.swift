@@ -281,6 +281,9 @@ final class GesMessageJsonCodec {
         case .type: return Self.typed("Type", [("value", .text(value.typeReference!.text))])
         case .message: return Self.typed("Message", [("value", try encodeMessage(value.messageValue!, depth + 1))])
         case .handle: return try encodeHandle(value.handleValue!, depth)
+        // Date and time values write their canonical ISO 8601 text (specs/MessageFormat.md).
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            return Self.typed(GesValue.temporalTypeName(value.kind), [("value", .text(value.temporalIso))])
         }
     }
 
@@ -395,6 +398,13 @@ final class GesMessageJsonCodec {
             let z = try Self.number(get("z")).asNumber
             let unit = try Self.unit(get("unit"))
             return type == "Vector" ? .vector(x: x, y: y, z: z, unit: unit) : .point(x: x, y: y, z: z, unit: unit)
+        case "Instant", "DateTime", "Date", "Time", "YearWeek", "YearMonth", "Duration":
+            try fields("value")
+            let text = try Self.string(get("value"))
+            // Only the canonical text reads, as for every other value object.
+            let temporal = GesTemporalOperations.fromText(GesValue.temporalKind(GesExternalTypeNames.kind(type)!)!, text)
+            if temporal.isNothing || temporal.temporalIso != text { throw GesJson.error() }
+            return temporal
         case "Bytes":
             try fields("base64")
             guard let bytes = Base64.decode(try Self.string(get("base64"))) else { throw GesJson.error() }

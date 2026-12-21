@@ -138,9 +138,14 @@ extension GesVirtualMachine {
         }
     }
 
-    // A delay is a seconds Quantity rounded up to whole microseconds; negative or unrepresentable delays fail.
+    // A delay is a seconds Quantity rounded up to whole microseconds, or an exact Duration of its milliseconds
+    // (specs/Semantics/Time.md#exact-durations-and-time-quantities); negative, calendar or unrepresentable delays fail.
     private func readDelay(_ register: UInt16) -> Int64? {
         let index = frameStart + Int(register)
+        if registers[index].kind == .duration {
+            guard registers[index].isPayloadFree, registers[index].temporalCount >= 0 else { return nil }
+            return registers[index].temporalCount * 1000
+        }
         guard registers[index].unit == .second && (registers[index].kind == .integer || registers[index].kind == .float) else { return nil }
         if registers[index].kind == .integer {
             let value = registers[index].integerValue!

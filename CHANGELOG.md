@@ -11,7 +11,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
-- Date and time values (specs/Semantics/Time.md), in the C# port so far: seven built-in types `:Instant`, `:DateTime`,
+- Date and time values (specs/Semantics/Time.md): seven built-in types `:Instant`, `:DateTime`,
   `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration`, without time zones, over the years 0001 to 9999 in
   milliseconds. They read the ISO 8601 extended and basic forms, week and ordinal dates and offsets (`:Date("2026-12-16")`,
   `"20261216" as :Date`, `:Instant("2026-12-16T10:30+01:00")`, `:Duration("P1Y2M3DT4H")`) and write only the extended form;
@@ -24,8 +24,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `{"type":"Date","value":"2026-12-16"}` and reads only that canonical text. Constant arguments that make no value are
   `validate.invalidTypeConstructor`. C# has the value types `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`,
   `GesYearMonth` and `GesDuration` with parsing, text, parts, arithmetic and `DateOnly`-compatible day numbers, and
-  `GesValue` factories and accessors. Bytecode gains the type kinds `0x40..0x46` and `ConstructData` up to eight
-  parameters; existing Programs stay byte-identical.
+  `GesValue` factories and accessors; Swift has the same value types as `Codable` structs with throwing initializers,
+  `adding`/`subtracting` and `GesValue.date(_:)` and its siblings. Bytecode gains the type kinds `0x40..0x46` and
+  `ConstructData` up to eight parameters; existing Programs stay byte-identical.
 - Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
   type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
   tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and

@@ -43,6 +43,8 @@ enum GesComparison {
         let left = rank(a.kind)
         let right = rank(b.kind)
         if left != right { return left < right ? -1 : 1 }
+        // Date and time values by kind, then count; Durations by months, days, milliseconds (specs/Semantics/Determinism.md#date-and-time-values).
+        if a.isTemporalValue { return GesTemporalOperations.sortCompare(a, b) }
         if let av = a.textValue, let bv = b.textValue { return GesText.scalarEqual(av, bv) ? 0 : GesText.scalarLess(av, bv) ? -1 : 1 }
         if let av = a.spatialValue, let bv = b.spatialValue {
             if a.unit != b.unit { return nil }
@@ -59,6 +61,11 @@ enum GesComparison {
 
     static func extreme(_ a: GesValue, _ b: GesValue, maximum: Bool) -> GesValue {
         if a.isNothing || b.isNothing { return .nothing }
+        // Date and time values take part only within one ordered type (specs/Semantics/Time.md#comparison).
+        if a.isTemporalValue || b.isTemporalValue {
+            guard let order = GesTemporalOperations.compare(a, b) else { return .nothing }
+            return (maximum ? order < 0 : order > 0) ? b : a
+        }
         let comparison: Int
         if (a.numericOnly || a.kind == .boolean) && (b.numericOnly || b.kind == .boolean) {
             if a.unit != b.unit { return .nothing }
@@ -169,6 +176,7 @@ enum GesComparison {
         case .map: 12
         case .dice: 13
         case .bytes: 14
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: 15
         default: 8
         }
     }

@@ -20,6 +20,10 @@ Two negative controls require rejection of a missing response and a changed valu
 kind. Invalid input and external-to-Record export are checked by the shared
 Markdown suites, not duplicated in this integration script.
 
+The date and time vectors of [temporal-json.md](../suites/api/temporal-json.md)
+(optional capability `temporal`) are exchanged the same way between the parties
+that implement them, C# and Swift; the TypeScript client takes no part in them yet.
+
 `--skip-build` reuses the adapters built by `scripts/test-swift.sh`. That script
 runs this gate after native compilation, independent Runtime acceptance, and the
 numeric text exchange gate. Inputs, outputs and `summary.json` are written below

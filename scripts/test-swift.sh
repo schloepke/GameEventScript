@@ -131,9 +131,8 @@ run_conformance() {
     swift_test Conformance GameEventScriptConformance "$ges_scratch" release
     # Debug frames are several times larger, so the nesting limits must also fit the 512 KB stack there.
     swift_test Conformance GameEventScriptConformance "$ges_root/artifacts/swift/conformance-debug" debug --filter CompilerStackDepthTests
-    # UI-6 phase B removes the --allow-skip temporal options: until then the Swift port skips the cases that need temporal.
     ges_step "python3 conformance runner --kind supported" python3 "$ges_root/conformance/runner/main.py" run --kind supported \
-        --allow-skip temporal --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
+        --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
         --adapter "$ges_scratch/release/ges-conformance-adapter"
     ges_step "python3 test-performance-correctness.py" python3 "$ges_root/scripts/test-performance-correctness.py" \
         --profile swift-6.4-release-macos27-arm64-m3max \
@@ -143,10 +142,13 @@ run_conformance() {
     ges_step "python3 verify-swift-dispatch.py --self-test" python3 "$ges_root/scripts/verify-swift-dispatch.py" --self-test
     ges_step "python3 verify-swift-dispatch.py" python3 "$ges_root/scripts/verify-swift-dispatch.py" "$ges_scratch/release/ges-conformance-adapter"
     ges_step "python3 test-swift-runtime-controls.py" python3 "$ges_root/scripts/test-swift-runtime-controls.py"
-    ges_step "python3 test-swift-runtime.py" python3 "$ges_root/scripts/test-swift-runtime.py" --allow-skip temporal
+    ges_step "python3 test-swift-runtime.py" python3 "$ges_root/scripts/test-swift-runtime.py"
     ges_step "python3 adapter/tests/test_adapter.py" python3 "$ges_root/implementation/swift/GameEventScriptConformance/adapter/tests/test_adapter.py" --adapter "$ges_scratch/release/ges-conformance-adapter"
 
     ges_step "python3 test-number-text-roundtrip.py --skip-build" python3 "$ges_root/scripts/test-number-text-roundtrip.py" --skip-build
+
+    ges_step "python3 test-temporal-text-roundtrip.py --self-test" python3 "$ges_root/scripts/test-temporal-text-roundtrip.py" --self-test
+    ges_step "python3 test-temporal-text-roundtrip.py --skip-build" python3 "$ges_root/scripts/test-temporal-text-roundtrip.py" --skip-build
 
     ges_step "python3 test-message-json-roundtrip.py --skip-build" python3 "$ges_root/scripts/test-message-json-roundtrip.py" --skip-build
 

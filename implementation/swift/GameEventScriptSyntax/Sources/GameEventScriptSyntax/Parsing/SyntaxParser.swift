@@ -351,7 +351,10 @@
         return take().text
     }
 
-    static let builtinTypeNames: Set<String> = ["Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record"]
+    static let builtinTypeNames: Set<String> = [
+        "Nothing", "Number", "Boolean", "Percentage", "Vector", "Point", "Series", "Tag", "Text", "List", "Range", "Message", "Handler", "HandlerSet", "Type", "Map", "Dice", "Bytes", "Record", "Instant", "DateTime", "Date", "Time", "YearWeek",
+        "YearMonth", "Duration",
+    ]
 
     // A unit number covers `3/s` in `m^3/s`.
     static let quantityUnitKinds: Set<GesTokenKind> = [.identifier, .message, .operatorDivide, .operatorMultiply, .operatorPower, .superscriptInteger, .float, .unitNumber]

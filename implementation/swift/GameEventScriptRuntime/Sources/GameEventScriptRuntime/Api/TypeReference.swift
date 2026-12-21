@@ -116,7 +116,10 @@ public struct GesTypeReference: Hashable, Sendable, CustomStringConvertible {
 
     // These shared payloads hold only immutable references, never host values or VM objects.
     nonisolated(unsafe) private static let builtIns: [String: GesValueObject<GesTypeReference>] = Dictionary(
-        uniqueKeysWithValues: ["Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type"].map {
+        uniqueKeysWithValues: [
+            "Boolean", "Number", "Percentage", "Vector", "Point", "Series", "Range", "Message", "Handler", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type", "Instant", "DateTime", "Date", "Time", "YearWeek", "YearMonth",
+            "Duration",
+        ].map {
             ($0, GesValueObject(Self(kind: .builtIn, name: $0, unit: .none, projection: nil, text: ":" + $0)))
         }
     )

@@ -70,7 +70,8 @@ extension GesCompiler {
             case ("ConstructData", .constructor(let type, let args)):
                 valid =
                     ["record", "series", "handlerSet"].contains(type)
-                    || ["number", "range", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler"].contains(type) && (args.count != 1 || args[0].label != "_")
+                    || ["number", "range", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler", "instant", "dateTime", "date", "time", "yearWeek", "yearMonth", "duration"].contains(type)
+                        && (args.count != 1 || args[0].label != "_")
             default: valid = false
             }
             if !valid { throw assemblyFailure(line.location, "Operand does not match symbolic instruction.", line.name) }
@@ -188,6 +189,7 @@ extension GesCompiler {
             "nothing": .nothing, "boolean": .boolean, "percentage": .percentage, "vector": .vector, "point": .point, "series": .series, "tag": .tag, "text": .text, "list": .list, "range": .range, "message": .message, "handler": .handler,
             "type": .type,
             "handlerSet": .handlerSet, "map": .map, "dice": .dice, "bytes": .bytes,
+            "instant": .instant, "dateTime": .dateTime, "date": .date, "time": .time, "yearWeek": .yearWeek, "yearMonth": .yearMonth, "duration": .duration,
         ]
         if name == "Number" { return Int(GesBytecodeTypeKind.float.rawValue) }
         guard let type = types[GesLiteralForms.formName(name)] else { throw assemblyFailure(e.location, "Unknown assembly type.", name) }

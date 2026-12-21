@@ -51,6 +51,20 @@ enum GesValueKind: Hashable {
     case series
     /// A host-provided external value.
     case external
+    /// Instant: milliseconds since 1970-01-01T00:00Z in the numeric word.
+    case instant
+    /// Date and time of day without a zone: milliseconds since 1970-01-01T00:00.
+    case dateTime
+    /// Calendar day: days since 1970-01-01.
+    case date
+    /// Time of day: milliseconds since midnight.
+    case time
+    /// ISO week: weeks since the week of 1970-01-01.
+    case yearWeek
+    /// Month of a year: months since 1970-01.
+    case yearMonth
+    /// Duration: milliseconds in the numeric word, months and days in a payload when either is not zero.
+    case duration
 }
 
 /// An immutable vector or point's binary64 coordinates.
@@ -188,6 +202,13 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .type: .type
         case .handlerSet: .handlerSet
         case .series: .series
+        case .instant: .instant
+        case .dateTime: .dateTime
+        case .date: .date
+        case .time: .time
+        case .yearWeek: .yearWeek
+        case .yearMonth: .yearMonth
+        case .duration: .duration
         }
     }
 
@@ -428,6 +449,32 @@ public struct GesValue: Hashable, CustomStringConvertible {
         let storage = GesExternalStorage(value: value)
         setObject(.external, storage)
     }
+
+    // The date and time values (specs/Semantics/Time.md) keep their count in the numeric word: milliseconds of an Instant
+    // or DateTime, days of a Date, milliseconds of a Time, weeks of a YearWeek, months of a YearMonth and the milliseconds
+    // of a Duration, whose months and days stand in a shared payload when either is not zero.
+    @inline(__always)
+    mutating func setTemporal(_ kind: GesValueKind, _ count: Int64) {
+        storageKind = kind
+        valueUnit = .none
+        flags = Self.hasValueFlag
+        numericBits = UInt64(bitPattern: count)
+        releaseObject()
+    }
+
+    mutating func setDuration(months: Int64, days: Int64, milliseconds: Int64) {
+        if months == 0 && days == 0 {
+            setTemporal(.duration, milliseconds)
+            return
+        }
+        setObject(.duration, GesValueObject(GesDurationParts(months: months, days: days)))
+        numericBits = UInt64(bitPattern: milliseconds)
+    }
+
+    /// The count of a date or time value, the milliseconds of a Duration.
+    var temporalCount: Int64 { Int64(bitPattern: numericBits) }
+    /// The months and days of a Duration; zero for every other value.
+    var durationParts: GesDurationParts { storageKind == .duration && object != nil ? payload(GesDurationParts.self) : GesDurationParts(months: 0, days: 0) }
 
     mutating func setIterator(_ value: GesIterator) {
         setObject(.nothing, value, hasValue: false)
@@ -902,6 +949,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .handlerSet: return a.handlerSetPayload == b.handlerSetPayload
         case .series: return a.seriesValue == b.seriesValue
         case .external: return a.externalStorage == b.externalStorage
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth: return a.numericBits == b.numericBits
+        case .duration: return a.numericBits == b.numericBits && a.durationParts == b.durationParts
         }
     }
 
@@ -930,6 +979,9 @@ public struct GesValue: Hashable, CustomStringConvertible {
         case .handlerSet: hasher.combine(handlerSetPayload!)
         case .series: hasher.combine(seriesValue!)
         case .external: hasher.combine(externalStorage!)
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            hasher.combine(numericBits)
+            hasher.combine(durationParts)
         }
     }
 
@@ -1010,6 +1062,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
             let value = seriesValue!
             return ":Series(\(value.signatureID), offset: \(value.offset))"
         case .external: return "Custom"
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: return temporalText
         }
     }
 

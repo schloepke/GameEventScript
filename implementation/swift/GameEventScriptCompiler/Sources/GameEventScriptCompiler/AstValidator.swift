@@ -395,12 +395,18 @@ final class GesAstValidator {
 
     // A built-in constructor type or a quantity with a known unit.
     static func builtinConstructorType(_ type: String) -> Bool {
-        ["nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "handlerSet", "type", "map", "dice", "bytes"].contains(type)
+        [
+            "nothing", "tag", "text", "percentage", "vector", "point", "boolean", "number", "numeric", "series", "list", "range", "message", "handler", "handlerSet", "type", "map", "dice", "bytes", "instant", "dateTime", "date", "time", "yearWeek",
+            "yearMonth", "duration",
+        ].contains(type)
             || type.hasPrefix("quantity:") && GesCompilerSupport.quantityUnit(String(type.dropFirst(9))) != nil
     }
 
     func knownType(_ type: String) -> Bool {
-        ["record", "number", "numeric", "nothing", "boolean", "percentage", "vector", "point", "series", "tag", "text", "list", "range", "message", "handler", "map", "dice", "bytes", "unit", "integer", "fractional"].contains(type)
+        [
+            "record", "number", "numeric", "nothing", "boolean", "percentage", "vector", "point", "series", "tag", "text", "list", "range", "message", "handler", "map", "dice", "bytes", "unit", "integer", "fractional", "instant", "dateTime", "date",
+            "time", "yearWeek", "yearMonth", "duration",
+        ].contains(type)
             || type.hasPrefix("quantity:")
             || records[type] != nil || schemaTypes[type] != nil || catalog?.types.contains { $0.name == type } == true
     }
@@ -776,6 +782,10 @@ final class GesAstValidator {
                 handleTypeName(type, e.location)
             }
         case .cast(let value, let type):
+            // A constant that is no value of a date or time type is an error (specs/Semantics/Time.md#binding-errors).
+            if let name = GesCompilerSupport.temporalTypeName(type), Self.constantTemporal(e)?.isNothing == true {
+                report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: "The constant is no value of ':\(name)'.")
+            }
             if type == "record" { report("validate.invalidTypeConstructor", e.location, symbol: "record", kind: .type, message: "':Record' is no cast target; use ':Record(type, fields)' to build a Record.") }
             // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).
             if GesHandleTypeNames.isHandleType(type) {
@@ -816,9 +826,16 @@ final class GesAstValidator {
 
     private func sendDelay(_ delay: GesExpression, _ types: [String: String]) {
         let type = infer(delay, types)
+        // An exact Duration delays as its milliseconds; a calendar one has no fixed length (specs/Semantics/Time.md#exact-durations-and-time-quantities).
+        if type == "duration" {
+            if let constant = Self.constantTemporal(delay), GesCompilerSupport.isCalendarDuration(constant) {
+                report("validate.invalidTypeConstructor", delay.location, symbol: "Duration", kind: .type, message: "Send delay requires an exact Duration without months or days.")
+            }
+            return
+        }
         let time = type.hasPrefix("quantity:") && GesCompilerSupport.quantityUnit(String(type.dropFirst(9))) == .second
         if !time && !["unknown", "other", "nothing"].contains(type) {
-            report("validate.invalidTypeConstructor", delay.location, symbol: "Quantity(s)", kind: .type, message: "Send delay requires a time quantity, for example 0.2s.")
+            report("validate.invalidTypeConstructor", delay.location, symbol: "Quantity(s)", kind: .type, message: "Send delay requires a time quantity or an exact Duration, for example 0.2s or :Duration(\"PT0.2S\").")
         }
     }
 
@@ -1085,11 +1102,44 @@ final class GesAstValidator {
         }
     }
 
+    // The date and time forms: their argument shape, and constant arguments that make no value (specs/Semantics/Time.md#binding-errors).
+    private func temporalConstructor(_ type: String, _ name: String, _ args: [GesArgument], _ e: GesExpression) {
+        func invalid(_ message: String) { report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type, message: message) }
+
+        if !GesCompilerSupport.dataArguments(type, args.map(\.label)) { return invalid("Invalid ':\(name)' arguments; see the forms of specs/Semantics/Time.md#constructors.") }
+        for argument in args where argument.label == "offset" {
+            if let offset = GesAstOptimizer.evaluate(argument.value), !GesCompilerSupport.isTemporalOffset(offset) {
+                return invalid("An offset is 'Z', '+hh:mm', '-hhmm' or '+hh' Text, an exact Duration or a seconds Quantity of whole minutes under 24 hours.")
+            }
+        }
+        if Self.constantTemporal(e)?.isNothing == true { invalid("The constant arguments make no ':\(name)' value.") }
+    }
+
+    // The value of a date or time constructor or cast whose arguments are all constants; nil when one is not.
+    static func constantTemporal(_ e: GesExpression) -> GesValue? {
+        switch e.kind {
+        case .cast(let value, let type) where GesCompilerSupport.temporalTypeName(type) != nil:
+            return constantOperand(value).flatMap { GesCompilerSupport.temporalCast($0, type) }
+        case .constructor(let type, let args) where GesCompilerSupport.temporalTypeName(type) != nil:
+            var values: [GesValue] = []
+            for argument in args {
+                guard let value = constantOperand(argument.value) else { return nil }
+                values.append(value)
+            }
+            return GesCompilerSupport.temporalConstruct(type, args.map(\.label), values)
+        default:
+            return nil
+        }
+    }
+
+    private static func constantOperand(_ e: GesExpression) -> GesValue? { GesAstOptimizer.evaluate(e) ?? constantTemporal(e) }
+
     private func constructor(_ type: String, _ args: [GesArgument], _ e: GesExpression, _ types: [String: String]) {
         func invalid() { report("validate.invalidTypeConstructor", e.location, symbol: type, kind: .type) }
 
         if ["__split", "__splitWhitespace"].contains(type) { return }
         if type == "handlerSet" { return handlerSetConstructor(args, e) }
+        if let name = GesCompilerSupport.temporalTypeName(type) { return temporalConstructor(type, name, args, e) }
         if ["record", "range", "series", "number", "message", "nothing", "percentage", "boolean", "text", "tag", "list", "map", "dice", "bytes", "handler"].contains(type) {
             if type == "message" {
                 var isLiteral = false

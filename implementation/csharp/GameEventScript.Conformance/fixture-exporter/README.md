@@ -32,6 +32,12 @@ adapter for the [bidirectional numeric text gate](../../../../conformance/cross-
 It executes casts in the VM and returns exact numeric identities and formatted
 text; its caller writes all temporary inputs and results below `artifacts`.
 
+`--temporal-text <input.json> <output.json>` is the matching adapter for the
+[bidirectional date and time text gate](../../../../conformance/cross-language/TemporalTextRoundtrip.md),
+used by `scripts/test-temporal-text-roundtrip.py`. It builds each value from its
+parts through the public API, writes it with `.iso` and `as :Text` and reads texts
+with every temporal cast and `parse strict` in the VM.
+
 `--binary-fuzz <input.txt> <output.txt>` is an executable-only bounded reader
 probe used by `scripts/test-binary-reader-fuzz.py`. Each input line is base64
 binary data; each output line records controlled rejection or canonical accepted

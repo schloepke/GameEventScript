@@ -18,6 +18,8 @@ extension GesVirtualMachine {
             return registers[target].setFloat((registers[x].x * registers[x].x + registers[x].y * registers[x].y + registers[x].z * registers[x].z).squareRoot(), unit: unit)
         case .point:
             return registers[target].setNothing()
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            registers[target] = GesTemporalOperations.abs(registers[x])
         default:
             let value = registers[x].asNumber
             return registers[target].setFloat(Swift.abs(value), unit: unit)

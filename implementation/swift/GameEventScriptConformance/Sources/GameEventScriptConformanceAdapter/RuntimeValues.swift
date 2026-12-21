@@ -68,6 +68,12 @@ enum RuntimeValues {
     // Validation reads handle text without importing the Runtime.
     static func checkHandle(_ text: String) throws { _ = try GesHandle(parsing: text) }
 
+    // The value of a date or time transport value's ISO text.
+    private static func temporal<Value>(_ node: Input, _ name: String, _ read: (String) -> Value?) throws -> Value {
+        guard let value = read(try node.text("value")) else { throw ConformanceExecutionError.invalidInput("Invalid \(name) text.") }
+        return value
+    }
+
     static func decode(_ node: Input, mutateSource: Bool = false) throws -> GesValue {
         let type = try node.text("type")
         let unit = try unit(node)
@@ -81,6 +87,13 @@ enum RuntimeValues {
         case ":Tag": return try .tag(node.text("value"))
         case ":Handle": return .handle(try GesHandle(parsing: node.text("value")))
         case ":Type": return .type(try GesTypeReference(parsing: node.text("value")))
+        case ":Instant": return .instant(try temporal(node, "Instant", GesInstant.init))
+        case ":DateTime": return .dateTime(try temporal(node, "DateTime", GesDateTime.init))
+        case ":Date": return .date(try temporal(node, "Date", GesDate.init))
+        case ":Time": return .time(try temporal(node, "Time", GesTime.init))
+        case ":YearWeek": return .yearWeek(try temporal(node, "YearWeek", GesYearWeek.init))
+        case ":YearMonth": return .yearMonth(try temporal(node, "YearMonth", GesYearMonth.init))
+        case ":Duration": return .duration(try temporal(node, "Duration", GesDuration.init))
         case ":HandlerSet":
             guard let set = try GesValue(strictLiteral: node.text("value")), set.valueKind == .handlerSet else { throw ConformanceExecutionError.invalidInput("Invalid handler set text.") }
             return set
@@ -188,6 +201,13 @@ extension RuntimeValues {
         case .text, .tag: return ["type": value.valueKind == .text ? ":Text" : ":Tag", "value": value.textValue ?? ""]
         case .handle: return ["type": ":Handle", "value": value.handleValue!.description]
         case .type: return ["type": ":Type", "value": value.typeReference!.text]
+        case .instant: return ["type": ":Instant", "value": value.instantValue!.description]
+        case .dateTime: return ["type": ":DateTime", "value": value.dateTimeValue!.description]
+        case .date: return ["type": ":Date", "value": value.dateValue!.description]
+        case .time: return ["type": ":Time", "value": value.timeValue!.description]
+        case .yearWeek: return ["type": ":YearWeek", "value": value.yearWeekValue!.description]
+        case .yearMonth: return ["type": ":YearMonth", "value": value.yearMonthValue!.description]
+        case .duration: return ["type": ":Duration", "value": value.durationValue!.description]
         case .handlerSet: return ["type": ":HandlerSet", "value": value.toText]
         case .handler: return ["type": ":Handler", "value": value.toText]
         case .integer, .float:

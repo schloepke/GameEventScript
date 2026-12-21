@@ -5,6 +5,11 @@
 
 extension GesVirtualMachine {
     func executeSubtract(_ target: Int, _ x: Int, _ y: Int) {
+        // Date and time values (specs/Semantics/Time.md#arithmetic); a seconds Quantity counts as an exact Duration.
+        if registers[x].isTemporalValue || (registers[x].kind == .integer || registers[x].kind == .float) && registers[y].isTemporalValue {
+            registers[target] = GesTemporalOperations.subtract(registers[x], registers[y])
+            return
+        }
         switch registers[x].kind {
         case .integer where registers[y].kind == .integer:
             let av = registers[x].integerValue!

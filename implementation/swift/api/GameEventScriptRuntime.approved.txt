@@ -101,6 +101,20 @@ relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDataValue 
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDataValue :: struct GesDataValue","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDataValue :: struct GesDataValue","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDataValue :: struct GesDataValue","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDate :: struct GesDate","target":"Swift.Comparable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDate :: struct GesDate","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDate :: struct GesDate","target":"Swift.Decodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDate :: struct GesDate","target":"Swift.Encodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDate :: struct GesDate","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDate :: struct GesDate","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDate :: struct GesDate","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDateTime :: struct GesDateTime","target":"Swift.Comparable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDateTime :: struct GesDateTime","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDateTime :: struct GesDateTime","target":"Swift.Decodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDateTime :: struct GesDateTime","target":"Swift.Encodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDateTime :: struct GesDateTime","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDateTime :: struct GesDateTime","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDateTime :: struct GesDateTime","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDebugInfoOptions :: struct GesDebugInfoOptions","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDebugInfoOptions :: struct GesDebugInfoOptions","target":"Swift.ExpressibleByArrayLiteral"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDebugInfoOptions :: struct GesDebugInfoOptions","target":"Swift.OptionSet"}
@@ -147,6 +161,12 @@ relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDocumentSc
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDocumentSchemaKind :: enum GesDocumentSchemaKind","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDocumentSchemaKind :: enum GesDocumentSchemaKind","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDocumentSchemaKind :: enum GesDocumentSchemaKind","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDuration :: struct GesDuration","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDuration :: struct GesDuration","target":"Swift.Decodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDuration :: struct GesDuration","target":"Swift.Encodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDuration :: struct GesDuration","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDuration :: struct GesDuration","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDuration :: struct GesDuration","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDynamicLinkError :: struct GesDynamicLinkError","target":"Swift.Error"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesDynamicLinkError :: struct GesDynamicLinkError","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesExecutionResult :: struct GesExecutionResult","target":"Swift.Sendable"}
@@ -206,6 +226,13 @@ relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesHash32 :: 
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesHash32 :: struct GesHash32","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesHash32 :: struct GesHash32","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesHash32 :: struct GesHash32","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesInstant :: struct GesInstant","target":"Swift.Comparable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesInstant :: struct GesInstant","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesInstant :: struct GesInstant","target":"Swift.Decodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesInstant :: struct GesInstant","target":"Swift.Encodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesInstant :: struct GesInstant","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesInstant :: struct GesInstant","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesInstant :: struct GesInstant","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesIntegerRange :: struct GesIntegerRange","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesIntegerRange :: struct GesIntegerRange","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesLiteralLimitError :: struct GesLiteralLimitError","target":"Swift.Equatable"}
@@ -395,6 +422,13 @@ relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTagSet :: 
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTagSet :: @frozen struct GesTagSet<Tag> where Tag : GesTag","target":"Swift.Hashable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTagSet :: @frozen struct GesTagSet<Tag> where Tag : GesTag","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTagSet :: @frozen struct GesTagSet<Tag> where Tag : GesTag","target":"Swift.SetAlgebra"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTime :: struct GesTime","target":"Swift.Comparable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTime :: struct GesTime","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTime :: struct GesTime","target":"Swift.Decodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTime :: struct GesTime","target":"Swift.Encodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTime :: struct GesTime","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTime :: struct GesTime","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTime :: struct GesTime","target":"Swift.Sendable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTransactionReason :: enum GesTransactionReason","target":"Swift.CaseIterable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTransactionReason :: enum GesTransactionReason","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesTransactionReason :: enum GesTransactionReason","target":"Swift.Hashable"}
@@ -444,6 +478,20 @@ relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesVirtualClo
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesWireError :: struct GesWireError","target":"Swift.Equatable"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesWireError :: struct GesWireError","target":"Swift.Error"}
 relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesWireError :: struct GesWireError","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearMonth :: struct GesYearMonth","target":"Swift.Comparable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearMonth :: struct GesYearMonth","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearMonth :: struct GesYearMonth","target":"Swift.Decodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearMonth :: struct GesYearMonth","target":"Swift.Encodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearMonth :: struct GesYearMonth","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearMonth :: struct GesYearMonth","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearMonth :: struct GesYearMonth","target":"Swift.Sendable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearWeek :: struct GesYearWeek","target":"Swift.Comparable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearWeek :: struct GesYearWeek","target":"Swift.CustomStringConvertible"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearWeek :: struct GesYearWeek","target":"Swift.Decodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearWeek :: struct GesYearWeek","target":"Swift.Encodable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearWeek :: struct GesYearWeek","target":"Swift.Equatable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearWeek :: struct GesYearWeek","target":"Swift.Hashable"}
+relationship {"kind":"conformsTo","source":"GameEventScriptRuntime.GesYearWeek :: struct GesYearWeek","target":"Swift.Sendable"}
 relationship {"kind":"defaultImplementationOf","source":"GameEventScriptRuntime.GesChangeRoute.hasViews(_:) :: func hasViews(_ typeName: String) throws -> Bool","target":"GameEventScriptRuntime.GesChangeRoute.hasViews(_:) :: func hasViews(_ typeName: String) throws -> Bool"}
 relationship {"kind":"defaultImplementationOf","source":"GameEventScriptRuntime.GesChangeRoute.readView(_:projection:) :: func readView(_ typeName: String, projection: String) throws -> String?","target":"GameEventScriptRuntime.GesChangeRoute.readView(_:projection:) :: func readView(_ typeName: String, projection: String) throws -> String?"}
 relationship {"kind":"defaultImplementationOf","source":"GameEventScriptRuntime.GesHandleResolver.authority :: var authority: GesHandleAuthority { get }","target":"GameEventScriptRuntime.GesHandleResolver.authority :: var authority: GesHandleAuthority { get }"}
@@ -690,6 +738,8 @@ symbol {"access":"public","declaration":"case cross3D","kind":"swift.enum.case",
 symbol {"access":"public","declaration":"case custom","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.custom"}
 symbol {"access":"public","declaration":"case custom","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTypeReferenceKind.custom"}
 symbol {"access":"public","declaration":"case cyclicCallGraph","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.cyclicCallGraph"}
+symbol {"access":"public","declaration":"case date","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.date"}
+symbol {"access":"public","declaration":"case dateTime","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.dateTime"}
 symbol {"access":"public","declaration":"case debugSymbols","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSectionType.debugSymbols"}
 symbol {"access":"public","declaration":"case decode","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesDiagnosticPhase.decode"}
 symbol {"access":"public","declaration":"case degreeFromRadians","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.degreeFromRadians"}
@@ -717,6 +767,7 @@ symbol {"access":"public","declaration":"case dropLowest","kind":"swift.enum.cas
 symbol {"access":"public","declaration":"case duplicateArgumentName","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesMessageError.duplicateArgumentName"}
 symbol {"access":"public","declaration":"case duplicateBindingId","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.duplicateBindingId"}
 symbol {"access":"public","declaration":"case duplicateSection","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.duplicateSection"}
+symbol {"access":"public","declaration":"case duration","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.duration"}
 symbol {"access":"public","declaration":"case emitAfter","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.emitAfter"}
 symbol {"access":"public","declaration":"case emitInstant","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.emitInstant"}
 symbol {"access":"public","declaration":"case emitMessage","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.emitMessage"}
@@ -776,6 +827,7 @@ symbol {"access":"public","declaration":"case hypot3D","kind":"swift.enum.case",
 symbol {"access":"public","declaration":"case implies","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.implies"}
 symbol {"access":"public","declaration":"case indexAccess","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.indexAccess"}
 symbol {"access":"public","declaration":"case indexOutOfBounds","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesTransactionReason.indexOutOfBounds"}
+symbol {"access":"public","declaration":"case instant","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.instant"}
 symbol {"access":"public","declaration":"case integer","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.integer"}
 symbol {"access":"public","declaration":"case integerDivide","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.integerDivide"}
 symbol {"access":"public","declaration":"case intersect","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.intersect"}
@@ -1013,6 +1065,7 @@ symbol {"access":"public","declaration":"case tan","kind":"swift.enum.case","pat
 symbol {"access":"public","declaration":"case term","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.term"}
 symbol {"access":"public","declaration":"case text","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.text"}
 symbol {"access":"public","declaration":"case text","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesSchemaDefaultKind.text"}
+symbol {"access":"public","declaration":"case time","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.time"}
 symbol {"access":"public","declaration":"case tooManyEntries","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.tooManyEntries"}
 symbol {"access":"public","declaration":"case tooManySections","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesProgramFormatErrorCode.tooManySections"}
 symbol {"access":"public","declaration":"case transactionArithmetic","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.transactionArithmetic"}
@@ -1053,6 +1106,8 @@ symbol {"access":"public","declaration":"case waiting","kind":"swift.enum.case",
 symbol {"access":"public","declaration":"case wrapDegree","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.wrapDegree"}
 symbol {"access":"public","declaration":"case writable","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesHandleAccess.writable"}
 symbol {"access":"public","declaration":"case xor","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.xor"}
+symbol {"access":"public","declaration":"case yearMonth","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.yearMonth"}
+symbol {"access":"public","declaration":"case yearWeek","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeTypeKind.yearWeek"}
 symbol {"access":"public","declaration":"case zip","kind":"swift.enum.case","path":"GameEventScriptRuntime.GesBytecodeOpCode.zip"}
 symbol {"access":"public","declaration":"convenience init()","kind":"swift.init","path":"GameEventScriptRuntime.GesRandomGenerator.init()"}
 symbol {"access":"public","declaration":"convenience init(_ type: GesHandleType, entries: [(handle: GesHandle, state: GesValue)]) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesStore.init(_:entries:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
@@ -1136,9 +1191,19 @@ symbol {"access":"public","declaration":"final class GesStoreSnapshot","kind":"s
 symbol {"access":"public","declaration":"final class GesSubscription","kind":"swift.class","path":"GameEventScriptRuntime.GesSubscription"}
 symbol {"access":"public","declaration":"final class GesTimerInfo","kind":"swift.class","path":"GameEventScriptRuntime.GesTimerInfo"}
 symbol {"access":"public","declaration":"final class GesVirtualClock","kind":"swift.class","path":"GameEventScriptRuntime.GesVirtualClock"}
+symbol {"access":"public","declaration":"func adding(_ duration: GesDuration) -> GesDate?","kind":"swift.method","path":"GameEventScriptRuntime.GesDate.adding(_:)"}
+symbol {"access":"public","declaration":"func adding(_ duration: GesDuration) -> GesDateTime?","kind":"swift.method","path":"GameEventScriptRuntime.GesDateTime.adding(_:)"}
+symbol {"access":"public","declaration":"func adding(_ duration: GesDuration) -> GesInstant?","kind":"swift.method","path":"GameEventScriptRuntime.GesInstant.adding(_:)"}
+symbol {"access":"public","declaration":"func adding(_ duration: GesDuration) -> GesTime?","kind":"swift.method","path":"GameEventScriptRuntime.GesTime.adding(_:)"}
+symbol {"access":"public","declaration":"func adding(_ duration: GesDuration) -> GesYearMonth?","kind":"swift.method","path":"GameEventScriptRuntime.GesYearMonth.adding(_:)"}
+symbol {"access":"public","declaration":"func adding(_ duration: GesDuration) -> GesYearWeek?","kind":"swift.method","path":"GameEventScriptRuntime.GesYearWeek.adding(_:)"}
+symbol {"access":"public","declaration":"func adding(_ other: GesDuration) -> GesDuration?","kind":"swift.method","path":"GameEventScriptRuntime.GesDuration.adding(_:)"}
 symbol {"access":"public","declaration":"func advance()","kind":"swift.method","path":"GameEventScriptRuntime.GesLeases.advance()"}
 symbol {"access":"public","declaration":"func advance(by microseconds: Int64) throws(GesApiError)","kind":"swift.method","path":"GameEventScriptRuntime.GesVirtualClock.advance(by:)"}
 symbol {"access":"public","declaration":"func arrived()","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleWaiter.arrived()"}
+symbol {"access":"public","declaration":"func at(_ time: GesTime) -> GesDateTime","kind":"swift.method","path":"GameEventScriptRuntime.GesDate.at(_:)"}
+symbol {"access":"public","declaration":"func atOffset(minutes: Int) -> GesDateTime?","kind":"swift.method","path":"GameEventScriptRuntime.GesInstant.atOffset(minutes:)"}
+symbol {"access":"public","declaration":"func atOffset(minutes: Int) -> GesInstant?","kind":"swift.method","path":"GameEventScriptRuntime.GesDateTime.atOffset(minutes:)"}
 symbol {"access":"public","declaration":"func attach(_ listener: any GesStoreListener)","kind":"swift.method","path":"GameEventScriptRuntime.GesLeases.attach(_:)"}
 symbol {"access":"public","declaration":"func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundNetwork","kind":"swift.method","path":"GameEventScriptRuntime.GesNetwork.bind(parameters:)"}
 symbol {"access":"public","declaration":"func bind(parameters: GesSchemaParameters = GesSchemaParameters()) throws -> GesBoundSchema","kind":"swift.method","path":"GameEventScriptRuntime.GesSchema.bind(parameters:)"}
@@ -1152,6 +1217,7 @@ symbol {"access":"public","declaration":"func clamp(_ point: GesPoint) -> GesPoi
 symbol {"access":"public","declaration":"func clamp(_ point: GesPoint) -> GesPoint?","kind":"swift.method","path":"GameEventScriptRuntime.GesDisc.clamp(_:)"}
 symbol {"access":"public","declaration":"func close(_ session: Int64)","kind":"swift.method","path":"GameEventScriptRuntime.GesLeases.close(_:)"}
 symbol {"access":"public","declaration":"func commit(_ changes: [GesHandleChange]) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleSource.commit(_:)"}
+symbol {"access":"public","declaration":"func compare(_ other: GesDuration) -> Int?","kind":"swift.method","path":"GameEventScriptRuntime.GesDuration.compare(_:)"}
 symbol {"access":"public","declaration":"func compensate(_ transactionId: Int64, typeName: String) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesChangeRoute.compensate(_:typeName:)"}
 symbol {"access":"public","declaration":"func compensateChangeRequest(_ request: GesCompensationRequest, sink: any GesCompensationSink)","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptHost.compensateChangeRequest(_:sink:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func compensationAnswered(_ request: GesCompensationRequest, reason: GesTransactionReason)","kind":"swift.method","path":"GameEventScriptRuntime.GesCompensationSink.compensationAnswered(_:reason:)"}
@@ -1192,14 +1258,21 @@ symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) th
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesDataList.encode(to:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesDataMap.encode(to:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesDataValue.encode(to:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesDate.encode(to:)"}
+symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesDateTime.encode(to:)"}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesDisc.encode(to:)"}
+symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesDuration.encode(to:)"}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesHandlerSet.encode(to:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesHash20.encode(to:)"}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesHash32.encode(to:)"}
+symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesInstant.encode(to:)"}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageSignature.encode(to:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesPoly.encode(to:)"}
+symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesTime.encode(to:)"}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesTypeReference.encode(to:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesValue.encode(to:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesYearMonth.encode(to:)"}
+symbol {"access":"public","declaration":"func encode(to encoder: any Encoder) throws","kind":"swift.method","path":"GameEventScriptRuntime.GesYearWeek.encode(to:)"}
 symbol {"access":"public","declaration":"func encodedSize() throws -> Int","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptProgram.encodedSize()","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func entryBytes(of typeName: String) -> Int64","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptHost.entryBytes(of:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"func entryBytes(of typeName: String) -> Int64","kind":"swift.method","path":"GameEventScriptRuntime.GameEventScriptProgram.entryBytes(of:)"}
@@ -1308,7 +1381,9 @@ symbol {"access":"public","declaration":"func messageScheduled(_ message: GameEv
 symbol {"access":"public","declaration":"func messageScheduled(_ message: GameEventScriptMessage, id: Int64, deadline: Int64, publish: Bool, name: GesValue, period: Int64)","kind":"swift.method","path":"GameEventScriptRuntime.GesRuntimeObserver.messageScheduled(_:id:deadline:publish:name:period:)"}
 symbol {"access":"public","declaration":"func model<Model>(as type: Model.Type) -> Model? where Model : GesModel","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleResolveCall.model(as:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"Model","rhs":"GesModel","rhsPrecise":"s:22GameEventScriptRuntime8GesModelP"}],"parameters":[{"depth":0,"index":0,"name":"Model"}]}}
 symbol {"access":"public","declaration":"func module(_ name: String) -> [GesStoreEntry]","kind":"swift.method","path":"GameEventScriptRuntime.GesStore.module(_:)"}
+symbol {"access":"public","declaration":"func multiplied(by factor: Int64) -> GesDuration?","kind":"swift.method","path":"GameEventScriptRuntime.GesDuration.multiplied(by:)"}
 symbol {"access":"public","declaration":"func nameAt(_ index: Int) -> String","kind":"swift.method","path":"GameEventScriptRuntime.GesMessageArguments.nameAt(_:)"}
+symbol {"access":"public","declaration":"func negated() -> GesDuration","kind":"swift.method","path":"GameEventScriptRuntime.GesDuration.negated()"}
 symbol {"access":"public","declaration":"func network(_ name: String) throws -> GesNetwork","kind":"swift.method","path":"GameEventScriptRuntime.GesSchemaSet.network(_:)"}
 symbol {"access":"public","declaration":"func next() throws -> (handle: GesHandle, state: GesValue)?","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleEnumeration.next()"}
 symbol {"access":"public","declaration":"func nextFloat(_ first: Double, _ second: Double) -> Double","kind":"swift.method","path":"GameEventScriptRuntime.GesRandomGenerator.nextFloat(_:_:)"}
@@ -1386,6 +1461,19 @@ symbol {"access":"public","declaration":"func subscribeMessageName(_ name: Strin
 symbol {"access":"public","declaration":"func subscribesStore(_ typeName: String, projection: String) throws -> Bool","kind":"swift.method","path":"GameEventScriptRuntime.GesChangeRoute.subscribesStore(_:projection:)"}
 symbol {"access":"public","declaration":"func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal)","kind":"swift.method","path":"GameEventScriptRuntime.GesRuntimeObserver.subscriptionRefused(_:reason:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.protocol"}}
 symbol {"access":"public","declaration":"func subscriptionRefused(_ target: GesSubscriptionTarget, reason: GesSubscriptionRefusal)","kind":"swift.method","path":"GameEventScriptRuntime.GesRuntimeObserver.subscriptionRefused(_:reason:)"}
+symbol {"access":"public","declaration":"func subtracting(_ duration: GesDuration) -> GesDate?","kind":"swift.method","path":"GameEventScriptRuntime.GesDate.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ duration: GesDuration) -> GesDateTime?","kind":"swift.method","path":"GameEventScriptRuntime.GesDateTime.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ duration: GesDuration) -> GesInstant?","kind":"swift.method","path":"GameEventScriptRuntime.GesInstant.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ duration: GesDuration) -> GesTime?","kind":"swift.method","path":"GameEventScriptRuntime.GesTime.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ duration: GesDuration) -> GesYearMonth?","kind":"swift.method","path":"GameEventScriptRuntime.GesYearMonth.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ duration: GesDuration) -> GesYearWeek?","kind":"swift.method","path":"GameEventScriptRuntime.GesYearWeek.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ other: GesDate) -> GesDuration","kind":"swift.method","path":"GameEventScriptRuntime.GesDate.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ other: GesDateTime) -> GesDuration","kind":"swift.method","path":"GameEventScriptRuntime.GesDateTime.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ other: GesDuration) -> GesDuration?","kind":"swift.method","path":"GameEventScriptRuntime.GesDuration.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ other: GesInstant) -> GesDuration","kind":"swift.method","path":"GameEventScriptRuntime.GesInstant.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ other: GesTime) -> GesDuration","kind":"swift.method","path":"GameEventScriptRuntime.GesTime.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ other: GesYearMonth) -> GesDuration","kind":"swift.method","path":"GameEventScriptRuntime.GesYearMonth.subtracting(_:)"}
+symbol {"access":"public","declaration":"func subtracting(_ other: GesYearWeek) -> GesDuration","kind":"swift.method","path":"GameEventScriptRuntime.GesYearWeek.subtracting(_:)"}
 symbol {"access":"public","declaration":"func suspend(_ session: Int64)","kind":"swift.method","path":"GameEventScriptRuntime.GesLeases.suspend(_:)"}
 symbol {"access":"public","declaration":"func symmetricDifference(_ other: GesTagSet<Tag>) -> GesTagSet<Tag>","kind":"swift.method","path":"GameEventScriptRuntime.GesTagSet.symmetricDifference(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"Tag","rhs":"GesTag","rhsPrecise":"s:22GameEventScriptRuntime6GesTagP"}],"parameters":[{"depth":0,"index":0,"name":"Tag"}]}}
 symbol {"access":"public","declaration":"func takes(_ value: GesValue) -> Bool","kind":"swift.method","path":"GameEventScriptRuntime.GesHandleKey.takes(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
@@ -1448,6 +1536,7 @@ symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"Gam
 symbol {"access":"public","declaration":"init(_ arguments: [GesMessageArgument] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesMessageArguments.init(_:)"}
 symbol {"access":"public","declaration":"init(_ code: GesProgramFormatErrorCode, message: String? = nil, byteOffset: Int? = nil, sectionType: UInt16? = nil, entryIndex: Int? = nil)","kind":"swift.init","path":"GameEventScriptRuntime.GesProgramFormatError.init(_:message:byteOffset:sectionType:entryIndex:)"}
 symbol {"access":"public","declaration":"init(_ corner: GesPoint, _ opposite: GesPoint)","kind":"swift.init","path":"GameEventScriptRuntime.GesBox.init(_:_:)"}
+symbol {"access":"public","declaration":"init(_ date: GesDate, _ time: GesTime)","kind":"swift.init","path":"GameEventScriptRuntime.GesDateTime.init(_:_:)"}
 symbol {"access":"public","declaration":"init(_ items: [GesValue]) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDataList.init(_:)"}
 symbol {"access":"public","declaration":"init(_ map: GesValueMap) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDataMap.init(_:)"}
 symbol {"access":"public","declaration":"init(_ next: @escaping () throws -> (handle: GesHandle, state: GesValue)?)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandleEnumeration.init(_:)"}
@@ -1475,30 +1564,43 @@ symbol {"access":"public","declaration":"init(code: String, path: String = \"\")
 symbol {"access":"public","declaration":"init(code: String, path: String, detail: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesWireError.init(code:path:detail:)"}
 symbol {"access":"public","declaration":"init(code: String, symbol: String, message: String, underlyingError: (any Error)? = nil)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandleError.init(code:symbol:message:underlyingError:)"}
 symbol {"access":"public","declaration":"init(codeStart: UInt32, codeLength: UInt32, sourceID: UInt32, sourceStartByteOffset: UInt32, sourceByteLength: UInt32)","kind":"swift.init","path":"GameEventScriptRuntime.GesSourceMapEntry.init(codeStart:codeLength:sourceID:sourceStartByteOffset:sourceByteLength:)"}
+symbol {"access":"public","declaration":"init(containing date: GesDate)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearMonth.init(containing:)"}
+symbol {"access":"public","declaration":"init(containing date: GesDate)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearWeek.init(containing:)"}
 symbol {"access":"public","declaration":"init(data: UnsafeRawBufferPointer, byteLimit: Int = .max)","kind":"swift.init","path":"GameEventScriptRuntime.GesBitReader.init(data:byteLimit:)"}
+symbol {"access":"public","declaration":"init(dayCount: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDate.init(dayCount:)"}
+symbol {"access":"public","declaration":"init(dayNumber: Int) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDate.init(dayNumber:)"}
 symbol {"access":"public","declaration":"init(elapsedMicroseconds: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesVirtualClock.init(elapsedMicroseconds:)"}
 symbol {"access":"public","declaration":"init(entry: GesHandle, path: String? = nil, detail: String? = nil) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesChangePlaceIssue.init(entry:path:detail:)"}
+symbol {"access":"public","declaration":"init(epochMilliseconds: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesInstant.init(epochMilliseconds:)"}
 symbol {"access":"public","declaration":"init(extensionName: String, functionName: String, argumentLabels: [String] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExtensionReference.init(extensionName:functionName:argumentLabels:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesBox.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDataList.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDataMap.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDataValue.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDate.init(from:)"}
+symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDateTime.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDisc.init(from:)"}
+symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesDuration.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesHandlerSet.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesHash20.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesHash32.init(from:)"}
+symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesInstant.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesMessageSignature.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesPoint.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesPoly.init(from:)"}
+symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesTime.init(from:)"}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesTypeReference.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesValue.init(from:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesVector.init(from:)"}
+symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesYearMonth.init(from:)"}
+symbol {"access":"public","declaration":"init(from decoder: any Decoder) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesYearWeek.init(from:)"}
 symbol {"access":"public","declaration":"init(from: Double, to: Double, step: Double = 1)","kind":"swift.init","path":"GameEventScriptRuntime.GesFloatRange.init(from:to:step:)"}
 symbol {"access":"public","declaration":"init(from: Int64, to: Int64, step: Int64 = 1)","kind":"swift.init","path":"GameEventScriptRuntime.GesIntegerRange.init(from:to:step:)"}
 symbol {"access":"public","declaration":"init(gesValue: GesValue) throws(GesWireError)","kind":"swift.init","path":"GameEventScriptRuntime.GesModel.init(gesValue:)"}
 symbol {"access":"public","declaration":"init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0, heldVersion: GesValue = .nothing, partyValues: GesValue = .nothing)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandleResolveCall.init(handle:handleType:projection:party:heldVersion:partyValues:)"}
 symbol {"access":"public","declaration":"init(handle: GesHandle, path: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesStoreSourceRoot.init(handle:path:)"}
 symbol {"access":"public","declaration":"init(hash: UInt64)","kind":"swift.init","path":"GameEventScriptRuntime.GesChangeBase.init(hash:)"}
+symbol {"access":"public","declaration":"init(hour: Int, minute: Int, second: Int = 0, millisecond: Int = 0) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesTime.init(hour:minute:second:millisecond:)"}
 symbol {"access":"public","declaration":"init(indentation: Int = 2, lineWidth: Int = 100, prefixedUnits: Bool = true, blocks: Bool = false)","kind":"swift.init","path":"GameEventScriptRuntime.GesDocumentFormat.init(indentation:lineWidth:prefixedUnits:blocks:)"}
 symbol {"access":"public","declaration":"init(into buffer: UnsafeMutableRawBufferPointer)","kind":"swift.init","path":"GameEventScriptRuntime.GesBitWriter.init(into:)"}
 symbol {"access":"public","declaration":"init(json: String) throws","kind":"swift.init","path":"GameEventScriptRuntime.GameEventScriptMessage.init(json:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
@@ -1511,6 +1613,7 @@ symbol {"access":"public","declaration":"init(limitName: String, limit: Int)","k
 symbol {"access":"public","declaration":"init(literal input: String) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesValue.init(literal:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(localAccepted: Bool, outboundAttempted: Bool, outboundAccepted: Bool, outboundDeferred: Bool = false)","kind":"swift.init","path":"GameEventScriptRuntime.GesPublishResult.init(localAccepted:outboundAttempted:outboundAccepted:outboundDeferred:)"}
 symbol {"access":"public","declaration":"init(message: GameEventScriptMessage) throws(GesWireError)","kind":"swift.init","path":"GameEventScriptRuntime.GesMessageModel.init(message:)"}
+symbol {"access":"public","declaration":"init(months: Int64, days: Int64, milliseconds: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDuration.init(months:days:milliseconds:)"}
 symbol {"access":"public","declaration":"init(name: String, arguments: [GesMessageArgument] = [], tags: [String] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GameEventScriptMessage.init(name:arguments:tags:)"}
 symbol {"access":"public","declaration":"init(name: String, fields: [GesExternalTypeFieldDefinition], constructors: [GesExternalTypeConstructorDefinition]) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExternalTypeDefinition.init(name:fields:constructors:)"}
 symbol {"access":"public","declaration":"init(name: String, kind: GesBytecodeTypeKind, unit: GesQuantityUnit = .none) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExternalTypeFieldDefinition.init(name:kind:unit:)"}
@@ -1541,10 +1644,20 @@ symbol {"access":"public","declaration":"init(typeName: String, argumentLabels: 
 symbol {"access":"public","declaration":"init(typeName: String, fieldNames: [String], fieldKinds: [GesRecordFieldKind]) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesRecordShape.init(typeName:fieldNames:fieldKinds:)"}
 symbol {"access":"public","declaration":"init(typeName: String, parameters: [GesExternalTypeParameterDefinition] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExternalTypeConstructorDefinition.init(typeName:parameters:)"}
 symbol {"access":"public","declaration":"init(verb: GesChangeVerb, typeName: String, entry: GesHandle?, path: String?, operand: GesValue = .nothing, base: GesChangeBase? = nil, projection: String = \"\") throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesChangeOperation.init(verb:typeName:entry:path:operand:base:projection:)"}
+symbol {"access":"public","declaration":"init(weekYear: Int, week: Int) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearWeek.init(weekYear:week:)"}
 symbol {"access":"public","declaration":"init(x: Double, y: Double, z: Double = 0)","kind":"swift.init","path":"GameEventScriptRuntime.GesPoint.init(x:y:z:)"}
 symbol {"access":"public","declaration":"init(x: Double, y: Double, z: Double = 0)","kind":"swift.init","path":"GameEventScriptRuntime.GesVector.init(x:y:z:)"}
+symbol {"access":"public","declaration":"init(year: Int, month: Int) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearMonth.init(year:month:)"}
+symbol {"access":"public","declaration":"init(year: Int, month: Int, day: Int) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDate.init(year:month:day:)"}
 symbol {"access":"public","declaration":"init<S>(_ entries: S) where S : Sequence, S.Element == (handle: GesHandle, state: GesValue)","kind":"swift.init","path":"GameEventScriptRuntime.GesHandleEnumeration.init(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"S","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"S.Element","rhs":"(handle: GesHandle, state: GesValue)"}],"parameters":[{"depth":0,"index":0,"name":"S"}]}}
 symbol {"access":"public","declaration":"init<Tags>(_ tags: Tags) where Tag == Tags.Element, Tags : Sequence","kind":"swift.init","path":"GameEventScriptRuntime.GesTagSet.init(_:)","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"Tag","rhs":"GesTag","rhsPrecise":"s:22GameEventScriptRuntime6GesTagP"},{"kind":"conformance","lhs":"Tags","rhs":"Sequence","rhsPrecise":"s:ST"},{"kind":"sameType","lhs":"Tag","rhs":"Tags.Element"}],"parameters":[{"depth":0,"index":0,"name":"Tag"},{"depth":1,"index":0,"name":"Tags"}]}}
+symbol {"access":"public","declaration":"init?(_ text: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesDate.init(_:)"}
+symbol {"access":"public","declaration":"init?(_ text: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesDateTime.init(_:)"}
+symbol {"access":"public","declaration":"init?(_ text: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesDuration.init(_:)"}
+symbol {"access":"public","declaration":"init?(_ text: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesInstant.init(_:)"}
+symbol {"access":"public","declaration":"init?(_ text: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesTime.init(_:)"}
+symbol {"access":"public","declaration":"init?(_ text: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearMonth.init(_:)"}
+symbol {"access":"public","declaration":"init?(_ text: String)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearWeek.init(_:)"}
 symbol {"access":"public","declaration":"init?(_ value: GesValue, unit: GesQuantityUnit = .none)","kind":"swift.init","path":"GameEventScriptRuntime.GesBox.init(_:unit:)"}
 symbol {"access":"public","declaration":"init?(_ value: GesValue, unit: GesQuantityUnit = .none)","kind":"swift.init","path":"GameEventScriptRuntime.GesDisc.init(_:unit:)"}
 symbol {"access":"public","declaration":"init?(_ value: GesValue, unit: GesQuantityUnit = .none)","kind":"swift.init","path":"GameEventScriptRuntime.GesPoint.init(_:unit:)"}
@@ -1630,6 +1743,8 @@ symbol {"access":"public","declaration":"let conflicts: GesConflictPolicy","kind
 symbol {"access":"public","declaration":"let conflicts: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesChangeAnswer.conflicts"}
 symbol {"access":"public","declaration":"let constructors: [GesExternalTypeConstructorDefinition]","kind":"swift.property","path":"GameEventScriptRuntime.GesExternalTypeDefinition.constructors"}
 symbol {"access":"public","declaration":"let current: GesValue","kind":"swift.property","path":"GameEventScriptRuntime.GesChangeEntry.current"}
+symbol {"access":"public","declaration":"let dayCount: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.dayCount"}
+symbol {"access":"public","declaration":"let days: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesDuration.days"}
 symbol {"access":"public","declaration":"let deadline: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesTimerInfo.deadline"}
 symbol {"access":"public","declaration":"let debugSymbols: GesDebugSymbolsSegment?","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptProgram.debugSymbols"}
 symbol {"access":"public","declaration":"let defaultValue: GesSchemaDefaultInfo?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaFieldInfo.defaultValue"}
@@ -1663,6 +1778,7 @@ symbol {"access":"public","declaration":"let entry: GesHandle","kind":"swift.pro
 symbol {"access":"public","declaration":"let entry: GesHandle?","kind":"swift.property","path":"GameEventScriptRuntime.GesChangeOperation.entry"}
 symbol {"access":"public","declaration":"let entryAddress: UInt16","kind":"swift.property","path":"GameEventScriptRuntime.GesBindingSegment.Entry.entryAddress"}
 symbol {"access":"public","declaration":"let entryIndex: Int?","kind":"swift.property","path":"GameEventScriptRuntime.GesProgramFormatError.entryIndex"}
+symbol {"access":"public","declaration":"let epochMilliseconds: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesInstant.epochMilliseconds"}
 symbol {"access":"public","declaration":"let excludedTags: [UInt16]","kind":"swift.property","path":"GameEventScriptRuntime.GesBindingSegment.Entry.excludedTags"}
 symbol {"access":"public","declaration":"let executedOpcodes: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesExecutionResult.executedOpcodes"}
 symbol {"access":"public","declaration":"let executedOpcodes: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesStartResult.executedOpcodes"}
@@ -1775,12 +1891,17 @@ symbol {"access":"public","declaration":"let message: String","kind":"swift.prop
 symbol {"access":"public","declaration":"let message: String","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreDiagnostic.message"}
 symbol {"access":"public","declaration":"let messageName: String","kind":"swift.property","path":"GameEventScriptRuntime.GesTimerInfo.messageName"}
 symbol {"access":"public","declaration":"let metadata: GesProgramMetadataSegment","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptProgram.metadata"}
+symbol {"access":"public","declaration":"let millisecondCount: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesDateTime.millisecondCount"}
+symbol {"access":"public","declaration":"let millisecondOfDay: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesTime.millisecondOfDay"}
+symbol {"access":"public","declaration":"let milliseconds: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesDuration.milliseconds"}
 symbol {"access":"public","declaration":"let min: GesPoint","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.min"}
 symbol {"access":"public","declaration":"let minimum: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleKey.minimum"}
 symbol {"access":"public","declaration":"let modelGroup: String?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.modelGroup"}
 symbol {"access":"public","declaration":"let modifiers: UInt8","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.modifiers"}
 symbol {"access":"public","declaration":"let moduleName: String","kind":"swift.property","path":"GameEventScriptRuntime.GesProgramMetadataSegment.moduleName"}
 symbol {"access":"public","declaration":"let moduleName: String","kind":"swift.property","path":"GameEventScriptRuntime.GesSourceLocation.moduleName"}
+symbol {"access":"public","declaration":"let monthCount: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.monthCount"}
+symbol {"access":"public","declaration":"let months: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesDuration.months"}
 symbol {"access":"public","declaration":"let name: GesValue","kind":"swift.property","path":"GameEventScriptRuntime.GesTimerInfo.name"}
 symbol {"access":"public","declaration":"let name: String","kind":"swift.property","path":"GameEventScriptRuntime.GesBoundSchema.name"}
 symbol {"access":"public","declaration":"let name: String","kind":"swift.property","path":"GameEventScriptRuntime.GesDebugSymbol.name"}
@@ -2002,6 +2123,7 @@ symbol {"access":"public","declaration":"let version: GesHandleVersionKind","kin
 symbol {"access":"public","declaration":"let version: GesValue","kind":"swift.property","path":"GameEventScriptRuntime.GesHandle.version"}
 symbol {"access":"public","declaration":"let version: GesValue","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreFile.version"}
 symbol {"access":"public","declaration":"let view: GesSchema","kind":"swift.property","path":"GameEventScriptRuntime.GesNetworkStore.view"}
+symbol {"access":"public","declaration":"let weekCount: Int64","kind":"swift.property","path":"GameEventScriptRuntime.GesYearWeek.weekCount"}
 symbol {"access":"public","declaration":"let wireGroup: String?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.wireGroup"}
 symbol {"access":"public","declaration":"let within: GesSchema?","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.within"}
 symbol {"access":"public","declaration":"let without: [String]","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaTakeInfo.without"}
@@ -2099,9 +2221,15 @@ symbol {"access":"public","declaration":"static func -= (left: inout GesVector, 
 symbol {"access":"public","declaration":"static func -= (point: inout GesPoint, vector: GesVector)","kind":"swift.func.op","path":"GameEventScriptRuntime.GesPoint.-=(_:_:)"}
 symbol {"access":"public","declaration":"static func / (vector: GesVector, divisor: Double) -> GesVector","kind":"swift.func.op","path":"GameEventScriptRuntime.GesVector./(_:_:)"}
 symbol {"access":"public","declaration":"static func /= (vector: inout GesVector, divisor: Double)","kind":"swift.func.op","path":"GameEventScriptRuntime.GesVector./=(_:_:)"}
+symbol {"access":"public","declaration":"static func < (left: GesDate, right: GesDate) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesDate.<(_:_:)"}
+symbol {"access":"public","declaration":"static func < (left: GesDateTime, right: GesDateTime) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesDateTime.<(_:_:)"}
 symbol {"access":"public","declaration":"static func < (left: GesHandle, right: GesHandle) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesHandle.<(_:_:)"}
 symbol {"access":"public","declaration":"static func < (left: GesHash20, right: GesHash20) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesHash20.<(_:_:)"}
 symbol {"access":"public","declaration":"static func < (left: GesHash32, right: GesHash32) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesHash32.<(_:_:)"}
+symbol {"access":"public","declaration":"static func < (left: GesInstant, right: GesInstant) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesInstant.<(_:_:)"}
+symbol {"access":"public","declaration":"static func < (left: GesTime, right: GesTime) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesTime.<(_:_:)"}
+symbol {"access":"public","declaration":"static func < (left: GesYearMonth, right: GesYearMonth) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesYearMonth.<(_:_:)"}
+symbol {"access":"public","declaration":"static func < (left: GesYearWeek, right: GesYearWeek) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesYearWeek.<(_:_:)"}
 symbol {"access":"public","declaration":"static func == (a: GesValue, b: GesValue) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesValue.==(_:_:)"}
 symbol {"access":"public","declaration":"static func == (left: GesChangePlaceIssue, right: GesChangePlaceIssue) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesChangePlaceIssue.==(_:_:)"}
 symbol {"access":"public","declaration":"static func == (left: GesDocumentSchema, right: GesDocumentSchema) -> Bool","kind":"swift.func.op","path":"GameEventScriptRuntime.GesDocumentSchema.==(_:_:)"}
@@ -2126,10 +2254,13 @@ symbol {"access":"public","declaration":"static func completeMessage(_ schema: G
 symbol {"access":"public","declaration":"static func contentHash(_ handleType: GesHandleType, projection: GesSchema, state: GesValue) throws -> GesHash32?","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaValues.contentHash(_:projection:state:)"}
 symbol {"access":"public","declaration":"static func contentHash(_ handleType: GesHandleType, state: GesValue) throws -> GesHash32","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaValues.contentHash(_:state:)"}
 symbol {"access":"public","declaration":"static func counting() -> GesBitWriter","kind":"swift.type.method","path":"GameEventScriptRuntime.GesBitWriter.counting()"}
+symbol {"access":"public","declaration":"static func date(_ date: GesDate) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.date(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"static func dateTime(_ dateTime: GesDateTime) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.dateTime(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"static func decode(_ schema: GesBoundSchema, _ data: [UInt8], baseline: GesValue, byteLimit: Int = .max) throws -> GesSchemaDecoded","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaValues.decode(_:_:baseline:byteLimit:)"}
 symbol {"access":"public","declaration":"static func decode(_ schema: GesBoundSchema, _ data: [UInt8], byteLimit: Int = .max) throws -> GesSchemaDecoded","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaValues.decode(_:_:byteLimit:)"}
 symbol {"access":"public","declaration":"static func decode(_ schema: GesBoundSchema, delta: UnsafeRawBufferPointer, baseline: UnsafeRawBufferPointer, into buffer: UnsafeMutableRawBufferPointer, byteLimit: Int = .max) throws(GesWireError) -> GesSchemaDeltaDecoded","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaDelta.decode(_:delta:baseline:into:byteLimit:)"}
 symbol {"access":"public","declaration":"static func dice(_ rolls: [Int32]) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.dice(_:)"}
+symbol {"access":"public","declaration":"static func duration(_ duration: GesDuration) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.duration(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"static func encode(_ schema: GesBoundSchema, _ value: GesValue, baseline: GesValue) throws -> [UInt8]","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaValues.encode(_:_:baseline:)"}
 symbol {"access":"public","declaration":"static func encode(_ schema: GesBoundSchema, _ value: GesValue, bufferSize: Int? = nil) throws -> [UInt8]","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaValues.encode(_:_:bufferSize:)"}
 symbol {"access":"public","declaration":"static func encode(_ schema: GesBoundSchema, record: UnsafeRawBufferPointer, baseline: UnsafeRawBufferPointer, into buffer: UnsafeMutableRawBufferPointer) throws(GesWireError) -> Int","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaDelta.encode(_:record:baseline:into:)"}
@@ -2146,6 +2277,7 @@ symbol {"access":"public","declaration":"static func grant(_ state: GesValue, id
 symbol {"access":"public","declaration":"static func handle(_ value: GesHandle) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.handle(_:)"}
 symbol {"access":"public","declaration":"static func handler(_ value: GesMessageSignature) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.handler(_:)"}
 symbol {"access":"public","declaration":"static func handlerSet(_ signatures: [GesMessageSignature]) throws(GesApiError) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.handlerSet(_:)"}
+symbol {"access":"public","declaration":"static func instant(_ instant: GesInstant) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.instant(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"static func integer(_ value: Int64, unit: GesQuantityUnit = .none) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.integer(_:unit:)"}
 symbol {"access":"public","declaration":"static func integerRange(from: Int64, to: Int64, step: Int64 = 1) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.integerRange(from:to:step:)"}
 symbol {"access":"public","declaration":"static func isTagName(_ bytes: UnsafeRawBufferPointer) -> Bool","kind":"swift.type.method","path":"GameEventScriptRuntime.GesWireRules.isTagName(_:)"}
@@ -2186,6 +2318,7 @@ symbol {"access":"public","declaration":"static func tag(_ name: String) throws 
 symbol {"access":"public","declaration":"static func text(_ record: GesValue, schemas: GesSchemaSet, format: GesDocumentFormat = .init()) throws(GesApiError) -> String","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaDocument.text(_:schemas:format:)"}
 symbol {"access":"public","declaration":"static func text(_ stores: [GesStore], format: GesDocumentFormat = .init()) throws -> String","kind":"swift.type.method","path":"GameEventScriptRuntime.GesStore.text(_:format:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"static func text(_ value: String) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.text(_:)"}
+symbol {"access":"public","declaration":"static func time(_ time: GesTime) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.time(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"static func trimText(_ text: String) -> String","kind":"swift.type.method","path":"GameEventScriptRuntime.GesSchemaValues.trimText(_:)"}
 symbol {"access":"public","declaration":"static func type(_ name: String) throws -> GesDocumentSchema","kind":"swift.type.method","path":"GameEventScriptRuntime.GesDocumentSchema.type(_:)"}
 symbol {"access":"public","declaration":"static func type(_ reference: GesTypeReference) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.type(_:)"}
@@ -2194,6 +2327,8 @@ symbol {"access":"public","declaration":"static func wrappedIndex(_ value: Int64
 symbol {"access":"public","declaration":"static func wrappedQuantizedIndex(_ value: Double, tenPower: Double, numerator: Double, lower: Int64, period: UInt64, path: @autoclosure () -> String) throws(GesWireError) -> UInt64","kind":"swift.type.method","path":"GameEventScriptRuntime.GesWireRules.wrappedQuantizedIndex(_:tenPower:numerator:lower:period:path:)"}
 symbol {"access":"public","declaration":"static func writeDeltaRange(_ writer: inout GesBitWriter, index: UInt64, held: UInt64, maxIndex: UInt64, wrapping: Bool, deltaRange: UInt64, deltaWidth: Int, width: Int) throws(GesWireError)","kind":"swift.type.method","path":"GameEventScriptRuntime.GesWireRules.writeDeltaRange(_:index:held:maxIndex:wrapping:deltaRange:deltaWidth:width:)"}
 symbol {"access":"public","declaration":"static func writeText(_ writer: inout GesBitWriter, _ text: String, width: Int, maxCount: Int, path: @autoclosure () -> String) throws(GesWireError)","kind":"swift.type.method","path":"GameEventScriptRuntime.GesWireRules.writeText(_:_:width:maxCount:path:)"}
+symbol {"access":"public","declaration":"static func yearMonth(_ yearMonth: GesYearMonth) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.yearMonth(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"static func yearWeek(_ yearWeek: GesYearWeek) -> GesValue","kind":"swift.type.method","path":"GameEventScriptRuntime.GesValue.yearWeek(_:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"static let absent: GesChangeBase","kind":"swift.type.property","path":"GameEventScriptRuntime.GesChangeBase.absent"}
 symbol {"access":"public","declaration":"static let accept: GesChangeDecision","kind":"swift.type.property","path":"GameEventScriptRuntime.GesChangeDecision.accept"}
 symbol {"access":"public","declaration":"static let all: GesDebugInfoOptions","kind":"swift.type.property","path":"GameEventScriptRuntime.GesDebugInfoOptions.all"}
@@ -2386,6 +2521,8 @@ symbol {"access":"public","declaration":"struct GesCompensationRequest","kind":"
 symbol {"access":"public","declaration":"struct GesDataList","kind":"swift.struct","path":"GameEventScriptRuntime.GesDataList"}
 symbol {"access":"public","declaration":"struct GesDataMap","kind":"swift.struct","path":"GameEventScriptRuntime.GesDataMap"}
 symbol {"access":"public","declaration":"struct GesDataValue","kind":"swift.struct","path":"GameEventScriptRuntime.GesDataValue"}
+symbol {"access":"public","declaration":"struct GesDate","kind":"swift.struct","path":"GameEventScriptRuntime.GesDate"}
+symbol {"access":"public","declaration":"struct GesDateTime","kind":"swift.struct","path":"GameEventScriptRuntime.GesDateTime"}
 symbol {"access":"public","declaration":"struct GesDebugInfoOptions","kind":"swift.struct","path":"GameEventScriptRuntime.GesDebugInfoOptions"}
 symbol {"access":"public","declaration":"struct GesDebugSymbol","kind":"swift.struct","path":"GameEventScriptRuntime.GesDebugSymbol"}
 symbol {"access":"public","declaration":"struct GesDebugSymbolsSegment","kind":"swift.struct","path":"GameEventScriptRuntime.GesDebugSymbolsSegment"}
@@ -2396,6 +2533,7 @@ symbol {"access":"public","declaration":"struct GesDocument","kind":"swift.struc
 symbol {"access":"public","declaration":"struct GesDocumentError","kind":"swift.struct","path":"GameEventScriptRuntime.GesDocumentError"}
 symbol {"access":"public","declaration":"struct GesDocumentFormat","kind":"swift.struct","path":"GameEventScriptRuntime.GesDocumentFormat"}
 symbol {"access":"public","declaration":"struct GesDocumentSchema","kind":"swift.struct","path":"GameEventScriptRuntime.GesDocumentSchema"}
+symbol {"access":"public","declaration":"struct GesDuration","kind":"swift.struct","path":"GameEventScriptRuntime.GesDuration"}
 symbol {"access":"public","declaration":"struct GesDynamicLinkError","kind":"swift.struct","path":"GameEventScriptRuntime.GesDynamicLinkError"}
 symbol {"access":"public","declaration":"struct GesExecutionResult","kind":"swift.struct","path":"GameEventScriptRuntime.GesExecutionResult"}
 symbol {"access":"public","declaration":"struct GesExtensionFaultError","kind":"swift.struct","path":"GameEventScriptRuntime.GesExtensionFaultError"}
@@ -2413,6 +2551,7 @@ symbol {"access":"public","declaration":"struct GesHandleKey","kind":"swift.stru
 symbol {"access":"public","declaration":"struct GesHandlerSet","kind":"swift.struct","path":"GameEventScriptRuntime.GesHandlerSet"}
 symbol {"access":"public","declaration":"struct GesHash20","kind":"swift.struct","path":"GameEventScriptRuntime.GesHash20"}
 symbol {"access":"public","declaration":"struct GesHash32","kind":"swift.struct","path":"GameEventScriptRuntime.GesHash32"}
+symbol {"access":"public","declaration":"struct GesInstant","kind":"swift.struct","path":"GameEventScriptRuntime.GesInstant"}
 symbol {"access":"public","declaration":"struct GesIntegerRange","kind":"swift.struct","path":"GameEventScriptRuntime.GesIntegerRange"}
 symbol {"access":"public","declaration":"struct GesLeaseDecision","kind":"swift.struct","path":"GameEventScriptRuntime.GesLeaseDecision"}
 symbol {"access":"public","declaration":"struct GesLeaseHolder","kind":"swift.struct","path":"GameEventScriptRuntime.GesLeaseHolder"}
@@ -2472,6 +2611,7 @@ symbol {"access":"public","declaration":"struct GesStoredEntry","kind":"swift.st
 symbol {"access":"public","declaration":"struct GesStringConstantSegment","kind":"swift.struct","path":"GameEventScriptRuntime.GesStringConstantSegment"}
 symbol {"access":"public","declaration":"struct GesSubscriptionTarget","kind":"swift.struct","path":"GameEventScriptRuntime.GesSubscriptionTarget"}
 symbol {"access":"public","declaration":"struct GesSystemClock","kind":"swift.struct","path":"GameEventScriptRuntime.GesSystemClock"}
+symbol {"access":"public","declaration":"struct GesTime","kind":"swift.struct","path":"GameEventScriptRuntime.GesTime"}
 symbol {"access":"public","declaration":"struct GesTypeReference","kind":"swift.struct","path":"GameEventScriptRuntime.GesTypeReference"}
 symbol {"access":"public","declaration":"struct GesUInt16IndexList","kind":"swift.struct","path":"GameEventScriptRuntime.GesUInt16IndexList"}
 symbol {"access":"public","declaration":"struct GesUInt16IndexListSegment","kind":"swift.struct","path":"GameEventScriptRuntime.GesUInt16IndexListSegment"}
@@ -2480,6 +2620,8 @@ symbol {"access":"public","declaration":"struct GesValueArguments","kind":"swift
 symbol {"access":"public","declaration":"struct GesValueMap","kind":"swift.struct","path":"GameEventScriptRuntime.GesValueMap"}
 symbol {"access":"public","declaration":"struct GesVector","kind":"swift.struct","path":"GameEventScriptRuntime.GesVector"}
 symbol {"access":"public","declaration":"struct GesWireError","kind":"swift.struct","path":"GameEventScriptRuntime.GesWireError"}
+symbol {"access":"public","declaration":"struct GesYearMonth","kind":"swift.struct","path":"GameEventScriptRuntime.GesYearMonth"}
+symbol {"access":"public","declaration":"struct GesYearWeek","kind":"swift.struct","path":"GameEventScriptRuntime.GesYearWeek"}
 symbol {"access":"public","declaration":"struct Iterator","kind":"swift.struct","path":"GameEventScriptRuntime.GesMessageArguments.Iterator"}
 symbol {"access":"public","declaration":"struct Iterator","kind":"swift.struct","path":"GameEventScriptRuntime.GesStoredEntries.Iterator"}
 symbol {"access":"public","declaration":"struct Iterator","kind":"swift.struct","path":"GameEventScriptRuntime.GesValueMap.Iterator","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
@@ -2547,6 +2689,13 @@ symbol {"access":"public","declaration":"var customTypeName: String? { get }","k
 symbol {"access":"public","declaration":"var d: UInt16 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.d"}
 symbol {"access":"public","declaration":"var data: [UInt16] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesUInt16IndexListSegment.data"}
 symbol {"access":"public","declaration":"var data: [UInt8] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesStringConstantSegment.data"}
+symbol {"access":"public","declaration":"var date: GesDate { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDateTime.date"}
+symbol {"access":"public","declaration":"var dateTimeValue: GesDateTime? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.dateTimeValue","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"var dateValue: GesDate? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.dateValue","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"var day: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.day"}
+symbol {"access":"public","declaration":"var dayNumber: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.dayNumber"}
+symbol {"access":"public","declaration":"var dayOfYear: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.dayOfYear"}
+symbol {"access":"public","declaration":"var days: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.days"}
 symbol {"access":"public","declaration":"var definition: GesExternalTypeConstructorDefinition { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesExternalTypeConstructor.definition"}
 symbol {"access":"public","declaration":"var definition: GesExternalTypeDefinition { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesExternalValue.definition"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptMessage.description"}
@@ -2554,12 +2703,16 @@ symbol {"access":"public","declaration":"var description: String { get }","kind"
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDataList.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDataMap.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDataValue.description"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.description"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDateTime.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDisc.description"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDuration.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandle.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleError.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandlerSet.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHash20.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHash32.description"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesInstant.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageArguments.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageSignature.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageTags.description"}
@@ -2568,19 +2721,25 @@ symbol {"access":"public","declaration":"var description: String { get }","kind"
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreDiagnostic.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreError.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSubscriptionTarget.description"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTime.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.description"}
 symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesVector.description"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.description"}
+symbol {"access":"public","declaration":"var description: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearWeek.description"}
 symbol {"access":"public","declaration":"var diagnostic: GesDiagnostic { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDynamicLinkError.diagnostic"}
 symbol {"access":"public","declaration":"var diagnostic: GesDiagnostic { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesFatalRuntimeError.diagnostic"}
 symbol {"access":"public","declaration":"var diagnostic: GesDiagnostic? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesStartResult.diagnostic"}
 symbol {"access":"public","declaration":"var diceRolls: [Int32]? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.diceRolls"}
 symbol {"access":"public","declaration":"var doubleValue: Double? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaBound.doubleValue"}
 symbol {"access":"public","declaration":"var droppedWrites: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptHost.droppedWrites","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
+symbol {"access":"public","declaration":"var durationValue: GesDuration? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.durationValue","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"var elapsedMicroseconds: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesClock.elapsedMicroseconds"}
 symbol {"access":"public","declaration":"var elapsedMicroseconds: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSystemClock.elapsedMicroseconds"}
 symbol {"access":"public","declaration":"var elapsedMicroseconds: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesVirtualClock.elapsedMicroseconds"}
 symbol {"access":"public","declaration":"var element: GesTypeReference? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTypeReference.element"}
+symbol {"access":"public","declaration":"var end: GesDate { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.end"}
+symbol {"access":"public","declaration":"var end: GesDate { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearWeek.end"}
 symbol {"access":"public","declaration":"var endIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBindingSegment.endIndex"}
 symbol {"access":"public","declaration":"var endIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesCodeSegment.endIndex"}
 symbol {"access":"public","declaration":"var endIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDataList.endIndex"}
@@ -2619,16 +2778,20 @@ symbol {"access":"public","declaration":"var hasViews: Bool { get }","kind":"swi
 symbol {"access":"public","declaration":"var hash: UInt64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.hash"}
 symbol {"access":"public","declaration":"var heldMessageCount: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptHost.heldMessageCount","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.class"}}
 symbol {"access":"public","declaration":"var heldVersion: GesValue { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleResolveCall.heldVersion"}
+symbol {"access":"public","declaration":"var hour: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTime.hour"}
 symbol {"access":"public","declaration":"var idleDurationMicroseconds: Int64? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptHost.idleDurationMicroseconds"}
 symbol {"access":"public","declaration":"var indentation: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesDocumentFormat.indentation"}
+symbol {"access":"public","declaration":"var instantValue: GesInstant? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.instantValue","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"var integer: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBytecodeInstruction.integer"}
 symbol {"access":"public","declaration":"var integerRangeValue: GesIntegerRange? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.integerRangeValue"}
 symbol {"access":"public","declaration":"var integerValue: Int64? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.integerValue"}
 symbol {"access":"public","declaration":"var is2D: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.is2D"}
 symbol {"access":"public","declaration":"var isAttached: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesProgramInstance.isAttached"}
+symbol {"access":"public","declaration":"var isCalendar: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDuration.isCalendar"}
 symbol {"access":"public","declaration":"var isCommitted: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreLoadResult.isCommitted"}
 symbol {"access":"public","declaration":"var isEmpty: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageArguments.isEmpty"}
 symbol {"access":"public","declaration":"var isEmpty: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTagSet.isEmpty"}
+symbol {"access":"public","declaration":"var isExact: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDuration.isExact"}
 symbol {"access":"public","declaration":"var isFinite: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.isFinite"}
 symbol {"access":"public","declaration":"var isFinite: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesPoint.isFinite"}
 symbol {"access":"public","declaration":"var isFinite: Bool { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesVector.isFinite"}
@@ -2690,10 +2853,14 @@ symbol {"access":"public","declaration":"var members: [GesSchema] { get }","kind
 symbol {"access":"public","declaration":"var message: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDocumentError.message"}
 symbol {"access":"public","declaration":"var message: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreError.message"}
 symbol {"access":"public","declaration":"var messageValue: GameEventScriptMessage? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.messageValue"}
+symbol {"access":"public","declaration":"var millisecond: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTime.millisecond"}
 symbol {"access":"public","declaration":"var minX: Double { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.minX"}
 symbol {"access":"public","declaration":"var minY: Double { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.minY"}
 symbol {"access":"public","declaration":"var minZ: Double { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBox.minZ"}
+symbol {"access":"public","declaration":"var minute: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTime.minute"}
 symbol {"access":"public","declaration":"var moduleName: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptProgram.moduleName"}
+symbol {"access":"public","declaration":"var month: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.month"}
+symbol {"access":"public","declaration":"var month: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.month"}
 symbol {"access":"public","declaration":"var name: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptMessage.name"}
 symbol {"access":"public","declaration":"var name: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageSignature.name"}
 symbol {"access":"public","declaration":"var networks: [GesNetwork] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaSet.networks"}
@@ -2732,6 +2899,7 @@ symbol {"access":"public","declaration":"var retention: GesProgramRetention","ki
 symbol {"access":"public","declaration":"var root: GesHandleType? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesHandleType.root"}
 symbol {"access":"public","declaration":"var runtimeLimits: GesRuntimeLimits { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesExtensionCall.runtimeLimits"}
 symbol {"access":"public","declaration":"var schemas: [GesSchema] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaSet.schemas"}
+symbol {"access":"public","declaration":"var second: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesTime.second"}
 symbol {"access":"public","declaration":"var shape: GesRecordShape { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesRecordSource.shape"}
 symbol {"access":"public","declaration":"var signatureId: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GameEventScriptMessage.signatureId"}
 symbol {"access":"public","declaration":"var signatureId: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageSignature.signatureId"}
@@ -2745,6 +2913,8 @@ symbol {"access":"public","declaration":"var skippedDispatchCount: Int64 { get }
 symbol {"access":"public","declaration":"var slices: [GesStringConstantSegment.SliceEntry] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesStringConstantSegment.slices"}
 symbol {"access":"public","declaration":"var slices: [GesUInt16IndexListSegment.SliceEntry] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesUInt16IndexListSegment.slices"}
 symbol {"access":"public","declaration":"var source: GesSchema? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.source"}
+symbol {"access":"public","declaration":"var start: GesDate { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.start"}
+symbol {"access":"public","declaration":"var start: GesDate { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearWeek.start"}
 symbol {"access":"public","declaration":"var start: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesUInt16IndexList.start"}
 symbol {"access":"public","declaration":"var startIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesBindingSegment.startIndex"}
 symbol {"access":"public","declaration":"var startIndex: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesCodeSegment.startIndex"}
@@ -2765,6 +2935,8 @@ symbol {"access":"public","declaration":"var tags: [String] { get }","kind":"swi
 symbol {"access":"public","declaration":"var takes: [GesSchemaTakeInfo] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSchema.takes"}
 symbol {"access":"public","declaration":"var text: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesSourceArchiveEntry.text"}
 symbol {"access":"public","declaration":"var textValue: String? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.textValue"}
+symbol {"access":"public","declaration":"var time: GesTime { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDateTime.time"}
+symbol {"access":"public","declaration":"var timeValue: GesTime? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.timeValue","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"var toText: String { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.toText"}
 symbol {"access":"public","declaration":"var transaction: Int64 { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesChangeProposal.transaction"}
 symbol {"access":"public","declaration":"var typeReference: GesTypeReference? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.typeReference"}
@@ -2775,12 +2947,21 @@ symbol {"access":"public","declaration":"var unit: GesQuantityUnit { get }","kin
 symbol {"access":"public","declaration":"var unit: GesQuantityUnit { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.unit"}
 symbol {"access":"public","declaration":"var valueKind: GesBytecodeTypeKind { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.valueKind"}
 symbol {"access":"public","declaration":"var values: [GesValue] { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesMessageArguments.values"}
+symbol {"access":"public","declaration":"var week: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.week"}
+symbol {"access":"public","declaration":"var week: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearWeek.week"}
+symbol {"access":"public","declaration":"var weekYear: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.weekYear"}
+symbol {"access":"public","declaration":"var weekYear: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearWeek.weekYear"}
+symbol {"access":"public","declaration":"var weekday: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.weekday"}
 symbol {"access":"public","declaration":"var x: Double { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.x"}
 symbol {"access":"public","declaration":"var x: Double","kind":"swift.property","path":"GameEventScriptRuntime.GesPoint.x"}
 symbol {"access":"public","declaration":"var x: Double","kind":"swift.property","path":"GameEventScriptRuntime.GesVector.x"}
 symbol {"access":"public","declaration":"var y: Double { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.y"}
 symbol {"access":"public","declaration":"var y: Double","kind":"swift.property","path":"GameEventScriptRuntime.GesPoint.y"}
 symbol {"access":"public","declaration":"var y: Double","kind":"swift.property","path":"GameEventScriptRuntime.GesVector.y"}
+symbol {"access":"public","declaration":"var year: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesDate.year"}
+symbol {"access":"public","declaration":"var year: Int { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesYearMonth.year"}
+symbol {"access":"public","declaration":"var yearMonthValue: GesYearMonth? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.yearMonthValue","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
+symbol {"access":"public","declaration":"var yearWeekValue: GesYearWeek? { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.yearWeekValue","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"var z: Double { get }","kind":"swift.property","path":"GameEventScriptRuntime.GesValue.z"}
 symbol {"access":"public","declaration":"var z: Double","kind":"swift.property","path":"GameEventScriptRuntime.GesPoint.z"}
 symbol {"access":"public","declaration":"var z: Double","kind":"swift.property","path":"GameEventScriptRuntime.GesVector.z"}

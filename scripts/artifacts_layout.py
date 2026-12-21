@@ -94,7 +94,8 @@ LAYOUT = (
               "scripts/test-swift-tool.sh .github/workflows/swift-ci.yml",
               "the shared Debug scratch path of every package but Conformance, and of the Debug CLI"),
         entry("swift/conformance", "cache", "scripts/test-swift.sh scripts/test-swift-bridge.sh scripts/test-swift-performance.sh "
-              "scripts/test-number-text-roundtrip.py scripts/test-syntax-roundtrip.py .github/workflows/swift-ci.yml",
+              "scripts/test-number-text-roundtrip.py scripts/test-temporal-text-roundtrip.py scripts/test-syntax-roundtrip.py "
+              ".github/workflows/swift-ci.yml",
               "Release scratch path of the Conformance adapter and its `swift test`, also of the Bridge integration tests"),
         entry("swift/swiftbridge-release", "cache", "scripts/test-swift-bridge.sh",
               "Release scratch path of SwiftBridge's own tests, a root of its own"),
@@ -113,6 +114,7 @@ LAYOUT = (
         entry("swift/runtime-fixtures", "latest", "scripts/test-swift.sh scripts/prepare-runtime-fixtures.py"),
         entry("swift/conformance-results", "latest", "scripts/test-swift.sh scripts/verify.sh .github/workflows/swift-ci.yml"),
         entry("swift/number-text-roundtrip", "latest", "scripts/test-number-text-roundtrip.py"),
+        entry("swift/temporal-text-roundtrip", "latest", "scripts/test-temporal-text-roundtrip.py"),
         entry("swift/message-json-roundtrip", "latest", "scripts/test-message-json-roundtrip.py"),
         entry("swift/document-roundtrip", "latest", "scripts/test-document-roundtrip.py"),
         entry("swift/binary-reader-fuzz", "latest", "scripts/test-binary-reader-fuzz.py"),

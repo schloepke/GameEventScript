@@ -68,7 +68,10 @@
     @_spi(Syntax) public static let maximumListNesting = 32
     // A List type's bound is a positive whole number below 10^12, as a schema's maximum.
     private static let maximumBound: Int64 = 1_000_000_000_000
-    private static let builtInNames: Set<String> = ["Boolean", "Number", "Percentage", "Quantity", "Vector", "Point", "Series", "Range", "Message", "Handler", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type"]
+    private static let builtInNames: Set<String> = [
+        "Boolean", "Number", "Percentage", "Quantity", "Vector", "Point", "Series", "Range", "Message", "Handler", "HandlerSet", "Tag", "Text", "List", "Map", "Dice", "Bytes", "Type", "Instant", "DateTime", "Date", "Time", "YearWeek", "YearMonth",
+        "Duration",
+    ]
 
     /// The built-in types a type value names; `:Quantity(unit)` takes its unit separately.
     @_spi(Syntax) public static func isBuiltInName(_ name: String) -> Bool { builtInNames.contains(name) }

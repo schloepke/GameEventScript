@@ -39,12 +39,20 @@ extension GesExternalTypeNames {
         case "Map": .map
         case "Dice": .dice
         case "Bytes": .bytes
+        case "Instant": .instant
+        case "DateTime": .dateTime
+        case "Date": .date
+        case "Time": .time
+        case "YearWeek": .yearWeek
+        case "YearMonth": .yearMonth
+        case "Duration": .duration
         default: nil
         }
     }
 
     static func typeName(_ kind: GesBytecodeTypeKind, _ unit: GesQuantityUnit) throws -> String {
-        guard [.nothing, .tag, .text, .percentage, .vector, .point, .float, .boolean, .series, .range, .handler, .type, .handlerSet, .list, .map, .dice, .bytes].contains(kind), unit == .none || kind == .float || kind == .vector || kind == .point
+        guard [.nothing, .tag, .text, .percentage, .vector, .point, .float, .boolean, .series, .range, .handler, .type, .handlerSet, .list, .map, .dice, .bytes, .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration].contains(kind),
+            unit == .none || kind == .float || kind == .vector || kind == .point
         else {
             throw GesApiError.invalidArgument("Unsupported external value kind or unit")
         }

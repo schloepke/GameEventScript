@@ -277,22 +277,19 @@ def main(argv=None):
     else:
         print(f"Compiler output verified ({len(baseline)} baselined differences remain).")
     examples = report_stale_examples(args)
-    mutants = compare_mutants(unique, args, baseline) if args.mutants else 0
+    mutants = compare_mutants(unique, args) if args.mutants else 0
     return 1 if new or resolved or mutants else examples
 
 
-def compare_mutants(unique, args, baseline=frozenset()):
+def compare_mutants(unique, args):
     """Seeded mutants of single-source programs, made by the syntax roundtrip's mutation, must compile to identical bytes
-    or be rejected with equal diagnostics in both ports. They are not baselined: a difference fails at once. Programs whose
-    original differs by the baseline are not mutated, since their mutants differ for the same reason (UI-6 phase B empties
-    the baseline again)."""
+    or be rejected with equal diagnostics in both ports. They are not baselined: a difference fails at once."""
     import random
     spec = importlib.util.spec_from_file_location("syntax_roundtrip", ROOT / "scripts" / "test-syntax-roundtrip.py")
     roundtrip = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(roundtrip)
     rng = random.Random(roundtrip.MUTATION_SEED)
-    baselined = {tuple(line.split("\t")[:2]) for line in baseline}
-    originals = [program for _, program in sorted(unique.items()) if len(program["sources"]) == 1 and (program["case"], program["program"]) not in baselined]
+    originals = [program for _, program in sorted(unique.items()) if len(program["sources"]) == 1]
     mutants = {}
     for index in range(args.mutants):
         program = rng.choice(originals)

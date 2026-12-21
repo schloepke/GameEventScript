@@ -354,6 +354,13 @@ struct GesContentHashWriter {
         case .external:
             // The JSON path runs its getters.
             throw GiveUp()
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            jsonItems += 3
+            ascii("{\"type\":")
+            quote(GesValue.temporalTypeName(value.kind))
+            ascii(",\"value\":")
+            quote(value.temporalIso)
+            ascii("}")
         }
     }
 

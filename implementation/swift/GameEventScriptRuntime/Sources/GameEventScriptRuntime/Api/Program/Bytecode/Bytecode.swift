@@ -788,6 +788,20 @@ public enum GesBytecodeTypeKind: UInt16, Sendable, CaseIterable {
     case `iterator` = 0x30
     /// Lazy built-in numeric series.
     case `series` = 0x31
+    /// Instant: milliseconds since 1970-01-01T00:00Z (specs/Semantics/Time.md).
+    case `instant` = 0x40
+    /// Date and time of day without a zone: milliseconds since 1970-01-01T00:00.
+    case `dateTime` = 0x41
+    /// Calendar day without a zone: days since 1970-01-01.
+    case `date` = 0x42
+    /// Time of day without a zone: milliseconds since midnight.
+    case `time` = 0x43
+    /// ISO week of an ISO week-numbering year: weeks since the week of 1970-01-01.
+    case `yearWeek` = 0x44
+    /// Month of a year: months since 1970-01.
+    case `yearMonth` = 0x45
+    /// Amount of time of months, days and milliseconds with one sign.
+    case `duration` = 0x46
     /// Record or host-defined external value.
     case `custom` = 0xFF
 }

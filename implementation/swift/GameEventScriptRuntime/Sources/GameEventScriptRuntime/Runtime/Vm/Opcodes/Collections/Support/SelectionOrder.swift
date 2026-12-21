@@ -21,6 +21,7 @@ enum GesSelectionOrder {
             case .list: return 11
             case .map, .record, .external: return 12
             case .bytes: return 14
+            case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: return 15
             default: return 8
             }
         }
@@ -32,6 +33,8 @@ enum GesSelectionOrder {
             return a.asNumber < b.asNumber ? -1 : a.asNumber > b.asNumber ? 1 : 0
         }
         if rank(a) != rank(b) { return rank(a) < rank(b) ? -1 : 1 }
+        // Date and time values by kind, then count; Durations by months, days, milliseconds (specs/Semantics/Determinism.md#date-and-time-values).
+        if a.isTemporalValue { return GesTemporalOperations.sortCompare(a, b) }
 
         // Selection has its own same-rank kind order; sort's heterogeneous
         // ranks would reverse Boolean/Tag and Map/Record pairs here.

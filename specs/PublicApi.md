@@ -611,28 +611,32 @@ entry of an equal key wins. A handle key keeps the version it was created with; 
 
 The seven [date and time types](Semantics/Time.md) have value types of the same names in the Runtime: `GesInstant`,
 `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and `GesDuration`, C# `readonly struct`s in the
-namespace `GameEventScript.Api` usable from C# 9. The Swift port follows in UI-6 phase B.
+namespace `GameEventScript.Api` usable from C# 9 and Swift structs that are `Hashable`, `Sendable`,
+`CustomStringConvertible` and `Codable` as their canonical text.
 
-| Type | C# |
-| --- | --- |
-| all seven | `static T? Parse(string)` reads every [text form](Semantics/Time.md#reading) and gives null otherwise; `ToString()` writes the [extended text](Semantics/Time.md#writing); `IEquatable<T>`, `==` and `!=`; the arithmetic of [Time](Semantics/Time.md#arithmetic) as `Add(GesDuration)` and `Subtract(GesDuration)`, null when the result is `nothing`, and `Subtract(T)` for the differences |
-| all but `GesDuration` | `IComparable<T>`, `<`, `>`, `<=`, `>=` by count |
-| `GesInstant` | `EpochMilliseconds`; `FromEpochMilliseconds(long)`; `AtOffset(int minutes)` gives the local `GesDateTime?` |
-| `GesDateTime` | `MillisecondCount`; `GesDateTime(GesDate, GesTime)`; `Date`, `Time`; `AtOffset(int minutes)` gives the `GesInstant?` |
-| `GesDate` | `DayCount`, `FromDayCount(long)`; `DayNumber` and `FromDayNumber(int)`, the days since 0001-01-01 like `DateOnly.DayNumber`; `GesDate(int year, int month, int day)`; `Year`, `Month`, `Day`, `Weekday`, `DayOfYear`, `Week`, `WeekYear`; `At(GesTime)` |
-| `GesTime` | `MillisecondOfDay`; `GesTime(int hour, int minute, int second = 0, int millisecond = 0)`; `Hour`, `Minute`, `Second`, `Millisecond`; `ToTimeSpan()` |
-| `GesYearWeek` | `WeekCount`; `GesYearWeek(int weekYear, int week)`; `Of(GesDate)`; `WeekYear`, `Week`, `Start`, `End` |
-| `GesYearMonth` | `MonthCount`; `GesYearMonth(int year, int month)`; `Of(GesDate)`; `Year`, `Month`, `Days`, `Start`, `End` |
-| `GesDuration` | `GesDuration(long months, long days, long milliseconds)`; `Months`, `Days`, `Milliseconds`, `IsExact`, `IsCalendar`; `FromTimeSpan(TimeSpan)` and `ToTimeSpan()`, which throws `InvalidOperationException` for a Duration that is not exact; `Add`, `Subtract`, `Multiply(long)` (null for `nothing`), `Negate()`; `Compare(GesDuration)` gives -1, 0, 1 or null where the two do not [compare](Semantics/Time.md#comparison) |
+| Type | C# | Swift |
+| --- | --- | --- |
+| all seven | `static T? Parse(string)` reads every [text form](Semantics/Time.md#reading) and gives null otherwise; `ToString()` writes the [extended text](Semantics/Time.md#writing); `IEquatable<T>`, `==` and `!=`; the arithmetic of [Time](Semantics/Time.md#arithmetic) as `Add(GesDuration)` and `Subtract(GesDuration)`, null when the result is `nothing`, and `Subtract(T)` for the differences | `init?(_ text: String)`; `description`; `Hashable`; `adding(_:)` and `subtracting(_:)` of a `GesDuration`, nil when the result is `nothing`, and `subtracting(_:)` of the same type for the differences; `Codable` encodes the canonical text and decodes every text form, any other text throws `DecodingError.dataCorrupted` |
+| all but `GesDuration` | `IComparable<T>`, `<`, `>`, `<=`, `>=` by count | `Comparable` by count |
+| `GesInstant` | `EpochMilliseconds`; `FromEpochMilliseconds(long)`; `AtOffset(int minutes)` gives the local `GesDateTime?` | `epochMilliseconds`; `init(epochMilliseconds:)`; `atOffset(minutes:)` |
+| `GesDateTime` | `MillisecondCount`; `GesDateTime(GesDate, GesTime)`; `Date`, `Time`; `AtOffset(int minutes)` gives the `GesInstant?` | `millisecondCount`; `init(_:_:)`; `date`, `time`; `atOffset(minutes:)` |
+| `GesDate` | `DayCount`, `FromDayCount(long)`; `DayNumber` and `FromDayNumber(int)`, the days since 0001-01-01 like `DateOnly.DayNumber`; `GesDate(int year, int month, int day)`; `Year`, `Month`, `Day`, `Weekday`, `DayOfYear`, `Week`, `WeekYear`; `At(GesTime)` | `dayCount`, `init(dayCount:)`; `dayNumber`, `init(dayNumber:)`; `init(year:month:day:)`; `year`, `month`, `day`, `weekday`, `dayOfYear`, `week`, `weekYear`; `at(_:)` |
+| `GesTime` | `MillisecondOfDay`; `GesTime(int hour, int minute, int second = 0, int millisecond = 0)`; `Hour`, `Minute`, `Second`, `Millisecond`; `ToTimeSpan()` | `millisecondOfDay`; `init(hour:minute:second:millisecond:)`; `hour`, `minute`, `second`, `millisecond` |
+| `GesYearWeek` | `WeekCount`; `GesYearWeek(int weekYear, int week)`; `Of(GesDate)`; `WeekYear`, `Week`, `Start`, `End` | `weekCount`; `init(weekYear:week:)`; `init(containing:)`; `weekYear`, `week`, `start`, `end` |
+| `GesYearMonth` | `MonthCount`; `GesYearMonth(int year, int month)`; `Of(GesDate)`; `Year`, `Month`, `Days`, `Start`, `End` | `monthCount`; `init(year:month:)`; `init(containing:)`; `year`, `month`, `days`, `start`, `end` |
+| `GesDuration` | `GesDuration(long months, long days, long milliseconds)`; `Months`, `Days`, `Milliseconds`, `IsExact`, `IsCalendar`; `FromTimeSpan(TimeSpan)` and `ToTimeSpan()`, which throws `InvalidOperationException` for a Duration that is not exact; `Add`, `Subtract`, `Multiply(long)` (null for `nothing`), `Negate()`; `Compare(GesDuration)` gives -1, 0, 1 or null where the two do not [compare](Semantics/Time.md#comparison) | `init(months:days:milliseconds:)`; `months`, `days`, `milliseconds`, `isExact`, `isCalendar`; `adding(_:)`, `subtracting(_:)`, `multiplied(by:)` (nil for `nothing`), `negated()`; `compare(_:)` gives -1, 0, 1 or nil |
 
-Constructors and factories throw `ArgumentOutOfRangeException` for parts outside the calendar ranges, mixed Duration
-signs or a value outside the range; nothing maps to or from `System.DateTime`. `DateTimeOffset` is an ambient-clock type
-the portable Runtime does not reference, so CSharpBridge converts: `GesBridgeValueConversion.ToGesInstant(this
-DateTimeOffset)` takes the UTC moment and refuses sub-millisecond ticks, and `ToDateTimeOffset(this GesInstant)` gives
-offset zero. `GesValue.GesInstant(GesInstant)` and the
-six other factories of the same names create values, and `AsInstant()`, `AsDateTime()`, `AsDate()`, `AsTime()`,
-`AsYearWeek()`, `AsYearMonth()` and `AsDuration()` return the value type or null for another kind;
-`ValueKind` is `GesBytecodeTypeKind.Instant` and so on.
+Constructors and factories throw `ArgumentOutOfRangeException` (Swift initializers `GesApiError.invalidArgument`) for
+parts outside the calendar ranges, mixed Duration signs or a value outside the range; nothing maps to or from
+`System.DateTime`. `DateTimeOffset` is an ambient-clock type the portable Runtime does not reference, so CSharpBridge
+converts: `GesBridgeValueConversion.ToGesInstant(this DateTimeOffset)` takes the UTC moment and refuses sub-millisecond
+ticks, and `ToDateTimeOffset(this GesInstant)` gives offset zero. The Swift Runtime imports no Foundation and has no
+`TimeSpan` counterparts; `Swift.Duration` would need macOS 13, above the package minimum. `GesValue.GesInstant(GesInstant)`
+and the six other factories of the same names (Swift `GesValue.instant(_:)`, `.dateTime(_:)`, `.date(_:)`, `.time(_:)`,
+`.yearWeek(_:)`, `.yearMonth(_:)`, `.duration(_:)`) create values, and `AsInstant()`, `AsDateTime()`, `AsDate()`,
+`AsTime()`, `AsYearWeek()`, `AsYearMonth()` and `AsDuration()` (Swift `instantValue`, `dateTimeValue`, `dateValue`,
+`timeValue`, `yearWeekValue`, `yearMonthValue`, `durationValue`) return the value type or null for another kind;
+`ValueKind` is `GesBytecodeTypeKind.Instant` and so on (Swift `valueKind` is `.instant` and so on).
 
 #### Lazy records
 

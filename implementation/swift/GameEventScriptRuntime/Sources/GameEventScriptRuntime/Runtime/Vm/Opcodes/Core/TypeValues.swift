@@ -34,6 +34,7 @@ extension GesVirtualMachine {
         case .list: GesTypeReference.builtIn("List")
         case .dice: GesTypeReference.builtIn("Dice")
         case .map: GesTypeReference.builtIn("Map")
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: GesTypeReference.builtIn(GesValue.temporalTypeName(value.kind))
         case .record, .external: value.customTypeName.map { GesValueObject(GesTypeReference.custom($0)) }
         case .handle: GesValueObject(GesTypeReference.handleType(handleTypeName(value.handleValue!), projection: nil))
         case .nothing, .message: nil

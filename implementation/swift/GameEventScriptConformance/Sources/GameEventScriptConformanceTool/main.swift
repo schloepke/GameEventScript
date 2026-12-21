@@ -11,10 +11,11 @@ enum ToolError: Error {
 
 do {
     let args = Array(CommandLine.arguments.dropFirst())
-    guard args.count == 3 else { throw ToolError.invalidArguments("Use --binary-fuzz, --message-json or --number-text with input and output paths") }
+    guard args.count == 3 else { throw ToolError.invalidArguments("Use --binary-fuzz, --message-json, --number-text or --temporal-text with input and output paths") }
     switch args[0] {
     case "--binary-fuzz": try BinaryFuzzProbe.run(input: args[1], output: args[2])
     case "--number-text": try NumberTextProbe.run(input: args[1], output: args[2])
+    case "--temporal-text": try TemporalTextProbe.run(input: args[1], output: args[2])
     case "--message-json":
         let input = try JSONDecoder().decode([String].self, from: Data(contentsOf: URL(fileURLWithPath: args[1])))
         let normalized = try input.map { try GameEventScriptMessage(json: $0).json() }

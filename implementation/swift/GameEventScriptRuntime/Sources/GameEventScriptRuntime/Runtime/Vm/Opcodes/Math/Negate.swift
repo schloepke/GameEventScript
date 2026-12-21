@@ -18,6 +18,8 @@ extension GesVirtualMachine {
             return registers[target].setVector(x: -registers[x].x, y: -registers[x].y, z: -registers[x].z, unit: unit)
         case .point:
             return registers[target].setNothing()
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            registers[target] = GesTemporalOperations.negate(registers[x])
         default:
             let value = registers[x].asNumber
             return registers[target].setFloat(-value, unit: unit)

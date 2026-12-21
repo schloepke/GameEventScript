@@ -265,8 +265,9 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
     }
 
     // A scripted decision: `accept`, the word for no decision, or `{ reject, detail, issues }`; a validator or participant that
-    // fails throws.
-    private static GesChangeDecision? Decision(JsonElement raw, string? none)
+    // fails throws. Issues at places, `[{ entry, path, detail }]`, map through the request's IssuesAt; without a request they are
+    // only checked.
+    private static GesChangeDecision? Decision(JsonElement raw, string? none, GesChangeRequest? request = null)
     {
         if (raw.ValueKind == JsonValueKind.String)
         {
@@ -280,7 +281,22 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
             throw new ArgumentException("Invalid change decision.");
         var reason = Enum.Parse<GesTransactionReason>(raw.GetProperty("reject").GetString()!, ignoreCase: true);
         if (reason == GesTransactionReason.None) throw new ArgumentException("A rejection has a reason.");
-        return GesChangeDecision.Reject(reason, raw.TryGetProperty("detail", out var detail) ? detail.GetString() : null, ParseIssues(raw));
+        var places = PlaceIssues(raw);
+        var issues = places is null ? ParseIssues(raw) : request is null ? null : request.IssuesAt(places);
+        return GesChangeDecision.Reject(reason, raw.TryGetProperty("detail", out var detail) ? detail.GetString() : null, issues);
+    }
+
+    // The issues of a scripted decision at places, `[{ entry, path, detail }]`; null when they name operations.
+    private static GesChangePlaceIssue[]? PlaceIssues(JsonElement decision)
+    {
+        if (!decision.TryGetProperty("issues", out var raw) || raw.ValueKind != JsonValueKind.Array || !raw.EnumerateArray().All(item => item.ValueKind == JsonValueKind.Object && item.TryGetProperty("entry", out _)))
+            return null;
+        return raw.EnumerateArray().Select(item =>
+        {
+            if (item.EnumerateObject().Any(p => p.Name is not ("entry" or "path" or "detail"))) throw new ArgumentException("Invalid change issue at a place.");
+            return new GesChangePlaceIssue(GesHandle.Parse(item.GetProperty("entry").GetString()!), item.TryGetProperty("path", out var path) ? path.GetString() : null,
+                item.TryGetProperty("detail", out var detail) ? detail.GetString() : null);
+        }).ToArray();
     }
 
     private static string Tag(GesTransactionReason reason)
@@ -376,7 +392,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         public GesChangeDecision? Validate(string typeName, GesChangeRequest request)
         {
             if (decision.ValueKind == JsonValueKind.String && decision.GetString() == "fail") throw new InvalidOperationException("The scripted validator fails.");
-            return Decision(decision, "undecided");
+            return Decision(decision, "undecided", request);
         }
     }
 
@@ -387,7 +403,7 @@ internal sealed class AdapterChanges : IGesChangeAnswerSink, IGesCompensationSin
         {
             owner._proposals.Add(Encode(proposal));
             if (decision.ValueKind == JsonValueKind.String && decision.GetString() == "fail") throw new InvalidOperationException("The scripted participant fails.");
-            var result = Decision(decision, "later");
+            var result = Decision(decision, "later", proposal.Request);
             if (result is { Accepted: true }) owner._handles!.Apply(owner.Host!, proposal.Changes);
             else if (result is null) owner._pending[proposal.TransactionId] = proposal;
             return result;

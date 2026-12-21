@@ -806,6 +806,41 @@ internal sealed partial class GesSyntaxBinder
                 var detail = !accept && c.Is(Tag) ? GameEventScriptMessage.NormalizeTagName(c.Advance().Text[1..]) : null;
                 return Set(new GesDecisionStatementNode(accept, detail), start, c.Previous);
             }
+            case NodeKind.RefusalStatement:
+            {
+                var start = c.Advance();
+                var entry = Expression(ref c);
+                List<GesRefusalStep>? place = null;
+                if (c.MatchWord("at"))
+                {
+                    c.SkipNewLines();
+                    place = [];
+                    do
+                    {
+                        var name = c.Expect(Identifier).Text;
+                        GesExpressionNode? index = null;
+                        if (c.Match(LeftBracket))
+                        {
+                            c.SkipNewLines();
+                            index = Expression(ref c);
+                            c.SkipNewLines();
+                            c.Expect(RightBracket);
+                        }
+
+                        place.Add(new GesRefusalStep(name, index));
+                    }
+                    while (c.Match(Dot));
+                }
+
+                string? detail = null;
+                if (c.Match(With))
+                {
+                    c.SkipNewLines();
+                    detail = GameEventScriptMessage.NormalizeTagName(c.Expect(Tag).Text[1..]);
+                }
+
+                return Set(new GesRefusalStatementNode(entry, place, detail), start, c.Previous);
+            }
             case NodeKind.LetStatement:
             {
                 var start = c.Expect(Let);

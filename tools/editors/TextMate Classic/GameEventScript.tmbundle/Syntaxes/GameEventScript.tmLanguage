@@ -303,6 +303,79 @@
 				</dict>
 				<dict>
 					<key>comment</key>
+					<string>refuse collects an issue in a change request handler: a statement only at the start of one with an operand on its line, whose at names the place and with the detail.</string>
+					<key>begin</key>
+					<string>(?:^|(?&lt;=\{))[ \t]*\b(refuse)\b(?=[ \t]+[-@A-Za-z0-9_"#:$`(\[])</string>
+					<key>end</key>
+					<string>(?=\}|$)</string>
+					<key>beginCaptures</key>
+					<dict>
+						<key>1</key>
+						<dict>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+					</dict>
+					<key>patterns</key>
+					<array>
+						<dict>
+							<key>match</key>
+							<string>\bat\b(?=[ \t]+[A-Za-z])</string>
+							<key>name</key>
+							<string>keyword.control.gameeventscript</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#comments</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#strings</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#names</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#declarations</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#messages</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#selectors</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#extensions-and-types</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#constants</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#numbers</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#key-phrases</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#keywords</string>
+						</dict>
+						<dict>
+							<key>include</key>
+							<string>#operators</string>
+						</dict>
+					</array>
+				</dict>
+				<dict>
+					<key>comment</key>
 					<string>A transaction block, optionally overwrite and keyed by a key expression.</string>
 					<key>match</key>
 					<string>\b(transaction)(?:\s+(overwrite))?(?:\s+(keyed)\s+(by))?\b</string>

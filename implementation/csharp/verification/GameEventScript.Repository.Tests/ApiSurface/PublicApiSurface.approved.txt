@@ -564,6 +564,16 @@ sealed class GameEventScript.Api.GesChangeOperation
   property System.String Path { get }
   property System.String Projection { get }
   property System.String TypeName { get }
+struct GameEventScript.Api.GesChangePlaceIssue
+  ctor GesChangePlaceIssue(GameEventScript.Api.GesHandle entry, System.String path, System.String detail)
+  method System.Boolean Equals(GameEventScript.Api.GesChangePlaceIssue other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method static System.Boolean op_Equality(GameEventScript.Api.GesChangePlaceIssue left, GameEventScript.Api.GesChangePlaceIssue right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesChangePlaceIssue left, GameEventScript.Api.GesChangePlaceIssue right)
+  property GameEventScript.Api.GesHandle Entry { get }
+  property System.String Detail { get }
+  property System.String Path { get }
 sealed class GameEventScript.Api.GesChangeProposal
   property GameEventScript.Api.GesChangeRequest Request { get }
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeEntry> Changes { get }
@@ -573,6 +583,7 @@ sealed class GameEventScript.Api.GesChangeProposal
 sealed class GameEventScript.Api.GesChangeRequest
   ctor GesChangeRequest(System.Int32 author, System.Int64 transaction, System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeOperation> operations, System.Boolean overwrite, GameEventScript.Runtime.Values.GesValue key)
   method GameEventScript.Api.GesChangeRequest WithLeaseSession(GameEventScript.Api.GesHandleType leaseType, System.Int64 session)
+  method System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangeIssue> IssuesAt(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesChangePlaceIssue> places)
   method System.Int64 LeaseSession(GameEventScript.Api.GesHandleType leaseType)
   property GameEventScript.Runtime.Values.GesValue Key { get }
   property System.Boolean Overwrite { get }
@@ -748,6 +759,7 @@ static class GameEventScript.Api.GesDiagnosticCodes
   field static System.String ValidateInvalidMessageCase
   field static System.String ValidateInvalidPredicate
   field static System.String ValidateInvalidProjection
+  field static System.String ValidateInvalidRefusal
   field static System.String ValidateInvalidSubscription
   field static System.String ValidateInvalidTag
   field static System.String ValidateInvalidTagFilter

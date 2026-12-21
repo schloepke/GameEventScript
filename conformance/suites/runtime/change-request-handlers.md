@@ -476,3 +476,326 @@ steps:
       - { id: 1, author: 2, transaction: 4, status: rejected, reason: refused, detail: denied }
     changeProposals: []
 ```
+
+---
+
+## Test: a handler refuses at places
+
+`refuse` collects one issue and the handler goes on, so it names every wrong place; `accept` with collected issues rejects
+with `#refused`, no detail and the issues, and `reject #detail` with them keeps its detail. An issue concerns each operation
+on its entry whose path equals its place, lies inside it or contains it, a whole-entry `set` containing every place; a
+place no operation touches goes to the operation sharing the most leading parts with it, else to the first operation on
+the entry. An operation keeps the first issue that concerns it, and the answer lists them in operation order. An index of a
+place is any expression.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handler-refuses-at-places
+requires:
+  optional: [change-refusals]
+sources:
+  - name: handler-refuses-at-places.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, favorites: :List(:Text max 8) max 4 default [], steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\n"]
+  resolvers: []
+  sources: [Profile]
+  access: { Profile: writable }
+  answers:
+    - { handle: "@Profile:1", document: ":Schema(:Profile)\ncard: :Record('Card', [bio: 'hi', displayName: 'Ada'])\nfavorites: ['a']\nsteps: [:Record('Step', [name: 'one']), :Record('Step', [name: 'two'])]\nlevel: 1\n" }
+    - { handle: "@Profile:2", document: ":Schema(:Profile)\nfavorites: []\nsteps: []\nlevel: 0\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: favorites, value: "['a', 'b', 'c']" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: card.displayName, value: "''" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", path: card, value: ":Record('Card', [displayName: ''])" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: card.bio, value: "'bad'" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: card.displayName, value: "'Bo'" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: level, value: "5" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", value: ":Record('Profile', [favorites: ['a', 'b', 'c'], level: 2, steps: []])" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 5
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:2", path: level, value: "3" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: card.bio, value: "'ok'" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 6
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:2", path: level, value: "4" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: favorites, value: "['x']" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 7
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", path: card, value: ":Record('Card', [bio: 'bad', displayName: ''])" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 5
+        transaction: 8
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", path: favorites, value: "['a', 'b', 'c']" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 9
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "steps[2].name", value: "''" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "steps[1].name", value: "'uno'" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: level, value: "7" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 10
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", path: level, value: "9" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes {
+    if change.proposed.card.displayName = '' { refuse change at card.displayName with #displayNameEmpty }
+    if change.proposed.card.displayName is nothing { refuse change at card.displayName with #displayNameMissing }
+    if change.proposed.card.bio = 'bad' { refuse change at card with #cardBad }
+    if change.proposed.favorites[:count] > 2 { refuse change at favorites with #favoritesFull }
+    for at from 1 to change.proposed.steps[:count] {
+      if change.proposed.steps[at].name = '' { refuse change at steps[at].name with #stepNameEmpty }
+    }
+  }
+  if request.author = 5 { reject #authorFive }
+  accept
+}
+on Read(target as @Profile) { emit Out(level: target.level) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Profile:1" } }]
+    local:
+      - { name: Out, args: [{ name: level, value: { type: ":Number.int64", value: "9" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: refused, issues: [{ operation: 0, detail: favoritesFull }, { operation: 1, detail: displayNameEmpty }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, issues: [{ operation: 0, detail: displayNameEmpty }] }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: refused, issues: [{ operation: 0, detail: cardBad }, { operation: 1, detail: cardBad }] }
+      - { id: 4, author: 2, transaction: 4, status: rejected, reason: refused, issues: [{ operation: 0, detail: displayNameMissing }] }
+      - { id: 5, author: 2, transaction: 5, status: rejected, reason: refused, issues: [{ operation: 1, detail: displayNameMissing }] }
+      - { id: 6, author: 2, transaction: 6, status: rejected, reason: refused, issues: [{ operation: 0, detail: displayNameMissing }] }
+      - { id: 7, author: 2, transaction: 7, status: rejected, reason: refused, issues: [{ operation: 0, detail: displayNameEmpty }] }
+      - { id: 8, author: 5, transaction: 8, status: rejected, reason: refused, detail: authorFive, issues: [{ operation: 0, detail: favoritesFull }] }
+      - { id: 9, author: 2, transaction: 9, status: rejected, reason: refused, issues: [{ operation: 0, detail: stepNameEmpty }] }
+      - { id: 10, author: 2, transaction: 10, status: applied }
+    changeProposals: []
+```
+
+---
+
+## Test: a refusal that names no changed entry decides nothing
+
+An entry operand that is no element of `request.changes` and no handle of the handler's type that the request changes, and
+an index that is no whole number from 1, make the handler fault, so the request is `#undecided`; a handle the request
+changes names its entry as its change does. The remembered handle's block takes the owner's transaction id 1.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusal-undecided
+requires:
+  optional: [change-refusals]
+sources:
+  - name: refusal-undecided.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, favorites: :List(:Text max 8) max 4 default [], steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\n"]
+  resolvers: []
+  sources: [Profile]
+  access: { Profile: writable }
+  answers:
+    - { handle: "@Profile:1", document: ":Schema(:Profile)\nfavorites: []\nsteps: [:Record('Step', [name: 'one'])]\nlevel: 1\n" }
+    - { handle: "@Profile:2", document: ":Schema(:Profile)\nfavorites: []\nsteps: []\nlevel: 0\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", path: level, value: "2" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", path: level, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations: [{ verb: set, type: Profile, entry: "@Profile:1", path: level, value: "4" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 4
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: favorites, value: "['a']" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: level, value: "5" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+record :Memo as { target: @Profile }
+handle @Memo of :Memo with id :Number integer between 1 and 9
+on changeRequest(request) for @Profile {
+  if request.transaction = 1 { refuse @Memo(1).target at level with #other }
+  if request.transaction = 2 {
+    for change in request.changes { refuse change at steps[0].name }
+  }
+  if request.transaction = 3 { refuse 'text' }
+  if request.transaction = 4 {
+    for change in request.changes { refuse change.entry at level with #byHandle }
+  }
+  accept
+}
+on Remember(target as @Profile) {
+  transaction { set @Memo(1) to :Memo(target: target) }
+}
+on Read(target as @Profile) { emit Out(level: target.level) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| remember | Remember | completion | |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  remember:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Profile:2" } }]
+    local: []
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Profile:1" } }]
+    local:
+      - { name: Out, args: [{ name: level, value: { type: ":Number.int64", value: "1" } }] }
+    changeAnswers:
+      - { id: 2, author: 2, transaction: 1, status: rejected, reason: undecided }
+      - { id: 3, author: 2, transaction: 2, status: rejected, reason: undecided }
+      - { id: 4, author: 2, transaction: 3, status: rejected, reason: undecided }
+      - { id: 5, author: 2, transaction: 4, status: rejected, reason: refused, issues: [{ operation: 1, detail: byHandle }] }
+    changeProposals: []
+```
+
+---
+
+## Test: a handler reads computed fields of the states
+
+`change.current` and `change.proposed` read as a script reads a committed state, with the computed fields of their schema,
+so a rule can name a count.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handler-reads-computed-fields
+requires:
+  optional: [change-refusals]
+sources:
+  - name: handler-reads-computed-fields.ges
+    program: main
+handles:
+  schemas: ["schema :Bag as { favorites: :List(:Text max 8) max 4 default [], favoriteCount: :Number computed by favorites[:count] }\nhandle @Bag of :Bag with id :Number integer between 0 and 999\n"]
+  resolvers: []
+  sources: [Bag]
+  access: { Bag: writable }
+  answers:
+    - { handle: "@Bag:1", document: ":Schema(:Bag)\nfavorites: ['a']\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations: [{ verb: append, type: Bag, entry: "@Bag:1", path: favorites, value: "'b'" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Bag, entry: "@Bag:1", path: favorites, value: "['a', 'b', 'c']" }]
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Bag {
+  for change in request.changes {
+    if change.current.favoriteCount is nothing { reject #noCurrentCount }
+    if change.proposed.favoriteCount > 2 { refuse change at favorites with #favoritesFull }
+  }
+  accept
+}
+on Read(target as @Bag) { emit Out(count: target.favoriteCount) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Bag:1" } }]
+    local:
+      - { name: Out, args: [{ name: count, value: { type: ":Number.int64", value: "2" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: applied }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, issues: [{ operation: 0, detail: favoritesFull }] }
+    changeProposals: []
+```

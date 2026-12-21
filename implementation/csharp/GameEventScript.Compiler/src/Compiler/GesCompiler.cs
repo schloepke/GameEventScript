@@ -283,10 +283,78 @@ internal static partial class GesCompiler
                         if (!string.IsNullOrEmpty(handler.ParameterList[index].DeclaredType)) EmitCastInto(routine.Arguments[index], routine.Arguments[index], handler.ParameterList[index].DeclaredType, context);
                     }
 
+                    // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag
+                    // that says whether it holds any (specs/Bytecode.md#entry-tables); a builder may only be added to or
+                    // finished, so the flag answers that. A handler without `refuse` compiles as it did before.
+                    if (handler.DispatchKind == GesEventHandlerDispatchKind.ChangeRequest && ContainsRefusal(handler.Statements))
+                    {
+                        _refusals = (context.AddTemporary(), context.AddTemporary());
+                        _builder.LoadFalse(_refusals.Value.Refused);
+                    }
+
                     EmitStatements(handler.Statements, context);
+                    _refusals = null;
                     _builder.ReturnVoid();
                 }
             }
+        }
+
+        // The list builder of the issues the running change request handler's `refuse` statements collect and the flag that is
+        // true once it holds one; null in a handler without `refuse`.
+        private (GesRegisterRef Builder, GesRegisterRef Refused)? _refusals;
+
+        private static bool ContainsRefusal(IReadOnlyList<GesStatementNode> statements)
+        {
+            foreach (var statement in statements)
+            {
+                switch (statement)
+                {
+                    case GesRefusalStatementNode: return true;
+                    case GesIfStatementNode branch when ContainsRefusal(branch.ThenBody.Statements) || branch.ElseBody is { } other && ContainsRefusal(other.Statements): return true;
+                    case GesForStatementNode loop when ContainsRefusal(loop.Body.Statements): return true;
+                }
+            }
+
+            return false;
+        }
+
+        // `refuse`: one issue, a List of the entry, the place's template with `[]` for each index (Nothing for the whole entry),
+        // the detail (Nothing without one) and the indexes from left to right, added to the handler's list builder.
+        private void EmitRefusal(GesRefusalStatementNode refusal, LoweringContext context)
+        {
+            var refusals = _refusals ?? throw CompileFailure(GesDiagnosticCodes.CompileUnsupportedConstruct, "GameEventScript refuses only inside a change request handler.");
+            var state = new ExpressionState(context.RegisterCount);
+            var entry = EmitExpressionForRead(refusal.Entry, context, state);
+            var indexes = new List<GesRegisterRef>();
+            string? template = null;
+            if (refusal.Place is { } place)
+            {
+                var text = new System.Text.StringBuilder();
+                foreach (var step in place)
+                {
+                    text.Append(text.Length == 0 ? "" : ".").Append(step.Name);
+                    if (step.Index is null) continue;
+                    text.Append("[]");
+                    indexes.Add(EmitExpressionForRead(step.Index, context, state));
+                }
+
+                template = text.ToString();
+            }
+
+            _builder.StageRegister(entry);
+            if (template is null) _builder.StageNothing();
+            else _builder.StageText(template);
+            if (refusal.Detail is null) _builder.StageNothing();
+            else _builder.StageTag(refusal.Detail);
+            foreach (var index in indexes) _builder.StageRegister(index);
+            var issue = context.AddTemporary();
+            _builder.CreateList(issue);
+            var add = _builder.AddLabel("refusal_add");
+            _builder.JumpIfTrue(refusals.Refused, add);
+            _builder.ListBuilderCreate(refusals.Builder);
+            _builder.LoadTrue(refusals.Refused);
+            _builder.MarkLabel(add);
+            _builder.ListBuilderAdd(refusals.Builder, issue);
         }
 
         private void EmitCallables(GesCallableDefinition[] orderedCallables)
@@ -352,8 +420,25 @@ internal static partial class GesCompiler
 
                     case GesVerbStatementNode verb: EmitVerb(verb, context); break;
 
+                    case GesRefusalStatementNode refusal: EmitRefusal(refusal, context); break;
+
                     case GesDecisionStatementNode decision:
                     {
+                        // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
+                        if (_refusals is { } refusals)
+                        {
+                            var plain = _builder.AddLabel("decision_plain");
+                            _builder.JumpIfNotTrue(refusals.Refused, plain);
+                            var detailRegister = context.AddTemporary();
+                            if (decision.Detail is { } tag) _builder.LoadTag(detailRegister, tag);
+                            else _builder.LoadNothing(detailRegister);
+                            _builder.ListBuilderAdd(refusals.Builder, detailRegister);
+                            var issues = context.AddTemporary();
+                            _builder.ListBuilderFinish(issues, refusals.Builder);
+                            _builder.ReturnValue(issues);
+                            _builder.MarkLabel(plain);
+                        }
+
                         // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables).
                         GesExpressionNode value = decision.Detail is { } detail ? new GesTagLiteralExpressionNode(detail) : new GesBooleanLiteralExpressionNode(decision.Accept);
                         _builder.ReturnValue(EmitExpressionForRead(value, context, new ExpressionState(context.RegisterCount)));

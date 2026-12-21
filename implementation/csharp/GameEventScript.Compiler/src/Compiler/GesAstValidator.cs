@@ -104,6 +104,27 @@ internal static class GesAstValidator
                 errors.Add(parsedScript, $"The Program already has a change request handler for '{typeName}'.", typeName, GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateDuplicateChangeRequestHandler, handler);
 
             WarnUnreachable(parsedScript, handler.Statements, errors);
+            if (type is not null && !type.IsInternal) ValidateRefusals(parsedScript, handler.Statements, type, errors);
+        }
+    }
+
+    // Each refusal's place names a place of the handler's type's state (specs/Language.md#refusing-at-places).
+    private static void ValidateRefusals(GesParsedScript parsedScript, IReadOnlyList<GesStatementNode> statements, GesHandleType type, GesValidationErrors errors)
+    {
+        foreach (var statement in statements)
+        {
+            switch (statement)
+            {
+                case GesRefusalStatementNode { Place: { } place } refusal:
+                    if (GesVerbPaths.RefusalTemplate(type, place, out var error) is null)
+                        errors.Add(parsedScript, error!, place[0].Name, GesDiagnosticSymbolKind.Variable, GesDiagnosticCodes.ValidateInvalidRefusal, refusal);
+                    break;
+                case GesIfStatementNode ifStatement:
+                    ValidateRefusals(parsedScript, ifStatement.ThenBody.Statements, type, errors);
+                    if (ifStatement.ElseBody is { } elseBody) ValidateRefusals(parsedScript, elseBody.Statements, type, errors);
+                    break;
+                case GesForStatementNode forStatement: ValidateRefusals(parsedScript, forStatement.Body.Statements, type, errors); break;
+            }
         }
     }
 
@@ -275,6 +296,13 @@ internal static class GesAstValidator
 
             case GesVerbStatementNode verb:
                 ValidateVerb(parsedScriptContext, verb, callables, typeDefinitions, errors, scope);
+                return;
+
+            case GesRefusalStatementNode refusal:
+                ValidateExpressionReferences(parsedScriptContext, refusal.Entry, callables, typeDefinitions, errors, scope.DeclaredTypes);
+                if (refusal.Place is { } place)
+                    foreach (var step in place)
+                        if (step.Index is { } index) ValidateExpressionReferences(parsedScriptContext, index, callables, typeDefinitions, errors, scope.DeclaredTypes);
                 return;
         }
     }

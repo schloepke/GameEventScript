@@ -107,6 +107,11 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
                 Path = OptimizeExpression(verb.Path, knownTypeNames),
                 Value = verb.Value is null ? null : OptimizeExpression(verb.Value, knownTypeNames)
             },
+            GesRefusalStatementNode refusal => refusal with
+            {
+                Entry = OptimizeExpression(refusal.Entry, knownTypeNames),
+                Place = refusal.Place?.Select(step => step with { Index = step.Index is null ? null : OptimizeExpression(step.Index, knownTypeNames) }).ToArray()
+            },
             _ => statement
         };
 

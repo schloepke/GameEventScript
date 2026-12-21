@@ -27,6 +27,8 @@ def main(argv=None):
     parser.add_argument('--report', type=Path, help='V1 report for received output')
     parser.add_argument('--observations', type=Path, help='Required for verify')
     parser.add_argument('--output', type=Path, help='JSON output; defaults to stdout')
+    parser.add_argument('--allow-skip', action='append', default=[], metavar='CAPABILITY',
+                        help='Exit 0 when every skipped case misses only these optional capabilities; repeat for several')
     parser.add_argument('--timeout', type=float, help='Adapter batch deadline in seconds (default: 60 plus 0.1 per selected case)')
     parser.add_argument('--adapter', nargs=argparse.REMAINDER, help='Executable and arguments; must be the last option')
     options = parser.parse_args(argv)
@@ -83,7 +85,12 @@ def main(argv=None):
         if summary.get('failed'):
             return 1
         if options.command in ('verify', 'run') and summary.get('skipped'):
-            return 3
+            # Skips of the allowed capabilities stay in the report and are named here, so none passes unseen.
+            skipped = [case for case in result.get('cases', []) if case.get('status') == 'skipped']
+            if not options.allow_skip or any(not set(case.get('missingCapabilities') or ['?']) <= set(options.allow_skip) for case in skipped):
+                return 3
+            print(f"{len(skipped)} cases skipped for the allowed capabilities {', '.join(sorted(options.allow_skip))}: "
+                  + ', '.join(case['id'] for case in skipped), file=sys.stderr)
         return 0
     except (OSError, ValueError, TypeError, KeyError, RecursionError) as error:
         print(json.dumps(error.diagnostic(), ensure_ascii=False) if isinstance(error, InvalidDocument) else 'Conformance input error: ' + str(error), file=sys.stderr)

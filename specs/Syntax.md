@@ -104,7 +104,11 @@ meanings. Placing one in a transaction block or a change request handler is chec
 
 `on changeRequest(...) for @Type { ... }` is a `ChangeRequestHandler` node. Inside its body,
 `accept` and `reject` at the start of a statement are a `DecisionStatement` node, `reject`
-with an optional tag; elsewhere both words keep their existing meanings.
+with an optional tag; elsewhere both words keep their existing meanings. `refuse` at the start of a
+statement there, followed on the same line by a token that can begin an operand, is a
+`RefusalStatement` node: the entry expression, an optional `at` place of field names (role
+`Member`) each with an optional bracketed index expression, joined by `.`, and an optional `with`
+tag; otherwise `refuse` keeps its meaning as a name.
 
 ## Roles
 

@@ -1235,7 +1235,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   owned type in GES. The handler reads `request.author`, `request.transaction`, `request.key` (always `nothing` for now)
   and `request.changes` with each entry's `current`, `proposed` and `fields`, and ends with `accept` or
   `reject [#tag]`; the host runs it after the type's field rules, rejecting with `#refused` or, when it faults or does
-  not decide, `#undecided`. Handlers cannot change stores, send, cancel or draw random values
+  not decide, `#undecided`. `current` and `proposed` include the computed fields of their schemas. `refuse entry [at
+  place] [with #tag]` collects an issue at a checked place such as `card.displayName` or `steps[at].name`
+  (`validate.invalidRefusal` for a place the state lacks, a computed field or a type without a state) and the handler
+  goes on; `accept` with collected issues rejects with `#refused` and no detail, `reject` keeps its detail, and the host
+  maps each issue to the operations whose paths contain the place or lie inside it, else to the nearest one on the
+  entry (specs/HostRuntime.md#issues-at-places); an entry the request does not change is `#undecided`. Native
+  validators and participants map places the same way with C# `GesChangeRequest.IssuesAt` and `GesChangePlaceIssue`.
+  Handlers cannot change stores, send, cancel or draw random values
   (`validate.forbiddenInChangeRequest`), must decide on every path (`validate.undecidedChangeRequest`), and each type
   has at most one (`validate.duplicateChangeRequestHandler`, `validate.invalidChangeRequestHandler`, at load
   `link.invalidChangeRequestHandler`) (specs/Language.md#change-requests, specs/HostRuntime.md#change-requests).

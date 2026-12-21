@@ -304,6 +304,59 @@ internal static class GesVerbPaths
         }
     }
 
+    // The template of a refusal's place in the state of an external type (specs/Language.md#refusing-at-places), its names with
+    // `[]` for each index, as a verb's place inside a field spells it; null with an error when the state has no such place, the
+    // place names a computed field or goes through anything but records and single List elements, or it has too many parts.
+    internal static string? RefusalTemplate(GesHandleType type, IReadOnlyList<GesRefusalStep> place, out string? error)
+    {
+        if (!type.HasState || type.Resolved.State is not { } schema)
+        {
+            error = $"'@{type.Name}' has no state, so a refusal names no place in it.";
+            return null;
+        }
+
+        var text = new StringBuilder();
+        var parts = 0;
+        for (var step = 0; ; step++)
+        {
+            var (name, index) = place[step];
+            if (Array.Find(schema.Fields, candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal)) is not { } field)
+            {
+                error = Array.Exists(schema.Computed, candidate => string.Equals(candidate.Name, name, StringComparison.Ordinal))
+                    ? $"'{name}' is computed by its record, so no change request writes it and no refusal names it."
+                    : $"':{schema.Name}' has no field '{name}'.";
+                return null;
+            }
+
+            var node = FieldNode(field);
+            if (index is not null && !node.IsTypedList)
+            {
+                error = $"'{name}' is no bounded List, so it has no elements.";
+                return null;
+            }
+
+            text.Append(step == 0 ? "" : ".").Append(name);
+            parts += index is null ? 1 : 2;
+            if (index is not null) text.Append("[]");
+            if (step == place.Count - 1)
+            {
+                error = parts > GesChangePath.MaxParts ? $"A refusal's place has at most {GesChangePath.MaxParts} names and indexes of the state, and this one has {parts}." : null;
+                return error is null ? text.ToString() : null;
+            }
+
+            var alternatives = index is null ? field.Alternatives : field.Alternatives[0].Element!;
+            if (alternatives is not [{ Kind: GesSchemaTypeKind.Reference, Reference: { Kind: GesSchemaKind.Schema } next }])
+            {
+                error = node.IsTypedList && index is null
+                    ? $"'{name}' is a List, so a refusal's place names one of its elements, such as '{name}[1].{place[step + 1].Name}'."
+                    : $"'{name}' holds no record, so a refusal's place cannot go on to '{place[step + 1].Name}'.";
+                return null;
+            }
+
+            schema = next;
+        }
+    }
+
     private static string? TooLong(int parts)
         => parts > GesChangePath.MaxParts ? $"A verb path has at most {GesChangePath.MaxParts} names and indexes of the state, and this one has {parts}." : null;
 

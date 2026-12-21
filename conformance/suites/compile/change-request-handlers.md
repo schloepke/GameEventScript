@@ -405,3 +405,292 @@ warnings:
     code: validate.unreachableStatement
     sourceName: unreachable-after-decision.ges
 ```
+
+---
+
+## Test: a refusing handler collects its issues in a list
+
+`refuse` adds one List per issue to a list builder made at the first refusal; `accept` and `reject` return the issues with the
+detail when there are any.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusal-compiles
+kind: bytecode
+requires:
+  optional: [change-refusals]
+sources:
+  - name: refusal-compiles.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, stepCount: :Number computed by steps[:count] }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Token with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes {
+    if change.proposed.level > 50 { refuse change at level with #tooHigh }
+    for at from 1 to change.proposed.steps[:count] {
+      if change.proposed.steps[at].name = '' { refuse change at steps[at].name }
+    }
+    if change.proposed.card is nothing { refuse change }
+  }
+  if request.author = 3 { reject #blocked }
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+opcodes:
+  contains: ["ListBuilderCreate", "ListBuilderAdd", "ListBuilderFinish", "CreateList", "ReturnValue"]
+warnings: []
+```
+
+---
+
+## Test: a refusal names a field of the state
+
+A place whose name the state's record lacks is `validate.invalidRefusal`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusal-unknown-field
+requires:
+  optional: [change-refusals]
+sources:
+  - name: refusal-unknown-field.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, stepCount: :Number computed by steps[:count] }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Token with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes { refuse change at card.nickname }
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidRefusal
+```
+
+---
+
+## Test: a refusal cannot name a computed field
+
+A computed field is no place a change request writes, so naming it is `validate.invalidRefusal`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusal-computed-field
+requires:
+  optional: [change-refusals]
+sources:
+  - name: refusal-computed-field.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, stepCount: :Number computed by steps[:count] }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Token with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes { refuse change at stepCount }
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidRefusal
+```
+
+---
+
+## Test: a refusal goes through one List element
+
+A place that goes on below a List without naming one of its elements is `validate.invalidRefusal`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusal-through-list
+requires:
+  optional: [change-refusals]
+sources:
+  - name: refusal-through-list.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, stepCount: :Number computed by steps[:count] }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Token with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes { refuse change at steps.name }
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidRefusal
+```
+
+---
+
+## Test: a refusal needs a type with a state
+
+A place in a type without a state is `validate.invalidRefusal`; the whole entry needs no state.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusal-without-state
+requires:
+  optional: [change-refusals]
+sources:
+  - name: refusal-without-state.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, stepCount: :Number computed by steps[:count] }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Token with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Token {
+  for change in request.changes { refuse change at level }
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.invalidRefusal
+```
+
+---
+
+## Test: refuse is a name where it starts no refusal
+
+Outside a change request handler, and inside one where no operand follows it on its line, `refuse` is an ordinary name.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refuse-as-name
+kind: bytecode
+sources:
+  - name: refuse-as-name.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, stepCount: :Number computed by steps[:count] }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Token with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Check(refuse) { emit Out(value: refuse) }
+on changeRequest(request) for @Profile {
+  let refuse be request.author = 3
+  if refuse { reject }
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+opcodes:
+  contains: ["ReturnValue"]
+warnings: []
+```
+
+---
+
+## Test: refuse alone is an unknown name
+
+Inside a change request handler, `refuse` with nothing after it on its line is a name, so without a binding it is
+`validate.unresolvedVariable`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refuse-alone
+sources:
+  - name: refuse-alone.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Step as { name: :Text max 8 }\nschema :Profile as { card: :Card optional, steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, stepCount: :Number computed by steps[:count] }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Token with id :Number integer between 0 and 999\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  refuse
+  accept
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+error:
+  phase: validate
+  code: validate.unresolvedVariable
+```

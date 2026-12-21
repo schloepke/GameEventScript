@@ -389,6 +389,28 @@ public sealed class GesChangeRequest
     // RefusedReason when the key is free again by then. Null for every other request.
     internal IReadOnlyList<GesChangeIssue>? Refused { get; init; }
 
+    /// <summary>
+    /// Maps issues at places of entries to the issues of the operations they concern (specs/HostRuntime.md#issues-at-places),
+    /// by the rule the host applies to a change request handler's <c>refuse</c>: an issue concerns each operation on its entry
+    /// whose path equals its place, lies inside it or contains it, a path-less operation containing every place, and otherwise
+    /// the operation on the entry whose path shares the most leading parts with the place, the first of equal ones. An
+    /// operation keeps the first issue that concerns it. Pass the result to <see cref="GesChangeDecision.Reject"/>.
+    /// </summary>
+    /// <param name="places">The issues in the order they are named.</param>
+    /// <returns>At most one issue per operation, in ascending operation order.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="places"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">An issue names no entry or an entry no operation of the request is on.</exception>
+    public IReadOnlyList<GesChangeIssue> IssuesAt(IReadOnlyList<GesChangePlaceIssue> places)
+    {
+        if (places is null) throw new ArgumentNullException(nameof(places));
+        var details = new string?[Operations.Count];
+        var named = new bool[Operations.Count];
+        foreach (var place in places)
+            if (place.Entry is null || !GesChangePlaces.Map(Operations, place.Entry, place.Target, place.Detail, details, named))
+                throw new ArgumentException("An issue at a place names an entry an operation of the request is on.", nameof(places));
+        return GesChangePlaces.Issues(details, named);
+    }
+
     // The reason that goes with Refused: #noRight, or #leased for a request another session's lease stands against.
     internal GesTransactionReason RefusedReason { get; init; } = GesTransactionReason.NoRight;
 }
@@ -537,6 +559,155 @@ public readonly struct GesChangeIssue : IEquatable<GesChangeIssue>
 
     // Whether every issue names an operation of a request with the given number of operations.
     internal static bool Fit(IReadOnlyList<GesChangeIssue> issues, int operations) => issues.Count == 0 || issues[issues.Count - 1].Operation < operations;
+}
+
+/// <summary>
+/// An issue at a place of an entry's state (specs/HostRuntime.md#issues-at-places), which
+/// <see cref="GesChangeRequest.IssuesAt"/> maps to the operations it concerns.
+/// </summary>
+public readonly struct GesChangePlaceIssue : IEquatable<GesChangePlaceIssue>
+{
+    private readonly GesChangePath _target;
+
+    /// <summary>Creates an issue at a place.</summary>
+    /// <param name="entry">The entry.</param>
+    /// <param name="path">The place in the entry's state in the spelling of a change path, such as <c>card.displayName</c> or
+    /// <c>steps[3].name</c>; <see langword="null"/>, the default, for the whole entry.</param>
+    /// <param name="detail">An optional tag name, without <c>#</c>.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="entry"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="path"/> is no change path, or <paramref name="detail"/> is no tag name.</exception>
+    public GesChangePlaceIssue(GesHandle entry, string? path = null, string? detail = null)
+    {
+        Entry = entry ?? throw new ArgumentNullException(nameof(entry));
+        _target = path is null ? default : GesChangePath.Parse(path) ?? throw new ArgumentException($"'{path}' is no change path.", nameof(path));
+        if (detail is not null && !GesText.IsTagName(detail)) throw new ArgumentException($"'{detail}' is no tag name.", nameof(detail));
+        Path = path;
+        Detail = detail;
+    }
+
+    // An issue a change request handler named, whose place the host already checked.
+    internal GesChangePlaceIssue(GesHandle entry, in GesChangePath target, string? detail)
+    {
+        Entry = entry;
+        _target = target;
+        Path = target.Text;
+        Detail = detail;
+    }
+
+    /// <summary>Gets the entry.</summary>
+    public GesHandle Entry { get; }
+
+    /// <summary>Gets the place in the entry's state, or <see langword="null"/> for the whole entry.</summary>
+    public string? Path { get; }
+
+    /// <summary>Gets the detail tag name, without <c>#</c>, or <see langword="null"/>.</summary>
+    public string? Detail { get; }
+
+    internal GesChangePath Target => _target;
+
+    /// <inheritdoc/>
+    public bool Equals(GesChangePlaceIssue other)
+        => Equals(Entry, other.Entry) && string.Equals(Path, other.Path, StringComparison.Ordinal) && string.Equals(Detail, other.Detail, StringComparison.Ordinal);
+
+    /// <inheritdoc/>
+    public override bool Equals(object? obj) => obj is GesChangePlaceIssue other && Equals(other);
+
+    /// <inheritdoc/>
+    public override int GetHashCode()
+        => HashCode.Combine(Entry, Path is null ? 0 : StringComparer.Ordinal.GetHashCode(Path), Detail is null ? 0 : StringComparer.Ordinal.GetHashCode(Detail));
+
+    /// <summary>Compares two issues by entry, place and detail.</summary>
+    /// <param name="left">The first issue.</param>
+    /// <param name="right">The second issue.</param>
+    /// <returns>Whether they are equal.</returns>
+    public static bool operator ==(GesChangePlaceIssue left, GesChangePlaceIssue right) => left.Equals(right);
+
+    /// <summary>Compares two issues by entry, place and detail.</summary>
+    /// <param name="left">The first issue.</param>
+    /// <param name="right">The second issue.</param>
+    /// <returns>Whether they differ.</returns>
+    public static bool operator !=(GesChangePlaceIssue left, GesChangePlaceIssue right) => !left.Equals(right);
+}
+
+// The mapping of issues at places to the operations they concern (specs/HostRuntime.md#issues-at-places).
+internal static class GesChangePlaces
+{
+    // Records the issue at a place on the operations it concerns that have none yet; false when no operation is on the entry.
+    internal static bool Map(IReadOnlyList<GesChangeOperation> operations, GesHandle entry, in GesChangePath place, string? detail, string?[] details, bool[] named)
+    {
+        var steps = Steps(place);
+        var nearest = -1;
+        var shared = -1;
+        var related = false;
+        for (var index = 0; index < operations.Count; index++)
+        {
+            var operation = operations[index];
+            if (!IsOn(operation, entry)) continue;
+            var target = operation.Target;
+            if (Related(target, place))
+            {
+                related = true;
+                Name(index, detail, details, named);
+                continue;
+            }
+
+            var parts = target.SharedParts(steps);
+            if (parts > shared) (nearest, shared) = (index, parts);
+        }
+
+        if (!related && nearest >= 0) Name(nearest, detail, details, named);
+        return related || nearest >= 0;
+    }
+
+    // The named operations' issues in ascending operation order.
+    internal static IReadOnlyList<GesChangeIssue> Issues(string?[] details, bool[] named)
+    {
+        var count = 0;
+        foreach (var flag in named)
+            if (flag) count++;
+        var issues = new GesChangeIssue[count];
+        count = 0;
+        for (var index = 0; index < named.Length; index++)
+            if (named[index]) issues[count++] = new GesChangeIssue(index, details[index]);
+        return GesChangeIssue.View(issues);
+    }
+
+    // An operation that names the entry, or a RemoveAll of its type or of its root, which removes it.
+    private static bool IsOn(GesChangeOperation operation, GesHandle entry)
+        => operation.Verb == GesChangeVerb.RemoveAll
+            ? string.Equals(operation.TypeName, entry.TypeName, StringComparison.Ordinal) && (operation.Entry is not { } root || GesHandle.KeyEquals(root.Id, entry.Id))
+            : entry.Equals(operation.Entry);
+
+    // Whether one path equals, lies inside or contains the other: they agree on every step of the shorter one, a step without an
+    // index holding every element of its List. The whole entry contains every place.
+    private static bool Related(in GesChangePath operation, in GesChangePath place)
+    {
+        if (operation.IsEntry || place.IsEntry) return true;
+        var last = Math.Min(operation.LastStep, place.LastStep);
+        for (var step = 0; step <= last; step++)
+        {
+            var (name, index) = operation.Step(step);
+            var (placeName, placeIndex) = place.Step(step);
+            if (!string.Equals(name, placeName, StringComparison.Ordinal) || (index != placeIndex && index > 0 && placeIndex > 0)) return false;
+        }
+
+        return true;
+    }
+
+    private static GesChangePathStep[] Steps(in GesChangePath place)
+    {
+        if (place.IsEntry) return [];
+        var steps = new GesChangePathStep[place.LastStep + 1];
+        for (var step = 0; step < steps.Length; step++) steps[step] = place.Step(step);
+        return steps;
+    }
+
+    private static void Name(int operation, string? detail, string?[] details, bool[] named)
+    {
+        if (named[operation]) return;
+        named[operation] = true;
+        details[operation] = detail;
+    }
 }
 
 /// <summary>The decision of a native validator or participant on a change request, and that of <see cref="GesLeases.Request"/>.</summary>

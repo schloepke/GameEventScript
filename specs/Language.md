@@ -3005,6 +3005,9 @@ Each element of `changes` is a built-in record:
 | `entry` | the entry's handle, of the handler's type |
 | `current` | the entry's state as this host holds it, typed as the type's record (`:Design`); `nothing` when the request creates the entry |
 | `proposed` | the state after the request's operations on `current`, typed as the type's record and normalized by its constructor; `nothing` when the request removes the entry |
+
+`current` and `proposed` read as `h as :Design` reads a committed state: with the [computed fields](Schemas.md#computed-fields)
+of every schema they reach, so a rule can name a count such as `change.proposed.favoriteCount`.
 | `fields` | a List of the field paths the request's operations name, as Text in source spelling (`"hp"`, `"tags[2]"`), each path once, in the order of its first operation; empty for a creation or removal of the whole entry |
 
 The text in printed [document](Documents.md) form does not appear in the handler. Inside the handler, values are typed and fields are read like any record's.
@@ -3013,15 +3016,56 @@ Roles are not part of the language. Whether a party may write something is a que
 example by an extension function (`designer(request.author)`) or by a store lookup
 (`request.author in @Designer[:keys]`).
 
-**Deciding.** Inside the handler body, `accept` and `reject` are statements. Elsewhere they remain ordinary names.
+**Deciding.** Inside the handler body, `accept`, `reject` and `refuse` are statements. Elsewhere they remain ordinary names.
 
-- `accept` accepts the request for the handler's type.
+- `accept` accepts the request for the handler's type when the handler has collected no issue with `refuse`. After a
+  `refuse`, `accept` rejects the request with `#refused`, no detail, and the collected issues.
 - `reject` and `reject #detail` reject the whole request. The writer's `@Transaction` entry then has the reason
-  `#refused` (the owner's check refused the request), and its field `detail` holds the tag, or `nothing`.
+  `#refused` (the owner's check refused the request), and its field `detail` holds the tag, or `nothing`. The issues
+  collected before go with the rejection.
 
 Both end the handler like a `return`. A statement that no path can reach draws the warning
 `validate.unreachableStatement`; here that is a statement after `accept` or `reject` in the same block. Every path through the body must end in `accept` or `reject`, otherwise the handler is
 `validate.undecidedChangeRequest`.
+
+**Refusing at places.** `refuse` names one wrong place, collects it as an *issue*, and the handler goes on, so one handler
+can name every wrong field before it decides:
+
+```ges
+on changeRequest(request) for @Profile {
+  for change in request.changes {
+    if change.proposed.card.displayName = '' { refuse change at card.displayName with #displayNameEmpty }
+    for at from 1 to change.proposed.steps[:count] {
+      if change.proposed.steps[at].name = '' { refuse change at steps[at].name with #stepNameEmpty }
+    }
+  }
+  accept
+}
+```
+
+| Form | Issue |
+| --- | --- |
+| `refuse entry` | the whole entry |
+| `refuse entry at place` | a place in the entry's state |
+| `… with #tag` | the issue's detail, a tag literal as `reject #tag` takes it; without it the issue has none |
+
+`refuse` starts a statement only inside a change request handler and only when an operand follows it on its line, as a
+[verb](#transactions) does; elsewhere, and alone on its line, it is an ordinary name. `at` and `with` are read only in this
+position. A `refuse` decides nothing: every path still ends in `accept` or `reject`.
+
+- **The entry** is any expression. At run time it must give an element of `request.changes` or a handle of the handler's
+  type that the request changes; anything else stops the handler without a decision (`#undecided`, see *Failure*).
+- **The place** is a path into the state of the handler's type, in the grammar of the verbs' places inside a field: field
+  names joined by `.`, each optionally followed by `[index]`, where the index is any expression, evaluated left to right.
+  The compiler checks it against the type's record: a name the record lacks, a [computed field](Schemas.md#computed-fields),
+  a path that goes on through anything but a record or one element of a List, more than 16 parts, and a place in a type
+  without a state are `validate.invalidRefusal`. An index must give a whole number from 1 to 2³¹−1, otherwise the handler
+  stops without a decision; an index beyond the List is allowed.
+
+The host turns each issue into the issues of the operations it concerns, by the rule of
+[issues at places](HostRuntime.md#issues-at-places), and the answer carries them ([answer issues](HostRuntime.md#answer-issues)):
+at most one per operation, in operation order, the first issue that concerns an operation kept. Only the handler that
+decides the request reports its issues; a later handler does not run.
 
 **The handler only decides.** The body may read stores, call functions, predicates and extensions, and compute. It must
 not:
@@ -3054,7 +3098,7 @@ evaluate it before anything applies. It is deterministic as long as the extensio
 3. the type's rules on `proposed`: computing `proposed` applies the operations to `current` as a commit would, so a
    verb that cannot apply rejects with its reason ([Transactions](#transactions)), and a record that the type's
    field rules turn invalid rejects with `#fieldRule`. A handler therefore only ever sees valid records;
-4. the change request handlers, which reject with `#refused`;
+4. the change request handlers, which reject with `#refused` and the issues they collected;
 5. for a read-only type, the embedding's participant ([Host runtime](HostRuntime.md#change-requests)).
 
 The first rejection decides, its reason is reported, and later checks do not run. This also holds across Programs:

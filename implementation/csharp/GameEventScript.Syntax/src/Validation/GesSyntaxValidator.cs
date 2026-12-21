@@ -374,7 +374,7 @@ internal static class GesSyntaxValidator
         }
 
         // Whether every path through the statements ends in `accept` or `reject`: one statement that decides suffices,
-        // an `if` decides only with an `else` and when all of its branches decide, and a loop never decides.
+        // an `if` decides only with an `else` and when all of its branches decide, and a loop or a `refuse` never decides.
         private static bool Decides(GesSyntaxNode block)
         {
             foreach (var statement in block.Children)
@@ -445,6 +445,10 @@ internal static class GesSyntaxValidator
                     Elements(node, shadow, validate: true, shadow: true);
                     return;
                 case NodeKind.DecisionStatement:
+                    return;
+                case NodeKind.RefusalStatement:
+                    // The entry and the indexes are expressions; the place's names are fields of the state.
+                    Elements(node, shadow, validate: true, shadow: true);
                     return;
                 case NodeKind.VerbStatement:
                     if (_transactionDepth == 0 && !_changeRequest)

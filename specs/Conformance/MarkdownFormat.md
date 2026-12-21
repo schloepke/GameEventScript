@@ -894,6 +894,12 @@ handles:
 | `access` | mapping of type names without `@` to `writable`, `acceptsChanges`, `readOnly` or `cached` | no | the [access marks](../Language.md#ownership) the compiler is told; unmarked types are unknown |
 | `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail, issues }`; only `scriptApi` cases |
 | `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail, issues }`; only `scriptApi` cases |
+
+The `issues` of a validator's or participant's decision are either `{ operation, detail }` items or, in a case that
+requires the optional capability `change-refusals`, `{ entry, path, detail }` items: issues at
+[places](../HostRuntime.md#issues-at-places), `entry` a handle text and `path` a [change path](../HostRuntime.md#change-paths)
+(absent for the whole entry), which the adapter maps through the request's `IssuesAt` (Swift `issues(at:)`) when it
+decides; one list uses one form.
 | `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
 | `compensationWindowMicroseconds` | canonical nonnegative Int64 decimal string | no | the host's [compensation window](../HostRuntime.md#compensation); default `"0"`, keeps nothing; only `scriptApi` cases |
 | `leases` | a mapping with a lease `type` without `@`, an optional `maxPerSession` and the `policy` of a [`schemaApi` case with leases](#schemaapi) | no | the host's [leases](../HostRuntime.md#leases-in-a-host) of that type, its only source, with the case's clock and session numbers of its own; only `scriptApi` cases |

@@ -138,6 +138,41 @@
       "captures":
         1: "keyword.control.gameeventscript"
     -
+      "match": "(?:^|(?<=\\{))[ \\t]*\\b(refuse)\\b(?=[ \\t]+[-@A-Za-z0-9_\"#:$`(\\[])"
+      "push":
+        -
+          "match": "(?=\\}|$)"
+          "pop": true
+        -
+          "match": "\\bat\\b(?=[ \\t]+[A-Za-z])"
+          "scope": "keyword.control.gameeventscript"
+        -
+          "include": "comments"
+        -
+          "include": "strings"
+        -
+          "include": "names"
+        -
+          "include": "declarations"
+        -
+          "include": "messages"
+        -
+          "include": "selectors"
+        -
+          "include": "extensions-and-types"
+        -
+          "include": "constants"
+        -
+          "include": "numbers"
+        -
+          "include": "key-phrases"
+        -
+          "include": "keywords"
+        -
+          "include": "operators"
+      "captures":
+        1: "keyword.control.gameeventscript"
+    -
       "match": "\\b(transaction)(?:\\s+(overwrite))?(?:\\s+(keyed)\\s+(by))?\\b"
       "captures":
         1: "keyword.control.gameeventscript"

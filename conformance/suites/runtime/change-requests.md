@@ -1985,3 +1985,97 @@ steps:
     changeAnswers:
       - { id: 4, author: 2, transaction: 4, status: rejected, reason: refused, issues: [{ operation: 0, detail: tooStrong }, { operation: 1 }] }
 ```
+
+---
+
+## Test: native deciders name issues at places
+
+A validator and a participant name their issues by entry and place and map them through the request's `IssuesAt`, by the
+rule the host applies to a handler's `refuse`: an issue concerns the operations whose paths contain its place or lie inside
+it. A place on an entry no operation is on makes the validator throw, so the request is `#undecided`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: native-place-issues
+requires:
+  optional: [change-refusals]
+sources:
+  - name: native-place-issues.ges
+    program: main
+handles:
+  schemas: ["schema :Card as { displayName: :Text max 16 optional, bio: :Text max 16 optional }\nschema :Profile as { card: :Card optional, favorites: :List(:Text max 8) max 4 default [], level: :Number integer between 0 and 100 default 0 }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\nhandle @Mate of :Profile with id :Number integer between 0 and 999\n"]
+  resolvers: [Mate]
+  sources: [Profile]
+  access: { Profile: writable, Mate: readOnly }
+  validators:
+    Profile: { reject: refused, issues: [{ entry: "@Profile:1", path: card.displayName, detail: displayNameEmpty }, { entry: "@Profile:1", path: favorites, detail: favoritesFull }] }
+  participants:
+    Mate: { reject: refused, detail: invalid, issues: [{ entry: "@Mate:1", path: card, detail: cardBad }] }
+  answers:
+    - { handle: "@Profile:1", document: ":Schema(:Profile)\nfavorites: []\nlevel: 1\n" }
+    - { handle: "@Profile:2", document: ":Schema(:Profile)\nfavorites: []\nlevel: 1\n" }
+    - { handle: "@Mate:1", document: ":Schema(:Profile)\nfavorites: []\nlevel: 1\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: favorites, value: "['a']" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: card, value: ":Record('Card', [displayName: ''])" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: level, value: "3" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations: [{ verb: set, type: Profile, entry: "@Profile:2", path: level, value: "3" }]
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: set, type: Mate, entry: "@Mate:1", path: card.bio, value: "'x'" }
+          - { verb: set, type: Mate, entry: "@Mate:1", path: level, value: "4" }
+          - { verb: set, type: Mate, entry: "@Mate:1", path: card.displayName, value: "'y'" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on Read(target as @Profile) { emit Out(level: target.level) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Profile:1" } }]
+    local:
+      - { name: Out, args: [{ name: level, value: { type: ":Number.int64", value: "1" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: refused, issues: [{ operation: 0, detail: favoritesFull }, { operation: 1, detail: displayNameEmpty }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: undecided }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: refused, detail: invalid, issues: [{ operation: 0, detail: cardBad }, { operation: 2, detail: cardBad }] }
+    changeProposals:
+      - id: 3
+        author: 2
+        transaction: 3
+        entries:
+          - entry: "@Mate:1"
+            current: { type: ":Profile", entries: [{ key: favorites, value: { type: ":List", items: [] } }, { key: level, value: { type: ":Number.int64", value: "1" } }] }
+            proposed: { type: ":Profile", entries: [{ key: card, value: { type: ":Card", entries: [{ key: bio, value: { type: ":Text", value: "x" } }, { key: displayName, value: { type: ":Text", value: "y" } }] } }, { key: favorites, value: { type: ":List", items: [] } }, { key: level, value: { type: ":Number.int64", value: "4" } }] }
+            fields: [card.bio, level, card.displayName]
+```

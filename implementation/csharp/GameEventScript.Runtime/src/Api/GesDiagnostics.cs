@@ -116,6 +116,11 @@ public static class GesDiagnosticCodes
     /// change requests for: an internal type, or one marked read only or accepting changes.
     /// </summary>
     public const string ValidateInvalidChangeRequestHandler = "validate.invalidChangeRequestHandler";
+    /// <summary>
+    /// The place of a <c>refuse</c> in a change request handler is no place of its type's state: a name the record lacks, a
+    /// computed field, a step through anything but a record or one List element, more than 16 parts, or a type without a state.
+    /// </summary>
+    public const string ValidateInvalidRefusal = "validate.invalidRefusal";
     /// <summary>A warning, not an error: no path reaches a statement, such as one after <c>accept</c> or <c>reject</c> in the same block.</summary>
     public const string ValidateUnreachableStatement = "validate.unreachableStatement";
     /// <summary>The <c>as</c> name of a deferred send is not used exactly once, as the whole value of one message argument.</summary>

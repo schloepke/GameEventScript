@@ -11,6 +11,7 @@ from checks import script_checks
 from checks import api_checks
 from checks import schema_api_checks
 from checks import handle_setup
+from checks import change_checks
 from checks.numeric_checks import validate_authored
 
 SUPPORTED = COMPILER_KINDS | {'programBinary', 'scriptApi'} | api_checks.KINDS
@@ -34,7 +35,7 @@ CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
             'network-client-stores', 'network-server-end', 'network-resume', 'network-store-views', 'network-leases', 'network-id-values', 'network-id-spelling', 'schema-values', 'schema-computed', 'change-bases',
-            'lazy-records', 'message-derivation'}
+            'lazy-records', 'message-derivation', 'change-refusals'}
 
 # The optional capability an input Record of each form needs.
 RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}
@@ -142,6 +143,9 @@ def case_request(case, fixtures):
             raise InvalidDocument(f'A {form} input Record requires the optional capability {RECORD_FORMS[form]}')
     if handles is not None and any(item['answer'] == 'model' for item in handles['answers']) and 'lazy-records' not in requirements['optional']:
         raise InvalidDocument('A model answer requires the optional capability lazy-records')
+    if handles is not None and (change_checks.at_places(handles['validators']) or change_checks.at_places(handles['participants'])) \
+            and 'change-refusals' not in requirements['optional']:
+        raise InvalidDocument('Native issues at places require the optional capability change-refusals')
     if case.kind == 'messageApi' and 'derive' in api and 'message-derivation' not in requirements['optional']:
         raise InvalidDocument('A message derivation requires the optional capability message-derivation')
     if compile_options['binaryRoundTrip'] and 'program-binary' not in requirements['core']:

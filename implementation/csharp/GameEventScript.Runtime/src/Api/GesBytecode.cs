@@ -33,7 +33,9 @@ public enum GesBinaryBindKind : byte
     Predicate = 0x13,
     /// <summary>
     /// Script change request handler of the handle type its name gives without <c>@</c>; it takes the fixed argument
-    /// <c>request</c> and returns true to accept, false to reject or a Tag to reject with that detail.
+    /// <c>request</c> and returns true to accept, false to reject or a Tag to reject with that detail; after a <c>refuse</c> it
+    /// returns a List of issue Lists (entry, place template Text or Nothing, detail Tag or Nothing, indices) followed by the
+    /// detail Tag or Nothing, which rejects.
     /// </summary>
     ChangeRequestHandler = 0x14,
     /// <summary>

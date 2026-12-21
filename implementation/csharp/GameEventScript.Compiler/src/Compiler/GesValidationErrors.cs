@@ -169,6 +169,8 @@ internal sealed class GesValidationErrors
                     ? transaction
                     : (transaction.Key is null ? null : FindNodeInExpression(transaction.Key, symbol)) ?? FindNodeInStatements(transaction.Statements, symbol),
                 GesVerbStatementNode verb => FindNodeInExpression(verb.Path, symbol) ?? (verb.Value is null ? null : FindNodeInExpression(verb.Value, symbol)),
+                GesRefusalStatementNode refusal => FindNodeInExpression(refusal.Entry, symbol) ??
+                                                   refusal.Place?.Select(step => step.Index is null ? null : FindNodeInExpression(step.Index, symbol)).FirstOrDefault(node => node is not null),
                 _ => null
             };
 

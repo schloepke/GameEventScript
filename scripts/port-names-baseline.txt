@@ -154,6 +154,8 @@ only	csharp	Compiler	GesPublishStatementNode
 only	csharp	Compiler	GesRandomExpressionNode
 only	csharp	Compiler	GesRangeExpressionNode
 only	csharp	Compiler	GesRangeIterationSourceNode
+only	csharp	Compiler	GesRefusalStatementNode
+only	csharp	Compiler	GesRefusalStep
 only	csharp	Compiler	GesRegisterRef
 only	csharp	Compiler	GesReverseSelectorNode
 only	csharp	Compiler	GesScriptNode
@@ -196,6 +198,8 @@ only	csharp	Network	GesNetworkEndHandler
 only	csharp	Network	GesNetworkEnds
 only	csharp	Network	GesNetworkValueHandler
 only	csharp	Runtime	GesCallbackFailureError
+only	csharp	Runtime	GesChangePlaceIssue
+only	csharp	Runtime	GesChangePlaces
 only	csharp	Runtime	GesCustomObject
 only	csharp	Runtime	GesEmptyExternalTypeCatalog
 only	csharp	Runtime	GesEmptyExternalTypeRegistry

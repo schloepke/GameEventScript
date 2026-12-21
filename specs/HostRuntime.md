@@ -1192,12 +1192,18 @@ the route and the other checks:
    (`#fieldRule`), and no transaction leaves a new entry [without its root](#entries-and-their-root) (`#missingRoot`).
 7. *Handlers.* The [change request handlers](Language.md#change-requests) of the loaded Programs, per type in
    first-named order and for each type the Programs in load order, each with a `request` of the changes to its type
-   (with the request's `key`). `accept` continues, `reject` is `#refused` with the tag as detail, and a handler that faults,
-   reaches a limit or pauses is `#undecided`. A handler runs to its end at once, between messages.
+   (with the request's `key`), whose `current` and `proposed` include the [computed fields](Schemas.md#computed-fields)
+   of their schemas. `accept` continues, `reject` is `#refused` with the tag as detail, and a handler that faults,
+   reaches a limit or pauses is `#undecided`. A handler that collected issues with `refuse` rejects with `#refused` at
+   `accept` or `reject`, and the host maps its issues to operations as [issues at places](#issues-at-places) describes;
+   an issue whose entry is no entry of the handler's type that the request changes, or whose index is no whole number from
+   1 to 2³¹−1, is `#undecided`. A handler runs to its end at once, between messages.
 8. *Decision.* A request of a read-only type goes to that type's participant (`WithChangeParticipant`, Swift
    `withChangeParticipant(_:_:)`); every other request commits as one transaction with the storage limit, `Commit` and
    watchers of a block. Its staged entries are those check 6 passed and normalized, which nothing changes in between, so
    the commit neither checks nor normalizes them again.
+   The participant's `GesChangeEntry` values and those of the [change check](#change-checks) hold stored fields only, which
+   is what `Commit` and `ReportChanges` take; computed fields stay with the handlers.
 
 Every checked request takes the next transaction id, rejected ones included, and enters the
 [log](#transaction-log); a request rejected at once for a full queue takes none.
@@ -1338,16 +1344,39 @@ The host makes the issues of its own checks, each with the reason's tag as detai
 | `#overwriteForbidden` | every operation without a base that the [overwrite check](#change-requests) forbids, every operation of a request with the `Overwrite` flag |
 | `#conflict` | every operation whose base conflicts, parked ones included, none that merged away; a conflict replaces the issue of a failed replay |
 | `#fieldRule`, `#typeMismatch`, `#indexOutOfBounds` of the replay | the operation that failed |
-| `#fieldRule` of the record rules | of the operations on the entry whose staged state breaks its type's rules, the one whose [path](#change-paths) shares the most leading names and indices with the first place that breaks them; the first of several equal ones |
+| `#fieldRule` of the record rules | of the operations on the entry whose staged state breaks its type's rules, the one whose [path](#change-paths) shares the most leading names and indices with the first place that breaks them; the first of several equal ones, the nearest operation of [issues at places](#issues-at-places) |
 | `#missingRoot` | the first operation on the entry that would have [no root](#entries-and-their-root), or, when the request does not write that entry, the first operation that removes its root |
 
 A network owner names the operations without the [right to change](Network.md#rights-to-change) with the detail `noRight`, and the
 [check of leases](#lease-checks), by a network owner or a [host](#leases-in-a-host), those that would change an entry another session leases with the detail `leased`.
 Every other reason of the host, `#notOwned`, `#readOnly`, `#sourceFailed`, `#severalSources`, the limits, `#undecided`
-and `#unreachable`, carries none, and so does a [change request handler](Language.md#change-requests)'s `reject`. A
+and `#unreachable`, carries none, and so does a [change request handler](Language.md#change-requests)'s `reject` without a
+`refuse` before it; with one, it carries the handler's issues at places. A
 validator's or participant's rejection carries the issues of its decision, `Reject(reason, detail, issues)` (Swift
 `reject(_:detail:issues:)`), which checks the order and the tags; an issue whose operation the request does not have
-decides nothing, as described for each.
+decides nothing, as described for each. Native code that names places rather than operations maps them with
+`GesChangeRequest.IssuesAt` (Swift `issues(at:)`, [PublicApi](PublicApi.md#change-requests)) by the rule below.
+
+#### Issues at places
+
+An issue at a place names an entry, a [path](#change-paths) into its state or the whole entry, and an optional detail, and
+concerns operations of the request:
+
+- The *operations on the entry* are those that name it and every `RemoveAll` of its type that removes it, of the whole
+  type or of its root.
+- An issue at place P concerns each operation on the entry whose path O is *related* to P: O equals P, lies inside it or
+  contains it. Two paths are related when they agree on every part of the shorter one, names and indices counted alone; a
+  step without an index covers every element of its List, and an operation on the whole entry contains every place, as the
+  issue of the whole entry concerns every operation on it. So `card` contains `card.displayName`, `steps` contains
+  `steps[3].name`, and `steps[2].name` and `steps[3].name` are not related.
+- When no operation on the entry is related to P, the issue concerns the *nearest* one, which shares the most leading
+  parts with P, the first of equal ones; so the first operation on the entry when none shares a part. Every issue thus
+  names at least one operation.
+
+Paths compare as the request writes them; an index an earlier operation shifted compares as written. Issues are mapped
+in the order they were named, an operation keeps the first issue that concerns it, and the result lists one issue per
+concerned operation in ascending operation order, with the detail of its place's issue. An issue on an entry no operation
+is on is an error: `IssuesAt` throws, and a handler's request is `#undecided`.
 
 The log's `issues` field of a [transaction](#transaction-log) lists them as Records of type `ChangeIssue` with the
 fields `detail`, the tag or absent, `entry`, the handle the operation names or absent for a `RemoveAll` of the whole

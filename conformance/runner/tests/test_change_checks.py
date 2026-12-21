@@ -79,6 +79,19 @@ class ChangeCheckTests(unittest.TestCase):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
                 change_checks.validate(broken, identity)
 
+    def test_native_decisions_name_issues_at_places(self):
+        places = [{'entry': '@Target:3', 'path': 'card.displayName', 'detail': 'empty'}, {'entry': '@Target:3'}]
+        decided = change_checks.decisions({'Target': {'reject': 'refused', 'issues': places}}, change_checks.VALIDATOR_DECISIONS, 'validators')
+        self.assertTrue(change_checks.at_places(decided))
+        self.assertFalse(change_checks.at_places({'Target': {'reject': 'refused', 'issues': [{'operation': 0}]}}))
+        for broken in ([{'entry': 'Target:3'}], [{'entry': '@Target:3', 'path': 'tags[0]'}], [{'entry': '@Target:3', 'detail': 'Bad'}],
+                       [{'entry': '@Target:3', 'operation': 0}], [{'entry': '@Target:3'}, {'operation': 0}]):
+            with self.subTest(broken=broken), self.assertRaises(InvalidDocument):
+                change_checks.decisions({'Target': {'reject': 'refused', 'issues': broken}}, change_checks.VALIDATOR_DECISIONS, 'validators')
+        # Answers and checks keep naming operations.
+        with self.assertRaises(InvalidDocument):
+            change_checks.issues(places, 'answer')
+
     def test_proposals_list_entries_with_distinct_fields(self):
         entry = {'entry': '@Target:3', 'current': 'a', 'proposed': 'b', 'fields': ['strength']}
         change_checks.validate({'changeProposals': [{'id': 1, 'author': 4, 'transaction': 9, 'entries': [entry]}]}, identity)

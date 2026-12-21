@@ -39,11 +39,23 @@ def base(raw, verb, path, label):
         raise InvalidDocument(label + ' has a base only with set, removeFirst or remove, or below a List element')
 
 
-def issues(raw, label):
+def issues(raw, label, places=False):
     """The issues of a rejection (specs/HostRuntime.md#answer-issues): a nonempty list of `{ operation: n, detail: tag }`, the
-    0-based operation positions strictly ascending and the detail optional."""
+    0-based operation positions strictly ascending and the detail optional. A scripted native decision may name them instead
+    at places, `{ entry: handle, path: change path, detail: tag }` with the path optional, which the adapter maps through
+    the request's IssuesAt (specs/HostRuntime.md#issues-at-places)."""
     if not isinstance(raw, list) or not raw:
         raise InvalidDocument(label + ' issues are a nonempty list')
+    if places and all(isinstance(item, dict) and 'entry' in item for item in raw):
+        for item in raw:
+            closed(item, {'entry', 'path', 'detail'}, label + ' issue at a place')
+            if not isinstance(item['entry'], str) or not HANDLE.fullmatch(item['entry']):
+                raise InvalidDocument(label + ' issue at a place names its entry as a handle in its text form')
+            if 'path' in item and (not isinstance(item['path'], str) or not CHANGE_PATH.fullmatch(item['path'])):
+                raise InvalidDocument(label + ' issue at a place names fields and one-based elements')
+            if 'detail' in item and (not isinstance(item['detail'], str) or not TAG.fullmatch(item['detail'])):
+                raise InvalidDocument(label + ' issue names its detail as a tag name')
+        return raw
     previous = -1
     for item in raw:
         closed(item, {'operation', 'detail'}, label + ' issue')
@@ -56,7 +68,7 @@ def issues(raw, label):
     return raw
 
 
-def decision(raw, plain, label, conflicts=False):
+def decision(raw, plain, label, conflicts=False, places=False):
     """One scripted decision: one of the plain words or `{ reject: reason, detail: tag, issues: [...] }`; a received answer
     may add the conflicts the owner parked, `{ reject: conflict, conflicts: n }`."""
     if isinstance(raw, str):
@@ -65,7 +77,7 @@ def decision(raw, plain, label, conflicts=False):
         return raw
     closed(raw, {'reject', 'detail', 'issues', 'conflicts'} if conflicts else {'reject', 'detail', 'issues'}, label)
     if 'issues' in raw:
-        issues(raw['issues'], label)
+        issues(raw['issues'], label, places)
     if 'conflicts' in raw:
         integer(raw['conflicts'], label + ' conflicts', 1)
         if raw.get('reject') != 'conflict':
@@ -80,7 +92,7 @@ def decision(raw, plain, label, conflicts=False):
 def decisions(raw, plain, label):
     if not isinstance(raw, dict) or any(not isinstance(name, str) or not TYPE_NAME.fullmatch(name) for name in raw):
         raise InvalidDocument(label + ' map handle types without @ to decisions')
-    return {name: decision(item, plain, label) for name, item in raw.items()}
+    return {name: decision(item, plain, label, places=True) for name, item in raw.items()}
 
 
 def integer(raw, label, minimum):
@@ -462,3 +474,8 @@ def compare(exp, obs, value, check):
         check('/loadOrphans', exp['loadOrphans'], observed_load_orphans)
     if 'leases' in exp:
         check('/leases', exp['leases'], observed_leases)
+
+
+def at_places(decisions):
+    """Whether a scripted native decision names its issues at places, which needs the optional capability change-refusals."""
+    return any(isinstance(item, dict) and any('entry' in issue for issue in item.get('issues', [])) for item in decisions.values())

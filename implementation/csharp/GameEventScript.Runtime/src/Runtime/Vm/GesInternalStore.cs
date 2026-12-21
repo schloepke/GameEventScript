@@ -97,6 +97,9 @@ internal sealed class GesInternalStore : IGesHandleResolver
 
     internal GesHandleType Type { get; }
 
+    // Whether a schema the state reaches computes fields, which a script's read of a state adds.
+    internal bool HasComputed => _computed is not null;
+
     // Whether the store holds an external type, whose entries the commit checks against the state schema.
     internal bool External => !Type.IsInternal;
 

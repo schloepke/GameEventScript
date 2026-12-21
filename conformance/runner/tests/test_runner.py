@@ -145,6 +145,14 @@ class RunnerTests(unittest.TestCase):
                 self.assertEqual(expected, result.returncode, result.stderr)
                 self.assertEqual(27, json.loads(output.read_text())['summary']['total'])
 
+            # Skips of an allowed capability exit 0 and stay in the report; another allowed capability leaves them at 3.
+            allowed = subprocess.run(command + ['--allow-skip', 'bytecode-snapshot'], capture_output=True, text=True)
+            self.assertEqual(0, allowed.returncode, allowed.stderr)
+            self.assertIn('skipped for the allowed capabilities bytecode-snapshot', allowed.stderr)
+            self.assertEqual(27, json.loads(output.read_text())['summary']['skipped'])
+            other = subprocess.run(command + ['--allow-skip', 'change-refusals'], capture_output=True, text=True)
+            self.assertEqual(3, other.returncode, other.stderr)
+
 
 if __name__ == '__main__':
     unittest.main()

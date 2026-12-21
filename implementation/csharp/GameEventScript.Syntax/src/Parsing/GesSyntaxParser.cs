@@ -667,6 +667,37 @@ internal sealed partial class GesSyntaxParser
         if (reject && Is(Tag)) Advance();
     }
 
+    // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
+    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
+    private bool IsRefusalStatementStart()
+        => _inChangeRequest && Current.Kind == Identifier && Current.Text == "refuse" && IsVerbOperandStart(_reader.Peek(1).Kind);
+
+    // The place names fields of the state from the handler's type on; each index is an expression.
+    private void ParseRefusalStatement()
+    {
+        AdvanceKeyword();
+        ParseExpression();
+        if (MatchWord("at"))
+        {
+            SkipNewLines();
+            do
+            {
+                Expect(Identifier);
+                Role(GesSyntaxRole.Member);
+                if (!Match(LeftBracket)) continue;
+                SkipNewLines();
+                ParseExpression();
+                SkipNewLines();
+                Expect(RightBracket);
+            }
+            while (Match(Dot));
+        }
+
+        if (!Match(With)) return;
+        SkipNewLines();
+        Expect(Tag);
+    }
+
     private void ParseEventHandlerMessageName()
     {
         ThrowIfIllegalToken();
@@ -745,6 +776,7 @@ internal sealed partial class GesSyntaxParser
     private void ParseStatement()
     {
         _tree.StartNode(IsWord("asm") ? GesSyntaxNodeKind.AssemblyBlock : IsDecisionStatementStart() ? GesSyntaxNodeKind.DecisionStatement :
+            IsRefusalStatementStart() ? GesSyntaxNodeKind.RefusalStatement :
             IsSeededRandomStatementStart() ? GesSyntaxNodeKind.SeededRandomStatement :
             IsVerbStatementStart() ? GesSyntaxNodeKind.VerbStatement : Current.Kind switch
             {
@@ -764,6 +796,7 @@ internal sealed partial class GesSyntaxParser
     {
         if (MatchWord("asm")) ParseAssemblyBlock(standalone: true);
         else if (IsDecisionStatementStart()) ParseDecisionStatement();
+        else if (IsRefusalStatementStart()) ParseRefusalStatement();
         else if (IsSeededRandomStatementStart()) ParseSeededRandomStatement();
         else if (Match(Emit) || Match(Publish)) ParsePublishStatement();
         else if (Match(Let)) ParseLetStatement();

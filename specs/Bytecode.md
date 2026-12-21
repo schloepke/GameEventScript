@@ -640,7 +640,14 @@ does not use tag filters.
 `ChangeRequestHandler` entry (`0x14`) whose name is the handle type name without `@`, with
 the single argument label `request`, ID `0xFFFF` and no tag filters; a Program has at most one
 per type. The host invokes it like a constructor with the request Record; `accept` returns
-`true`, `reject` returns `false` and `reject #detail` returns the tag. No routine reachable
+`true`, `reject` returns `false` and `reject #detail` returns the tag. A handler that collected
+issues with `refuse` returns instead a List of its issues followed by the decision's detail (a Tag, or
+Nothing for `accept` and a plain `reject`), which rejects with `#refused`. Each issue is a List of the
+entry operand, the place as Text in the `[]` template spelling of `TransactionPath` (`steps[].name`; Nothing
+for the whole entry), the detail Tag or Nothing, and one Integer index per `[]` of the template, in order.
+The compiler collects the issues with the list builder opcodes and creates the builder at the first
+`refuse`; a handler without `refuse` compiles as before. The host treats any other List as `#undecided`.
+No routine reachable
 from its entry through local calls may contain a store write (`0xE4..0xEA`, `0xED`, `0xF3`), a send
 or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`), a subscription (`0xF0`, `0xF1`) or a random draw
 (`0x36`, `0x68`, `0x6A..0x6E`, `0xA8..0xAB`, `0xC6`); such a Program fails validation with

@@ -190,6 +190,58 @@
           }
         },
         {
+          "comment": "refuse collects an issue in a change request handler: a statement only at the start of one with an operand on its line, whose at names the place and with the detail.",
+          "begin": "(?:^|(?<=\\{))[ \\t]*\\b(refuse)\\b(?=[ \\t]+[-@A-Za-z0-9_\"#:$`(\\[])",
+          "end": "(?=\\}|$)",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.gameeventscript"
+            }
+          },
+          "patterns": [
+            {
+              "match": "\\bat\\b(?=[ \\t]+[A-Za-z])",
+              "name": "keyword.control.gameeventscript"
+            },
+            {
+              "include": "#comments"
+            },
+            {
+              "include": "#strings"
+            },
+            {
+              "include": "#names"
+            },
+            {
+              "include": "#declarations"
+            },
+            {
+              "include": "#messages"
+            },
+            {
+              "include": "#selectors"
+            },
+            {
+              "include": "#extensions-and-types"
+            },
+            {
+              "include": "#constants"
+            },
+            {
+              "include": "#numbers"
+            },
+            {
+              "include": "#key-phrases"
+            },
+            {
+              "include": "#keywords"
+            },
+            {
+              "include": "#operators"
+            }
+          ]
+        },
+        {
           "comment": "A transaction block, optionally overwrite and keyed by a key expression.",
           "match": "\\b(transaction)(?:\\s+(overwrite))?(?:\\s+(keyed)\\s+(by))?\\b",
           "captures": {

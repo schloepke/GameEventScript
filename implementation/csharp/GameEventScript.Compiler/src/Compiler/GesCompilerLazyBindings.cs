@@ -101,6 +101,11 @@ internal static partial class GesCompiler
                 case GesDecisionStatementNode: return false;
                 case GesTransactionStatementNode transaction: return MayMention(transaction.Key, name) || MayMention(transaction.Statements, name);
                 case GesVerbStatementNode verb: return MayMention(verb.Path, name) || MayMention(verb.Value, name);
+                case GesRefusalStatementNode refusal:
+                    if (MayMention(refusal.Entry, name)) return true;
+                    foreach (var step in refusal.Place ?? [])
+                        if (MayMention(step.Index, name)) return true;
+                    return false;
                 default: return true;
             }
         }

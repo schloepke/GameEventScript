@@ -112,13 +112,16 @@ V1 defines these optional IDs:
   expressions of the generation layout (`schemaApi` codec cases that decode computed fields)
 - `change-bases`: [change bases](../HostRuntime.md#change-bases) computed from a generation layout instead of schema
   sources (`schemaApi` cases with `changeBase`)
+- `change-refusals`: a change request handler's [`refuse`](../Language.md#change-requests) and native issues at
+  [places](../HostRuntime.md#issues-at-places) (`IssuesAt`): `scriptApi` and compile cases with `refuse`, validators and
+  participants with place issues; temporary, until every port with a compiler and host implements them
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
 `external-values`, `lazy-records` and `message-derivation`; its network client without datagrams, GES encryption and stores of its own omits
 `network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 
-> **Since: Unreleased** — `schema-values`, `schema-computed`, `lazy-records`, `message-derivation`
+> **Since: Unreleased** — `schema-values`, `schema-computed`, `lazy-records`, `message-derivation`, `change-refusals`
 
 An environment that advertises `schema-values` without `schema-api` answers the codec cases of `schemaApi`: those
 without an expected error that encode or decode their root, bind by default, use none of the inputs `encodeExternal`,

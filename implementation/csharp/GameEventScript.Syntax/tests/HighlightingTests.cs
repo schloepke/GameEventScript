@@ -56,6 +56,32 @@ public sealed class HighlightingTests
         }
     }
 
+    // UI-14 phase A: the Swift highlighter learns `refuse` in phase B, which moves this case into SyntaxHighlighting.md.
+    [TestMethod]
+    public void RefusalsHighlightTheirWordsAndPlaces()
+    {
+        const string source = "on changeRequest(request) for @P {\n  for change in request.changes { refuse change at steps[1].name with #empty }\n  accept\n}\non Check(refuse) { emit Out(value: refuse) }\n";
+        var result = new GesSyntaxHighlighter().Highlight(source);
+        Assert.IsTrue(result.IsComplete);
+        Assert.HasCount(0, result.Diagnostics);
+        var units = Expand(result.Spans, source.Length);
+        GesSyntaxKind KindOf(string text, int occurrence = 0)
+        {
+            var start = -1;
+            for (var i = 0; i <= occurrence; i++) start = source.IndexOf(text, start + 1, StringComparison.Ordinal);
+            return units[start].Kind;
+        }
+
+        Assert.AreEqual(GesSyntaxKind.Keyword, KindOf("refuse"));
+        Assert.AreEqual(GesSyntaxKind.Keyword, KindOf("at "));
+        Assert.AreEqual(GesSyntaxKind.Keyword, KindOf("with "));
+        Assert.AreEqual(GesSyntaxKind.Identifier, KindOf("steps"));
+        Assert.AreEqual(GesSyntaxKind.Identifier, KindOf("name "));
+        Assert.AreEqual(GesSyntaxKind.Tag, KindOf("#empty"));
+        Assert.AreEqual(KindOf("refuse", 1), KindOf("refuse", 2));
+        Assert.AreNotEqual(GesSyntaxKind.Keyword, KindOf("refuse", 1));
+    }
+
     [TestMethod]
     public void DiagnosticsWithoutLengthBelongToTheSpanAtTheirPosition()
     {

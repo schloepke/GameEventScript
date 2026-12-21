@@ -603,17 +603,20 @@ public sealed partial class GameEventScriptHost
                         built = true;
                     }
 
-                    var (reason, detail) = DecideChangeRequest(instance.LinkedProgram, entryAddress, requestValue);
+                    var (reason, detail, issues) = DecideChangeRequest(instance.LinkedProgram, entryAddress, requestValue, operations, name);
                     if (reason == GesTransactionReason.None) continue;
                     Storage.Reject(reason, detail);
+                    foreach (var issue in issues) Storage.AddIssue(operations, issue);
                     return;
                 }
             }
         }
     }
 
-    // Runs one handler; `accept` returns true, `reject` false and `reject #detail` the tag.
-    private (GesTransactionReason Reason, string? Detail) DecideChangeRequest(GesLinkedProgram program, ushort entryAddress, GesValue requestValue)
+    // Runs one handler; `accept` returns true, `reject` false and `reject #detail` the tag, and with issues that `refuse` collected
+    // both return the issues followed by the detail (specs/Bytecode.md#entry-tables).
+    private (GesTransactionReason Reason, string? Detail, IReadOnlyList<GesChangeIssue> Issues) DecideChangeRequest(GesLinkedProgram program, ushort entryAddress, GesValue requestValue,
+        IReadOnlyList<GesChangeOperation> operations, string typeName)
     {
         var context = _context;
         var boundary = context.BeginHandler();
@@ -622,21 +625,73 @@ public sealed partial class GameEventScriptHost
         try { finished = _vm!.Construct(program, entryAddress, [requestValue], context, out result, out _); }
         finally { context.EndRandomBoundary(boundary); }
 
-        if (!finished) return (GesTransactionReason.Undecided, null);
+        if (!finished) return (GesTransactionReason.Undecided, null, GesChangeIssue.Empty);
         return result.Kind switch
         {
-            GesBytecodeTypeKind.Boolean => result.IsTrue ? (GesTransactionReason.None, null) : (GesTransactionReason.Refused, null),
-            GesBytecodeTypeKind.Tag => (GesTransactionReason.Refused, result.AsText()),
-            _ => (GesTransactionReason.Undecided, null),
+            GesBytecodeTypeKind.Boolean => result.IsTrue ? (GesTransactionReason.None, null, GesChangeIssue.Empty) : (GesTransactionReason.Refused, null, GesChangeIssue.Empty),
+            GesBytecodeTypeKind.Tag => (GesTransactionReason.Refused, result.AsText(), GesChangeIssue.Empty),
+            GesBytecodeTypeKind.List => RefusedAtPlaces(result.AsList(), operations, typeName),
+            _ => (GesTransactionReason.Undecided, null, GesChangeIssue.Empty),
         };
+    }
+
+    // The issues a handler collected, each `[entry, template, detail, index…]`, then the detail: mapped to the operations they
+    // concern (specs/HostRuntime.md#issues-at-places). An entry that is no handle of the handler's type an operation is on, an
+    // index that is no integer from 1 to 2³¹−1 or any other shape decides nothing.
+    private static (GesTransactionReason Reason, string? Detail, IReadOnlyList<GesChangeIssue> Issues) RefusedAtPlaces(GesValueSlice items, IReadOnlyList<GesChangeOperation> operations,
+        string typeName)
+    {
+        var undecided = (GesTransactionReason.Undecided, (string?)null, GesChangeIssue.Empty);
+        if (items.Length < 2 || !TagOrNothing(items[items.Length - 1], out var detail)) return undecided;
+        var details = new string?[operations.Count];
+        var named = new bool[operations.Count];
+        Span<int> indexes = stackalloc int[GesChangePath.MaxParts];
+        for (var position = 0; position < items.Length - 1; position++)
+        {
+            var issue = items[position].AsList();
+            if (items[position].Kind != GesBytecodeTypeKind.List || issue.Length < 3) return undecided;
+            var entryValue = issue[0];
+            var entry = entryValue.Kind == GesBytecodeTypeKind.Handle ? entryValue.Handle
+                : entryValue.CustomTypeName == "Change" ? entryValue["entry"].Handle : null;
+            if (entry is null || !string.Equals(entry.TypeName, typeName, StringComparison.Ordinal) || !TagOrNothing(issue[2], out var issueDetail)) return undecided;
+            GesChangePath template = default;
+            var count = 0;
+            if (issue[1].Kind == GesBytecodeTypeKind.Text)
+            {
+                if (GesChangePath.ParseTemplate(issue[1].AsText(), out count) is not { } parsed) return undecided;
+                template = parsed;
+            }
+            else if (!issue[1].IsNothing) return undecided;
+
+            if (issue.Length != 3 + count) return undecided;
+            for (var index = 0; index < count; index++)
+            {
+                ref readonly var value = ref issue[3 + index];
+                if (value.Kind != GesBytecodeTypeKind.Integer || value.Unit != GesQuantityUnit.UnitNone || value.IntegerValue < 1 || value.IntegerValue > int.MaxValue) return undecided;
+                indexes[index] = (int)value.IntegerValue;
+            }
+
+            var place = count == 0 ? template : template.With(indexes.Slice(0, count));
+            if (!GesChangePlaces.Map(operations, entry, place, issueDetail, details, named)) return undecided;
+        }
+
+        return (GesTransactionReason.Refused, detail, GesChangePlaces.Issues(details, named));
+    }
+
+    private static bool TagOrNothing(in GesValue value, out string? tag)
+    {
+        tag = value.Kind == GesBytecodeTypeKind.Tag ? value.AsText() : null;
+        return value.IsNothing || tag is not null;
     }
 
     private static readonly string[] ChangeRequestFields = ["author", "transaction", "key", "changes"];
     private static readonly string[] ChangeFields = ["entry", "current", "proposed", "fields"];
 
-    // The handler's `request`: the changes of one type, in the key order of their handles.
-    private static GesValue ChangeRequestValue(GesChangeRequest request, string typeName, List<(GesHandle Entry, GesValue Current, GesValue Proposed)> changes)
+    // The handler's `request`: the changes of one type, in the key order of their handles. Their states read as a script reads a
+    // committed state, with the computed fields of every schema they reach (specs/Language.md#change-requests).
+    private GesValue ChangeRequestValue(GesChangeRequest request, string typeName, List<(GesHandle Entry, GesValue Current, GesValue Proposed)> changes)
     {
+        var computing = Storage.Store(typeName) is { HasComputed: true } store ? store.Type : null;
         var own = new List<(GesHandle Entry, GesValue Current, GesValue Proposed)>();
         foreach (var change in changes)
             if (string.Equals(change.Entry.TypeName, typeName, StringComparison.Ordinal)) own.Add(change);
@@ -648,11 +703,25 @@ public sealed partial class GameEventScriptHost
             var paths = GesChangeChecker.ChangedFields(request, entry);
             var fields = new GesValue[paths.Count];
             for (var field = 0; field < fields.Length; field++) fields[field] = GesValue.GesText(paths[field]);
+            if (computing is not null)
+            {
+                current = Derived(computing, current);
+                proposed = Derived(computing, proposed);
+            }
+
             items[index] = GesValue.GesRecord("Change", ChangeFields, [GesValue.GesHandle(entry), current, proposed, GesValue.GesList(fields)]);
         }
 
         return GesValue.GesRecord("ChangeRequest", ChangeRequestFields,
             [GesValue.GesInteger(request.Author), GesValue.GesInteger(request.Transaction), request.Key, GesValue.GesList(items)]);
+    }
+
+    // A state with the computed fields added; an absent one stays absent.
+    private static GesValue Derived(GesHandleType type, GesValue state)
+    {
+        if (state.IsNothing) return state;
+        try { return GesHandleStates.Derived(type, state); }
+        catch (GesVmException) { return state; }
     }
 
     // Logs the checked request as pending and asks the participant, which may decide now or later.

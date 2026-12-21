@@ -94,6 +94,9 @@ Validation uses the following semantic codes:
   parameter, or one for an internal type or a type marked read only or
   accepts changes); an unknown type is
   `validate.unknownHandleType`; **Since: Unreleased** — change requests.
+- `validate.invalidRefusal` (the place of a [`refuse`](Language.md#change-requests) names a field the
+  state's record lacks or a computed field, goes on through anything but a record or one List element,
+  has more than 16 parts, or lies in a type without a state); **Since: Unreleased** — change requests.
 
 A successful compilation may carry warnings, which never fail it: the compiler reports them
 in validation order through `GesProgramBuilder.Warnings` (Swift `warnings`) with the shape of an

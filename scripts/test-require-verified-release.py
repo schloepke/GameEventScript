@@ -45,6 +45,21 @@ class ReleaseVerificationTests(unittest.TestCase):
             partial = lambda run, name=name: [job for job in jobs(run) if job["name"] != name]
             self.assertEqual(["Swift CI"], release.missing_workflows([run("C# CI"), run("Swift CI")], jobs=partial), name)
 
+    def test_matrix_jobs_count_with_every_entry(self):
+        # GitHub names each entry of a matrix job `name (values)`; linux-minimum runs once per Swift image.
+        def matrix(conclusions):
+            return lambda run: [job for job in jobs(run) if job["name"] != "linux-minimum"] + [
+                {"name": f"linux-minimum (swift:6.{minor}@sha256:0)", "conclusion": conclusion}
+                for minor, conclusion in zip((1, 2), conclusions)]
+        self.assertEqual([], release.missing_workflows([run("C# CI"), run("Swift CI")], jobs=matrix(("success", "success"))))
+        for conclusions in (("success", "failure"), ("cancelled", "success"), ()):
+            self.assertEqual(["Swift CI"], release.missing_workflows([run("C# CI"), run("Swift CI")], jobs=matrix(conclusions)),
+                             conclusions)
+
+    def test_a_job_whose_name_only_begins_like_a_required_one_does_not_count(self):
+        renamed = lambda run: [{**job, "name": job["name"] + "-extra"} if job["name"] == "linux" else job for job in jobs(run)]
+        self.assertEqual(["Swift CI"], release.missing_workflows([run("C# CI"), run("Swift CI")], jobs=renamed))
+
     def test_required_jobs_exist_in_the_swift_workflow(self):
         # A renamed job would otherwise block every publication only once a release is tagged.
         workflow = (Path(__file__).parents[1] / ".github/workflows/swift-ci.yml").read_text()

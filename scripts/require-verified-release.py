@@ -19,6 +19,12 @@ REQUIRED_WORKFLOWS = ("C# CI", "Swift CI")
 REQUIRED_JOBS = {"Swift CI": ("native-packages", "native-conformance", "distribution", "linux", "linux-minimum")}
 
 
+def passed(concluded, name):
+    """Whether the job ran and succeeded; a matrix job runs once per entry, named `name (values)`, and every entry counts."""
+    matching = [conclusion for job, conclusion in concluded if job == name or job.startswith(name + " (")]
+    return bool(matching) and all(conclusion == "success" for conclusion in matching)
+
+
 def missing_workflows(runs, required=REQUIRED_WORKFLOWS, jobs=lambda run: []):
     """The required workflows without a successful completed run on main for the commit whose required jobs all succeeded."""
     succeeded = set()
@@ -27,8 +33,8 @@ def missing_workflows(runs, required=REQUIRED_WORKFLOWS, jobs=lambda run: []):
             continue
         needed = REQUIRED_JOBS.get(run.get("name"), ())
         if needed:
-            concluded = {job.get("name"): job.get("conclusion") for job in jobs(run)}
-            if any(concluded.get(name) != "success" for name in needed):
+            concluded = [(job.get("name") or "", job.get("conclusion")) for job in jobs(run)]
+            if not all(passed(concluded, name) for name in needed):
                 continue
         succeeded.add(run.get("name"))
     return [name for name in required if name not in succeeded]

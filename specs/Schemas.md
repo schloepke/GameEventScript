@@ -301,7 +301,7 @@ A source is a sequence of declarations in any order; a reference may come before
   describes fields, not behaviour. *Since: 0.5.0.*
 
   `with` is composition within one schema set; taking a schema from another set, such as a mod building on a game's
-  contract, would need a version or hash both sides bind and will use another keyword.
+  contract, is not part of `with`: it would need a version or hash both sides bind.
 
 - **`message Name(...) tags (...)`** declares one message signature: its name, its arguments in
   order, and a closed set of tags, of which any subset may be present. An argument has the
@@ -593,7 +593,7 @@ schema :Task as {
   language. Wire code writes a value outside the field's range, or a Duration with a part its form excludes or with parts of
   different signs, as `wire.outOfRange` at the field's path, the milliseconds of an exact Duration at `<field>.milliseconds`.
 - **Computed fields** compare them and read their numeric parts, see [Computed date and time](#computed-date-and-time).
-- **Not yet:** these types are no `key` (`schema.invalidKey`) and no handle id or part.
+- **Keys:** these types are no `key` (`schema.invalidKey`) and no handle id or part.
 
 Each value is the count of its type, an integer with a range, so it encodes, deltas and dumps as one: an index above the
 lower count in `width(n)` bits, the [full range](Semantics/Time.md#values) of the type without `between`. A Duration is
@@ -1116,7 +1116,7 @@ writers need no stack beyond their running lists. In generated code the item typ
 record that holds the List, and the schema alternative's nodes follow the union's other alternatives, so that those keep
 their offsets at every level. Only self-recursion is supported, because a schema that holds one
 recursive List has one level to count, and generated code of all other schemas stays as it is. A recursion through
-several schemas or with several Lists would need a level per path, for no use found so far.
+several schemas or with several Lists would need a level per path, which no known use requires.
 
 ### Packed schemas
 

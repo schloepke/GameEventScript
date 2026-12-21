@@ -11,8 +11,8 @@ No compiler or language server is bundled.
 
 ## Visual Studio Code
 
-The local [VS Code extension](VS%20Code/README.md) includes GES, GESA and GES
-document highlighting, embedded source highlighting, language configuration, syntax completions and snippets.
+The local [VS Code extension](VS%20Code/README.md) includes GES, GESA, GES document and
+GES schema highlighting, embedded source highlighting, language configuration, syntax completions and snippets.
 It also offers Check, Run and Dump editor buttons using an installed GES CLI,
 plus Compile in the Command Palette. Dump opens a read-only highlighted document.
 Markdown blocks tagged `ges`, `gesa`, `gesd` or `gess` are highlighted in both the source editor
@@ -61,7 +61,8 @@ opened by **Preferences → Browse Packages**. Keep that directory name: the
 completion plugin loads its shared data from `Packages/GameEventScript`.
 Restart Sublime Text or reload the package, then open a `.ges`, `.gesa`, `.gesd` or `.gess` file.
 `.gesd` files have their own build system: Check runs `ges document check`, the
-Format variant `ges document format`.
+Format variant `ges document format`. `.gess` files have one too: Check runs
+`ges schema check`, the Format variant `ges schema format`.
 
 ## bat installation
 
@@ -80,10 +81,10 @@ bat example.gesd
 bat example.gess
 ```
 
-Both grammars are required for GESA's embedded GES source. This only adds local
+The source grammar is required for GESA's embedded GES source. This only adds local
 syntax assets; it does not replace your bat theme or install editor commands.
-To update, replace those two files and rebuild the cache. To uninstall, remove
-those two files and rebuild the cache again.
+To update, replace those four files and rebuild the cache. To uninstall, remove
+those four files and rebuild the cache again.
 
 ## CLI actions
 
@@ -145,8 +146,8 @@ the surrounding expression; `ges check` performs validation.
 
 All three editors provide the same Tab-triggered snippets: `ges-on`, `ges-iflet`,
 `ges-fold`, `ges-reduce`, `ges-after`, `ges-handle`, `ges-transaction` and
-`ges-change-request` for `.ges`, and `gess-block-body`, `gess-block-value` and
-`gess-block-word` for `.gess`. Tab moves between placeholders.
+`ges-change-request` for `.ges`, and `gess-block-body`, `gess-block-value`,
+`gess-block-word` and `gess-trim-text` for `.gess`. Tab moves between placeholders.
 
 ## Repository sources
 

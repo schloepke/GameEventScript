@@ -1923,7 +1923,7 @@ byte:
 | `8` compensation answer | owner | varint transaction id; the reason tag without `#`, empty when compensated: `conflict`, `expired`, `notFound`, `notCompensable`, `ownerLimit` or `unreachable` |
 | `9` subscribe | receiver | varint subscription number, above every earlier one of the direction; the target byte (`0` store, `1` root, `2` entry); for a root the identity of the root, written as a partless identity, for an entry its identity |
 | `10` unsubscribe | receiver | varint subscription number |
-| `11` subscription answer | owner | varint subscription number; the answer byte: `0` accepted, `1` limit, `2` missing (*Since: Unreleased*, formerly notVisible), `3` notEnumerable |
+| `11` subscription answer | owner | varint subscription number; the answer byte: `0` accepted, `1` limit, `2` missing, `3` notEnumerable |
 | `12` pushed | owner | 1 byte, `1` on the final page, else `0`; varint count; per object an [entry](Schemas.md#entry-deltas) |
 
 A page fills a frame up to the store frame limit. The receiver closes with `network.malformed` when a kind is unknown or

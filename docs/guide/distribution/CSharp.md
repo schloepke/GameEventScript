@@ -16,8 +16,8 @@ packages under the `GameEventScript` product name:
 - `GameEventScript.Syntax` contains the lexer, parser and validator and the
   highlighting of whole GES, GESA, GESD and GESS documents with UTF-16 ranges and
   ANSI rendering, with no GES dependency.
-- `GameEventScript.Generator` (since 0.5.0) writes typed C# and Swift code
-  for `.gess` schemas at build time and depends on Runtime and Syntax. Games
+- `GameEventScript.Generator` (since 0.5.0) writes typed C#, Swift and
+  TypeScript code for `.gess` schemas at build time and depends on Runtime and Syntax. Games
   never ship it; the code it generates needs Runtime only.
 - `GameEventScript.Network` (since 0.6.0) contains the portable, synchronous
   session core for the routes of a `.gess` `network` declaration and a
@@ -127,11 +127,11 @@ and PDB files.
 ## Unity DLL use
 
 The initial Unity integration is the `dll/<version>/unity` set. It contains
-`GameEventScript.Runtime`, `GameEventScript.CSharpBridge` and
+`GameEventScript.Syntax`, `GameEventScript.Runtime`, `GameEventScript.CSharpBridge` and
 `GameEventScript.Network`; their DLLs are
 the runtime inputs, while matching XML and portable PDB files improve editor and
 debugger behavior. A consuming Unity project must support `netstandard2.1` and
-must import both assemblies together when using the Bridge. Precompiled
+must import all assemblies of the set together. Precompiled
 execution needs no Compiler DLL; source compilation additionally uses the
 Compiler DLL from the `compiler` set. A Unity editor tool that generates schema
 code imports the `generator` set into an `Editor` folder, so that player builds
@@ -172,5 +172,5 @@ follow-up work is tracked in `BACKLOG.md`.
 
 The [package release guide](Packages.md) describes owner configuration, Trusted
 Publishing and the shared Git-tag/version workflow. The upload script explicitly
-selects Runtime, Compiler, CSharpBridge and Syntax at the requested version, including
-their symbol packages. It never uploads every package found in a directory.
+selects Runtime, Compiler, CSharpBridge, Syntax, Generator, Network and Network.Sockets at
+the requested version, including their symbol packages. It never uploads every package found in a directory.

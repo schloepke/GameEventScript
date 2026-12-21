@@ -4,19 +4,19 @@
 # GameEventScript Schema TextMate Bundle
 
 This bundle provides modern JSON TextMate-compatible syntax highlighting for
-GameEventScript document files (`.gess`).
+GameEventScript schema files (`.gess`).
 
 ## Install
 
 Copy or symlink `GameEventScriptSchema.tmbundle` into a TextMate-compatible
 bundle location, then reload bundles in the editor.
 
-The grammar highlights the schema header, keys and labels, typed forms with
-their message names, numbers with units, tags, strings and comments. It does
-not validate documents.
+The grammar highlights declarations, field names and types, clauses such as
+limits, defaults and `computed by`, network and handle declarations, numbers
+with units, tags, strings and comments. It does not validate schemas.
 
 ## Commands
 
-With `ges` on the editor's PATH, Check (Command-B) runs `ges document check` and
-Format shows `ges document format` for the saved file. See the
+With `ges` on the editor's PATH, Check (Command-B) runs `ges schema check` and
+Format shows `ges schema format` for the saved file. See the
 [editor guide](https://gameeventscript.org/docs/tools/editor-bundles/).

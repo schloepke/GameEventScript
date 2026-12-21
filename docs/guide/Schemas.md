@@ -9,7 +9,7 @@ A schema (`.gess`) describes what your data looks like: which fields exist, in w
 how precise they are. From that one description you get three things:
 
 - a very compact binary encoding, for example to send game state from a server to its clients;
-- typed [models](#14-mark-roots-and-generate-models) for C# and Swift, the data your program keeps,
+- typed [models](#14-mark-roots-and-generate-models) for C#, Swift and TypeScript, the data your program keeps,
   for example a client's view of the world;
 - a check of [GES documents](../../specs/Documents.md) (`.gesd`), for example your configuration files.
 
@@ -346,7 +346,7 @@ arithmetic of scripts: `origin + size`, `size / 2`, `size * 50%`. `abs` of a vec
 
 `key` marks the first field of a schema as the identity of the object, like `id` of `Player`. It
 is written at bit 0, so a receiver can read it first and then decide what to do with the rest. A
-key is an `integer` number or a `:Tag` with a set, and it cannot be `optional`.
+key is an `integer` number, a `:Tag` or a `:Text`, and it cannot be `optional`.
 
 ## 6. Describe messages
 
@@ -634,7 +634,8 @@ home: [
 The clauses on `children` read: each child names a slot of the view in `view`. A `#fill` names it in its field `slot`, any
 other child means the first slot, and every slot must be named unless it is `optional`. Reading the store, as `ges document
 check views.gesd --schema view.gess` does, compares the views after all of them are read. A mistyped slot, a slot filled
-twice, a forgotten one and a `fill` outside a `view` are errors, and a second line shows where the used view is declared:
+twice, a forgotten one and a `fill` outside a `view` are errors, and a second line shows where the used view is declared. Had line 9 written
+`fill slot: #asid`, the check would report:
 
 ```text
 views.gesd(9,16): error document.unknownName: Invalid GES document (document.unknownName) at line 9, column 16, field 'body.children[].slot': @View:card declares no '#asid' in 'slots' (#body, #aside).
@@ -771,6 +772,7 @@ parameters as constants:
 ```bash
 ges schema generate game.gess --root Fleet --language csharp --namespace Game.Net -o Fleet.g.cs
 ges schema generate game.gess --root Fleet --language swift --namespace Wire -o Fleet.swift
+ges schema generate game.gess --root Fleet --language typescript -o Fleet.ts
 ```
 
 For the `:Fleet` of the previous section, `Drone` becomes a struct and `Fleet` a class, because its

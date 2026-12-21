@@ -48,7 +48,8 @@ let package = Package(
 )
 ```
 
-The current root package declares macOS 10.15 for its SwiftSyntax build dependency. This is a macOS deployment minimum, not a restriction to Apple
+The root package declares macOS 10.15 for its SwiftSyntax build dependency and iOS 13, tvOS 13 and watchOS 6 for the Swift
+Concurrency of NetworkSockets. These are deployment minimums, not a restriction to Apple
 platforms; platform acceptance is recorded in the
 [implementation guide](../../implementation/swift/README.md).
 
@@ -236,7 +237,7 @@ for field in try schemas.schema("Drone").fields {         // id: Number, x: Quan
 `GesSchema` is the read-only description of a declaration: its fields with their types, limits and
 markers, its parameters and its hash. Binding turns it into the layout that writer and reader use.
 
-A value outside its range is an error, never clamped. `CheckDocument` checks GES documents against
+A value outside its range is an error, never clamped. `checkDocument(_:)` checks GES documents against
 the same schemas.
 
 ## Reset the host and keep its state

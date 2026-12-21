@@ -465,11 +465,11 @@ let options = GesNetworkOptions.message(client: try .pinned(serverPublicKey))
 The listener speaks plain `ws`; for `wss`, put a TLS-terminating proxy in front of it. Keep the
 keepalive interval (1 s by default) below the proxy's idle timeout, or the proxy closes quiet sessions.
 A listener that serves browser pages only can name their origins, so pages of other sites cannot open
-sessions: pass `allowedOrigins: ["https://game.example.com"]` (C# as the last argument of
-`ListenWebSocket`), and an upgrade from any other origin, or without one, receives 403.
+sessions: pass `allowedOrigins: ["https://game.example.com"]` (C# the optional `allowedOrigins`
+argument of `ListenWebSocket`), and an upgrade from any other origin, or without one, receives 403.
 
 Behind the proxy every client seems to come from the proxy's address. Name the proxy as
-`trustedProxies: ["10.0.0.5"]` (C# the last argument too), and the listener takes the client's address
+`trustedProxies: ["10.0.0.5"]` (C# `trustedProxies`, the argument after it), and the listener takes the client's address
 from the `X-Forwarded-For` header the proxy writes. Name only the proxies themselves, never a network
 that clients share with them: every address in the list can claim any client address. The proxy must
 write `X-Forwarded-For`; GES reads no other header.
@@ -1209,7 +1209,7 @@ is still true for a public profile, while a private one stays hidden. An absent 
 therefore does not hide what another part of the rule shows.
 
 **Several views.** A block lists views of one type with a rule each, so staff and guests can read different fields.
-Here `:ProfilePublic` is a projection of `:Profile`, and `party isAdmin: :Boolean` a further party value:
+Here `:ProfilePublic` is a projection of `:ProfileState`, and `party isAdmin: :Boolean` a further party value:
 
 ```gess
 server owns @Profile {

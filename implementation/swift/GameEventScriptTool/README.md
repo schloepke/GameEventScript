@@ -14,7 +14,7 @@ for updates, uninstalling and direct release archives. No Swift SDK is needed
 for these installations. The build instructions below use a repository checkout.
 
 `GameEventScriptTool` is a separate SwiftPM executable package. It installs `ges`
-and depends on the local Runtime and Compiler packages, Foundation, and a small
+and depends on the local Syntax, Runtime, Compiler and Generator packages, Foundation, and a small
 POSIX terminal adapter. It has no .NET or third-party package dependency.
 Runtime and Compiler remain independent of terminal and filesystem services.
 
@@ -63,7 +63,7 @@ Without installing:
 
 ```sh
 swift run --package-path implementation/swift/GameEventScriptTool \
-  --scratch-path artifacts/swift/tool --configuration release ges --help
+  --scratch-path artifacts/swift/tool --disable-build-manifest-caching --configuration release ges --help
 ```
 
 ## Commands

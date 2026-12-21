@@ -278,7 +278,7 @@ repeat InstructionCount:
 ```
 
 Each instruction is exactly 16 encoded bytes. `Modifiers` is the byte that 0.6.0 and earlier
-named `UnitAndFlags` (*renamed in Unreleased*); its encoding is unchanged. These fields, not CLR layout, define
+named `UnitAndFlags` (*renamed in 0.7.0*); its encoding is unchanged. These fields, not CLR layout, define
 the file representation. Payload preserves integer bits, IEEE-754 binary64 bits, or
 four overlaid `u16` words. V1 permits at most 65,535 instructions.
 Opcode assignments and operand constraints are owned by [Bytecode](Bytecode.md).

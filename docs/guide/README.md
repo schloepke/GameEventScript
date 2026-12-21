@@ -35,7 +35,8 @@ consult the [changelog](../../CHANGELOG.md) when targeting a published release.
 - [Keep and change state with stores](Stores.md) (**Since: Unreleased**) declares internal stores, changes them
   with transactions, reacts to changes and takes change requests from other hosts.
 - [Build a project with a build file](Build.md) (**Since: Unreleased**) writes the generate, check and compile
-  commands of a project into `build.gesd` and runs them in order with `ges build`.
+  commands of a project into `build.gesd` and runs them in order with `ges build`;
+  `ges launch` starts a server and its client together.
 
 ## Instruction-level experiments
 

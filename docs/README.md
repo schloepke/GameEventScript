@@ -77,9 +77,10 @@ Guides explain usage and may simplify presentation. The linked normative specifi
 | [Network](guide/Network.md) | Connect a client and a server and exchange schema records over a session. |
 | [Handles](guide/Handles.md) | Refer to host objects from scripts, resolve their state in C# and Swift, and write them in documents. |
 | [Stores](guide/Stores.md) | Keep state in stores, change it with transactions and take change requests from other parties. |
+| [Inline assembly](guide/InlineAssembly.md) | Write explicit instruction sequences inside GES source; [collection opcode measurements](guide/InlineAssemblyBenchmarks.md) show an exploratory use. |
 | [Build files](guide/Build.md) | Write a project's generate, check and compile commands into `build.gesd`, run them with `ges build` and start a server and its client with `ges launch`. |
 | [Standalone CLI downloads](guide/distribution/Tools.md) | C# and Swift archives, installation, checksums and manual release workflow. |
-| [Editor packages and syntax highlighting](../tools/editors/README.md) | Editor integrations and downloadable JSON and classic XML grammars for `.ges` and `.gesa`. |
+| [Editor packages and syntax highlighting](../tools/editors/README.md) | Editor integrations and downloadable JSON and classic XML grammars for `.ges`, `.gesa`, `.gesd` and `.gess`. |
 | [C# implementation](../implementation/csharp/README.md) | Library boundaries, solution, toolchain, build/test commands and Compiler/Runtime integration. |
 | [C# bridge](../implementation/csharp/GameEventScript.CSharpBridge/README.md) | Attribute-based external types, extension functions and native callbacks. |
 | [C# CLI](../implementation/csharp/GameEventScript.Tool/README.md) | `dotnet ges` and the interactive event console. |
@@ -90,8 +91,9 @@ Guides explain usage and may simplify presentation. The linked normative specifi
 | [Swift performance](../implementation/swift/Performance.md) | Measured profile, instrumentation scope and baseline review workflow. |
 | [TypeScript client](../implementation/typescript/README.md) | The browser and Node.js client packages `@gameeventscript/runtime` and `@gameeventscript/network` (development only, not published), their scope and verification. |
 | [Port conventions](../implementation/PortConventions.md) | Shared C#/Swift/TypeScript naming, creation, layer and performance conventions. |
-| [Package releases](guide/distribution/Packages.md) | Shared NuGet/SwiftPM release scope, Xcode consumption, publisher setup and [version policy](guide/distribution/Packages.md#version-policy). |
+| [Package releases](guide/distribution/Packages.md) | Shared NuGet/SwiftPM release scope, Xcode consumption, publisher setup, [version policy](guide/distribution/Packages.md#version-policy) and [feature stability](guide/distribution/Packages.md#feature-stability). |
 | [Platform support](guide/distribution/Platforms.md) | Toolchain requirements, actual CI coverage and evidence required for release claims. |
+| [Performance release checks](guide/distribution/Performance.md) | Checked-in performance and allocation budgets and the evidence a release collects. |
 | [Changelog](../CHANGELOG.md) | User-visible changes and migration guidance. |
 | [0.4.0 closing review](development/Release040Review.md) | Recorded limitations and publication gates for release 0.4.0. |
 | [Host data read performance](development/HostDataReadPerformance.md) | The Swift compute regression since 0.5.0, why the gates missed it, read costs per host data path and ordered proposals. |

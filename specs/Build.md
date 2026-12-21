@@ -82,7 +82,7 @@ the steps whose changed output `restart`s it under `ges launch --watch` ([Watchi
 `:GesBuild_Path` is a path with `/` separators, relative unless a variable such as `{root}` makes it absolute, at most
 256 characters; `:GesBuild_Text` is a text of at most
 1024 characters. File lists (`files`, `inputs`) hold `:GesBuild_Input`, either a path or the marker
-`[optional: 'path']`, a `:GesBuild_Optional` record. A path that matches no file will be an error when the build runs;
+`[optional: 'path']`, a `:GesBuild_Optional` record. A path that matches no file is an error when the build runs;
 the marker states that the entry may match nothing, such as a file that only exists after a first run. The marker is
 written as a Map because a block cannot stand inside the List of a labelled value.
 

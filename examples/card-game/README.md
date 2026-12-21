@@ -98,7 +98,7 @@ the pinned tools.
 Xcode's bundled Swift lacks some Wasm linker tools. See the official [Swift Wasm setup](https://www.swift.org/documentation/articles/wasm-getting-started.html).
 The browser uses a small [WASI reactor interface](https://book.swiftwasm.org/examples/exporting-function.html),
 without a JavaScriptKit or SwiftSyntax dependency. The uncompressed prototype
-Wasm is about 20 MB: Runtime, Compiler and Syntax use no Foundation, so it
+Wasm is about 38 MB (about 12 MB compressed): Runtime, Compiler and Syntax use no Foundation, so it
 ships no Foundation or ICU. Download/startup optimization is not part of this first pass.
 
 The Wasm build compiles the repository's Runtime, Compiler and Syntax packages

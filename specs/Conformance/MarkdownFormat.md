@@ -485,8 +485,8 @@ native handler. The set remains closed and declarative; arbitrary native code
 is not test data.
 
 A `scriptApi` case with at least one native handler may have no GES source and
-thereby defines a native-only Host. `hostCount` is bounded by the parser's
-`MaxHostsPerTest`; every Host loads the same immutable compiled Program objects,
+thereby defines a native-only Host. `hostCount` is between 1 and 256
+(default 1); every Host loads the same immutable compiled Program objects,
 but owns independent Context, queue, random generator and VM state. Expectations
 are compared independently for every Host. This option is intended for Program
 reuse and isolation tests, not performance measurement.

@@ -37,10 +37,9 @@ remain in Python.
 The current executable scope covers `bytecodeSnapshot`, `compileError`,
 `bytecode`, `compileMetadata` and all currently authored `programBinary` cases,
 including their Steps, plus all currently authored `scriptApi` cases: single- and
-multi-Program scenarios and native-only Hosts. Inventory validates every selected execution schema. Runtime transport currently covers Nothing,
-Boolean, Text, Tag, Dice, exact Int64/Binary64, Quantity, Percentage,
-Vector, Point, both Range variants, Messages, record snapshots, Lists and Maps, with local/outbound messages and limit
-observations. All runtime-limit overrides and completion, enqueue, single-frame
+multi-Program scenarios and native-only Hosts. Inventory validates every selected execution schema. Runtime transport covers every value of the
+[portable message and value shape](MarkdownFormat.md#portable-message-and-value-shape), with local/outbound messages
+and limit observations. All runtime-limit overrides and completion, enqueue, single-frame
 and repeated-frame pumping are supported. Limit assertions use stable names,
 configured values, and wildcard constraints; English detail matching is rejected; stable limit fields and observer traces
 replace such assertions.

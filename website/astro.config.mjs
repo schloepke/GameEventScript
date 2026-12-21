@@ -65,7 +65,7 @@ export default defineConfig({
       { label: 'Language and host reference', collapsed: true, items: [
         'docs/reference/language', 'docs/reference/syntax', 'docs/reference/inline-assembly',
         'docs/reference/semantics/text',
-        'docs/reference/semantics/numbers', 'docs/reference/semantics/determinism',
+        'docs/reference/semantics/numbers', 'docs/reference/semantics/time', 'docs/reference/semantics/determinism',
         'docs/reference/host-runtime', 'docs/reference/public-api',
         'docs/reference/diagnostics', 'docs/reference/message-format',
         'docs/reference/syntax-highlighting',

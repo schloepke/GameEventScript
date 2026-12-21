@@ -100,10 +100,11 @@ here.
   - benchmarks with 64 subscribers, a World of about 33 KB and deltas of about 100 bytes.
   - models for network routes whose root is a message or message set: `--models` generates typed ends over wire
     types only; a model end would convert each event's wire value into the model.
-  - trusted proxies for the socket listeners: behind a reverse proxy every client has the proxy's address, so the
-    per-address limits (specs/Network.md#api) count all clients as one. A configured list of trusted proxy addresses
-    would take the client address from `Forwarded`/`X-Forwarded-For` (WebSocket) or the PROXY protocol (TCP) only on
-    their connections. Deferred until a public deployment behind a proxy needs it.
+  - trusted proxies beyond `X-Forwarded-For` (specs/Network.md#trusted-proxies): the WebSocket listener reads only
+    that header; the `Forwarded` header and the PROXY protocol for TCP listeners are deferred until a deployment needs
+    them.
+  - pausing resolvers: a resolver call never pauses the handler today (specs/HostRuntime.md#handles); resolution could
+    pause it like a frame, for owners that answer asynchronously.
   - party visibility follow-ups (specs/Network.md#party-values, #visibility-rules; deferred by the accepted design):
     handlers that run for a party: set the VM party from the message's source, so that reads of owned types apply that
     connection's visibility rule (the state cache keys by party already) (Q14); party values that are Lists (sets of

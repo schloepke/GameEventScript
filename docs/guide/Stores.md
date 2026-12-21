@@ -150,7 +150,8 @@ lost unit 2
 Ada's `hp` reads 50, the default, because no verb wrote it. The removal of unit 2 is no change, so only unit 1 reports
 one.
 
-A transaction has outcome conditions too: `success`, `failure` and `result` (either outcome) watch an `@Transaction`.
+A transaction has outcome conditions too: `success`, `failure`, `conflict` (the owner parked the request's conflicts) and
+`result` (either outcome) watch an `@Transaction`.
 The outcome of a local block is known when the block ends, so these sends fire at once, after the handler. There are no
 value conditions: to wait for `hp < 10`, watch the entry and test the value in the handler. See
 [deferred sends](../../specs/Language.md#deferred-sends) and their

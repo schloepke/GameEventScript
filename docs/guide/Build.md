@@ -67,7 +67,7 @@ update or rebuild the CLI. `ges build --force` runs every step anyway. The CLI k
 beside the build file, which carries its own `.gitignore`; two builds of the same file at once keep each other's
 records.
 
-Three options help around the build:
+Four options help around the build:
 
 - `ges build --plan` prints the `ges` commands the steps would run, one per line, for a script or a review.
 - `ges build --check` writes nothing and fails when a generated file is outdated, for example in CI. It always

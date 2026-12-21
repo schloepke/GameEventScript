@@ -11,7 +11,7 @@ exchange messages with it. It has no compiler, VM or host and runs no scripts.
 
 ## Scope
 
-Phase A, `@gameeventscript/runtime`:
+Values and JSON, `@gameeventscript/runtime`:
 
 - The value model with the normalization, equality, hashing and ordering rules of every port: Nothing, Boolean,
   Number (exact Int64 as `bigint`, binary64 as `number`), quantities, Percentage, Text, Tag, Bytes, List, Map,
@@ -21,7 +21,7 @@ Phase A, `@gameeventscript/runtime`:
   `GameEventScriptMessage`.
 - Message and value JSON V1 exactly as [specs/MessageFormat.md](../../specs/MessageFormat.md) defines it.
 
-Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)), and its runtime parts:
+Network client, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)), and its runtime parts:
 
 - `GesBitReader`, `GesBitWriter`, `GesWireRules` and `GesSchemaDelta` in the runtime, ported from C#, with 64-bit wire
   values as `bigint`; binary64 fields move as `number` (`writeBinary64`, `readBinary64`). `GesSchemaLayout` reads the generation layout JSON
@@ -49,7 +49,7 @@ Phase B1, `@gameeventscript/network` ([specs/Network.md](../../specs/Network.md)
   `GesSystemClock` reads `performance.now()`, `GesVirtualClock` moves only when advanced. A deadline of
   `Number.MAX_SAFE_INTEGER` means none.
 
-Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.md#stores)):
+Stores the server owns ([specs/Network.md#stores](../../specs/Network.md#stores)):
 
 - `GesBoundNetwork.stores` lists each store with its channel, side, view schema and whether it sends state and accepts
   changes; the layout must hold each store's view (`ges schema layout --root <view>`).
@@ -72,10 +72,10 @@ Phase B2, stores the server owns ([specs/Network.md#stores](../../specs/Network.
   operation's `projection` names another one, and `path` names the place in the state, also where the view renames it
   ([change paths](../../specs/HostRuntime.md#change-paths), [rights to change](../../specs/Network.md#rights-to-change)).
   It is one text: `"hp"`, `"tags[2]"` with the one-based element, or a nested place such as `"card.bio"` or
-  `"steps[3].name"`, which an owner rejects with `fieldRule` so far; no `path` means the whole entry.
+  `"steps[3].name"`; no `path` means the whole entry.
 - A view reads a cache through the `GesStoreSource` interface (`entries`, `entry`, `module`, `handles`, `listen`), whose
   `GesStoreEntry` holds the handle with its version, the view state as a Record, its full record, entry hash and
-  native version (the content hash for a type versioned by `hash(#ges)`). `GesStaticStore` (phase C) implements the same interface.
+  native version (the content hash for a type versioned by `hash(#ges)`). `GesStaticStore` (see static stores below) implements the same interface.
 - A store the client owns is answered as an owner without objects: an empty index, missing entries, subscriptions
   that wait, change requests `noRight` or `notOwned`, compensations `notFound`. Owning objects on the client is not
   supported; `ges schema generate --language typescript` for such a network warns with `generate.clientOwnedStore`.
@@ -91,7 +91,7 @@ cache.requestChange(1, [{ verb: "set", typeName: "Unit", entry: GesHandle.parse(
 // later: connection.nextEvent() (or the client end's poll) delivers storeUpdated / changeAnswered to the listener
 ```
 
-Phase D1, generated schema code ([specs/Schemas.md#typescript](../../specs/Schemas.md#typescript)):
+Generated schema code ([specs/Schemas.md#typescript](../../specs/Schemas.md#typescript)):
 
 - `ges schema generate --language typescript` (both CLIs, identical output) writes ES modules that import only these two packages:
   wire records with `write`/`read`, deltas and keyed lists, models with `toGesValue`/`fromGesValue` and
@@ -113,7 +113,7 @@ client.poll((event) => {
 });
 ```
 
-Phase C, static stores ([specs/Documents.md#store-exports](../../specs/Documents.md#store-exports)):
+Static stores ([specs/Documents.md#store-exports](../../specs/Documents.md#store-exports)):
 
 - `ges store export <store files> --schema <schemas> [--store @Type] [--format json] [-o file]` (C# and Swift CLIs,
   identical bytes) reads store files as `ges document check` does and writes one JSON document: per handle type its
@@ -138,7 +138,7 @@ const scout = Unit.fromGesValue(units.entry("scout")!.value);       // generated
 for (const entry of units.module("drone")) render(Unit.fromGesValue(entry.value));
 ```
 
-Schema values (Doctrine finding 2), in the runtime rather than in generated code:
+Schema values, in the runtime rather than in generated code:
 
 - `GesSchemaValues.decode(schema, bytes)` turns the full record of a bound schema into a Record, a message into a
   `GameEventScriptMessage` value (arguments in signature order under their labels, `_` for an unlabeled one, Nothing
@@ -172,8 +172,8 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
 - `GesLeaseView` in the entry point `@gameeventscript/network/lease` is the client's side of a
   [lease](../../specs/Network.md#lease-views): whether this client, somebody else or nobody works on an entry, with the requests that
   take, keep and return the lease. A client without leases does not bundle it (about 1.7 KB min+gzip on top of the network client).
-- The corpus is the oracle: the adapter advertises the optional capabilities `schema-values` and `change-bases` and
-  answers the codec cases and the change bases of `schemaApi` against generation layouts that the C# fixture exporter
+- The corpus is the oracle: the adapter advertises the optional capabilities `schema-values`, `schema-computed`, `change-bases` and `temporal`
+  and answers the codec cases and the change bases of `schemaApi` against generation layouts that the C# fixture exporter
   computes for their sources.
 
 ```ts
@@ -186,7 +186,7 @@ const message = GesSchemaValues.decode(network.roots[event.route]!, event.payloa
 const bytes = GesSchemaEncoder.encode(network.roots["UpdateProfile"]!, GesValue.message(updateProfile));
 ```
 
-Phase E, packages and gates:
+Packages and gates:
 
 - Both packages carry their npm metadata ([specs/PublicApi.md#typescript](../../specs/PublicApi.md#typescript)): the
   shared release version, an `exports` map with type declarations, `"sideEffects": false` (the runtime's apart from its entry point `time`), Node.js 20 or later, a README
@@ -202,7 +202,7 @@ Phase E, packages and gates:
 - Size budgets in min+gzip bytes: the runtime at most 32,768 (32 KiB), runtime and network client at most 60,416
   (59 KiB), runtime, network client and encoder entry point at most 65,536 (64 KiB), both client budgets 2 KiB larger
   since reconnecting, the network client's another 1 KiB since it reads several views of a handle type, and all three 2 KiB
-  larger since date and time values; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, the runtime with the time entry point and runtime and network client with the lease view, which have no budget of their own.
+  larger since date and time values; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, the runtime with the time entry point, the runtime with the handle ids and runtime and network client with the lease view, which have no budget of their own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the entry points export against the C# types
@@ -219,7 +219,7 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 
 | Path | Content |
 | --- | --- |
-| `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point, `encode.ts` the entry point `@gameeventscript/runtime/encode`, `time.ts` the entry point `@gameeventscript/runtime/time` |
+| `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point, `encode.ts` the entry point `@gameeventscript/runtime/encode`, `time.ts` the entry point `@gameeventscript/runtime/time`, `handle-id.ts` the entry point `@gameeventscript/runtime/handle-id` |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
 | `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point, `lease.ts` the entry point `@gameeventscript/network/lease` |
 | `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores, lease views; `model` reads the store export with generated models and drives the generated client of a network with several views |

@@ -32,7 +32,8 @@ file and show output with clickable diagnostic locations. Grammar-only importers
 may not support these commands.
 
 The source bundle additionally offers syntax-only completion and the Tab snippets
-`ges-on`, `ges-iflet`, `ges-fold`, `ges-reduce`, and `ges-after`. There is no
+`ges-on`, `ges-iflet`, `ges-fold`, `ges-reduce`, `ges-after`, `ges-handle`,
+`ges-transaction` and `ges-change-request`. There is no
 semantic analysis. See the [editor guide](https://gameeventscript.org/docs/tools/editor-bundles/)
 for scope, installation and CLI requirements. Use the separate Sublime package
 for Sublime Text and bat.

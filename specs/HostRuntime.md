@@ -526,7 +526,7 @@ which the host derives from it, unless the resolver keeps [several views](#sever
 [state cache](#state-cache), which lends no state without asking the resolver; nothing is shared between hosts. Cached
 states are immutable values, so entries, and the values a handler took from them, may share storage.
 Resolvers are called only from script execution on the host's serial path, never from loading or the pump itself.
-Pausing resolvers are not part of this version; a later version may let resolution pause the handler like a frame.
+A resolver call never pauses the handler.
 
 **Refs.** A handle read from a document may carry a ref instead of a version. `ResolveRef` (Swift `resolveRef`)
 asks the type's resolver to turn it into a version and returns the handle with that version; a handle without a ref

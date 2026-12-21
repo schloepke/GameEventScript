@@ -6,8 +6,8 @@
 > **Since: 0.5.0**
 
 `GameEventScript.Generator` is the .NET Standard 2.1 library behind `ges schema layout`
-and `ges schema generate`. It turns `.gess` schemas into typed record code, in C# or
-Swift, that writes, reads and compares records and their deltas with the bytes of the
+and `ges schema generate`. It turns `.gess` schemas into typed record code, in C#,
+Swift or TypeScript, that writes, reads and compares records and their deltas with the bytes of the
 Runtime's schema writer and reader. Build integrations, such as a Unity editor menu or
 an MSBuild target, use it to generate without the CLI.
 

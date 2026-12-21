@@ -420,8 +420,8 @@ unnamed delayed sends. See [named timers](../../specs/Language.md#named-timers-a
 A deferred send waits for a store event instead of a time:
 `emit on change of @Unit(id) Redraw(unit: @Unit(id))` sends `Redraw` after the
 handler whose transaction changed that entry. `creation` and `removal` watch
-other events, `success`, `failure` and `result` watch the outcome of a
-transaction, and `every … named` repeats until `cancel`. See
+other events, `success`, `failure`, `conflict` and `result` watch the outcome
+of a transaction, and `every … named` repeats until `cancel`. See
 [react to changes](Stores.md#react-to-changes) and
 [deferred sends](../../specs/Language.md#deferred-sends).
 

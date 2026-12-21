@@ -9,13 +9,13 @@ The instructions below build and install from a repository checkout.
 
 `GameEventScript.Tool` is a separate .NET console application packaged as
 a .NET tool with command name `dotnet-ges`, invoked as `dotnet ges`. It targets
-.NET 8 and references the portable Runtime, Compiler, and C# bridge. Terminal and filesystem integration
+.NET 8 and references the portable Syntax, Runtime, Compiler, C# bridge and Generator. Terminal and filesystem integration
 belong to this application or the C# adapters; the libraries do not depend on
 the tool.
 
-The entry point supports `dotnet ges compile`, `dotnet ges check`,
-`dotnet ges run`, `dotnet ges dump`, `dotnet ges --help`, `dotnet ges -h`, and
-`dotnet ges --version`. `run --interactive` opens an event console. No arguments
+The entry point supports the commands `compile`, `check`, `run`, `dump`, `bench`,
+`document`, `store`, `schema`, `build` and `launch` (for example `dotnet ges compile`),
+plus `dotnet ges --help`, `dotnet ges -h` and `dotnet ges --version`. `run --interactive` opens an event console. No arguments
 display help. NuGet tools are available starting with 0.3.0.
 See [CLI installation](../../../docs/guide/distribution/Tools.md) for the portable
 `GameEventScript.Tool` and native `GameEventScript.Tool.Aot` packages.

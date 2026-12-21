@@ -116,15 +116,22 @@ for (const [source, destination] of documents) {
   visit(tree, (node) => {
     // Canonical Markdown remains readable on GitHub; the site presents these
     // informative annotations as quiet inline notes rather than warning boxes.
-    const versionLabel = node.type === 'blockquote' && node.children.length === 1
-      && node.children[0].type === 'paragraph' && node.children[0].children.length === 1
-      && node.children[0].children[0].type === 'strong'
-      ? node.children[0].children[0].children : undefined;
-    if (versionLabel?.length === 1 && versionLabel[0].type === 'text'
-        && /^Since: (?:\d+\.\d+\.\d+|Unreleased)(?: — .+)?$/.test(versionLabel[0].value)) {
-      const label = versionLabel[0].value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+    // AGENTS.md writes the feature name after the bold note (`**Since: 0.7.0** — feature`); website/README.md also allows
+    // it inside the bold. Both become one quiet note; the name may contain inline code.
+    const paragraph = node.type === 'blockquote' && node.children.length === 1 && node.children[0].type === 'paragraph'
+      ? node.children[0].children : undefined;
+    const versionLabel = paragraph?.[0]?.type === 'strong' ? paragraph[0].children : undefined;
+    const rest = paragraph?.slice(1) ?? [];
+    const plainRest = rest.every((child) => child.type === 'text' || child.type === 'inlineCode')
+      && (rest.length === 0 || (rest[0].type === 'text' && /^ — \S/.test(rest[0].value)));
+    if (versionLabel?.length === 1 && versionLabel[0].type === 'text' && plainRest
+        && /^Since: (?:\d+\.\d+\.\d+|Unreleased)(?: — .+)?$/.test(versionLabel[0].value)
+        && (rest.length === 0 || !versionLabel[0].value.includes(' — '))) {
+      const escape = (text) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+      const label = escape(versionLabel[0].value);
+      const feature = rest.map((child) => child.type === 'inlineCode' ? `<code>${escape(child.value)}</code>` : escape(child.value)).join('');
       node.type = 'html';
-      node.value = `<p class="ges-since"><strong>${label}</strong></p>`;
+      node.value = `<p class="ges-since"><strong>${label}</strong>${feature}</p>`;
       delete node.children;
       return;
     }

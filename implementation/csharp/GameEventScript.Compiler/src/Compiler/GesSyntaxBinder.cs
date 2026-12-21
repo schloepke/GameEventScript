@@ -702,6 +702,13 @@ internal sealed partial class GesSyntaxBinder
         "Map" => "map",
         "Dice" => "dice",
         "Bytes" => "bytes",
+        "Instant" => "instant",
+        "DateTime" => "dateTime",
+        "Date" => "date",
+        "Time" => "time",
+        "YearWeek" => "yearWeek",
+        "YearMonth" => "yearMonth",
+        "Duration" => "duration",
         _ => typeName
     };
 

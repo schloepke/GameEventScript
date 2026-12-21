@@ -29,6 +29,14 @@ internal partial class GesVirtualMachine
                     return;
                 }
 
+                // Date and time values order only within one type (specs/Semantics/Time.md#comparison).
+                if (a.IsTemporalValue || b.IsTemporalValue)
+                {
+                    if (GesTemporalOperations.Compare(in a, in b) is { } order) SetBoolean(destinationRegister, order < 0);
+                    else SetNothing(destinationRegister);
+                    return;
+                }
+
                 if (a.IsNumeric && b.IsNumeric)
                 {
                     SetBoolean(destinationRegister, a.Unit == b.Unit && a.AsNumeric < b.AsNumeric);

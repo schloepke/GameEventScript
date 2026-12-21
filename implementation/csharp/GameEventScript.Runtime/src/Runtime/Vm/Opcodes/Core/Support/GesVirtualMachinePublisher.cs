@@ -82,6 +82,14 @@ internal partial class GesVirtualMachine
     {
         microseconds = 0;
         ref readonly var delay = ref Register(register);
+        // An exact Duration counts its milliseconds (specs/Semantics/Time.md#exact-durations-and-time-quantities); a calendar one has no fixed length.
+        if (delay.Kind == Duration)
+        {
+            if (delay.ObjectValue is not null || delay.IntegerValue < 0) return false;
+            microseconds = delay.IntegerValue * 1000;
+            return true;
+        }
+
         if (delay.Kind is not (Integer or Float) || delay.Unit != GesQuantityUnit.UnitSecond) return false;
         if (delay.Kind == Integer)
         {

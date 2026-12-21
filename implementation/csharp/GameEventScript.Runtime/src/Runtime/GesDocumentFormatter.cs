@@ -135,7 +135,7 @@ internal static class GesDocumentFormatter
                     if (!IsPrintable(message.Arguments[i], handles, geometry)) return false;
                 return true;
             case Nothing or GesBytecodeTypeKind.Boolean or Integer or Float or Percentage or Tag or Text or Bytes or Vector or Point
-                or GesBytecodeTypeKind.Range or Series or GesBytecodeTypeKind.Type or GesBytecodeTypeKind.HandlerSet:
+                or GesBytecodeTypeKind.Range or Series or GesBytecodeTypeKind.Type or GesBytecodeTypeKind.HandlerSet or (>= Instant and <= Duration):
                 return true;
             case GesBytecodeTypeKind.Handle:
                 return handles;

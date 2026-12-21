@@ -69,6 +69,8 @@ internal partial class GesVirtualMachine
             case Nothing:
                 dst.SetNothing();
                 return dst;
+            case >= Instant and <= Duration:
+                return GesTemporalOperations.Abs(in a);
             default:
                 var number = a.AsNumeric;
                 dst.SetFloat(double.IsNaN(number) ? double.NaN : Math.Abs(number));

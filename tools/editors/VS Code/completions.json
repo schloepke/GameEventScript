@@ -5,7 +5,7 @@
     {"pattern": "\\[:([a-z]*)$", "group": "selectors"},
     {"pattern": "(?<![:A-Za-z0-9]):([A-Z][A-Za-z]*|)$", "group": "types"}
   ],
-  "types": ["Nothing", "Boolean", "Number", "Percentage", "Text", "Tag", "List", "Map", "Vector", "Point", "Dice", "Bytes", "Range", "Series", "Handler", "Message", "Record", "Quantity"],
+  "types": ["Nothing", "Boolean", "Number", "Percentage", "Text", "Tag", "List", "Map", "Vector", "Point", "Dice", "Bytes", "Range", "Series", "Handler", "Message", "Record", "Quantity", "Instant", "DateTime", "Date", "Time", "YearWeek", "YearMonth", "Duration"],
   "selectors": ["any", "all", "filter", "has", "count", "take", "drop", "choose", "draw", "shuffle", "reverse", "sum", "average", "select", "foreach", "cartesian", "lockstep", "zip", "union", "intersect", "difference", "fold", "reduce", "split", "contains", "sort", "first", "last", "single", "min", "max", "highest", "lowest", "map", "distinct", "group", "order", "term", "keys", "values", "entries", "argmax", "argmin", "bytes", "entryBytes"],
   "keywords": ["module", "constant", "on", "function", "predicate", "record", "let", "be", "if", "else", "for", "in", "emit", "publish", "after", "every", "named", "cancel", "with", "without", "matching", "as", "is", "has", "value", "when", "then", "otherwise", "and", "or", "xor", "not", "parse", "nothing", "true", "false", "from", "to", "step", "initialization", "undeliverable", "random", "roll", "dice", "clamp", "between", "where", "empty", "default", "strict", "numeric", "integer", "fractional", "of", "by", "ascending", "descending", "handle", "keyed", "transaction", "overwrite", "set", "add", "subtract", "scale", "raise", "lower", "append", "remove", "changeRequest", "accept", "reject", "refuse"],
   "snippets": [

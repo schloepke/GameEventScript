@@ -172,10 +172,16 @@ of source quoting.
 | empty Bytes | `:Bytes("")` |
 | Vector with components `10`, `20`, `0` | `:Vector(x: 10, y: 20, z: 0)` |
 | Point with components `1m`, `2m`, `0m` | `:Point(x: 1m, y: 2m, z: 0m)` |
+| Date 2026-12-16 | `:Date("2026-12-16")` (*Since: Unreleased*) |
+| Duration of 36 hours | `:Duration("PT36H")` (*Since: Unreleased*) |
 
 Dice output lists the stored results in descending dice order, retaining
 duplicates, with comma and space separators. Each roll uses decimal integer
 digits. It describes results rather than a random draw or a number of sides.
+
+*Since: Unreleased:* the seven [date and time](Time.md) types write their type name and their
+[extended ISO text](Time.md#writing) as one double-quoted argument, for example
+`:Instant("2026-12-16T09:00Z")`, `:YearWeek("2026-W21")` and `:Duration("-P1Y2M")`.
 
 Vector and Point output uses the case-sensitive type name and parentheses,
 with all three labeled components in `x`, `y`, `z` order, including zero
@@ -391,7 +397,8 @@ The case-sensitive constructor forms in
 [Language](../Language.md#explicit-data-constructors) also accept literal arguments
 inside Text. This includes Number with an optional unit, Percentage, Boolean,
 Text, Tag, Nothing, List, Map, Dice, Range, built-in Series, Handler, Message and
-Record data. Existing literals remain accepted, and guessing/fallback behavior is
+Record data, and the [date and time](Time.md#constructors) forms (*Since: Unreleased*), which read the
+extended and the basic ISO text. Existing literals remain accepted, and guessing/fallback behavior is
 unchanged. Explicit forms allow disambiguation such as `:Text("123")`.
 *Since: 0.5.0 — the rules of this paragraph.* As in source, the type name follows its `:` directly: `: Number(5)` and
 `[: Text("a")]` are not typed forms and fail recognition of the complete input.

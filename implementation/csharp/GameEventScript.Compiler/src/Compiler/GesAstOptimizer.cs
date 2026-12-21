@@ -528,7 +528,7 @@ internal sealed class GesAstOptimizer(IReadOnlyDictionary<string, GesExpressionN
         return optimized;
     }
 
-    private static GesValue? EvaluateConstantValue(GesExpressionNode expression)
+    internal static GesValue? EvaluateConstantValue(GesExpressionNode expression)
     {
         switch (expression)
         {

@@ -517,6 +517,8 @@ internal partial class GesVirtualMachine
 
                 return 0;
             }
+            case >= Instant and <= Duration:
+                return Math.Sign(GesTemporalOperations.SortCompare(in left, in right));
             default:
                 return left.Kind.CompareTo(right.Kind);
         }
@@ -542,6 +544,7 @@ internal partial class GesVirtualMachine
             Map or Custom => 12,
             Dice => 13,
             Bytes => 14,
+            >= Instant and <= Duration => 15,
             _ => 8
         };
     }

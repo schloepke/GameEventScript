@@ -246,6 +246,9 @@ internal sealed class GesMessageJsonCodec
                 return Typed("Message", ("value", EncodeMessage(value.Message ?? throw Error(), depth + 1)));
             case GesBytecodeTypeKind.Handle:
                 return EncodeHandle(value.Handle ?? throw Error(), depth);
+            // Date and time values write their canonical ISO 8601 text (specs/MessageFormat.md).
+            case >= Instant and <= Duration:
+                return Typed(GesValue.TemporalTypeName(value.Kind), ("value", Text(value.TemporalIso)));
             default:
                 throw Error();
         }
@@ -499,6 +502,16 @@ internal sealed class GesMessageJsonCodec
                 return GesValue.GesMessage(DecodeMessage(Get(value, "value"), depth + 1));
             case "Handle":
                 return GesValue.GesHandle(DecodeHandle(value, depth));
+            case "Instant" or "DateTime" or "Date" or "Time" or "YearWeek" or "YearMonth" or "Duration":
+            {
+                Fields(value, "type", "value");
+                var text = String(Get(value, "value"));
+                // Only the canonical text reads, as for every other value object.
+                var temporal = GesTemporalOperations.FromText(GesExternalTypeNames.GetKindAndUnit(type).Kind!.Value, text);
+                if (temporal.IsNothing || !string.Equals(temporal.TemporalIso, text, StringComparison.Ordinal))
+                    throw Error();
+                return temporal;
+            }
             default:
                 throw Error();
         }

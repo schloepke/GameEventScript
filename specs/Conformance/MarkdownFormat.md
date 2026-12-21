@@ -1007,6 +1007,7 @@ Values use the existing portable conformance shape:
 | `:Bytes` | `value`: lowercase hexadecimal Text with two digits per byte |
 | `:Range.int64`, `:Range.binary64` | numeric strings `from`, `to`, `step`; the variant fixes all three storage kinds |
 | `:Message` | nested `message` |
+| `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:Duration` | `value`: the canonical [extended ISO text](../Semantics/Time.md#writing) (*Since: Unreleased*) |
 | any declared custom type | ordered `entries` sequence; optional `form` (*Since: Unreleased*) |
 
 *Since: Unreleased:* An input Record may name its `form`. `form: lazy` makes the adapter build a

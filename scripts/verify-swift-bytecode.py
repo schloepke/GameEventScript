@@ -30,8 +30,11 @@ def main():
     csharp = "".join((CS / name).read_text() for name in ("GesBytecode.cs", "GesBinaryFormat.cs", "GesProgramSegments.cs", "GesProgramFormat.cs"))
     swift = (SWIFT / "Api/Program/Bytecode/Bytecode.swift").read_text() + (SWIFT / "Api/Program/Binary/ProgramFormat.swift").read_text()
     names = re.findall(r"public enum (\w+): (?:UInt\d+|Int),", swift)
+    # UI-6 phase B removes this: the date and time type kinds exist only in C# until the Swift port gains them.
+    pending = {"GesBytecodeTypeKind": {"instant", "dateTime", "date", "time", "yearWeek", "yearMonth", "duration"}}
     for name in names:
         expected, actual = enum_values(csharp, name), enum_values(swift, name, True)
+        expected = {key: value for key, value in expected.items() if key not in pending.get(name, set()) or key in actual}
         if not expected or expected != actual:
             raise RuntimeError(f"{name} identifier drift: C#={expected}; Swift={actual}")
     printer = (CS / "GesOpcodePrinter.cs").read_text()

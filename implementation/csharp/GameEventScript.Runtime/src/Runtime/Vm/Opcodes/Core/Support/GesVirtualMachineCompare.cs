@@ -47,6 +47,9 @@ internal partial class GesVirtualMachine
             // Handles are equal by type and identity; the version takes no part.
             case Handle when b.Kind is Handle && a.ObjectValue is GesHandle ah && b.ObjectValue is GesHandle bh:
                 return ah.Equals(bh);
+            // Date and time values are equal by kind and every part (specs/Semantics/Time.md#comparison).
+            case >= Instant and <= Duration:
+                return a.EqualsValue(in b);
             case Message when b.Kind is Message && a.ObjectValue is GameEventScriptMessage amsg && b.ObjectValue is GameEventScriptMessage bmsg:
                 return amsg.Equals(bmsg);
             case List when b.Kind is List && a.ObjectValue is GesValue[] av && b.ObjectValue is GesValue[] bv:

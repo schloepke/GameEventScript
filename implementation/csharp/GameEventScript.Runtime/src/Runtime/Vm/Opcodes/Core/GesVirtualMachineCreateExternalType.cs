@@ -136,6 +136,9 @@ internal partial class GesVirtualMachine
                 case "Dice":
                     converted = CastValue(in source, Dice, this, destinationRegister);
                     break;
+                case "Instant" or "DateTime" or "Date" or "Time" or "YearWeek" or "YearMonth" or "Duration":
+                    converted = CastValue(in source, GesExternalTypeNames.GetKindAndUnit(parameter.TypeName).Kind!.Value, this, destinationRegister);
+                    break;
                 case var unitName when unitName != "\u00B0" && GesQuantityUnits.ParseTypeName(unitName) is { } unit:
                     converted = CastUnitValue(in source, unit, this);
                     break;

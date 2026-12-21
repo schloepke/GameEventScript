@@ -212,8 +212,9 @@ swift_debug_corpus() {
     ges_step "swift build Conformance adapter (debug)" swift build --package-path implementation/swift/GameEventScriptConformance \
         --scratch-path "$ges_swift_debug_conformance" --disable-build-manifest-caching --configuration debug --product ges-conformance-adapter ||
         return
+    # UI-6 phase B removes this: until then the Swift port skips the cases that need temporal.
     ges_step "python3 conformance runner --kind supported (Swift debug)" python3 conformance/runner/main.py run --kind supported \
-        --output artifacts/swift/conformance-results/ConformanceResults-debug.json \
+        --allow-skip temporal --output artifacts/swift/conformance-results/ConformanceResults-debug.json \
         --adapter "$ges_swift_debug_conformance/debug/ges-conformance-adapter"
 }
 

@@ -600,7 +600,9 @@ Legacy immediate statement sends retain their full-expression operands.
 form add a delay. Duration is evaluated first, then additional tags and message
 arguments using the existing send argument order; each is evaluated once. The
 message and tags are captured immediately. Duration must be a numeric Quantity(s),
-not a unitless number or another unit. Unit-preserving computations such as
+not a unitless number or another unit, or an exact `:Duration` (*Since: Unreleased*;
+see [Time](Semantics/Time.md#exact-durations-and-time-quantities)); a statically calendar
+`:Duration` constant is `validate.invalidTypeConstructor` and a calendar Duration at run time gives false. Unit-preserving computations such as
 `abs (-0.2s)`, `floor 1.5s` or `abs` of a time Vector (*Since: 0.5.0* — rounded and Vector durations) are valid durations; a
 numeric result must not be assumed unitless when its unit is unknown, for
 example an untyped function parameter. *Since: 0.5.0:* `:Number(value, unit)` with a literal
@@ -1587,6 +1589,7 @@ The source language recognizes these built-in types:
 - `:Map`
 - `:Dice`
 - `:Bytes`
+- `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` ([date and time values](#date-and-time-values), *Since: Unreleased*)
 
 [Handle types](#handles), written `@Name`, come from schema sources and are no built-in types. *Since: Unreleased.*
 
@@ -2443,6 +2446,26 @@ every other value:
 let encoded be :Bytes(utf8: "hé")             // :Bytes("68c3a9")
 let decoded be :Text(utf8: :Bytes("6869"))    // "hi"
 ```
+
+### Date and time values
+
+> **Since: Unreleased**
+
+The seven types `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` hold moments,
+local dates and times, ISO weeks, months and amounts of time without a time zone. They have no literal; their
+constructors read ISO 8601 text or numeric parts, and `as :Text` writes the constructor form:
+
+```ges
+let due be :Date("2026-12-16")
+let start be :DateTime(due, :Time("09:00"))
+let meeting be :Instant(start, offset: "+01:00")
+let later be due + :Duration("P1M")
+emit Reminder(day: due.iso, weekday: due.weekday, week: :YearWeek(due))
+emit after :Duration("PT0.5S") Tick()
+```
+
+Their values, text forms, constructors, parts, offsets, casts, arithmetic, comparison and binding errors are owned by
+[Time](Semantics/Time.md); their sort order and hashing by [Determinism](Semantics/Determinism.md#date-and-time-values).
 
 ### Vector and Point
 

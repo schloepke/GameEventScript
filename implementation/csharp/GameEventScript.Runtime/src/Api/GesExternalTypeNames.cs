@@ -37,6 +37,13 @@ internal static class GesExternalTypeNames
             GesBytecodeTypeKind.Map => "Map",
             GesBytecodeTypeKind.Dice => "Dice",
             GesBytecodeTypeKind.Bytes => "Bytes",
+            GesBytecodeTypeKind.Instant => "Instant",
+            GesBytecodeTypeKind.DateTime => "DateTime",
+            GesBytecodeTypeKind.Date => "Date",
+            GesBytecodeTypeKind.Time => "Time",
+            GesBytecodeTypeKind.YearWeek => "YearWeek",
+            GesBytecodeTypeKind.YearMonth => "YearMonth",
+            GesBytecodeTypeKind.Duration => "Duration",
             _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Unknown GameEventScript value kind.")
         };
     }
@@ -67,6 +74,13 @@ internal static class GesExternalTypeNames
             "Map" => (GesBytecodeTypeKind.Map, null),
             "Dice" => (GesBytecodeTypeKind.Dice, null),
             "Bytes" => (GesBytecodeTypeKind.Bytes, null),
+            "Instant" => (GesBytecodeTypeKind.Instant, null),
+            "DateTime" => (GesBytecodeTypeKind.DateTime, null),
+            "Date" => (GesBytecodeTypeKind.Date, null),
+            "Time" => (GesBytecodeTypeKind.Time, null),
+            "YearWeek" => (GesBytecodeTypeKind.YearWeek, null),
+            "YearMonth" => (GesBytecodeTypeKind.YearMonth, null),
+            "Duration" => (GesBytecodeTypeKind.Duration, null),
             _ => (null, null)
         };
     }

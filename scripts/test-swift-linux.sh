@@ -23,8 +23,9 @@ swift test --package-path "$ges_root/implementation/swift/GameEventScriptSwiftBr
 
 swift build --package-path "$ges_root/implementation/swift/GameEventScriptConformance" \
     --scratch-path "$ges_root/artifacts/swift/linux/conformance" "${build[@]}" --configuration release --product ges-conformance-adapter
+# UI-6 phase B removes this: until then the Swift port skips the cases that need temporal.
 python3 "$ges_root/conformance/runner/main.py" run --kind supported \
-    --output "$ges_root/artifacts/swift/linux/ConformanceResults.json" \
+    --allow-skip temporal --output "$ges_root/artifacts/swift/linux/ConformanceResults.json" \
     --adapter "$ges_root/artifacts/swift/linux/conformance/release/ges-conformance-adapter"
 
 swift test --package-path "$ges_root/implementation/swift/GameEventScriptTool" \

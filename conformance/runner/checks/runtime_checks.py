@@ -19,6 +19,20 @@ LIMITS = {'maxProcessedMessagesPerRun', 'maxQueuedMessages', 'maxExecutionSteps'
           'idempotencyWindowMicroseconds', 'maxCompensationImages'}
 
 
+_DATE = r'[0-9]{4}-[0-9]{2}-[0-9]{2}'
+_TIME = r'[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{3})?)?'
+# The canonical text of each date and time transport type; the adapter's runtime decides whether a value exists.
+TEMPORAL_TEXT = {
+    ':Instant': _DATE + 'T' + _TIME + 'Z',
+    ':DateTime': _DATE + 'T' + _TIME,
+    ':Date': _DATE,
+    ':Time': _TIME,
+    ':YearWeek': r'[0-9]{4}-W[0-9]{2}',
+    ':YearMonth': r'[0-9]{4}-[0-9]{2}',
+    ':Duration': r'-?P(?=[0-9T])(?:[0-9]+Y)?(?:[0-9]+M)?(?:[0-9]+D)?(?:T(?=[0-9])(?:[0-9]+H)?(?:[0-9]+M)?(?:[0-9]+(?:\.[0-9]{1,3})?S)?)?',
+}
+
+
 def value(raw):
     if not isinstance(raw, dict):
         raise InvalidDocument('Expected typed value')
@@ -97,7 +111,8 @@ def value(raw):
     field = {':Nothing': None, ':Text': 'value', ':Boolean': 'value', ':Number.int64': 'value',
              ':List': 'items', ':Map': 'entries', ':Tag': 'value', ':Dice': 'rolls', ':Bytes': 'value',
              ':Number.binary64': 'value', ':Quantity.int64': 'value', ':Quantity.binary64': 'value', ':Percentage': 'value',
-             ':Handle': 'value', ':Type': 'value', ':HandlerSet': 'value', ':Handler': 'value'}.get(kind, 'unsupported')
+             ':Handle': 'value', ':Type': 'value', ':HandlerSet': 'value', ':Handler': 'value',
+             **{kind: 'value' for kind in TEMPORAL_TEXT}}.get(kind, 'unsupported')
     if field == 'unsupported':
         raise InvalidDocument('Unsupported runtime value type: ' + str(kind))
     fields = ({'type', field} if field else {'type'}) | ({'unit'} if kind.startswith(':Quantity.') else set())
@@ -133,6 +148,10 @@ def value(raw):
         # The text form, such as :Handler(SetLevel(level)).
         if not isinstance(raw['value'], str) or not re.fullmatch(r':Handler\(.*\)', raw['value'], re.S):
             raise InvalidDocument('Invalid handler transport')
+    elif kind in TEMPORAL_TEXT:
+        # The canonical extended ISO 8601 text, such as 2026-12-16 or P1DT2H (specs/Semantics/Time.md#text-forms).
+        if not isinstance(raw['value'], str) or not re.fullmatch(TEMPORAL_TEXT[kind], raw['value']):
+            raise InvalidDocument('Invalid date or time transport')
     elif kind == ':HandlerSet':
         # The text form, such as :HandlerSet(SetLevel(level), Stop()).
         if not isinstance(raw['value'], str) or not re.fullmatch(r':HandlerSet\(.*\)', raw['value'], re.S):

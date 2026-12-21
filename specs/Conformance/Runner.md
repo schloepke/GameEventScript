@@ -112,6 +112,8 @@ V1 defines these optional IDs:
   expressions of the generation layout (`schemaApi` codec cases that decode computed fields)
 - `change-bases`: [change bases](../HostRuntime.md#change-bases) computed from a generation layout instead of schema
   sources (`schemaApi` cases with `changeBase`)
+- `temporal`: the seven [date and time](../Semantics/Time.md) types in source, values, product JSON and binaries
+  (*Since: Unreleased*)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
 `external-values`, `lazy-records` and `message-derivation`; its network client without datagrams, GES encryption and stores of its own omits

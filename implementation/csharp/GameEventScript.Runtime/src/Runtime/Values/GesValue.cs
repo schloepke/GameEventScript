@@ -1364,6 +1364,8 @@ public partial struct GesValue : IEquatable<GesValue>
                 return left.Equals(right);
             case Series when ObjectValue is GesSeriesValue left && other.ObjectValue is GesSeriesValue right:
                 return string.Equals(left.SignatureId, right.SignatureId, StringComparison.Ordinal) && left.Offset == right.Offset;
+            case >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.Duration:
+                return TemporalEquals(in other);
             default:
                 return ReferenceEquals(ObjectValue, other.ObjectValue);
         }
@@ -1453,6 +1455,11 @@ public partial struct GesValue : IEquatable<GesValue>
                 hash.Add(series.SignatureId, StringComparer.Ordinal);
                 hash.Add(series.Offset);
                 break;
+            case >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.Duration:
+                hash.Add(IntegerValue);
+                hash.Add(DurationMonths);
+                hash.Add(DurationDays);
+                break;
             default:
                 hash.Add(ObjectValue);
                 break;
@@ -1515,6 +1522,7 @@ public partial struct GesValue : IEquatable<GesValue>
         GesBytecodeTypeKind.HandlerSet when ObjectValue is GesHandlerSetValue set => set.Text,
         GesBytecodeTypeKind.Message when ObjectValue is GameEventScriptMessage message => FormatMessage(message),
         GesBytecodeTypeKind.Handle when ObjectValue is GameEventScript.Api.GesHandle handle => handle.ToString(),
+        >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.Duration => TemporalText,
         _ => Kind.ToString()
     };
 

@@ -2300,7 +2300,7 @@ internal static partial class GesCompiler
                 );
                 return;
             }
-            if (constructor.TypeName is "record" or "handlerSet" || constructor.TypeName is "number" or "range" or "series" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" &&
+            if (constructor.TypeName is "record" or "handlerSet" || constructor.TypeName is "number" or "range" or "series" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler" or "instant" or "dateTime" or "date" or "time" or "yearWeek" or "yearMonth" or "duration" &&
                 (constructor.Arguments.Count != 1 || constructor.Arguments[0].Label is not null || constructor.TypeName == "series"))
             {
                 var inputs = EmitArgumentExpressionRegisters(constructor.Arguments, context, state);
@@ -2658,6 +2658,13 @@ internal static partial class GesCompiler
                 "map" => GesBytecodeTypeKind.Map,
                 "dice" => GesBytecodeTypeKind.Dice,
                 "bytes" => GesBytecodeTypeKind.Bytes,
+                "instant" => GesBytecodeTypeKind.Instant,
+                "dateTime" => GesBytecodeTypeKind.DateTime,
+                "date" => GesBytecodeTypeKind.Date,
+                "time" => GesBytecodeTypeKind.Time,
+                "yearWeek" => GesBytecodeTypeKind.YearWeek,
+                "yearMonth" => GesBytecodeTypeKind.YearMonth,
+                "duration" => GesBytecodeTypeKind.Duration,
                 _ => (GesBytecodeTypeKind)0
             };
 

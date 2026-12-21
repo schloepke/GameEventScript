@@ -45,6 +45,7 @@ internal partial class GesVirtualMachine
         List => GesTypeReference.BuiltIn("List"),
         Dice => GesTypeReference.BuiltIn("Dice"),
         Map => GesTypeReference.BuiltIn("Map"),
+        >= Instant and <= Duration => GesTypeReference.BuiltIn(GesValue.TemporalTypeName(value.Kind)),
         Custom when value.CustomTypeName is { } name => GesTypeReference.Custom(name),
         GesBytecodeTypeKind.Handle when value.ObjectValue is GesHandle handle => GesTypeReference.HandleType(handle.TypeName.TrimEnd('~'), null),
         _ => null

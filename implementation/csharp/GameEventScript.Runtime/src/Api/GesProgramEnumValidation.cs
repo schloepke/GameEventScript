@@ -54,6 +54,13 @@ internal static class GesProgramEnumValidation
             or GesBytecodeTypeKind.OrderBuilder
             or GesBytecodeTypeKind.Iterator
             or GesBytecodeTypeKind.Series
+            or GesBytecodeTypeKind.Instant
+            or GesBytecodeTypeKind.DateTime
+            or GesBytecodeTypeKind.Date
+            or GesBytecodeTypeKind.Time
+            or GesBytecodeTypeKind.YearWeek
+            or GesBytecodeTypeKind.YearMonth
+            or GesBytecodeTypeKind.Duration
             or GesBytecodeTypeKind.Custom;
 
     internal static bool IsDefined(GesBytecodePatternKind value)

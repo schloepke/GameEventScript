@@ -75,7 +75,8 @@ internal static class GesTypeReferenceText
     // The built-in types a type value names; `:Quantity(unit)` takes its unit separately.
     internal static bool IsBuiltInName(string name)
         => name is "Boolean" or "Number" or "Percentage" or "Quantity" or "Vector" or "Point" or "Series" or "Range" or "Message" or "Handler" or "HandlerSet" or "Tag" or
-            "Text" or "List" or "Map" or "Dice" or "Bytes" or "Type";
+            "Text" or "List" or "Map" or "Dice" or "Bytes" or "Type" or
+            "Instant" or "DateTime" or "Date" or "Time" or "YearWeek" or "YearMonth" or "Duration";
 
     // A custom type name: a record, schema or external type, never a built-in or form name such as `Nothing` or `Record`.
     internal static bool IsCustomName(string name) => GesText.IsTypeName(name) && !IsBuiltInName(name) && !GesLiteralForms.IsBuiltinName(name);

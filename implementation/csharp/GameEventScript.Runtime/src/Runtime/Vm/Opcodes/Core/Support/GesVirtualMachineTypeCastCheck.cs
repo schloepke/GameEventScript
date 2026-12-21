@@ -33,6 +33,9 @@ internal partial class GesVirtualMachine
                 if (xValue.ObjectValue is GesSpatialValue point && (unit is UnitNone || xValue.Unit is UnitNone || xValue.Unit == unit)) dst.SetPoint(point, unit);
                 else dst.SetFloat(double.NaN);
                 return dst;
+            // An exact Duration in seconds (specs/Semantics/Time.md#casts-and-checks).
+            case Duration when unit is UnitSecond:
+                return GesTemporalOperations.ToSeconds(in xValue);
             default:
                 dst.SetFloat(double.NaN);
                 return dst;
@@ -108,6 +111,8 @@ internal partial class GesVirtualMachine
             case Custom:
                 dst.SetNothing();
                 return dst;
+            case >= Instant and <= Duration:
+                return GesTemporalOperations.Cast(in xValue, type);
             default:
                 if (xValue.Kind == type) return xValue;
                 else dst.SetNothing();

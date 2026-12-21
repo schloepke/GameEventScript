@@ -30,6 +30,9 @@ internal static class RuntimeValues
             throw new ArgumentException("Invalid runtime transport fields.");
     }
 
+    // The ISO text of a date or time transport value.
+    private static string Text(JsonElement value, string type) => value.GetProperty("value").GetString() ?? throw new ArgumentException(type + " text required.");
+
     internal static GesValue Decode(JsonElement value)
     {
         var type = value.GetProperty("type").GetString();
@@ -122,6 +125,13 @@ internal static class RuntimeValues
             ":Handle" => GesValue.GesHandle(GesHandle.Parse(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handle text required."))),
             ":HandlerSet" => GesValue.ParseLiteralStrict(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handler set text required.")) is { ValueKind: GesBytecodeTypeKind.HandlerSet } set ? set : throw new ArgumentException("Invalid handler set text."),
             ":Handler" => GesValue.ParseLiteralStrict(value.GetProperty("value").GetString() ?? throw new ArgumentException("Handler text required.")) is { ValueKind: GesBytecodeTypeKind.Handler } handler ? handler : throw new ArgumentException("Invalid handler text."),
+            ":Instant" => GesValue.GesInstant(GesInstant.Parse(Text(value, "Instant")) ?? throw new ArgumentException("Invalid Instant text.")),
+            ":DateTime" => GesValue.GesDateTime(GesDateTime.Parse(Text(value, "DateTime")) ?? throw new ArgumentException("Invalid DateTime text.")),
+            ":Date" => GesValue.GesDate(GesDate.Parse(Text(value, "Date")) ?? throw new ArgumentException("Invalid Date text.")),
+            ":Time" => GesValue.GesTime(GesTime.Parse(Text(value, "Time")) ?? throw new ArgumentException("Invalid Time text.")),
+            ":YearWeek" => GesValue.GesYearWeek(GesYearWeek.Parse(Text(value, "YearWeek")) ?? throw new ArgumentException("Invalid YearWeek text.")),
+            ":YearMonth" => GesValue.GesYearMonth(GesYearMonth.Parse(Text(value, "YearMonth")) ?? throw new ArgumentException("Invalid YearMonth text.")),
+            ":Duration" => GesValue.GesDuration(GesDuration.Parse(Text(value, "Duration")) ?? throw new ArgumentException("Invalid Duration text.")),
             ":Type" => GesValue.GesType(GesTypeReference.Parse(value.GetProperty("value").GetString() ?? throw new ArgumentException("Type text required."))),
             ":Bytes" => GesValue.GesBytes(Convert.FromHexString(value.GetProperty("value").GetString() ?? throw new ArgumentException("Bytes value required."))),
             ":Dice" => GesValue.GesDice(value.GetProperty("rolls").EnumerateArray().Select(roll => roll.GetInt32() > 0 ? roll.GetInt32() : throw new ArgumentException("Positive roll required.")).ToArray()),
@@ -150,6 +160,13 @@ internal static class RuntimeValues
             case GesBytecodeTypeKind.Dice: return new { type = ":Dice", rolls = value.AsDice().ToArray() };
             case GesBytecodeTypeKind.Handle: return new { type = ":Handle", value = value.Handle!.ToString() };
             case GesBytecodeTypeKind.Type: return new { type = ":Type", value = value.TypeReference!.Text };
+            case GesBytecodeTypeKind.Instant: return new { type = ":Instant", value = value.AsInstant()!.Value.ToString() };
+            case GesBytecodeTypeKind.DateTime: return new { type = ":DateTime", value = value.AsDateTime()!.Value.ToString() };
+            case GesBytecodeTypeKind.Date: return new { type = ":Date", value = value.AsDate()!.Value.ToString() };
+            case GesBytecodeTypeKind.Time: return new { type = ":Time", value = value.AsTime()!.Value.ToString() };
+            case GesBytecodeTypeKind.YearWeek: return new { type = ":YearWeek", value = value.AsYearWeek()!.Value.ToString() };
+            case GesBytecodeTypeKind.YearMonth: return new { type = ":YearMonth", value = value.AsYearMonth()!.Value.ToString() };
+            case GesBytecodeTypeKind.Duration: return new { type = ":Duration", value = value.AsDuration()!.Value.ToString() };
             case GesBytecodeTypeKind.HandlerSet: return new { type = ":HandlerSet", value = value.ToString() };
             case GesBytecodeTypeKind.Handler: return new { type = ":Handler", value = value.ToString() };
             case GesBytecodeTypeKind.Bytes: return new { type = ":Bytes", value = Convert.ToHexString(value.AsBytes()).ToLowerInvariant() };

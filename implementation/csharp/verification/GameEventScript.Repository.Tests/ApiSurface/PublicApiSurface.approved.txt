@@ -503,6 +503,13 @@ enum GameEventScript.Api.GesBytecodeTypeKind
   enum-field OrderBuilder = 39
   enum-field Iterator = 48
   enum-field Series = 49
+  enum-field Instant = 64
+  enum-field DateTime = 65
+  enum-field Date = 66
+  enum-field Time = 67
+  enum-field YearWeek = 68
+  enum-field YearMonth = 69
+  enum-field Duration = 70
   enum-field Custom = 255
 sealed class GameEventScript.Api.GesChangeAnswer
   property GameEventScript.Api.GesChangeStatus Status { get }
@@ -638,6 +645,56 @@ sealed class GameEventScript.Api.GesContext
   property GameEventScript.Api.IGesExtensionRegistry ExtensionRegistry { get }
   property System.Boolean IsIdle { get }
   property System.Int32 PendingMessageCount { get }
+struct GameEventScript.Api.GesDate
+  ctor GesDate(System.Int32 year, System.Int32 month, System.Int32 day)
+  method GameEventScript.Api.GesDate? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDate? Subtract(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDateTime At(GameEventScript.Api.GesTime time)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesDate other)
+  method System.Boolean Equals(GameEventScript.Api.GesDate other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesDate other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesDate FromDayCount(System.Int64 days)
+  method static GameEventScript.Api.GesDate FromDayNumber(System.Int32 dayNumber)
+  method static GameEventScript.Api.GesDate? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesDate left, GameEventScript.Api.GesDate right)
+  property System.Int32 Day { get }
+  property System.Int32 DayNumber { get }
+  property System.Int32 DayOfYear { get }
+  property System.Int32 Month { get }
+  property System.Int32 Week { get }
+  property System.Int32 WeekYear { get }
+  property System.Int32 Weekday { get }
+  property System.Int32 Year { get }
+  property System.Int64 DayCount { get }
+struct GameEventScript.Api.GesDateTime
+  ctor GesDateTime(GameEventScript.Api.GesDate date, GameEventScript.Api.GesTime time)
+  method GameEventScript.Api.GesDateTime? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDateTime? Subtract(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesDateTime other)
+  method GameEventScript.Api.GesInstant? AtOffset(System.Int32 offsetMinutes)
+  method System.Boolean Equals(GameEventScript.Api.GesDateTime other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesDateTime other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesDateTime? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesDateTime left, GameEventScript.Api.GesDateTime right)
+  property GameEventScript.Api.GesDate Date { get }
+  property GameEventScript.Api.GesTime Time { get }
+  property System.Int64 MillisecondCount { get }
 enum GameEventScript.Api.GesDebugInfoOptions
   enum-field None = 0
   enum-field DebugSymbols = 1
@@ -863,6 +920,27 @@ sealed class GameEventScript.Api.GesDocumentSchema
 enum GameEventScript.Api.GesDocumentSchemaKind
   enum-field Type = 0
   enum-field File = 1
+struct GameEventScript.Api.GesDuration
+  ctor GesDuration(System.Int64 months, System.Int64 days, System.Int64 milliseconds)
+  method GameEventScript.Api.GesDuration Negate()
+  method GameEventScript.Api.GesDuration? Add(GameEventScript.Api.GesDuration other)
+  method GameEventScript.Api.GesDuration? Multiply(System.Int64 factor)
+  method GameEventScript.Api.GesDuration? Subtract(GameEventScript.Api.GesDuration other)
+  method System.Boolean Equals(GameEventScript.Api.GesDuration other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 GetHashCode()
+  method System.Int32? Compare(GameEventScript.Api.GesDuration other)
+  method System.String ToString()
+  method System.TimeSpan ToTimeSpan()
+  method static GameEventScript.Api.GesDuration FromTimeSpan(System.TimeSpan span)
+  method static GameEventScript.Api.GesDuration? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesDuration left, GameEventScript.Api.GesDuration right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesDuration left, GameEventScript.Api.GesDuration right)
+  property System.Boolean IsCalendar { get }
+  property System.Boolean IsExact { get }
+  property System.Int64 Days { get }
+  property System.Int64 Milliseconds { get }
+  property System.Int64 Months { get }
 sealed class GameEventScript.Api.GesDynamicLinkException
   ctor GesDynamicLinkException(GameEventScript.Api.GesDiagnostic diagnostic)
   ctor GesDynamicLinkException(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesDiagnostic> diagnostics)
@@ -1118,6 +1196,25 @@ static class GameEventScript.Api.GesHostLibrary
   method static GameEventScript.Api.IGesExtensionRegistry Extensions(GameEventScript.Api.IGesExtensionRegistry next)
   method static GameEventScript.Api.IGesExternalTypeCatalog Catalog(GameEventScript.Api.IGesExternalTypeCatalog next)
   property System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesExternalTypeDefinition> Types { get }
+struct GameEventScript.Api.GesInstant
+  method GameEventScript.Api.GesDateTime? AtOffset(System.Int32 offsetMinutes)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesInstant other)
+  method GameEventScript.Api.GesInstant? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesInstant? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesInstant other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesInstant other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesInstant FromEpochMilliseconds(System.Int64 milliseconds)
+  method static GameEventScript.Api.GesInstant? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesInstant left, GameEventScript.Api.GesInstant right)
+  property System.Int64 EpochMilliseconds { get }
 sealed class GameEventScript.Api.GesIntegerRange
   ctor GesIntegerRange(System.Int64 from, System.Int64 to, System.Int64 step)
   property System.Int64 From { get }
@@ -2007,6 +2104,29 @@ sealed class GameEventScript.Api.GesSubscriptionTarget
 sealed class GameEventScript.Api.GesSystemClock
   ctor GesSystemClock()
   property System.Int64 ElapsedMicroseconds { get }
+struct GameEventScript.Api.GesTime
+  ctor GesTime(System.Int32 hour, System.Int32 minute, System.Int32 second, System.Int32 millisecond)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesTime other)
+  method GameEventScript.Api.GesTime? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesTime? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesTime other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesTime other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method System.TimeSpan ToTimeSpan()
+  method static GameEventScript.Api.GesTime? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesTime left, GameEventScript.Api.GesTime right)
+  property System.Int32 Hour { get }
+  property System.Int32 Millisecond { get }
+  property System.Int32 Minute { get }
+  property System.Int32 Second { get }
+  property System.Int64 MillisecondOfDay { get }
 sealed class GameEventScript.Api.GesTimerInfo
   property GameEventScript.Api.GesProgramInstance Instance { get }
   property GameEventScript.Runtime.Values.GesValue Name { get }
@@ -2139,6 +2259,53 @@ static class GameEventScript.Api.GesWireRules
   method static System.UInt64 WrappedQuantizedIndex(System.Double value, System.Double tenPower, System.Double numerator, System.Int64 lower, System.UInt64 period, System.String path)
   method static System.Void WriteDeltaRange(GameEventScript.Api.GesBitWriter& writer, System.UInt64 index, System.UInt64 held, System.UInt64 maxIndex, System.Boolean wrapping, System.UInt64 deltaRange, System.Int32 deltaWidth, System.Int32 width)
   method static System.Void WriteText(GameEventScript.Api.GesBitWriter& writer, System.String text, System.Int32 width, System.Int32 maxCount, System.String path)
+struct GameEventScript.Api.GesYearMonth
+  ctor GesYearMonth(System.Int32 year, System.Int32 month)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesYearMonth other)
+  method GameEventScript.Api.GesYearMonth? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesYearMonth? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesYearMonth other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesYearMonth other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesYearMonth Of(GameEventScript.Api.GesDate date)
+  method static GameEventScript.Api.GesYearMonth? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesYearMonth left, GameEventScript.Api.GesYearMonth right)
+  property GameEventScript.Api.GesDate End { get }
+  property GameEventScript.Api.GesDate Start { get }
+  property System.Int32 Days { get }
+  property System.Int32 Month { get }
+  property System.Int32 Year { get }
+  property System.Int64 MonthCount { get }
+struct GameEventScript.Api.GesYearWeek
+  ctor GesYearWeek(System.Int32 weekYear, System.Int32 week)
+  method GameEventScript.Api.GesDuration Subtract(GameEventScript.Api.GesYearWeek other)
+  method GameEventScript.Api.GesYearWeek? Add(GameEventScript.Api.GesDuration duration)
+  method GameEventScript.Api.GesYearWeek? Subtract(GameEventScript.Api.GesDuration duration)
+  method System.Boolean Equals(GameEventScript.Api.GesYearWeek other)
+  method System.Boolean Equals(System.Object obj)
+  method System.Int32 CompareTo(GameEventScript.Api.GesYearWeek other)
+  method System.Int32 GetHashCode()
+  method System.String ToString()
+  method static GameEventScript.Api.GesYearWeek Of(GameEventScript.Api.GesDate date)
+  method static GameEventScript.Api.GesYearWeek? Parse(System.String text)
+  method static System.Boolean op_Equality(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_GreaterThan(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_GreaterThanOrEqual(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_Inequality(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_LessThan(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  method static System.Boolean op_LessThanOrEqual(GameEventScript.Api.GesYearWeek left, GameEventScript.Api.GesYearWeek right)
+  property GameEventScript.Api.GesDate End { get }
+  property GameEventScript.Api.GesDate Start { get }
+  property System.Int32 Week { get }
+  property System.Int32 WeekYear { get }
+  property System.Int64 WeekCount { get }
 interface GameEventScript.Api.IGesChangeAnswerSink
   method System.Void ChangeAnswered(GameEventScript.Api.GesChangeRequest request, GameEventScript.Api.GesChangeAnswer answer)
 interface GameEventScript.Api.IGesChangeParticipant
@@ -2297,8 +2464,10 @@ sealed class GameEventScript.CSharpBridge.GesBridgePublishSink
   ctor GesBridgePublishSink(System.Func<GameEventScript.Api.GameEventScriptMessage, System.Boolean> publish)
   method System.Boolean Publish(GameEventScript.Api.GameEventScriptMessage message)
 static class GameEventScript.CSharpBridge.GesBridgeValueConversion
+  method static GameEventScript.Api.GesInstant ToGesInstant(System.DateTimeOffset value)
   method static GameEventScript.Runtime.Values.GesValue GesMap(System.Collections.Generic.IReadOnlyDictionary<System.String, GameEventScript.Runtime.Values.GesValue> entries)
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.Collections.Generic.IReadOnlyDictionary<System.String, GameEventScript.Runtime.Values.GesValue> fields)
+  method static System.DateTimeOffset ToDateTimeOffset(GameEventScript.Api.GesInstant instant)
 sealed class GameEventScript.CSharpBridge.GesConstructAttribute
   ctor GesConstructAttribute()
 sealed class GameEventScript.CSharpBridge.GesExtensionAttribute
@@ -2862,6 +3031,13 @@ struct GameEventScript.Runtime.Values.GesHandlerSet
   property GameEventScript.Runtime.Values.GesHandlerSet Empty { get }
   property System.Int32 Length { get }
 struct GameEventScript.Runtime.Values.GesValue
+  method GameEventScript.Api.GesDate? AsDate()
+  method GameEventScript.Api.GesDateTime? AsDateTime()
+  method GameEventScript.Api.GesDuration? AsDuration()
+  method GameEventScript.Api.GesInstant? AsInstant()
+  method GameEventScript.Api.GesTime? AsTime()
+  method GameEventScript.Api.GesYearMonth? AsYearMonth()
+  method GameEventScript.Api.GesYearWeek? AsYearWeek()
   method GameEventScript.Runtime.Values.GesValue? ReadField(System.String name)
   method GameEventScript.Runtime.Values.GesValueMap AsMap()
   method GameEventScript.Runtime.Values.GesValueMap MaterializedMap()
@@ -2881,12 +3057,16 @@ struct GameEventScript.Runtime.Values.GesValue
   method static GameEventScript.Runtime.Values.GesValue FromJson(System.String json)
   method static GameEventScript.Runtime.Values.GesValue GesBoolean(System.Boolean boolean)
   method static GameEventScript.Runtime.Values.GesValue GesBytes(System.ReadOnlySpan<System.Byte> bytes)
+  method static GameEventScript.Runtime.Values.GesValue GesDate(GameEventScript.Api.GesDate date)
+  method static GameEventScript.Runtime.Values.GesValue GesDateTime(GameEventScript.Api.GesDateTime dateTime)
   method static GameEventScript.Runtime.Values.GesValue GesDice(System.Int32[] rolls)
+  method static GameEventScript.Runtime.Values.GesValue GesDuration(GameEventScript.Api.GesDuration duration)
   method static GameEventScript.Runtime.Values.GesValue GesExternal(GameEventScript.Api.IGesExternalValue value)
   method static GameEventScript.Runtime.Values.GesValue GesFloat(System.Double number, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue GesHandle(GameEventScript.Api.GesHandle handle)
   method static GameEventScript.Runtime.Values.GesValue GesHandler(GameEventScript.Api.GesMessageSignature signature)
   method static GameEventScript.Runtime.Values.GesValue GesHandlerSet(System.Collections.Generic.IReadOnlyList<GameEventScript.Api.GesMessageSignature> signatures)
+  method static GameEventScript.Runtime.Values.GesValue GesInstant(GameEventScript.Api.GesInstant instant)
   method static GameEventScript.Runtime.Values.GesValue GesInteger(System.Int64 integer, GameEventScript.Api.GesQuantityUnit unit)
   method static GameEventScript.Runtime.Values.GesValue GesList(GameEventScript.Runtime.Values.GesValue[] items)
   method static GameEventScript.Runtime.Values.GesValue GesMap(System.String[] keys, GameEventScript.Runtime.Values.GesValue[] values)
@@ -2903,8 +3083,11 @@ struct GameEventScript.Runtime.Values.GesValue
   method static GameEventScript.Runtime.Values.GesValue GesRecord(System.String typeName, System.ValueTuple<System.String, GameEventScript.Runtime.Values.GesValue>[] fields)
   method static GameEventScript.Runtime.Values.GesValue GesTag(System.String tag)
   method static GameEventScript.Runtime.Values.GesValue GesText(System.String text)
+  method static GameEventScript.Runtime.Values.GesValue GesTime(GameEventScript.Api.GesTime time)
   method static GameEventScript.Runtime.Values.GesValue GesType(GameEventScript.Api.GesTypeReference reference)
   method static GameEventScript.Runtime.Values.GesValue GesVector(System.Double x, System.Double y, System.Double z, GameEventScript.Api.GesQuantityUnit unit)
+  method static GameEventScript.Runtime.Values.GesValue GesYearMonth(GameEventScript.Api.GesYearMonth yearMonth)
+  method static GameEventScript.Runtime.Values.GesValue GesYearWeek(GameEventScript.Api.GesYearWeek yearWeek)
   method static GameEventScript.Runtime.Values.GesValue ParseLiteral(System.String input)
   method static GameEventScript.Runtime.Values.GesValue? ParseLiteralStrict(System.String input)
   property GameEventScript.Api.GameEventScriptMessage Message { get }

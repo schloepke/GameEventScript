@@ -61,6 +61,9 @@ def main():
     parser.add_argument('--programs', type=Path, default=ROOT / 'artifacts/swift/runtime-fixtures')
     parser.add_argument('--adapter', type=Path, default=ROOT / 'artifacts/swift/conformance/release/ges-conformance-adapter')
     parser.add_argument('--output', type=Path, default=ROOT / 'artifacts/swift/conformance-results/RuntimeResults.json')
+    # UI-6 phase B removes this option: until then the Swift adapter skips the cases that need temporal.
+    parser.add_argument('--allow-skip', action='append', default=[], metavar='CAPABILITY',
+                        help='Pass when every skipped case misses only these optional capabilities, as the runner does')
     args = parser.parse_args()
     cases = [c for c in read_corpus(sorted((ROOT / 'conformance/suites').rglob('*.md')))
              if c.kind in {'scriptApi', 'loadError', 'bytecodeSnapshot', 'programBinary', 'performance'}]
@@ -76,7 +79,15 @@ def main():
     result['inputCompiler'] = 'csharp'
     args.output.write_text(json.dumps(result, indent=2), encoding='utf-8')
     print('Swift runtime (C# inputs):', result['summary'])
-    return 0 if result['status'] == 'passed' else 1
+    if result['status'] == 'passed':
+        return 0
+    summary = result['summary']
+    skipped = [case for case in result.get('cases', []) if case.get('status') == 'skipped']
+    if args.allow_skip and not summary.get('failed') and not summary.get('error') and skipped and all(set(case.get('missingCapabilities') or ['?']) <= set(args.allow_skip) for case in skipped):
+        print(f"{len(skipped)} cases skipped for the allowed capabilities {', '.join(sorted(args.allow_skip))}: "
+              + ', '.join(case['id'] for case in skipped), file=sys.stderr)
+        return 0
+    return 1
 
 
 if __name__ == '__main__':

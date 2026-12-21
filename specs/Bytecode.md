@@ -722,8 +722,19 @@ writes `nothing` for every other value, and `CheckType :Type` tests the kind.
 Handler sets are kind `0x14` (*Since: Unreleased*), with `Cast` and `CheckType` alike.
 `ConstructData` with the type name `handlerSet` builds a [handler set](Language.md#handler-sets)
 from any number of unlabeled arguments (`_` labels), so this form alone is not bound by
-the three-parameter maximum of the other forms; `Contains`, `Count` and `IteratorCreate`
+the eight-parameter maximum of the other forms; `Contains`, `Count` and `IteratorCreate`
 accept a handler set.
+*Since: Unreleased:* the [date and time](Semantics/Time.md) types are kinds `0x40` `Instant`,
+`0x41` `DateTime`, `0x42` `Date`, `0x43` `Time`, `0x44` `YearWeek`, `0x45` `YearMonth` and
+`0x46` `Duration`, valid as `Cast` and `CheckType` operands, as `TypeOf` results and as field
+types of external type declarations; `0x47` and above are undefined. `ConstructData` accepts the
+type names `instant`, `dateTime`, `date`, `time`, `yearWeek`, `yearMonth` and `duration` with the
+[constructor shapes](Semantics/Time.md#constructors), whose eight parameters (`:DateTime` seven
+positional parts plus `offset`, `:Duration` eight labels) set the maximum of every form except
+`handlerSet`. `CastUnit` to `s` and the delay register of the delayed and named send instructions
+accept an exact Duration. No opcode, operand field, section or format version changes, and
+`MemberAccess`, `PropertyAccess`, the arithmetic, `Min`, `Max`, `Clamp` and the comparison opcodes
+gain the cases of [Time](Semantics/Time.md#arithmetic).
 `TypeOf` writes the [runtime type](Language.md#type-values) of `X`: a type value, the
 signature of a Message as a Handler, or `nothing` for `nothing`. `CheckSignature`
 writes whether `X` is a Message or a Handler whose name and ordered labels equal the

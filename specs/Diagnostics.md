@@ -51,7 +51,9 @@ Validation uses the following semantic codes:
   `validate.shadowedVariable`, `validate.unresolvedVariable` (a bare name without
   a visible binding, see [Syntax](Syntax.md#validation));
 - `validate.invalidIdentifierCase`, `validate.invalidMessageCase`,
-  `validate.invalidTypeConstructor`, `validate.invalidTag` (the literal `nothing` or a
+  `validate.invalidTypeConstructor` (also a [date and time](Semantics/Time.md#binding-errors) constructor or cast
+  with constant arguments that make no value, and a constant calendar Duration as a delay; **Since: Unreleased**),
+  `validate.invalidTag` (the literal `nothing` or a
   constant with that value in a tag clause; **Since: 0.5.0**),
   `validate.invalidTagFilter` (a `|` alternative inside a `without` filter;
   **Since: 0.6.0**);

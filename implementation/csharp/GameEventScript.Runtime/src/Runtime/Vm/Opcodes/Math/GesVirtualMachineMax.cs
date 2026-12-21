@@ -70,6 +70,9 @@ internal partial class GesVirtualMachine
                 return dst;
         }
 
+        // Date and time values take part only within one ordered type (specs/Semantics/Time.md#comparison).
+        if (a.IsTemporalValue || b.IsTemporalValue) return GesTemporalOperations.Compare(in a, in b) is { } order ? order < 0 ? b : a : default;
+
         if (b.Kind is Nothing)
         {
             dst.SetNothing();

@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using GameEventScript.Api;
 using GameEventScript.Runtime;
+using GameEventScript.Runtime.Values;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Compiler;
@@ -1128,8 +1129,14 @@ internal static class GesAstValidator
                     {
                         ValidateExpressionReferences(parsedScriptContext, send.Delay, callables, typeDefinitions, errors, declaredTypes);
                         var delayType = ClassifyExpression(send.Delay, callables, typeDefinitions, declaredTypes ?? new Dictionary<string, string>(StringComparer.Ordinal), new CallableResults());
-                        if (delayType.TypeName is not null && delayType.Kind is not (StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) && GesQuantityUnits.ParseQuantityTypeName(delayType.TypeName) != GesQuantityUnit.UnitSecond)
-                            errors.Add(parsedScriptContext, "Send delay requires a time quantity", "Quantity(s)", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, send.Delay);
+                        // An exact Duration delays as its milliseconds; a calendar one has no fixed length (specs/Semantics/Time.md#exact-durations-and-time-quantities).
+                        if (delayType.TypeName == "duration")
+                        {
+                            if (ConstantTemporal(send.Delay) is { Kind: GesBytecodeTypeKind.Duration } constantDelay && (constantDelay.DurationMonths != 0 || constantDelay.DurationDays != 0))
+                                errors.Add(parsedScriptContext, "Send delay requires an exact Duration without months or days", "Duration", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, send.Delay);
+                        }
+                        else if (delayType.TypeName is not null && delayType.Kind is not (StaticExpressionKind.Unknown or StaticExpressionKind.Nothing) && GesQuantityUnits.ParseQuantityTypeName(delayType.TypeName) != GesQuantityUnit.UnitSecond)
+                            errors.Add(parsedScriptContext, "Send delay requires a time quantity or an exact Duration", "Quantity(s)", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, send.Delay);
                     }
                     if (send.Name is not null) ValidateTimerName(parsedScriptContext, send.Name, callables, typeDefinitions, errors, declaredTypes);
                     if (send is { Watch: { } watch, Watched: { } watched }) ValidateWatched(parsedScriptContext, watch, watched, callables, typeDefinitions, errors, declaredTypes);
@@ -1237,6 +1244,10 @@ internal static class GesAstValidator
                     return;
 
                 case GesTypeCastExpressionNode typeCast:
+                    // A constant that is no value of a date or time type is an error (specs/Semantics/Time.md#binding-errors).
+                    if (GesDataConstruction.TemporalKind(typeCast.TypeName) is not null && ConstantTemporal(typeCast) is { IsNothing: true })
+                        errors.Add(parsedScriptContext, $"The constant is no value of ':{GesValue.TemporalTypeName(GesDataConstruction.TemporalKind(typeCast.TypeName)!.Value)}'.", typeCast.TypeName,
+                            GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeCast);
                     if (typeCast.TypeName == "record")
                         errors.Add(parsedScriptContext, "':Record' is no cast target; use ':Record(type, fields)' to build a Record.", "record", GesDiagnosticSymbolKind.Type, GesDiagnosticCodes.ValidateInvalidTypeConstructor, typeCast);
                     // A handle has no constructor and no cast; only parameter and field types check handles (specs/Language.md#handles).
@@ -1540,6 +1551,11 @@ internal static class GesAstValidator
         if (constructor.TypeName == "handlerSet")
         {
             ValidateHandlerSetConstructor(parsedScriptContext, constructor, errors);
+            return;
+        }
+        if (GesDataConstruction.TemporalKind(constructor.TypeName) is { } temporalKind)
+        {
+            ValidateTemporalConstructor(parsedScriptContext, constructor, temporalKind, errors);
             return;
         }
         if (constructor.TypeName is "record" or "range" or "series" or "number" or "message" or "nothing" or "percentage" or "boolean" or "text" or "tag" or "list" or "map" or "dice" or "bytes" or "handler")
@@ -2020,6 +2036,56 @@ internal static class GesAstValidator
         }
     }
 
+    // The date and time forms: their argument shape, and constant arguments that make no value (specs/Semantics/Time.md#binding-errors).
+    private static void ValidateTemporalConstructor(GesParsedScript parsedScriptContext, GesTypeConstructorExpressionNode constructor, GesBytecodeTypeKind kind, GesValidationErrors errors)
+    {
+        var labels = new string[constructor.Arguments.Count];
+        for (var i = 0; i < labels.Length; i++) labels[i] = constructor.Arguments[i].Name;
+        var typeName = GesValue.TemporalTypeName(kind);
+        if (GesDataConstruction.Positions(constructor.TypeName, labels) is null)
+        {
+            AddTypeConstructorError(parsedScriptContext, constructor, $"Invalid ':{typeName}' arguments; see the forms of specs/Semantics/Time.md#constructors.", errors);
+            return;
+        }
+
+        foreach (var argument in constructor.Arguments)
+            if (argument.Label == "offset" && GesAstOptimizer.EvaluateConstantValue(argument.Expression) is { } offset && GesTemporalOperations.Offset(in offset) is null)
+            {
+                AddTypeConstructorError(parsedScriptContext, constructor, "An offset is 'Z', '+hh:mm', '-hhmm' or '+hh' Text, an exact Duration or a seconds Quantity of whole minutes under 24 hours.", errors);
+                return;
+            }
+
+        if (ConstantTemporal(constructor) is { IsNothing: true })
+            AddTypeConstructorError(parsedScriptContext, constructor, $"The constant arguments make no ':{typeName}' value.", errors);
+    }
+
+    // The value of a date or time constructor or cast whose arguments are all constants; null when one is not.
+    private static GesValue? ConstantTemporal(GesExpressionNode expression)
+    {
+        switch (expression)
+        {
+            case GesTypeCastExpressionNode cast when GesDataConstruction.TemporalKind(cast.TypeName) is { } castKind:
+                return ConstantOperand(cast.Value) is { } source ? GesTemporalOperations.Cast(in source, castKind) : null;
+            case GesTypeConstructorExpressionNode constructor when GesDataConstruction.TemporalKind(constructor.TypeName) is not null:
+            {
+                var labels = new string[constructor.Arguments.Count];
+                var values = new GesValue[labels.Length];
+                for (var i = 0; i < labels.Length; i++)
+                {
+                    labels[i] = constructor.Arguments[i].Name;
+                    if (ConstantOperand(constructor.Arguments[i].Expression) is not { } value) return null;
+                    values[i] = value;
+                }
+
+                return GesDataConstruction.Create(constructor.TypeName, labels, values, null, null);
+            }
+            default:
+                return null;
+        }
+    }
+
+    private static GesValue? ConstantOperand(GesExpressionNode expression) => GesAstOptimizer.EvaluateConstantValue(expression) ?? ConstantTemporal(expression);
+
     private static readonly Dictionary<string, GesHandleType> NoHandleTypes = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, GesTypeDefinitionNode> NoRecordDefinitions = new(StringComparer.Ordinal);
 
@@ -2027,6 +2093,7 @@ internal static class GesAstValidator
         => typeName is "nothing" or "tag" or "text" or "percentage" or
             "vector" or "point" or "boolean" or "number" or "numeric" or "series" or
             "list" or "range" or "message" or "handler" or "handlerSet" or "type" or "map" or "dice" or "bytes" ||
+            GesDataConstruction.TemporalKind(typeName) is not null ||
             GesQuantityUnits.ParseQuantityTypeName(typeName) is not null;
 
     private static bool IsKnownType(string typeName, IReadOnlyDictionary<string, GesTypeDefinitionNode> typeDefinitions)

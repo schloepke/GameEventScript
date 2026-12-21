@@ -370,6 +370,35 @@ public enum GesBytecodeTypeKind : byte
     Series = 0x31,
 
     /// <summary>
+    /// Instant: milliseconds since 1970-01-01T00:00Z (specs/Semantics/Time.md).
+    /// </summary>
+    Instant = 0x40,
+    /// <summary>
+    /// Date and time of day without a zone: milliseconds since 1970-01-01T00:00.
+    /// </summary>
+    DateTime = 0x41,
+    /// <summary>
+    /// Calendar day without a zone: days since 1970-01-01.
+    /// </summary>
+    Date = 0x42,
+    /// <summary>
+    /// Time of day without a zone: milliseconds since midnight.
+    /// </summary>
+    Time = 0x43,
+    /// <summary>
+    /// ISO week of an ISO week-numbering year: weeks since the week of 1970-01-01.
+    /// </summary>
+    YearWeek = 0x44,
+    /// <summary>
+    /// Month of a year: months since 1970-01.
+    /// </summary>
+    YearMonth = 0x45,
+    /// <summary>
+    /// Amount of time of months, days and milliseconds with one sign.
+    /// </summary>
+    Duration = 0x46,
+
+    /// <summary>
     /// Record or host-defined external value.
     /// </summary>
     Custom = 0xFF,

@@ -57,6 +57,13 @@ internal partial class GesVirtualMachine
             case Custom when obj.ObjectValue is GesExternalStorage externalValue && externalValue.ReadField(key) is { } value:
                 SetValue(destinationRegister, in value);
                 return;
+            // The parts of a date or time value (specs/Semantics/Time.md#parts).
+            case >= Instant and <= Duration:
+            {
+                var part = GesTemporalOperations.Member(in obj, key);
+                SetValue(destinationRegister, in part);
+                return;
+            }
             case Vector or Point when obj.ObjectValue is GesSpatialValue vp && vp.GetComponent(key) is { } value:
                 SetFloat(destinationRegister, value, obj.Unit);
                 return;

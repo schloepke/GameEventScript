@@ -160,6 +160,25 @@ means `base + base * bonus`. The example therefore prints `Damage: 120`, while
 `base` remains `100`. Similarly, `100 - 20%` gives `80`. The Percentage type
 matters: `100 + 0.2` is ordinary addition and gives `100.2`.
 
+> **Since: Unreleased** — date and time values; the C# port so far
+
+Dates, times and amounts of time have their own types, written as constructors over ISO 8601 text or numbers:
+
+```ges
+on Main(args) {
+    let due be :Date("2026-12-16")
+    let reminder be due - :Duration("P3D")
+    let meeting be :Instant(:DateTime(due, :Time("09:30")), offset: "+01:00")
+    emit ConsoleOut("Due ", due.iso, ", week ", due.week, ", remind on ", reminder.iso, ", meeting at ", meeting.iso)
+}
+```
+
+This prints `Due 2026-12-16, week 51, remind on 2026-12-13, meeting at 2026-12-16T08:30Z`. A month added to January 31
+gives the last day of February, `:Duration("P1D")` and `:Duration("PT24H")` stay different (a day is a calendar step, 24
+hours an exact length), and mixing types that do not fit, such as a Date plus `20s`, gives `nothing`. `emit after
+:Duration("PT0.5S") Tick()` waits like `emit after 0.5s Tick()`. The forms, parts and rules are in
+[date and time semantics](../../specs/Semantics/Time.md).
+
 There are no global variables. Each handler invocation has fresh local
 bindings. State that outlives a handler lives in your application, in the
 messages you send, or in an internal store that the program declares itself.

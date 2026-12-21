@@ -1,7 +1,9 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
+using System;
 using System.Collections.Generic;
+using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 
 namespace GameEventScript.CSharpBridge;
@@ -27,6 +29,23 @@ public static class GesBridgeValueConversion
         var (keys, values) = CopyEntries(fields);
         return GesValue.GesRecord(typeName, keys, values);
     }
+
+    /// <summary>Creates an instant from a date-time offset at its UTC moment, which must lie on a whole millisecond.</summary>
+    /// <param name="value">The date-time offset.</param>
+    /// <returns>The instant.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value has a fraction of a millisecond or leaves years 0001 to 9999.</exception>
+    public static GesInstant ToGesInstant(this DateTimeOffset value)
+    {
+        var ticks = value.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks;
+        if (ticks % TimeSpan.TicksPerMillisecond != 0) throw new ArgumentOutOfRangeException(nameof(value), "An instant counts whole milliseconds.");
+        return GesInstant.FromEpochMilliseconds(ticks / TimeSpan.TicksPerMillisecond);
+    }
+
+    /// <summary>Converts an instant to a date-time offset at offset zero.</summary>
+    /// <param name="instant">The instant.</param>
+    /// <returns>The date-time offset.</returns>
+    public static DateTimeOffset ToDateTimeOffset(this GesInstant instant)
+        => DateTimeOffset.UnixEpoch.AddTicks(instant.EpochMilliseconds * TimeSpan.TicksPerMillisecond);
 
     private static (string[] Keys, GesValue[] Values) CopyEntries(IReadOnlyDictionary<string, GesValue>? entries)
     {

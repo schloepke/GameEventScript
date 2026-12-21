@@ -34,7 +34,7 @@ CORE = {'compiler', 'program-binary', 'host', 'vm', 'message-api', 'value-api', 
         'external-types', 'native-handlers', 'publish-sink', 'observer'}
 OPTIONAL = {'performance', 'bytecode-snapshot', 'literal-parsing', 'external-values', 'network-datagram', 'network-encryption',
             'network-client-stores', 'network-server-end', 'network-resume', 'network-store-views', 'network-leases', 'network-id-values', 'network-id-spelling', 'schema-values', 'schema-computed', 'change-bases',
-            'lazy-records', 'message-derivation'}
+            'lazy-records', 'message-derivation', 'temporal'}
 
 # The optional capability an input Record of each form needs.
 RECORD_FORMS = {'lazy': 'lazy-records', 'external': 'external-values'}

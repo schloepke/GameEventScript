@@ -561,6 +561,7 @@ struct or another compact representation. Public factory operations create:
 - Handler signature and Message;
 - immutable Record by type name and ordered fields, or [lazily from a record source](#lazy-records) (*Since: Unreleased*);
 - [handles](#handle-api) (*Since: Unreleased*);
+- [date and time values](#date-and-time-values) (*Since: Unreleased*);
 - External values through the external-type boundary.
 
 Factory operations snapshot mutable arrays/maps before returning. The portable
@@ -603,6 +604,35 @@ Text key, and `Get(handle)` and `ContainsKey(handle)` look one up by type and id
 keys, GesValue[] values)` (Swift `GesValue.map(keyValues:values:)`) creates a Map whose keys are Text or handle values;
 another key kind or a length mismatch is an `ArgumentException` (Swift `GesApiError.invalidArgument`), and the last
 entry of an equal key wins. A handle key keeps the version it was created with; equal keys compare without it.
+
+#### Date and time values
+
+> **Since: Unreleased**
+
+The seven [date and time types](Semantics/Time.md) have value types of the same names in the Runtime: `GesInstant`,
+`GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and `GesDuration`, C# `readonly struct`s in the
+namespace `GameEventScript.Api` usable from C# 9. The Swift port follows in UI-6 phase B.
+
+| Type | C# |
+| --- | --- |
+| all seven | `static T? Parse(string)` reads every [text form](Semantics/Time.md#reading) and gives null otherwise; `ToString()` writes the [extended text](Semantics/Time.md#writing); `IEquatable<T>`, `==` and `!=`; the arithmetic of [Time](Semantics/Time.md#arithmetic) as `Add(GesDuration)` and `Subtract(GesDuration)`, null when the result is `nothing`, and `Subtract(T)` for the differences |
+| all but `GesDuration` | `IComparable<T>`, `<`, `>`, `<=`, `>=` by count |
+| `GesInstant` | `EpochMilliseconds`; `FromEpochMilliseconds(long)`; `AtOffset(int minutes)` gives the local `GesDateTime?` |
+| `GesDateTime` | `MillisecondCount`; `GesDateTime(GesDate, GesTime)`; `Date`, `Time`; `AtOffset(int minutes)` gives the `GesInstant?` |
+| `GesDate` | `DayCount`, `FromDayCount(long)`; `DayNumber` and `FromDayNumber(int)`, the days since 0001-01-01 like `DateOnly.DayNumber`; `GesDate(int year, int month, int day)`; `Year`, `Month`, `Day`, `Weekday`, `DayOfYear`, `Week`, `WeekYear`; `At(GesTime)` |
+| `GesTime` | `MillisecondOfDay`; `GesTime(int hour, int minute, int second = 0, int millisecond = 0)`; `Hour`, `Minute`, `Second`, `Millisecond`; `ToTimeSpan()` |
+| `GesYearWeek` | `WeekCount`; `GesYearWeek(int weekYear, int week)`; `Of(GesDate)`; `WeekYear`, `Week`, `Start`, `End` |
+| `GesYearMonth` | `MonthCount`; `GesYearMonth(int year, int month)`; `Of(GesDate)`; `Year`, `Month`, `Days`, `Start`, `End` |
+| `GesDuration` | `GesDuration(long months, long days, long milliseconds)`; `Months`, `Days`, `Milliseconds`, `IsExact`, `IsCalendar`; `FromTimeSpan(TimeSpan)` and `ToTimeSpan()`, which throws `InvalidOperationException` for a Duration that is not exact; `Add`, `Subtract`, `Multiply(long)` (null for `nothing`), `Negate()`; `Compare(GesDuration)` gives -1, 0, 1 or null where the two do not [compare](Semantics/Time.md#comparison) |
+
+Constructors and factories throw `ArgumentOutOfRangeException` for parts outside the calendar ranges, mixed Duration
+signs or a value outside the range; nothing maps to or from `System.DateTime`. `DateTimeOffset` is an ambient-clock type
+the portable Runtime does not reference, so CSharpBridge converts: `GesBridgeValueConversion.ToGesInstant(this
+DateTimeOffset)` takes the UTC moment and refuses sub-millisecond ticks, and `ToDateTimeOffset(this GesInstant)` gives
+offset zero. `GesValue.GesInstant(GesInstant)` and the
+six other factories of the same names create values, and `AsInstant()`, `AsDateTime()`, `AsDate()`, `AsTime()`,
+`AsYearWeek()`, `AsYearMonth()` and `AsDuration()` return the value type or null for another kind;
+`ValueKind` is `GesBytecodeTypeKind.Instant` and so on.
 
 #### Lazy records
 

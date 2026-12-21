@@ -11,6 +11,21 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Added
+- Date and time values (specs/Semantics/Time.md), in the C# port so far: seven built-in types `:Instant`, `:DateTime`,
+  `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration`, without time zones, over the years 0001 to 9999 in
+  milliseconds. They read the ISO 8601 extended and basic forms, week and ordinal dates and offsets (`:Date("2026-12-16")`,
+  `"20261216" as :Date`, `:Instant("2026-12-16T10:30+01:00")`, `:Duration("P1Y2M3DT4H")`) and write only the extended form;
+  `as :Text` gives the constructor form, the part `iso` the bare text. Constructors take numeric parts (`:Date(2026, 12,
+  16)`, `:Duration(weeks: 2, hours: 36)`), combine a date and a time, and convert between a moment and a local date-time
+  with an offset of ISO text, an exact Duration or a seconds Quantity. Parts include `weekday`, `week` and `weekYear` of the
+  ISO week-numbering year. A Duration keeps months, days and milliseconds apart with one sign, so `P1D` and `PT24H` differ;
+  dates add months clamped to the month's end, every other mix gives `nothing`, values of one type compare, sort after
+  Bytes and hash by their parts, and `emit after`, named timers and `every` take an exact Duration. Product JSON writes
+  `{"type":"Date","value":"2026-12-16"}` and reads only that canonical text. Constant arguments that make no value are
+  `validate.invalidTypeConstructor`. C# has the value types `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`,
+  `GesYearMonth` and `GesDuration` with parsing, text, parts, arithmetic and `DateOnly`-compatible day numbers, and
+  `GesValue` factories and accessors. Bytecode gains the type kinds `0x40..0x46` and `ConstructData` up to eight
+  parameters; existing Programs stay byte-identical.
 - Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
   type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
   tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and

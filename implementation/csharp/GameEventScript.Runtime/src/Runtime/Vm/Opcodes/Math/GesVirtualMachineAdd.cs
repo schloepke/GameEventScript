@@ -148,6 +148,11 @@ internal partial class GesVirtualMachine
                 dst.SetList(list);
                 break;
             }
+            // Date and time values (specs/Semantics/Time.md#arithmetic); a seconds Quantity counts as an exact Duration.
+            case >= Instant and <= Duration when b.Kind is not Nothing:
+            case Integer or Float when b.Kind is >= Instant and <= Duration:
+                dst = GesTemporalOperations.Join(in a, in b) ?? GesTemporalOperations.Add(in a, in b);
+                break;
             case Dice when b.Kind is Integer && b.Unit is UnitNone && b.IntegerValue is > 0 and <= int.MaxValue && a.ObjectValue is int[] aDice:
             {
                 var dice = new int[aDice.Length + 1];

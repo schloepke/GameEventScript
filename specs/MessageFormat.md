@@ -63,8 +63,19 @@ There are no public Integer/Binary64 value tags.
 | `Handler` | `name`: message name; `labels`: ordered argument labels |
 | `HandlerSet` | `handlers`: the signatures in order, each an object with `name` and `labels` as for `Handler`; a repeated signature is invalid. *Since: Unreleased* |
 | `Type` | `value`: the canonical text of a [type value](Language.md#type-values), such as `":Quantity(m/s)"`, `"@Drone(:View)"` or `":List(:Actor) max 3"`; any other spelling is invalid. *Since: Unreleased* |
+| `Instant`, `DateTime`, `Date`, `Time`, `YearWeek`, `YearMonth`, `Duration` | `value`: the [extended ISO text](Semantics/Time.md#writing) of the [date and time value](#date-and-time-values), such as `"2026-12-16"` or `"PT36H"`. *Since: Unreleased* |
 | `Message` | `value`: message object |
 | `Handle` | `name`: handle type name; `id`: a Number with integer storage and unit `""`, or a Text value object; for a type with a root `name` is that type's name and `id` its root's, and a handle with a part additionally has `part`: like `id`; a keyed handle with a part additionally has `keyed`: `true`; optionally `version`: a Number value object for a revision or a Bytes value object of 20 or 32 bytes; an attached handle's version is its root's, a keyed handle's its own. *Since: Unreleased* |
+
+### Date and time values
+
+> **Since: Unreleased**
+
+A [date and time value](Semantics/Time.md) writes its type name and its canonical extended text:
+`{"type":"Date","value":"2026-12-16"}`, `{"type":"Instant","value":"2026-12-16T09:00Z"}`. Readers accept only that
+canonical text: the basic format, a week or ordinal date, an offset other than `Z`, `09:00:00` for `09:00`, `P2W` for
+`P14D` or any other spelling is `message.invalidValue`. The [content hash](Schemas.md#content-hash) and every export that uses
+product JSON follow.
 
 ### Number writing
 

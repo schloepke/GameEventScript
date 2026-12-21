@@ -245,6 +245,8 @@ The script operators `=` and `<>` use script equality:
   signature. Series require the same signature and offset. Ranges require the
   same representation and bounds/step. Type values require the same canonical
   text, handler sets the same signatures in the same order (*Since: Unreleased*).
+- Date and time values require the same kind and count, Durations the same months, days and
+  milliseconds (*Since: Unreleased*; [Time](Time.md#comparison)).
 - Lists, maps, records, and message arguments use structural value equality for
   their nested values. Structural equality requires the same value kind and
   unit; it does not apply top-level numeric coercion or the two-ULP tolerance.
@@ -315,6 +317,7 @@ portable heterogeneous rank is:
 | 12 | map |
 | 13 | dice when the other value is not numeric-capable |
 | 14 | bytes |
+| 15 | instant, date-time, date, time, year-week, year-month, duration (*Since: Unreleased*) |
 
 There is intentionally no rank 7 in the V1 contract. When same-rank supported
 values have no finer ordering, their comparison is equal and stable source
@@ -324,6 +327,17 @@ among themselves by the [handle key order](../Language.md#handles).
 **Since: Unreleased:** [type values](../Language.md#type-values) and
 [handler sets](../Language.md#handler-sets) take rank 8 and order among themselves by their
 canonical text in Unicode scalar order.
+
+#### Date and time values
+
+> **Since: Unreleased**
+
+All seven [date and time](Time.md) kinds take rank 15 in `:sort`, `:order by`, `:take highest`, `:take lowest`, `:drop
+highest` and `:drop lowest`. Within the rank they order by kind, in the order Instant, DateTime, Date, Time, YearWeek,
+YearMonth, Duration, and then by count. Durations order by months, then days, then milliseconds. That is a total order,
+and it agrees with the script [comparison](Time.md#comparison) wherever that compares. `[:min]` and `[:max]` use this
+order too, while `[:sum]` and `[:average]` of these values give `nothing`. Structural equality and hashing use the kind and every part.
+These values are no map keys: `group by` keys them by their `as :Text` form.
 
 ### Highest/lowest slicing
 

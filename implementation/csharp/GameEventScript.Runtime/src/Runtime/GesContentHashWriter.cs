@@ -612,6 +612,14 @@ internal ref struct GesContentHashWriter
             case GesBytecodeTypeKind.Handle when value.Handle is { } handle:
                 Handle(handle, depth);
                 return;
+            case >= Instant and <= Duration:
+                _jsonItems += 3;
+                Ascii("{\"type\":"u8);
+                Quote(GesValue.TemporalTypeName(value.Kind));
+                Ascii(",\"value\":"u8);
+                Quote(value.TemporalIso);
+                Ascii("}"u8);
+                return;
             default:
                 throw GiveUp.Instance;
         }

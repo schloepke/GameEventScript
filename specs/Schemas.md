@@ -588,7 +588,7 @@ schema :Task as {
   `between` on another Duration is `schema.invalidRange`. `exact` or `calendar` after another type, or written twice, is
   `schema.invalidConstraint`, and so are `integer`, `wrapping`, `step` and `delta within` on any of these types.
 - **The names** are built-in type names, so no declaration may take them (`schema.duplicateName`).
-- **Generated code** holds them as the runtime's [date and time types](PublicApi.md#date-and-time) `GesInstant`,
+- **Generated code** holds them as the runtime's [date and time types](PublicApi.md#date-and-time-values) `GesInstant`,
   `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and `GesDuration`, in wire and model code of every
   language. Wire code writes a value outside the field's range, or a Duration with a part its form excludes or with parts of
   different signs, as `wire.outOfRange` at the field's path, the milliseconds of an exact Duration at `<field>.milliseconds`.

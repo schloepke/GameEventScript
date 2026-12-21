@@ -43,6 +43,20 @@ final class TypeScriptGeneratedCodeTests: XCTestCase {
         try checkGroup("temporal.gess", "temporal", "TemporalWire.ts", "TemporalModel.ts")
     }
 
+    // A handle's id is a bigint, made for each handle field; the counts of date and time fields generated after it stay
+    // numbers, whatever objects the generator makes and releases in between.
+    func testDateAndTimeCountsAfterHandlesAreNumbers() throws {
+        let fields = (0..<8).map { "  target\($0): @Target\n  due\($0): :Time default '12:00'\n  since\($0): :Instant\n  day\($0): :Date optional\n" }.joined()
+        let set = try GesSchemaSet(parsing: "schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nschema :Step as {\n\(fields)}\n")
+        let code = try GesSchemaGenerator.generate(set, roots: ["Step"], parameters: GesSchemaParameters(), options: Self.options)
+        for index in 0..<8 {
+            XCTAssertTrue(code.contains("writer.write(this.due\(index).millisecondOfDay, 27);"), "due\(index)")
+            XCTAssertTrue(code.contains("writer.write(this.since\(index).epochMilliseconds - (-62135596800000), 49);"), "since\(index)")
+        }
+        XCTAssertFalse(code.contains("millisecondOfDay - 0n"))
+        XCTAssertFalse(code.contains("epochMilliseconds < -62135596800000n"))
+    }
+
     func testCheckedInViewsModelIsCurrent() throws {
         let set = try Self.set("views.gess")
         XCTAssertEqual(try Self.golden("ViewsModel.ts"), try GesSchemaGenerator.generateModels(set, roots: GesSchemaGenerator.modelRoots(set, group: "views"), options: Self.options))

@@ -40,8 +40,9 @@ final class GesTypeScriptEmitter {
 
     let layout: GesSchemaLayout
 
-    // The handle parts whose integers are bigints whatever their range: ids, parts and revisions.
-    var big: Set<ObjectIdentifier> = []
+    // The handle parts whose integers are bigints whatever their range: ids, parts and revisions. The values are created for
+    // each handle and kept here, so that no later value, such as the count of a date and time type, reuses an identifier.
+    var big: [ObjectIdentifier: GesPlanValue] = [:]
 
     // The file-level names declared so far, with their origin, against which every new one is checked.
     var declared: [String: String] = [:]
@@ -311,7 +312,7 @@ extension GesTypeScriptEmitter {
     func isBig(_ value: GesPlanValue) -> Bool {
         let encoding = value.encoding
         if encoding.kind != .integer { return false }
-        if big.contains(ObjectIdentifier(value)) || !encoding.range { return true }
+        if big[ObjectIdentifier(value)] != nil || !encoding.range { return true }
         return encoding.lower < -Self.maxSafe || Self.isBeyondSafe(Self.bigSum(encoding.lower, encoding.maxIndex))
     }
 
@@ -943,9 +944,9 @@ extension GesTypeScriptEmitter {
     // The plan values of a handle's id, version and part; integers among them are bigints.
     func handleParts(_ value: GesPlanValue) -> (id: GesPlanValue, version: GesPlanValue?, part: GesPlanValue?) {
         let parts = GesCSharpEmitter.handleParts(value)
-        big.insert(ObjectIdentifier(parts.id))
-        if let version = parts.version { big.insert(ObjectIdentifier(version)) }
-        if let part = parts.part { big.insert(ObjectIdentifier(part)) }
+        big[ObjectIdentifier(parts.id)] = parts.id
+        if let version = parts.version { big[ObjectIdentifier(version)] = version }
+        if let part = parts.part { big[ObjectIdentifier(part)] = part }
         return parts
     }
 

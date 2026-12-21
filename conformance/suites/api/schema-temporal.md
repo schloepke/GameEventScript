@@ -489,6 +489,27 @@ schema: {"encoded": {"bytes": "80d6a503"}, "decoded": {"value": {"type": ":Shift
 
 ---
 
+## Test: date and time fields after a handle
+
+Generated code holds the counts of date and time fields after a handle, whose id TypeScript holds as a bigint, as numbers too.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: temporal-wire-after-handle
+schemaApi: {"sources": ["schema :Contact as { label: :Text max 16 }\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nschema :Step as {\n  target: @Target\n  due: :Time default '12:00'\n  since: :Instant\n  day: :Date optional\n  week: :YearWeek\n  span: :Duration exact\n}\n"], "root": "Step", "encode": {"type": ":Step", "entries": [{"key": "day", "value": {"type": ":Date", "value": "2026-12-16"}}, {"key": "due", "value": {"type": ":Time", "value": "12:00"}}, {"key": "since", "value": {"type": ":Instant", "value": "2026-12-16T09:30Z"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1H30M"}}, {"key": "target", "value": {"type": ":Handle", "value": "@Target:7"}}, {"key": "week", "value": {"type": ":YearWeek", "value": "2026-W51"}}]}, "decode": "0700002e93022ee6822cd1b14f6969e7cc6fc627b9be47"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema: {"encoded": {"bytes": "0700002e93022ee6822cd1b14f6969e7cc6fc627b9be47"}, "decoded": {"value": {"type": ":Step", "entries": [{"key": "day", "value": {"type": ":Date", "value": "2026-12-16"}}, {"key": "due", "value": {"type": ":Time", "value": "12:00"}}, {"key": "since", "value": {"type": ":Instant", "value": "2026-12-16T09:30Z"}}, {"key": "span", "value": {"type": ":Duration", "value": "PT1H30M"}}, {"key": "target", "value": {"type": ":Handle", "value": "@Target:7"}}, {"key": "week", "value": {"type": ":YearWeek", "value": "2026-W51"}}]}, "byteCount": 23}}
+```
+
+---
+
 ## Test: a date outside the range
 
 A value outside `between` is refused.

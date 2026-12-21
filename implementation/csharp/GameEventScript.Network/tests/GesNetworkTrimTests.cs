@@ -260,9 +260,10 @@ public sealed class GesNetworkTrimTests
 
         for (var round = 0; round < 50; round++) Round();
         received = 0;
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 5000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 5000; round++) Round();
+        }));
         Assert.AreEqual(GesNetworkState.Connected, server.State);
         var removed = 2 * edge.Length;
         Assert.AreEqual(5000L * (say.Length + upload.Length - (2 * removed)) + (2500L * (drafts[0].Length + drafts[1].Length - (2 * removed))), received);

@@ -291,9 +291,10 @@ public sealed class GesNetworkDatagramTests
         // Random loss reaches rare new peaks of held messages, and the buffers grow to each. With this seed the last
         // growth before the measured rounds happens in round 2467 and the next one after them.
         for (var round = 0; round < 2500; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 2500; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 2500; round++) Round();
+        }));
         Assert.AreEqual(GesNetworkState.Connected, simulator.Client.State);
     }
 

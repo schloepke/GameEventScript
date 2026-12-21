@@ -176,9 +176,10 @@ public sealed class GesNetworkPartyTests
         }
 
         Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
         Assert.AreEqual(3 * 1001, visible, "ann to its viewer, the public bob and the rank of the long name.");
     }
 
@@ -215,9 +216,10 @@ public sealed class GesNetworkPartyTests
         }
 
         Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
         Assert.AreEqual(2 * 1001, visible, "Part 4 of the guild and the guild whose id is large enough.");
     }
 }

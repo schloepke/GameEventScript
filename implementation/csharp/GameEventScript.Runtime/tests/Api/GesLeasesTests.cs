@@ -198,9 +198,10 @@ public sealed class GesLeasesTests
         }
 
         for (var round = 0; round < 1000; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
     }
 
     [TestMethod]

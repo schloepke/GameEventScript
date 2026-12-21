@@ -491,9 +491,10 @@ public sealed class GesNetworkConnectionTests
         }
 
         for (var round = 0; round < 50; round++) Round();
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
         Assert.AreEqual(1050L * (2 + 3000 + 3000 + 1), received);
         Assert.AreEqual(GesNetworkState.Connected, loop.Client.State);
     }

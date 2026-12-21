@@ -44,14 +44,14 @@ public sealed class GesNetworkLeaseTests
         Assert.AreEqual(desk.Pair.Now + 10_000_000, desk.End.NextDeadline);
         var server = desk.Server;
         for (var round = 0; round < 100; round++) desk.End.Poll(ref server);
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++)
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
         {
-            desk.End.Poll(ref server);
-            _ = desk.End.NextDeadline;
-        }
-
-        Assert.AreEqual(0, GC.GetAllocatedBytesForCurrentThread() - before);
+            for (var round = 0; round < 1000; round++)
+            {
+                desk.End.Poll(ref server);
+                _ = desk.End.NextDeadline;
+            }
+        }));
     }
 
     [TestMethod]

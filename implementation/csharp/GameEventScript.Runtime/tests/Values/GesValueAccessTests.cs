@@ -168,9 +168,10 @@ public sealed class GesValueAccessTests
         }
 
         Assert.AreEqual(17L, Round());
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
     }
 
     [TestMethod]
@@ -184,9 +185,10 @@ public sealed class GesValueAccessTests
         double Round() => value.ReadField("y")!.Value.AsNumber() + (((Fixed)value.ExternalValue!).Y);
 
         Assert.AreEqual(4d, Round());
-        var before = GC.GetAllocatedBytesForCurrentThread();
-        for (var round = 0; round < 1000; round++) Round();
-        Assert.AreEqual(before, GC.GetAllocatedBytesForCurrentThread());
+        Assert.AreEqual(0L, AllocationMeasurement.MeasureBytes(() =>
+        {
+            for (var round = 0; round < 1000; round++) Round();
+        }));
     }
 
     private sealed class Fixed : IGesExternalValue

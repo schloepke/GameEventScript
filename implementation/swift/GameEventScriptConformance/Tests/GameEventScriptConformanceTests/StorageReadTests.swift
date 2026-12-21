@@ -5,7 +5,7 @@ import ConformanceInstrumentation
 import GameEventScriptCompiler
 import XCTest
 
-@_spi(Network) @testable import GameEventScriptRuntime
+@testable @_spi(Network) import GameEventScriptRuntime
 
 /// Reading a host's own storage from native code (specs/HostRuntime.md#reading-the-storage): the resolver a connection owns a
 /// stored type with, the reads of one entry and of a type or a root's parts, several store listeners and what a reset tells

@@ -400,6 +400,8 @@ public enum GesSchemaValues {
             return .boolean(fallback.boolean)
         case .tag:
             return (try? .tag(fallback.name)) ?? .nothing
+        case .text where fallback.temporal != nil:
+            return temporalValue(fallback.temporal!, fallback.name)
         case .text:
             return .text(fallback.name)
         case .record:
@@ -482,6 +484,10 @@ public enum GesSchemaValues {
             try encodeGroup(&writer, schema, index, value, strict: strict)
         case .union:
             try encodeUnion(&writer, schema, index, value, strict: strict)
+        case .integer where info.valueKind.isTemporal:
+            // The count of a date and time value, an integer with the field's range.
+            if value.kind != valueKind(info.valueKind) { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+            try writer.writeInteger(field, value.temporalCount)
         default:
             // Boolean and Dice are numeric in the language, but a field takes them only after an explicit conversion.
             let percent = value.valueKind == .percentage
@@ -564,6 +570,7 @@ public enum GesSchemaValues {
         case .percentage: value.valueKind == .percentage
         case .reference: value.customTypeName == candidate.schemaName
         case .handle: value.handleValue?.typeName == candidate.schemaName
+        case let temporal where temporal.isTemporal: value.kind == valueKind(temporal)
         default: (value.valueKind == .integer || value.valueKind == .float) && value.unit == candidate.unit
         }
     }
@@ -602,11 +609,73 @@ public enum GesSchemaValues {
             try encodeHandle(&writer, schema, index, value)
             return
         }
+        if info.valueKind == .duration {
+            try encodeDuration(&writer, schema, index, value)
+            return
+        }
         if let name = value.customTypeName, name != info.schemaName { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
         guard let fields = try value.materializedMap() else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
         if strict && value.customTypeName == nil && !hasEveryKey(schema, index, fields) { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
         try writer.beginNested(field)
         try encodeFields(&writer, schema, index + 1, node.next, fields, strict: strict)
+    }
+
+    // A Duration sends the parts its form holds; a part it does not hold is zero, and an exact Duration's milliseconds lie in
+    // the range of the field.
+    private static func encodeDuration(_ writer: inout GesSchemaWriter, _ schema: GesBoundSchema, _ index: Int, _ value: GesValue) throws {
+        let node = schema.nodes[index]
+        let info = schema.infos[index]
+        guard value.kind == .duration else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
+        let parts = [value.durationMonths, value.durationDays, value.temporalCount]
+        var held = [false, false, false]
+        var child = index + 1
+        while child < node.next {
+            held[GesSchemaTemporal.partNames.firstIndex(of: schema.infos[child].name)!] = true
+            child = schema.nodes[child].next
+        }
+        for part in 0..<3 where !held[part] && parts[part] != 0 { throw GesWireError(code: GesWireError.outOfRange, path: info.path) }
+        try writer.beginNested(GesSchemaField(owner: schema, index: index))
+        child = index + 1
+        while child < node.next {
+            try writer.writeInteger(GesSchemaField(owner: schema, index: child), parts[GesSchemaTemporal.partNames.firstIndex(of: schema.infos[child].name)!])
+            child = schema.nodes[child].next
+        }
+    }
+
+    // The parts of a Duration in wire order; nonzero parts of different signs are no Duration.
+    private static func decodeDuration(_ reader: inout GesSchemaReader, _ schema: GesBoundSchema, _ index: Int) throws -> GesValue {
+        let node = schema.nodes[index]
+        try reader.beginNested(GesSchemaField(owner: schema, index: index))
+        var parts: [Int64] = [0, 0, 0]
+        var child = index + 1
+        while child < node.next {
+            parts[GesSchemaTemporal.partNames.firstIndex(of: schema.infos[child].name)!] = try reader.readInteger(GesSchemaField(owner: schema, index: child))
+            child = schema.nodes[child].next
+        }
+        if GesSchemaTemporal.mixedSigns(parts[0], parts[1], parts[2]) {
+            throw GesWireError(code: GesWireError.outOfRange, path: schema.infos[index].path, detail: "the parts of a Duration have one sign")
+        }
+        return .durationOf(parts[0], parts[1], parts[2])
+    }
+
+    /// The value kind of a date and time type.
+    static func valueKind(_ kind: GesSchemaTypeKind) -> GesValueKind {
+        switch kind {
+        case .instant: .instant
+        case .dateTime: .dateTime
+        case .date: .date
+        case .time: .time
+        case .yearWeek: .yearWeek
+        case .yearMonth: .yearMonth
+        default: .duration
+        }
+    }
+
+    /// The value of a text in a form of the date and time type, or nothing.
+    static func temporalValue(_ kind: GesSchemaTypeKind, _ text: String) -> GesValue {
+        if kind != .duration { return GesSchemaTemporal.read(kind, text).map { .temporal(valueKind(kind), $0) } ?? .nothing }
+        guard let parts = GesTemporalText.readDuration(text) else { return .nothing }
+        return .durationOf(parts.months, parts.days, parts.milliseconds)
     }
 
     // A handle sends its identity: the id, the version of an `@Name~` field and the part of a type with a part; a version in an `@Name`
@@ -762,6 +831,13 @@ public enum GesSchemaValues {
                 if value.asMap != nil, value.customTypeName == nil || value.customTypeName == type.referenceName, let reference = type.reference {
                     return documentShapes(reference, value, position, chosen, name: held == nil ? value.customTypeName : type.referenceName)
                 }
+            // A Text alternative before a date and time one keeps the text.
+            case .text where value.valueKind == .text:
+                return value
+            // A date and time field reads its quoted ISO text (specs/Documents.md#type-directed-values).
+            case let temporal where temporal.isTemporal && value.valueKind == .text:
+                let read = temporalValue(temporal, value.asText)
+                if !read.isNothing { return read }
             default:
                 continue
             }
@@ -980,9 +1056,12 @@ public enum GesSchemaValues {
             return GesDisc(center: center, radius: radius < node.next ? try reader.readNumber(GesSchemaField(owner: schema, index: radius)) : 0).value(unit: info.unit)
         case .group where info.valueKind == .handle:
             return .handle(try decodeHandle(&reader, schema, index))
+        case .group where info.valueKind == .duration:
+            return try decodeDuration(&reader, schema, index)
         case .group:
             try reader.beginNested(field)
             return try decodeRecord(&reader, schema, info.schemaName, index + 1, node.next)
+        case .integer where info.valueKind.isTemporal: return .temporal(valueKind(info.valueKind), try reader.readInteger(field))
         case .integer: return .integer(try reader.readInteger(field), unit: info.unit)
         case .quantized:
             let (value, integer) = try reader.readExactNumber(field)

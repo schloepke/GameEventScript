@@ -1065,6 +1065,9 @@
         if atFieldClause("untrimmed") {
             throw failure(result.kind == .text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.")
         }
+        if atFieldClause("exact") || atFieldClause("calendar") {
+            throw Failure(offset: position, message: result.kind == .duration ? "'exact' or 'calendar' follows ':Duration' directly, once." : "Only a Duration is exact or calendar.", code: GesSchemaDiagnostic.invalidConstraint)
+        }
         return result
     }
 
@@ -1250,10 +1253,51 @@
             result.kind = .type
             try typeBound(&result)
         case .nothing: result.kind = .nothing
+        case let temporal? where temporal.isTemporal: try readTemporal(temporal, &result)
         default:
             result.kind = .reference
             result.name = written
         }
+        return result
+    }
+
+    /// A date and time type: `:Duration exact` or `:Duration calendar`, then only `between 'from' and 'to'` with ISO text bounds
+    /// (specs/Schemas.md#date-and-time); a bound that is no text is the set's error.
+    private mutating func readTemporal(_ kind: GesSchemaTypeKind, _ result: inout GesSchemaTypeSyntax) throws {
+        result.kind = kind
+        if kind == .duration && (atFieldClause("exact") || atFieldClause("calendar")) {
+            result.durationForm = word() == "exact" ? .exact : .calendar
+            skipSpaces()
+        }
+        try refuseNumberClauses()
+        if atFieldClause("between") {
+            _ = word()
+            skipSpaces()
+            result.constraints.lower = try temporalBound()
+            skipSpaces()
+            try expectWord("and")
+            skipSpaces()
+            result.constraints.upper = try temporalBound()
+            skipSpaces()
+            try refuseNumberClauses()
+        }
+    }
+
+    private mutating func refuseNumberClauses() throws {
+        for written in ["integer", "wrapping", "step", "delta"] where atFieldClause(written) {
+            throw Failure(offset: position, message: "A date and time type takes only a range: between 'from' and 'to'.", code: GesSchemaDiagnostic.invalidConstraint)
+        }
+    }
+
+    /// A quoted ISO text, or any other value, which the set refuses as a bound of a date and time type.
+    private mutating func temporalBound() throws -> GesSchemaValueSyntax {
+        let offset = position
+        if position >= bytes.count || (bytes[position] != 34 && bytes[position] != 39) { return try value() }
+        let text = try textLiteral()
+        var result = GesSchemaValueSyntax()
+        result.quoted = text
+        result.text = String(decoding: bytes[offset..<position], as: UTF8.self)
+        result.offset = offset
         return result
     }
 

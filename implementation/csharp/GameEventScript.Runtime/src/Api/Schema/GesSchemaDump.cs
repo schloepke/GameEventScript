@@ -138,6 +138,11 @@ public static class GesSchemaDump
                 reader.BeginNested(field);
                 Walk(ref reader, schema, index + 1, node.Next, builder);
                 break;
+            case GesSchemaNodeKind.Integer when GesSchemaTypeNames.IsTemporal(node.ValueKind):
+                // A date and time count prints as its ISO text.
+                var count = reader.ReadInteger(field);
+                Line(builder, node.Path, offset, reader.BitPosition - offset, GesSchemaTemporal.Write(node.ValueKind, count));
+                break;
             case GesSchemaNodeKind.Integer:
                 var integer = reader.ReadInteger(field);
                 Line(builder, node.Path, offset, reader.BitPosition - offset, integer.ToString(CultureInfo.InvariantCulture));

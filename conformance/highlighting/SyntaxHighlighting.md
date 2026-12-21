@@ -354,6 +354,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"schema Duration forms","language":"gess","source":"schema :S as {\n  a: :Duration exact between 'PT0S' and 'PT1H'\n  b: :Duration calendar\n  exact: :Date default '2026-12-16'\n}\n","expect":[{"text":"exact","occurrence":0,"kind":"keyword"},{"text":"calendar","occurrence":0,"kind":"keyword"},{"text":"exact","occurrence":1,"kind":"identifier"},{"text":":Date","occurrence":0,"kind":"type"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"schema network trims the client","language":"gess","source":"wire message M(trim: :Text max 8, text: :Text max 8, from: :Text max 8)\nnetwork :G as {\n  trim text from client\n  client sends M reliable\n}\n","expect":[{"text":"trim","occurrence":0,"kind":"identifier"},{"text":"text","occurrence":0,"kind":"identifier"},{"text":"from","occurrence":0,"kind":"identifier"},{"text":"trim","occurrence":1,"kind":"keyword"},{"text":"text","occurrence":1,"kind":"keyword"},{"text":"from","occurrence":1,"kind":"keyword"},{"text":"client","occurrence":0,"kind":"keyword"}],"diagnostics":[]}
 ```
 

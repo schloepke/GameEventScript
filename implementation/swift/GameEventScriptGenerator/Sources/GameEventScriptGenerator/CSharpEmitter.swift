@@ -870,6 +870,7 @@ enum GesCSharpEmitter {
             code.close()
         case .nothing, .handleMap:
             break
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -1007,6 +1008,7 @@ enum GesCSharpEmitter {
             code.close()
         case .nothing, .handleMap:
             break
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 

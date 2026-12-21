@@ -78,6 +78,9 @@ struct GesDocumentReading {
             let items = value.asList
             return .list(items.map { node($0, start) }, offsets: [Int](repeating: start, count: items.count))
         case .map: return mapNode(value.asMap!, start)
+        // A date and time value is the form of its ISO text, which a schema check reads like the quoted text.
+        case _ where value.isTemporalValue:
+            return .form(type: GesLiteralForms.formName(GesValue.temporalTypeName(value.kind)), labels: ["_"], arguments: [.text(value.temporalIso)], offset: start)
         case .custom where value.customTypeName != nil:
             return .form(type: "record", labels: ["_", "_"], arguments: [.text(value.customTypeName!), mapNode(value.asMap!, start)], offset: start)
         default: return .form(type: "\(value.valueKind)", labels: [], arguments: [], offset: start)

@@ -39,6 +39,28 @@ final class ValueTests: XCTestCase {
         for value in [GesValue.percentage(0.1), .integer(3, unit: .meter), .dice([2, 5]), .nothing] { XCTAssertEqual(try GesBridgeValueConversion.decode(value, as: GesValue.self), value) }
     }
 
+    func testDateAndTimeValuesConvertOnlyToTheirOwnKind() throws {
+        let instant = try XCTUnwrap(GesInstant("2026-12-16T09:30:00.250Z"))
+        let dateTime = try XCTUnwrap(GesDateTime("2026-12-16T10:30"))
+        let date = try XCTUnwrap(GesDate("2026-12-16"))
+        let time = try XCTUnwrap(GesTime("10:30"))
+        let week = try XCTUnwrap(GesYearWeek("2026-W51"))
+        let month = try XCTUnwrap(GesYearMonth("2026-12"))
+        let duration = try XCTUnwrap(GesDuration("P1M2DT3H"))
+        XCTAssertEqual(try GesInstant.fromGesValue(instant.toGesValue()), instant)
+        XCTAssertEqual(try GesDateTime.fromGesValue(dateTime.toGesValue()), dateTime)
+        XCTAssertEqual(try GesDate.fromGesValue(date.toGesValue()), date)
+        XCTAssertEqual(try GesTime.fromGesValue(time.toGesValue()), time)
+        XCTAssertEqual(try GesYearWeek.fromGesValue(week.toGesValue()), week)
+        XCTAssertEqual(try GesYearMonth.fromGesValue(month.toGesValue()), month)
+        XCTAssertEqual(try GesDuration.fromGesValue(duration.toGesValue()), duration)
+        XCTAssertEqual(try GesBridgeValueConversion.encode([date, nil] as [GesDate?]), .list([.date(date), .nothing]))
+        XCTAssertThrowsError(try GesDate.fromGesValue(dateTime.toGesValue()))
+        XCTAssertThrowsError(try GesInstant.fromGesValue(dateTime.toGesValue()))
+        XCTAssertThrowsError(try GesTime.fromGesValue(.text("10:30")))
+        XCTAssertThrowsError(try GesDuration.fromGesValue(.integer(1)))
+    }
+
     func testNestedCollectionsAndOptionalValuesAreSnapshots() throws {
         var values: [String: [Int?]] = ["z": [1, nil], "a": [2]]
         let encoded = try values.toGesValue()

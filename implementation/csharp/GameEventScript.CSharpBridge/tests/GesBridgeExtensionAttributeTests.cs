@@ -41,6 +41,16 @@ public sealed class GesBridgeExtensionAttributeTests
         public static double Fail() => throw new InvalidOperationException("deliberate");
     }
 
+    [GesExtension("calendar")]
+    private static class CalendarExtensions
+    {
+        [GesFunction("dayAfter")]
+        public static GesDate? DayAfter([GesParam("_", "Date")] GesDate date) => GesDate.FromDayCount(date.DayCount + 1);
+
+        [GesFunction("length")]
+        public static GesDuration Length([GesParam("_", "Duration")] GesDuration duration) => duration;
+    }
+
     [GesExtension("game")]
     private sealed class GameExtensions
     {
@@ -157,6 +167,19 @@ public sealed class GesBridgeExtensionAttributeTests
         Assert.IsTrue(host.Receive(Create("Start")));
         var result = host.RunToCompletion();
         return (seen, result);
+    }
+
+    [TestMethod]
+    public void DateAndTimeArgumentsAndResultsConvertExactly()
+    {
+        var registry = GesBridgeExtensionRegistry.Create(typeof(CalendarExtensions));
+        var (seen, result) = Run(
+            "emit Seen(a: :calendar.dayAfter(:Date(\"2026-12-31\")), b: :calendar.length(:Duration(\"P1DT2H\")), c: :calendar.dayAfter(:Time(\"10:00\")), d: 0)",
+            registry);
+        Assert.AreEqual(GesExecutionState.Completed, result.State);
+        Assert.AreEqual(GesDate.Parse("2027-01-01"), seen!.Arguments[0].AsDate());
+        Assert.AreEqual(GesDuration.Parse("P1DT2H"), seen.Arguments[1].AsDuration());
+        Assert.IsTrue(seen.Arguments[2].IsNothing, "A Time is no Date.");
     }
 
     [TestMethod]

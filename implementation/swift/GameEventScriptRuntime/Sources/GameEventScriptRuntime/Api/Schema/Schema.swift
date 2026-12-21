@@ -74,10 +74,13 @@ public struct GesSchemaType: Sendable {
     public let isInteger: Bool
     /// Whether the range wraps around.
     public let isWrapping: Bool
-    /// The lower bound, if there is a range.
+    /// The lower bound, if there is a range; for a date and time type the count of its text, such as days since 1970-01-01
+    /// for a Date or the milliseconds of an exact Duration (specs/Schemas.md#date-and-time).
     public let lower: GesSchemaBound?
-    /// The upper bound, if there is a range.
+    /// The upper bound, if there is a range; for a date and time type the count of its text.
     public let upper: GesSchemaBound?
+    /// The parts a ``GesSchemaTypeKind/duration`` holds; ``GesSchemaDurationForm/full`` for every other type.
+    public let durationForm: GesSchemaDurationForm
     /// The step, if the number is quantized.
     public let step: GesSchemaBound?
     /// The range of a delta, if there is one.
@@ -168,6 +171,7 @@ public struct GesSchemaType: Sendable {
         upper = constraints.upper.map(GesSchemaBound.init)
         step = constraints.step.map(GesSchemaBound.init)
         delta = constraints.delta.map(GesSchemaBound.init)
+        durationForm = type.durationForm
         tags = type.tags ?? []
         tagSet = type.tagSet
         union = type.union
@@ -354,7 +358,8 @@ public enum GesSchemaDefaultKind: Sendable {
     case record
     /// The empty value of a Map field, written `[:]`, or of a List field, written `[]`.
     case empty
-    /// A text literal of a Text field, such as `"17:00"` or `""`.
+    /// A text literal of a Text field, such as `"17:00"` or `""`, or of a date and time field, kept as its canonical text,
+    /// such as `17:00` for `'1700'`.
     case text
 }
 

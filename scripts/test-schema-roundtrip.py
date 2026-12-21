@@ -11,10 +11,14 @@ oracle's bytes and the results of the interpreted path, values included. TypeScr
 joins as a fifth party where the TypeScript workspace is installed and must give the lines of C#. Negative controls qualify
 the comparison.
 
+Date and time fields (specs/Schemas.md#date-and-time): random values at their bounds and between them encode to the bytes of an
+oracle over Python's calendar in both ports, and random and mutated bytes decode alike.
+
 Ids of several values (specs/Schemas.md#ids-of-several-values): random values give the texts of an oracle of their own in both
 ports, and a seeded changed text is an id exactly when the oracle writes its value back to the same text.
 """
 import argparse
+import datetime
 import json
 import math
 from pathlib import Path
@@ -275,6 +279,139 @@ def sample(rng):
     }
     entries = [{'key': key, 'value': fields[key]} for key in sorted(fields)]
     return {'type': ':Sample', 'entries': entries}, bits.hex()
+
+
+TEMPORAL_SCHEMA = """schema :Moment as {
+  d: :Date
+  r: :Date between '2026-01-01' and '2026-12-31'
+  t: :Time
+  w: :YearWeek
+  m: :YearMonth optional
+  i: :Instant
+  l: :DateTime
+  span: :Duration
+  exact: :Duration exact between '-PT1H' and 'PT2H'
+  cal: :Duration calendar
+  list: :List(:Date | :Time) max 2
+}
+"""
+# The counts of the date and time types (specs/Semantics/Time.md), from Python's proleptic Gregorian calendar.
+EPOCH_DAY = datetime.date(1970, 1, 1)
+EPOCH_WEEK = datetime.date.fromisocalendar(1970, 1, 1)
+FIRST_DAY, LAST_DAY = (datetime.date(1, 1, 1) - EPOCH_DAY).days, (datetime.date(9999, 12, 31) - EPOCH_DAY).days
+FIRST_MILLISECOND, LAST_MILLISECOND = FIRST_DAY * 86400000, LAST_DAY * 86400000 + 86399999
+FIRST_WEEK = (datetime.date.fromisocalendar(1, 1, 1) - EPOCH_WEEK).days // 7
+LAST_WEEK = (datetime.date.fromisocalendar(9999, 52, 1) - EPOCH_WEEK).days // 7
+FIRST_MONTH, LAST_MONTH = (1 - 1970) * 12, (9999 - 1970) * 12 + 11
+DURATION_BOUNDS = (119987, 3652058, 315537897599999)
+YEAR_RANGE = ((datetime.date(2026, 1, 1) - EPOCH_DAY).days, (datetime.date(2026, 12, 31) - EPOCH_DAY).days)
+EXACT_RANGE = (-3600000, 7200000)
+
+
+def date_text(days):
+    return (EPOCH_DAY + datetime.timedelta(days=days)).isoformat()
+
+
+def time_text(milliseconds):
+    seconds, rest = divmod(milliseconds, 1000)
+    return f'{seconds // 3600:02d}:{seconds // 60 % 60:02d}:{seconds % 60:02d}.{rest:03d}'
+
+
+def date_time_text(milliseconds):
+    days, rest = divmod(milliseconds, 86400000)
+    return date_text(days) + 'T' + time_text(rest)
+
+
+def week_text(weeks):
+    year, week, _ = (EPOCH_WEEK + datetime.timedelta(weeks=weeks)).isocalendar()
+    return f'{year:04d}-W{week:02d}'
+
+
+def month_text(months):
+    year, month = divmod(months + 1970 * 12, 12)
+    return f'{year:04d}-{month + 1:02d}'
+
+
+def duration_text(months, days, milliseconds):
+    """ISO 8601 text of parts of one sign; the parser takes any count of months, days and seconds."""
+    sign = '-' if months < 0 or days < 0 or milliseconds < 0 else ''
+    months, days, milliseconds = abs(months), abs(days), abs(milliseconds)
+    text = sign + 'P' + (f'{months}M' if months else '') + (f'{days}D' if days else '')
+    if milliseconds or not (months or days):
+        text += f'T{milliseconds // 1000}.{milliseconds % 1000:03d}S'
+    return text
+
+
+def temporal_sample(rng):
+    """A random record of the date and time schema with its expected bytes."""
+    def pick(low, high):
+        return rng.choice((low, high, rng.randrange(low, high + 1), rng.randrange(low, high + 1)))
+
+    def signed(bound):
+        value = pick(0, bound)
+        return value if rng.random() < 0.5 else -value
+
+    def put(bits, count, low, high):
+        bits.put(count - low, (high - low).bit_length())
+
+    bits = Bits()
+    fields = {}
+    day = pick(FIRST_DAY, LAST_DAY)
+    put(bits, day, FIRST_DAY, LAST_DAY)
+    fields['d'] = {'type': ':Date', 'value': date_text(day)}
+    ranged = pick(*YEAR_RANGE)
+    put(bits, ranged, *YEAR_RANGE)
+    fields['r'] = {'type': ':Date', 'value': date_text(ranged)}
+    moment = pick(0, 86399999)
+    put(bits, moment, 0, 86399999)
+    fields['t'] = {'type': ':Time', 'value': time_text(moment)}
+    week = pick(FIRST_WEEK, LAST_WEEK)
+    put(bits, week, FIRST_WEEK, LAST_WEEK)
+    fields['w'] = {'type': ':YearWeek', 'value': week_text(week)}
+    if rng.random() < 0.3:
+        bits.put(0, 1)
+        fields['m'] = {'type': ':Nothing'}
+    else:
+        month = pick(FIRST_MONTH, LAST_MONTH)
+        bits.put(1, 1)
+        put(bits, month, FIRST_MONTH, LAST_MONTH)
+        fields['m'] = {'type': ':YearMonth', 'value': month_text(month)}
+    instant = pick(FIRST_MILLISECOND, LAST_MILLISECOND)
+    put(bits, instant, FIRST_MILLISECOND, LAST_MILLISECOND)
+    fields['i'] = {'type': ':Instant', 'value': date_time_text(instant) + 'Z'}
+    local = pick(FIRST_MILLISECOND, LAST_MILLISECOND)
+    put(bits, local, FIRST_MILLISECOND, LAST_MILLISECOND)
+    fields['l'] = {'type': ':DateTime', 'value': date_time_text(local)}
+    # Parts of one sign; a zero part goes with either.
+    negative = rng.random() < 0.5
+    parts = [abs(signed(bound)) * (-1 if negative else 1) if rng.random() < 0.8 else 0 for bound in DURATION_BOUNDS]
+    for part, bound in zip(parts, DURATION_BOUNDS):
+        put(bits, part, -bound, bound)
+    fields['span'] = {'type': ':Duration', 'value': duration_text(*parts)}
+    exact = pick(*EXACT_RANGE)
+    put(bits, exact, *EXACT_RANGE)
+    fields['exact'] = {'type': ':Duration', 'value': duration_text(0, 0, exact)}
+    negative = rng.random() < 0.5
+    calendar = [abs(signed(bound)) * (-1 if negative else 1) for bound in DURATION_BOUNDS[:2]]
+    for part, bound in zip(calendar, DURATION_BOUNDS):
+        put(bits, part, -bound, bound)
+    fields['cal'] = {'type': ':Duration', 'value': duration_text(calendar[0], calendar[1], 0)}
+    items = []
+    count = rng.randrange(3)
+    bits.put(count, 2)
+    for _ in range(count):
+        if rng.random() < 0.5:
+            bits.put(0, 1)
+            value = pick(FIRST_DAY, LAST_DAY)
+            put(bits, value, FIRST_DAY, LAST_DAY)
+            items.append({'type': ':Date', 'value': date_text(value)})
+        else:
+            bits.put(1, 1)
+            value = pick(0, 86399999)
+            put(bits, value, 0, 86399999)
+            items.append({'type': ':Time', 'value': time_text(value)})
+    fields['list'] = {'type': ':List', 'items': items}
+    return {'type': ':Moment', 'entries': [{'key': key, 'value': fields[key]} for key in sorted(fields)]}, bits.hex()
 
 
 DELTA_SCHEMA = """schema :Part as {
@@ -987,6 +1124,24 @@ def main():
             data = bytes(mutated[:rng.randrange(len(mutated) + 1)] if rng.random() < 0.3 else mutated)
         cases.append((f'fuzz-{index}', {'sources': [SCHEMA], 'root': 'Sample', 'decode': data.hex()}))
         generated.append((('Sample', 'decode', data.hex(), '', None), None))
+    # Date and time fields: the oracle's bytes, and random and mutated bytes that decode alike in both ports.
+    temporal_encoded = []
+    temporal_cases = []
+    for index in range(options.count):
+        value, data = temporal_sample(rng)
+        temporal_encoded.append(bytes.fromhex(data))
+        identifier = f'temporal-{index}'
+        expected[identifier] = data
+        temporal_cases.append((identifier, {'sources': [TEMPORAL_SCHEMA], 'root': 'Moment', 'encode': value, 'decode': data}))
+    for index in range(options.count):
+        if index % 2:
+            data = bytes(rng.randrange(256) for _ in range(rng.randrange(60)))
+        else:
+            mutated = bytearray(rng.choice(temporal_encoded))
+            for _ in range(rng.randrange(1, 4)):
+                mutated[rng.randrange(len(mutated))] ^= 1 << rng.randrange(8)
+            data = bytes(mutated)
+        temporal_cases.append((f'temporal-fuzz-{index}', {'sources': [TEMPORAL_SCHEMA], 'root': 'Moment', 'decode': data.hex()}))
     deltas = {}
     bases = []
     for index in range(options.count):
@@ -1057,8 +1212,10 @@ def main():
         keyed_fuzz_corpus.write_text(suite([case for case in keyed_cases if case[0].startswith('keyed-fuzz-')]))
         id_corpus = temporary / 'ids.md'
         id_corpus.write_text(suite(identity_cases))
+        temporal_corpus = temporary / 'temporal.md'
+        temporal_corpus.write_text(suite(temporal_cases))
         observations = {}
-        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (id_corpus, 'ids'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
+        for source, name in ((corpus, 'exchange'), (keyed_corpus, 'keyed'), (keyed_fuzz_corpus, 'keyed-fuzz'), (id_corpus, 'ids'), (temporal_corpus, 'temporal'), (ROOT / 'conformance/suites/api/schemas.md', 'corpus')):
             requests = temporary / f'{name}-requests.json'
             subprocess.run([sys.executable, 'conformance/runner/main.py', 'requests', '--corpus', str(source), '--output', str(requests)], cwd=ROOT, check=True, stdout=subprocess.DEVNULL)
             for port, adapter in adapters.items():
@@ -1076,12 +1233,12 @@ def main():
         if 'TypeScript' in lines and lines['TypeScript'][position] != lines['C#'][position]:
             failures.append(f'generated {request[0]} {request[1]} {request[2]}: C# {lines["C#"][position]}, TypeScript {lines["TypeScript"][position]}')
     generated_accepted = sum(line.startswith('ok') for (_, wanted), line in zip(generated, lines['C#']) if wanted is None)
-    for name in ('exchange', 'keyed', 'keyed-fuzz', 'ids', 'corpus'):
+    for name in ('exchange', 'keyed', 'keyed-fuzz', 'ids', 'temporal', 'corpus'):
         different = compare(observations[('csharp', name)], observations[('swift', name)])
         if different:
             failures.append(f'{name}: {len(different)} observations differ, first {different[0]}: ' + difference(normalized(observations[("csharp", name)][different[0]]), normalized(observations[("swift", name)][different[0]])))
     def schema_of(port, identifier):
-        group = 'ids' if identifier.startswith('ids-') else 'keyed-fuzz' if identifier.startswith('keyed-fuzz-') else 'keyed' if identifier.startswith('keyed-') else 'exchange'
+        group = 'ids' if identifier.startswith('ids-') else 'temporal' if identifier.startswith('temporal-') else 'keyed-fuzz' if identifier.startswith('keyed-fuzz-') else 'keyed' if identifier.startswith('keyed-') else 'exchange'
         for key, value in observations[(port, group)].items():
             if key.endswith('/' + identifier):
                 return value['schema']
@@ -1128,6 +1285,7 @@ def main():
     accepted = sum('value' in schema_of('csharp', f'fuzz-{index}').get('decoded', {}) for index in range(options.count))
     accepted_keyed = sum('value' in schema_of('csharp', f'keyed-fuzz-{index}').get('decoded', {}) for index in range(options.count))
     accepted_deltas = sum('value' in schema_of('csharp', f'delta-fuzz-{index}').get('decoded', {}) for index in range(options.count))
+    accepted_temporal = sum('value' in schema_of('csharp', f'temporal-fuzz-{index}').get('decoded', {}) for index in range(options.count))
     # Negative controls: the comparison notices a changed byte, and a mutated value would not pass as equal.
     if not compare({'a': {'bytes': '00'}}, {'a': {'bytes': '01'}}) or not compare({'a': 1}, {}):
         failures.append('The comparison misses differences.')
@@ -1140,6 +1298,7 @@ def main():
         print('\n'.join(failures[:20]), file=sys.stderr)
         return 1
     print(f'Schema bytes verified: {options.count} encodings in both ports, {options.count} fuzzed inputs with equal results ({accepted} accepted), {options.count} deltas, {options.count} fuzzed deltas ({accepted_deltas} accepted), {len(observations[("csharp", "corpus")])} corpus cases.')
+    print(f'Date and time fields verified: {options.count} encodings in both ports, {options.count} fuzzed inputs with equal results ({accepted_temporal} accepted).')
     print(f'Keyed lists verified: {options.count} deltas in both ports, {options.count} fuzzed deltas with equal results ({accepted_keyed} accepted).')
     id_texts = [accepted for _, _, texts in identities.values() for accepted in texts]
     refused = sum(item is None for ids, _, _ in identities.values() for item in ids)

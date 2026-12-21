@@ -324,6 +324,8 @@ enum GesLayoutKind {
     case disc
     case handle
     case handleMap
+    // A date and time value (specs/Schemas.md#date-and-time): a scalar count with its range, or the parts of a Duration in corners.
+    case temporal
 }
 
 // A class, because a list's element and a union's alternatives nest encodings.
@@ -390,6 +392,11 @@ final class GesLayoutEncoding {
 
     // The projection a handle reads through, empty for the full state; the JSON names it where a network lists its stores.
     var projection = ""
+
+    // A date and time value: its type, the lower and upper count of a scalar type, and the form of a Duration.
+    var temporalKind = GesSchemaTypeKind.nothing
+    var upper: Int64 = 0
+    var durationForm = GesSchemaDurationForm.full
 }
 
 // Builds the layout from bound schemas. Each reached schema is bound on its own, and a nested schema appears in its parent
@@ -846,6 +853,26 @@ enum GesSchemaLayoutBuilder {
             index = bound.nodes[index].next
             encoding.element = field(bound, &index, "[]", type.element)
             return encoding
+        case .duration:
+            // The parts the form holds, each an integer with its range.
+            encoding.kind = .temporal
+            encoding.temporalKind = type.kind
+            encoding.durationForm = type.durationForm
+            index += 1
+            while index < node.next {
+                let part = GesLayoutEncoding()
+                number(bound.nodes[index], .number, .none, nil, nil, part)
+                encoding.corners.append(GesLayoutField(name: bound.infos[index].name, path: bound.infos[index].path, encoding: part))
+                index += 1
+            }
+            return encoding
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth:
+            // The count in `width` bits as the index above `lower`.
+            encoding.kind = .temporal
+            encoding.temporalKind = type.kind
+            encoding.lower = node.lower
+            encoding.upper = node.lower + Int64(node.maxIndex)
+            encoding.width = node.width
         case .reference:
             encoding.kind = .schema
             encoding.schema = bound.infos[index].schemaName

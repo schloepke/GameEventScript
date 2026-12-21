@@ -553,6 +553,8 @@ final class GesResolvedType {
     var exact = false
     // The form of an id of several values, which this Text holds the canonical text of; nil for any other type.
     var idForm: GesIdForm?
+    // The parts a `:Duration` holds; a date and time type's bounds are counts (specs/Schemas.md#date-and-time).
+    var durationForm = GesSchemaDurationForm.full
 
     // Whether a Text was written `untrimmed` (specs/Schemas.md#untrimmed-text).
     var untrimmed = false
@@ -644,11 +646,13 @@ struct GesResolvedDefault: Sendable {
     var kind = GesSchemaDefaultKind.number
     var value = GesSchemaDecimal(0, 0)
     var boolean = false
-    /// The tag without `#`, the sibling field, or the text of a text literal.
+    /// The tag without `#`, the sibling field, or the text of a text literal; for a date and time field its canonical text.
     var name = ""
     /// The fields a record literal names, which every copy of the field taken with `with` shares.
     var record: GesResolvedRecord?
     var offset = 0
+    /// The date and time type a text default of such a field holds, whose value it is; nil for every other default.
+    var temporal: GesSchemaTypeKind?
 }
 
 /// A field a record literal names, with its default-like value: a number, a Boolean, a tag, a text, or again a record literal.
@@ -1458,6 +1462,8 @@ final class GesFileScope {
             let text = written.text!
             if let longest = type.max, text.utf8.count > longest { throw error(Code.invalidDefault, written.offset, "The text default is longer than \(longest) bytes.") }
             return GesResolvedDefault(kind: .text, name: text, offset: written.offset)
+        case let temporal where temporal.isTemporal && written.text != nil:
+            return try temporalDefault(type, written.text!, written.offset)
         case .number, .percentage, .quantity:
             guard let value = written.value else { break }
             let resolved = try resolveValue(value, type.unit, type.kind == .percentage, bound: false)!
@@ -1473,6 +1479,22 @@ final class GesFileScope {
             break
         }
         throw error(Code.invalidDefault, written.offset, "A \(type.kind.rawValue) field takes no such default; a sibling field of its type can be one.")
+    }
+
+    /// A date and time default: a text in a form of the type within the field, kept as its canonical text.
+    private func temporalDefault(_ type: GesResolvedType, _ text: String, _ offset: Int) throws -> GesResolvedDefault {
+        guard let canonical = GesSchemaTemporal.canonical(type.kind, text) else { throw error(Code.invalidDefault, offset, "'\(text)' is no text of a \(type.kind.rawValue).") }
+        let lower = type.constraints.lower.map { GesSchemaTemporal.count($0.value) }
+        let upper = type.constraints.upper.map { GesSchemaTemporal.count($0.value) }
+        if type.kind == .duration {
+            let parts = GesTemporalText.readDuration(canonical)!
+            if GesSchemaTemporal.breaks(type.durationForm, lower, upper, parts.months, parts.days, parts.milliseconds) {
+                throw error(Code.invalidDefault, offset, "The default '\(text)' lies outside the field's Duration.")
+            }
+        } else if let count = GesSchemaTemporal.read(type.kind, canonical), lower.map({ count < $0 }) == true || upper.map({ count > $0 }) == true {
+            throw error(Code.invalidDefault, offset, "A default lies within the field's range.")
+        }
+        return GesResolvedDefault(kind: .text, name: canonical, offset: offset, temporal: type.kind)
     }
 
     func resolveRecordDefaults() throws {
@@ -1505,6 +1527,7 @@ final class GesFileScope {
             case .tag: takes = value.tag != nil
             case .text: takes = value.text != nil
             case .number, .percentage, .quantity: takes = value.value != nil
+            case let temporal where temporal.isTemporal: takes = value.text != nil
             default: takes = false
             }
             if !takes {
@@ -1748,6 +1771,7 @@ final class GesFileScope {
         )
         copy.exact = type.exact
         copy.idForm = type.idForm
+        copy.durationForm = type.durationForm
         copy.untrimmed = type.untrimmed
         copy.depth = type.depth
         copy.handle = type.handle
@@ -1851,6 +1875,46 @@ final class GesFileScope {
         return try resolveType(type, all)
     }
 
+    /// A date and time type with its ISO text bounds as counts: each in a form of the type, within its range, the lower below
+    /// the upper; only an exact Duration takes a range, of its milliseconds (specs/Schemas.md#date-and-time).
+    private func resolveTemporal(_ type: GesSchemaTypeSyntax) throws -> GesResolvedType {
+        var constraints = GesResolvedConstraints()
+        if let from = type.constraints.lower {
+            if type.kind == .duration && type.durationForm != .exact {
+                throw error(Code.invalidRange, from.offset, "Only an exact Duration has a range: :Duration exact between 'from' and 'to'.")
+            }
+            let lower = try temporalBound(type.kind, from)
+            let upper = try temporalBound(type.kind, type.constraints.upper!)
+            if GesSchemaTemporal.count(lower.value) >= GesSchemaTemporal.count(upper.value) { throw error(Code.invalidRange, from.offset, "A lower bound is below its upper bound.") }
+            constraints.lower = lower
+            constraints.upper = upper
+        }
+        let resolved = GesResolvedType(
+            kind: type.kind,
+            unit: .none,
+            tags: nil,
+            max: nil,
+            element: nil,
+            constraints: constraints,
+            axes: nil,
+            reference: nil,
+            referenceName: "",
+            offset: type.offset
+        )
+        resolved.durationForm = type.durationForm
+        return resolved
+    }
+
+    private func temporalBound(_ kind: GesSchemaTypeKind, _ bound: GesSchemaValueSyntax) throws -> GesResolvedValue {
+        let name = kind == .duration ? "an exact Duration" : "a " + kind.rawValue
+        guard let text = bound.quoted else {
+            let example = GesSchemaTemporal.write(kind, kind == .duration ? 0 : GesSchemaTemporal.lower(kind))
+            throw error(Code.invalidBound, bound.offset, "A bound of \(name) is its ISO text in quotes, such as '\(example)'.")
+        }
+        guard let count = GesSchemaTemporal.read(kind, text) else { throw error(Code.invalidBound, bound.offset, "'\(text)' is no text of \(name).") }
+        return GesResolvedValue(value: GesSchemaDecimal(count, 0), offset: bound.offset)
+    }
+
     private func resolveType(_ type: GesSchemaTypeSyntax, _ all: [String: GesResolvedDeclaration]) throws -> GesResolvedType {
         if type.kind == .handle {
             let handle = try self.handle(type.name, type.offset)
@@ -1878,6 +1942,7 @@ final class GesFileScope {
             resolved.whenTags = try whenTags(type.whenTags)
             return resolved
         }
+        if type.kind.isTemporal { return try resolveTemporal(type) }
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if type.kind == .reference, let tagSet = tagSets[type.name] {
             if tagSet.kind == .union {
@@ -2532,6 +2597,13 @@ enum GesSchemaCanonical {
             writeUnion(type.element!, &output, untrimmed: untrimmed)
             output += ")"
             if let max = type.max { output += " max \(max)" }
+        case let temporal where temporal.isTemporal:
+            output += type.kind.rawValue
+            if type.durationForm != .full { output += type.durationForm == .exact ? " exact" : " calendar" }
+            if let lower = type.constraints.lower, let upper = type.constraints.upper {
+                output += " between " + GesText.quoted(GesSchemaTemporal.write(type.kind, GesSchemaTemporal.count(lower.value)))
+                output += " " + GesText.quoted(GesSchemaTemporal.write(type.kind, GesSchemaTemporal.count(upper.value)))
+            }
         default: output += type.kind.rawValue
         }
     }

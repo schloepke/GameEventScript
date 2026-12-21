@@ -511,6 +511,13 @@ internal static class GesBridgeValueConverter
         if (type == typeof(GesBox)) return value => ((GesBox)value!).ToValue(unit);
         if (type == typeof(GesDisc)) return value => ((GesDisc)value!).ToValue(unit);
         if (type == typeof(GesPoly)) return value => value is null ? GesValue.GesNothing() : ((GesPoly)value).ToValue(unit);
+        if (type == typeof(GesInstant)) return value => GesValue.GesInstant((GesInstant)value!);
+        if (type == typeof(GesDateTime)) return value => GesValue.GesDateTime((GesDateTime)value!);
+        if (type == typeof(GesDate)) return value => GesValue.GesDate((GesDate)value!);
+        if (type == typeof(GesTime)) return value => GesValue.GesTime((GesTime)value!);
+        if (type == typeof(GesYearWeek)) return value => GesValue.GesYearWeek((GesYearWeek)value!);
+        if (type == typeof(GesYearMonth)) return value => GesValue.GesYearMonth((GesYearMonth)value!);
+        if (type == typeof(GesDuration)) return value => GesValue.GesDuration((GesDuration)value!);
         if (type == typeof(GameEventScriptMessage))
             return value =>
             {
@@ -573,6 +580,13 @@ internal static class GesBridgeValueConverter
         if (type == typeof(GesVector)) return Shape(value => GesVector.FromValue(value, unit));
         if (type == typeof(GesBox)) return Shape(value => GesBox.FromValue(value, unit));
         if (type == typeof(GesDisc)) return Shape(value => GesDisc.FromValue(value, unit));
+        if (type == typeof(GesInstant)) return Shape(value => value.AsInstant());
+        if (type == typeof(GesDateTime)) return Shape(value => value.AsDateTime());
+        if (type == typeof(GesDate)) return Shape(value => value.AsDate());
+        if (type == typeof(GesTime)) return Shape(value => value.AsTime());
+        if (type == typeof(GesYearWeek)) return Shape(value => value.AsYearWeek());
+        if (type == typeof(GesYearMonth)) return Shape(value => value.AsYearMonth());
+        if (type == typeof(GesDuration)) return Shape(value => value.AsDuration());
         if (type == typeof(GesPoly)) return Shape(value => GesPoly.FromValue(value, unit));
         if (type.IsClass && type.GetCustomAttribute<GesTypeAttribute>() is not null)
             return (in GesValue value, out object? result) =>

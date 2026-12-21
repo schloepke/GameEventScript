@@ -404,7 +404,7 @@ internal static class GesSchemaLayoutJson
     private static void Encoding(Writer json, GesLayoutEncoding encoding)
     {
         json.BeginValueObject();
-        json.String("kind", encoding.Poly ? "poly" : Kind(encoding.Kind));
+        json.String("kind", encoding.Poly ? "poly" : encoding.Kind == GesLayoutKind.Temporal ? TemporalName(encoding.TemporalKind) : Kind(encoding.Kind));
         if (encoding.Named.Length > 0) json.String("named", encoding.Named);
         switch (encoding.Kind)
         {
@@ -520,6 +520,17 @@ internal static class GesSchemaLayoutJson
                 json.Key("value");
                 Field(json, encoding.Element!, member: false, value: true);
                 break;
+            case GesLayoutKind.Temporal when encoding.TemporalKind == GesSchemaTypeKind.Duration:
+                json.String("form", DurationFormName(encoding.DurationForm));
+                json.BeginArray("parts");
+                foreach (var part in encoding.Corners) Field(json, part, member: false);
+                json.EndArray();
+                break;
+            case GesLayoutKind.Temporal:
+                json.Number("lower", encoding.Lower);
+                json.Number("upper", encoding.Upper);
+                json.Number("width", encoding.Width);
+                break;
             case GesLayoutKind.Union:
                 json.Number("width", encoding.Width);
                 json.BeginArray("alternatives");
@@ -530,6 +541,20 @@ internal static class GesSchemaLayoutJson
 
         json.EndObject();
     }
+
+    // The encoding kind of a date and time type: its name with a lowercase first letter, such as `dateTime`.
+    internal static string TemporalName(GesSchemaTypeKind kind)
+    {
+        var name = kind.ToString();
+        return char.ToLowerInvariant(name[0]) + name.Substring(1);
+    }
+
+    internal static string DurationFormName(GesSchemaDurationForm form) => form switch
+    {
+        GesSchemaDurationForm.Exact => "exact",
+        GesSchemaDurationForm.Calendar => "calendar",
+        _ => "full"
+    };
 
     private static string Kind(GesLayoutKind kind) => kind switch
     {

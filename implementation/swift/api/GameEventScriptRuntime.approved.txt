@@ -1762,6 +1762,7 @@ symbol {"access":"public","declaration":"let diagnostic: GesDiagnostic","kind":"
 symbol {"access":"public","declaration":"let diagnostic: GesDiagnostic?","kind":"swift.property","path":"GameEventScriptRuntime.GesExecutionResult.diagnostic"}
 symbol {"access":"public","declaration":"let diagnostics: [GesDiagnostic]","kind":"swift.property","path":"GameEventScriptRuntime.GesDynamicLinkError.diagnostics"}
 symbol {"access":"public","declaration":"let diagnostics: [GesStoreDiagnostic]","kind":"swift.property","path":"GameEventScriptRuntime.GesStoreError.diagnostics"}
+symbol {"access":"public","declaration":"let durationForm: GesSchemaDurationForm","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.durationForm"}
 symbol {"access":"public","declaration":"let element: [GesSchemaType]","kind":"swift.property","path":"GameEventScriptRuntime.GesSchemaType.element"}
 symbol {"access":"public","declaration":"let emittedMessages: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesExecutionResult.emittedMessages"}
 symbol {"access":"public","declaration":"let emittedMessages: Int","kind":"swift.property","path":"GameEventScriptRuntime.GesStartResult.emittedMessages"}

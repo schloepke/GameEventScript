@@ -565,6 +565,9 @@ internal sealed class GesResolvedType
 
     internal GesResolvedConstraints Constraints { get; init; } = new();
 
+    // The parts a `:Duration` holds; a date and time type's bounds are counts (specs/Schemas.md#date-and-time).
+    internal GesSchemaDurationForm DurationForm { get; init; }
+
     internal GesResolvedAxis[]? Axes { get; init; }
 
     internal GesResolvedDeclaration? Reference { get; set; }
@@ -726,8 +729,11 @@ internal sealed class GesResolvedDefault
 
     internal bool Boolean { get; init; }
 
-    // The tag without '#', the sibling field, or the text of a text literal.
+    // The tag without '#', the sibling field, or the text of a text literal; for a date and time field its canonical text.
     internal string Name { get; init; } = "";
+
+    // The date and time type a text default of such a field holds, whose value it is; null for every other default.
+    internal GesSchemaTypeKind? Temporal { get; init; }
 
     internal int Offset { get; init; }
 }
@@ -1567,6 +1573,8 @@ internal sealed partial class GesFileScope
                 if (type.Max is { } longest && System.Text.Encoding.UTF8.GetByteCount(text) > longest)
                     throw Error(Code.InvalidDefault, written.Offset, $"The text default is longer than {longest} bytes.");
                 return new GesResolvedDefault { Kind = GesSchemaDefaultKind.Text, Name = text, Offset = written.Offset };
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal) && written.Text is { } iso:
+                return TemporalDefault(type, iso, written.Offset);
             case GesSchemaTypeKind.Number or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Quantity when written.Value is { } value:
                 var resolved = ResolveValue(value, type.Unit, type.Kind == GesSchemaTypeKind.Percentage, bound: false)!;
                 GesSchemaBinder.CheckDefault(this, type.Constraints, resolved.Value, written.Offset, null);
@@ -1581,6 +1589,24 @@ internal sealed partial class GesFileScope
             default:
                 throw Error(Code.InvalidDefault, written.Offset, $"A {type.Kind} field takes no such default; a sibling field of its type can be one.");
         }
+    }
+
+    // A date and time default: a text in a form of the type within the field, kept as its canonical text.
+    private GesResolvedDefault TemporalDefault(GesResolvedType type, string text, int offset)
+    {
+        var canonical = GesSchemaTemporal.Canonical(type.Kind, text) ?? throw Error(Code.InvalidDefault, offset, $"'{text}' is no text of a {type.Kind}.");
+        long? lower = type.Constraints.Lower is { } from ? GesSchemaTemporal.Count(from.Value) : null;
+        long? upper = type.Constraints.Upper is { } to ? GesSchemaTemporal.Count(to.Value) : null;
+        if (type.Kind == GesSchemaTypeKind.Duration)
+        {
+            GesTemporalText.ReadDuration(canonical, out var months, out var days, out var milliseconds);
+            if (GesSchemaTemporal.Breaks(type.DurationForm, lower, upper, months, days, milliseconds))
+                throw Error(Code.InvalidDefault, offset, $"The default '{text}' lies outside the field's Duration.");
+        }
+        else if (GesSchemaTemporal.Read(type.Kind, canonical) is var count && (count < lower || count > upper))
+            throw Error(Code.InvalidDefault, offset, "A default lies within the field's range.");
+
+        return new GesResolvedDefault { Kind = GesSchemaDefaultKind.Text, Name = canonical, Temporal = type.Kind, Offset = offset };
     }
 
     internal void ResolveRecordDefaults()
@@ -1616,6 +1642,7 @@ internal sealed partial class GesFileScope
                 GesSchemaTypeKind.Tag => value.Tag is not null,
                 GesSchemaTypeKind.Text => value.Text is not null,
                 GesSchemaTypeKind.Number or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Quantity => value.Value is not null,
+                var temporal when GesSchemaTypeNames.IsTemporal(temporal) => value.Text is not null,
                 _ => false
             };
             if (!takes)
@@ -1926,6 +1953,7 @@ internal sealed partial class GesFileScope
         Element = type.Element is { } element ? Array.ConvertAll(element, item => Relocate(item, offset)) : null,
         Depth = type.Depth,
         Constraints = Relocate(type.Constraints, offset),
+        DurationForm = type.DurationForm,
         Axes = type.Axes is { } axes ? Array.ConvertAll(axes, axis => new GesResolvedAxis { Axis = axis.Axis, Constraints = Relocate(axis.Constraints, offset) }) : null,
         Reference = type.Reference,
         Handle = type.Handle,
@@ -2051,6 +2079,8 @@ internal sealed partial class GesFileScope
             };
         }
 
+        if (GesSchemaTypeNames.IsTemporal(type.Kind)) return ResolveTemporal(type);
+
         // A named tag set stands for a Tag with its members; only its name differs, which belongs to no hash.
         if (type.Kind == GesSchemaTypeKind.Reference && _tagSets.TryGetValue(type.Name, out var tagSet))
             return tagSet.Kind != GesSchemaDeclarationKind.Union ? new GesResolvedType { Kind = GesSchemaTypeKind.Tag, Tags = tagSet.Tags, TagSet = tagSet.Name, Offset = type.Offset }
@@ -2135,6 +2165,32 @@ internal sealed partial class GesFileScope
             EntryList = type.EntryList,
             Offset = type.Offset
         };
+    }
+
+    // A date and time type with its ISO text bounds as counts: each in a form of the type, within its range, the lower below the
+    // upper; only an exact Duration takes a range, of its milliseconds (specs/Schemas.md#date-and-time).
+    private GesResolvedType ResolveTemporal(GesSchemaTypeSyntax type)
+    {
+        GesResolvedValue? lower = null;
+        GesResolvedValue? upper = null;
+        if (type.Constraints.Lower is { } from)
+        {
+            if (type.Kind == GesSchemaTypeKind.Duration && type.DurationForm != GesSchemaDurationForm.Exact)
+                throw Error(Code.InvalidRange, from.Offset, "Only an exact Duration has a range: :Duration exact between 'from' and 'to'.");
+            lower = TemporalBound(type.Kind, from);
+            upper = TemporalBound(type.Kind, type.Constraints.Upper!);
+            if (GesSchemaTemporal.Count(lower.Value) >= GesSchemaTemporal.Count(upper.Value)) throw Error(Code.InvalidRange, from.Offset, "A lower bound is below its upper bound.");
+        }
+
+        return new GesResolvedType { Kind = type.Kind, DurationForm = type.DurationForm, Constraints = new GesResolvedConstraints { Lower = lower, Upper = upper }, Offset = type.Offset };
+    }
+
+    private GesResolvedValue TemporalBound(GesSchemaTypeKind kind, GesSchemaValueSyntax bound)
+    {
+        var name = kind == GesSchemaTypeKind.Duration ? "an exact Duration" : "a " + kind;
+        if (bound.Quoted is not { } text) throw Error(Code.InvalidBound, bound.Offset, $"A bound of {name} is its ISO text in quotes, such as '{GesSchemaTemporal.Write(kind, kind == GesSchemaTypeKind.Duration ? 0 : GesSchemaTemporal.Lower(kind))}'.");
+        if (GesSchemaTemporal.Read(kind, text) is not { } count) throw Error(Code.InvalidBound, bound.Offset, $"'{text}' is no text of {name}.");
+        return new GesResolvedValue { Value = new GesSchemaDecimal(count, 0), Offset = bound.Offset };
     }
 
     // The tags of a `when` clause in written order, each once.
@@ -2717,6 +2773,12 @@ internal static class GesSchemaCanonical
                 if (type.Versioned) builder.Append('~');
                 if (type.Within is { } within) builder.Append(" in ").Append(within.Name);
                 WriteWhen(type, builder);
+                break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                builder.Append(type.Kind.ToString());
+                if (type.DurationForm != GesSchemaDurationForm.Full) builder.Append(type.DurationForm == GesSchemaDurationForm.Exact ? " exact" : " calendar");
+                if (type.Constraints.Lower is { } lower)
+                    builder.Append(" between ").Append(Quoted(GesSchemaTemporal.Write(type.Kind, GesSchemaTemporal.Count(lower.Value)))).Append(' ').Append(Quoted(GesSchemaTemporal.Write(type.Kind, GesSchemaTemporal.Count(type.Constraints.Upper!.Value))));
                 break;
             case GesSchemaTypeKind.Map when type.Handle is { } key:
                 builder.Append("Map(@").Append(key.Name).Append(" -> ");

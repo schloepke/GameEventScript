@@ -200,6 +200,50 @@ public sealed class GameEventScriptExternalTypeTests
         Assert.AreEqual(2L, done!.Arguments[0].AsInteger());
     }
 
+    [GesType("Shift")]
+    private sealed class ShiftValue
+    {
+        [GesConstruct]
+        public ShiftValue([GesParam("day", "Date")] GesDate day, [GesParam("start", "Time")] GesTime start, [GesParam("length", "Duration")] GesDuration length)
+        {
+            Day = day;
+            Start = start;
+            Length = length;
+        }
+
+        [GesField("day", "Date")]
+        public GesDate Day { get; }
+
+        [GesField("start", "Time")]
+        public GesTime Start { get; }
+
+        [GesField("length", "Duration")]
+        public GesDuration Length { get; }
+
+        [GesField("begins", "DateTime")]
+        public GesDateTime? Begins => new GesDateTime(Day, Start);
+    }
+
+    [TestMethod]
+    public void DateAndTimeFieldsAndParametersConvertExactly()
+    {
+        var registry = GesBridgeExternalTypeRegistry.Create(typeof(ShiftValue));
+        var program = new GesProgramBuilder()
+            .WithExternalTypeCatalog(registry)
+            .AddScript("on Start {\n  let shift be :Shift(day: :Date(\"2026-12-16\"), start: :Time(\"08:00\"), length: :Duration(\"PT8H\"))\n  emit Done(day: shift.day, start: shift.start, length: shift.length, begins: shift.begins)\n}")
+            .Compile();
+        var host = GameEventScriptHost.CreateBuilder().WithExternalTypeRegistry(registry).Build().StartForTest();
+        host.Load(program);
+        GameEventScriptMessage? done = null;
+        host.Subscribe("Done", ["day", "start", "length", "begins"], (message, _) => done = message);
+        Assert.IsTrue(host.Receive(Create("Start")));
+        Assert.AreEqual(GesExecutionState.Completed, host.RunToCompletion().State);
+        Assert.AreEqual(GesDate.Parse("2026-12-16"), done!.Arguments[0].AsDate());
+        Assert.AreEqual(GesTime.Parse("08:00"), done.Arguments[1].AsTime());
+        Assert.AreEqual(GesDuration.Parse("PT8H"), done.Arguments[2].AsDuration());
+        Assert.AreEqual(GesDateTime.Parse("2026-12-16T08:00"), done.Arguments[3].AsDateTime());
+    }
+
     [GesType("Crate")]
     private sealed class CrateValue
     {

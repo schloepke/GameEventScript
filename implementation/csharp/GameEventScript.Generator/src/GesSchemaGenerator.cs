@@ -152,6 +152,7 @@ public static class GesSchemaGenerator
                 $"The models live in the namespace of the wire code ('{options.Models}'), where a wire record and the model of its schema would share a name; generate them into different namespaces.");
         CheckMessageSuffix(options.MessageSuffix);
         layout = GesSchemaLayoutBuilder.Build(set, roots, parameters, options.MessageSuffix);
+        foreach (var type in layout.Types) RefuseTemporal(type.Fields);
         // TypeScript code binds a network from its layout, which holds the store views as further roots; the code declares them too.
         string? networkLayout = null;
         if (options.Language == GesSchemaLanguage.TypeScript && layout.Networks.Count > 0)
@@ -304,6 +305,37 @@ public static class GesSchemaGenerator
         return GesCodeFiles.Split(document, options.Split, Source, set.HandleSourceName, files => Manifest(options, model: true, layout.Roots, root => (layout.Type(root).Hash, null), [], files));
     }
 
+    // Code for date and time fields is not generated yet; their layouts describe them (specs/Schemas.md#date-and-time).
+    private static void RefuseTemporal(List<GesLayoutField> fields)
+    {
+        foreach (var field in fields) RefuseTemporal(field);
+    }
+
+    private static void RefuseTemporal(GesLayoutField field)
+    {
+        var encoding = field.Encoding;
+        if (encoding.Kind == GesLayoutKind.Temporal) throw Temporal(encoding.TemporalKind, field.Path);
+        if (encoding.Element is { } element) RefuseTemporal(element);
+        RefuseTemporal(encoding.Alternatives);
+        RefuseTemporal(encoding.IdFields);
+    }
+
+    private static void RefuseTemporal(List<GesModelField> fields)
+    {
+        foreach (var field in fields) RefuseTemporal(field);
+    }
+
+    private static void RefuseTemporal(GesModelField field)
+    {
+        var value = field.Value;
+        if (value.Kind == GesModelKind.Temporal) throw Temporal(value.Temporal, field.Path);
+        if (value.Element is { } element) RefuseTemporal(element);
+        RefuseTemporal(value.Alternatives);
+    }
+
+    private static GesGeneratorException Temporal(GesSchemaTypeKind kind, string path)
+        => new(GesGeneratorException.Unsupported, $"Generated code does not support the {kind} at '{path}' yet; `ges schema layout` describes date and time fields.");
+
     // How many leading components of the namespace another generation declares: those of ExtendNamespace, which is Swift's
     // alone, whose namespaces are enums, and must lead the namespace.
     private static int CheckExtendNamespace(GesSchemaGenerateOptions options)
@@ -331,6 +363,7 @@ public static class GesSchemaGenerator
         if (options.Models is not null) throw new GesGeneratorException(GesGeneratorException.Usage, "Models concern wire code, which shares their types; models do not name another namespace.");
         if (options.Language == GesSchemaLanguage.TypeScript) GesTypeScriptModelEmitter.CheckModelOptions(options);
         layout = GesModelLayoutBuilder.Build(set, roots, options.MessageSuffix);
+        foreach (var type in layout.Types) RefuseTemporal(type.Fields);
         if (options.UseModels.Count > 0) UseModels(set, layout, options);
         // Reading documents converts through the plain values, and stores read documents.
         var effective = (options.Documents || options.Stores) && !(options.Values && options.Documents)

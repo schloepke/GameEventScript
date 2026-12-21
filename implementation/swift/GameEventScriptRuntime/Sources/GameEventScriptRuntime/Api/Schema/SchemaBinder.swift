@@ -801,6 +801,29 @@ enum GesSchemaBinder {
             node.width = 1
         case .number, .percentage, .quantity:
             try number(build.parameters, scope, type.constraints, type.offset, &node)
+        case .duration:
+            // Each part the form holds, an integer over its bound; an exact Duration's milliseconds over its range.
+            node.kind = .group
+            for part in 0..<3 where GesSchemaTemporal.holds(type.durationForm, part) {
+                let bound = GesSchemaTemporal.partBounds[part]
+                var range = GesResolvedConstraints()
+                range.integer = true
+                if part == 2, let lower = type.constraints.lower, let upper = type.constraints.upper {
+                    range.lower = GesResolvedValue(value: lower.value, offset: type.offset)
+                    range.upper = GesResolvedValue(value: upper.value, offset: type.offset)
+                } else {
+                    range.lower = GesResolvedValue(value: GesSchemaDecimal(-bound, 0), offset: type.offset)
+                    range.upper = GesResolvedValue(value: GesSchemaDecimal(bound, 0), offset: type.offset)
+                }
+                try addAxis(&build, scope, GesSchemaTemporal.partNames[part], range, path, type.offset)
+            }
+        case let temporal where temporal.isTemporal:
+            // The count as an integer with a range: `between`, or the full range of the type (specs/Schemas.md#date-and-time).
+            var counts = GesResolvedConstraints()
+            counts.integer = true
+            counts.lower = GesResolvedValue(value: type.constraints.lower?.value ?? GesSchemaDecimal(GesSchemaTemporal.lower(temporal), 0), offset: type.offset)
+            counts.upper = GesResolvedValue(value: type.constraints.upper?.value ?? GesSchemaDecimal(GesSchemaTemporal.upper(temporal), 0), offset: type.offset)
+            try number(build.parameters, scope, counts, type.offset, &node)
         case .tag:
             guard let tags = type.tags else {
                 guard let max = type.max else { throw scope.error(Code.notEncodable, type.offset, "A Tag without a set or max has no hard limit.") }
@@ -1034,6 +1057,8 @@ enum GesSchemaBinder {
             if type.axes?.isEmpty == true { throw scope.error(Code.notEncodable, type.offset, "A Poly point without bits has a count that no data limits.") }
         case .number, .percentage, .quantity:
             try checkWrapping(scope, type.constraints, type.offset)
+        case let temporal where temporal.isTemporal:
+            break
         case .tag:
             if type.tags == nil && type.max == nil { throw scope.error(Code.notEncodable, type.offset, "A Tag without a set or max has no hard limit.") }
         case .flags:

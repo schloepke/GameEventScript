@@ -1269,6 +1269,8 @@ internal sealed partial class GesSchemaSourceReader
         var type = ReadTypeAndClauses();
         if (AtFieldClause("untrimmed"))
             throw Failure(type.Kind == GesSchemaTypeKind.Text ? "'untrimmed' stands once, after 'max' and before 'path in', 'name in' and 'argument of'." : "Only a Text type is untrimmed.");
+        if (AtFieldClause("exact") || AtFieldClause("calendar"))
+            throw new SyntaxFailure(_position, type.Kind == GesSchemaTypeKind.Duration ? "'exact' or 'calendar' follows ':Duration' directly, once." : "Only a Duration is exact or calendar.", Code.InvalidConstraint);
         return type;
     }
 
@@ -1478,8 +1480,54 @@ internal sealed partial class GesSchemaSourceReader
             case GesSchemaTypeKind.HandlerSet: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.HandlerSet, Offset = offset };
             case GesSchemaTypeKind.Type: return ReadTypeBound(offset);
             case GesSchemaTypeKind.Nothing: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Nothing, Offset = offset };
+            case { } temporal when GesSchemaTypeNames.IsTemporal(temporal): return ReadTemporal(temporal, offset);
             default: return new GesSchemaTypeSyntax { Kind = GesSchemaTypeKind.Reference, Name = name, Offset = offset };
         }
+    }
+
+    // A date and time type: `:Duration exact` or `:Duration calendar`, then only `between 'from' and 'to'` with ISO text bounds
+    // (specs/Schemas.md#date-and-time); a bound that is no text is the set's error.
+    private GesSchemaTypeSyntax ReadTemporal(GesSchemaTypeKind kind, int offset)
+    {
+        var form = GesSchemaDurationForm.Full;
+        if (kind == GesSchemaTypeKind.Duration && (AtFieldClause("exact") || AtFieldClause("calendar")))
+        {
+            form = ReadWord() == "exact" ? GesSchemaDurationForm.Exact : GesSchemaDurationForm.Calendar;
+            SkipSpaces();
+        }
+
+        RefuseNumberClauses();
+        GesSchemaValueSyntax? lower = null;
+        GesSchemaValueSyntax? upper = null;
+        if (AtFieldClause("between"))
+        {
+            ReadWord();
+            SkipSpaces();
+            lower = ReadTemporalBound();
+            SkipSpaces();
+            ExpectWord("and");
+            SkipSpaces();
+            upper = ReadTemporalBound();
+            SkipSpaces();
+            RefuseNumberClauses();
+        }
+
+        return new GesSchemaTypeSyntax { Kind = kind, DurationForm = form, Constraints = new GesSchemaConstraintsSyntax { Lower = lower, Upper = upper }, Offset = offset };
+    }
+
+    private void RefuseNumberClauses()
+    {
+        foreach (var word in new[] { "integer", "wrapping", "step", "delta" })
+            if (AtFieldClause(word)) throw new SyntaxFailure(_position, "A date and time type takes only a range: between 'from' and 'to'.", Code.InvalidConstraint);
+    }
+
+    // A quoted ISO text, or any other value, which the set refuses as a bound of a date and time type.
+    private GesSchemaValueSyntax ReadTemporalBound()
+    {
+        var offset = _position;
+        if (_position >= _text.Length || _text[_position] is not ('"' or '\'')) return ReadValue();
+        var text = ReadTextLiteral();
+        return new GesSchemaValueSyntax { Quoted = text, Text = _text.Substring(offset, _position - offset), Offset = offset };
     }
 
     // `:Type`, `:Type handle`, `:Type schema`, `:Type named`, `:Type of @Name` or `:Type of :Name`; the set decides whether

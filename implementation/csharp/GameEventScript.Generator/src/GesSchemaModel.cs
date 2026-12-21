@@ -283,7 +283,10 @@ internal enum GesModelKind
     TypeValue,
     Handler,
     HandlerSet,
-    Dependent
+    Dependent,
+
+    // A date and time value (specs/Schemas.md#date-and-time), whose type is in Temporal.
+    Temporal
 }
 
 internal sealed class GesModelValue
@@ -302,6 +305,12 @@ internal sealed class GesModelValue
     internal string? Lower;
     internal string? Upper;
     internal string? Step;
+
+    // A date and time value: its type, the counts of `between`, and the form of a Duration.
+    internal GesSchemaTypeKind Temporal;
+    internal long? TemporalLower;
+    internal long? TemporalUpper;
+    internal GesSchemaDurationForm DurationForm;
 
     // A closed tag set, empty for any tag, or the members of Flags; the documented maximum of a Tag, Text, List or Dice.
     internal List<string> Tags = [];
@@ -998,6 +1007,13 @@ internal static class GesModelLayoutBuilder
             case GesSchemaTypeKind.Nothing:
                 value.Kind = GesModelKind.Nothing;
                 break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                value.Kind = GesModelKind.Temporal;
+                value.Temporal = temporal;
+                value.TemporalLower = type.Lower is { } lower ? GesSchemaTemporal.Count(lower.Significand, lower.Exponent) : null;
+                value.TemporalUpper = type.Upper is { } upper ? GesSchemaTemporal.Count(upper.Significand, upper.Exponent) : null;
+                value.DurationForm = type.DurationForm;
+                break;
             default:
                 throw new GesGeneratorException(GesGeneratorException.Unsupported, $"A {type.Kind} at '{path}' has no model type.");
         }
@@ -1226,10 +1242,15 @@ internal static class GesModelLayoutJson
     private static void Value(GesSchemaLayoutJson.Writer json, GesModelValue value)
     {
         json.BeginValueObject();
-        json.String("kind", Kind(value.Kind));
+        json.String("kind", value.Kind == GesModelKind.Temporal ? GesSchemaLayoutJson.TemporalName(value.Temporal) : Kind(value.Kind));
         if (value.Named.Length > 0) json.String("named", value.Named);
         switch (value.Kind)
         {
+            case GesModelKind.Temporal:
+                if (value.Temporal == GesSchemaTypeKind.Duration) json.String("form", GesSchemaLayoutJson.DurationFormName(value.DurationForm));
+                Optional(json, "lower", value.TemporalLower);
+                Optional(json, "upper", value.TemporalUpper);
+                break;
             case GesModelKind.Number:
                 json.String("type", value.Type);
                 json.String("unit", value.Unit);

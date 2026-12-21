@@ -53,6 +53,14 @@ internal static class GesSchemaRules
         return Numeric(type.Constraints, parameters, isInteger, integer, number);
     }
 
+    // The count of a scalar date and time value against the range of `between`.
+    internal static string? Temporal(GesResolvedType type, long count)
+        => type.Constraints.Lower is { } lower && count < GesSchemaTemporal.Count(lower.Value) || type.Constraints.Upper is { } upper && count > GesSchemaTemporal.Count(upper.Value) ? OutOfRange : null;
+
+    // The parts of a Duration against the form of the field and the range of an exact Duration.
+    internal static string? Duration(GesResolvedType type, long months, long days, long milliseconds)
+        => GesSchemaTemporal.Breaks(type.DurationForm, type.Constraints.Lower is { } lower ? GesSchemaTemporal.Count(lower.Value) : null, type.Constraints.Upper is { } upper ? GesSchemaTemporal.Count(upper.Value) : null, months, days, milliseconds) ? OutOfRange : null;
+
     // The components of a Point, Vector, Box corner, Poly point or Disc centre of the type's unit; an axis that the block
     // leaves out must be zero. Without a block the points of a Poly and the centre of a Disc lie in the plane z = 0.
     internal static string? Spatial(GesResolvedType type, GesSchemaParameters? parameters, double x, double y, double z)

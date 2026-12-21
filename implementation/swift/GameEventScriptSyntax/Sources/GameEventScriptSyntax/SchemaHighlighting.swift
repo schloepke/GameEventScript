@@ -20,6 +20,8 @@ enum GesSchemaHighlighting {
         var afterHandler = false
         // Whether that token is the type `:Type`, which `named` may follow.
         var afterType = false
+        // Whether that token is the type `:Duration`, which `exact` and `calendar` may follow.
+        var afterDuration = false
         // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` and `unless` may follow.
         var names = false
         // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
@@ -43,6 +45,7 @@ enum GesSchemaHighlighting {
                 names = false
                 afterHandler = bytes[start..<position].elementsEqual(":Handler".utf8)
                 afterType = bytes[start..<position].elementsEqual(":Type".utf8)
+                afterDuration = bytes[start..<position].elementsEqual(":Duration".utf8)
                 continue
             } else if byte == 64 && GesNames.upper(next) {
                 // A handle type `@Name`, with a directly following projection `(:Name)` and `~` for its version.
@@ -52,6 +55,7 @@ enum GesSchemaHighlighting {
                 previous = ""
                 afterHandler = true
                 afterType = false
+                afterDuration = false
                 continue
             } else if byte == 64 && GesNames.lower(next) && start > 0 && bytes[start - 1] == 46 {
                 // A meta member of a handle in a visibility rule, `self.@root`.
@@ -88,12 +92,13 @@ enum GesSchemaHighlighting {
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative`, `covering` and `untrimmed` where no `:` makes them a field or
                 // label; `trim`, `text` and `from` only in `trim text from`;
-                // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
+                // `named` only after `:Type`, `exact` and `calendar` only after `:Duration`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
                 // `visible` only before `where`, and `self` and `party` where no `:` makes them a field and no `.` a member. Separate
                 // typed locals keep the expression below the type checker's limit.
                 let enclosing: Bool = previous == "to" && word == "enclosing" || word == "named" && afterType
+                let durationForm: Bool = (word == "exact" || word == "calendar") && afterDuration
                 let blockPart: Bool = word == "word" || word == "value" || word == "body"
                 let block: Bool = word == "block" && ["word", "value", "body"].contains(nextWord(bytes, position)) || previous == "block" && blockPart
                 let afterDot: Bool = start > 0 && bytes[start - 1] == 46
@@ -115,6 +120,7 @@ enum GesSchemaHighlighting {
                     || word == "type" && nextWord(bytes, position) == "at" || word == "in" && (previous == "path" || previous == "name" || afterHandler)
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to"
                     || enclosing
+                    || durationForm
                     || block
                     || visibility
                     || removal
@@ -131,6 +137,7 @@ enum GesSchemaHighlighting {
                 previous = previous == "on" && word == "remove" ? "on remove" : previous == "trim" && word == "text" ? "trim text" : word
                 afterHandler = false
                 afterType = false
+                afterDuration = false
                 spans.add(start, position, kind)
                 continue
             } else {
@@ -141,6 +148,7 @@ enum GesSchemaHighlighting {
                 previous = ""
                 afterHandler = false
                 afterType = false
+                afterDuration = false
             }
             spans.add(start, position, kind)
         }

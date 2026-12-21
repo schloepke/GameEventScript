@@ -738,7 +738,7 @@ extension GesSchemaDocumentCheck {
         case "Map": .map
         case "Dice": .dice
         case "Bytes": .bytes
-        default: .type
+        default: GesSchemaTypeNames.kind(name).flatMap { $0.isTemporal ? $0 : nil } ?? .type
         }
     }
 }

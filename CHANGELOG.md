@@ -26,7 +26,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `GesYearMonth` and `GesDuration` with parsing, text, parts, arithmetic and `DateOnly`-compatible day numbers, and
   `GesValue` factories and accessors; Swift has the same value types as `Codable` structs with throwing initializers,
   `adding`/`subtracting` and `GesValue.date(_:)` and its siblings. Bytecode gains the type kinds `0x40..0x46` and
-  `ConstructData` up to eight parameters; existing Programs stay byte-identical.
+  `ConstructData` up to eight parameters; existing Programs stay byte-identical. In `.gess` (specs/Schemas.md#date-and-time),
+  the seven types are field types with ISO text bounds and defaults (`due: :Date between '2026-01-01' and '2030-12-31'`,
+  `remindAt: :Time default '17:00'`) and `:Duration exact` or `:Duration calendar`; each value encodes as its count with a
+  range (a Date in 22 bits, a Time in 27), a Duration as its parts. Documents checked against a schema read such a field
+  from quoted ISO text (`due: '2026-12-16'`) and print it so. The generation and model layouts describe the fields
+  (`date`, `duration`, ...); generated code refuses them for now (`generate.unsupported`). Both bridges convert the value
+  types in external fields and extension arguments and results, and Swift's `@GesField` infers their types.
 - Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
   type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
   tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and

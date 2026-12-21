@@ -317,7 +317,7 @@ enum GesSchemaLayoutJson {
 
     private static func encoding(_ json: inout Writer, _ encoding: GesLayoutEncoding) {
         json.beginValueObject()
-        json.string("kind", encoding.poly ? "poly" : kind(encoding.kind))
+        json.string("kind", encoding.poly ? "poly" : encoding.kind == .temporal ? temporalName(encoding.temporalKind) : kind(encoding.kind))
         if !encoding.named.isEmpty { json.string("named", encoding.named) }
         switch encoding.kind {
         case .integer, .quantized, .float:
@@ -408,6 +408,15 @@ enum GesSchemaLayoutJson {
             json.number("width", Int64(encoding.width))
             json.key("value")
             field(&json, encoding.element!, member: false, value: true)
+        case .temporal where encoding.temporalKind == .duration:
+            json.string("form", durationFormName(encoding.durationForm))
+            json.beginArray("parts")
+            for part in encoding.corners { field(&json, part, member: false) }
+            json.endArray()
+        case .temporal:
+            json.number("lower", encoding.lower)
+            json.number("upper", encoding.upper)
+            json.number("width", Int64(encoding.width))
         case .union:
             json.number("width", Int64(encoding.width))
             json.beginArray("alternatives")
@@ -417,6 +426,17 @@ enum GesSchemaLayoutJson {
             break
         }
         json.endObject()
+    }
+
+    // The encoding kind of a date and time type: its name with a lowercase first letter, such as `dateTime`.
+    static func temporalName(_ kind: GesSchemaTypeKind) -> String { kind.rawValue.prefix(1).lowercased() + kind.rawValue.dropFirst() }
+
+    static func durationFormName(_ form: GesSchemaDurationForm) -> String {
+        switch form {
+        case .exact: "exact"
+        case .calendar: "calendar"
+        case .full: "full"
+        }
     }
 
     private static func kind(_ kind: GesLayoutKind) -> String {
@@ -439,6 +459,7 @@ enum GesSchemaLayoutJson {
         case .handle: "handle"
         case .handleMap: "handleMap"
         case .nothing: "nothing"
+        case .temporal: "temporal"
         }
     }
 

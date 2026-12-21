@@ -95,6 +95,26 @@ private struct PositionalData {
     init(_ value: UInt8) { self.value = value }
 }
 
+// Date and time fields infer their GES types and convert exactly.
+@GesType("Shift")
+private struct ShiftData {
+    @GesField
+    let day: GesDate
+    @GesField
+    let start: GesTime
+    @GesField
+    let length: GesDuration?
+    @GesField
+    var begins: GesDateTime { GesDateTime(day, start) }
+
+    @GesConstruct
+    init(day: GesDate, start: GesTime, length: GesDuration?) {
+        self.day = day
+        self.start = start
+        self.length = length
+    }
+}
+
 // A GesRandomGenerator parameter receives the call's generator in any position and is no script argument.
 @GesExtension("arena")
 private enum RandomArena {
@@ -132,6 +152,24 @@ final class AnnotationTests: XCTestCase {
         XCTAssertEqual(type.definition.fields.map(\.typeName), ["Boolean", "Number", "List"])
         let wrapped = type.wrap(ReadOnlyData(active: true, amount: nil, names: ["Ada"]))
         XCTAssertEqual(try wrapped.externalValue?.field("amount"), .nothing)
+    }
+
+    func testDateAndTimeFieldsInferTheirTypesAndConvertExactly() throws {
+        let type = try ShiftData.createGesType()
+        XCTAssertEqual(type.definition.fields.map(\.typeName), ["Date", "Time", "Duration", "DateTime"])
+        let registry = try GesBridgeExternalTypeRegistry([type.binding])
+        let constructor = try XCTUnwrap(registry.resolve(.init(typeName: "Shift", argumentLabels: ["day", "start", "length"])))
+        let day = try XCTUnwrap(GesDate("2026-12-16"))
+        let start = try XCTUnwrap(GesTime("08:00"))
+        let call = GesExternalTypeConstructorCall(arguments: .init([.date(day), .time(start), .nothing]))
+        try constructor.invoke(call)
+        XCTAssertEqual(try type.unwrap(call.result).day, day)
+        XCTAssertNil(try type.unwrap(call.result).length)
+        XCTAssertEqual(try call.result.externalValue?.field("begins"), .dateTime(GesDateTime(day, start)))
+        XCTAssertEqual(try call.result.externalValue?.field("length"), .nothing)
+        // A Time is no Date, and a Date no Time.
+        XCTAssertThrowsError(try constructor.invoke(.init(arguments: .init([.time(start), .time(start), .nothing]))))
+        XCTAssertThrowsError(try constructor.invoke(.init(arguments: .init([.date(day), .date(day), .nothing]))))
     }
 
     func testPositionalNativeParameterUsesRenamedFieldAndChecksOverflow() throws {

@@ -730,6 +730,7 @@ enum GesCSharpModelEmitter {
         case .handleMap: "Dictionary<\(type(value.key!, qualifier, owner)), \(type(value.element!, qualifier, owner))>"
         case .schema: (value.model.space ?? qualifier) + value.model.schema
         case .union, .nothing, .flags: nested(value, qualifier, owner)
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -1186,6 +1187,7 @@ enum GesCSharpModelEmitter {
         case .schema where plain && stored != nil: return "Value(\(expression), \(stored!))"
         case .schema: return plain ? "\(expression).ToGesValue()" : "\(expression).ToExternalValue()"
         case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "Value(\(expression), \(stored!))" : "Value(\(expression))"
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -1237,6 +1239,7 @@ enum GesCSharpModelEmitter {
         case .poly: return "\(support).Poly(\(expression), \(unitName(value.model.unit)), \(target))"
         case .schema: return "Decode\(value.model.schema)(\(expression), \(target))"
         case .union, .nothing, .flags: return "Decode\(GesModelPlanner.conversionName(owner, value))(\(expression), \(target))"
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 

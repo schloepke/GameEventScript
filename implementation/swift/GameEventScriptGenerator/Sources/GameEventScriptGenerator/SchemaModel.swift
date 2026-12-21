@@ -228,10 +228,17 @@ enum GesModelKind {
     // Values only documents describe (specs/Schemas.md#dependent-fields): a type value, a handler, a handler set, and a value
     // whose type another field decides, held as data.
     case typeValue, handler, handlerSet, dependent
+    // A date and time value (specs/Schemas.md#date-and-time), whose type is in temporal.
+    case temporal
 }
 
 final class GesModelValue {
     var kind = GesModelKind.boolean
+    // A date and time value: its type, the counts of its range and the form of a Duration.
+    var temporal = GesSchemaTypeKind.nothing
+    var temporalLower: Int64?
+    var temporalUpper: Int64?
+    var durationForm = GesSchemaDurationForm.full
     // What a dependent field depends on, as a reader writes it after the type: ` path in source`, ` in actions`, ` of @Drone`;
     // the whole type of a dependent value: `type at path`.
     var constraint = ""
@@ -825,6 +832,12 @@ enum GesModelLayoutBuilder {
             value.packed = type.schema!.packedWidth > 0
         case .nothing:
             value.kind = .nothing
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            value.kind = .temporal
+            value.temporal = type.kind
+            value.temporalLower = type.lower.map(temporalCount)
+            value.temporalUpper = type.upper.map(temporalCount)
+            value.durationForm = type.durationForm
         default:
             throw GesGeneratorError(GesGeneratorError.unsupported, "A \(type.kind.rawValue) at '\(path)' has no model type.")
         }
@@ -1024,9 +1037,13 @@ enum GesModelLayoutJson {
 
     private static func value(_ json: inout GesSchemaLayoutJson.Writer, _ value: GesModelValue) {
         json.beginValueObject()
-        json.string("kind", kind(value.kind))
+        json.string("kind", value.kind == .temporal ? GesSchemaLayoutJson.temporalName(value.temporal) : kind(value.kind))
         if !value.named.isEmpty { json.string("named", value.named) }
         switch value.kind {
+        case .temporal:
+            if value.temporal == .duration { json.string("form", GesSchemaLayoutJson.durationFormName(value.durationForm)) }
+            optional(&json, "lower", value.temporalLower)
+            optional(&json, "upper", value.temporalUpper)
         case .number:
             json.string("type", value.type)
             json.string("unit", value.unit)
@@ -1116,6 +1133,14 @@ enum GesModelLayoutJson {
         case .handlerSet: "handlerSet"
         case .dependent: "dependent"
         case .nothing: "nothing"
+        case .temporal: "temporal"
         }
     }
+}
+
+// The count a date and time bound holds; a decimal keeps trailing zeros in its exponent.
+private func temporalCount(_ bound: GesSchemaBound) -> Int64 {
+    var result = bound.significand
+    for _ in 0..<max(bound.exponent, 0) { result *= 10 }
+    return result
 }

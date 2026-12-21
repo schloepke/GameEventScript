@@ -177,6 +177,9 @@ internal sealed class GesSchemaValueSyntax
     // The spelling of a literal, which formatting keeps.
     internal string Text { get; init; } = "";
 
+    // The decoded text of a quoted bound of a date and time type, `'2026-01-01'`; null for every other value.
+    internal string? Quoted { get; init; }
+
     // The name of a constant, or a lowercase name of a let of the schema or a parameter of the file; empty for a literal.
     internal string Constant { get; init; } = "";
 
@@ -262,6 +265,9 @@ internal sealed class GesSchemaTypeSyntax
     internal int DepthOffset { get; init; }
 
     internal GesSchemaConstraintsSyntax Constraints { get; init; } = new();
+
+    // The parts a `:Duration` holds, `exact` or `calendar` when written.
+    internal GesSchemaDurationForm DurationForm { get; init; }
 
     internal GesSchemaAxisSyntax[]? Axes { get; init; }
 

@@ -96,6 +96,11 @@ schema :Tank as {
   a polygon of up to 16 points in the plane z = 0, and `:Disc(m) { x ..., y ..., radius ... }` a filled circle in that plane
   as its `center` and `radius`. Code reads them as the runtime's `GesBox`, `GesPoly` and `GesDisc`, and scripts as `:Box`,
   `:Poly` and `:Disc` of the geometry library.
+- `:Date between '2026-01-01' and '2030-12-31'`, `:Time default '17:00'`, `:Instant`, `:DateTime`, `:YearWeek` and
+  `:YearMonth` hold [dates and times](../../specs/Semantics/Time.md) as their counts, a Date in 22 bits and a Time in 27
+  without a range. `:Duration exact between 'PT0S' and 'PT8H'` holds milliseconds, `:Duration calendar` months and days,
+  and `:Duration` all three. Bounds and defaults are ISO text, and a document checked against the schema writes the
+  value as text too, `due: '2026-12-16'`. Generated code does not handle these fields yet.
 - `:Weapon` refers to another schema, whose fields follow inline. References cannot form a cycle, except through
   a recursive List, shown below.
 

@@ -59,6 +59,7 @@ private func inferredType(_ type: TypeSyntax) -> String? {
     case "Double", "Float", "Int", "Int8", "Int16", "Int32", "Int64", "UInt", "UInt8", "UInt16", "UInt32", "UInt64": return "Number"
     case "Array": return generics?.arguments.first.map { ["UInt8", "Swift.UInt8"].contains($0.argument.trimmedDescription) } == true ? "Bytes" : "List"
     case "Dictionary": return "Map"
+    case "GesInstant", "GesDateTime", "GesDate", "GesTime", "GesYearWeek", "GesYearMonth", "GesDuration": return String(name.dropFirst(3))
     case "Optional": return generics?.arguments.first.flatMap { inferredType($0.argument) }
     default: return nil
     }

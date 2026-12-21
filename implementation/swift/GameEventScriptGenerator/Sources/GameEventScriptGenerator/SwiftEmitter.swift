@@ -871,6 +871,7 @@ enum GesSwiftEmitter {
             writeHandle(&code, value, target)
         case .handleMap, .nothing:
             break
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -1008,6 +1009,7 @@ enum GesSwiftEmitter {
             readHandle(&code, value, target)
         case .handleMap, .nothing:
             break
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 

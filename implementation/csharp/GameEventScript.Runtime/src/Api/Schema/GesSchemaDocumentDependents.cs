@@ -742,6 +742,7 @@ internal sealed partial class GesSchemaDocumentCheck
         "Map" => GesSchemaTypeKind.Map,
         "Dice" => GesSchemaTypeKind.Dice,
         "Bytes" => GesSchemaTypeKind.Bytes,
+        _ when GesSchemaTypeNames.Kind(name) is { } temporal && GesSchemaTypeNames.IsTemporal(temporal) => temporal,
         _ => GesSchemaTypeKind.Type
     };
 }

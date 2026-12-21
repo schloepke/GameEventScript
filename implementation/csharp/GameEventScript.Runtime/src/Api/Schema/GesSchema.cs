@@ -37,7 +37,8 @@ public enum GesSchemaDefaultKind : byte
     Record,
     /// <summary>The empty value of a Map field, written <c>[:]</c>, or of a List field, written <c>[]</c>.</summary>
     Empty,
-    /// <summary>A text literal of a Text field, such as <c>"17:00"</c> or <c>""</c>.</summary>
+    /// <summary>A text literal of a Text field, such as <c>"17:00"</c> or <c>""</c>, or of a date and time field, kept as its
+    /// canonical text, such as <c>17:00</c> for <c>'1700'</c>.</summary>
     Text
 }
 
@@ -197,6 +198,7 @@ public sealed class GesSchemaType
         Upper = BoundOf(constraints.Upper);
         Step = BoundOf(constraints.Step);
         Delta = BoundOf(constraints.Delta);
+        DurationForm = type.DurationForm;
         Tags = new GesReadOnlyArray<string>(type.Tags);
         TagSet = type.TagSet;
         Union = type.Union;
@@ -283,11 +285,16 @@ public sealed class GesSchemaType
     /// <summary>Gets whether the range wraps around.</summary>
     public bool IsWrapping { get; }
 
-    /// <summary>Gets the lower bound, if there is a range.</summary>
+    /// <summary>Gets the lower bound, if there is a range; for a date and time type the count of its text, such as days since
+    /// 1970-01-01 for a Date or the milliseconds of an exact Duration (specs/Schemas.md#date-and-time).</summary>
     public GesSchemaBound? Lower { get; }
 
-    /// <summary>Gets the upper bound, if there is a range.</summary>
+    /// <summary>Gets the upper bound, if there is a range; for a date and time type the count of its text.</summary>
     public GesSchemaBound? Upper { get; }
+
+    /// <summary>Gets the parts a <see cref="GesSchemaTypeKind.Duration"/> holds; <see cref="GesSchemaDurationForm.Full"/> for
+    /// every other type.</summary>
+    public GesSchemaDurationForm DurationForm { get; }
 
     /// <summary>Gets the step, if the number is quantized.</summary>
     public GesSchemaBound? Step { get; }

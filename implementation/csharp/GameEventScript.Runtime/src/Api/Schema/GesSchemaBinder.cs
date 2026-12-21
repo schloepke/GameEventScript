@@ -842,6 +842,32 @@ internal static class GesSchemaBinder
             case GesSchemaTypeKind.Quantity:
                 Number(build, scope, type.Constraints, type.Offset, ref node);
                 break;
+            case GesSchemaTypeKind.Duration:
+                // Each part the form holds, an integer over its bound; an exact Duration's milliseconds over its range.
+                node.Kind = GesSchemaNodeKind.Group;
+                build.Nodes.Add(node);
+                for (var part = 0; part < 3; part++)
+                {
+                    if (!GesSchemaTemporal.Holds(type.DurationForm, part)) continue;
+                    var bound = GesSchemaTemporal.PartBounds[part];
+                    var exact = part == 2 && type.Constraints.Lower is not null;
+                    var range = new GesResolvedConstraints
+                    {
+                        Integer = true,
+                        Lower = new GesResolvedValue { Value = exact ? type.Constraints.Lower!.Value : new GesSchemaDecimal(-bound, 0), Offset = type.Offset },
+                        Upper = new GesResolvedValue { Value = exact ? type.Constraints.Upper!.Value : new GesSchemaDecimal(bound, 0), Offset = type.Offset }
+                    };
+                    AddAxis(build, scope, GesSchemaTemporal.PartNames[part], range, path, type.Offset);
+                }
+
+                break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                // The count as an integer with a range: `between`, or the full range of the type (specs/Schemas.md#date-and-time).
+                var lower = type.Constraints.Lower?.Value ?? new GesSchemaDecimal(GesSchemaTemporal.Lower(temporal), 0);
+                var upper = type.Constraints.Upper?.Value ?? new GesSchemaDecimal(GesSchemaTemporal.Upper(temporal), 0);
+                var counts = new GesResolvedConstraints { Integer = true, Lower = new GesResolvedValue { Value = lower, Offset = type.Offset }, Upper = new GesResolvedValue { Value = upper, Offset = type.Offset } };
+                Number(build, scope, counts, type.Offset, ref node);
+                break;
             case GesSchemaTypeKind.Tag:
                 if (type.Tags is null)
                 {
@@ -1078,6 +1104,8 @@ internal static class GesSchemaBinder
                 break;
             case GesSchemaTypeKind.Number or GesSchemaTypeKind.Percentage or GesSchemaTypeKind.Quantity:
                 CheckWrapping(scope, type.Constraints, type.Offset);
+                break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
                 break;
             case GesSchemaTypeKind.Tag:
                 if (type.Tags is null && type.Max is null) throw scope.Error(Code.NotEncodable, type.Offset, "A Tag without a set or max has no hard limit.");

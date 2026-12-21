@@ -417,7 +417,10 @@ internal enum GesLayoutKind
     Flags,
     Disc,
     Handle,
-    HandleMap
+    HandleMap,
+
+    // A date and time value (specs/Schemas.md#date-and-time): a scalar count with its range, or the parts of a Duration in Corners.
+    Temporal
 }
 
 internal sealed class GesLayoutEncoding
@@ -488,6 +491,11 @@ internal sealed class GesLayoutEncoding
 
     // The projection a handle reads through, empty for the full state; the JSON names it where a network lists its stores.
     internal string Projection = "";
+
+    // A date and time value: its type, the lower and upper count of a scalar type, and the form of a Duration.
+    internal GesSchemaTypeKind TemporalKind;
+    internal long Upper;
+    internal GesSchemaDurationForm DurationForm;
 }
 
 // Builds the layout from bound schemas. Each reached schema is bound on its own, and a nested schema appears in its parent
@@ -965,6 +973,29 @@ internal static class GesSchemaLayoutBuilder
                 index = nodes[index].Next;
                 encoding.Element = Field(nodes, ref index, "[]", type.Element);
                 return encoding;
+            case GesSchemaTypeKind.Duration:
+                // The parts the form holds, each an integer with its range.
+                encoding.Kind = GesLayoutKind.Temporal;
+                encoding.TemporalKind = type.Kind;
+                encoding.DurationForm = type.DurationForm;
+                index++;
+                while (index < node.Next)
+                {
+                    var part = new GesLayoutEncoding();
+                    Number(in nodes[index], GesSchemaTypeKind.Number, GesQuantityUnit.UnitNone, null, null, part);
+                    encoding.Corners.Add(new GesLayoutField { Name = nodes[index].Name, Path = nodes[index].Path, Encoding = part });
+                    index++;
+                }
+
+                return encoding;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                // The count in `width` bits as the index above `lower`.
+                encoding.Kind = GesLayoutKind.Temporal;
+                encoding.TemporalKind = temporal;
+                encoding.Lower = node.Lower;
+                encoding.Upper = node.Lower + (long)node.MaxIndex;
+                encoding.Width = node.Width;
+                break;
             case GesSchemaTypeKind.Reference:
                 encoding.Kind = GesLayoutKind.Schema;
                 encoding.Schema = node.SchemaName;

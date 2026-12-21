@@ -55,6 +55,38 @@ public enum GesSchemaTypeKind: String, Sendable, Equatable {
     case handlerSet = "HandlerSet"
     /// A value whose type another field decides: `type at f` or `value of f`.
     case dependent = "Dependent"
+    /// An Instant, a moment in UTC in milliseconds (specs/Semantics/Time.md).
+    case instant = "Instant"
+    /// A DateTime, a local date and time without a zone.
+    case dateTime = "DateTime"
+    /// A Date of the proleptic Gregorian calendar.
+    case date = "Date"
+    /// A Time of day in milliseconds.
+    case time = "Time"
+    /// A YearWeek, a week of the ISO week-numbering year.
+    case yearWeek = "YearWeek"
+    /// A YearMonth, a month of a year.
+    case yearMonth = "YearMonth"
+    /// A Duration of months, days and milliseconds, of the form ``GesSchemaDurationForm`` names.
+    case duration = "Duration"
+
+    /// Whether the kind is one of the seven date and time types.
+    @_spi(Syntax) public var isTemporal: Bool {
+        switch self {
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: true
+        default: false
+        }
+    }
+}
+
+/// The parts a `:Duration` field holds (specs/Schemas.md#date-and-time).
+public enum GesSchemaDurationForm: String, Sendable, Equatable {
+    /// `:Duration`: months, days and milliseconds.
+    case full = "Full"
+    /// `:Duration exact`: milliseconds only; months and days are zero.
+    case exact = "Exact"
+    /// `:Duration calendar`: months and days only; milliseconds are zero.
+    case calendar = "Calendar"
 }
 
 /// The kind of type a `:Type` field holds.
@@ -176,6 +208,13 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
         case "HandlerSet": .handlerSet
         case "Type": .type
         case "Nothing": .nothing
+        case "Instant": .instant
+        case "DateTime": .dateTime
+        case "Date": .date
+        case "Time": .time
+        case "YearWeek": .yearWeek
+        case "YearMonth": .yearMonth
+        case "Duration": .duration
         default: nil
         }
     }
@@ -294,6 +333,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var isPercent = false
     /// The spelling of a literal, which formatting keeps.
     @_spi(Syntax) public var text = ""
+    /// The decoded text of a quoted bound of a date and time type, `'2026-01-01'`; nil for every other value.
+    @_spi(Syntax) public var quoted: String?
     /// The name of a constant, or a lowercase name of a let of the schema or a parameter of the file; empty for a literal.
     @_spi(Syntax) public var constant = ""
     @_spi(Syntax) public var name = ""
@@ -349,6 +390,8 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
     @_spi(Syntax) public var depth = 0
     @_spi(Syntax) public var depthOffset = 0
     @_spi(Syntax) public var constraints = GesSchemaConstraintsSyntax()
+    /// The parts a `:Duration` holds, `exact` or `calendar` when written.
+    @_spi(Syntax) public var durationForm = GesSchemaDurationForm.full
     @_spi(Syntax) public var axes: [GesSchemaAxisSyntax]?
     @_spi(Syntax) public var offset = 0
     /// The label of a union alternative, such as `bind` in `bind: :Loadout_UnitBind`, or empty, and where it starts.

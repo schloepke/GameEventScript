@@ -52,6 +52,20 @@ enum GesSchemaRules {
         return numeric(type.constraints, parameters, isInteger, integer, number)
     }
 
+    // The count of a scalar date and time value against the range of `between`.
+    static func temporal(_ type: GesResolvedType, _ count: Int64) -> String? {
+        if let lower = type.constraints.lower, count < GesSchemaTemporal.count(lower.value) { return outOfRange }
+        if let upper = type.constraints.upper, count > GesSchemaTemporal.count(upper.value) { return outOfRange }
+        return nil
+    }
+
+    // The parts of a Duration against the form of the field and the range of an exact Duration.
+    static func duration(_ type: GesResolvedType, _ months: Int64, _ days: Int64, _ milliseconds: Int64) -> String? {
+        let lower = type.constraints.lower.map { GesSchemaTemporal.count($0.value) }
+        let upper = type.constraints.upper.map { GesSchemaTemporal.count($0.value) }
+        return GesSchemaTemporal.breaks(type.durationForm, lower, upper, months, days, milliseconds) ? outOfRange : nil
+    }
+
     // The components of a Point, Vector, Box corner, Poly point or Disc centre of the type's unit; an axis that the block
     // leaves out must be zero. Without a block the points of a Poly and the centre of a Disc lie in the plane z = 0.
     static func spatial(_ type: GesResolvedType, _ parameters: GesSchemaParameters?, _ x: Double, _ y: Double, _ z: Double) -> String? {

@@ -293,6 +293,7 @@ extension GesSwiftEmitter {
             }
         case .handleMap, .nothing:
             break
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -760,6 +761,7 @@ extension GesSwiftEmitter {
             handleDelta(&code, value, a, b, set)
         case .handleMap, .nothing:
             break
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -907,6 +909,7 @@ extension GesSwiftEmitter {
             readHandleDelta(&code, value, a, b)
         case .handleMap, .nothing:
             break
+        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 

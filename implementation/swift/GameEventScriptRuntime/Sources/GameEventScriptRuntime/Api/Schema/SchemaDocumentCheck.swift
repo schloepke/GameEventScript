@@ -559,10 +559,32 @@ struct GesSchemaDocumentCheck {
             guard case .handle(let text, _, _) = value else { return try require(false) }
             try handle(type.handle!, versioned: type.versioned, text, start)
             if type.within != nil && (type.when.isEmpty || !attempts.frame!.foreign) { collect(type, start, text: text) }
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            try temporal(type, value, start)
         case .nothing:
             if case .nothing = value { return }
             try require(false)
         }
+    }
+
+    // A date and time value: its quoted ISO text in a form of the type, or its explicit form, whose resolved node holds the
+    // canonical text; then the range of `between` or the parts of the Duration's form (specs/Documents.md#type-directed-values).
+    private func temporal(_ type: GesResolvedType, _ value: GesDocumentNode, _ start: Int) throws {
+        let text: String
+        switch value {
+        case .text(let written): text = written
+        case .form(let form, _, let arguments, _) where form == GesLiteralForms.formName(type.kind.rawValue) && arguments.count == 1:
+            guard case .text(let iso) = arguments[0] else { throw fail(Self.fieldType, start) }
+            text = iso
+        default: throw fail(Self.fieldType, start)
+        }
+        if type.kind == .duration {
+            guard let parts = GesTemporalText.readDuration(text) else { throw fail(GesDocumentDiagnostic.invalidLiteral, start, detail: "'\(text)' is no Duration") }
+            if let failure = GesSchemaRules.duration(type, parts.months, parts.days, parts.milliseconds) { throw fail(failure, start) }
+            return
+        }
+        guard let count = GesSchemaTemporal.read(type.kind, text) else { throw fail(GesDocumentDiagnostic.invalidLiteral, start, detail: "'\(text)' is no \(type.kind.rawValue)") }
+        if let failure = GesSchemaRules.temporal(type, count) { throw fail(failure, start) }
     }
 
     // A bare name, which only a type that names something reads: a type, a message set, a signature, or a Text or Tag with an

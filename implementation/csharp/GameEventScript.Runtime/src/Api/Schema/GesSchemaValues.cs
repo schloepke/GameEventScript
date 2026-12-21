@@ -450,6 +450,8 @@ public static class GesSchemaValues
                 return GesValue.GesBoolean(fallback.Boolean);
             case GesSchemaDefaultKind.Tag:
                 return GesValue.GesTag(fallback.Name);
+            case GesSchemaDefaultKind.Text when fallback.Temporal is { } temporal:
+                return TemporalValue(temporal, fallback.Name);
             case GesSchemaDefaultKind.Text:
                 return GesValue.GesText(fallback.Name);
             case GesSchemaDefaultKind.Record:
@@ -575,6 +577,11 @@ public static class GesSchemaValues
             case GesSchemaNodeKind.Union:
                 EncodeUnion(ref writer, schema, index, value, strict);
                 break;
+            case GesSchemaNodeKind.Integer when GesSchemaTypeNames.IsTemporal(node.ValueKind):
+                // The count of a date and time value, an integer with the field's range.
+                if (value.ValueKind != BytecodeKind(node.ValueKind)) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
+                writer.WriteInteger(field, value.IntegerValue);
+                break;
             default:
                 EncodeNumber(ref writer, field, in node, value);
                 break;
@@ -638,6 +645,7 @@ public static class GesSchemaValues
             case GesSchemaTypeKind.Percentage: return value.ValueKind == GesBytecodeTypeKind.Percentage;
             case GesSchemaTypeKind.Reference: return value.CustomTypeName == candidate.SchemaName;
             case GesSchemaTypeKind.Handle: return value.Handle?.TypeName == candidate.SchemaName;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal): return value.ValueKind == BytecodeKind(temporal);
             default: return value.ValueKind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float && value.ValueUnit == candidate.Unit;
         }
     }
@@ -681,11 +689,74 @@ public static class GesSchemaValues
             return;
         }
 
+        if (node.ValueKind == GesSchemaTypeKind.Duration)
+        {
+            EncodeDuration(ref writer, schema, index, value);
+            return;
+        }
+
         if (value.CustomTypeName is { } name2 && name2 != node.SchemaName) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         var fields = value.MaterializedMap() ?? throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         if (strict && value.CustomTypeName is null && !HasEveryKey(schema, index, fields)) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
         writer.BeginNested(field);
         EncodeFields(ref writer, schema, index + 1, node.Next, fields, strict);
+    }
+
+    // A Duration sends the parts its form holds; a part it does not hold is zero, and an exact Duration's milliseconds lie in
+    // the range of the field.
+    private static void EncodeDuration(ref GesSchemaWriter writer, GesBoundSchema schema, int index, GesValue value)
+    {
+        ref readonly var node = ref schema.Nodes[index];
+        if (value.ValueKind != GesBytecodeTypeKind.Duration) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
+        long months = value.DurationMonths, days = value.DurationDays, milliseconds = value.IntegerValue;
+        var held = 0;
+        for (var child = index + 1; child < node.Next; child = schema.Nodes[child].Next) held |= 1 << Array.IndexOf(GesSchemaTemporal.PartNames, schema.Nodes[child].Name);
+        if ((held & 1) == 0 && months != 0 || (held & 2) == 0 && days != 0 || (held & 4) == 0 && milliseconds != 0)
+            throw new GesWireException(GesWireException.OutOfRange, node.Path);
+        writer.BeginNested(new GesSchemaField(schema, index));
+        for (var child = index + 1; child < node.Next; child = schema.Nodes[child].Next)
+            writer.WriteInteger(new GesSchemaField(schema, child), Array.IndexOf(GesSchemaTemporal.PartNames, schema.Nodes[child].Name) switch { 0 => months, 1 => days, _ => milliseconds });
+    }
+
+    // The parts of a Duration in wire order; nonzero parts of different signs are no Duration.
+    private static GesValue DecodeDuration(ref GesSchemaReader reader, GesBoundSchema schema, int index)
+    {
+        ref readonly var node = ref schema.Nodes[index];
+        reader.BeginNested(new GesSchemaField(schema, index));
+        long months = 0, days = 0, milliseconds = 0;
+        for (var child = index + 1; child < node.Next; child = schema.Nodes[child].Next)
+        {
+            var part = reader.ReadInteger(new GesSchemaField(schema, child));
+            switch (Array.IndexOf(GesSchemaTemporal.PartNames, schema.Nodes[child].Name))
+            {
+                case 0: months = part; break;
+                case 1: days = part; break;
+                default: milliseconds = part; break;
+            }
+        }
+
+        if (GesSchemaTemporal.MixedSigns(months, days, milliseconds)) throw new GesWireException(GesWireException.OutOfRange, node.Path, "the parts of a Duration have one sign");
+        return GesValue.DurationValue(months, days, milliseconds);
+    }
+
+    // The value kind of a date and time type.
+    internal static GesBytecodeTypeKind BytecodeKind(GesSchemaTypeKind kind) => kind switch
+    {
+        GesSchemaTypeKind.Instant => GesBytecodeTypeKind.Instant,
+        GesSchemaTypeKind.DateTime => GesBytecodeTypeKind.DateTime,
+        GesSchemaTypeKind.Date => GesBytecodeTypeKind.Date,
+        GesSchemaTypeKind.Time => GesBytecodeTypeKind.Time,
+        GesSchemaTypeKind.YearWeek => GesBytecodeTypeKind.YearWeek,
+        GesSchemaTypeKind.YearMonth => GesBytecodeTypeKind.YearMonth,
+        _ => GesBytecodeTypeKind.Duration
+    };
+
+    // The value of a text in a form of the date and time type, or nothing.
+    internal static GesValue TemporalValue(GesSchemaTypeKind kind, string text)
+    {
+        if (kind != GesSchemaTypeKind.Duration)
+            return GesSchemaTemporal.Read(kind, text) is { } count ? GesValue.Temporal(BytecodeKind(kind), count) : default;
+        return GesTemporalText.ReadDuration(text, out var months, out var days, out var milliseconds) ? GesValue.DurationValue(months, days, milliseconds) : default;
     }
 
     // A handle sends its identity: the id, the version of an `@Name~` field and the part of a type with a part; a version in an `@Name`
@@ -827,6 +898,12 @@ public static class GesSchemaValues
                 }
                 case GesSchemaTypeKind.Reference when value.AsMap() is not null && (value.CustomTypeName is not { } name || name == type.ReferenceName):
                     return DocumentShapes(type.Reference!, value, position, chosen, held is null ? value.CustomTypeName : type.ReferenceName);
+                // A Text alternative before a date and time one keeps the text.
+                case GesSchemaTypeKind.Text when value.ValueKind == GesBytecodeTypeKind.Text:
+                    return value;
+                // A date and time field reads its quoted ISO text (specs/Documents.md#type-directed-values).
+                case var temporal when GesSchemaTypeNames.IsTemporal(temporal) && value.ValueKind == GesBytecodeTypeKind.Text && TemporalValue(temporal, value.AsText()) is { IsNothing: false } read:
+                    return read;
             }
         }
 
@@ -1257,9 +1334,13 @@ public static class GesSchemaValues
                 return new GesDisc(center, radius < node.Next ? reader.ReadNumber(new GesSchemaField(schema, radius)) : 0).ToValue(node.Unit);
             case GesSchemaNodeKind.Group when node.ValueKind == GesSchemaTypeKind.Handle:
                 return DecodeHandle(ref reader, schema, index);
+            case GesSchemaNodeKind.Group when node.ValueKind == GesSchemaTypeKind.Duration:
+                return DecodeDuration(ref reader, schema, index);
             case GesSchemaNodeKind.Group:
                 reader.BeginNested(field);
                 return DecodeRecord(ref reader, schema, node.SchemaName, index + 1, node.Next);
+            case GesSchemaNodeKind.Integer when GesSchemaTypeNames.IsTemporal(node.ValueKind):
+                return GesValue.Temporal(BytecodeKind(node.ValueKind), reader.ReadInteger(field));
             case GesSchemaNodeKind.Integer:
                 return GesValue.GesInteger(reader.ReadInteger(field), node.Unit);
             default:

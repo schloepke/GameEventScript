@@ -1740,6 +1740,10 @@ static class GameEventScript.Api.GesSchemaDump
 struct GameEventScript.Api.GesSchemaDumpResult
   property System.Boolean IsValid { get }
   property System.String Text { get }
+enum GameEventScript.Api.GesSchemaDurationForm
+  enum-field Full = 0
+  enum-field Exact = 1
+  enum-field Calendar = 2
 sealed class GameEventScript.Api.GesSchemaException
   property GameEventScript.Api.GesSourceLocation Other { get }
   property System.Int32 Column { get }
@@ -1820,6 +1824,7 @@ sealed class GameEventScript.Api.GesSchemaType
   property GameEventScript.Api.GesSchemaBound? Lower { get }
   property GameEventScript.Api.GesSchemaBound? Step { get }
   property GameEventScript.Api.GesSchemaBound? Upper { get }
+  property GameEventScript.Api.GesSchemaDurationForm DurationForm { get }
   property GameEventScript.Api.GesSchemaTypeBound Bound { get }
   property GameEventScript.Api.GesSchemaTypeKind Kind { get }
   property System.Boolean IsExact { get }
@@ -1871,6 +1876,13 @@ enum GameEventScript.Api.GesSchemaTypeKind
   enum-field Type = 23
   enum-field HandlerSet = 24
   enum-field Dependent = 25
+  enum-field Instant = 26
+  enum-field DateTime = 27
+  enum-field Date = 28
+  enum-field Time = 29
+  enum-field YearWeek = 30
+  enum-field YearMonth = 31
+  enum-field Duration = 32
 static class GameEventScript.Api.GesSchemaValues
   method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesBoundSchema schema, GameEventScript.Api.GameEventScriptMessage message)
   method static GameEventScript.Api.GameEventScriptMessage CompleteMessage(GameEventScript.Api.GesSchema schema, GameEventScript.Api.GameEventScriptMessage message)

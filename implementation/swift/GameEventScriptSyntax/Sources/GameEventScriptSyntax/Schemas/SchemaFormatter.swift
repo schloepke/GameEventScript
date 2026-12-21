@@ -564,7 +564,9 @@
             output += ")"
             _ = size(type, &output, lead)
             return
-        default: output += ":\(type.kind.rawValue)"
+        default:
+            output += ":\(type.kind.rawValue)"
+            if type.durationForm != .full { output += type.durationForm == .exact ? " exact" : " calendar" }
         }
         constraints(type.constraints, &output, lead)
     }

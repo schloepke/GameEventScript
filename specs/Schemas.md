@@ -102,6 +102,7 @@ type        = ":Boolean"
             | ":List" [ "(" union ")" [ ( "max" | "exactly" ) maximum ] [ "depth" depth ] [ covering ] ]
             | ":" TypeName
             | ":Dice" [ "max" maximum ] constraints
+            | temporal
             | "@" TypeName [ "(" ":" TypeName ")" ] [ "~" ] [ "in" ":" TypeName [ when ] ]
             | ":Map" "(" "@" TypeName ( "→" | "->" ) union ")" [ "max" maximum ]
             | ":Map" | ":Range" | ":Series" | ":Message" | ":Handler" [ "in" LowerName ] | ":Nothing"
@@ -115,6 +116,8 @@ covering    = "covering" LowerName [ "." LowerName by [ "or" "first" ] [ "unless
 by          = "by" LowerName [ "(" "#" TagName ":" LowerName { "," "#" TagName ":" LowerName } ")" ]
 when        = "when" LowerName "(" "#" TagName { "," "#" TagName } ")"
 numeric     = ( ":Number" | ":Percentage" | quantity ) constraints
+temporal    = ( ":Instant" | ":DateTime" | ":Date" | ":Time" | ":YearWeek" | ":YearMonth" ) [ "between" text "and" text ]
+            | ":Duration" [ "calendar" | "exact" [ "between" text "and" text ] ]
 quantity    = ":Quantity" "(" unit ")"
 spatial     = ( ":Point" | ":Vector" | ":Box" ) [ "(" unit ")" ] [ "{" axis { axis } "}" ]
             | ":Poly" [ "(" unit ")" ] [ "max" maximum ] [ "{" planeaxis { planeaxis } "}" ]
@@ -557,6 +560,58 @@ schema :Zone as {
   field.
 - A [handle resolver's](HostRuntime.md#handles) Record answer may hold these values in such a field (*Since: Unreleased*);
   the host checks each as its document form below, with the field's unit and block.
+
+### Date and time
+
+> **Since: Unreleased**
+
+`:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration` hold the
+[date and time values](Semantics/Time.md), so that a record carries a due date or a length of time as its own type instead
+of as a number or a text.
+
+```gess
+schema :Task as {
+  due: :Date between '2026-01-01' and '2030-12-31'
+  remindAt: :Time default '17:00'
+  createdAt: :Instant
+  estimate: :Duration exact between 'PT0S' and 'PT40H'
+  repeat: :Duration calendar optional
+}
+```
+
+- **Bounds and defaults** are ISO text in the type's [form](Semantics/Time.md#reading): `between` takes two quoted texts
+  and `default` one. A bound that is no text or a text that is not in the form is `schema.invalidBound`, a lower bound
+  that is not below the upper one `schema.invalidRange`; a default that is not in the form, lies outside the range or holds a part the Duration's form
+  excludes is `schema.invalidDefault`. A record default writes these fields as texts too, `[due: '2026-06-01']`.
+- **A Duration** holds months, days and milliseconds. `:Duration calendar` holds months and days only, `:Duration exact`
+  milliseconds only, and a plain `:Duration` all three. Only an exact Duration takes `between`, over its milliseconds;
+  `between` on another Duration is `schema.invalidRange`. `exact` or `calendar` after another type, or written twice, is
+  `schema.invalidConstraint`, and so are `integer`, `wrapping`, `step` and `delta within` on any of these types.
+- **The names** are built-in type names, so no declaration may take them (`schema.duplicateName`).
+- **Not yet:** these types are no `key` (`schema.invalidKey`), no handle id or part, and no computed field reads them
+  (`schema.invalidExpression`). [Generated code](#tools) refuses them (`generate.unsupported`) until it gives them their
+  native types; the [layouts](#generation-layout) already describe them.
+
+Each value is the count of its type, an integer with a range, so it encodes, deltas and dumps as one: an index above the
+lower count in `width(n)` bits, the [full range](Semantics/Time.md#values) of the type without `between`. A Duration is
+a group of its parts in the order months, days, milliseconds, each a signed integer over its bound, and only the parts its
+form holds:
+
+| Type | Count | Bits without `between` |
+| --- | --- | --- |
+| `:Date` | days since 1970-01-01 | 22 |
+| `:Time` | milliseconds of the day | 27 |
+| `:YearWeek` | weeks since 1970-W01 | 19 |
+| `:YearMonth` | months since 1970-01 | 17 |
+| `:DateTime`, `:Instant` | milliseconds since 1970-01-01T00:00, an Instant's in UTC | 49 |
+| `:Duration` | `months` within ±119,987, `days` within ±3,652,058, `milliseconds` within ±315,537,897,599,999 | 18, 23 and 50 |
+| `:Duration exact` | `milliseconds` only, within the range of `between` | 50 |
+| `:Duration calendar` | `months` and `days` | 41 |
+
+A value of another kind is `wire.typeMismatch`, and a Duration with a part its form excludes or outside its range is
+`wire.outOfRange`. A decoder rejects an index above the range as every integer does (`wire.invalidIndex`), and a Duration
+whose nonzero parts have different signs (`wire.outOfRange`). The [dump](#tools) prints a scalar count as its ISO text and
+the parts of a Duration as integers.
 
 ### Defaults
 
@@ -2304,6 +2359,8 @@ The variable of a projection or condition is not written, so renaming it keeps t
 | `:Flags(#a, #b)` | `Flags(#a #b)` |
 | `:Text max n`, `:Text` | `Text max <n>`, `Text`, then ` untrimmed` when written, also before an anchor below |
 | `:Bytes max n`, `:Bytes` | `Bytes max <n>`, `Bytes` |
+| `:Date between 'a' and 'b'`, `:Instant`, ... | `Date between "<a>" "<b>"`, `Instant`, ...: the type, then the bounds as [written texts](Semantics/Time.md#writing) in double quotes *Since: Unreleased.* |
+| `:Duration exact between 'a' and 'b'`, `:Duration calendar` | `Duration exact between "<a>" "<b>"`, `Duration calendar`, `Duration` *Since: Unreleased.* |
 | `:Dice max n between a and b`, `:Dice` | `Dice max <n> between <a> <b>`, each part only when written; `Dice` |
 | `:List(T) max n`, `:List(T) exactly n` | `List(<T>) max <n>`, `List(<T>) exactly <n>`; `List(<T>)` and `List` without `max` or `T`; ` depth <d>` follows a [recursive List](#recursion) |
 | `:TypeName`, `:Map`, ... | `TypeName`, `Map`, ... |
@@ -2321,7 +2378,8 @@ The variable of a projection or condition is not written, so renaming it keeps t
 A numeric type is followed by its constraints, and any field or argument then by its
 marker, in this order: `integer`, `between <a> <b>` or `wrapping between <a> <b>`,
 `step <s>`, `delta <d>`, then `optional` or `key`, then `default` and a number, `true`, `false`, `#<tag>`, a text in
-double quotes with each `"` doubled, as in `"say ""hi"""`, `field <name>` for a sibling, `[]` for an empty List, or a record literal: `[:]`, which is also an empty Map, or `[<name>: <value>, ...]` with the named fields in the order of
+double quotes with each `"` doubled, as in `"say ""hi"""`, which for a [date and time](#date-and-time) field is the written
+text of its value, so `'1700'` and `'17:00'` hash alike, `field <name>` for a sibling, `[]` for an empty List, or a record literal: `[:]`, which is also an empty Map, or `[<name>: <value>, ...]` with the named fields in the order of
 their schema, each value written like a default and a nested record literal again in brackets. A union writes its alternatives in
 source order with ` | ` between them, also inside `List(...)`; the marker follows the last
 one. A [block marker](#block-forms) is not written, like a [role](#roles), so it changes no hash. Unit names are the
@@ -2434,6 +2492,8 @@ caller owns the mapping from keys to objects. Message arguments have no key. A
 | `:Bytes max n` | as `:Text max n`: the byte count, then the bytes, which need not be UTF-8 |
 | `:List(T) max n` | element count, `width(n + 1)` bits, then the elements; at the depth of a [recursive List](#recursion) nothing |
 | `:List(T) exactly n` | the `n` elements, without a count |
+| `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:DateTime`, `:Instant` | the count as an `integer` of its range ([date and time](#date-and-time)) |
+| `:Duration` | the parts its form holds, each as an `integer` of its range ([date and time](#date-and-time)) |
 | `:Dice max n` | roll count, `width(n + 1)` bits, then each roll as an `integer` of its range, `1` to `2^31 - 1` without one. The [value path](#value-path) writes them in descending order and a typed writer in the order of its caller; a decoder accepts any order, since creating a Dice sorts its rolls |
 | union of `n` alternatives | index in declared order, `width(n)` bits, then the alternative |
 | `:Nothing` as an alternative | no bits |
@@ -2963,6 +3023,10 @@ facing: #north
   the same errors. Each corner, point or centre is a Point of the unit within the axes of the block; without a block a point
   or centre lies in the plane z = 0. A radius is a number of
   the unit whose magnitude, which the disc takes, lies within the block's `radius`, or zero when the block leaves it out.
+- A [date and time](#date-and-time) field accepts its explicit form, `:Date('2026-12-16')`, and its quoted ISO text,
+  `'2026-12-16'`, which a model reads as the value. A text that is not in the type's form is `document.invalidLiteral`, a
+  value outside the range or with a part the Duration's form excludes `document.outOfRange`, and every other value
+  `document.fieldType`. A Text alternative before it keeps a text a text. *Since: Unreleased.*
 - A handle field accepts a [handle literal](Documents.md#handles) of its type, with a version or ref for `@Name~`;
   an id outside its range or `max`, another type, a missing version or a version on a type without versions is
   `document.fieldType` at the literal. Only an `@Name~` field takes a version or a ref: on an `@Name` field, a List
@@ -4499,7 +4563,9 @@ protocols it refines) and `fields` (the shared fields it requires besides those)
 `tags` and `max`, `flags` adds `tags`, `text` and `bytes` add `max`, an [untrimmed](#untrimmed-text) `text` `untrimmed` (`true`) (*Since: Unreleased*), `list` adds `max`, `fixed` (`true`) only for a [fixed List](#fixed-lists), `depth` only for a [recursive List](#recursion), and `element`, `dice` adds `max`, `lower` and `upper`, `point` and
 `vector` add `unit` and `axes` (the names of an axis block), so do `box` and `disc`, whose axes may name `radius`, `poly` adds `unit`, `axes` and `max`, `schema` adds `name`, `union` adds `alternatives` and, for a [named union](#declarations) that stands alone, `union`
 with its name (*Since: Unreleased*), `handle` adds `name` and `versioned`, and `handleMap` adds `key`, the
-handle type, `max` and `value`, a field named `[]` (*Since: Unreleased* — handles);
+handle type, `max` and `value`, a field named `[]` (*Since: Unreleased* — handles); `instant`, `dateTime`, `date`, `time`,
+`yearWeek`, `yearMonth` and `duration` add `lower` and `upper`, the counts of `between` or `null`, and `duration` adds
+`form` before them (*Since: Unreleased* — date and time);
 `boolean`, `nothing`, `map` and `values`, a `:List` without an element type, have none, and so do `type`, `handler`,
 `handlerSet` and `dependent` (a `type at` or `value of` value; *Since: Unreleased*). A missing `max` is `null`.
 A [model message](#model-message-sets) is a type with `kind` `message`, its arguments as `fields` and `tags`, and a model
@@ -4574,7 +4640,7 @@ any, then `members` and `memberWidth`; a schema
   `children`.
 - A field has `name`, `path`, `optional`, `key`, `unlabeled`, with a [default](#defaults) `default` with `kind`
   (`number`, `boolean`, `tag`, `text`, `field`, `record` or `empty`) and `value` (an exact decimal in base units, a Boolean, a tag
-  without `#`, the text as a JSON string or the sibling's name; none for `empty`), or for a record `entries`, each with `name` and its own `default`, and `encoding`. List elements,
+  without `#`, the text as a JSON string, for a [date and time](#date-and-time) field its written text, or the sibling's name; none for `empty`), or for a record `entries`, each with `name` and its own `default`, and `encoding`. List elements,
   axes and union alternatives are written with `name`, `path` and `encoding` only; an element is
   named `[]` and an alternative by its label, else for a Quantity beside another Quantity by its unit's portable name
   (`displayPoint`), else by its type, as in its path.
@@ -4640,6 +4706,10 @@ any, then `members` and `memberWidth`; a schema
   - `handle`: `name`, the handle type, `projection`, the projection the field reads through, only with one and only in a
     layout with a network that lists `stores`, and `versioned`, whether the field carries the version. *Since: Unreleased.*
   - `handleMap`: `key`, the handle type, `maxCount`, `width` and `value`, a field named `[]`. *Since: Unreleased.*
+  - `instant`, `dateTime`, `date`, `time`, `yearWeek` and `yearMonth`: `lower` and `upper`, the counts of the range, and
+    `width`. *Since: Unreleased.*
+  - `duration`: `form` (`full`, `exact` or `calendar`) and `parts`, the fields `months`, `days` and `milliseconds` it holds,
+    each an `integer`. *Since: Unreleased.*
   - `nothing`: none.
 
 The `depends` lists are not used for generation today; they name the constants that a later

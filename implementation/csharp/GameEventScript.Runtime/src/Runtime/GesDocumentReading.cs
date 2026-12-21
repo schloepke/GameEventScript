@@ -89,6 +89,8 @@ internal static class GesDocumentReading
             GesBytecodeTypeKind.List => GesDocumentNode.List(Nodes(value.AsList(), start)),
             GesBytecodeTypeKind.Map => MapNode(value.AsMap()!, start),
             GesBytecodeTypeKind.Handle => GesDocumentNode.Handle(value.Handle!.ToString()),
+            // A date and time value is the form of its ISO text, which a schema check reads like the quoted text.
+            var kind when GesValue.IsTemporal(kind) => GesDocumentNode.Form(GesLiteralForms.FormName(GesValue.TemporalTypeName(kind)), ["_"], [GesDocumentNode.Text(value.TemporalIso)], start),
             GesBytecodeTypeKind.Custom when value.CustomTypeName is { } name => GesDocumentNode.Form("record", ["_", "_"], [GesDocumentNode.Text(name), MapNode(value.AsMap()!, start)], start),
             _ => GesDocumentNode.Form(value.ValueKind.ToString().ToLowerInvariant(), [], [], start)
         };

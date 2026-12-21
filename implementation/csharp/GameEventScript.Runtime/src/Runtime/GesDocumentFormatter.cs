@@ -453,6 +453,13 @@ internal static class GesDocumentFormatter
             return builder.Length <= stop;
         }
 
+        if (value.IsTemporalValue && TemporalField(types, value.Kind))
+        {
+            // A date and time field reads its quoted ISO text (specs/Documents.md#type-directed-values).
+            GesTextLiteralReader.AppendQuoted(builder, value.TemporalIso);
+            return builder.Length <= stop;
+        }
+
         if (BlockOf(in value, scope, types, place, out var leaf) is not null)
         {
             if (!leaf) return false;
@@ -584,6 +591,20 @@ internal static class GesDocumentFormatter
         if (text is null || !GesDocumentReader.ReadsAsStoreName(text, form)) return null;
         // A word an earlier block-form or dependent alternative could take would read back as another value.
         return form != GesDocumentNameForm.Word || !TakenAsLeaf(types, text, value.Kind == GesBytecodeTypeKind.HandlerSet ? GesSchemaTypeKind.HandlerSet : value.Kind == Tag ? GesSchemaTypeKind.Tag : GesSchemaTypeKind.Text) ? text : null;
+    }
+
+    // Whether the schema types read a quoted text as a date and time value of the kind: the first alternative that takes a
+    // text is that type; a Text, a dependent type or another date and time type before it keeps the explicit form.
+    private static bool TemporalField(GesResolvedType[]? types, GesBytecodeTypeKind kind)
+    {
+        if (types is null) return false;
+        foreach (var type in types)
+        {
+            if (type.Kind is GesSchemaTypeKind.Text or GesSchemaTypeKind.Dependent) return false;
+            if (GesSchemaTypeNames.IsTemporal(type.Kind)) return GesSchemaValues.BytecodeKind(type.Kind) == kind;
+        }
+
+        return false;
     }
 
     // Whether an alternative before the first one of `kind` that reads a bare word (an anchored Text or Tag, a message set)

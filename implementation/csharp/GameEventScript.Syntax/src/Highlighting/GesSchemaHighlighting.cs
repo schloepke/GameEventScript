@@ -29,6 +29,8 @@ internal static class GesSchemaHighlighting
         var afterHandler = false;
         // Whether that token is the type `:Type`, which `named` may follow.
         var afterType = false;
+        // Whether that token is the type `:Duration`, which `exact` and `calendar` may follow.
+        var afterDuration = false;
         // Whether a `name in` or `covering` clause of the field stands before the current token, which `or first` and `unless` may follow.
         var names = false;
         // Whether the current token stands in the clauses of a lease type, after `leases @Root`, where `idle` and `grace` are keywords.
@@ -53,6 +55,7 @@ internal static class GesSchemaHighlighting
                 names = false;
                 afterHandler = string.CompareOrdinal(text, start, ":Handler", 0, position - start) == 0 && position - start == 8;
                 afterType = string.CompareOrdinal(text, start, ":Type", 0, position - start) == 0 && position - start == 5;
+                afterDuration = string.CompareOrdinal(text, start, ":Duration", 0, position - start) == 0 && position - start == 9;
                 continue;
             }
             else if (c == '@' && position + 1 < text.Length && GesText.IsAsciiUpper(text[position + 1]))
@@ -65,6 +68,7 @@ internal static class GesSchemaHighlighting
                 previous = "";
                 afterHandler = true;
                 afterType = false;
+                afterDuration = false;
                 continue;
             }
             else if (c == '@' && start > 0 && text[start - 1] == '.' && position + 1 < text.Length && GesText.IsAsciiLower(text[position + 1]))
@@ -116,7 +120,7 @@ internal static class GesSchemaHighlighting
                 // keywords only in their phrases: `path in`, `name in`, `argument of`, `type at`, `value of`, `:Handler in`, `@Name in`,
                 // `with roots`, `relative to`, `to enclosing`, and `relative`, `covering` and `untrimmed` where no `:` makes them a field or
                 // label; `trim`, `text` and `from` only in `trim text from`;
-                // `named` only after `:Type`; `block` only before `word`, `value` or `body`, which are keywords only after it;
+                // `named` only after `:Type`, `exact` and `calendar` only after `:Duration`; `block` only before `word`, `value` or `body`, which are keywords only after it;
                 // `first` only in `or first` and `unless` only after `name in f` or `covering f`;
                 // `leases` only before `@` and `idle` and `grace` only after it;
                 // `all` is none as the list selector `[:all item where …]`, whose siblings are no keywords either;
@@ -133,6 +137,7 @@ internal static class GesSchemaHighlighting
                     || word == "type" && NextWord(text, position) == "at" || word == "in" && (previous is "path" or "name" || afterHandler)
                     || previous == "with" && word == "roots" || previous == "relative" && word == "to" || previous == "to" && word == "enclosing"
                     || word is "relative" or "covering" or "untrimmed" && !FollowedByColon(text, position) || word == "named" && afterType
+                    || word is "exact" or "calendar" && afterDuration
                     || word == "block" && NextWord(text, position) is "word" or "value" or "body" || previous == "block" && word is "word" or "value" or "body"
                     || (previous == "or" && word == "first" || word == "unless") && names && !FollowedByColon(text, position)
                     || leases
@@ -145,6 +150,7 @@ internal static class GesSchemaHighlighting
                 previous = previous == "on" && word == "remove" ? "on remove" : previous == "trim" && word == "text" ? "trim text" : word;
                 afterHandler = false;
                 afterType = false;
+                afterDuration = false;
                 spans.Add(start, position - start, kind);
                 continue;
             }
@@ -159,6 +165,7 @@ internal static class GesSchemaHighlighting
                 previous = "";
                 afterHandler = false;
                 afterType = false;
+                afterDuration = false;
             }
             spans.Add(start, position - start, kind);
         }

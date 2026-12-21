@@ -82,7 +82,41 @@ public enum GesSchemaTypeKind : byte
     HandlerSet,
 
     /// <summary>A value whose type another field decides: <c>type at f</c> or <c>value of f</c>.</summary>
-    Dependent
+    Dependent,
+
+    /// <summary>An Instant, a moment in UTC in milliseconds (specs/Semantics/Time.md).</summary>
+    Instant,
+
+    /// <summary>A DateTime, a local date and time without a zone.</summary>
+    DateTime,
+
+    /// <summary>A Date of the proleptic Gregorian calendar.</summary>
+    Date,
+
+    /// <summary>A Time of day in milliseconds.</summary>
+    Time,
+
+    /// <summary>A YearWeek, a week of the ISO week-numbering year.</summary>
+    YearWeek,
+
+    /// <summary>A YearMonth, a month of a year.</summary>
+    YearMonth,
+
+    /// <summary>A Duration of months, days and milliseconds, of the form <see cref="GesSchemaDurationForm"/> names.</summary>
+    Duration
+}
+
+/// <summary>The parts a <c>:Duration</c> field holds (specs/Schemas.md#date-and-time).</summary>
+public enum GesSchemaDurationForm : byte
+{
+    /// <summary><c>:Duration</c>: months, days and milliseconds.</summary>
+    Full,
+
+    /// <summary><c>:Duration exact</c>: milliseconds only; months and days are zero.</summary>
+    Exact,
+
+    /// <summary><c>:Duration calendar</c>: months and days only; milliseconds are zero.</summary>
+    Calendar
 }
 
 /// <summary>The kind of type a <c>:Type</c> field holds.</summary>
@@ -176,6 +210,16 @@ internal static class GesSchemaTypeNames
         "HandlerSet" => GesSchemaTypeKind.HandlerSet,
         "Type" => GesSchemaTypeKind.Type,
         "Nothing" => GesSchemaTypeKind.Nothing,
+        "Instant" => GesSchemaTypeKind.Instant,
+        "DateTime" => GesSchemaTypeKind.DateTime,
+        "Date" => GesSchemaTypeKind.Date,
+        "Time" => GesSchemaTypeKind.Time,
+        "YearWeek" => GesSchemaTypeKind.YearWeek,
+        "YearMonth" => GesSchemaTypeKind.YearMonth,
+        "Duration" => GesSchemaTypeKind.Duration,
         _ => null
     };
+
+    // Whether a kind is one of the seven date and time types.
+    internal static bool IsTemporal(GesSchemaTypeKind kind) => kind is >= GesSchemaTypeKind.Instant and <= GesSchemaTypeKind.Duration;
 }

@@ -551,6 +551,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 }
 
                 break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal): Temporal(type, value); break;
             case GesSchemaTypeKind.Range: Require(value, IsForm(value, "range")); break;
             case GesSchemaTypeKind.Series: Require(value, IsForm(value, "series")); break;
             case GesSchemaTypeKind.Dice:
@@ -851,6 +852,32 @@ internal sealed partial class GesSchemaDocumentCheck
         if (value.Kind != GesDocumentNodeKind.Form || value.Name is "record" or "range" or "series" or "message" or "handler") return value;
         if (!_resolved.TryGetValue(value, out var resolved)) _resolved[value] = resolved = GesDocumentReading.Resolve(value);
         return resolved;
+    }
+
+    // A date and time value: its quoted ISO text in a form of the type, or its explicit form, whose resolved node holds the
+    // canonical text; then the range of `between` or the parts of the Duration's form (specs/Documents.md#type-directed-values).
+    private void Temporal(GesResolvedType type, GesDocumentNode value)
+    {
+        string text;
+        if (value.Kind == GesDocumentNodeKind.Text) text = value.Name;
+        else if (IsForm(value, GesLiteralForms.FormName(type.Kind.ToString())) && value.Children is [{ Kind: GesDocumentNodeKind.Text } iso]) text = iso.Name;
+        else
+        {
+            Require(value, false);
+            return;
+        }
+
+        if (type.Kind == GesSchemaTypeKind.Duration)
+        {
+            if (!GesTemporalText.ReadDuration(text, out var months, out var days, out var milliseconds))
+                throw Fail(GesDocumentDiagnostic.InvalidLiteral, value.Start, detail: $"'{text}' is no Duration");
+            Rule(GesSchemaRules.Duration(type, months, days, milliseconds), value.Start);
+            return;
+        }
+
+        if (GesSchemaTemporal.Read(type.Kind, text) is not { } count)
+            throw Fail(GesDocumentDiagnostic.InvalidLiteral, value.Start, detail: $"'{text}' is no {type.Kind}");
+        Rule(GesSchemaRules.Temporal(type, count), value.Start);
     }
 
     private static bool IsForm(GesDocumentNode value, string name) => value.Kind == GesDocumentNodeKind.Form && value.Name == name;

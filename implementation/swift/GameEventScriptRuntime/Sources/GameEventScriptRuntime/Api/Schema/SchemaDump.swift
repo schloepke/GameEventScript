@@ -118,6 +118,9 @@ public enum GesSchemaDump {
         case .group:
             try reader.beginNested(field)
             try walk(&reader, schema, index + 1, node.next, &output)
+        case .integer where info.valueKind.isTemporal:
+            // A date and time count prints as its ISO text.
+            line(GesSchemaTemporal.write(info.valueKind, try reader.readInteger(field)))
         case .integer:
             let integer = try reader.readInteger(field)
             line(String(integer))

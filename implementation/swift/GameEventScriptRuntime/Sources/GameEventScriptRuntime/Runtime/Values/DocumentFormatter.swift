@@ -356,6 +356,11 @@ enum GesDocumentFormatter {
             output += bare
             return !bounded || output.unicodeScalars.count <= stop
         }
+        if value.isTemporalValue && temporalField(types, value.kind) {
+            // A date and time field reads its quoted ISO text (specs/Documents.md#type-directed-values).
+            output += GesText.quoted(value.temporalIso)
+            return !bounded || output.unicodeScalars.count <= stop
+        }
         if let names, let (_, leaf) = blockOf(value, names, types, place) {
             guard leaf else { return false }
             // A lone word: the record holds only its word field.
@@ -475,6 +480,16 @@ enum GesDocumentFormatter {
         // A word an earlier block-form or dependent alternative could take would read back as another value.
         guard form != .word || !takenAsLeaf(types, text, value.kind == .handlerSet ? .handlerSet : value.kind == .tag ? .tag : .text) else { return nil }
         return text
+    }
+
+    // Whether the schema types read a quoted text as a date and time value of the kind: the first alternative that takes a
+    // text is that type; a Text, a dependent type or another date and time type before it keeps the explicit form.
+    private static func temporalField(_ types: [GesResolvedType]?, _ kind: GesValueKind) -> Bool {
+        for type in types ?? [] {
+            if type.kind == .text || type.kind == .dependent { return false }
+            if type.kind.isTemporal { return GesSchemaValues.valueKind(type.kind) == kind }
+        }
+        return false
     }
 
     // Whether an alternative before the first one of `kind` that reads a bare word (an anchored Text or Tag, a message set)

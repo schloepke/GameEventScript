@@ -406,6 +406,13 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         if (parameterType == typeof(GesBox)) return new SpatialArgumentReader<GesBox>(value => GesBox.FromValue(value, definition.Unit));
         if (parameterType == typeof(GesDisc)) return new SpatialArgumentReader<GesDisc>(value => GesDisc.FromValue(value, definition.Unit));
         if (parameterType == typeof(GesPoly)) return new PolyArgumentReader(definition.Unit);
+        if (parameterType == typeof(GesInstant)) return new SpatialArgumentReader<GesInstant>(value => value.AsInstant());
+        if (parameterType == typeof(GesDateTime)) return new SpatialArgumentReader<GesDateTime>(value => value.AsDateTime());
+        if (parameterType == typeof(GesDate)) return new SpatialArgumentReader<GesDate>(value => value.AsDate());
+        if (parameterType == typeof(GesTime)) return new SpatialArgumentReader<GesTime>(value => value.AsTime());
+        if (parameterType == typeof(GesYearWeek)) return new SpatialArgumentReader<GesYearWeek>(value => value.AsYearWeek());
+        if (parameterType == typeof(GesYearMonth)) return new SpatialArgumentReader<GesYearMonth>(value => value.AsYearMonth());
+        if (parameterType == typeof(GesDuration)) return new SpatialArgumentReader<GesDuration>(value => value.AsDuration());
 
         if (parameterType.IsValueType)
         {
@@ -490,6 +497,13 @@ public sealed class GesBridgeExtensionRegistry : IGesExtensionRegistry
         if (returnType == typeof(GesBox)) return new SpatialReturnConverter<GesBox>(value => value.ToValue(unit));
         if (returnType == typeof(GesDisc)) return new SpatialReturnConverter<GesDisc>(value => value.ToValue(unit));
         if (returnType == typeof(GesPoly)) return new SpatialReturnConverter<GesPoly>(value => value is null ? GesValue.GesNothing() : value.ToValue(unit));
+        if (returnType == typeof(GesInstant)) return new SpatialReturnConverter<GesInstant>(GesValue.GesInstant);
+        if (returnType == typeof(GesDateTime)) return new SpatialReturnConverter<GesDateTime>(GesValue.GesDateTime);
+        if (returnType == typeof(GesDate)) return new SpatialReturnConverter<GesDate>(GesValue.GesDate);
+        if (returnType == typeof(GesTime)) return new SpatialReturnConverter<GesTime>(GesValue.GesTime);
+        if (returnType == typeof(GesYearWeek)) return new SpatialReturnConverter<GesYearWeek>(GesValue.GesYearWeek);
+        if (returnType == typeof(GesYearMonth)) return new SpatialReturnConverter<GesYearMonth>(GesValue.GesYearMonth);
+        if (returnType == typeof(GesDuration)) return new SpatialReturnConverter<GesDuration>(GesValue.GesDuration);
 
         if (returnType == typeof(ValueTuple<double, GesQuantityUnit>))
         {

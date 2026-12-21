@@ -511,6 +511,7 @@ enum GesModelPlanner {
         case .poly: (nil, "none", "Poly")
         case .disc: (nil, "none", "Disc")
         case .schema: (nil, "none", value.model.schema)
+        case .temporal: (value.model.temporal.rawValue, "none", nil)
         case .union, .nothing, .handle, .dependent: (nil, "none", "Value")
         }
     }
@@ -641,6 +642,8 @@ enum GesModelPlanner {
             }
         case .nothing:
             text += ":Nothing"
+        case .temporal:
+            text += ":" + value.temporal.rawValue
         }
     }
 

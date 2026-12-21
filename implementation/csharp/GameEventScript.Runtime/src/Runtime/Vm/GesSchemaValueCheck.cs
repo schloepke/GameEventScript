@@ -265,6 +265,14 @@ internal sealed class GesSchemaValueCheck
                 Require(kind == GesBytecodeTypeKind.Bytes);
                 Rule(GesSchemaRules.Count(type, value.AsBytes().Length));
                 break;
+            case GesSchemaTypeKind.Duration:
+                Require(kind == GesBytecodeTypeKind.Duration);
+                Rule(GesSchemaRules.Duration(type, value.DurationMonths, value.DurationDays, value.IntegerValue));
+                break;
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal):
+                Require(kind == GesSchemaValues.BytecodeKind(temporal));
+                Rule(GesSchemaRules.Temporal(type, value.IntegerValue));
+                break;
             case GesSchemaTypeKind.List:
             {
                 Require(kind == GesBytecodeTypeKind.List);

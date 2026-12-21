@@ -191,6 +191,27 @@ label      = LowerName | "_"
 - Highlighting judges a document with a schema header, and a store file, as such a document, so its bare names are no
   errors there.
 
+### Type-directed values
+
+> **Since: Unreleased**
+
+Checked against a schema, a field of a [date and time type](Schemas.md#date-and-time) also reads its value from quoted
+ISO text in the type's [form](Semantics/Time.md#reading):
+
+| Field type | Quoted text | Explicit |
+| --- | --- | --- |
+| `:Date`, `:Time`, `:DateTime`, `:Instant`, `:YearWeek`, `:YearMonth`, `:Duration ...` | `'2026-12-16'`, `'17:00'`, `'P1M'` | `:Date('2026-12-16')`, `:Time('17:00')`, `:Duration('P1M')` |
+
+- Plain reading keeps a quoted text a Text; only the schema check and a model of the schema read it as the value. A text
+  that is not in the form is `document.invalidLiteral`, a value outside the field's range or with a part its Duration form
+  excludes `document.outOfRange`, and a value of another kind, also the form of another date and time type,
+  `document.fieldType`.
+- In a union, an alternative takes a text only where it comes first among those that read a text: `:Text | :Date` keeps
+  it a Text, `:Date | :Text` reads it as a Date when it is one.
+- Printing against a schema writes such a field's value as its quoted [written text](Semantics/Time.md#writing), so the
+  printed document reads back to the same value; without a schema, and in free data, the value prints in its explicit
+  form. `document format` without a schema rewrites no text.
+
 ### Blocks
 
 > **Since: Unreleased**

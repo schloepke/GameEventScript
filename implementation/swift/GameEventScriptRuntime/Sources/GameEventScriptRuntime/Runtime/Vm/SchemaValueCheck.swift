@@ -214,6 +214,12 @@ final class GesSchemaValueCheck {
         case .bytes:
             try require(kind == .bytes)
             try rule(GesSchemaRules.count(type, value.asBytes.count))
+        case .duration:
+            try require(value.kind == .duration)
+            try rule(GesSchemaRules.duration(type, value.durationMonths, value.durationDays, value.temporalCount))
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth:
+            try require(value.kind == GesSchemaValues.valueKind(type.kind))
+            try rule(GesSchemaRules.temporal(type, value.temporalCount))
         case .list:
             try require(kind == .list)
             let items = value.asList

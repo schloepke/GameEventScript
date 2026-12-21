@@ -727,6 +727,7 @@ internal static class GesSchemaFormatter
                 return;
             default:
                 builder.Append(':').Append(type.Kind.ToString());
+                if (type.DurationForm != GesSchemaDurationForm.Full) builder.Append(type.DurationForm == GesSchemaDurationForm.Exact ? " exact" : " calendar");
                 break;
         }
 

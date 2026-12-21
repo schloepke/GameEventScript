@@ -73,6 +73,41 @@ public sealed class GesTemporalGeneratedCodeTests
     }
 
     [TestMethod]
+    public void ComputedFieldsReadPartsAndCompareValues()
+    {
+        var plan = Model.Plan.FromDocument(Document);
+        var wire = new Wire.Plan();
+        wire.CopyFrom(plan);
+        foreach (var (year, week, days, hour, holiday, breaks, planned, repeat) in new[]
+                 {
+                     (plan.DueYear, plan.DueWeek, plan.MonthDays, plan.LocalHour, plan.OnHoliday, plan.LongBreaks, plan.Planned, plan.RepeatDays),
+                     (wire.DueYear, wire.DueWeek, wire.MonthDays, wire.LocalHour, wire.OnHoliday, wire.LongBreaks, wire.Planned, wire.RepeatDays)
+                 })
+        {
+            Assert.AreEqual(2026L, year);
+            Assert.AreEqual(202651L, week);
+            Assert.AreEqual(31L, days);
+            Assert.AreEqual(10L, hour);
+            Assert.IsFalse(holiday);
+            Assert.AreEqual(0L, breaks);
+            Assert.IsFalse(planned);
+            Assert.AreEqual(7L, repeat);
+        }
+
+        // Without the optional fields, an absent hour is absent and a Duration falls back to the span's days.
+        var other = Model.Plan.FromDocument(":Schema(:Plan)\ndue: '2026-12-24'\ncreatedAt: '2026-12-16T09:00Z'\nweek: '2026-W51'\nspan: 'PT36H'\n"
+            + "estimate: 'PT1H'\nholidays: ['2026-12-24']\nbreaks: ['PT2H', 'PT30M']\nuntil: '2027-01-01'\n");
+        Assert.IsNull(other.LocalHour);
+        Assert.IsTrue(other.OnHoliday);
+        Assert.AreEqual(1L, other.LongBreaks);
+        Assert.IsFalse(other.Planned);
+        Assert.AreEqual(0L, other.RepeatDays);
+        var fields = other.ToGesValue().AsMap()!;
+        Assert.IsTrue(fields.Get("localHour")!.Value.IsNothing);
+        Assert.AreEqual(GesValue.GesBoolean(true), fields.Get("onHoliday")!.Value);
+    }
+
+    [TestMethod]
     public void AValueOutsideItsFieldIsRefused()
     {
         var plan = Model.Plan.FromDocument(Document);

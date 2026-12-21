@@ -104,4 +104,93 @@ internal static class GesSchemaTemporal
         var negative = months < 0 || days < 0 || milliseconds < 0;
         return positive && negative;
     }
+
+    // The numeric parts a computed field reads of a value of the type (specs/Schemas.md#computed-date-and-time), each with
+    // the fixed range of its whole numbers.
+    internal static (string Name, long Lower, long Upper)[] Parts(GesComputedType type) => type switch
+    {
+        GesComputedType.Instant => [("epochMilliseconds", GesCalendar.MinMillisecond, GesCalendar.MaxMillisecond)],
+        GesComputedType.DateTime => [.. DateParts, .. TimeParts],
+        GesComputedType.Date => DateParts,
+        GesComputedType.Time => TimeParts,
+        GesComputedType.YearWeek => [("weekYear", 1, 9999), ("week", 1, 53)],
+        GesComputedType.YearMonth => [("year", 1, 9999), ("month", 1, 12), ("days", 28, 31)],
+        GesComputedType.Duration =>
+        [
+            ("months", -GesCalendar.MaxDurationMonths, GesCalendar.MaxDurationMonths), ("days", -GesCalendar.MaxDurationDays, GesCalendar.MaxDurationDays),
+            ("milliseconds", -GesCalendar.MaxDurationMilliseconds, GesCalendar.MaxDurationMilliseconds)
+        ],
+        _ => []
+    };
+
+    private static readonly (string, long, long)[] DateParts = [("year", 1, 9999), ("month", 1, 12), ("day", 1, 31), ("weekday", 1, 7), ("dayOfYear", 1, 366), ("week", 1, 53), ("weekYear", 1, 9999)];
+
+    private static readonly (string, long, long)[] TimeParts = [("hour", 0, 23), ("minute", 0, 59), ("second", 0, 59), ("millisecond", 0, 999)];
+
+    // The range of a numeric part of the type, or null for a name that is none.
+    internal static (long Lower, long Upper)? PartRange(GesComputedType type, string name)
+    {
+        foreach (var (part, lower, upper) in Parts(type))
+            if (part == name) return (lower, upper);
+        return null;
+    }
+
+    // A numeric part of a value of the kind as the virtual machine reads it (GesTemporalOperations.Member), or null for another
+    // name: a Duration has its months, days and milliseconds, a DateTime the parts of its date and of its time.
+    internal static long? Part(GesComputedKind kind, long count, long months, long days, string name)
+    {
+        switch (kind)
+        {
+            case GesComputedKind.Instant:
+                return name == "epochMilliseconds" ? count : null;
+            case GesComputedKind.DateTime:
+            {
+                var day = GesCalendar.FloorDivide(count, GesCalendar.MillisecondsPerDay);
+                return DatePart(day, name) ?? TimePart(count - day * GesCalendar.MillisecondsPerDay, name);
+            }
+            case GesComputedKind.Date:
+                return DatePart(count, name);
+            case GesComputedKind.Time:
+                return TimePart(count, name);
+            case GesComputedKind.YearWeek:
+            {
+                GesCalendar.IsoWeek(GesCalendar.MondayOfWeek(count), out var weekYear, out var week);
+                return name == "weekYear" ? weekYear : name == "week" ? week : null;
+            }
+            case GesComputedKind.YearMonth:
+            {
+                GesCalendar.YearMonthOf(count, out var year, out var month);
+                return name switch { "year" => year, "month" => month, "days" => GesCalendar.DaysInMonth(year, month), _ => null };
+            }
+            case GesComputedKind.Duration:
+                return name switch { "months" => months, "days" => days, "milliseconds" => count, _ => null };
+            default:
+                return null;
+        }
+    }
+
+    private static long? DatePart(long days, string name)
+    {
+        switch (name)
+        {
+            case "year" or "month" or "day":
+                GesCalendar.CivilFromDays(days, out var year, out var month, out var day);
+                return name == "year" ? year : name == "month" ? month : day;
+            case "weekday": return GesCalendar.Weekday(days);
+            case "dayOfYear": return GesCalendar.DayOfYear(days);
+            case "week" or "weekYear":
+                GesCalendar.IsoWeek(days, out var weekYear, out var week);
+                return name == "week" ? week : weekYear;
+            default: return null;
+        }
+    }
+
+    private static long? TimePart(long milliseconds, string name) => name switch
+    {
+        "hour" => milliseconds / GesCalendar.MillisecondsPerHour,
+        "minute" => milliseconds / GesCalendar.MillisecondsPerMinute % 60,
+        "second" => milliseconds / GesCalendar.MillisecondsPerSecond % 60,
+        "millisecond" => milliseconds % GesCalendar.MillisecondsPerSecond,
+        _ => null
+    };
 }

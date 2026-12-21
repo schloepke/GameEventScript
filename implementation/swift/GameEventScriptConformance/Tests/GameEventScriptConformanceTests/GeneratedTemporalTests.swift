@@ -42,6 +42,31 @@ final class GeneratedTemporalTests: XCTestCase {
         XCTAssertEqual(try TemporalModel.Plan(gesValue: plan.toGesValue()), plan)
     }
 
+    func testComputedFieldsReadPartsAndCompareValues() throws {
+        let plan = try TemporalModel.Plan(document: Self.document)
+        let wire = TemporalWire.Plan()
+        wire.read(model: plan)
+        XCTAssertEqual([plan.dueYear, plan.dueWeek, plan.monthDays, plan.longBreaks, plan.repeatDays], [2026, 202651, 31, 0, 7])
+        XCTAssertEqual([wire.dueYear, wire.dueWeek, wire.monthDays, wire.longBreaks, wire.repeatDays], [2026, 202651, 31, 0, 7])
+        XCTAssertEqual(plan.localHour, 10)
+        XCTAssertEqual(wire.localHour, 10)
+        XCTAssertFalse(plan.onHoliday || plan.planned || wire.onHoliday || wire.planned)
+
+        // Without the optional fields, an absent hour is absent and a Duration falls back to the span's days.
+        let other = try TemporalModel.Plan(
+            document: ":Schema(:Plan)\ndue: '2026-12-24'\ncreatedAt: '2026-12-16T09:00Z'\nweek: '2026-W51'\nspan: 'PT36H'\n"
+                + "estimate: 'PT1H'\nholidays: ['2026-12-24']\nbreaks: ['PT2H', 'PT30M']\nuntil: '2027-01-01'\n"
+        )
+        XCTAssertNil(other.localHour)
+        XCTAssertTrue(other.onHoliday)
+        XCTAssertEqual(other.longBreaks, 1)
+        XCTAssertFalse(other.planned)
+        XCTAssertEqual(other.repeatDays, 0)
+        let fields = other.toGesValue().asMap
+        XCTAssertEqual(fields?.get("localHour")?.isNothing, true)
+        XCTAssertEqual(fields?.get("onHoliday"), .boolean(true))
+    }
+
     func testAValueOutsideItsFieldIsRefused() throws {
         let plan = try TemporalModel.Plan(document: Self.document)
         let wire = TemporalWire.Plan()

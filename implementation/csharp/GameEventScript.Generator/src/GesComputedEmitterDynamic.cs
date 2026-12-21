@@ -121,6 +121,7 @@ internal sealed partial class GesComputedEmitter
                 : Call(target.Kind == GesSchemaTypeKind.Percentage ? "ReadPercentage" : "Read", Join(reach.Text, Member(Property(target.Name, reach.ComputedOwner, CamelCase))));
         }
         else if (spatial is GesComputedType.Poly) read = Call("ReadPoly", reach.Text);
+        else if (spatial is { } kind && IsTemporal(kind)) read = reach.Conditions.Count == 0 ? TemporalRead(reach.Text, kind, reach) : reach.Text;
         else if (spatial is not null) read = reach.Text;
         else read = Call(percentage ? "ReadPercentage" : "Read", reach.Text);
 
@@ -163,7 +164,7 @@ internal sealed partial class GesComputedEmitter
                     _ => Call("Float", node.Decimal.Canonical)
                 };
             case GesComputedOp.Field or GesComputedOp.Item:
-                return Read(Root(node, root), Owner(node), node.Path, node.Type == GesComputedType.Percentage, IsSpatial(node.Type) ? node.Type : null);
+                return Read(Root(node, root), Owner(node), node.Path, node.Type == GesComputedType.Percentage, IsSpatial(node.Type) || IsTemporal(node.Type) ? node.Type : null);
             case GesComputedOp.Party:
                 return Call(node.Type == GesComputedType.Percentage ? "ReadPercentage" : "Read", ReachOf(node, root).Text);
             case GesComputedOp.Meta:
@@ -209,6 +210,11 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.PolyOf:
                 return Points(node, root);
+            case GesComputedOp.Part when IsTemporal(children[0].Type):
+                return DynamicTemporalPart(node, root);
+            case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual
+                or GesComputedOp.Equal or GesComputedOp.NotEqual when IsTemporal(children[0].Type):
+                return DynamicTemporalComparison(node, root);
             case GesComputedOp.Part:
             {
                 var target = Expression(children[0], root);
@@ -225,16 +231,16 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.PointCount:
                 return Call("PointCount", Expression(children[0], root));
-            case GesComputedOp.Choice when IsSpatial(node.Type) || !_swift:
+            case GesComputedOp.Choice when IsSpatial(node.Type) || IsTemporal(node.Type) || !_swift:
             {
                 var result = Expression(children[^1], root);
                 for (var index = children.Length - 3; index >= 0; index -= 2)
                     result = $"({Call("IsTrue", Expression(children[index + 1], root))} ? {Expression(children[index], root)} : {result})";
                 return result;
             }
-            case GesComputedOp.Default when IsSpatial(node.Type):
+            case GesComputedOp.Default when IsSpatial(node.Type) || IsTemporal(node.Type):
                 return $"({Expression(children[0], root)} ?? {Expression(children[1], root)})";
-            case GesComputedOp.HasValue when IsSpatial(children[0].Type):
+            case GesComputedOp.HasValue when IsSpatial(children[0].Type) || IsTemporal(children[0].Type):
                 return Call("Boolean", Expression(children[0], root) + NotNull);
             case GesComputedOp.Negate:
                 return Call("Negate", Expression(children[0], root));

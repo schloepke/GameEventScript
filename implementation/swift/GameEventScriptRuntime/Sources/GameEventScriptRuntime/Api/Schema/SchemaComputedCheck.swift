@@ -388,6 +388,7 @@ extension GesFileScope {
         case .member:
             let target = try check(children[0], context)
             if target.node.type.isSpatial { return try part(syntax, target.node) }
+            if target.node.type.isTemporal { return try temporalPart(syntax, target.node) }
             guard target.node.op == .field || target.node.op == .item, let record = target.record else {
                 throw error(Code.invalidExpression, syntax.offset, "'.\(syntax.name)' reads a field of a schema, which this is not.")
             }
@@ -425,10 +426,14 @@ extension GesFileScope {
                 throw mismatch(children[index], "a Boolean condition", parts[index])
             }
             let first = parts[0]
-            for index in stride(from: 2, to: parts.count, by: 2) where !Self.sameType(first, parts[index]) {
-                throw different(children[index], first, parts[index])
+            var form = first.form
+            for index in stride(from: 2, to: parts.count, by: 2) {
+                if !Self.sameType(first, parts[index]) { throw different(children[index], first, parts[index]) }
+                if parts[index].form != form { form = .full }
             }
-            return Self.node(.choice, first.type, first.unit, parts)
+            let choice = GesComputedNode(.choice, first.type, unit: first.unit, children: parts)
+            choice.form = form
+            return Checked(node: choice)
         case .min, .max, .clamp:
             var parts: [GesComputedNode] = []
             for child in children {
@@ -445,7 +450,9 @@ extension GesFileScope {
             try compared(children[0], fallen)
             try compared(children[1], fallback)
             if !Self.sameType(fallen, fallback) { throw different(children[1], fallen, fallback) }
-            return Self.node(.default, fallen.type, fallen.unit, [fallen, fallback])
+            let fallbackNode = GesComputedNode(.default, fallen.type, unit: fallen.unit, children: [fallen, fallback])
+            fallbackNode.form = fallen.form == fallback.form ? fallen.form : .full
+            return Checked(node: fallbackNode)
         case .hasValue:
             let operand = try check(children[0], context)
             if operand.node.type == .list || (operand.node.type == .record && operand.record == nil) {
@@ -649,6 +656,10 @@ extension GesFileScope {
             let node = GesComputedNode(op, .handle, path: path)
             node.handle = type.handle
             return (node, nil, nil)
+        case .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration:
+            let node = GesComputedNode(op, temporal(type.kind), path: path)
+            node.form = type.durationForm
+            return (node, nil, nil)
         // Text, open tags and other types are not read; only has value may name them, and it rejects them.
         default: return (GesComputedNode(op, .record, path: path), nil, nil)
         }
@@ -740,6 +751,7 @@ extension GesFileScope {
         default:
             let equality = syntax.binary == .equal || syntax.binary == .notEqual
             if Self.isCompared(left.type) || Self.isCompared(right.type) { return try identity(syntax, left, right, equality) }
+            if left.type.isTemporal || right.type.isTemporal { return try temporalComparison(syntax, left, right, equality) }
             if left.type == .boolean && !equality { throw mismatch(syntax.children[0], "a number or percentage", left) }
             if left.type == .number && right.type == .number && a != b { throw units(syntax, left, right) }
             if !Self.sameType(left, right) { throw different(syntax.children[1], left, right) }
@@ -823,6 +835,55 @@ extension GesFileScope {
     }
 
     private static func isCompared(_ type: GesComputedType) -> Bool { type == .tag || type == .handle }
+
+    /// The computed type of a date and time schema type.
+    private static func temporal(_ kind: GesSchemaTypeKind) -> GesComputedType {
+        switch kind {
+        case .instant: .instant
+        case .dateTime: .dateTime
+        case .date: .date
+        case .time: .time
+        case .yearWeek: .yearWeek
+        case .yearMonth: .yearMonth
+        default: .duration
+        }
+    }
+
+    /// A comparison of two date and time values of one type (specs/Schemas.md#computed-date-and-time): `=` and `<>` of any, and
+    /// the order of all but Durations, which compare only where both are exact, since the virtual machine orders two Durations
+    /// only where at most one part of both is not zero. Arithmetic on them waits for a later step.
+    private func temporalComparison(_ syntax: GesSchemaExpressionSyntax, _ left: GesComputedNode, _ right: GesComputedNode, _ equality: Bool) throws -> Checked {
+        if left.type != right.type { throw different(syntax.children[1], left, right) }
+        if !equality && left.type == .duration && (left.form != .exact || right.form != .exact) {
+            throw error(Code.invalidExpression, syntax.offset, "Two Durations compare in order only where both are exact; months and days have no fixed length.")
+        }
+        let op: GesComputedOp
+        switch syntax.binary {
+        case .less: op = .less
+        case .lessOrEqual: op = .lessOrEqual
+        case .greater: op = .greater
+        case .greaterOrEqual: op = .greaterOrEqual
+        case .equal: op = .equal
+        default: op = .notEqual
+        }
+        return Self.flags(op, .boolean, .none, left, right, true, false, false)
+    }
+
+    /// A numeric part of a date and time value, a whole number without a unit; the parts that give a date, a time or a text are
+    /// not read.
+    private func temporalPart(_ syntax: GesSchemaExpressionSyntax, _ target: GesComputedNode) throws -> Checked {
+        let name = syntax.name
+        if GesSchemaTemporal.partRange(target.type, name) == nil {
+            let parts = GesSchemaTemporal.parts(target.type).map(\.name).joined(separator: ", ")
+            if name == "iso" || (name == "date" || name == "time") && target.type == .dateTime
+                || (name == "start" || name == "end") && (target.type == .yearWeek || target.type == .yearMonth)
+            {
+                throw error(Code.invalidExpression, syntax.offset, "'\(name)' of a \(Self.describe(target)) is no number, which a computed field reads; it reads \(parts).")
+            }
+            throw error(Code.unknownName, syntax.offset, "'\(name)' is no part of a \(Self.describe(target)); it has \(parts).")
+        }
+        return Checked(node: GesComputedNode(.part, .number, children: [target], path: [name]))
+    }
 
     /// Tags and handles are read only by `=`, `<>` and `has value`, not by a choice or a fallback.
     private func compared(_ syntax: GesSchemaExpressionSyntax, _ node: GesComputedNode) throws {

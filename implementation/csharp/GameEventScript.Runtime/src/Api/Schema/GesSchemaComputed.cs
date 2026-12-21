@@ -80,7 +80,8 @@ internal enum GesComputedOp : byte
 }
 
 // The static type of a node: a number with a unit, a percentage, a Boolean, a spatial value with a unit, a record or list
-// that only a path, `has value` or an aggregate reads, or a closed Tag or a handle, which only `=`, `<>` and `has value` read.
+// that only a path, `has value` or an aggregate reads, a closed Tag or a handle, which only `=`, `<>` and `has value` read,
+// or a date and time value, which comparisons, choices, `default`, `has value` and its numeric parts read.
 internal enum GesComputedType : byte
 {
     Number,
@@ -94,7 +95,14 @@ internal enum GesComputedType : byte
     Disc,
     Poly,
     Tag,
-    Handle
+    Handle,
+    Instant,
+    DateTime,
+    Date,
+    Time,
+    YearWeek,
+    YearMonth,
+    Duration
 }
 
 // A checked expression. Units are resolved at binding: each node knows its static type and unit, and an operation knows the
@@ -143,6 +151,9 @@ internal sealed class GesComputedNode
     // The handle type a node of type Handle gives.
     internal GesResolvedHandle? Handle { get; init; }
 
+    // The parts a node of type Duration may hold: those of its field's form, or all where the forms of a choice differ.
+    internal GesSchemaDurationForm Form { get; init; }
+
     // For a path, the declared type of the stored number, spatial value or list it reaches, or the computed field it ends at.
     internal GesResolvedType? Stored { get; init; }
 
@@ -175,7 +186,14 @@ internal enum GesComputedKind : byte
     Disc,
     Poly,
     Tag,
-    Handle
+    Handle,
+    Instant,
+    DateTime,
+    Date,
+    Time,
+    YearWeek,
+    YearMonth,
+    Duration
 }
 
 // A GES value as computed fields see it: an exact Int64, a binary64, a percentage ratio, a Boolean, a spatial value, a tag, a
@@ -260,6 +278,55 @@ internal readonly struct GesComputedValue
 
     // A rounded number: an Int64, saturated at its bounds as the virtual machine rounds.
     internal static GesComputedValue OfRounded(double value) => OfInteger(GesNumber.ToIntegerSaturated(value));
+
+    // A date or time value of one count (specs/Semantics/Time.md#values): the kind Instant to YearMonth with its count.
+    internal static GesComputedValue OfTemporal(GesComputedKind kind, long count) => new(kind, count, 0);
+
+    // A Duration: its milliseconds, and its months and days where either is not zero.
+    internal static GesComputedValue OfDuration(long months, long days, long milliseconds)
+        => new(GesComputedKind.Duration, milliseconds, 0, months == 0 && days == 0 ? null : new Calendar(months, days));
+
+    internal bool IsTemporal => Kind is >= GesComputedKind.Instant and <= GesComputedKind.Duration;
+
+    internal long Months => Shape is Calendar calendar ? calendar.Months : 0;
+
+    internal long Days => Shape is Calendar calendar ? calendar.Days : 0;
+
+    // The months and days of a Duration that has them, as Swift's shape `calendar` holds them.
+    private sealed class Calendar(long months, long days)
+    {
+        internal long Months { get; } = months;
+
+        internal long Days { get; } = days;
+    }
+}
+
+// The date and time values of computed fields (specs/Schemas.md#computed-date-and-time): they compare, and their numeric parts
+// are whole numbers, as the virtual machine reads them.
+internal static class GesComputedTemporal
+{
+    // The order of two values of one type, nothing where either is nothing or where two Durations do not compare (R11).
+    internal static GesComputedValue Compare(GesComputedValue a, GesComputedValue b, int relation)
+    {
+        if (a.IsNothing || b.IsNothing || a.Kind != b.Kind) return GesComputedValue.Nothing;
+        int? order = a.Kind == GesComputedKind.Duration
+            ? Runtime.GesTemporalMath.CompareDurations(a.Months, a.Days, a.Integer, b.Months, b.Days, b.Integer)
+            : a.Integer.CompareTo(b.Integer);
+        if (order is not { } value) return GesComputedValue.Nothing;
+        return GesComputedValue.OfBoolean(relation switch { 0 => value < 0, 1 => value <= 0, 2 => value > 0, _ => value >= 0 });
+    }
+
+    // Equality of kind and count, and of every part of a Duration.
+    internal static bool Equal(GesComputedValue a, GesComputedValue b) => a.Kind == b.Kind && a.Integer == b.Integer && a.Months == b.Months && a.Days == b.Days;
+
+    internal static bool IsTemporal(GesComputedType type) => type is >= GesComputedType.Instant and <= GesComputedType.Duration;
+
+    // The kind of the values of a temporal type.
+    internal static GesComputedKind Kind(GesComputedType type) => GesComputedKind.Instant + (type - GesComputedType.Instant);
+
+    // A numeric part as an integer; nothing for nothing.
+    internal static GesComputedValue Part(GesComputedValue value, string name)
+        => value.IsNothing ? GesComputedValue.Nothing : GesSchemaTemporal.Part(value.Kind, value.Integer, value.Months, value.Days, name) is { } part ? GesComputedValue.OfInteger(part) : GesComputedValue.Nothing;
 }
 
 // The operations of the GES virtual machine on the scalars of computed fields, with the unit checks resolved at binding.
@@ -368,6 +435,7 @@ internal static class GesComputedMath
         bool equal;
         // Tags compare their names as exact scalar sequences, handles their type and identity without the version.
         if (a.Kind == GesComputedKind.Tag || a.Kind == GesComputedKind.Handle) equal = a.Kind == b.Kind && a.Shape!.Equals(b.Shape);
+        else if (a.IsTemporal) equal = GesComputedTemporal.Equal(a, b);
         else if (!a.IsNumeric || !b.IsNumeric) equal = a.Kind == b.Kind;
         else if (a.Kind == GesComputedKind.Integer && b.Kind == GesComputedKind.Integer) equal = sameUnit && a.Integer == b.Integer;
         else equal = sameUnit && GesNumber.EqualsWithinUlps(a.Numeric, b.Numeric, GesNumber.RuntimeEqualityUlps);
@@ -714,6 +782,8 @@ internal static class GesComputedEvaluation
 
                 return GesComputedValue.OfPoly(new GesPoly(points));
             }
+            case GesComputedOp.Part when GesComputedTemporal.IsTemporal(children[0].Type):
+                return GesComputedTemporal.Part(Evaluate(children[0], scope, item), node.Path[0]);
             case GesComputedOp.Part:
                 return GesComputedSpatial.Part(Evaluate(children[0], scope, item), node.Path[0]);
             case GesComputedOp.PointCount:
@@ -728,6 +798,8 @@ internal static class GesComputedEvaluation
                 return GesComputedMath.Multiply(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Second, node.Third);
             case GesComputedOp.Divide:
                 return GesComputedMath.Divide(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Second, node.Third);
+            case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual when GesComputedTemporal.IsTemporal(children[0].Type):
+                return GesComputedTemporal.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.Op - GesComputedOp.Less);
             case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual:
                 return GesComputedMath.Compare(Evaluate(children[0], scope, item), Evaluate(children[1], scope, item), node.First, node.Op - GesComputedOp.Less);
             case GesComputedOp.Meta:

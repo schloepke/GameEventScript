@@ -189,7 +189,7 @@ const bytes = GesSchemaEncoder.encode(network.roots["UpdateProfile"]!, GesValue.
 Phase E, packages and gates:
 
 - Both packages carry their npm metadata ([specs/PublicApi.md#typescript](../../specs/PublicApi.md#typescript)): the
-  shared release version, an `exports` map with type declarations, `"sideEffects": false`, Node.js 20 or later, a README
+  shared release version, an `exports` map with type declarations, `"sideEffects": false` (the runtime's apart from its entry point `time`), Node.js 20 or later, a README
   each and Apache-2.0. `@gameeventscript/network` imports the runtime by its package name; in the workspace,
   `tsconfig.base.json` maps both names to the sources and `scripts/link-output.mjs` resolves them in the compiled output.
   The manifests stay `private` and nothing publishes them

@@ -124,7 +124,8 @@ internal static partial class GesCSharpModelEmitter
                 options.Bindings || valued || computed.NeedsValues(layout.Types.ConvertAll(type => (type.Name, type.Derived))),
                 GesComputedEmitter.UsesMath(layout.Types.ConvertAll(type => type.Derived)),
                 GesComputedEmitter.UsesSpatial(layout.Types.ConvertAll(type => type.Derived)),
-                GesComputedEmitter.UsesIntegers(layout.Types.ConvertAll(type => type.Derived)))));
+                GesComputedEmitter.UsesIntegers(layout.Types.ConvertAll(type => type.Derived)),
+                GesComputedEmitter.UsesTemporal(layout.Types.ConvertAll(type => type.Derived)))));
         return document;
     }
 

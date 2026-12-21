@@ -28,7 +28,8 @@ const bytes = GesSchemaEncoder.encode(schema, GesValue.message(updateProfile)); 
 const base = GesChangeBase.of(layout, "Profile", readState, "name"); // the base of a change operation
 ```
 
-The package is an ES module with type declarations and `"sideEffects": false`, so bundlers keep only what a client
+The package is an ES module with type declarations and `"sideEffects"` limited to the entry point `time`, which teaches
+the schema value codec computed fields over date and time values when it is imported, so bundlers keep only what a client
 imports. Exact Int64 numbers are `bigint`, binary64 numbers `number`.
 
 - API: [specs/PublicApi.md#typescript](https://github.com/schloepke/GameEventScript/blob/main/specs/PublicApi.md#typescript)

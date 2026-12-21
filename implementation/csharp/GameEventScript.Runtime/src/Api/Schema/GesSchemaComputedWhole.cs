@@ -93,6 +93,12 @@ internal sealed partial class GesFileScope
                     Math.Max(Math.Min(first.Lower, second.Lower), Math.Min(value.Lower, Math.Max(first.Lower, second.Lower))),
                     Math.Max(Math.Min(first.Upper, second.Upper), Math.Min(value.Upper, Math.Max(first.Upper, second.Upper))));
             }
+            case GesComputedOp.Part when GesComputedTemporal.IsTemporal(node.Children[0].Type):
+            {
+                // A numeric part of a date or time value has the fixed range of its type.
+                var (lower, upper) = GesSchemaTemporal.PartRange(node.Children[0].Type, node.Path[0])!.Value;
+                return new GesWholeRange(lower, upper);
+            }
             case GesComputedOp.Count:
                 return new GesWholeRange(0, node.Children[0].Stored!.Max ?? MaximumCount);
             case GesComputedOp.PointCount:
@@ -112,7 +118,7 @@ internal sealed partial class GesFileScope
                 return Product(syntax, new GesWholeRange(0, node.Children[0].Stored!.Max ?? MaximumCount), element);
             }
             default:
-                throw NotWhole(syntax, "an integer takes whole literals, integer fields, counts, sums, + - *, abs, min, max, clamp, default and choices of them");
+                throw NotWhole(syntax, "an integer takes whole literals, integer fields, counts, sums, parts of dates and times, + - *, abs, min, max, clamp, default and choices of them");
         }
     }
 

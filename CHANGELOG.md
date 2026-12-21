@@ -46,6 +46,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   stores load back. The standard host library gains `:host.now()`, the `:Instant` of the host's wall clock, read once per logical
   message (specs/HostRuntime.md#wall-clock); C# `IGesWallClock`, `GesSystemWallClock`, `GesVirtualWallClock` and
   `GesHostBuilder.WithWallClock`, Swift `GesWallClock`, `GesSystemWallClock`, `GesVirtualWallClock` and `withWallClock(_:)`.
+  Computed schema fields compare date and time fields of one type and read their numeric parts as whole numbers with fixed
+  ranges (specs/Schemas.md#computed-date-and-time): `late: :Boolean computed by done has value and done > due`, `weekday:
+  :Number integer computed by due.weekday`; ordering Durations needs both `exact`. Both runtimes and the TypeScript schema value
+  codec evaluate them, the TypeScript codec once `@gameeventscript/runtime/time` is imported, which `time` gains `days` for, and
+  every generator emits them in all three languages; computed fields still never read `:host.now()`.
 - Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
   type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
   tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and

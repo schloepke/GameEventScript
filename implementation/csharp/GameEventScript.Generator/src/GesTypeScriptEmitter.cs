@@ -113,7 +113,8 @@ internal sealed partial class GesTypeScriptEmitter
             {
                 emitter.Declare(ComputedHelper, "the helper of computed fields");
                 if (values) emitter.Declare(ComputedHelper + "Value", "the values of computed fields");
-                GesComputedLibrary.WriteTypeScript(code, ComputedHelper, values, GesComputedEmitter.UsesMath(expressions), GesComputedEmitter.UsesSpatial(expressions), GesComputedEmitter.UsesIntegers(expressions));
+                GesComputedLibrary.WriteTypeScript(code, ComputedHelper, values, GesComputedEmitter.UsesMath(expressions), GesComputedEmitter.UsesSpatial(expressions), GesComputedEmitter.UsesIntegers(expressions),
+                    temporal: GesComputedEmitter.UsesTemporal(expressions));
             }));
         }
 

@@ -11,6 +11,7 @@ that compares binary64 within a number of ULPs, for functions of the platform's 
 compared within that tolerance; square roots, rounding and arithmetic stay bit-exact.
 Closed tags and handles, which computed fields compare with `=` and `<>`, become Tag fields and internal handles of the
 script, whose identity a handle compares as a schema handle does; a version is left out, since equality ignores it.
+Date and time fields become fields of the same type, constructed from their text.
 Records with spatial fields are counted apart: the CLIs register no geometry library, so the corpus suite
 runtime.computed-spatial-records runs their expressions as script records on both virtual machines instead.
 --self-test qualifies the comparison with negative controls.
@@ -116,12 +117,18 @@ def literal(value):
         return json.dumps(value["value"], ensure_ascii=False)
     if kind == ":Tag":
         return "#" + value["value"]
+    if kind in TEMPORAL:
+        # A date and time value is constructed from its canonical text.
+        return f"{kind}({json.dumps(value['value'])})"
     if kind == ":Handle":
         # An internal handle of the script: its numeric id, without the version that equality ignores.
         name, identity = re.fullmatch(r"@(\w+):(-?\d+)(?:~\w+)?", value["value"]).groups()
         return f"@{name}({identity})"
     entries = [f"{entry['key']}: {literal(entry['value'])}" for entry in value.get("entries", []) if entry["value"]["type"] != ":Nothing"]
     return f"{kind}({', '.join(entries)})"
+
+
+TEMPORAL = (":Instant", ":DateTime", ":Date", ":Time", ":YearWeek", ":YearMonth", ":Duration")
 
 
 def program(declared, root, value, handles=None, tags=()):
@@ -286,6 +293,8 @@ def self_test():
     assert record_type("@Profile~ optional") == "@Profile" and record_type(":Ranked", {"Rank"}) == ":Ranked"
     assert literal({"type": ":Handle", "value": "@Profile:4~9"}) == "@Profile(4)"
     assert literal({"type": ":Tag", "value": "boss"}) == "#boss"
+    assert literal({"type": ":Date", "value": "2026-05-04"}) == ':Date("2026-05-04")'
+    assert record_type(":Duration exact between 'PT0S' and 'PT40H'") == ":Duration" and record_type(":YearWeek optional") == ":YearWeek"
     assert declarations("handle @P of :S with id :Number integer between 0 and 9 versioned by revision max 9\ntags :R as (#a, #b)\n") == (
         {"P": ":Number integer between 0 and 9"}, {"R"})
     text, printed = program({"S": [("p", "@P", None), ("q", "@P~ optional", None), ("x", ":Boolean", "p = q default false")]}, "S",

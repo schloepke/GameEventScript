@@ -6,9 +6,12 @@
  * runtime, which reads and writes only the canonical text: the basic format, week and ordinal dates and offsets, and the
  * rules of the virtual machine for `+`, `-`, `*`, comparison, `min`, `max` and `clamp`. Every result is range-checked, and
  * a result outside its range or a combination the language does not define is undefined, the language's `nothing`.
+ * Importing it also lets the schema value codec compute fields that compare date and time fields or read their parts
+ * (specs/Schemas.md#computed-date-and-time).
  * @packageDocumentation
  */
 
+import { computedTime } from "./computed.js";
 import { GesApiError } from "./errors.js";
 import {
     civilDay,
@@ -339,6 +342,11 @@ export function week(value: GesDate | GesYearWeek): number {
     return isoWeek(value instanceof GesDate ? value.dayCount : value.weekCount * 7 - 3)[1];
 }
 
+/** The number of days of a month, 28 to 31. */
+export function days(month: GesYearMonth): number {
+    return daysInMonth(month.year, month.month);
+}
+
 /** The first day of a week (its Monday) or of a month. */
 export function start(value: GesYearWeek | GesYearMonth): GesDate {
     return new GesDate(value instanceof GesYearWeek ? value.weekCount * 7 - 3 : daysFromCivil(value.year, value.month, 1));
@@ -516,3 +524,14 @@ function extreme<T extends GesTemporal>(values: readonly T[], direction: number)
     }
     return result;
 }
+
+// The order and numeric parts of date and time values in computed fields (specs/Schemas.md#computed-date-and-time), which the
+// codec of the main entry point leaves to this one: a value orders by its count, and an exact Duration, the only one binding
+// lets compare in order, by its milliseconds; a part is an Int64, a DateTime's of its date or time.
+computedTime.t = (temporal, name) => {
+    let value = temporal.o as GesTemporal;
+    if (name === undefined) return value instanceof GesDuration ? value.milliseconds : countOf(value);
+    if (value instanceof GesDateTime) value = name in GesTime.prototype ? value.time : value.date;
+    const parts: Record<string, (value: never) => number> = { days, weekday, dayOfYear, week, weekYear };
+    return BigInt(name in value ? (value as unknown as Record<string, number>)[name]! : parts[name]!(value as never));
+};

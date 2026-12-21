@@ -387,6 +387,7 @@ internal sealed partial class GesFileScope
             {
                 var target = CheckExpression(children[0], context);
                 if (IsSpatial(target.Node.Type)) return Part(syntax, target.Node);
+                if (GesComputedTemporal.IsTemporal(target.Node.Type)) return TemporalPart(syntax, target.Node);
                 if (target.Node.Op is not (GesComputedOp.Field or GesComputedOp.Item) || target.Record is null)
                     throw Error(Code.InvalidExpression, syntax.Offset, $"'.{syntax.Name}' reads a field of a schema, which this is not.");
                 var field = Array.Find(target.Record.Fields, candidate => candidate.Name == syntax.Name);
@@ -429,9 +430,14 @@ internal sealed partial class GesFileScope
                 for (var index = 1; index < parts.Length; index += 2)
                     if (parts[index].Type != GesComputedType.Boolean) throw Mismatch(children[index], "a Boolean condition", parts[index]);
                 var first = parts[0];
+                var form = first.Form;
                 for (var index = 2; index < parts.Length; index += 2)
+                {
                     if (!SameType(first, parts[index])) throw Different(children[index], first, parts[index]);
-                return Node(GesComputedOp.Choice, first.Type, first.Unit, parts);
+                    if (parts[index].Form != form) form = GesSchemaDurationForm.Full;
+                }
+
+                return new Checked(new GesComputedNode { Op = GesComputedOp.Choice, Type = first.Type, Unit = first.Unit, Children = parts, Form = form });
             }
             case GesSchemaExpressionKind.Min or GesSchemaExpressionKind.Max or GesSchemaExpressionKind.Clamp:
             {
@@ -453,7 +459,14 @@ internal sealed partial class GesFileScope
                 Compared(children[0], value);
                 Compared(children[1], fallback);
                 if (!SameType(value, fallback)) throw Different(children[1], value, fallback);
-                return Node(GesComputedOp.Default, value.Type, value.Unit, value, fallback);
+                return new Checked(new GesComputedNode
+                {
+                    Op = GesComputedOp.Default,
+                    Type = value.Type,
+                    Unit = value.Unit,
+                    Children = [value, fallback],
+                    Form = value.Form == fallback.Form ? value.Form : GesSchemaDurationForm.Full
+                });
             }
             case GesSchemaExpressionKind.Function:
                 return Function(syntax, context);
@@ -621,6 +634,9 @@ internal sealed partial class GesFileScope
                 return new GesComputedNode { Op = op, Type = GesComputedType.Tag, Path = path, Tags = tags };
             case GesSchemaTypeKind.Handle when type.Handle is { } handle:
                 return new GesComputedNode { Op = op, Type = GesComputedType.Handle, Path = path, Handle = handle };
+            case GesSchemaTypeKind.Instant or GesSchemaTypeKind.DateTime or GesSchemaTypeKind.Date or GesSchemaTypeKind.Time or GesSchemaTypeKind.YearWeek
+                or GesSchemaTypeKind.YearMonth or GesSchemaTypeKind.Duration:
+                return new GesComputedNode { Op = op, Type = Temporal(type.Kind), Path = path, Stored = type, Form = type.DurationForm };
             default:
                 // Text, open tags and other types are not read; only has value may name them, and it rejects them.
                 return new GesComputedNode { Op = op, Type = GesComputedType.Record, Path = path };
@@ -726,6 +742,7 @@ internal sealed partial class GesFileScope
             {
                 var equality = syntax.Operator is GesSchemaBinaryOperator.Equal or GesSchemaBinaryOperator.NotEqual;
                 if (IsCompared(left.Type) || IsCompared(right.Type)) return Identity(syntax, left, right, equality);
+                if (GesComputedTemporal.IsTemporal(left.Type) || GesComputedTemporal.IsTemporal(right.Type)) return TemporalComparison(syntax, left, right, equality);
                 if (left.Type == GesComputedType.Boolean && !equality) throw Mismatch(syntax.Children[0], "a number or percentage", left);
                 if (left.Type == number && right.Type == number && a != b) throw Units(syntax, left, right);
                 if (!SameType(left, right)) throw Different(syntax.Children[1], left, right);
@@ -772,6 +789,55 @@ internal sealed partial class GesFileScope
     private void Compared(GesSchemaExpressionSyntax syntax, GesComputedNode node)
     {
         if (IsCompared(node.Type)) throw Error(Code.InvalidExpression, syntax.Offset, $"A {Describe(node)} is read only by =, <> and has value.");
+    }
+
+    // The computed type of a date and time schema type.
+    private static GesComputedType Temporal(GesSchemaTypeKind kind) => kind switch
+    {
+        GesSchemaTypeKind.Instant => GesComputedType.Instant,
+        GesSchemaTypeKind.DateTime => GesComputedType.DateTime,
+        GesSchemaTypeKind.Date => GesComputedType.Date,
+        GesSchemaTypeKind.Time => GesComputedType.Time,
+        GesSchemaTypeKind.YearWeek => GesComputedType.YearWeek,
+        GesSchemaTypeKind.YearMonth => GesComputedType.YearMonth,
+        _ => GesComputedType.Duration
+    };
+
+    // A comparison of two date and time values of one type (specs/Schemas.md#computed-date-and-time): `=` and `<>` of any, and
+    // the order of all but Durations, which compare only where both are exact, since the virtual machine orders two Durations
+    // only where at most one part of both is not zero. Arithmetic on them waits for a later step.
+    private Checked TemporalComparison(GesSchemaExpressionSyntax syntax, GesComputedNode left, GesComputedNode right, bool equality)
+    {
+        if (left.Type != right.Type) throw Different(syntax.Children[1], left, right);
+        if (!equality && left.Type == GesComputedType.Duration && (left.Form != GesSchemaDurationForm.Exact || right.Form != GesSchemaDurationForm.Exact))
+            throw Error(Code.InvalidExpression, syntax.Offset, "Two Durations compare in order only where both are exact; months and days have no fixed length.");
+        var op = syntax.Operator switch
+        {
+            GesSchemaBinaryOperator.Less => GesComputedOp.Less,
+            GesSchemaBinaryOperator.LessOrEqual => GesComputedOp.LessOrEqual,
+            GesSchemaBinaryOperator.Greater => GesComputedOp.Greater,
+            GesSchemaBinaryOperator.GreaterOrEqual => GesComputedOp.GreaterOrEqual,
+            GesSchemaBinaryOperator.Equal => GesComputedOp.Equal,
+            _ => GesComputedOp.NotEqual
+        };
+        return Flags(op, GesComputedType.Boolean, GesQuantityUnit.UnitNone, left, right, true, false, false);
+    }
+
+    // A numeric part of a date and time value, a whole number without a unit; the parts that give a date, a time or a text are
+    // not read.
+    private Checked TemporalPart(GesSchemaExpressionSyntax syntax, GesComputedNode target)
+    {
+        var name = syntax.Name;
+        if (GesSchemaTemporal.PartRange(target.Type, name) is null)
+        {
+            var parts = string.Join(", ", Array.ConvertAll(GesSchemaTemporal.Parts(target.Type), part => part.Name));
+            if (name == "iso" || name is "date" or "time" && target.Type == GesComputedType.DateTime
+                || name is "start" or "end" && target.Type is GesComputedType.YearWeek or GesComputedType.YearMonth)
+                throw Error(Code.InvalidExpression, syntax.Offset, $"'{name}' of a {Describe(target)} is no number, which a computed field reads; it reads {parts}.");
+            throw Error(Code.UnknownName, syntax.Offset, $"'{name}' is no part of a {Describe(target)}; it has {parts}.");
+        }
+
+        return new Checked(new GesComputedNode { Op = GesComputedOp.Part, Type = GesComputedType.Number, Path = [name], Children = [target] });
     }
 
     // The arithmetic of vectors and points as the virtual machine has it: vectors add and subtract, a point moves by a vector,

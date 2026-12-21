@@ -618,6 +618,7 @@ def typescript_project(directory):
     "paths": {{
       "@gameeventscript/runtime": ["{packages / 'runtime/src/index.ts'}"],
       "@gameeventscript/runtime/handle-id": ["{packages / 'runtime/src/handle-id.ts'}"],
+      "@gameeventscript/runtime/time": ["{packages / 'runtime/src/time.ts'}"],
       "@gameeventscript/network": ["{packages / 'network/src/index.ts'}"]
     }}
   }},

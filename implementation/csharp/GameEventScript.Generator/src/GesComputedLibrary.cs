@@ -11,7 +11,7 @@ namespace GameEventScript.Generator;
 // generators write identical text.
 internal static partial class GesComputedLibrary
 {
-    internal static void Write(GesSchemaPlanner.Code code, string helper, bool swift, bool values, bool math, bool spatial, bool integers)
+    internal static void Write(GesSchemaPlanner.Code code, string helper, bool swift, bool values, bool math, bool spatial, bool integers, bool temporal = false)
     {
         var text = new System.Text.StringBuilder();
         text.Append(swift ? SwiftHead : CSharpHead);
@@ -22,6 +22,7 @@ internal static partial class GesComputedLibrary
         if (values && integers) text.Append('\n').Append(swift ? SwiftIntegerValues : CSharpIntegerValues);
         if (values && math) text.Append('\n').Append(swift ? SwiftMathValues : CSharpMathValues);
         if (spatial) text.Append('\n').Append(swift ? SwiftSpatial : CSharpSpatial);
+        if (values && temporal) text.Append('\n').Append(swift ? SwiftTemporal : CSharpTemporal);
         text.Append('}');
         foreach (var line in text.ToString().Replace("@HELPER@", helper).Split('\n')) code.Line(line);
     }
@@ -1201,6 +1202,48 @@ enum @HELPER@ {
     static func radians(_ a: Value) -> Value { a.kind == 0 ? nothing : float(radians(a.numeric)) }
 
     static func degrees(_ a: Value) -> Value { a.kind == 0 ? nothing : float(degrees(a.numeric)) }
+
+""";
+
+    private const string CSharpTemporal = """
+    /// <summary>The order of two date and time values of one type: 0 less, 1 less or equal, 2 greater, 3 greater or equal; nothing where either is absent.</summary>
+    internal static Value CompareTemporal<T>(T? a, T? b, int relation) where T : struct, global::System.IComparable<T>
+        => a is { } x && b is { } y ? Order(x.CompareTo(y), relation) : Nothing;
+
+    /// <summary>The order of two Durations, nothing where either is absent or where they do not compare.</summary>
+    internal static Value CompareTemporal(GesDuration? a, GesDuration? b, int relation)
+        => a is { } x && b is { } y && x.Compare(y) is { } order ? Order(order, relation) : Nothing;
+
+    private static Value Order(int order, int relation) => Boolean(relation == 0 ? order < 0 : relation == 1 ? order <= 0 : relation == 2 ? order > 0 : order >= 0);
+
+    /// <summary><c>=</c>, or <c>&lt;&gt;</c> where negated, of two date and time values of one type; nothing where either is absent.</summary>
+    internal static Value EqualTemporal<T>(T? a, T? b, bool negate) where T : struct, global::System.IEquatable<T>
+        => a is { } x && b is { } y ? Boolean(x.Equals(y) != negate) : Nothing;
+
+""";
+
+    private const string SwiftTemporal = """
+    /// The order of two date and time values of one type: 0 less, 1 less or equal, 2 greater, 3 greater or equal; nothing where either is absent.
+    static func compareTemporal<T: Comparable>(_ a: T?, _ b: T?, _ relation: Int) -> Value {
+        guard let a, let b else { return nothing }
+        return order(a < b ? -1 : a > b ? 1 : 0, relation)
+    }
+
+    /// The order of two Durations, nothing where either is absent or where they do not compare.
+    static func compareTemporal(_ a: GesDuration?, _ b: GesDuration?, _ relation: Int) -> Value {
+        guard let a, let b, let order = a.compare(b) else { return nothing }
+        return self.order(order, relation)
+    }
+
+    private static func order(_ order: Int, _ relation: Int) -> Value {
+        boolean(relation == 0 ? order < 0 : relation == 1 ? order <= 0 : relation == 2 ? order > 0 : order >= 0)
+    }
+
+    /// `=`, or `<>` where negated, of two date and time values of one type; nothing where either is absent.
+    static func equalTemporal<T: Equatable>(_ a: T?, _ b: T?, _ negate: Bool) -> Value {
+        guard let a, let b else { return nothing }
+        return boolean((a == b) != negate)
+    }
 
 """;
 }

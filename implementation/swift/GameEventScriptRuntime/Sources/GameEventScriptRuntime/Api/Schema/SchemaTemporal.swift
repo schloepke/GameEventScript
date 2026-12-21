@@ -97,6 +97,96 @@ enum GesSchemaTemporal {
         return false
     }
 
+    private static let dateParts: [(name: String, lower: Int64, upper: Int64)] = [
+        ("year", 1, 9999), ("month", 1, 12), ("day", 1, 31), ("weekday", 1, 7), ("dayOfYear", 1, 366), ("week", 1, 53), ("weekYear", 1, 9999),
+    ]
+
+    private static let timeParts: [(name: String, lower: Int64, upper: Int64)] = [("hour", 0, 23), ("minute", 0, 59), ("second", 0, 59), ("millisecond", 0, 999)]
+
+    /// The numeric parts a computed field reads of a value of the type (specs/Schemas.md#computed-date-and-time), each with
+    /// the fixed range of its whole numbers.
+    static func parts(_ type: GesComputedType) -> [(name: String, lower: Int64, upper: Int64)] {
+        switch type {
+        case .instant: [("epochMilliseconds", GesCalendar.minMillisecond, GesCalendar.maxMillisecond)]
+        case .dateTime: dateParts + timeParts
+        case .date: dateParts
+        case .time: timeParts
+        case .yearWeek: [("weekYear", 1, 9999), ("week", 1, 53)]
+        case .yearMonth: [("year", 1, 9999), ("month", 1, 12), ("days", 28, 31)]
+        case .duration:
+            [
+                ("months", -GesCalendar.maxDurationMonths, GesCalendar.maxDurationMonths), ("days", -GesCalendar.maxDurationDays, GesCalendar.maxDurationDays),
+                ("milliseconds", -GesCalendar.maxDurationMilliseconds, GesCalendar.maxDurationMilliseconds),
+            ]
+        default: []
+        }
+    }
+
+    /// The range of a numeric part of the type, or nil for a name that is none.
+    static func partRange(_ type: GesComputedType, _ name: String) -> (lower: Int64, upper: Int64)? {
+        parts(type).first { $0.name == name }.map { (lower: $0.lower, upper: $0.upper) }
+    }
+
+    /// A numeric part of a value of the kind as the virtual machine reads it (GesTemporalOperations), or nil for another name:
+    /// a Duration has its months, days and milliseconds, a DateTime the parts of its date and of its time.
+    static func part(_ kind: GesComputedKind, _ count: Int64, _ months: Int64, _ days: Int64, _ name: String) -> Int64? {
+        switch kind {
+        case .instant:
+            return name == "epochMilliseconds" ? count : nil
+        case .dateTime:
+            let day = GesCalendar.floorDivide(count, GesCalendar.millisecondsPerDay)
+            return datePart(day, name) ?? timePart(count - day * GesCalendar.millisecondsPerDay, name)
+        case .date:
+            return datePart(count, name)
+        case .time:
+            return timePart(count, name)
+        case .yearWeek:
+            let week = GesCalendar.isoWeek(GesCalendar.mondayOfWeek(count))
+            return name == "weekYear" ? week.weekYear : name == "week" ? week.week : nil
+        case .yearMonth:
+            let month = GesCalendar.yearMonthOf(count)
+            switch name {
+            case "year": return month.year
+            case "month": return month.month
+            case "days": return GesCalendar.daysInMonth(month.year, month.month)
+            default: return nil
+            }
+        case .duration:
+            switch name {
+            case "months": return months
+            case "days": return days
+            case "milliseconds": return count
+            default: return nil
+            }
+        default:
+            return nil
+        }
+    }
+
+    private static func datePart(_ days: Int64, _ name: String) -> Int64? {
+        switch name {
+        case "year", "month", "day":
+            let civil = GesCalendar.civilFromDays(days)
+            return name == "year" ? civil.year : name == "month" ? civil.month : civil.day
+        case "weekday": return GesCalendar.weekday(days)
+        case "dayOfYear": return GesCalendar.dayOfYear(days)
+        case "week", "weekYear":
+            let week = GesCalendar.isoWeek(days)
+            return name == "week" ? week.week : week.weekYear
+        default: return nil
+        }
+    }
+
+    private static func timePart(_ milliseconds: Int64, _ name: String) -> Int64? {
+        switch name {
+        case "hour": milliseconds / GesCalendar.millisecondsPerHour
+        case "minute": milliseconds / GesCalendar.millisecondsPerMinute % 60
+        case "second": milliseconds / GesCalendar.millisecondsPerSecond % 60
+        case "millisecond": milliseconds % GesCalendar.millisecondsPerSecond
+        default: nil
+        }
+    }
+
     /// Whether nonzero parts have different signs, which no Duration has.
     static func mixedSigns(_ months: Int64, _ days: Int64, _ milliseconds: Int64) -> Bool {
         let positive = months > 0 || days > 0 || milliseconds > 0

@@ -102,7 +102,8 @@ final class GesTypeScriptModelEmitter {
                         GesComputedEmitter.usesMath(layout.types.map(\.derived)),
                         GesComputedEmitter.usesSpatial(layout.types.map(\.derived)),
                         GesComputedEmitter.usesIntegers(layout.types.map(\.derived)),
-                        true
+                        true,
+                        temporal: GesComputedEmitter.usesTemporal(layout.types.map(\.derived))
                     )
                 }
             )

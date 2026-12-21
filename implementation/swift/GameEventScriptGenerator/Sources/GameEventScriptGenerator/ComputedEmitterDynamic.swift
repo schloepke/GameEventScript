@@ -97,6 +97,8 @@ extension GesComputedEmitter {
                 analyze(reach.computedOwner, target) == nil
                 ? Self.join(reach.text, Self.method(target.name, reach.computedOwner, swift: camelCase)) + "()"
                 : call(target.kind == .percentage ? "ReadPercentage" : "Read", Self.join(reach.text, member(Self.property(target.name, reach.computedOwner, swift: camelCase))))
+        } else if let spatial, spatial.isTemporal {
+            read = reach.conditions.isEmpty ? temporalRead(reach.text, spatial, reach) : reach.text
         } else if spatial == .poly {
             read = call("ReadPoly", reach.text)
         } else if spatial != nil {
@@ -110,6 +112,12 @@ extension GesComputedEmitter {
             return "(\(reach.conditions.map(\.condition).joined(separator: " && ")) ? \(optional) : \(swift ? "nil" : ts ? "undefined" : "null"))"
         }
         return "(\(reach.conditions.map(\.condition).joined(separator: " && ")) ? \(read) : \(helper).\(camel("Nothing")))"
+    }
+
+    /// A read of a date and time value without conditions: the runtime's optional type, absent where a field on the way is.
+    private func temporalRead(_ read: String, _ type: GesComputedType, _ reach: GesComputedReach) -> String {
+        if reach.nullable || ts { return read }
+        return swift ? "(\(read) as Ges\(type.rawValue)?)" : "(Ges\(type.rawValue)?)\(read)"
     }
 
     /// Whether the record at a path is present.
@@ -135,7 +143,13 @@ extension GesComputedEmitter {
             default: return call("Float", node.decimal.canonical)
             }
         case .field, .item:
-            return read(self.root(node, root), owner(node), node.path, percentage: node.type == .percentage, spatial: node.type.isSpatial ? node.type : nil)
+            return read(
+                self.root(node, root),
+                owner(node),
+                node.path,
+                percentage: node.type == .percentage,
+                spatial: node.type.isSpatial || node.type.isTemporal ? node.type : nil
+            )
         case .party:
             return call(node.type == .percentage ? "ReadPercentage" : "Read", reachOf(node, root).text)
         case .meta:
@@ -173,6 +187,17 @@ extension GesComputedEmitter {
             return call("Poly", arguments: children.map { expression($0, root) })
         case .polyOf:
             return points(node, root)
+        case .part where children[0].type.isTemporal:
+            // A numeric part: an integer, nothing where the value is absent.
+            let value = expression(children[0], root)
+            let (text, function, operand) = temporalPart(children[0].type, node.path[0], "(" + value + ")", optional: true)
+            return function != nil ? call("ReadPart", operand, function!) : call("Read", text)
+        case .less where children[0].type.isTemporal, .lessOrEqual where children[0].type.isTemporal,
+            .greater where children[0].type.isTemporal, .greaterOrEqual where children[0].type.isTemporal:
+            let relation = node.op == .less ? 0 : node.op == .lessOrEqual ? 1 : node.op == .greater ? 2 : 3
+            return call("CompareTemporal", expression(children[0], root), expression(children[1], root), String(relation))
+        case .equal where children[0].type.isTemporal, .notEqual where children[0].type.isTemporal:
+            return call("EqualTemporal", expression(children[0], root), expression(children[1], root), flag(node.op == .notEqual))
         case .part:
             let target = expression(children[0], root)
             switch (children[0].type, node.path[0]) {
@@ -186,7 +211,7 @@ extension GesComputedEmitter {
             }
         case .pointCount:
             return call("PointCount", expression(children[0], root))
-        case .choice where node.type.isSpatial || !swift:
+        case .choice where node.type.isSpatial || node.type.isTemporal || !swift:
             var result = expression(children[children.count - 1], root)
             var index = children.count - 3
             while index >= 0 {
@@ -194,9 +219,9 @@ extension GesComputedEmitter {
                 index -= 2
             }
             return result
-        case .default where node.type.isSpatial:
+        case .default where node.type.isSpatial || node.type.isTemporal:
             return "(\(expression(children[0], root)) ?? \(expression(children[1], root)))"
-        case .hasValue where children[0].type.isSpatial:
+        case .hasValue where children[0].type.isSpatial || children[0].type.isTemporal:
             return call("Boolean", expression(children[0], root) + notNull)
         case .negate: return call("Negate", expression(children[0], root))
         case .not: return call("Not", expression(children[0], root))

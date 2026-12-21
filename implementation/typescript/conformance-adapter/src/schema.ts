@@ -13,6 +13,8 @@ import process from "node:process";
 import { GesApiError, GesHandle, GesSchemaLayout, GesSchemaValues, GesValue, GesWireError } from "../../packages/runtime/src/index.js";
 import { createHandle, idValue } from "../../packages/runtime/src/handle-id.js";
 import { GesChangeBase, GesSchemaEncoder } from "../../packages/runtime/src/encode.js";
+// Computed fields that compare date and time fields or read their parts need the time entry point.
+import "../../packages/runtime/src/time.js";
 import { construct, encode, type Json, type JsonObject } from "./transport.js";
 
 /** The fixture does not match the case; the case ends with status error. */

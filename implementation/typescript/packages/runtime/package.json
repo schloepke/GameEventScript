@@ -23,7 +23,9 @@
     "url": "https://github.com/schloepke/GameEventScript/issues"
   },
   "type": "module",
-  "sideEffects": false,
+  "sideEffects": [
+    "./dist/time.js"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",

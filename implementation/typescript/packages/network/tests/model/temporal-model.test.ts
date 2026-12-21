@@ -57,6 +57,31 @@ test("a model converts to GES values and value JSON", () => {
     assert.throws(() => Model.fromGesValue(GesValue.record("Plan", [["due", GesValue.text("2026-12-16")]])), (error: unknown) => error instanceof GesWireError && error.code === GesWireError.typeMismatch);
 });
 
+test("computed fields read parts and compare values", () => {
+    const plan = model();
+    const wire = new Wire();
+    wire.read(bytes);
+    for (const record of [plan, wire]) {
+        assert.deepEqual([record.dueYear, record.dueWeek, record.monthDays, record.localHour, record.longBreaks, record.repeatDays], [2026, 202651, 31, 10, 0, 7]);
+        assert.deepEqual([record.onHoliday, record.planned], [false, false]);
+    }
+    // Without the optional fields, an absent hour is absent and a Duration falls back to the span's days.
+    const other = new Model({
+        due: GesDate.parse("2026-12-24")!,
+        createdAt: GesInstant.parse("2026-12-16T09:00Z")!,
+        week: yearWeekFrom({ weekYear: 2026, week: 51 }),
+        span: GesDuration.parse("PT36H")!,
+        estimate: GesDuration.parse("PT1H")!,
+        holidays: [GesDate.parse("2026-12-24")!],
+        breaks: [GesDuration.parse("PT2H")!, GesDuration.parse("PT30M")!],
+        until: Plan_UntilAlternative.date(GesDate.parse("2027-01-01")!),
+    });
+    assert.deepEqual([other.localHour, other.onHoliday, other.longBreaks, other.planned, other.repeatDays], [undefined, true, 1, false, 0]);
+    const fields = other.toGesValue().asMap!;
+    assert.ok(fields.get("localHour")!.isNothing);
+    assert.ok(fields.get("onHoliday")!.equals(GesValue.boolean(true)));
+});
+
 test("a value outside its field is refused", () => {
     const wire = new Wire();
     wire.read(bytes);

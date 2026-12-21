@@ -10,7 +10,7 @@ namespace GameEventScript.Generator;
 // globalThis. An operand that the helper evaluates only when it chooses it is a function.
 internal static partial class GesComputedLibrary
 {
-    internal static void WriteTypeScript(GesSchemaPlanner.Code code, string helper, bool values, bool math, bool spatial, bool integers, bool gesValues = false)
+    internal static void WriteTypeScript(GesSchemaPlanner.Code code, string helper, bool values, bool math, bool spatial, bool integers, bool gesValues = false, bool temporal = false)
     {
         var text = new System.Text.StringBuilder();
         if (values) text.Append(TypeScriptValue).Append('\n');
@@ -22,6 +22,7 @@ internal static partial class GesComputedLibrary
         if (values && math) text.Append('\n').Append(TypeScriptMathValues);
         if (spatial) text.Append('\n').Append(TypeScriptSpatial);
         if (values && gesValues) text.Append('\n').Append(TypeScriptGesValues);
+        if (values && temporal) text.Append('\n').Append(TypeScriptTemporal);
         text.Append('}');
         foreach (var line in text.ToString().Replace("@HELPER@", helper).Split('\n')) code.Line(line);
     }
@@ -809,6 +810,32 @@ export class @HELPER@ {
     /** A required Poly, without points where the expression gives nothing. */
     static requiredPoly(poly: GesPoly | undefined): GesPoly {
         return poly ?? new GesPoly([]);
+    }
+
+""";
+
+    // Date and time values of computed fields in the dynamic form: the runtime's types, undefined where a value is absent.
+    private const string TypeScriptTemporal = """
+    /** The order of two date and time values of one type: 0 less, 1 less or equal, 2 greater, 3 greater or equal; nothing where either is absent. */
+    static compareTemporal<T extends { compareTo(other: T): number } | GesDuration>(a: T | undefined, b: T | undefined, relation: number): @HELPER@Value {
+        if (a === undefined || b === undefined) return @HELPER@.nothing;
+        // An exact Duration, the only one binding lets compare in order, orders by its milliseconds.
+        const order = a instanceof GesDuration ? @HELPER@.order(a.milliseconds, (b as GesDuration).milliseconds) : (a as { compareTo(other: T): number }).compareTo(b);
+        return @HELPER@.boolean(relation === 0 ? order < 0 : relation === 1 ? order <= 0 : relation === 2 ? order > 0 : order >= 0);
+    }
+
+    private static order(a: number, b: number): number {
+        return a < b ? -1 : a > b ? 1 : 0;
+    }
+
+    /** `=`, or `<>` where negated, of two date and time values of one type; nothing where either is absent. */
+    static equalTemporal<T extends { equals(other: unknown): boolean }>(a: T | undefined, b: T | undefined, negate: boolean): @HELPER@Value {
+        return a === undefined || b === undefined ? @HELPER@.nothing : @HELPER@.boolean(a.equals(b) !== negate);
+    }
+
+    /** A numeric part that a function of the entry point time reads, nothing where the value is absent. */
+    static readPart<T>(value: T | undefined, part: (value: T) => number): @HELPER@Value {
+        return value === undefined ? @HELPER@.nothing : @HELPER@.float(part(value));
     }
 
 """;

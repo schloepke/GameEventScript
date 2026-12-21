@@ -78,12 +78,16 @@ extension GesFileScope {
                 max(min(first.lower, second.lower), min(value.lower, max(first.lower, second.lower))),
                 max(min(first.upper, second.upper), min(value.upper, max(first.upper, second.upper)))
             )
+        case .part where node.children[0].type.isTemporal:
+            // A numeric part of a date or time value has the fixed range of its type.
+            let range = GesSchemaTemporal.partRange(node.children[0].type, node.path[0])!
+            return GesWholeRange(range.lower, range.upper)
         case .count, .pointCount:
             return GesWholeRange(0, node.children[0].stored?.max ?? Self.maximumCount)
         case .sum where node.type == .number:
             return try wholeSum(syntax, node)
         default:
-            throw notWhole(syntax, "an integer takes whole literals, integer fields, counts, sums, + - *, abs, min, max, clamp, default and choices of them")
+            throw notWhole(syntax, "an integer takes whole literals, integer fields, counts, sums, parts of dates and times, + - *, abs, min, max, clamp, default and choices of them")
         }
     }
 

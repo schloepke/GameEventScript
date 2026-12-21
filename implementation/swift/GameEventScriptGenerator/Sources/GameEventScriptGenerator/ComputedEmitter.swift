@@ -159,6 +159,11 @@ final class GesComputedEmitter {
         }
     }
 
+    /// Whether any computed field of the types reads a date and time value, which the temporal helpers serve.
+    static func usesTemporal(_ types: [[GesSchemaComputedFieldInfo]]) -> Bool { types.contains { $0.contains { temporal($0.tree) } } }
+
+    private static func temporal(_ node: GesComputedNode) -> Bool { node.type.isTemporal || node.children.contains { temporal($0) } }
+
     /// Whether any computed field of the types holds or reads a spatial value, which the spatial helpers serve.
     static func usesSpatial(_ types: [[GesSchemaComputedFieldInfo]]) -> Bool {
         types.contains { $0.contains { $0.isSpatial || spatial($0.tree) } }
@@ -169,7 +174,7 @@ final class GesComputedEmitter {
 
     /// Whether an expression holds a spatial value anywhere.
     static func spatial(_ node: GesComputedNode) -> Bool {
-        node.type.isSpatial || node.op == .part || node.op == .pointCount || node.children.contains { spatial($0) }
+        node.type.isSpatial || node.op == .part && !node.children[0].type.isTemporal || node.op == .pointCount || node.children.contains { spatial($0) }
     }
 
     /// Whether any computed field of the types needs the exact values of the dynamic form.
@@ -495,6 +500,76 @@ final class GesComputedEmitter {
         if !guarded || operand.present < operand.path.count { present.append(reach.text + notNull) }
         let whole = reach.text.contains("?") ? "(" + reach.text + ")" : reach.text
         return swift || ts ? whole + "!" : whole + ".Value"
+    }
+
+    // ---- Date and time values (specs/Schemas.md#computed-date-and-time) ----
+
+    /// The count a value of the type orders by; an exact Duration, the only one binding lets compare in order, orders by its
+    /// milliseconds.
+    private func orderCount(_ type: GesComputedType) -> String {
+        let pascal: String
+        switch type {
+        case .instant: pascal = "EpochMilliseconds"
+        case .dateTime: pascal = "MillisecondCount"
+        case .date: pascal = "DayCount"
+        case .time: pascal = "MillisecondOfDay"
+        case .yearWeek: pascal = "WeekCount"
+        case .yearMonth: pascal = "MonthCount"
+        default: pascal = "Milliseconds"
+        }
+        return memberName(pascal)
+    }
+
+    private func memberName(_ pascal: String) -> String { camelCase ? GesSchemaPlanner.camel(pascal) : pascal }
+
+    /// A numeric part of a value: a member of the runtime's type, of a DateTime's date or time, and in TypeScript a function of
+    /// the entry point `time` where the class holds no getter. `value` is the value's text, null-propagated with `?.` where
+    /// `optional` says so. TypeScript functions are returned by name, with the value they take.
+    func temporalPart(_ type: GesComputedType, _ part: String, _ value: String, optional: Bool) -> (text: String, function: String?, operand: String) {
+        var type = type
+        var value = value
+        var access = optional ? "?." : "."
+        if type == .dateTime {
+            let time = part == "hour" || part == "minute" || part == "second" || part == "millisecond"
+            value += access + memberName(time ? "Time" : "Date")
+            type = time ? .time : .date
+            access = "."
+        }
+        let getter: Bool
+        switch type {
+        case .date: getter = part == "year" || part == "month" || part == "day"
+        case .yearWeek: getter = false
+        case .yearMonth: getter = part != "days"
+        default: getter = true
+        }
+        if ts && !getter { return ("", "__ges" + GesSchemaPlanner.pascal(part), value) }
+        return (value + access + memberName(GesSchemaPlanner.pascal(part)), nil, value)
+    }
+
+    /// A numeric part in static code before its conversion to binary64: the conditions under which the value is present and the
+    /// part of the present value.
+    func staticTemporalPart(_ node: GesComputedNode, _ root: String) -> (present: [String], text: String, function: String?, operand: String) {
+        var present: [String] = []
+        let value = identityOperand(node.children[0], root, true, &present)
+        let (text, function, operand) = temporalPart(node.children[0].type, node.path[0], value, optional: false)
+        return (present, text, function, operand)
+    }
+
+    /// A comparison of two date and time values in static code: the conditions under which both are present, and the
+    /// comparison of the present values, by their counts or as the runtime's types compare equal.
+    func temporalComparison(_ node: GesComputedNode, _ root: String) -> (present: [String], compared: String, precedence: Int) {
+        var present: [String] = []
+        let a = identityOperand(node.children[0], root, true, &present)
+        let b = identityOperand(node.children[1], root, true, &present)
+        if node.op == .equal || node.op == .notEqual {
+            let equal = node.op == .equal
+            // C# calls Equals, which a comparison of a field with itself does not warn of as == does.
+            if !swift { return (present, (equal ? "" : "!") + a + (ts ? ".equals(" : ".Equals(") + b + ")", equal ? 10 : 9) }
+            return (present, a + (equal ? " == " : " != ") + b, 5)
+        }
+        let symbol = node.op == .less ? " < " : node.op == .lessOrEqual ? " <= " : node.op == .greater ? " > " : " >= "
+        let count = orderCount(node.children[0].type)
+        return (present, a + "." + count + symbol + b + "." + count, 6)
     }
 
     /// A closed Tag as its index or its name.

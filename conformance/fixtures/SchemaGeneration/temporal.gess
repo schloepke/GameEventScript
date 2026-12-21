@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The fixture of the checked-in date and time code: every date and time type as fields, with and without `between`, with
 // defaults, optional, as List elements, union alternatives and message arguments, whose generated types are the runtime's
-// GesInstant to GesDuration (specs/Schemas.md#date-and-time).
+// GesInstant to GesDuration (specs/Schemas.md#date-and-time), and computed fields that read their parts and compare them in
+// the static and the dynamic form (specs/Schemas.md#computed-date-and-time).
 wire(temporal) model(temporal) schema :Plan as {
   due: :Date between '2026-01-01' and '2030-12-31'
   remindAt: :Time default '17:00'
@@ -16,6 +17,14 @@ wire(temporal) model(temporal) schema :Plan as {
   holidays: :List(:Date) max 4
   breaks: :List(:Duration exact) max 2
   until: :Date | :Instant | :Text max 8
+  dueYear: :Number integer computed by due.year
+  dueWeek: :Number integer computed by due.weekYear * 100 + due.week
+  monthDays: :Number integer computed by month.days
+  localHour: :Number integer optional computed by local.hour
+  onHoliday: :Boolean computed by holidays[:any day where day = due]
+  longBreaks: :Number integer computed by breaks[:count pause where pause > estimate]
+  planned: :Boolean computed by estimate = span
+  repeatDays: :Number integer computed by (repeat default span).days
 }
 
 message Due(at: :Instant, within: :Duration exact optional)

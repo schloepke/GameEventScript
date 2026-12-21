@@ -131,7 +131,7 @@ internal sealed partial class GesComputedEmitter
     internal static bool Spatial(GesComputedNode node)
     {
         if (node.Type is GesComputedType.Vector or GesComputedType.Point or GesComputedType.Box or GesComputedType.Disc or GesComputedType.Poly
-            || node.Op is GesComputedOp.Part or GesComputedOp.PointCount) return true;
+            || node.Op == GesComputedOp.Part && !IsTemporal(node.Children[0].Type) || node.Op == GesComputedOp.PointCount) return true;
         foreach (var child in node.Children)
             if (Spatial(child)) return true;
         return false;

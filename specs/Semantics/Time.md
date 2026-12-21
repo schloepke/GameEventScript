@@ -7,7 +7,8 @@
 
 This document is the normative cross-language contract for the seven date and time types `:Instant`, `:DateTime`,
 `:Date`, `:Time`, `:YearWeek`, `:YearMonth` and `:Duration`: their values, text forms, constructors, parts, offsets,
-casts, arithmetic and comparison. Their sort order and hashing belong to [Determinism](Determinism.md#date-and-time-values),
+casts, arithmetic and comparison. Computed schema fields read their comparisons and numeric parts as defined here, with
+the restrictions of [Schemas](../Schemas.md#computed-date-and-time). Their sort order and hashing belong to [Determinism](Determinism.md#date-and-time-values),
 their product JSON to [MessageFormat](../MessageFormat.md#date-and-time-values), their type kinds to
 [Bytecode](../Bytecode.md#registers-and-coercion) and their native types to [PublicApi](../PublicApi.md#date-and-time-values).
 

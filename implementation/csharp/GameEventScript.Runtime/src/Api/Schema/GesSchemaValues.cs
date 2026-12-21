@@ -1246,6 +1246,8 @@ public static class GesSchemaValues
                 GesBytecodeTypeKind.Point => GesComputedValue.OfPoint(value.X, value.Y, value.Z),
                 GesBytecodeTypeKind.Tag => GesComputedValue.OfTag(value.TextValue),
                 GesBytecodeTypeKind.Handle when value.Handle is { } handle => GesComputedValue.OfHandle(handle),
+                GesBytecodeTypeKind.Duration => GesComputedValue.OfDuration(value.DurationMonths, value.DurationDays, value.IntegerValue),
+                >= GesBytecodeTypeKind.Instant and <= GesBytecodeTypeKind.YearMonth => GesComputedValue.OfTemporal(GesComputedKind.Instant + (value.Kind - GesBytecodeTypeKind.Instant), value.IntegerValue),
                 _ => value.ExternalValue switch
                 {
                     GesGeometryLibrary.BoxValue box => GesComputedValue.OfBox(box.Box),

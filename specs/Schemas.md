@@ -592,8 +592,8 @@ schema :Task as {
   `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and `GesDuration`, in wire and model code of every
   language. Wire code writes a value outside the field's range, or a Duration with a part its form excludes or with parts of
   different signs, as `wire.outOfRange` at the field's path, the milliseconds of an exact Duration at `<field>.milliseconds`.
-- **Not yet:** these types are no `key` (`schema.invalidKey`), no handle id or part, and no computed field reads them
-  (`schema.invalidExpression`).
+- **Computed fields** compare them and read their numeric parts, see [Computed date and time](#computed-date-and-time).
+- **Not yet:** these types are no `key` (`schema.invalidKey`) and no handle id or part.
 
 Each value is the count of its type, an integer with a range, so it encodes, deltas and dumps as one: an index above the
 lower count in `width(n)` bits, the [full range](Semantics/Time.md#values) of the type without `between`. A Duration is
@@ -771,7 +771,8 @@ schema :SoundMade as {
   `max of …`, `clamp x between a and b`, `default`, `has value`, and over a list field `[:count]`, `[:sum]`,
   `[:sum item => value]` and the [counts and tests with a condition](#computed-selectors) `[:count item where condition]`,
   `[:any item where condition]` and `[:all item where condition]`; [spatial values](#computed-spatial-values) add their constructors, parts and arithmetic, and
-  [tags and handles](#computed-comparisons-of-tags-and-handles) their comparisons with tag literals such as `#boss`. A line
+  [tags and handles](#computed-comparisons-of-tags-and-handles) their comparisons with tag literals such as `#boss`, and
+  [date and time values](#computed-date-and-time) their comparisons and numeric parts. A line
   break may follow an operator, a keyword, a comma or `by`.
 - **Functions and powers** (*Since: 0.5.0*) are those of GES with its spellings: `sqrt` or `√`, `cbrt` or `∛`, `sin`,
   `cos`, `tan`, `asin`, `acos`, `atan`, `exp`, `ln`, `floor`, `ceil`, `truncate`, `round half even`, `round half up`,
@@ -905,7 +906,8 @@ schema :SoundMade as {
 The rules come from the virtual machine, which is the reference: `scripts/test-computed-fields.py` turns every corpus record
 with computed fields into a script record and requires both virtual machines to print the bits that the value paths of both
 runtimes and the generated code of both languages give, within the ULPs a corpus case allows for the functions of the
-platform's math library. Records with spatial values need the geometry library, which the CLIs do not register; the corpus
+platform's math library; date and time fields become script record fields of the same type, constructed from their text.
+Records with spatial values need the geometry library, which the CLIs do not register; the corpus
 suite `runtime.computed-spatial-records` runs their expressions as script records on both virtual machines instead.
 
 #### Computed spatial values
@@ -957,6 +959,50 @@ schema :Ground as {
 - **Canonical form.** Constructors, parts and spatial arithmetic have a prefix form, such as `(vector (field a) (field a)
   (quantity meter 0e0))`, `(boxAround …)` or `(part x (field size))`, and the field's type keeps its unit, as `computed v
   Vector(meter)`.
+
+#### Computed date and time
+
+> **Since: Unreleased**
+
+A computed field reads [date and time](#date-and-time) fields as a script reads [date and time values](Semantics/Time.md):
+it compares them and takes their numeric parts, such as the day a task is due and whether it is late:
+
+```gess
+schema :Task as {
+  due: :Date
+  done: :Date optional
+  estimate: :Duration exact
+  spent: :Duration exact
+  dueDay: :Number integer computed by due.month * 100 + due.day
+  weekday: :Number integer computed by due.weekday
+  late: :Boolean computed by done has value and done > due
+  overrun: :Boolean computed by spent > estimate
+}
+```
+
+- **Comparisons.** `< <= > >= = <>` compare two values of one type in the order of their counts, as in
+  [scripts](Semantics/Time.md#comparison); `=` and `<>` compare Durations by their parts. Ordering two Durations needs both
+  in the `exact` form, which binding decides: a field declared `exact` is, and a choice or `default` of Durations is
+  exact when all its values are. Values of different types, and an ordering of Durations that may hold months or days, are
+  `schema.invalidExpression`. An absent operand gives nothing, as for numbers.
+- **Parts** are the numeric [parts](Semantics/Time.md#parts) of each type, whole numbers with fixed ranges that a computed
+  [`integer`](#computed-integers) reads: `year` and `weekYear` 1 to 9999, `month` 1 to 12, `day` 1 to 31, `weekday` 1 to 7
+  (Monday is 1), `dayOfYear` 1 to 366, `week` 1 to 53, `hour` 0 to 23, `minute` and `second` 0 to 59, `millisecond` 0 to
+  999, a YearMonth's `days` 28 to 31, an Instant's `epochMilliseconds` and a Duration's `months`, `days` and
+  `milliseconds` within the bounds of their type. A DateTime has the parts of a Date and of a Time. A part of an absent
+  value is nothing. `iso`, a DateTime's `date` and `time` and the `start` and `end` of a YearWeek or YearMonth are no
+  numbers and are `schema.invalidExpression`; another name is `schema.unknownName`.
+- **Choices, fallbacks and absence** take values of one type, as numbers do, and `has value` reads them: `(start default
+  due).dayOfYear`. A required field that may read an absent optional field without a guard is `schema.computedMayBeAbsent`.
+- **Not included:** a computed field of a date and time type, arithmetic, offsets, `min`, `max`, `clamp` and sums of date
+  and time values, which are `schema.invalidExpression`, and the current time: `:host.now()` is no expression of a schema
+  (`schema.syntax`), since both sides must derive the same value.
+- **Canonical form.** A part is `(part year (field due))`, a comparison `(less (field due) (field done))`, as for numbers.
+- **Generated code** compares the counts of the runtime's types and converts the parts to binary64 where the bits provably
+  match, and holds the values as the runtime's optional types in the dynamic form, as for spatial values. TypeScript reads
+  `weekday`, `dayOfYear`, `week`, `weekYear` and `days`, which its classes hold no getters for, through the entry point
+  `@gameeventscript/runtime/time`; the [schema value codec](PublicApi.md#typescript) evaluates such fields once that entry
+  point is imported.
 
 ### Fixed lists
 

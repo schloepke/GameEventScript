@@ -23,6 +23,10 @@ internal static partial class GesCodeFiles
     // The exports of @gameeventscript/runtime/handle-id that generated code names, each under a private name.
     private static readonly string[] HandleIdNames = ["createHandle as __gesCreateHandle", "idValue as __gesIdValue"];
 
+    // The exports of @gameeventscript/runtime/time that the numeric parts of date and time values in computed fields name, each
+    // under a private name.
+    private static readonly string[] TimeNames = ["dayOfYear as __gesDayOfYear", "days as __gesDays", "week as __gesWeek", "weekYear as __gesWeekYear", "weekday as __gesWeekday"];
+
     // The exports of @gameeventscript/network that generated code may name.
     private static readonly string[] NetworkNames =
     [
@@ -90,6 +94,7 @@ internal static partial class GesCodeFiles
         Import(text, Array.ConvertAll(Array.FindAll(RuntimeNames, used.Contains), Typed), "@gameeventscript/runtime");
         // Handles of ids of several values convert through the entry point handle-id, under names no schema declares.
         Import(text, Array.FindAll(HandleIdNames, name => used.Contains(name.Substring(name.LastIndexOf(' ') + 1))), "@gameeventscript/runtime/handle-id");
+        Import(text, Array.FindAll(TimeNames, name => used.Contains(name.Substring(name.LastIndexOf(' ') + 1))), "@gameeventscript/runtime/time");
         Import(text, Array.ConvertAll(Array.FindAll(NetworkNames, used.Contains), Typed), "@gameeventscript/network");
         var others = new SortedDictionary<string, List<string>>(GesText.ScalarComparer);
         foreach (var (name, owner) in declaredBy)

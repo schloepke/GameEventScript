@@ -279,8 +279,12 @@ internal sealed partial class GesComputedEmitter
                 var b = Analyze(children[1], analysis);
                 return new Facts { MayBeNothing = a.MayBeNothing || b.MayBeNothing };
             }
+            case GesComputedOp.Part when IsTemporal(children[0].Type):
+                return TemporalPartFacts(node, analysis);
             case GesComputedOp.Choice:
             {
+                // A choice of date and time values keeps the dynamic form, which holds them as the runtime's types.
+                analysis.Risky |= IsTemporal(node.Type);
                 var values = new List<Facts>();
                 for (var index = 0; index < children.Length; index++)
                 {
@@ -299,6 +303,7 @@ internal sealed partial class GesComputedEmitter
             }
             case GesComputedOp.Default:
             {
+                analysis.Risky |= IsTemporal(node.Type);
                 var a = Analyze(children[0], analysis);
                 var b = Analyze(children[1], analysis);
                 var facts = Hull([a, b]);
@@ -464,7 +469,7 @@ internal sealed partial class GesComputedEmitter
 
         // A party value is absent until the embedding sets it.
         var absent = node.MayBeAbsent || node.Op == GesComputedOp.Party;
-        if (IsIdentity(node.Type)) return new Facts { MayBeNothing = absent };
+        if (IsIdentity(node.Type) || IsTemporal(node.Type)) return new Facts { MayBeNothing = absent };
         var reach = node.Op == GesComputedOp.Party ? ReachOf(node, "")
             : node.Op == GesComputedOp.Item && node.Path.Length == 0 && owner.Length == 0 ? _access.Element("", analysis.Elements.Owner, analysis.Elements.Path)
             : _access.Reach("", owner, node.Path);
@@ -673,6 +678,11 @@ internal sealed partial class GesComputedEmitter
                 var divisor = _facts[children[1]].NegativeZero ? Call("PositiveZero", b.Value) : Wrap(b, 9);
                 return new Text(Wrap(a, 8) + " / " + divisor, 8);
             }
+            case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual
+                or GesComputedOp.Equal or GesComputedOp.NotEqual when IsTemporal(children[0].Type):
+                return StaticTemporalComparison(node, want, root);
+            case GesComputedOp.Part when IsTemporal(children[0].Type):
+                return StaticTemporalPart(node, root);
             case GesComputedOp.Less or GesComputedOp.LessOrEqual or GesComputedOp.Greater or GesComputedOp.GreaterOrEqual:
             {
                 var a = Emit(children[0], Want.Plain, root);

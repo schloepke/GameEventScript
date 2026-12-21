@@ -983,8 +983,8 @@ public enum GesSchemaValues {
         case .float: return .float(value.number, unit: unit)
         case .percentage: return .percentage(value.number)
         case .true, .false: return .boolean(value.kind == .true)
-        // A computed field is never a tag or handle; only its comparisons read them.
-        case .nothing, .tag, .handle: return .nothing
+        // A computed field is never a tag, handle or date and time value; only its comparisons and parts read them.
+        case .nothing, .tag, .handle, .instant, .dateTime, .date, .time, .yearWeek, .yearMonth, .duration: return .nothing
         case .vector: return value.vector.value(unit: unit)
         case .point: return value.point.value(unit: unit)
         case .box, .disc, .poly:
@@ -1658,6 +1658,13 @@ private struct GesRecordScope: GesComputedScope {
         case .point: return .of(point: found.x, found.y, found.z)
         case .tag: return .of(tag: found.textValue!)
         case .handle: return .of(handle: found.handleValue!)
+        case .duration: return .of(durationMonths: found.durationMonths, days: found.durationDays, milliseconds: found.temporalCount)
+        case .instant: return .of(temporal: .instant, found.temporalCount)
+        case .dateTime: return .of(temporal: .dateTime, found.temporalCount)
+        case .date: return .of(temporal: .date, found.temporalCount)
+        case .time: return .of(temporal: .time, found.temporalCount)
+        case .yearWeek: return .of(temporal: .yearWeek, found.temporalCount)
+        case .yearMonth: return .of(temporal: .yearMonth, found.temporalCount)
         default:
             switch found.externalValue {
             case let box as GesGeometryLibrary.BoxValue: return .of(box: box.box)

@@ -122,7 +122,8 @@ extension GesTypeScriptEmitter {
                         values,
                         GesComputedEmitter.usesMath(expressions),
                         GesComputedEmitter.usesSpatial(expressions),
-                        GesComputedEmitter.usesIntegers(expressions)
+                        GesComputedEmitter.usesIntegers(expressions),
+                        temporal: GesComputedEmitter.usesTemporal(expressions)
                     )
                 }
             )

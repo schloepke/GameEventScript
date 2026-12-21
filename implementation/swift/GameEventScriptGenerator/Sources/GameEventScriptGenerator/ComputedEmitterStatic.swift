@@ -251,7 +251,16 @@ extension GesComputedEmitter {
             let facts = Facts()
             facts.mayBeNothing = a.mayBeNothing || b.mayBeNothing
             return facts
+        case .part where children[0].type.isTemporal:
+            // A numeric part has the fixed range of its type, nothing where the value is absent.
+            let operand = analyze(children[0], analysis)
+            let range = children[0].type.partRange(node.path[0])!
+            let facts = Facts(Double(range.lower), Double(range.upper))
+            facts.mayBeNothing = operand.mayBeNothing
+            return facts
         case .choice:
+            // A choice of date and time values keeps the dynamic form, which holds them as the runtime's types.
+            if node.type.isTemporal { analysis.risky = true }
             var values: [Facts] = []
             for (index, child) in children.enumerated() {
                 let facts = analyze(child, analysis)
@@ -263,6 +272,7 @@ extension GesComputedEmitter {
             Self.exact(analysis, parts)
             return Self.hull(parts)
         case .default:
+            if node.type.isTemporal { analysis.risky = true }
             let a = analyze(children[0], analysis)
             let b = analyze(children[1], analysis)
             let facts = Self.hull([a, b])
@@ -438,7 +448,7 @@ extension GesComputedEmitter {
         if node.type == .record { return Facts() }
         // A party value is absent until the embedding sets it.
         let absent = node.mayBeAbsent || node.op == .party
-        if Self.isIdentity(node.type) {
+        if Self.isIdentity(node.type) || node.type.isTemporal {
             let facts = Facts()
             facts.mayBeNothing = absent
             return facts
@@ -652,6 +662,23 @@ extension GesComputedEmitter {
             let b = emit(children[1], .plain, root)
             let divisor = self.facts[ObjectIdentifier(children[1])]!.negativeZero ? call("PositiveZero", b.value) : Self.wrap(b, 9)
             return Text(Self.wrap(a, 8) + " / " + divisor, 8)
+        case .less where children[0].type.isTemporal, .lessOrEqual where children[0].type.isTemporal,
+            .greater where children[0].type.isTemporal, .greaterOrEqual where children[0].type.isTemporal,
+            .equal where children[0].type.isTemporal, .notEqual where children[0].type.isTemporal:
+            // Nothing where an operand is absent: false as asked for in plain form, kept as an optional Bool otherwise.
+            let (present, compared, precedence) = temporalComparison(node, root)
+            let value = Text(compared, precedence)
+            if present.isEmpty { return value }
+            let when = present.joined(separator: " && ")
+            if want == .plain { return Text(when + " && " + Self.wrap(value, 5), 4) }
+            return Text("\(when) ? \(Self.wrap(value, 3)) : \(null)", 2)
+        case .part where children[0].type.isTemporal:
+            // A numeric part as binary64, NaN where the value is absent.
+            let (present, text, function, operand) = staticTemporalPart(node, root)
+            let part =
+                function != nil ? Text("\(function!)(\(operand))", 10) : ts ? Text(text, 10) : swift ? Text("Double(\(text))", 10) : Text("(double)" + text, 9)
+            if present.isEmpty { return part }
+            return Text("\(present.joined(separator: " && ")) ? \(part.value) : \(nan)", 2)
         case .less, .lessOrEqual, .greater, .greaterOrEqual:
             let a = emit(children[0], .plain, root)
             let b = emit(children[1], .plain, root)

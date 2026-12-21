@@ -17,6 +17,10 @@ extension GesCodeFiles {
     // The exports of @gameeventscript/runtime/handle-id that generated code names, each under a private name.
     private static let handleIdNames = ["createHandle as __gesCreateHandle", "idValue as __gesIdValue"]
 
+    // The exports of @gameeventscript/runtime/time that the numeric parts of date and time values in computed fields name, each
+    // under a private name.
+    private static let timeNames = ["dayOfYear as __gesDayOfYear", "days as __gesDays", "week as __gesWeek", "weekYear as __gesWeekYear", "weekday as __gesWeekday"]
+
     // The exports of @gameeventscript/network that generated code may name.
     private static let networkNames = [
         "GesBoundNetwork", "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent", "GesNetworkOptions",
@@ -76,6 +80,7 @@ extension GesCodeFiles {
         importLine(&text, runtimeNames.filter { used.contains($0) }.map(typed), "@gameeventscript/runtime")
         // Handles of ids of several values convert through the entry point handle-id, under names no schema declares.
         importLine(&text, handleIdNames.filter { used.contains(String($0.split(separator: " ").last!)) }, "@gameeventscript/runtime/handle-id")
+        importLine(&text, timeNames.filter { used.contains(String($0.split(separator: " ").last!)) }, "@gameeventscript/runtime/time")
         importLine(&text, networkNames.filter { used.contains($0) }.map(typed), "@gameeventscript/network")
         var others: [String: [String]] = [:]
         for name in order {

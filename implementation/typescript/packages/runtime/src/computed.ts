@@ -9,7 +9,6 @@
 
 import { GesApiError } from "./errors.js";
 import { GesBox, GesDisc, GesPoint, GesPoly, GesVector } from "./geometry.js";
-import { GesHandle } from "./handle.js";
 import { Kind } from "./kinds.js";
 import { exactInteger } from "./number.js";
 import { GesQuantityUnit } from "./quantity-units.generated.js";
@@ -28,8 +27,16 @@ class Tag {
 }
 
 // A value as computed fields see it: nothing (undefined), an exact Int64 (bigint), a binary64 that is no Int64 (number), a
-// percentage, a Boolean, a spatial value, a Tag or a handle. A Vector or Point holds no NaN and +0 for zero.
-type Value = undefined | bigint | number | Ratio | boolean | GesVector | GesPoint | GesBox | GesDisc | GesPoly | Tag | GesHandle;
+// percentage, a Boolean, a spatial value, a Tag, or a handle or date and time value, which stays its GesValue. A Vector or
+// Point holds no NaN and +0 for zero.
+type Value = undefined | bigint | number | Ratio | boolean | GesVector | GesPoint | GesBox | GesDisc | GesPoly | Tag | GesValue;
+
+/**
+ * @internal What computed fields read of date and time values beyond equality: the number a value orders by, its count or an
+ * exact Duration's milliseconds, and with a name a numeric part as an Int64. The `time` entry point installs it, so that the
+ * client's main bundle stays without it.
+ */
+export const computedTime: { t?: (value: GesValue, name?: string) => number | bigint } = {};
 
 /**
  * @internal An expression node as the generation layout writes it (specs/Schemas.md#generation-layout): the operation, its
@@ -93,8 +100,9 @@ function plain(value: Value): value is bigint | number {
     return typeof value === "bigint" || typeof value === "number";
 }
 
+// A date and time value orders by the number the `time` entry point gives it.
 function numeric(value: Value): number {
-    return typeof value === "bigint" ? Number(value) : typeof value === "number" ? value : (value as Ratio).r;
+    return typeof value === "bigint" ? Number(value) : typeof value === "number" ? value : ((value as Ratio).r ?? (computedTime.t!(value as GesValue) as number));
 }
 
 // A rounded number is an Int64, saturated at its bounds.
@@ -146,9 +154,10 @@ function close(a: number, b: number): boolean {
 // Comparisons, min, max and clamp take operands of one unit, which binding has checked.
 function equal(a: Value, b: Value): Value {
     if (absent(a, b)) return undefined;
-    // Tags compare their names, handles their type and identity without the version; binding admits no mixed kinds.
+    // Tags compare their names, handles their type and identity without the version, date and time values their kind and
+    // parts; binding admits no mixed kinds.
     if (a instanceof Tag) return b instanceof Tag && a.name === b.name;
-    if (a instanceof GesHandle) return b instanceof GesHandle && a.equals(b);
+    if (a instanceof GesValue) return a.equals(b as GesValue);
     if (typeof a === "boolean" || typeof b === "boolean") return a === b;
     if (typeof a === "bigint" && typeof b === "bigint") return a === b;
     return close(numeric(a), numeric(b));
@@ -257,7 +266,8 @@ function part(value: Value, name: string): Value {
         return spatial(...(lower.map((axis, index) => (name === "center" ? (axis + upper[index]!) * 0.5 : upper[index]! - axis)) as [number, number, number]), name === "center");
     }
     if (value instanceof GesDisc) return name === "center" ? spatial(...components(value.center), true) : float(value.radius);
-    return undefined;
+    // Any other value is a date and time value or nothing.
+    return value && computedTime.t!(value as GesValue, name);
 }
 
 // What an expression reads: the fields of the record being derived, or a List element, which a path continues in.
@@ -284,10 +294,10 @@ function read(value: GesValue | undefined): Value {
             return spatial(value.x, value.y, value.z, value.k === Kind.Point);
         case Kind.Tag:
             return new Tag(value.o as string);
-        case Kind.Handle:
-            return value.o as GesHandle;
         default:
-            return undefined;
+            // A handle or a date and time value stays its GesValue, which compares as one; binding lets no other kind be
+            // read here, and Nothing is nothing.
+            return value?.k ? value : undefined;
     }
 }
 

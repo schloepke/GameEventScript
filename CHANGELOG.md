@@ -731,7 +731,7 @@ the bytecode format is not promised between releases.
   Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
   `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
   publishing. `test-typescript.sh` fails when the runtime bundle exceeds 32 KiB, runtime and network client exceed
-  59 KiB, or runtime, network client and encoder exceed 64 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
+  61 KiB, or runtime, network client and encoder exceed 64 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
   exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
 - Generator warnings: `GesSchemaGenerator.Warnings(set, roots, parameters, options)` (Swift
   `warnings(_:roots:parameters:options:)`) returns `GesGeneratorWarning` values with a stable `generate.*` code and a

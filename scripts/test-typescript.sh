@@ -16,8 +16,8 @@
 # A static store test reads the checked-in store export with generated models, and model tests pin optional and
 # required Lists, fixed Lists filled with their defaults, date and time values and the generated client of a network with several views. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
 # together, of runtime and the static store, of runtime with the encoder entry point, of runtime with the time entry point, of runtime, network client and lease
-# view and of runtime, network client and encoder, and fails when the runtime exceeds 32,768 bytes (32 KiB), runtime and network client exceed 60,416 bytes
-# (59 KiB) or runtime, network client and encoder exceed 65,536 bytes (64 KiB).
+# view and of runtime, network client and encoder, and fails when the runtime exceeds 32,768 bytes (32 KiB), runtime and network client exceed 62,464 bytes
+# (61 KiB) or runtime, network client and encoder exceed 65,536 bytes (64 KiB).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -142,8 +142,10 @@ done
 # client budget grew by 1 KiB with the views of a handle type, which the connection's store lookups and subscriptions read.
 # All three grew by 2 KiB with the date and time values (their classes, canonical text, JSON and schema values), which every
 # client that receives them decodes; their full reader and arithmetic live in the entry point @gameeventscript/runtime/time.
+# The client budget grew by another 2 KiB at the 0.7.0 release, which left it 9 bytes of headroom, so fixes after the
+# release do not each need a budget decision.
 runtime_budget=32768
-client_budget=60416
+client_budget=62464
 sending_budget=65536
 measure() {
     # measure <label> <bundle> [budget]

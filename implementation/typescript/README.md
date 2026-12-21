@@ -199,10 +199,10 @@ Packages and gates:
   imports both by name. With `--build --pack` it also compiles the workspace and writes both tarballs, so a project can
   install the packages from a checkout before they are published
   ([Packages](../../docs/guide/distribution/Packages.md)).
-- Size budgets in min+gzip bytes: the runtime at most 32,768 (32 KiB), runtime and network client at most 60,416
-  (59 KiB), runtime, network client and encoder entry point at most 65,536 (64 KiB), both client budgets 2 KiB larger
+- Size budgets in min+gzip bytes: the runtime at most 32,768 (32 KiB), runtime and network client at most 62,464
+  (61 KiB), runtime, network client and encoder entry point at most 65,536 (64 KiB), both client budgets 2 KiB larger
   since reconnecting, the network client's another 1 KiB since it reads several views of a handle type, and all three 2 KiB
-  larger since date and time values; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, the runtime with the time entry point, the runtime with the handle ids and runtime and network client with the lease view, which have no budget of their own.
+  larger since date and time values, the network client's another 2 KiB of headroom for fixes after 0.7.0; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, the runtime with the time entry point, the runtime with the handle ids and runtime and network client with the lease view, which have no budget of their own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the entry points export against the C# types

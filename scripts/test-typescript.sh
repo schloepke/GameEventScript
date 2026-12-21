@@ -14,10 +14,10 @@
 # network-client-stores, and schema-api for the schemaApi cases outside the codec of schema-values); the server-end and
 # resume cases run against recorded C# server ends.
 # A static store test reads the checked-in store export with generated models, and model tests pin optional and
-# required Lists, fixed Lists filled with their defaults and the generated client of a network with several views. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
-# together, of runtime and the static store, of runtime with the encoder entry point, of runtime, network client and lease
-# view and of runtime, network client and encoder, and fails when the runtime exceeds 30,720 bytes (30 KiB), runtime and network client exceed 58,368 bytes
-# (57 KiB) or runtime, network client and encoder exceed 63,488 bytes (62 KiB).
+# required Lists, fixed Lists filled with their defaults, date and time values and the generated client of a network with several views. Finally it measures the min+gzip sizes of the runtime bundle, of runtime and network client bundled
+# together, of runtime and the static store, of runtime with the encoder entry point, of runtime with the time entry point, of runtime, network client and lease
+# view and of runtime, network client and encoder, and fails when the runtime exceeds 32,768 bytes (32 KiB), runtime and network client exceed 60,416 bytes
+# (59 KiB) or runtime, network client and encoder exceed 65,536 bytes (64 KiB).
 set -eu
 
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -74,6 +74,11 @@ ges_step "esbuild radar-model test" "$workspace/node_modules/.bin/esbuild" packa
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
     --outfile="$output/model-tests/radar-model.test.mjs"
 ges_step "node radar-model test" node "$output/model-tests/radar-model.test.mjs"
+# Date and time values pass over the wire in the bytes of the other ports and convert to GES values.
+ges_step "esbuild temporal-model test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/temporal-model.test.ts --bundle --platform=node --format=esm \
+    --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
+    --outfile="$output/model-tests/temporal-model.test.mjs"
+ges_step "node temporal-model test" node "$output/model-tests/temporal-model.test.mjs"
 # The generated client of a network with several views of a handle type.
 ges_step "esbuild network-views test" "$workspace/node_modules/.bin/esbuild" packages/network/tests/model/network-views.test.ts --bundle --platform=node --format=esm \
     --target=es2022 --tsconfig=packages/network/tests/model/tsconfig.json --log-level=warning \
@@ -109,8 +114,7 @@ for kind in valueApi messageApi networkApi schemaApi; do
 import json
 import sys
 
-# UI-6 phase D removes temporal: until then the client skips the date and time cases.
-ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-id-spelling', 'schema-api', 'temporal'}
+ALLOWED = {'literal-parsing', 'external-values', 'lazy-records', 'message-derivation', 'network-datagram', 'network-encryption', 'network-client-stores', 'network-id-spelling', 'schema-api'}
 report = json.load(open(sys.argv[1], encoding='utf-8'))
 unexpected = [case for case in report['cases'] if case['status'] != 'passed'
               and not (case['status'] == 'skipped' and case.get('missingCapabilities') and set(case['missingCapabilities']) <= ALLOWED)]
@@ -136,9 +140,11 @@ done
 # the suspended state, the new-session reset of queues, numbering and caches and the end's attempt schedule), which
 # every networked client needs and which cannot live in a separate entry point because the client end drives it. The
 # client budget grew by 1 KiB with the views of a handle type, which the connection's store lookups and subscriptions read.
-runtime_budget=30720
-client_budget=58368
-sending_budget=63488
+# All three grew by 2 KiB with the date and time values (their classes, canonical text, JSON and schema values), which every
+# client that receives them decodes; their full reader and arithmetic live in the entry point @gameeventscript/runtime/time.
+runtime_budget=32768
+client_budget=60416
+sending_budget=65536
 measure() {
     # measure <label> <bundle> [budget]
     minified=$(wc -c < "$2" | tr -d ' ')
@@ -189,6 +195,13 @@ bundle="$output/bundle/runtime-handle-id.min.js"
 ges_step "esbuild runtime and handle id bundle" "$workspace/node_modules/.bin/esbuild" "$identifying" --bundle --minify --format=esm \
     --target=es2022 --log-level=warning --outfile="$bundle"
 measure "Runtime and handle id bundle" "$bundle"
+# So are the full date and time reader and arithmetic (@gameeventscript/runtime/time).
+timing="$output/bundle/runtime-time.ts"
+printf 'export * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$workspace/packages/runtime/src/time.js" > "$timing"
+bundle="$output/bundle/runtime-time.min.js"
+ges_step "esbuild runtime and time bundle" "$workspace/node_modules/.bin/esbuild" "$timing" --bundle --minify --format=esm \
+    --target=es2022 --log-level=warning --outfile="$bundle"
+measure "Runtime and time bundle" "$bundle"
 # So is the lease view (@gameeventscript/network/lease), measured with the runtime and the network client it builds on.
 leasing="$output/bundle/runtime-network-lease.ts"
 printf 'export * from "%s";\nexport * from "%s";\nexport * from "%s";\n' "$workspace/packages/runtime/src/index.js" "$client" "$workspace/packages/network/src/lease.js" > "$leasing"

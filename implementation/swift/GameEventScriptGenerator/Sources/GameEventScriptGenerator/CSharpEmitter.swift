@@ -334,6 +334,7 @@ enum GesCSharpEmitter {
         case .disc: "GesDisc"
         case .handle: value.handleType
         case .list: "List<\(elementName(value))>"
+        case .temporal: GesTemporalPlan.typeName(value.encoding.temporalKind)
         default: nestedName(value)
         }
     }
@@ -870,7 +871,12 @@ enum GesCSharpEmitter {
             code.close()
         case .nothing, .handleMap:
             break
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts the form excludes are zero, and each held part is an integer with its range.
+            for excluded in GesTemporalPlan.excluded(value) { code.line("if (\(target).\(excluded) != 0) \(fail("OutOfRange", value))") }
+            for part in value.corners { write(&code, part, target + "." + part.base) }
+        case .temporal:
+            write(&code, GesTemporalPlan.count(value), target + "." + GesTemporalPlan.countMember(encoding.temporalKind, camel: false))
         }
     }
 
@@ -1008,7 +1014,20 @@ enum GesCSharpEmitter {
             code.close()
         case .nothing, .handleMap:
             break
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts in wire order; nonzero parts of different signs are no Duration.
+            code.open("{")
+            for part in value.corners { code.line("long \(part.label)\(value.node);") }
+            for part in value.corners { read(&code, part, part.label + String(value.node)) }
+            if let mixed = GesTemporalPlan.mixedSigns(value, String(value.node)) { code.line("if (\(mixed)) \(fail("OutOfRange", value))") }
+            code.line("\(target) = new GesDuration(\(GesTemporalPlan.parts(value, String(value.node))));")
+            code.close()
+        case .temporal:
+            code.open("{")
+            code.line("long count\(value.node);")
+            read(&code, GesTemporalPlan.count(value), "count" + String(value.node))
+            code.line("\(target) = \(GesTemporalPlan.cSharpValue(encoding.temporalKind, "count" + String(value.node)));")
+            code.close()
         }
     }
 

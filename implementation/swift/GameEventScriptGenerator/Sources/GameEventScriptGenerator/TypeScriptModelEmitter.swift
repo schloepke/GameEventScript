@@ -226,6 +226,7 @@ final class GesTypeScriptModelEmitter {
         case .box: "GesBox"
         case .poly: "GesPoly"
         case .disc: "GesDisc"
+        case .temporal: GesTemporalPlan.typeName(value.model.temporal)
         case .schema: value.model.schema
         case .handle: GesModelPlanner.handleName(value.model.handle)
         case .handleMap: "[\(plain(value.key!, owner)), \(type(value.element!, owner))][]"
@@ -258,6 +259,7 @@ final class GesTypeScriptModelEmitter {
         }
         switch fallback.kind {
         case .boolean: return fallback.boolean ? "true" : "false"
+        case .text where value.kind == .temporal: return "\(GesTemporalPlan.typeName(value.model.temporal)).parse(\(Self.quote(fallback.value)))!"
         case .tag, .text: return Self.quote(fallback.value)
         case .record: return recordNative(value, fallback)
         case .empty: return value.kind == .map ? "new GesValueMap([], [])" : "[]"
@@ -304,6 +306,7 @@ final class GesTypeScriptModelEmitter {
         case .box: return "\(support).boxValue(\(expression), \(Self.unit(value)))"
         case .disc: return "\(support).discValue(\(expression), \(Self.unit(value)))"
         case .poly: return "\(support).polyValue(\(expression), \(Self.unit(value)))"
+        case .temporal: return "GesValue.\(GesTemporalPlan.camel(value.model.temporal))(\(expression))"
         case .schema: return "\(expression).__value(\(stored))"
         case .handle:
             return versioned(value.model.handle) && !value.model.versioned
@@ -344,6 +347,7 @@ final class GesTypeScriptModelEmitter {
         case .box: return "\(support).readBox(\(expression), \(path), \(Self.unit(value)))"
         case .disc: return "\(support).readDisc(\(expression), \(path), \(Self.unit(value)))"
         case .poly: return "\(support).readPoly(\(expression), \(path), \(Self.unit(value)))"
+        case .temporal: return "(\(expression).\(GesTemporalPlan.camel(value.model.temporal))Value ?? \(support).fail(\(expression), \(path)))"
         case .schema: return "\(value.model.schema).__read(\(expression), \(path))"
         case .handle: return handle(value, expression, path)
         case .handleMap: return "\(support).readHandleMap(\(expression), \(path), \(lambda(value.key!, owner, depth)), \(lambda(value.element!, owner, depth)))"

@@ -10,6 +10,7 @@ extension GesTypeScriptEmitter {
     static func scalar(_ value: GesPlanValue) -> Bool {
         switch value.encoding.kind {
         case .boolean, .integer, .quantized, .float, .tag, .flags: true
+        case .temporal: GesTemporalPlan.isScalar(value)
         default: false
         }
     }
@@ -120,14 +121,17 @@ extension GesTypeScriptEmitter {
     func helpers(_ code: inout Code, _ value: GesPlanValue) {
         let node = Self.n(value.node)
         let type = typeName(value)
-        let wire = value.encoding.kind == .boolean ? "number" : wireIsBig(value) ? "bigint" : "number"
+        // A date and time value's wire value is that of its count, an integer with a range.
+        let temporal = GesTemporalPlan.isScalar(value)
+        let count = temporal ? GesTemporalPlan.count(value) : value
+        let wire = value.encoding.kind == .boolean ? "number" : wireIsBig(count) ? "bigint" : "number"
         code.blank()
         code.line("/** @internal */")
         Self.function(&code, "static __wire\(node)", "value: \(type), paths: readonly string[], at: number", ": \(wire)") { (inner: inout Code) in
             if value.encoding.kind == .boolean {
                 inner.line("return value ? 1 : 0;")
             } else {
-                inner.line("return \(wireExpression(&inner, value, "value"));")
+                inner.line("return \(wireExpression(&inner, count, temporal ? "value." + GesTemporalPlan.countMember(value.encoding.temporalKind, camel: true) : "value"));")
             }
         }
         code.blank()
@@ -136,16 +140,18 @@ extension GesTypeScriptEmitter {
             if value.encoding.kind == .boolean {
                 inner.line("return reader.read(1, \(Self.path(value)));")
             } else {
-                inner.line("return \(readWire(&inner, value));")
+                inner.line("return \(readWire(&inner, count));")
             }
         }
         code.blank()
         code.line("/** @internal */")
-        code.line(
-            value.encoding.kind == .boolean
-                ? "static __value\(node)(wire: number): boolean { return wire !== 0; }"
-                : "static __value\(node)(wire: \(wire)): \(type) { return \(valueExpression(value, "wire")); }"
-        )
+        if value.encoding.kind == .boolean {
+            code.line("static __value\(node)(wire: number): boolean { return wire !== 0; }")
+        } else if temporal {
+            code.line("static __value\(node)(wire: \(wire)): \(type) { return \(GesTemporalPlan.typeScriptValue(value.encoding.temporalKind, valueExpression(count, "wire"))); }")
+        } else {
+            code.line("static __value\(node)(wire: \(wire)): \(type) { return \(valueExpression(value, "wire")); }")
+        }
     }
 
     // The members of a handle's wire parts in node order: the id of a type with a part is its root's.
@@ -256,7 +262,7 @@ extension GesTypeScriptEmitter {
             code.line("if (\(a) !== \(b)) return false;")
         case .handle:
             for (part, first, second) in handleMembers(value, a, b) { code.line("if (\(Self.differs(part, first, second))) return false;") }
-        case .integer, .quantized, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer, .quantized, .float, .tag, .flags:
             code.line("if (\(owner).__wire\(node)(\(a), paths, at) !== \(owner).__wire\(node)(\(b), paths, at)) return false;")
         case .text:
             code.line("if (!GesWireRules.sameText(\(a), \(b))) return false;")
@@ -264,7 +270,7 @@ extension GesTypeScriptEmitter {
             code.line("if (!GesWireRules.sameBytes(\(a), \(b))) return false;")
         case .point, .vector:
             for axis in value.axes { same(&code, axis, a + "." + Self.member(axis.base), b + "." + Self.member(axis.base), ownerA, ownerB) }
-        case .box, .disc:
+        case .box, .disc, .temporal:
             for corner in value.corners { same(&code, corner, a + "." + Self.member(corner.base), b + "." + Self.member(corner.base), ownerA, ownerB) }
         case .schema:
             code.line("if (!\(a).__same(\(b), paths, at + \(Self.n(value.node + 1))\(Self.nextLevel(value)))) return false;")
@@ -704,7 +710,7 @@ extension GesTypeScriptEmitter {
         switch encoding.kind {
         case .boolean:
             code.line("if (\(a) !== \(b)) \(set) = true;")
-        case .integer, .quantized, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer, .quantized, .float, .tag, .flags:
             code.open("{")
             code.line("const value\(node) = \(owner).__wire\(node)(\(a), paths, at);")
             code.line("const held\(node) = \(owner).__wire\(node)(\(b), paths, at);")
@@ -749,8 +755,8 @@ extension GesTypeScriptEmitter {
             for axis in GesSchemaPlanner.omitted(value) { code.line("if (\(a).\(Self.member(axis)) !== 0) \(Self.throwing("typeMismatch", value))") }
             code.line("if (!\(set)) writer.rewind(first\(node));")
             code.close()
-        case .box, .disc:
-            // A nested delta of the corners, each one of a Point, or of a disc's centre and radius.
+        case .box, .disc, .temporal:
+            // A nested delta of the corners, each one of a Point, or of a disc's centre and radius, or of a Duration's parts.
             code.open("{")
             code.line("const first\(node) = writer.bitPosition;")
             code.line("writer.write(0, \(Self.n(value.corners.count)));")
@@ -774,6 +780,9 @@ extension GesTypeScriptEmitter {
             }
 
             if value.encoding.kind == .disc && value.corners.count == 1 { code.line("if (\(a).radius !== 0) \(Self.throwing("typeMismatch", value))") }
+            for excluded in GesTemporalPlan.isDuration(value) ? GesTemporalPlan.excluded(value) : [] {
+                code.line("if (\(a).\(Self.member(excluded)) !== 0) \(Self.throwing("outOfRange", value))")
+            }
             code.line("if (!\(set)) writer.rewind(first\(node));")
             code.close()
         case .schema where value.packed != nil:
@@ -862,7 +871,7 @@ extension GesTypeScriptEmitter {
             code.line("\(a) = !\(b);")
         case .handle:
             readHandleDelta(&code, value, a, b)
-        case .integer, .quantized, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer, .quantized, .float, .tag, .flags:
             if encoding.deltaRange == 0 {
                 code.open("{")
                 code.line("const held\(node) = \(owner).__wire\(node)(\(b), paths, at);")
@@ -918,9 +927,9 @@ extension GesTypeScriptEmitter {
             code.line("if (!changed\(node)) \(Self.throwing("invalidDelta", value))")
             code.line("\(a) = new \(encoding.kind == .point ? "GesPoint" : "GesVector")(\(axes.joined(separator: ", ")));")
             code.close()
-        case .box, .disc:
+        case .box, .disc, .temporal:
             // The corners start as the baseline's; the box orders what the delta changes. A disc takes its centre and radius
-            // likewise.
+            // likewise, and a Duration its parts.
             code.open("{")
             code.line("reader.require(\(Self.n(value.corners.count)), \(Self.path(value)));")
             code.line("const bits\(node) = reader.bitPosition;")
@@ -953,7 +962,11 @@ extension GesTypeScriptEmitter {
             }
 
             code.line("if (!changed\(node)) \(Self.throwing("invalidDelta", value))")
-            if encoding.kind == .disc {
+            if encoding.kind == .temporal {
+                // Nonzero parts of different signs are no Duration.
+                if let mixed = GesTemporalPlan.mixedSigns(value, node) { code.line("if (\(mixed)) \(Self.throwing("outOfRange", value))") }
+                code.line("\(a) = new GesDuration(\(GesTemporalPlan.parts(value, node)));")
+            } else if encoding.kind == .disc {
                 let hasRadius = value.corners.contains { $0.label == "radius" }
                 code.line("\(a) = new GesDisc(center\(node), \(hasRadius ? "radius" + node : "0"));")
             } else {

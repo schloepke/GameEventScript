@@ -194,7 +194,7 @@ internal static partial class GesModelPlanner
     {
         GesModelKind.Boolean or GesModelKind.Number => SourceField.Scalar,
         GesModelKind.Tag when value.ClosedTag => SourceField.Scalar,
-        GesModelKind.Tag or GesModelKind.Text or GesModelKind.Bytes or GesModelKind.Dice or GesModelKind.Point or GesModelKind.Vector => SourceField.Plain,
+        GesModelKind.Tag or GesModelKind.Text or GesModelKind.Bytes or GesModelKind.Dice or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Temporal => SourceField.Plain,
         GesModelKind.Handle => SourceField.Handle,
         _ => SourceField.Nested,
     };
@@ -664,6 +664,7 @@ internal static partial class GesModelPlanner
         GesModelKind.Poly => (null, "none", "Poly"),
         GesModelKind.Disc => (null, "none", "Disc"),
         GesModelKind.Schema => (null, "none", value.Model.Schema),
+        GesModelKind.Temporal => (value.Model.Temporal.ToString(), "none", null),
         _ => (null, "none", "Value")
     };
 
@@ -686,7 +687,7 @@ internal static partial class GesModelPlanner
             case GesSchemaDefaultKind.Number: return Decimal(fallback.Value, value.Type == "Percentage" ? 2 : 0);
             case GesSchemaDefaultKind.Boolean: return fallback.Boolean ? "true" : "false";
             case GesSchemaDefaultKind.Tag: return "#" + fallback.Value;
-            case GesSchemaDefaultKind.Text: return DescribeText(fallback.Value);
+            case GesSchemaDefaultKind.Text: return value.Kind == GesModelKind.Temporal ? "'" + fallback.Value + "'" : DescribeText(fallback.Value);
             case GesSchemaDefaultKind.Empty: return value.Kind == GesModelKind.Map ? "[:]" : "[]";
             case GesSchemaDefaultKind.Record:
                 if (fallback.Entries.Count == 0) return "[:]";
@@ -801,6 +802,13 @@ internal static partial class GesModelPlanner
                 break;
             case GesModelKind.Schema:
                 text.Append(':').Append(value.Schema);
+                break;
+            case GesModelKind.Temporal:
+                text.Append(':').Append(value.Temporal);
+                if (value.Temporal == GesSchemaTypeKind.Duration && value.DurationForm != GesSchemaDurationForm.Full)
+                    text.Append(' ').Append(GesSchemaLayoutJson.DurationFormName(value.DurationForm));
+                if (value.TemporalLower is { } lower && value.TemporalUpper is { } upper)
+                    text.Append(" between '").Append(GesSchemaTemporal.Write(value.Temporal, lower)).Append("' and '").Append(GesSchemaTemporal.Write(value.Temporal, upper)).Append('\'');
                 break;
             case GesModelKind.Union:
                 for (var index = 0; index < value.Alternatives.Count; index++)

@@ -394,6 +394,7 @@ internal static partial class GesSwiftEmitter
         GesLayoutKind.Disc => "GesDisc",
         GesLayoutKind.List => $"[{ElementName(value)}]",
         GesLayoutKind.Handle => value.HandleType,
+        GesLayoutKind.Temporal => GesTemporalPlan.TypeName(value.Encoding.TemporalKind),
         _ => NestedName(value)
     };
 
@@ -893,6 +894,14 @@ internal static partial class GesSwiftEmitter
                 foreach (var part in value.Corners) Write(code, part, target + "." + Member(part.Base));
                 if (value.Corners.Count == 1) code.Line($"if {target}.radius != 0 {{ {Throw("typeMismatch", value)} }}");
                 break;
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsDuration(value):
+                // The parts the form excludes are zero, and each held part is an integer with its range.
+                foreach (var excluded in GesTemporalPlan.Excluded(value)) code.Line($"if {target}.{Member(excluded)} != 0 {{ {Throw("outOfRange", value)} }}");
+                foreach (var part in value.Corners) Write(code, part, target + "." + Member(part.Base));
+                break;
+            case GesLayoutKind.Temporal:
+                Write(code, GesTemporalPlan.Count(value), target + "." + GesTemporalPlan.CountMember(encoding.TemporalKind, true));
+                break;
             case GesLayoutKind.Schema when value.Packed is not null:
                 PackedWrite(code, value, target);
                 break;
@@ -1035,6 +1044,23 @@ internal static partial class GesSwiftEmitter
                 code.Line($"{Binding(value.Corners.Count > 1)} radius{N(value.Node)} = 0.0");
                 foreach (var part in value.Corners) Read(code, part, part.Label + N(value.Node));
                 code.Line($"{target} = GesDisc(center: center{N(value.Node)}, radius: radius{N(value.Node)})");
+                code.Close();
+                break;
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsDuration(value):
+                // The parts in wire order; nonzero parts of different signs are no Duration, and the checked parts make one.
+                code.Open("do {");
+                foreach (var part in value.Corners) code.Line($"let {part.Label}{N(value.Node)}: Int64");
+                foreach (var part in value.Corners) Read(code, part, part.Label + N(value.Node));
+                if (GesTemporalPlan.MixedSigns(value, N(value.Node)) is { } mixed) code.Line($"if {mixed} {{ {Throw("outOfRange", value)} }}");
+                code.Line($"{target} = try! GesDuration({GesTemporalPlan.Parts(value, N(value.Node), labels: true)})");
+                code.Close();
+                break;
+            case GesLayoutKind.Temporal:
+                // The count is within its range once read, so the value is too.
+                code.Open("do {");
+                code.Line($"let count{N(value.Node)}: Int64");
+                Read(code, GesTemporalPlan.Count(value), "count" + N(value.Node));
+                code.Line($"{target} = {GesTemporalPlan.SwiftValue(encoding.TemporalKind, "count" + N(value.Node))}");
                 code.Close();
                 break;
             case GesLayoutKind.Schema when value.Packed is not null:

@@ -23,6 +23,9 @@ public struct GesInstant: Hashable, Comparable, Sendable, Codable, CustomStringC
 
     init(checked epochMilliseconds: Int64) { self.epochMilliseconds = epochMilliseconds }
 
+    /// Creates 1970-01-01T00:00Z, the instant of count zero, which C#'s default value holds.
+    public init() { epochMilliseconds = 0 }
+
     static func checked(_ epochMilliseconds: Int64?) -> Self? { epochMilliseconds.flatMap { GesCalendar.isMillisecond($0) ? Self(checked: $0) : nil } }
 
     /// Creates the instant of a count of milliseconds since 1970-01-01T00:00Z.
@@ -81,6 +84,17 @@ public struct GesDateTime: Hashable, Comparable, Sendable, Codable, CustomString
     public let millisecondCount: Int64
 
     init(checked millisecondCount: Int64) { self.millisecondCount = millisecondCount }
+
+    /// Creates 1970-01-01T00:00, the date-time of count zero, which C#'s default value holds.
+    public init() { millisecondCount = 0 }
+
+    /// Creates the date-time of a count of milliseconds since 1970-01-01T00:00.
+    ///
+    /// - Throws: `GesApiError.invalidArgument` when the count lies outside years 0001 to 9999.
+    public init(millisecondCount: Int64) throws(GesApiError) {
+        guard GesCalendar.isMillisecond(millisecondCount) else { throw .invalidArgument("The milliseconds lie outside years 0001 to 9999.") }
+        self.millisecondCount = millisecondCount
+    }
 
     static func checked(_ millisecondCount: Int64?) -> Self? { millisecondCount.flatMap { GesCalendar.isMillisecond($0) ? Self(checked: $0) : nil } }
 
@@ -144,6 +158,9 @@ public struct GesDate: Hashable, Comparable, Sendable, Codable, CustomStringConv
     public let dayCount: Int64
 
     init(checked dayCount: Int64) { self.dayCount = dayCount }
+
+    /// Creates 1970-01-01, the date of count zero, which C#'s default value holds.
+    public init() { dayCount = 0 }
 
     static func checked(_ dayCount: Int64?) -> Self? { dayCount.flatMap { GesCalendar.isDay($0) ? Self(checked: $0) : nil } }
 
@@ -232,6 +249,17 @@ public struct GesTime: Hashable, Comparable, Sendable, Codable, CustomStringConv
 
     init(checked millisecondOfDay: Int64) { self.millisecondOfDay = millisecondOfDay }
 
+    /// Creates midnight, the time of count zero, which C#'s default value holds.
+    public init() { millisecondOfDay = 0 }
+
+    /// Creates the time of a count of milliseconds since midnight.
+    ///
+    /// - Throws: `GesApiError.invalidArgument` when the count lies outside 0 to 86,399,999.
+    public init(millisecondOfDay: Int64) throws(GesApiError) {
+        guard GesCalendar.isTimeOfDay(millisecondOfDay) else { throw .invalidArgument("The milliseconds lie outside the day.") }
+        self.millisecondOfDay = millisecondOfDay
+    }
+
     /// Creates the time of an hour, minute, second and millisecond.
     ///
     /// - Throws: `GesApiError.invalidArgument` for hours outside 0 to 23, minutes or seconds outside 0 to 59 or
@@ -294,6 +322,17 @@ public struct GesYearWeek: Hashable, Comparable, Sendable, Codable, CustomString
 
     init(checked weekCount: Int64) { self.weekCount = weekCount }
 
+    /// Creates 1970-W01, the week of count zero, which C#'s default value holds.
+    public init() { weekCount = 0 }
+
+    /// Creates the week of a count of weeks since the week of 1970-01-01.
+    ///
+    /// - Throws: `GesApiError.invalidArgument` when the count lies outside years 0001 to 9999.
+    public init(weekCount: Int64) throws(GesApiError) {
+        guard GesCalendar.isWeek(weekCount) else { throw .invalidArgument("The weeks lie outside years 0001 to 9999.") }
+        self.weekCount = weekCount
+    }
+
     /// Creates the week of an ISO week-numbering year.
     ///
     /// - Throws: `GesApiError.invalidArgument` when the week does not exist in years 0001 to 9999.
@@ -355,6 +394,17 @@ public struct GesYearMonth: Hashable, Comparable, Sendable, Codable, CustomStrin
     public let monthCount: Int64
 
     init(checked monthCount: Int64) { self.monthCount = monthCount }
+
+    /// Creates 1970-01, the month of count zero, which C#'s default value holds.
+    public init() { monthCount = 0 }
+
+    /// Creates the month of a count of months since 1970-01.
+    ///
+    /// - Throws: `GesApiError.invalidArgument` when the count lies outside years 0001 to 9999.
+    public init(monthCount: Int64) throws(GesApiError) {
+        guard GesCalendar.isMonth(monthCount) else { throw .invalidArgument("The months lie outside years 0001 to 9999.") }
+        self.monthCount = monthCount
+    }
 
     /// Creates the month of a year.
     ///
@@ -428,6 +478,9 @@ public struct GesDuration: Hashable, Sendable, Codable, CustomStringConvertible 
         self.days = days
         self.milliseconds = milliseconds
     }
+
+    /// Creates the zero Duration, `PT0S`, which C#'s default value holds.
+    public init() { self.init(checked: 0, 0, 0) }
 
     static func checked(_ months: Int64, _ days: Int64, _ milliseconds: Int64) -> Self? {
         GesTemporalMath.isDuration(months, days, milliseconds) ? Self(checked: months, days, milliseconds) : nil

@@ -588,9 +588,12 @@ schema :Task as {
   `between` on another Duration is `schema.invalidRange`. `exact` or `calendar` after another type, or written twice, is
   `schema.invalidConstraint`, and so are `integer`, `wrapping`, `step` and `delta within` on any of these types.
 - **The names** are built-in type names, so no declaration may take them (`schema.duplicateName`).
+- **Generated code** holds them as the runtime's [date and time types](PublicApi.md#date-and-time) `GesInstant`,
+  `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and `GesDuration`, in wire and model code of every
+  language. Wire code writes a value outside the field's range, or a Duration with a part its form excludes or with parts of
+  different signs, as `wire.outOfRange` at the field's path, the milliseconds of an exact Duration at `<field>.milliseconds`.
 - **Not yet:** these types are no `key` (`schema.invalidKey`), no handle id or part, and no computed field reads them
-  (`schema.invalidExpression`). [Generated code](#tools) refuses them (`generate.unsupported`) until it gives them their
-  native types; the [layouts](#generation-layout) already describe them.
+  (`schema.invalidExpression`).
 
 Each value is the count of its type, an integer with a range, so it encodes, deltas and dumps as one: an index above the
 lower count in `width(n)` bits, the [full range](Semantics/Time.md#values) of the type without `between`. A Duration is
@@ -3380,7 +3383,7 @@ Text, Bytes or List as a generated item type. A closed Tag is an enum `<Field>Ta
 index. Flags are a `<Field>Flags` type as in [model types](#model-types), whose
 raw value is the wire mask. A `:Point` or `:Vector` is the runtime's
 [`GesPoint` or `GesVector`](PublicApi.md#spatial-values), and a `:Box` its [`GesBox`](PublicApi.md#geometry-library) and a
-`:Disc` its `GesDisc`, in every field, list element and alternative; quantization stays per field, and reading or quantizing
+`:Disc` its `GesDisc`, and a [date or time](#date-and-time) its runtime type, such as `GesDate`, in every field, list element and alternative; quantization stays per field, and reading or quantizing
 a Box makes a new, ordered one, and a Disc a new one. A `:Poly` is the List of its Points, which reading reuses, with a view `<Field>Poly` (Swift `<field>Poly`) that
 makes the `GesPoly`: an immutable polygon that checks its validity when it is made could not be read without allocating. An axis that a block leaves out is not transmitted: writing a record or a delta whose omitted axis is not zero fails
 with `wire.typeMismatch` at the field's path, as the [value path](#value-path) does, and reading sets it to zero. An `optional` field adds a presence flag and, for a value
@@ -3952,6 +3955,7 @@ needs no ranges, steps or parameters, and every reached schema becomes one type,
 | `:Dice` | `[Int]`, the rolls | `List<int>` |
 | `:Point`, `:Vector` | `GesPoint`, `GesVector` | `GesPoint`, `GesVector` |
 | `:Box`, `:Poly`, `:Disc` | `GesBox`, `GesPoly`, `GesDisc` | `GesBox`, `GesPoly`, `GesDisc` |
+| `:Instant`, `:DateTime`, `:Date`, `:Time`, `:YearWeek`, `:YearMonth`, `:Duration` | `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth`, `GesDuration` | the same |
 | `:Name` | the model type `Name` | the model type `Name` |
 | `:Map` | `GesDataMap` | `GesDataMap` |
 | `@Name`, `@Name~` | `NameHandle` | `NameHandle` |
@@ -4507,6 +4511,7 @@ the C# and Swift code does, with the same bytes, `wire.*` codes and paths.
 | closed Tag, tag set | string literal union `"idle" \| "attack"` and a constant object of the same name |
 | Flags | `Set` of the member names, a string literal union `<Owner>_<Field>Flag` |
 | Point, Vector, Box, Disc, Poly | `GesPoint`, `GesVector`, `GesBox`, `GesDisc`, an array of Points with a `GesPoly` view |
+| Instant, DateTime, Date, Time, YearWeek, YearMonth, Duration | `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth`, `GesDuration` |
 | handle | generated `<Name>Handle` class |
 | `optional` field | `T \| undefined` |
 | union (model and named union) | discriminated union `{ kind: "label"; value: T }` with a constant object of creators; a named type with one alternative is that type |

@@ -13,7 +13,8 @@ import { utf8Decode } from "./utf8.js";
 import { geometryUnsupported, withComputed, type ComputedField } from "./computed.js";
 import { trustedMessage, type GameEventScriptMessage } from "./message.js";
 import { NodeKind, NodeShape, type GesBoundSchema, type SchemaNode } from "./schema-layout.js";
-import { GesValue } from "./value.js";
+import { GesDuration, durationParts, fromCount, isDuration } from "./temporal.js";
+import { GesValue, temporalValue } from "./value.js";
 import { GesWireRules } from "./wire-rules.js";
 
 const float = new DataView(new ArrayBuffer(8));
@@ -162,6 +163,7 @@ function value(reader: GesBitReader, nodes: readonly SchemaNode[], index: number
         }
         case NodeKind.Group: {
             if (node.shape === NodeShape.Handle) return GesValue.handle(handle(reader, nodes, index));
+            if (node.shape === NodeShape.Duration) return duration(reader, nodes, index);
             if (node.shape === NodeShape.Point || node.shape === NodeShape.Vector) {
                 const axes = [0, 0, 0];
                 for (let axis = index + 1; axis < node.next; axis = nodes[axis]!.next) {
@@ -175,13 +177,22 @@ function value(reader: GesBitReader, nodes: readonly SchemaNode[], index: number
         case NodeKind.Integer: {
             const index = checked(reader, node);
             const integer = node.hasRange ? BigInt.asIntN(64, node.lower + index) : BigInt.asIntN(64, index);
-            return GesValue.integer(integer, node.unit);
+            return node.temporal !== 0 ? temporalValue(fromCount(node.temporal, Number(integer))) : GesValue.integer(integer, node.unit);
         }
         default: {
             const result = number(reader, node);
             return node.percentage ? GesValue.percentage(result) : GesValue.float(result, node.unit);
         }
     }
+}
+
+// The parts of a Duration in wire order, a part the form leaves out zero; nonzero parts of different signs are no Duration.
+function duration(reader: GesBitReader, nodes: readonly SchemaNode[], index: number): GesValue {
+    const node = nodes[index]!;
+    const parts = [0, 0, 0];
+    for (let part = index + 1; part < node.next; part = nodes[part]!.next) parts[durationParts.indexOf(nodes[part]!.name)] = number(reader, nodes[part]!);
+    if (!isDuration(parts[0]!, parts[1]!, parts[2]!)) throw new GesWireError(GesWireError.outOfRange, node.path);
+    return temporalValue(new GesDuration(parts[0], parts[1], parts[2]));
 }
 
 // An index of a fixed width that must not exceed its largest index.

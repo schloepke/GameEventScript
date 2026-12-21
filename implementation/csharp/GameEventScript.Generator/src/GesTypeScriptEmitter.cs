@@ -349,6 +349,7 @@ internal sealed partial class GesTypeScriptEmitter
         GesLayoutKind.Vector => "GesVector",
         GesLayoutKind.Box => "GesBox",
         GesLayoutKind.Disc => "GesDisc",
+        GesLayoutKind.Temporal => GesTemporalPlan.TypeName(value.Encoding.TemporalKind),
         GesLayoutKind.List => ElementName(value) + "[]",
         GesLayoutKind.Handle => value.HandleType,
         GesLayoutKind.Flags => $"Set<{NestedName(value)}>",
@@ -700,6 +701,14 @@ internal sealed partial class GesTypeScriptEmitter
                 foreach (var part in value.Corners) Write(code, part, target + "." + Member(part.Base));
                 if (value.Corners.Count == 1) code.Line($"if ({target}.radius !== 0) {Throw("typeMismatch", value)}");
                 break;
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsDuration(value):
+                // The parts the form excludes are zero, and each held part is an integer with its range.
+                foreach (var excluded in GesTemporalPlan.Excluded(value)) code.Line($"if ({target}.{Member(excluded)} !== 0) {Throw("outOfRange", value)}");
+                foreach (var part in value.Corners) Write(code, part, target + "." + Member(part.Base));
+                break;
+            case GesLayoutKind.Temporal:
+                Write(code, GesTemporalPlan.Count(value), target + "." + GesTemporalPlan.CountMember(encoding.TemporalKind, true));
+                break;
             case GesLayoutKind.Schema:
                 code.Line($"{target}.__writeFields(writer, paths, at + {N(value.Node + 1)}{NextLevel(value)});");
                 break;
@@ -906,6 +915,22 @@ internal sealed partial class GesTypeScriptEmitter
                 }
 
                 code.Line($"{target} = new GesDisc({(hasCenter ? "center" + node : "new GesPoint()")}, {(hasRadius ? "radius" + node : "0")});");
+                break;
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsDuration(value):
+                // The parts in wire order; nonzero parts of different signs are no Duration.
+                foreach (var part in value.Corners)
+                {
+                    code.Line($"let {part.Label}{node}: number;");
+                    Read(code, part, part.Label + node);
+                }
+
+                if (GesTemporalPlan.MixedSigns(value, node) is { } mixed) code.Line($"if ({mixed}) {Throw("outOfRange", value)}");
+                code.Line($"{target} = new GesDuration({GesTemporalPlan.Parts(value, node)});");
+                break;
+            case GesLayoutKind.Temporal:
+                code.Line($"let count{node}: number;");
+                Read(code, GesTemporalPlan.Count(value), "count" + node);
+                code.Line($"{target} = {GesTemporalPlan.TypeScriptValue(encoding.TemporalKind, "count" + node)};");
                 break;
             case GesLayoutKind.Schema:
                 code.Line($"{target}.__readFields(reader, paths, at + {N(value.Node + 1)}{NextLevel(value)});");

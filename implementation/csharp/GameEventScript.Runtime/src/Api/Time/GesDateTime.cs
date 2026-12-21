@@ -119,6 +119,14 @@ public readonly struct GesDateTime : IEquatable<GesDateTime>, IComparable<GesDat
     public static GesDateTime? Parse(string text) => text is not null && GesTemporalText.ReadDateTime(text) is { } value ? new GesDateTime(value, true) : null;
 
     /// <summary>
+    /// Creates a date and time from its milliseconds since 1970-01-01T00:00.
+    /// </summary>
+    /// <param name="milliseconds">The milliseconds.</param>
+    /// <returns>The date and time.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the value lies outside years 0001 to 9999.</exception>
+    public static GesDateTime FromMillisecondCount(long milliseconds) => Checked(milliseconds) ?? throw new ArgumentOutOfRangeException(nameof(milliseconds));
+
+    /// <summary>
     /// Gets the date.
     /// </summary>
     public GesDate Date => new(GesCalendar.FloorDivide(MillisecondCount, GesCalendar.MillisecondsPerDay), true);

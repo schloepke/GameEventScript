@@ -121,6 +121,14 @@ public readonly struct GesYearMonth : IEquatable<GesYearMonth>, IComparable<GesY
     public static GesYearMonth? Parse(string text) => text is not null && GesTemporalText.ReadYearMonth(text) is { } value ? new GesYearMonth(value, true) : null;
 
     /// <summary>
+    /// Creates a month from its months since 1970-01.
+    /// </summary>
+    /// <param name="months">The months.</param>
+    /// <returns>The month.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the month lies outside years 0001 to 9999.</exception>
+    public static GesYearMonth FromMonthCount(long months) => Checked(months) ?? throw new ArgumentOutOfRangeException(nameof(months));
+
+    /// <summary>
     /// Gives the month that holds a date.
     /// </summary>
     /// <param name="date">The date.</param>

@@ -566,6 +566,8 @@ internal static partial class GesSwiftModelEmitter
             => $"(0..<{value.Model.Max!.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)}).map {{ _ -> {(owner is not null && value.Element!.Kind == GesModelKind.Tag && value.Element.ClosedTag ? NestedReference(value.Element, owner) : Type(value.Element!))} in {Native(layout, value.Element!, fallback)} }}",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
         GesSchemaDefaultKind.Tag when value.ClosedTag => "." + Name(fallback.Value),
+        // A date and time default is its canonical text, which the type reads.
+        GesSchemaDefaultKind.Text when value.Kind == GesModelKind.Temporal => $"{Plain(value)}({GesSchemaPlanner.Literal(fallback.Value, true)})!",
         GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => GesSchemaPlanner.Literal(fallback.Value, true),
         GesSchemaDefaultKind.Record => $"{Plain(value)}({string.Join(", ", GesModelPlanner.Entries(layout, value, fallback).ConvertAll(entry => $"{Argument(entry.Field.Base)}: {Native(layout, entry.Field.Value, entry.Value)}"))})",
         GesSchemaDefaultKind.Empty => value.Kind is GesModelKind.Map or GesModelKind.Values ? ".empty" : "[]",
@@ -642,6 +644,7 @@ internal static partial class GesSwiftModelEmitter
         GesModelKind.Box => "GesBox",
         GesModelKind.Poly => "GesPoly",
         GesModelKind.Disc => "GesDisc",
+        GesModelKind.Temporal => GesTemporalPlan.TypeName(value.Model.Temporal),
         GesModelKind.Schema => value.Model.Space + value.Model.Schema,
         GesModelKind.Handle => value.Model.Space + GesModelPlanner.HandleName(value.Model.Handle),
         GesModelKind.HandleMap => $"[{Plain(value.Key!)}: {Type(value.Element!)}]",
@@ -752,6 +755,7 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.TypeValue => $".type({expression})",
             GesModelKind.Handler => $".handler({expression})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.value(unit: {Unit(value.Model.Unit)})",
+            GesModelKind.Temporal => $".{GesTemporalPlan.Camel(value.Model.Temporal)}({expression})",
             // The values enum gives a nested record as its eager Record, not as a lazy one.
             GesModelKind.Schema when plain && stored is not null => $"{helper}.value({expression}, stored: {stored})",
             GesModelKind.Schema => plain ? $"{expression}.toGesValue()" : $"{expression}.externalValue()",
@@ -789,6 +793,7 @@ internal static partial class GesSwiftModelEmitter
             GesModelKind.Box => $"GesBox({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Poly => $"GesPoly({expression}, unit: {Unit(value.Model.Unit)})",
             GesModelKind.Disc => $"GesDisc({expression}, unit: {Unit(value.Model.Unit)})",
+            GesModelKind.Temporal => $"({expression}).{GesTemporalPlan.Camel(value.Model.Temporal)}Value",
             GesModelKind.Schema => plain ? $"{helper}.decode{value.Model.Schema}({expression})" : $"{value.Model.Space}{value.Model.Schema}(externalValue: {expression})",
             GesModelKind.Handle => $"{Plain(value)}.read({expression}, versioned: {(value.Model.Versioned ? "true" : "false")})",
             GesModelKind.HandleMap => $"{support}.handleMap({expression}, {{ {Decode(value.Key!, owner, "$0", helper, support, plain: plain)} }}, {{ {Decode(value.Element!, owner, "$0", helper, support, plain: plain)} }})",

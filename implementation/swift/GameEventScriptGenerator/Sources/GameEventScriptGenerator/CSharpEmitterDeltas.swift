@@ -10,6 +10,7 @@ extension GesCSharpEmitter {
     static func isScalar(_ value: GesPlanValue) -> Bool {
         switch value.encoding.kind {
         case .boolean, .integer, .quantized, .float, .tag, .flags: true
+        case .temporal: GesTemporalPlan.isScalar(value)
         default: false
         }
     }
@@ -109,6 +110,11 @@ extension GesCSharpEmitter {
         code.line("private static ulong __Wire\(node)(\(type) value, string[] paths, int at)")
         code.open("{")
         switch encoding.kind {
+        case .temporal:
+            // The index of the count, as an integer with a range.
+            code.line("var count = value.\(GesTemporalPlan.countMember(encoding.temporalKind, camel: false));")
+            code.line("if (count < \(long(encoding.lower)) || unchecked((ulong)count - \(unsigned(UInt64(bitPattern: encoding.lower)))) > \(unsigned(encoding.maxIndex))) \(fail("OutOfRange", value))")
+            code.line("return unchecked((ulong)count - \(unsigned(UInt64(bitPattern: encoding.lower))));")
         case .boolean:
             code.line("return value ? 1UL : 0UL;")
         case .integer where !encoding.range:
@@ -165,6 +171,8 @@ extension GesCSharpEmitter {
         case .quantized:
             code.line("private static double __Value\(node)(ulong wire) => GesWireRules.QuantizedValue(wire, \(long(encoding.lower)), \(long(encoding.numerator)), \(double(encoding.tenPower)));")
         case .float: code.line("private static double __Value\(node)(ulong wire) => global::System.BitConverter.Int64BitsToDouble(unchecked((long)wire));")
+        case .temporal:
+            code.line("private static \(type) __Value\(node)(ulong wire) => \(GesTemporalPlan.cSharpValue(encoding.temporalKind, "unchecked((long)(\(unsigned(UInt64(bitPattern: encoding.lower))) + wire))"));")
         default: code.line("private static \(type) __Value\(node)(ulong wire) => (\(type))wire;")
         }
     }
@@ -267,6 +275,8 @@ extension GesCSharpEmitter {
             code.line("if (\(a) != \(b)) return false;")
         case .integer, .quantized, .float, .tag, .flags:
             code.line("if (__Wire\(node)(\(a), paths, at) != __Wire\(node)(\(b), paths, at)) return false;")
+        case .temporal where GesTemporalPlan.isScalar(value):
+            code.line("if (__Wire\(node)(\(a), paths, at) != __Wire\(node)(\(b), paths, at)) return false;")
         case .text, .bytes:
             code.line("if (!\(text(value, prefix(a))).SequenceEqual(\(text(value, prefix(b))))) return false;")
         case .point, .vector:
@@ -275,7 +285,7 @@ extension GesCSharpEmitter {
             for (part, first, second) in handleMembers(value, a, b) {
                 code.line(part.encoding.kind == .text ? "if (!string.Equals(\(first), \(second), global::System.StringComparison.Ordinal)) return false;" : "if (\(first) != \(second)) return false;")
             }
-        case .box, .disc:
+        case .box, .disc, .temporal:
             for corner in value.corners { same(&code, corner, a + "." + corner.base, b + "." + corner.base) }
         case .schema where value.packed != nil:
             code.line("if (\(a).RawValue != \(b).RawValue) return false;")
@@ -308,7 +318,6 @@ extension GesCSharpEmitter {
             code.close()
         case .nothing, .handleMap:
             break
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -703,7 +712,7 @@ extension GesCSharpEmitter {
         switch encoding.kind {
         case .boolean:
             code.line("if (\(a) != \(b)) \(set) = true;")
-        case .integer, .quantized, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer, .quantized, .float, .tag, .flags:
             code.open("{")
             code.line("var value\(node) = __Wire\(node)(\(a), paths, at);")
             code.line("var held\(node) = __Wire\(node)(\(b), paths, at);")
@@ -745,9 +754,10 @@ extension GesCSharpEmitter {
             for axis in GesSchemaPlanner.omitted(value) { code.line("if (\(a).\(axis) != 0) \(fail("TypeMismatch", value))") }
             code.line("if (!\(set)) writer.Rewind(first\(node));")
             code.close()
-        case .box, .disc:
-            // A nested delta of the corners, each one of a Point, or of a disc's centre and radius.
+        case .box, .disc, .temporal:
+            // A nested delta of the corners, each one of a Point, of a disc's centre and radius, or of a Duration's parts.
             code.open("{")
+            for excluded in GesTemporalPlan.isDuration(value) ? GesTemporalPlan.excluded(value) : [] { code.line("if (\(a).\(excluded) != 0) \(fail("OutOfRange", value))") }
             code.line("var first\(node) = writer.BitPosition;")
             code.line("writer.Write(0, \(value.corners.count));")
             for (index, corner) in value.corners.enumerated() {
@@ -809,7 +819,6 @@ extension GesCSharpEmitter {
             code.close()
         case .nothing, .handleMap:
             break
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
         }
     }
 
@@ -841,7 +850,7 @@ extension GesCSharpEmitter {
         switch encoding.kind {
         case .boolean:
             code.line("\(a) = !\(b);")
-        case .integer where encoding.deltaRange == 0, .quantized where encoding.deltaRange == 0, .float, .tag, .flags:
+        case .temporal where GesTemporalPlan.isScalar(value), .integer where encoding.deltaRange == 0, .quantized where encoding.deltaRange == 0, .float, .tag, .flags:
             code.open("{")
             code.line("var held\(node) = __Wire\(node)(\(b), paths, at);")
             code.line("var value\(node) = __Read\(node)(ref reader, paths, at);")
@@ -883,9 +892,9 @@ extension GesCSharpEmitter {
             for axis in GesSchemaPlanner.omitted(value) { code.line("\(a).\(axis) = 0;") }
             code.line("if (!changed\(node)) \(fail("InvalidDelta", value))")
             code.close()
-        case .box, .disc:
+        case .box, .disc, .temporal:
             // The corners start as the baseline's; the box orders what the delta changes. A disc takes its centre and radius
-            // likewise.
+            // likewise, and a Duration its parts, which must have one sign.
             code.open("{")
             code.line("reader.Require(\(value.corners.count), \(path(value)));")
             code.line("var bits\(node) = reader.BitPosition;")
@@ -918,7 +927,12 @@ extension GesCSharpEmitter {
             }
             code.line("if (!changed\(node)) \(fail("InvalidDelta", value))")
             if value.encoding.kind == .disc && value.corners.count == 1 { code.line("var radius\(node) = 0d;") }
-            code.line(value.encoding.kind == .disc ? "\(a) = new GesDisc(center\(node), radius\(node));" : "\(a) = new GesBox(lower\(node), upper\(node));")
+            if let mixed = GesTemporalPlan.mixedSigns(value, node) { code.line("if (\(mixed)) \(fail("OutOfRange", value))") }
+            switch value.encoding.kind {
+            case .disc: code.line("\(a) = new GesDisc(center\(node), radius\(node));")
+            case .temporal: code.line("\(a) = new GesDuration(\(GesTemporalPlan.parts(value, node)));")
+            default: code.line("\(a) = new GesBox(lower\(node), upper\(node));")
+            }
             code.close()
         case .schema where value.packed != nil:
             packedRead(&code, value, a)

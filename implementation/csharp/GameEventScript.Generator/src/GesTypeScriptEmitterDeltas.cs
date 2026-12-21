@@ -13,7 +13,8 @@ internal sealed partial class GesTypeScriptEmitter
     // The level argument that a recursive List's own helpers take.
     private static string Level(GesPlanValue value) => value.Depth > 0 ? ", level" : "";
 
-    private static bool Scalar(GesPlanValue value) => value.Encoding.Kind is GesLayoutKind.Boolean or GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags;
+    private static bool Scalar(GesPlanValue value) => value.Encoding.Kind is GesLayoutKind.Boolean or GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags
+        || GesTemporalPlan.IsScalar(value);
 
     private static IEnumerable<GesPlanValue> Scalars(GesPlanValue value)
     {
@@ -127,26 +128,31 @@ internal sealed partial class GesTypeScriptEmitter
     {
         var node = N(value.Node);
         var type = TypeName(value);
-        var wire = value.Encoding.Kind == GesLayoutKind.Boolean ? "number" : WireIsBig(value) ? "bigint" : "number";
+        // A date and time value's wire value is that of its count, an integer with a range.
+        var temporal = GesTemporalPlan.IsScalar(value);
+        var count = temporal ? GesTemporalPlan.Count(value) : value;
+        var wire = value.Encoding.Kind == GesLayoutKind.Boolean ? "number" : WireIsBig(count) ? "bigint" : "number";
         code.Blank();
         code.Line("/** @internal */");
         Function(code, $"static __wire{node}", $"value: {type}, paths: readonly string[], at: number", $": {wire}", inner =>
         {
             if (value.Encoding.Kind == GesLayoutKind.Boolean) inner.Line("return value ? 1 : 0;");
-            else inner.Line($"return {WireExpression(inner, value, "value")};");
+            else inner.Line($"return {WireExpression(inner, count, temporal ? "value." + GesTemporalPlan.CountMember(value.Encoding.TemporalKind, true) : "value")};");
         });
         code.Blank();
         code.Line("/** @internal */");
         Function(code, $"static __read{node}", "reader: GesBitReader, paths: readonly string[], at: number", $": {wire}", inner =>
         {
             if (value.Encoding.Kind == GesLayoutKind.Boolean) inner.Line($"return reader.read(1, {Path(value)});");
-            else inner.Line($"return {ReadWire(inner, value)};");
+            else inner.Line($"return {ReadWire(inner, count)};");
         });
         code.Blank();
         code.Line("/** @internal */");
         code.Line(value.Encoding.Kind == GesLayoutKind.Boolean
             ? $"static __value{node}(wire: number): boolean {{ return wire !== 0; }}"
-            : $"static __value{node}(wire: {wire}): {type} {{ return {ValueExpression(value, "wire")}; }}");
+            : temporal
+                ? $"static __value{node}(wire: {wire}): {type} {{ return {GesTemporalPlan.TypeScriptValue(value.Encoding.TemporalKind, ValueExpression(count, "wire"))}; }}"
+                : $"static __value{node}(wire: {wire}): {type} {{ return {ValueExpression(value, "wire")}; }}");
     }
 
     // The members of a handle's wire parts in node order: the id of a type with a part is its root's.
@@ -264,6 +270,7 @@ internal sealed partial class GesTypeScriptEmitter
                 foreach (var (part, first, second) in HandleMembers(value, a, b)) code.Line($"if ({Differs(part, first, second)}) return false;");
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Line($"if ({_owner}.__wire{node}({a}, paths, at) !== {_owner}.__wire{node}({b}, paths, at)) return false;");
                 break;
             case GesLayoutKind.Text:
@@ -275,7 +282,7 @@ internal sealed partial class GesTypeScriptEmitter
             case GesLayoutKind.Point or GesLayoutKind.Vector:
                 foreach (var axis in value.Axes) Same(code, axis, a + "." + Member(axis.Base), b + "." + Member(axis.Base), ownerA, ownerB);
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
                 foreach (var corner in value.Corners) Same(code, corner, a + "." + Member(corner.Base), b + "." + Member(corner.Base), ownerA, ownerB);
                 break;
             case GesLayoutKind.Schema:
@@ -752,6 +759,7 @@ internal sealed partial class GesTypeScriptEmitter
                 code.Line($"if ({a} !== {b}) {set} = true;");
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Open("{");
                 code.Line($"const value{node} = {_owner}.__wire{node}({a}, paths, at);");
                 code.Line($"const held{node} = {_owner}.__wire{node}({b}, paths, at);");
@@ -801,8 +809,8 @@ internal sealed partial class GesTypeScriptEmitter
                 code.Line($"if (!{set}) writer.rewind(first{node});");
                 code.Close();
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
-                // A nested delta of the corners, each one of a Point, or of a disc's centre and radius.
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
+                // A nested delta of the corners, each one of a Point, or of a disc's centre and radius, or of a Duration's parts.
                 code.Open("{");
                 code.Line($"const first{node} = writer.bitPosition;");
                 code.Line($"writer.write(0, {N(value.Corners.Count)});");
@@ -827,6 +835,7 @@ internal sealed partial class GesTypeScriptEmitter
                 }
 
                 if (value.Encoding.Kind == GesLayoutKind.Disc && value.Corners.Count == 1) code.Line($"if ({a}.radius !== 0) {Throw("typeMismatch", value)}");
+                foreach (var excluded in GesTemporalPlan.IsDuration(value) ? GesTemporalPlan.Excluded(value) : []) code.Line($"if ({a}.{Member(excluded)} !== 0) {Throw("outOfRange", value)}");
                 code.Line($"if (!{set}) writer.rewind(first{node});");
                 code.Close();
                 break;
@@ -921,6 +930,7 @@ internal sealed partial class GesTypeScriptEmitter
                 ReadHandleDelta(code, value, a, b);
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags when encoding.DeltaRange == 0:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Open("{");
                 code.Line($"const held{node} = {_owner}.__wire{node}({b}, paths, at);");
                 code.Line($"const value{node} = {_owner}.__read{node}(reader, paths, at);");
@@ -980,9 +990,9 @@ internal sealed partial class GesTypeScriptEmitter
                 code.Close();
                 break;
             }
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
                 // The corners start as the baseline's; the box orders what the delta changes. A disc takes its centre and radius
-                // likewise.
+                // likewise, and a Duration its parts.
                 code.Open("{");
                 code.Line($"reader.require({N(value.Corners.Count)}, {Path(value)});");
                 code.Line($"const bits{node} = reader.bitPosition;");
@@ -1018,7 +1028,13 @@ internal sealed partial class GesTypeScriptEmitter
                 }
 
                 code.Line($"if (!changed{node}) {Throw("invalidDelta", value)}");
-                if (encoding.Kind == GesLayoutKind.Disc)
+                if (encoding.Kind == GesLayoutKind.Temporal)
+                {
+                    // Nonzero parts of different signs are no Duration.
+                    if (GesTemporalPlan.MixedSigns(value, node) is { } mixed) code.Line($"if ({mixed}) {Throw("outOfRange", value)}");
+                    code.Line($"{a} = new GesDuration({GesTemporalPlan.Parts(value, node)});");
+                }
+                else if (encoding.Kind == GesLayoutKind.Disc)
                 {
                     var hasRadius = value.Corners.Exists(part => part.Label == "radius");
                     code.Line($"{a} = new GesDisc(center{node}, {(hasRadius ? "radius" + node : "0")});");

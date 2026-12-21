@@ -311,6 +311,13 @@ enum GesSchemaPlanner {
                 value.corners.append(self.value(context, part.encoding, pascal(part.name), part.name, partNode))
                 partNode += 1 + part.encoding.axes.count
             }
+        case .temporal where encoding.temporalKind == .duration:
+            // The parts of a Duration, which are its members of the same names.
+            var durationNode = node + 1
+            for part in encoding.corners {
+                value.corners.append(self.value(context, part.encoding, pascal(part.name), part.name, durationNode))
+                durationNode += 1
+            }
         case .union:
             var alternativeNode = node + 1
             for alternative in encoding.alternatives {
@@ -440,6 +447,8 @@ enum GesSchemaPlanner {
             return 1 + 2 * (1 + encoding.corners[0].encoding.axes.count)
         case .disc:
             return encoding.corners.count + 1 + encoding.corners[0].encoding.axes.count
+        case .temporal:
+            return 1 + encoding.corners.count
         case .handle:
             let handle = layout.handle(encoding.handle)
             return 2 + (encoding.versioned ? 1 : 0) + (handle.hasPart ? 1 : 0)
@@ -512,7 +521,7 @@ enum GesSchemaPlanner {
             if !recursive(encoding, owner) { self.paths(layout, encoding.element!.path, encoding.element!.encoding, &paths, &cache) }
         case .point, .vector:
             for axis in encoding.axes { paths.append(axis.path) }
-        case .box, .disc:
+        case .box, .disc, .temporal:
             for corner in encoding.corners { self.paths(layout, corner.path, corner.encoding, &paths, &cache) }
         case .union:
             for alternative in encoding.alternatives { self.paths(layout, alternative.path, alternative.encoding, &paths, &cache) }
@@ -712,20 +721,20 @@ enum GesSchemaPlanner {
     private static let runtimeNames: Set<String> = [
         "GesApiError", "GesBitReader", "GesBitWriter", "GesBoundNetwork", "GesBoundSchema", "GesBox", "GesBytecodeTypeKind",
         "GesChangeIssue", "GesChangeRequest", "GesClock", "GesCompensationRequest", "GesComputed", "GesComputedValue",
-        "GesDataList", "GesDataMap", "GesDataValue", "GesDisc", "GesDocumentError", "GesDocumentException", "GesDocumentFormat",
+        "GesDataList", "GesDataMap", "GesDataValue", "GesDate", "GesDateTime", "GesDisc", "GesDocumentError", "GesDocumentException", "GesDocumentFormat", "GesDuration",
         "GesExternalTypeCatalog", "GesExternalTypeConstructor", "GesExternalTypeConstructorCall",
         "GesExternalTypeConstructorDefinition", "GesExternalTypeConstructorReference", "GesExternalTypeDefinition",
         "GesExternalTypeFieldDefinition", "GesExternalTypeParameterDefinition", "GesExternalTypeRegistry", "GesExternalValue",
         "GesHandle", "GesHandleAuthority", "GesHandleEnumeration", "GesHandleError", "GesHandleException",
         "GesHandleResolveBatch", "GesHandleResolveCall", "GesHandleResolver", "GesHandleType", "GesHandlerSet", "GesHash20",
-        "GesHash32", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelReader",
+        "GesHash32", "GesInstant", "GesMessageArgument", "GesMessageArguments", "GesMessageFormatError", "GesMessageModel", "GesMessageModelReader", "GesMessageSignature", "GesMessageTags", "GesModel", "GesModelReader",
         "GesNetworkAddress", "GesNetworkCache", "GesNetworkClientEnd", "GesNetworkConnection", "GesNetworkConnector", "GesNetworkEndEvent",
         "GesNetworkEndEventKind", "GesNetworkOptions", "GesNetworkSecurity", "GesNetworkSendStatus", "GesNetworkServerEnd",
         "GesPoint", "GesPoly", "GesQuantityUnit", "GesRecordFieldKind", "GesRecordShape", "GesRecordSource", "GesSchema", "GesSchemaDocument", "GesSchemaError", "GesSchemaException",
         "GesSchemaParameters", "GesSchemaSet", "GesSchemaSource", "GesSchemaValues", "GesSourceLocation", "GesStore",
         "GesStoreEntry", "GesStoreError", "GesStoreException", "GesStoreFiles", "GesStoreRemoval", "GesStoreRoot",
-        "GesStoreSource", "GesStoreSourceRoot", "GesTag", "GesTagSet", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
-        "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "IGesExternalTypeCatalog",
+        "GesStoreSource", "GesStoreSourceRoot", "GesTag", "GesTagSet", "GesTime", "GesTransactionReason", "GesTypeReference", "GesTypes", "GesValue",
+        "GesValueMap", "GesVector", "GesWireError", "GesWireException", "GesWireRules", "GesYearMonth", "GesYearWeek", "IGesExternalTypeCatalog",
         "IGesExternalTypeConstructor", "IGesExternalTypeRegistry", "IGesExternalValue", "IGesHandleResolver", "IGesHandleWaiter",
         "IGesMessageModel", "IGesModel", "IGesNetworkEndHandler", "IGesRecordSource", "IGesStoreFiles", "IGesStoreSource",
     ]

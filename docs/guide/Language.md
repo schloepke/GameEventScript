@@ -160,7 +160,7 @@ means `base + base * bonus`. The example therefore prints `Damage: 120`, while
 `base` remains `100`. Similarly, `100 - 20%` gives `80`. The Percentage type
 matters: `100 + 0.2` is ordinary addition and gives `100.2`.
 
-> **Since: Unreleased** — date and time values; the C# port so far
+> **Since: Unreleased** — date and time values
 
 Dates, times and amounts of time have their own types, written as constructors over ISO 8601 text or numbers:
 

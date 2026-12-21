@@ -587,6 +587,8 @@ enum GesSwiftModelEmitter {
         return switch fallback.kind {
         case .boolean: fallback.boolean ? "true" : "false"
         case .tag where value.closedTag: "." + name(fallback.value)
+        // A date and time default is its canonical text, which the type reads.
+        case .text where value.kind == .temporal: "\(plain(value))(\(literal(fallback.value)))!"
         case .tag, .text: literal(fallback.value)
         case .record:
             "\(plain(value))(\(GesModelPlanner.entries(layout, value, fallback).map { "\(argument($0.field.base)): \(native(layout, $0.field.value, $0.value))" }.joined(separator: ", ")))"
@@ -667,7 +669,7 @@ enum GesSwiftModelEmitter {
         case .union, .nothing, .flags: nested(value)
         case .handle: (value.model.space ?? "") + GesModelPlanner.handleName(value.model.handle)
         case .handleMap: "[\(plain(value.key!)): \(type(value.element!))]"
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal: GesTemporalPlan.typeName(value.model.temporal)
         }
     }
 
@@ -786,7 +788,7 @@ enum GesSwiftModelEmitter {
         case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "\(helper).value(\(expression), stored: \(stored!))" : "\(helper).value(\(expression))"
         case .handle: return "\(expression).toValue(versioned: \(value.model.versioned ? "true" : "false"))"
         case .handleMap: return "\(support).handleMap(\(expression), { $0.toValue(versioned: false) }, { \(encode(value.element!, owner, "$0", helper, support, plain: plain, stored: stored)) })"
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal: return ".\(GesTemporalPlan.camel(value.model.temporal))(\(expression))"
         }
     }
 
@@ -821,7 +823,7 @@ enum GesSwiftModelEmitter {
         case .handle: return "\(Self.plain(value)).read(\(expression), versioned: \(value.model.versioned ? "true" : "false"))"
         case .handleMap:
             return "\(support).handleMap(\(expression), { \(decode(value.key!, owner, "$0", helper, support, plain: plain)) }, { \(decode(value.element!, owner, "$0", helper, support, plain: plain)) })"
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal: return "(\(expression)).\(GesTemporalPlan.camel(value.model.temporal))Value"
         }
     }
 

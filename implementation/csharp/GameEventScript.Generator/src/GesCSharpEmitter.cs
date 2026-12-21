@@ -328,6 +328,7 @@ internal static partial class GesCSharpEmitter
         GesLayoutKind.Disc => "GesDisc",
         GesLayoutKind.Handle => value.HandleType,
         GesLayoutKind.List => $"List<{ElementName(value)}>",
+        GesLayoutKind.Temporal => GesTemporalPlan.TypeName(value.Encoding.TemporalKind),
         _ => NestedName(value)
     };
 
@@ -861,6 +862,14 @@ internal static partial class GesCSharpEmitter
             case GesLayoutKind.Schema:
                 code.Line($"{target}.__WriteFields(ref writer, paths, at + {(value.Node + 1).ToString(CultureInfo.InvariantCulture)}{NextLevel(value)});");
                 break;
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsDuration(value):
+                // The parts the form excludes are zero, and each held part is an integer with its range.
+                foreach (var excluded in GesTemporalPlan.Excluded(value)) code.Line($"if ({target}.{excluded} != 0) {Throw("OutOfRange", value)}");
+                foreach (var part in value.Corners) Write(code, part, target + "." + part.Base);
+                break;
+            case GesLayoutKind.Temporal:
+                Write(code, GesTemporalPlan.Count(value), target + "." + GesTemporalPlan.CountMember(encoding.TemporalKind, false));
+                break;
             case GesLayoutKind.Union:
                 code.Line($"switch ({target})");
                 code.Open("{");
@@ -1014,6 +1023,22 @@ internal static partial class GesCSharpEmitter
                 break;
             case GesLayoutKind.Schema:
                 code.Line($"{target}.__ReadFields(ref reader, paths, at + {(value.Node + 1).ToString(CultureInfo.InvariantCulture)}{NextLevel(value)});");
+                break;
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsDuration(value):
+                // The parts in wire order; nonzero parts of different signs are no Duration.
+                code.Open("{");
+                foreach (var part in value.Corners) code.Line($"long {part.Label}{N(value.Node)};");
+                foreach (var part in value.Corners) Read(code, part, part.Label + N(value.Node));
+                if (GesTemporalPlan.MixedSigns(value, N(value.Node)) is { } mixed) code.Line($"if ({mixed}) {Throw("OutOfRange", value)}");
+                code.Line($"{target} = new GesDuration({GesTemporalPlan.Parts(value, N(value.Node))});");
+                code.Close();
+                break;
+            case GesLayoutKind.Temporal:
+                code.Open("{");
+                code.Line($"long count{N(value.Node)};");
+                Read(code, GesTemporalPlan.Count(value), "count" + N(value.Node));
+                code.Line($"{target} = {GesTemporalPlan.CSharpValue(encoding.TemporalKind, "count" + N(value.Node))};");
+                code.Close();
                 break;
             case GesLayoutKind.Union:
                 code.Open("{");

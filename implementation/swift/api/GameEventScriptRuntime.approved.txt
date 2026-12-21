@@ -1522,17 +1522,24 @@ symbol {"access":"public","declaration":"func withVersion(_ version: GesValue) t
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesDataList.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesDataMap.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesDataValue.init()"}
+symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesDate.init()"}
+symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesDateTime.init()"}
+symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesDuration.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesExtensionCall.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesHandlerSet.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesHostBuilder.init()"}
+symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesInstant.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesPoint.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesProgramReadLimits.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesRuntimeLimits.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesSchemaParameters.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesSystemClock.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesTagSet.init()","swiftGenerics":{"constraints":[{"kind":"conformance","lhs":"Tag","rhs":"GesTag","rhsPrecise":"s:22GameEventScriptRuntime6GesTagP"}],"parameters":[{"depth":0,"index":0,"name":"Tag"}]}}
+symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesTime.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesVector.init()"}
 symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesVirtualClock.init()"}
+symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesYearMonth.init()"}
+symbol {"access":"public","declaration":"init()","kind":"swift.init","path":"GameEventScriptRuntime.GesYearWeek.init()"}
 symbol {"access":"public","declaration":"init(_ arguments: [GesMessageArgument] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesMessageArguments.init(_:)"}
 symbol {"access":"public","declaration":"init(_ code: GesProgramFormatErrorCode, message: String? = nil, byteOffset: Int? = nil, sectionType: UInt16? = nil, entryIndex: Int? = nil)","kind":"swift.init","path":"GameEventScriptRuntime.GesProgramFormatError.init(_:message:byteOffset:sectionType:entryIndex:)"}
 symbol {"access":"public","declaration":"init(_ corner: GesPoint, _ opposite: GesPoint)","kind":"swift.init","path":"GameEventScriptRuntime.GesBox.init(_:_:)"}
@@ -1613,6 +1620,9 @@ symbol {"access":"public","declaration":"init(limitName: String, limit: Int)","k
 symbol {"access":"public","declaration":"init(literal input: String) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesValue.init(literal:)","swiftExtension":{"extendedModule":"GameEventScriptRuntime","typeKind":"swift.struct"}}
 symbol {"access":"public","declaration":"init(localAccepted: Bool, outboundAttempted: Bool, outboundAccepted: Bool, outboundDeferred: Bool = false)","kind":"swift.init","path":"GameEventScriptRuntime.GesPublishResult.init(localAccepted:outboundAttempted:outboundAccepted:outboundDeferred:)"}
 symbol {"access":"public","declaration":"init(message: GameEventScriptMessage) throws(GesWireError)","kind":"swift.init","path":"GameEventScriptRuntime.GesMessageModel.init(message:)"}
+symbol {"access":"public","declaration":"init(millisecondCount: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDateTime.init(millisecondCount:)"}
+symbol {"access":"public","declaration":"init(millisecondOfDay: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesTime.init(millisecondOfDay:)"}
+symbol {"access":"public","declaration":"init(monthCount: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearMonth.init(monthCount:)"}
 symbol {"access":"public","declaration":"init(months: Int64, days: Int64, milliseconds: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesDuration.init(months:days:milliseconds:)"}
 symbol {"access":"public","declaration":"init(name: String, arguments: [GesMessageArgument] = [], tags: [String] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GameEventScriptMessage.init(name:arguments:tags:)"}
 symbol {"access":"public","declaration":"init(name: String, fields: [GesExternalTypeFieldDefinition], constructors: [GesExternalTypeConstructorDefinition]) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExternalTypeDefinition.init(name:fields:constructors:)"}
@@ -1644,6 +1654,7 @@ symbol {"access":"public","declaration":"init(typeName: String, argumentLabels: 
 symbol {"access":"public","declaration":"init(typeName: String, fieldNames: [String], fieldKinds: [GesRecordFieldKind]) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesRecordShape.init(typeName:fieldNames:fieldKinds:)"}
 symbol {"access":"public","declaration":"init(typeName: String, parameters: [GesExternalTypeParameterDefinition] = []) throws","kind":"swift.init","path":"GameEventScriptRuntime.GesExternalTypeConstructorDefinition.init(typeName:parameters:)"}
 symbol {"access":"public","declaration":"init(verb: GesChangeVerb, typeName: String, entry: GesHandle?, path: String?, operand: GesValue = .nothing, base: GesChangeBase? = nil, projection: String = \"\") throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesChangeOperation.init(verb:typeName:entry:path:operand:base:projection:)"}
+symbol {"access":"public","declaration":"init(weekCount: Int64) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearWeek.init(weekCount:)"}
 symbol {"access":"public","declaration":"init(weekYear: Int, week: Int) throws(GesApiError)","kind":"swift.init","path":"GameEventScriptRuntime.GesYearWeek.init(weekYear:week:)"}
 symbol {"access":"public","declaration":"init(x: Double, y: Double, z: Double = 0)","kind":"swift.init","path":"GameEventScriptRuntime.GesPoint.init(x:y:z:)"}
 symbol {"access":"public","declaration":"init(x: Double, y: Double, z: Double = 0)","kind":"swift.init","path":"GameEventScriptRuntime.GesVector.init(x:y:z:)"}

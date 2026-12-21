@@ -207,6 +207,7 @@ internal static partial class GesSwiftEmitter
             GesModelKind.Box => "GesBox",
             GesModelKind.Poly => "GesPoly",
             GesModelKind.Disc => "GesDisc",
+            GesModelKind.Temporal => GesTemporalPlan.TypeName(value.Model.Temporal),
             GesModelKind.Schema => conversion.Qualifier + value.Model.Schema,
             GesModelKind.Handle => conversion.Qualifier + GesModelPlanner.HandleName(value.Model.Handle),
             GesModelKind.HandleMap => $"[{ModelType(value.Key!, owner, conversion)}: {ModelType(value.Element!, owner, conversion)}]",
@@ -367,7 +368,7 @@ internal static partial class GesSwiftEmitter
     // Whether a wire element and a model element have the same type, so that a List of them is the same array.
     private static bool Same(GesPlanValue value, GesModelPlanValue model) => value.Encoding.Kind switch
     {
-        GesLayoutKind.Boolean or GesLayoutKind.Point or GesLayoutKind.Vector or GesLayoutKind.Box or GesLayoutKind.Disc => true,
+        GesLayoutKind.Boolean or GesLayoutKind.Point or GesLayoutKind.Vector or GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal => true,
         GesLayoutKind.Quantized or GesLayoutKind.Float => model.Kind == GesModelKind.Number && !model.Model.Integer,
         GesLayoutKind.Schema => value.Packed is not null,
         _ => false

@@ -31,11 +31,12 @@ extension GesCSharpModelEmitter {
         let isAbsent = { (field: GesModelPlanField) in absent && field.field.optional && field.field.defaultValue == nil }
         var trailing = fields.count
         while trailing > 0 && (fields[trailing - 1].field.defaultValue != nil || isAbsent(fields[trailing - 1])) { trailing -= 1 }
-        // A record default or an empty typed List is no constant, so a trailing parameter of one is null for it; free
+        // A record default, an empty typed List or a date and time default is no constant, so a trailing parameter of one is null for it; free
         // data is a struct whose default value is empty.
         let record = { (index: Int) in
             index >= trailing
-                && (fields[index].field.defaultValue?.kind == .record || fields[index].field.defaultValue?.kind == .empty || GesModelPlanner.fill(fields[index].value, fields[index].field.defaultValue))
+                && (fields[index].field.defaultValue?.kind == .record || fields[index].field.defaultValue?.kind == .empty || GesModelPlanner.fill(fields[index].value, fields[index].field.defaultValue)
+                    || (fields[index].value.kind == .temporal && fields[index].field.defaultValue?.kind == .text))
                 && !isData(fields[index].value)
         }
         var documentation: [String] = []

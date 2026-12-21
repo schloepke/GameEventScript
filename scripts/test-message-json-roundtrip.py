@@ -5,7 +5,8 @@
 """Exchange actual product JSON between C# and Swift using independent Markdown oracles.
 
 `--typescript` adds the TypeScript client runtime as a third party (built by scripts/test-typescript.sh, which needs
-Node.js), exchanging in every direction between the three."""
+Node.js), exchanging product JSON and the date and time values of api/temporal-json.md in every direction between the
+three."""
 import argparse
 import json
 from pathlib import Path
@@ -17,10 +18,6 @@ OUTPUT = ROOT / 'artifacts/swift/message-json-roundtrip'
 PACKAGE = ROOT / 'implementation/swift/GameEventScriptConformance'
 SCRATCH = ROOT / 'artifacts/swift/conformance'
 PROJECT = ROOT / 'implementation/csharp/GameEventScript.Conformance/fixture-exporter'
-
-
-# Date and time values (optional capability `temporal`) are exchanged only between the parties that implement them.
-TEMPORAL_PARTIES = ('csharp', 'swift')
 
 
 def corpus_vectors(suite='product-json', minimum=15):
@@ -88,7 +85,7 @@ def main():
         return len(directions)
     directions = roundtrips('product JSON', '', list(adapters), vectors)
     temporal = corpus_vectors('temporal-json', 8)
-    temporal_directions = roundtrips('date and time JSON', 'temporal-', TEMPORAL_PARTIES, temporal)
+    temporal_directions = roundtrips('date and time JSON', 'temporal-', list(adapters), temporal)
     report.write_text(json.dumps({'status': 'passed', 'casesPerDirection': len(vectors), 'directions': directions,
                                   'temporalCasesPerDirection': len(temporal), 'temporalDirections': temporal_directions,
                                   'negativeControls': len(controls)}, indent=2) + '\n', encoding='utf-8')

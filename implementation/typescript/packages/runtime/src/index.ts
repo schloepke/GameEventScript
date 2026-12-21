@@ -3,7 +3,7 @@
 
 /**
  * The GameEventScript client runtime: immutable values, messages, signatures, handles and type references, the
- * message/value JSON V1 codec, the schema wire primitives and deltas of types bound from a generation layout, and a
+ * date and time values, the message/value JSON V1 codec, the schema wire primitives and deltas of types bound from a generation layout, and a
  * monotonic clock, for browsers and Node.js without dependencies.
  * @packageDocumentation
  */
@@ -36,5 +36,6 @@ export {
 export { GesSchemaValues } from "./schema-values.js";
 export { GesQuantityUnits } from "./units.js";
 export { GesValueJson, type GesJsonNode } from "./json.js";
+export { GesDate, GesDateTime, GesDuration, GesInstant, GesTime, GesYearMonth, GesYearWeek } from "./temporal.js";
 export { GesValue } from "./value.js";
 export { GesWireRules } from "./wire-rules.js";

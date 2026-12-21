@@ -18,6 +18,13 @@ The script builds the C# fixture-exporter adapter and Swift Conformance tool in
 Release. `--skip-build` reuses already-built adapters; `scripts/test-swift.sh`
 uses that option after its builds. `--self-test` qualifies the oracle on fixed
 points of the specification and the comparators without any adapter.
+`--typescript` adds the TypeScript client as a third party, exchanging in every
+direction between the three; it needs Node.js and the adapter that
+`scripts/test-typescript.sh` builds (which the option runs unless `--skip-build`
+is given). The client has no compiler or literal parsing: it builds each value
+through its constructors, writes `toString()` and the `GesValue` text, and reads
+with the readers of `@gameeventscript/runtime/time` instead of the casts, so its
+answers have no `parse strict` result.
 
 ## Inputs and checks
 

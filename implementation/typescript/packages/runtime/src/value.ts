@@ -13,6 +13,7 @@ import { GesFloatRange, GesIntegerRange, GesSeries } from "./ranges.js";
 import { isLowerName, isWellFormed, mix, mixText, quoted, scalarCount } from "./text.js";
 import { GesTypeReference } from "./type-reference.js";
 import { GesQuantityUnits } from "./units.js";
+import { GesDate, GesDateTime, GesDuration, GesInstant, GesTime, GesYearMonth, GesYearWeek, refused, temporalTypes, type GesTemporal } from "./temporal.js";
 
 /** The coordinates of a Vector or Point. */
 interface Spatial {
@@ -34,7 +35,7 @@ const int32Max = 2147483647;
 /**
  * An immutable GameEventScript value: Nothing, Boolean, Number with exact Int64 (`bigint`) or binary64 (`number`)
  * storage and an optional quantity unit, Percentage, Text, Tag, Vector, Point, Range, built-in Series, Dice, Bytes,
- * List, Map, Record, Message, Handler, handler set, type or handle.
+ * List, Map, Record, Message, Handler, handler set, type, handle, or a date and time value.
  *
  * Factories normalize as every port does: a NaN Number, Vector or Point is Nothing; an integral binary64 in the Int64
  * range is stored exactly; zeroes lose their sign; an infinite Percentage becomes a unitless infinite Number; Dice
@@ -244,6 +245,41 @@ export class GesValue {
      */
     static handlerSet(signatures: GesHandlerSet | Iterable<GesMessageSignature>): GesValue {
         return new GesValue(Kind.HandlerSet, GesQuantityUnit.none, 0, signatures instanceof GesHandlerSet ? signatures : new GesHandlerSet(signatures));
+    }
+
+    /** Creates an Instant. */
+    static instant(value: GesInstant): GesValue {
+        return temporalValue(value);
+    }
+
+    /** Creates a DateTime. */
+    static dateTime(value: GesDateTime): GesValue {
+        return temporalValue(value);
+    }
+
+    /** Creates a Date. */
+    static date(value: GesDate): GesValue {
+        return temporalValue(value);
+    }
+
+    /** Creates a Time. */
+    static time(value: GesTime): GesValue {
+        return temporalValue(value);
+    }
+
+    /** Creates a YearWeek. */
+    static yearWeek(value: GesYearWeek): GesValue {
+        return temporalValue(value);
+    }
+
+    /** Creates a YearMonth. */
+    static yearMonth(value: GesYearMonth): GesValue {
+        return temporalValue(value);
+    }
+
+    /** Creates a Duration. */
+    static duration(value: GesDuration): GesValue {
+        return temporalValue(value);
     }
 
     /** Wraps a built-in Series descriptor without computing terms. */
@@ -503,6 +539,41 @@ export class GesValue {
         return this.k === Kind.HandlerSet ? (this.o as GesHandlerSet) : undefined;
     }
 
+    /** The instant of an Instant, otherwise undefined. */
+    get instantValue(): GesInstant | undefined {
+        return this.k === Kind.Instant ? (this.o as GesInstant) : undefined;
+    }
+
+    /** The date-time of a DateTime, otherwise undefined. */
+    get dateTimeValue(): GesDateTime | undefined {
+        return this.k === Kind.DateTime ? (this.o as GesDateTime) : undefined;
+    }
+
+    /** The date of a Date, otherwise undefined. */
+    get dateValue(): GesDate | undefined {
+        return this.k === Kind.Date ? (this.o as GesDate) : undefined;
+    }
+
+    /** The time of a Time, otherwise undefined. */
+    get timeValue(): GesTime | undefined {
+        return this.k === Kind.Time ? (this.o as GesTime) : undefined;
+    }
+
+    /** The week of a YearWeek, otherwise undefined. */
+    get yearWeekValue(): GesYearWeek | undefined {
+        return this.k === Kind.YearWeek ? (this.o as GesYearWeek) : undefined;
+    }
+
+    /** The month of a YearMonth, otherwise undefined. */
+    get yearMonthValue(): GesYearMonth | undefined {
+        return this.k === Kind.YearMonth ? (this.o as GesYearMonth) : undefined;
+    }
+
+    /** The Duration of a Duration, otherwise undefined. */
+    get durationValue(): GesDuration | undefined {
+        return this.k === Kind.Duration ? (this.o as GesDuration) : undefined;
+    }
+
     /**
      * Reads a member by name: the field of a Record, the entry of a Map, or the binary64 coordinate `x`, `y` or `z` of a
      * Vector or Point with its unit. A missing name and every other value give Nothing.
@@ -713,6 +784,9 @@ export class GesValue {
                 const series = payload as GesSeries;
                 return ":Series(" + series.kind + ", offset: " + series.offset + ")";
             }
+            default:
+                // A date and time value writes its constructor form with the canonical text.
+                return ":" + temporalTypes[this.k - Kind.Instant]![1] + '("' + String(payload) + '")';
         }
     }
 
@@ -734,6 +808,13 @@ function spatial(kind: Kind.Vector | Kind.Point, x: number, y: number, z: number
     if (x !== x || y !== y || z !== z) return GesValue.nothing;
     const coordinates: Spatial = Object.freeze({ x: x + 0, y: y + 0, z: z + 0 });
     return new (GesValue as unknown as new (k: Kind, u: GesQuantityUnit, n: number, o: unknown) => GesValue)(kind, checkUnit(unit), 0, coordinates);
+}
+
+/** @internal A date and time value of one of the seven classes. */
+export function temporalValue(value: GesTemporal): GesValue {
+    const index = temporalTypes.findIndex(([type]) => value instanceof type);
+    if (index < 0) throw new GesApiError(refused);
+    return new (GesValue as unknown as new (k: Kind, u: GesQuantityUnit, n: number, o: unknown) => GesValue)(Kind.Instant + index, GesQuantityUnit.none, 0, value);
 }
 
 function textMap(entries: ReadonlyArray<readonly [string, GesValue]>): GesValueMap {

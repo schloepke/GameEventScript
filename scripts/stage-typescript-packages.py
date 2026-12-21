@@ -13,9 +13,9 @@ README.md, the repository LICENSE and the compiled `.js` and `.d.ts` files as `d
 - `npm pack --dry-run` to list exactly package.json, README.md, LICENSE and the dist files: no sources, tests, source
   maps or build information;
 - every import in dist to stay inside its package or name a declared dependency;
-- a disposable consumer to import both packages by name through their `exports` maps, and the encoder and the lease
-  view and the handle ids through their own entry points `@gameeventscript/runtime/encode`, `@gameeventscript/network/lease`
-  and `@gameeventscript/runtime/handle-id`.
+- a disposable consumer to import both packages by name through their `exports` maps, and the encoder, the lease view,
+  the handle ids and the date and time reader through their own entry points `@gameeventscript/runtime/encode`,
+  `@gameeventscript/network/lease`, `@gameeventscript/runtime/handle-id` and `@gameeventscript/runtime/time`.
 
 `--build` first installs the pinned dev dependencies when they are missing and compiles the workspace, so a checkout
 needs no other step. `--pack` also writes the two tarballs `npm pack` would publish to artifacts/typescript/npm, for a
@@ -113,12 +113,13 @@ def consume(targets, problems):
         'import { GesValue } from "@gameeventscript/runtime";\n'
         'import { GesSchemaEncoder } from "@gameeventscript/runtime/encode";\n'
         'import { createHandle, idValue } from "@gameeventscript/runtime/handle-id";\n'
+        'import { readDate } from "@gameeventscript/runtime/time";\n'
         'import { GesNetworkClientEnd, GesStaticStore } from "@gameeventscript/network";\n'
         'import { GesLeaseView } from "@gameeventscript/network/lease";\n'
         'const manifest = createRequire(import.meta.url)("@gameeventscript/network/package.json");\n'
         'if (!GesValue.integer(5n).equals(GesValue.integer(5n)) || typeof GesStaticStore.read !== "function"'
         ' || typeof GesSchemaEncoder.encode !== "function" || typeof GesLeaseView !== "function"'
-        ' || typeof createHandle !== "function" || typeof idValue !== "function"'
+        ' || typeof createHandle !== "function" || typeof idValue !== "function" || readDate("2026W513")?.toString() !== "2026-12-16"'
         ' || typeof GesNetworkClientEnd !== "function" || manifest.name !== "@gameeventscript/network") process.exit(1);\n',
         encoding="utf-8")
     result = subprocess.run(["node", "check.js"], cwd=consumer, capture_output=True, text=True)

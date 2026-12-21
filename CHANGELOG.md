@@ -31,8 +31,14 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `remindAt: :Time default '17:00'`) and `:Duration exact` or `:Duration calendar`; each value encodes as its count with a
   range (a Date in 22 bits, a Time in 27), a Duration as its parts. Documents checked against a schema read such a field
   from quoted ISO text (`due: '2026-12-16'`) and print it so. The generation and model layouts describe the fields
-  (`date`, `duration`, ...); generated code refuses them for now (`generate.unsupported`). Both bridges convert the value
-  types in external fields and extension arguments and results, and Swift's `@GesField` infers their types.
+  (`date`, `duration`, ...), and every CLI generates them in C#, Swift and TypeScript wire and model code as the runtime's
+  value types, writing a value outside the field's range or a Duration part its form excludes as `wire.outOfRange`. Both
+  bridges convert the value types in external fields and extension arguments and results, and Swift's `@GesField` infers
+  their types. C# adds `GesDateTime.FromMillisecondCount`, `GesTime.FromMillisecondOfDay`, `GesYearWeek.FromWeekCount` and
+  `GesYearMonth.FromMonthCount`, Swift the matching throwing initializers and `init()` at the zero count. The TypeScript
+  client has the seven classes with canonical `parse` and parts, `GesValue` factories and accessors, product JSON and
+  schema values; its entry point `@gameeventscript/runtime/time` reads every text form, makes values from their parts
+  (`dateFrom`, ...), gives the ISO week and adds the arithmetic and comparison. Its runtime budget grows by 2 KiB to 32 KiB, the client budgets to 59 and 64 KiB.
 - Ids of several values (specs/Schemas.md#ids-of-several-values, guide "Name an object by several values"): in `.gess`, a handle
   type may have a List or a schema as its id, `handle @Page of :Page with id :PageQuery`, for a search result named by its
   tags, filters and page number. The fields are Texts, Tags, Booleans, whole numbers with a range, numbers, percentages and
@@ -376,7 +382,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   a projection's Record, since the left-out fields would take their defaults and give a base that never matches; the base
   of a path in a projection's Record works for the fields the projection takes by name, also in the JSON form. The TypeScript type
   `GesChangeBase` moves from `@gameeventscript/network` to `@gameeventscript/runtime` (type only, so neither bundle
-  grows); `test-typescript.sh` adds a third size budget, runtime, network client and encoder at most 62 KiB. The element
+  grows); `test-typescript.sh` adds a third size budget, runtime, network client and encoder at most 64 KiB. The element
   base of a fixed List that the state holds shorter is its fill default, in hosts too, where it had none. Conformance:
   `api.change-bases` (75 vectors) for C#, Swift and the TypeScript client (optional capability `change-bases`).
 - A tag set is a type value of its own name, as a named type is: a `:Type` field takes `type: :WorkflowActor` for
@@ -698,8 +704,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   carry npm metadata at the shared release version (ES module `exports` with type declarations, `sideEffects: false`,
   Node.js 20 or later, README, Apache-2.0); the network package imports the runtime by its package name.
   `scripts/stage-typescript-packages.py` stages both and checks `npm pack --dry-run`, imports and a consumer without
-  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 30 KiB, runtime and network client exceed
-  57 KiB, or runtime, network client and encoder exceed 62 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
+  publishing. `test-typescript.sh` fails when the runtime bundle exceeds 32 KiB, runtime and network client exceed
+  59 KiB, or runtime, network client and encoder exceed 64 KiB min+gzip. A TypeScript CI workflow runs it on Node.js 20 and 22, and `verify-port-names.py` checks the
   exported TypeScript names against the C# types (specs/PublicApi.md#typescript).
 - Generator warnings: `GesSchemaGenerator.Warnings(set, roots, parameters, options)` (Swift
   `warnings(_:roots:parameters:options:)`) returns `GesGeneratorWarning` values with a stable `generate.*` code and a

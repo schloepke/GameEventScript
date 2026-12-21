@@ -10,6 +10,7 @@ using PackedModel = GameEventScript.Tests.Generator.Packed.Model;
 using SensedModel = GameEventScript.Tests.Generator.Sensed.Model;
 using SetsModel = GameEventScript.Tests.Generator.Sets.Model;
 using ShieldModel = GameEventScript.Tests.Generator.Shield.Model;
+using TemporalModel = GameEventScript.Tests.Generator.Temporal.Model;
 using UnionsModel = GameEventScript.Tests.Generator.Unions.Model;
 
 namespace GameEventScript.Tests.Generator;
@@ -71,6 +72,11 @@ public sealed class GesModelReaderTests
         Check(UnionsModel.Cruise.ModelReader, "Cruise", new UnionsModel.Cruise(new UnionsModel.Speed.Quantity(3), null, new UnionsModel.Cruise.OtherAlternative.Text("far")));
         Check(UnionsModel.Patrol.ModelReader, "Patrol",
             new UnionsModel.Patrol([new UnionsModel.Speed.Tag(UnionsModel.DriveSpeed.Max)], new UnionsModel.Reach.Bound(new UnionsModel.Bound(1, 2)), new UnionsModel.Course.Boolean(true)));
+        // Date and time arguments: the runtime's value types in the message.
+        var due = new TemporalModel.Due(GesInstant.Parse("2026-12-16T09:00Z")!.Value, GesDuration.Parse("PT36H"));
+        Check(TemporalModel.Due.ModelReader, "Due", due);
+        Check(TemporalModel.Due.ModelReader, "Due", new TemporalModel.Due(default));
+        Check(TemporalModel.Deadlines.ModelReader, "Deadlines", new TemporalModel.Deadlines(new TemporalModel.Deadlines.Case.Due(due), GesYearWeek.Parse("2026-W51")!.Value));
 
         var missing = typeof(GesModelReaderTests).Assembly.GetTypes().Where(type => typeof(IGesMessageModel).IsAssignableFrom(type) && !covered.Contains(type)).Select(type => type.FullName);
         Assert.AreEqual("", string.Join(", ", missing));

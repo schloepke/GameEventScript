@@ -15,7 +15,8 @@ import { GesSeries, type GesFloatRange, type GesIntegerRange } from "./ranges.js
 import { isLowerName, isUpperName, isWellFormed, scalarCompare } from "./text.js";
 import { GesTypeReference } from "./type-reference.js";
 import { GesQuantityUnits } from "./units.js";
-import { GesValue } from "./value.js";
+import { temporalTypes } from "./temporal.js";
+import { GesValue, temporalValue } from "./value.js";
 
 /** A JSON node: null, a Boolean, an integer, a string, an array or an object. */
 type Json = null | boolean | bigint | string | Json[] | JsonObject;
@@ -429,6 +430,14 @@ class Codec {
                 return typed("Message", ["value", this.encodeMessage(value.messageValue!, depth + 1)]);
             case Kind.Handle:
                 return this.encodeHandle(value.handleValue!, depth);
+            case Kind.Instant:
+            case Kind.DateTime:
+            case Kind.Date:
+            case Kind.Time:
+            case Kind.YearWeek:
+            case Kind.YearMonth:
+            case Kind.Duration:
+                return typed(temporalTypes[value.k - Kind.Instant]![1], ["value", String(value.o)]);
         }
         return fail();
     }
@@ -604,6 +613,18 @@ class Codec {
                 return GesValue.message(this.decodeMessage(get(node, "value"), depth + 1));
             case "Handle":
                 return GesValue.handle(this.decodeHandle(node, depth));
+            case "Instant":
+            case "DateTime":
+            case "Date":
+            case "Time":
+            case "YearWeek":
+            case "YearMonth":
+            case "Duration": {
+                // Only the canonical text: the core readers take nothing else.
+                fields(node, "type", "value");
+                const parsed = temporalTypes.find(([, name]) => name === type)![0].parse(str(get(node, "value")));
+                return parsed === undefined ? fail() : temporalValue(parsed);
+            }
         }
         return fail();
     }

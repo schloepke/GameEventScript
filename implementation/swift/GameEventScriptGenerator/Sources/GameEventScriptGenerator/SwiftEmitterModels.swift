@@ -194,6 +194,7 @@ extension GesSwiftEmitter {
             case .box: "GesBox"
             case .poly: "GesPoly"
             case .disc: "GesDisc"
+            case .temporal: GesTemporalPlan.typeName(value.model.temporal)
             case .schema: conversion.qualifier + value.model.schema
             case .handle: conversion.qualifier + GesModelPlanner.handleName(value.model.handle)
             case .handleMap: "[\(modelType(value.key!, owner, conversion)): \(modelType(value.element!, owner, conversion))]"
@@ -396,7 +397,7 @@ extension GesSwiftEmitter {
     // Whether a wire element and a model element have the same type, so that a List of them is the same array.
     private static func same(_ value: GesPlanValue, _ model: GesModelPlanValue) -> Bool {
         switch value.encoding.kind {
-        case .boolean, .point, .vector, .box, .disc: true
+        case .boolean, .point, .vector, .box, .disc, .temporal: true
         case .quantized, .float: model.kind == .number && !model.model.integer
         case .schema: value.packed != nil
         default: false

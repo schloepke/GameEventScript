@@ -20,7 +20,8 @@ import type { GesValueMap } from "./map.js";
 import type { GameEventScriptMessage } from "./message.js";
 import { NodeKind, NodeShape, type GesBoundSchema, type GesSchemaLayout, type LayoutObject, type SchemaNode } from "./schema-layout.js";
 import { utf8Encode } from "./utf8.js";
-import { GesValue } from "./value.js";
+import { countOf, durationParts, temporalTypes, type GesTemporal } from "./temporal.js";
+import { GesValue, temporalValue } from "./value.js";
 import { GesWireRules } from "./wire-rules.js";
 
 // The label of the argument that carries the message of a message set with parameters.
@@ -173,8 +174,11 @@ function literal(nodes: readonly SchemaNode[], index: number, fallback: LayoutOb
             return GesValue.boolean(value === true);
         case "tag":
             return GesValue.tag(value as string);
-        case "text":
-            return GesValue.text(value as string);
+        case "text": {
+            // A date and time field's default is its canonical text.
+            const temporal = nodes[index]?.temporal ?? 0;
+            return temporal === 0 ? GesValue.text(value as string) : temporalValue(temporalTypes[temporal - Kind.Instant]![0].parse(value as string)!);
+        }
         case "empty":
             return GesValue.list([]);
         case "record":
@@ -288,6 +292,12 @@ function encodeNode(writer: GesBitWriter, nodes: readonly SchemaNode[], index: n
         case NodeKind.Nothing:
             mismatch(path);
     }
+    if (node.temporal !== 0) {
+        // The count of a date and time value, an integer over the field's range.
+        if (value.k !== node.temporal) mismatch(path);
+        writeInteger(writer, node, BigInt(countOf(value.o as GesTemporal)));
+        return;
+    }
     // Boolean and Dice are numeric in the language, but a field takes them only after an explicit conversion.
     const percent = value.k === Kind.Percentage;
     if (!(value.k === Kind.Integer || value.k === Kind.Float || percent) || percent !== node.percentage || value.unit !== node.unit) mismatch(path);
@@ -385,9 +395,12 @@ function selects(candidate: SchemaNode, value: GesValue): boolean {
                     return value.handleValue?.typeName === candidate.schemaName;
                 case NodeShape.Geometry:
                     return false;
+                case NodeShape.Duration:
+                    return kind === Kind.Duration;
             }
             return value.customTypeName === candidate.schemaName;
     }
+    if (candidate.temporal !== 0) return kind === candidate.temporal;
     if (candidate.percentage) return kind === Kind.Percentage;
     return (kind === Kind.Integer || kind === Kind.Float) && value.unit === candidate.unit;
 }
@@ -409,6 +422,17 @@ function encodeGroup(writer: GesBitWriter, nodes: readonly SchemaNode[], index: 
         return;
     }
     if (node.shape === NodeShape.Geometry) mismatch(path);
+    if (node.shape === NodeShape.Duration) {
+        // The parts the form holds; a part it leaves out must be zero, and an exact Duration's milliseconds lie in the
+        // field's range.
+        const duration = value.durationValue ?? mismatch(path);
+        const parts = [duration.months, duration.days, duration.milliseconds];
+        const held = [false, false, false];
+        for (let part = index + 1; part < node.next; part = nodes[part]!.next) held[durationParts.indexOf(nodes[part]!.name)] = true;
+        if (parts.some((part, position) => !held[position] && part !== 0)) throw new GesWireError(GesWireError.outOfRange, path);
+        for (let part = index + 1; part < node.next; part = nodes[part]!.next) writeInteger(writer, nodes[part]!, BigInt(parts[durationParts.indexOf(nodes[part]!.name)]!));
+        return;
+    }
     if (node.shape === NodeShape.Handle) {
         // A handle sends its identity: the id, the version of an `@Name~` field and the part of a type with a part; a
         // version in an `@Name` field is dropped.

@@ -124,6 +124,9 @@ SETS = ((ROLES, ROLE_FILES, ["--wire", "world", "--param", "worldWidth=2000m", "
         (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets", "--values", "--models", "SetsModel"], "SetsWire", "SetsWire", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers", "--values"], "IntegersModel", "IntegersModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers", "--values", "--models", "IntegersModel"], "IntegersWire", "IntegersWire", None),
+        # Date and time values of every type, Duration forms and ranges, in models with documents and in wire code.
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["temporal.gess"], ["--model", "temporal", "--values", "--documents"], "TemporalModel", "TemporalModel", None),
+        (ROOT / "conformance/fixtures/SchemaGeneration", ["temporal.gess"], ["--wire", "temporal", "--values", "--models", "TemporalModel"], "TemporalWire", "TemporalWire", None),
         # Names that generated code also needs for itself, in models with script bindings and in wire code that converts to them.
         (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names", "--values"], "NamesModel", "NamesModel", None),
         (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names", "--values", "--models", "NamesModel"], "NamesWire", "NamesWire", None),
@@ -138,6 +141,8 @@ TYPESCRIPT_SETS = ((ROOT / "conformance/fixtures/SchemaGeneration", ["networkvie
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["sets.gess"], ["--wire", "sets"], "SetsWire"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--model", "integers"], "IntegersModel"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["integers.gess"], ["--wire", "integers"], "IntegersWire"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["temporal.gess"], ["--model", "temporal"], "TemporalModel"),
+                   (ROOT / "conformance/fixtures/SchemaGeneration", ["temporal.gess"], ["--wire", "temporal"], "TemporalWire"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--model", "names"], "NamesModel"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["names.gess"], ["--wire", "names"], "NamesWire"),
                    (ROOT / "conformance/fixtures/SchemaGeneration", ["ids.gess"], ["--model", "ids"], "IdsModel"),

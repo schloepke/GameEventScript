@@ -404,6 +404,7 @@ enum GesSwiftEmitter {
         case .disc: "GesDisc"
         case .list: "[\(elementName(value))]"
         case .handle: value.handleType
+        case .temporal: GesTemporalPlan.typeName(value.encoding.temporalKind)
         default: nestedName(value)
         }
     }
@@ -871,7 +872,12 @@ enum GesSwiftEmitter {
             writeHandle(&code, value, target)
         case .handleMap, .nothing:
             break
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts the form excludes are zero, and each held part is an integer with its range.
+            for excluded in GesTemporalPlan.excluded(value) { code.line("if \(target).\(member(excluded)) != 0 { \(fail("outOfRange", value)) }") }
+            for part in value.corners { write(&code, part, target + "." + member(part.base)) }
+        case .temporal:
+            write(&code, GesTemporalPlan.count(value), target + "." + GesTemporalPlan.countMember(encoding.temporalKind, camel: true))
         }
     }
 
@@ -1009,7 +1015,21 @@ enum GesSwiftEmitter {
             readHandle(&code, value, target)
         case .handleMap, .nothing:
             break
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts in wire order; nonzero parts of different signs are no Duration, and the checked parts make one.
+            code.open("do {")
+            for part in value.corners { code.line("let \(part.label)\(value.node): Int64") }
+            for part in value.corners { read(&code, part, part.label + String(value.node)) }
+            if let mixed = GesTemporalPlan.mixedSigns(value, String(value.node)) { code.line("if \(mixed) { \(fail("outOfRange", value)) }") }
+            code.line("\(target) = try! GesDuration(\(GesTemporalPlan.parts(value, String(value.node), labels: true)))")
+            code.close()
+        case .temporal:
+            // The count is within its range once read, so the value is too.
+            code.open("do {")
+            code.line("let count\(value.node): Int64")
+            read(&code, GesTemporalPlan.count(value), "count" + String(value.node))
+            code.line("\(target) = \(GesTemporalPlan.swiftValue(encoding.temporalKind, "count" + String(value.node)))")
+            code.close()
         }
     }
 

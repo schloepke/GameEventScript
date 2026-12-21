@@ -329,6 +329,7 @@ extension GesTypeScriptEmitter {
         case .vector: "GesVector"
         case .box: "GesBox"
         case .disc: "GesDisc"
+        case .temporal: GesTemporalPlan.typeName(value.encoding.temporalKind)
         case .list: elementName(value) + "[]"
         case .handle: value.handleType
         case .flags: "Set<\(nestedName(value))>"
@@ -653,6 +654,12 @@ extension GesTypeScriptEmitter {
         case .disc:
             for part in value.corners { write(&code, part, target + "." + Self.member(part.base)) }
             if value.corners.count == 1 { code.line("if (\(target).radius !== 0) \(Self.throwing("typeMismatch", value))") }
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts the form excludes are zero, and each held part is an integer with its range.
+            for excluded in GesTemporalPlan.excluded(value) { code.line("if (\(target).\(Self.member(excluded)) !== 0) \(Self.throwing("outOfRange", value))") }
+            for part in value.corners { write(&code, part, target + "." + Self.member(part.base)) }
+        case .temporal:
+            write(&code, GesTemporalPlan.count(value), target + "." + GesTemporalPlan.countMember(encoding.temporalKind, camel: true))
         case .schema:
             code.line("\(target).__writeFields(writer, paths, at + \(Self.n(value.node + 1))\(Self.nextLevel(value)));")
         case .handle:
@@ -821,6 +828,18 @@ extension GesTypeScriptEmitter {
                 read(&code, part, part.label + node)
             }
             code.line("\(target) = new GesDisc(\(hasCenter ? "center" + node : "new GesPoint()"), \(hasRadius ? "radius" + node : "0"));")
+        case .temporal where GesTemporalPlan.isDuration(value):
+            // The parts in wire order; nonzero parts of different signs are no Duration.
+            for part in value.corners {
+                code.line("let \(part.label)\(node): number;")
+                read(&code, part, part.label + node)
+            }
+            if let mixed = GesTemporalPlan.mixedSigns(value, node) { code.line("if (\(mixed)) \(Self.throwing("outOfRange", value))") }
+            code.line("\(target) = new GesDuration(\(GesTemporalPlan.parts(value, node)));")
+        case .temporal:
+            code.line("let count\(node): number;")
+            read(&code, GesTemporalPlan.count(value), "count" + node)
+            code.line("\(target) = \(GesTemporalPlan.typeScriptValue(encoding.temporalKind, "count" + node));")
         case .schema:
             code.line("\(target).__readFields(reader, paths, at + \(Self.n(value.node + 1))\(Self.nextLevel(value)));")
         case .handle:

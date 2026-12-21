@@ -1,0 +1,23 @@
+// Copyright 2026 Stephan Schlöpke
+// SPDX-License-Identifier: Apache-2.0
+// The fixture of the checked-in date and time code: every date and time type as fields, with and without `between`, with
+// defaults, optional, as List elements, union alternatives and message arguments, whose generated types are the runtime's
+// GesInstant to GesDuration (specs/Schemas.md#date-and-time).
+wire(temporal) model(temporal) schema :Plan as {
+  due: :Date between '2026-01-01' and '2030-12-31'
+  remindAt: :Time default '17:00'
+  createdAt: :Instant
+  local: :DateTime optional
+  week: :YearWeek
+  month: :YearMonth default '2026-05'
+  span: :Duration
+  estimate: :Duration exact between 'PT0S' and 'PT40H'
+  repeat: :Duration calendar optional
+  holidays: :List(:Date) max 4
+  breaks: :List(:Duration exact) max 2
+  until: :Date | :Instant | :Text max 8
+}
+
+message Due(at: :Instant, within: :Duration exact optional)
+
+wire(temporal) model(temporal) messages Deadlines(week: :YearWeek) as (Due)

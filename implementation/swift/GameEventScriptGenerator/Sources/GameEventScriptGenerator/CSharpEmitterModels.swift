@@ -300,7 +300,7 @@ extension GesCSharpEmitter {
     // Whether a wire element and a model element have the same type, so that a List of them copies as a block.
     private static func same(_ value: GesPlanValue, _ model: GesModelPlanValue) -> Bool {
         switch value.encoding.kind {
-        case .boolean, .point, .vector, .box, .disc: true
+        case .boolean, .point, .vector, .box, .disc, .temporal: true
         case .integer: model.kind == .number && model.model.integer
         case .quantized, .float: model.kind == .number && !model.model.integer
         case .schema: value.packed != nil

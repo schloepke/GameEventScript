@@ -128,6 +128,14 @@ public readonly struct GesTime : IEquatable<GesTime>, IComparable<GesTime>
     public static GesTime? Parse(string text) => text is not null && GesTemporalText.ReadTime(text) is { } time ? new GesTime(time, true) : null;
 
     /// <summary>
+    /// Creates a time of day from its milliseconds since midnight.
+    /// </summary>
+    /// <param name="millisecondOfDay">The milliseconds, 0 to 86,399,999.</param>
+    /// <returns>The time.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the milliseconds lie outside the day.</exception>
+    public static GesTime FromMillisecondOfDay(long millisecondOfDay) => Checked(millisecondOfDay) ?? throw new ArgumentOutOfRangeException(nameof(millisecondOfDay));
+
+    /// <summary>
     /// Gets the hour, 0 to 23.
     /// </summary>
     public int Hour => (int)(MillisecondOfDay / GesCalendar.MillisecondsPerHour);

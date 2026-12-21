@@ -121,6 +121,14 @@ public readonly struct GesYearWeek : IEquatable<GesYearWeek>, IComparable<GesYea
     public static GesYearWeek? Parse(string text) => text is not null && GesTemporalText.ReadYearWeek(text) is { } value ? new GesYearWeek(value, true) : null;
 
     /// <summary>
+    /// Creates an ISO week from its weeks since the week of 1970-01-01, 1970-W01.
+    /// </summary>
+    /// <param name="weeks">The weeks.</param>
+    /// <returns>The week.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">Thrown when the week lies outside years 0001 to 9999.</exception>
+    public static GesYearWeek FromWeekCount(long weeks) => Checked(weeks) ?? throw new ArgumentOutOfRangeException(nameof(weeks));
+
+    /// <summary>
     /// Gives the week that holds a date.
     /// </summary>
     /// <param name="date">The date.</param>

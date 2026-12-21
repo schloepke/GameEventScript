@@ -9,8 +9,9 @@
 extension GesCodeFiles {
     // The exports of @gameeventscript/runtime that generated code may name.
     private static let runtimeNames = [
-        "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDisc", "GesHandle", "GesHandlerSet", "GesLayoutHandleType", "GesMessageArgument",
-        "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTypeReference", "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules",
+        "GameEventScriptMessage", "GesApiError", "GesBitReader", "GesBitWriter", "GesBox", "GesBytecodeTypeKind", "GesClock", "GesDate", "GesDateTime", "GesDisc", "GesDuration", "GesHandle",
+        "GesHandlerSet", "GesInstant", "GesLayoutHandleType", "GesMessageArgument", "GesMessageSignature", "GesPoint", "GesPoly", "GesQuantityUnit", "GesSchemaLayout", "GesTime", "GesTypeReference",
+        "GesValue", "GesValueMap", "GesVector", "GesWireError", "GesWireRules", "GesYearMonth", "GesYearWeek",
     ]
 
     // The exports of @gameeventscript/runtime/handle-id that generated code names, each under a private name.

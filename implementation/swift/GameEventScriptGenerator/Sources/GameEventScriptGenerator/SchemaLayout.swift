@@ -872,6 +872,8 @@ enum GesSchemaLayoutBuilder {
             encoding.temporalKind = type.kind
             encoding.lower = node.lower
             encoding.upper = node.lower + Int64(node.maxIndex)
+            encoding.range = true
+            encoding.maxIndex = node.maxIndex
             encoding.width = node.width
         case .reference:
             encoding.kind = .schema

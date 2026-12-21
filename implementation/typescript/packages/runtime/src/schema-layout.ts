@@ -8,6 +8,7 @@
 import { withComputed, type ComputedField } from "./computed.js";
 import { GesApiError } from "./errors.js";
 import { GesQuantityUnit } from "./quantity-units.generated.js";
+import { temporalTypes } from "./temporal.js";
 import { GesQuantityUnits } from "./units.js";
 import type { GesValue } from "./value.js";
 
@@ -68,6 +69,9 @@ export interface SchemaNode {
     isTagBit: boolean;
     fallback: LayoutObject | undefined;
     depthLimit: number;
+    // The value kind of a date and time field, 0x40 to 0x46: an Integer node of its count or the Group of a Duration's
+    // parts; 0 for every other field.
+    temporal: number;
 }
 
 /** @internal The value form of a node beyond its kind, as C# GesSchemaTypeKind for the forms the value decoding tells apart. */
@@ -79,6 +83,7 @@ export const enum NodeShape {
     Vector,
     Dice,
     Geometry,
+    Duration,
 }
 
 /** The kind of a bound type: a schema, a message or a message set. */
@@ -570,6 +575,7 @@ class Builder {
             isTagBit: false,
             fallback: undefined,
             depthLimit: 0,
+            temporal: 0,
         };
     }
 
@@ -663,6 +669,30 @@ class Builder {
                 node.shape = NodeShape.Geometry;
                 this.corner(object(encoding["center"], "center"), path);
                 if (encoding["radius"] !== undefined) this.encoding(object(object(encoding["radius"], "radius")["encoding"], "encoding"), path + ".radius", false, false);
+                break;
+            case "instant":
+            case "dateTime":
+            case "date":
+            case "time":
+            case "yearWeek":
+            case "yearMonth":
+                // The count, an integer over the field's range (specs/Schemas.md#date-and-time).
+                node.kind = NodeKind.Integer;
+                node.temporal = 0x40 + temporalTypes.findIndex(([, name]) => name[0]!.toLowerCase() + name.slice(1) === kind);
+                node.hasRange = true;
+                node.lower = big(encoding["lower"], "lower");
+                node.maxIndex = big(encoding["upper"], "upper") - node.lower;
+                node.width = integer(encoding["width"], "width");
+                break;
+            case "duration":
+                // The parts the form holds, each an integer named months, days or milliseconds.
+                node.kind = NodeKind.Group;
+                node.shape = NodeShape.Duration;
+                node.temporal = 0x46;
+                for (const raw of array(encoding["parts"], "parts")) {
+                    const part = object(raw, "part");
+                    this.encoding(object(part["encoding"], "encoding"), path + "." + text(part["name"], "name"), false, false);
+                }
                 break;
             case "poly":
                 node.kind = NodeKind.List;

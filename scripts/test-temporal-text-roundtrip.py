@@ -2,7 +2,11 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 
-"""Verify actual C# ↔ Swift date and time text exchange against an independent Python calendar oracle."""
+"""Verify actual C# ↔ Swift date and time text exchange against an independent Python calendar oracle.
+
+`--typescript` adds the TypeScript client runtime as a third party (built by scripts/test-typescript.sh, which needs
+Node.js). It writes and reads text with its constructors and the readers of @gameeventscript/runtime/time; having no
+literal parsing, it answers no `parsed`, which is compared only where an adapter gives it."""
 
 import argparse
 import datetime
@@ -243,11 +247,11 @@ def write_mismatches(sample, response):
     return errors
 
 
-def read_mismatches(identity, response):
+def read_mismatches(identity, response, literals=True):
     errors = []
     if response.get("reads") != expected_reads(identity):
         errors.append(f"reads: expected {expected_reads(identity)}, got {response.get('reads')!r}")
-    if response.get("parsed") != identity:
+    if literals and response.get("parsed") != identity:
         errors.append(f"parsed: expected {identity}, got {response.get('parsed')!r}")
     return errors
 
@@ -278,14 +282,14 @@ def read_requests(entries):
     return [{"text": text, "literal": literal(kind, text)} for kind, text, _ in entries]
 
 
-def check_reads(command, name, entries):
+def check_reads(command, name, entries, literals=True):
     responses = run_adapter(command, name, read_requests(entries))
     failures = [{"index": index, "text": text, "errors": errors} for index, ((_, text, identity), response) in enumerate(zip(entries, responses, strict=True))
-                if (errors := read_mismatches(identity, response))]
+                if (errors := read_mismatches(identity, response, literals))]
     report(name, failures)
 
 
-def controls(command, name, samples):
+def controls(command, name, samples, literals=True):
     # Wrong count, wrong kind, a lost Duration part, a changed text and an accepted invalid text must all be rejected
     # by the same comparators as the real exchange.
     date = next(sample for sample in samples if sample[1] == "Date:0")
@@ -293,7 +297,7 @@ def controls(command, name, samples):
                ("Duration", "P2W", "Duration:0:2:0"), ("Time", "10:00", "Time:36000001"), ("Date", "2026-02-29", "Date:20512")]
     responses = run_adapter(command, name + "-controls", read_requests(entries))
     for (kind, text, identity), response in zip(entries, responses, strict=True):
-        if not read_mismatches(identity, response):
+        if not read_mismatches(identity, response, literals):
             raise AssertionError(f"{name}: negative control was accepted: {kind} {text} as {identity}")
     response = run_adapter(command, name + "-write-controls", [{"value": date[0], "text": "", "literal": "nothing"}])[0]
     for wrong in ((date[0], "Date:1", date[2], []), (date[0], date[1], "1970-1-1", []), ({"type": "Time"}, date[1], date[2], [])):
@@ -335,6 +339,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--skip-build", action="store_true", help="Use adapters already built by test-swift.sh")
     parser.add_argument("--self-test", action="store_true", help="Qualify the oracle and comparators without adapters")
+    parser.add_argument("--typescript", action="store_true", help="Also exchange with the TypeScript client runtime")
     args = parser.parse_args()
     if args.self_test:
         return self_test()
@@ -349,25 +354,32 @@ def main():
         "csharp": ["dotnet", str(ROOT / "artifacts/csharp/runtime-fixture-exporter/bin/Release/net10.0/GameEventScript.RuntimeFixtureExporter.dll")],
         "swift": [str(SCRATCH / "release/ges-conformance-probe")],
     }
+    if args.typescript:
+        if not args.skip_build:
+            subprocess.run(["sh", str(ROOT / "scripts/test-typescript.sh")], cwd=ROOT, check=True)
+        adapters["typescript"] = ["node", str(ROOT / "artifacts/typescript/conformance-adapter/src/main.js")]
+    # Parties without literal parsing answer no `parsed`.
+    literals = {name: name != "typescript" for name in adapters}
     samples = rows()
     alternatives = [(parts["type"], form, identity) for parts, identity, _, forms in samples for form in forms]
     invalid = [(kind, text, "nothing") for text in INVALID for kind in ("Date",)]
     written = {}
     control_count = 0
     for name, command in adapters.items():
-        control_count = controls(command, name, samples)
+        control_count = controls(command, name, samples, literals[name])
         responses = run_adapter(command, name + "-write", [{"value": parts, "text": "", "literal": "nothing"} for parts, *_ in samples])
         report(name + "-write", [{"index": index, "input": sample[0], "errors": errors}
                                  for index, (sample, response) in enumerate(zip(samples, responses, strict=True)) if (errors := write_mismatches(sample, response))])
         written[name] = responses
-        check_reads(command, name + "-forms", alternatives)
-        check_reads(command, name + "-invalid", invalid)
-    for writer, reader in [("csharp", "swift"), ("swift", "csharp")]:
+        check_reads(command, name + "-forms", alternatives, literals[name])
+        check_reads(command, name + "-invalid", invalid, literals[name])
+    directions = [(writer, reader) for writer in adapters for reader in adapters if writer != reader]
+    for writer, reader in directions:
         entries = [(parts["type"], response["iso"], identity) for (parts, identity, _, _), response in zip(samples, written[writer], strict=True)]
         name = writer + "-to-" + reader
-        check_reads(adapters[reader], name, entries)
+        check_reads(adapters[reader], name, entries, literals[reader])
         print(f"{name}: {len(entries)}/{len(entries)} exact date and time text roundtrips passed", flush=True)
-    summary.write_text(json.dumps({"status": "passed", "seed": f"{SEED:016x}", "valuesPerDirection": len(samples), "directions": 2,
+    summary.write_text(json.dumps({"status": "passed", "seed": f"{SEED:016x}", "valuesPerDirection": len(samples), "directions": len(directions),
                                    "alternativeForms": len(alternatives), "invalidTexts": len(invalid),
                                    "negativeControlsPerAdapter": control_count}, indent=2) + "\n", encoding="utf-8")
     return 0

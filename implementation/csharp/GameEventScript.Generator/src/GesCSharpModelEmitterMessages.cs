@@ -38,10 +38,11 @@ internal static partial class GesCSharpModelEmitter
         bool Absent(GesModelPlanField field) => absent && field.Field.Optional && field.Field.Default is null;
         var trailing = fields.Count;
         while (trailing > 0 && (fields[trailing - 1].Field.Default is not null || Absent(fields[trailing - 1]))) trailing--;
-        // A record default or an empty typed List is no constant, so a trailing parameter of one is null for it; free
+        // A record default, an empty typed List or a date and time default is no constant, so a trailing parameter of one is null for it; free
         // data is a struct whose default value is empty.
         bool RecordDefault(int index) => index >= trailing
-            && (fields[index].Field.Default is { Kind: GesSchemaDefaultKind.Record or GesSchemaDefaultKind.Empty } || GesModelPlanner.Fill(fields[index].Value, fields[index].Field.Default))
+            && (fields[index].Field.Default is { Kind: GesSchemaDefaultKind.Record or GesSchemaDefaultKind.Empty } || GesModelPlanner.Fill(fields[index].Value, fields[index].Field.Default)
+                || (fields[index].Value.Kind == GesModelKind.Temporal && fields[index].Field.Default is { Kind: GesSchemaDefaultKind.Text }))
             && !IsData(fields[index].Value);
         var documentation = new List<string>();
         var parameters = new List<string>();

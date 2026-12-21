@@ -280,7 +280,7 @@ internal static partial class GesCSharpEmitter
     // Whether a wire element and a model element have the same type, so that a List of them copies as a block.
     private static bool Same(GesPlanValue value, GesModelPlanValue model) => value.Encoding.Kind switch
     {
-        GesLayoutKind.Boolean or GesLayoutKind.Point or GesLayoutKind.Vector or GesLayoutKind.Box or GesLayoutKind.Disc => true,
+        GesLayoutKind.Boolean or GesLayoutKind.Point or GesLayoutKind.Vector or GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal => true,
         GesLayoutKind.Integer => model.Kind == GesModelKind.Number && model.Model.Integer,
         GesLayoutKind.Quantized or GesLayoutKind.Float => model.Kind == GesModelKind.Number && !model.Model.Integer,
         GesLayoutKind.Schema => value.Packed is not null,

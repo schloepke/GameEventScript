@@ -224,6 +224,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         GesModelKind.Box => "GesBox",
         GesModelKind.Poly => "GesPoly",
         GesModelKind.Disc => "GesDisc",
+        GesModelKind.Temporal => GesTemporalPlan.TypeName(value.Model.Temporal),
         GesModelKind.Schema => value.Model.Schema,
         GesModelKind.Handle => GesModelPlanner.HandleName(value.Model.Handle),
         GesModelKind.HandleMap => $"[{Plain(value.Key!, owner)}, {Type(value.Element!, owner)}][]",
@@ -252,6 +253,7 @@ internal sealed partial class GesTypeScriptModelEmitter
         _ when GesModelPlanner.Fill(value, fallback)
             => $"Array.from({{ length: {N(value.Model.Max!.Value)} }}, (): {Type(value.Element!, owner)} => {Native(value.Element!, fallback, owner)})",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
+        GesSchemaDefaultKind.Text when value.Kind == GesModelKind.Temporal => $"{GesTemporalPlan.TypeName(value.Model.Temporal)}.parse({Quote(fallback.Value)})!",
         GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => Quote(fallback.Value),
         GesSchemaDefaultKind.Record => RecordNative(value, fallback),
         GesSchemaDefaultKind.Empty => value.Kind == GesModelKind.Map ? "new GesValueMap([], [])" : "[]",
@@ -298,6 +300,7 @@ internal sealed partial class GesTypeScriptModelEmitter
             GesModelKind.Box => $"{Support}.boxValue({expression}, {Unit(value)})",
             GesModelKind.Disc => $"{Support}.discValue({expression}, {Unit(value)})",
             GesModelKind.Poly => $"{Support}.polyValue({expression}, {Unit(value)})",
+            GesModelKind.Temporal => $"GesValue.{GesTemporalPlan.Camel(value.Model.Temporal)}({expression})",
             GesModelKind.Schema => $"{expression}.__value({stored})",
             GesModelKind.Handle => Versioned(value.Model.Handle) && !value.Model.Versioned
                 ? $"GesValue.handle({expression}.withoutVersion().toGesHandle())"
@@ -338,6 +341,7 @@ internal sealed partial class GesTypeScriptModelEmitter
             GesModelKind.Box => $"{Support}.readBox({expression}, {path}, {Unit(value)})",
             GesModelKind.Disc => $"{Support}.readDisc({expression}, {path}, {Unit(value)})",
             GesModelKind.Poly => $"{Support}.readPoly({expression}, {path}, {Unit(value)})",
+            GesModelKind.Temporal => $"({expression}.{GesTemporalPlan.Camel(value.Model.Temporal)}Value ?? {Support}.fail({expression}, {path}))",
             GesModelKind.Schema => $"{value.Model.Schema}.__read({expression}, {path})",
             GesModelKind.Handle => Handle(value, expression, path),
             GesModelKind.HandleMap => $"{Support}.readHandleMap({expression}, {path}, {Lambda(value.Key!, owner, depth)}, {Lambda(value.Element!, owner, depth)})",

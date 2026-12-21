@@ -161,6 +161,14 @@ Schema values (Doctrine finding 2), in the runtime rather than in generated code
   (`--root <Network> --root <State>`). A whole-entry base needs every stored field of the state, optional ones aside;
   a draft or projection that leaves one out is a `GesApiError`. The type `GesChangeBase` belongs to the runtime; the network's
   `GesChangeOperation.base` takes it.
+- Date and time values: `GesInstant`, `GesDateTime`, `GesDate`, `GesTime`, `GesYearWeek`, `GesYearMonth` and
+  `GesDuration` hold the count of their type as a `number` (all lie below 2^53), with their year, month, day and time
+  parts, the canonical text of `toString()` and `parse(text)`, which takes only that text, as value JSON does. Schema
+  values, the encoder and generated code read and write them. The entry point `@gameeventscript/runtime/time` reads every
+  ISO form (`readDate("2026W513")`), makes values from their parts (`dateFrom({ year: 2026, month: 12, day: 16 })`,
+  `durationFrom({ hours: 36 })`), gives the weekday and ISO week and adds the arithmetic and comparison of the language
+  (`add`, `subtract`, `multiply`, `compare`, `min`, `max`, `clamp`, ...); a client that only shows values does not bundle
+  it, which keeps the core within its size budget.
 - `GesLeaseView` in the entry point `@gameeventscript/network/lease` is the client's side of a
   [lease](../../specs/Network.md#lease-views): whether this client, somebody else or nobody works on an entry, with the requests that
   take, keep and return the lease. A client without leases does not bundle it (about 1.7 KB min+gzip on top of the network client).
@@ -191,9 +199,10 @@ Phase E, packages and gates:
   imports both by name. With `--build --pack` it also compiles the workspace and writes both tarballs, so a project can
   install the packages from a checkout before they are published
   ([Packages](../../docs/guide/distribution/Packages.md)).
-- Size budgets in min+gzip bytes: the runtime at most 30,720 (30 KiB), runtime and network client at most 58,368
-  (57 KiB), runtime, network client and encoder entry point at most 63,488 (62 KiB), both client budgets 2 KiB larger
-  since reconnecting, and the network client's another 1 KiB since it reads several views of a handle type; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point and runtime and network client with the lease view, which have no budget of their own.
+- Size budgets in min+gzip bytes: the runtime at most 32,768 (32 KiB), runtime and network client at most 60,416
+  (59 KiB), runtime, network client and encoder entry point at most 65,536 (64 KiB), both client budgets 2 KiB larger
+  since reconnecting, the network client's another 1 KiB since it reads several views of a handle type, and all three 2 KiB
+  larger since date and time values; `test-typescript.sh` fails above them and prints the headroom. It also prints the runtime with the encoder entry point, the runtime with the time entry point and runtime and network client with the lease view, which have no budget of their own.
 - The TypeScript CI workflow (`.github/workflows/typescript-ci.yml`) runs `test-typescript.sh --ci` on Node.js 20 and
   22 when the port, its scripts, the corpus or the C# pieces of the network replay change.
 - `scripts/verify-port-names.py` checks every name the entry points export against the C# types
@@ -210,7 +219,7 @@ names, members are camelCase, factories are static (`GesValue.integer(5n)`), and
 
 | Path | Content |
 | --- | --- |
-| `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point, `encode.ts` the entry point `@gameeventscript/runtime/encode` |
+| `packages/runtime/src` | `@gameeventscript/runtime`; `index.ts` is the entry point, `encode.ts` the entry point `@gameeventscript/runtime/encode`, `time.ts` the entry point `@gameeventscript/runtime/time` |
 | `packages/runtime/tests` | `node:test` unit tests for what the shared corpus does not cover |
 | `packages/network/src` | `@gameeventscript/network`; `index.ts` is the entry point, `lease.ts` the entry point `@gameeventscript/network/lease` |
 | `packages/network/tests` | `node:test` unit tests: varints, Deflate, SHA-256, retries, polls, WebSocket connector, stores, static stores, lease views; `model` reads the store export with generated models and drives the generated client of a network with several views |
@@ -238,9 +247,9 @@ npm run build    # tsc -b into artifacts/typescript
 runs the shared `valueApi`, `messageApi`, `networkApi` and `schemaApi` corpus with the Node adapter, runs the static
 store test with generated models, stages the npm packages and measures the min+gzip sizes of the runtime bundle, of
 runtime and network client together (without the static store, which such a client tree-shakes away), of runtime and
-the static store, of runtime with the encoder, of runtime with the handle ids (`@gameeventscript/runtime/handle-id`), of runtime, network client and lease view and of runtime, network client and encoder, failing above the size
+the static store, of runtime with the encoder, of runtime with the handle ids (`@gameeventscript/runtime/handle-id`), of runtime with the time entry point, of runtime, network client and lease view and of runtime, network client and encoder, failing above the size
 budgets. The adapter advertises `value-api`, `message-api`, `network-api`, `network-server-end`, `network-resume`,
-`network-store-views`, `network-leases`, `network-id-values`, `schema-values`, `schema-computed` and `change-bases`, the server end, resume and lease ones because the recorded
+`network-store-views`, `network-leases`, `network-id-values`, `schema-values`, `schema-computed`, `change-bases` and `temporal`, the server end, resume and lease ones because the recorded
 C# server stands in for the server end, the resuming server and the owner of the leases; cases that require the optional capabilities `literal-parsing`,
 `external-values`, `network-datagram`, `network-encryption`, `network-client-stores` or `network-id-spelling`, and the
 `schemaApi` cases outside the codec and the change bases (missing `schema-api`), are reported as skipped, with their count per capability,

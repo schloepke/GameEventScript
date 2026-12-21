@@ -730,7 +730,7 @@ enum GesCSharpModelEmitter {
         case .handleMap: "Dictionary<\(type(value.key!, qualifier, owner)), \(type(value.element!, qualifier, owner))>"
         case .schema: (value.model.space ?? qualifier) + value.model.schema
         case .union, .nothing, .flags: nested(value, qualifier, owner)
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal: GesTemporalPlan.typeName(value.model.temporal)
         }
     }
 
@@ -752,6 +752,8 @@ enum GesCSharpModelEmitter {
         return switch fallback.kind {
         case .boolean: fallback.boolean ? "true" : "false"
         case .tag where value.closedTag: plain(value, qualifier, owner) + "." + GesSchemaPlanner.pascal(fallback.value)
+        // A date and time default is its canonical text, which the type reads.
+        case .text where value.kind == .temporal: "\(plain(value)).Parse(\(literal(fallback.value)))!.Value"
         case .tag, .text: literal(fallback.value)
         case .record: recordNative(layout, value, fallback, qualifier)
         case .empty: isData(value) ? "default" : "new \(plain(value, qualifier, owner))()"
@@ -861,7 +863,7 @@ enum GesCSharpModelEmitter {
         case .number: return value.model.integer ? "0L" : "0d"
         case .tag where value.closedTag: return "default(\(value.inUnion ? plain(value) : value.nested))"
         case .flags: return "default(\(value.inUnion ? plain(value) : value.nested))"
-        case .point, .vector, .box, .disc, .map, .values, .handlerSet, .dependent, .handle: return "default(\(plain(value)))"
+        case .point, .vector, .box, .disc, .map, .values, .handlerSet, .dependent, .handle, .temporal: return "default(\(plain(value)))"
         default: return initial(value)
         }
     }
@@ -1136,7 +1138,7 @@ enum GesCSharpModelEmitter {
 
     private static func isValueType(_ value: GesModelPlanValue) -> Bool {
         switch value.kind {
-        case .boolean, .number, .handle, .handlerSet, .dependent, .point, .vector, .box, .disc, .flags, .map, .values: true
+        case .boolean, .number, .handle, .handlerSet, .dependent, .point, .vector, .box, .disc, .flags, .map, .values, .temporal: true
         default: value.closedTag || (value.kind == .schema && value.model.packed)
         }
     }
@@ -1187,7 +1189,7 @@ enum GesCSharpModelEmitter {
         case .schema where plain && stored != nil: return "Value(\(expression), \(stored!))"
         case .schema: return plain ? "\(expression).ToGesValue()" : "\(expression).ToExternalValue()"
         case .union, .nothing, .flags: return plain && stored != nil && value.holdsSchema ? "Value(\(expression), \(stored!))" : "Value(\(expression))"
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal: return "GesValue.\(GesTemporalPlan.typeName(value.model.temporal))(\(expression))"
         }
     }
 
@@ -1239,7 +1241,7 @@ enum GesCSharpModelEmitter {
         case .poly: return "\(support).Poly(\(expression), \(unitName(value.model.unit)), \(target))"
         case .schema: return "Decode\(value.model.schema)(\(expression), \(target))"
         case .union, .nothing, .flags: return "Decode\(GesModelPlanner.conversionName(owner, value))(\(expression), \(target))"
-        case .temporal: preconditionFailure("Generation refuses date and time fields (specs/Schemas.md#date-and-time).")
+        case .temporal: return "\(support).Read(\(expression.contains(" ") ? "(" + expression + ")" : expression).As\(value.model.temporal.rawValue)(), \(target))"
         }
     }
 

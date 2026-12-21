@@ -43,19 +43,20 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `change-bases` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `lazy-records` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `message-derivation` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
-| Optional | `temporal` | ✅ | ↪ | ✅ | ○ | ○ | ○ | ○ | ○ |
+| Optional | `temporal` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 
 The TypeScript column is the client subset in `implementation/typescript`: a dash
 marks a capability outside it, which its adapter does not advertise, so the runner
 selects none of its cases. It advertises `value-api`, `message-api`, `network-api`,
-`network-server-end`, `network-resume`, `schema-values`, `schema-computed` and `change-bases` and omits the optional
+`network-server-end`, `network-resume`, `network-store-views`, `network-leases`, `network-id-values`, `schema-values`,
+`schema-computed`, `change-bases` and `temporal` and omits the optional
 capabilities its client deliberately lacks; the two network capabilities belong to the server side, which a server end
-recorded from C# stands in for, while the client presents and resumes its sessions itself. Verified on 2026-12-19 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 83
-cases, 30 passed and 53 skipped for `literal-parsing` (34), `external-values` (14) and `lazy-records` (5);
-`messageApi` 178 cases, 159 passed and 19 skipped for `message-derivation` (19) and `lazy-records` (2); `networkApi` 271 cases against a server recorded from C#, 241
-passed and 30 skipped for `network-datagram` (15), `network-encryption` (17) and `network-client-stores` (2); `schemaApi` 1,581 cases, the
-223 codec cases and the 37 change bases passed against generation layouts exported from C# and 1,321
-skipped for `schema-api`. No case failed or ended with an error. C# and Swift answer the codec
+recorded from C# stands in for, while the client presents and resumes its sessions itself. Verified on 2026-12-21 (Node.js 26, macOS arm64) with `scripts/test-typescript.sh`: `valueApi` 86
+cases, 33 passed and 53 skipped for `literal-parsing` (34), `external-values` (14) and `lazy-records` (5);
+`messageApi` 199 cases, 180 passed and 19 skipped for `message-derivation` (19) and `lazy-records` (2); `networkApi` 343 cases against a server recorded from C#, 311
+passed and 32 skipped for `network-datagram` (15), `network-encryption` (17), `network-client-stores` (3) and `network-id-spelling` (1); `schemaApi` 2,111 cases, the
+347 codec, change base and date and time codec cases passed against generation layouts exported from C# and 1,764
+skipped for `schema-api` (1,763) and `lazy-records` (1). No case failed or ended with an error. C# and Swift answer the codec
 and change base cases through `schema-api`, which contains them.
 
 Required Core support may never be represented by a skipped case. A port may

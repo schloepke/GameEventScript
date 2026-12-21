@@ -39,6 +39,10 @@ final class TypeScriptGeneratedCodeTests: XCTestCase {
         try checkGroup("computed.gess", "computed", "ComputedWire.ts", "ComputedModel.ts")
     }
 
+    func testCheckedInTemporalCodeIsCurrent() throws {
+        try checkGroup("temporal.gess", "temporal", "TemporalWire.ts", "TemporalModel.ts")
+    }
+
     func testCheckedInViewsModelIsCurrent() throws {
         let set = try Self.set("views.gess")
         XCTAssertEqual(try Self.golden("ViewsModel.ts"), try GesSchemaGenerator.generateModels(set, roots: GesSchemaGenerator.modelRoots(set, group: "views"), options: Self.options))

@@ -728,6 +728,7 @@ internal static partial class GesCSharpModelEmitter
         GesModelKind.Handle => (value.Model.Space ?? qualifier) + GesModelPlanner.HandleName(value.Model.Handle),
         GesModelKind.HandleMap => $"Dictionary<{Type(value.Key!, qualifier, owner)}, {Type(value.Element!, qualifier, owner)}>",
         GesModelKind.Schema => (value.Model.Space ?? qualifier) + value.Model.Schema,
+        GesModelKind.Temporal => GesTemporalPlan.TypeName(value.Model.Temporal),
         _ => Nested(value, qualifier, owner)
     };
 
@@ -749,6 +750,8 @@ internal static partial class GesCSharpModelEmitter
                 + $"_ => {Native(layout, value.Element!, fallback, qualifier, owner)}))",
         GesSchemaDefaultKind.Boolean => fallback.Boolean ? "true" : "false",
         GesSchemaDefaultKind.Tag when value.ClosedTag => Plain(value, qualifier, owner) + "." + GesSchemaPlanner.Pascal(fallback.Value),
+        // A date and time default is its canonical text, which the type reads.
+        GesSchemaDefaultKind.Text when value.Kind == GesModelKind.Temporal => $"{Plain(value)}.Parse({GesSchemaPlanner.Literal(fallback.Value, false)})!.Value",
         GesSchemaDefaultKind.Tag or GesSchemaDefaultKind.Text => GesSchemaPlanner.Literal(fallback.Value, false),
         GesSchemaDefaultKind.Record => RecordNative(layout, value, fallback, qualifier),
         GesSchemaDefaultKind.Empty => IsData(value) ? "default" : $"new {Plain(value, qualifier, owner)}()",
@@ -859,7 +862,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Number => value.Model.Integer ? "0L" : "0d",
             GesModelKind.Tag when value.ClosedTag => $"default({(value.InUnion ? Plain(value) : value.Nested)})",
             GesModelKind.Flags => $"default({(value.InUnion ? Plain(value) : value.Nested)})",
-            GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Map or GesModelKind.Values or GesModelKind.HandlerSet or GesModelKind.Dependent or GesModelKind.Handle => $"default({Plain(value)})",
+            GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Map or GesModelKind.Values or GesModelKind.HandlerSet or GesModelKind.Dependent or GesModelKind.Handle or GesModelKind.Temporal => $"default({Plain(value)})",
             _ => Initial(value)
         };
     }
@@ -1113,7 +1116,7 @@ internal static partial class GesCSharpModelEmitter
     private static string UnitName(string unit) => "GesQuantityUnit.Unit" + GesSchemaPlanner.Pascal(unit);
 
     private static bool IsValueType(GesModelPlanValue value)
-        => value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Handle or GesModelKind.HandlerSet or GesModelKind.Dependent or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Flags
+        => value.Kind is GesModelKind.Boolean or GesModelKind.Number or GesModelKind.Handle or GesModelKind.HandlerSet or GesModelKind.Dependent or GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Disc or GesModelKind.Flags or GesModelKind.Temporal
         || IsData(value) || value.ClosedTag || (value.Kind == GesModelKind.Schema && value.Model.Packed);
 
     // Free data: a Map or an untyped List of GES values, held by the struct GesDataMap or GesDataList.
@@ -1149,6 +1152,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.TypeValue => $"GesValue.GesType({expression})",
             GesModelKind.Handler => $"GesValue.GesHandler({expression})",
             GesModelKind.Point or GesModelKind.Vector or GesModelKind.Box or GesModelKind.Poly or GesModelKind.Disc => $"{expression}.ToValue({UnitName(value.Model.Unit)})",
+            GesModelKind.Temporal => $"GesValue.{GesTemporalPlan.TypeName(value.Model.Temporal)}({expression})",
             // The values class gives a nested record as its eager Record, not as a lazy one.
             GesModelKind.Schema when plain && stored is not null => $"Value({expression}, {stored})",
             GesModelKind.Schema => plain ? $"{expression}.ToGesValue()" : $"{expression}.ToExternalValue()",
@@ -1198,6 +1202,7 @@ internal static partial class GesCSharpModelEmitter
             GesModelKind.Poly => $"{support}.Poly({expression}, {UnitName(value.Model.Unit)}, {target})",
             GesModelKind.Disc => $"{support}.Disc({expression}, {UnitName(value.Model.Unit)}, {target})",
             GesModelKind.Schema => $"Decode{value.Model.Schema}({expression}, {target})",
+            GesModelKind.Temporal => $"{support}.Read({(expression.Contains(' ') ? "(" + expression + ")" : expression)}.As{value.Model.Temporal}(), {target})",
             _ => $"Decode{GesModelPlanner.ConversionName(owner, value)}({expression}, {target})"
         };
     }

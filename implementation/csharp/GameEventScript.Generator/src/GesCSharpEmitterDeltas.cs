@@ -16,7 +16,8 @@ internal static partial class GesCSharpEmitter
     // The level argument that a recursive List's own helpers take.
     private static string Level(GesPlanValue value) => value.Depth > 0 ? ", level" : "";
 
-    private static bool Scalar(GesPlanValue value) => value.Encoding.Kind is GesLayoutKind.Boolean or GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags;
+    private static bool Scalar(GesPlanValue value) => value.Encoding.Kind is GesLayoutKind.Boolean or GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags
+        || GesTemporalPlan.IsScalar(value);
 
     // Every value of a type with a wire value of its own, for the helpers that convert it.
     private static IEnumerable<GesPlanValue> Scalars(GesPlanValue value)
@@ -124,6 +125,12 @@ internal static partial class GesCSharpEmitter
         code.Open("{");
         switch (encoding.Kind)
         {
+            case GesLayoutKind.Temporal:
+                // The index of the count, as an integer with a range.
+                code.Line($"var count = value.{GesTemporalPlan.CountMember(encoding.TemporalKind, false)};");
+                code.Line($"if (count < {Long(encoding.Lower)} || unchecked((ulong)count - {Unsigned(unchecked((ulong)encoding.Lower))}) > {Unsigned(encoding.MaxIndex)}) {Throw("OutOfRange", value)}");
+                code.Line($"return unchecked((ulong)count - {Unsigned(unchecked((ulong)encoding.Lower))});");
+                break;
             case GesLayoutKind.Boolean:
                 code.Line("return value ? 1UL : 0UL;");
                 break;
@@ -190,6 +197,7 @@ internal static partial class GesCSharpEmitter
             GesLayoutKind.Integer => $"private static long __Value{node}(ulong wire) => unchecked((long)({Unsigned(unchecked((ulong)encoding.Lower))} + wire));",
             GesLayoutKind.Quantized => $"private static double __Value{node}(ulong wire) => GesWireRules.QuantizedValue(wire, {Long(encoding.Lower)}, {Long(encoding.Numerator)}, {Double(encoding.TenPower)});",
             GesLayoutKind.Float => $"private static double __Value{node}(ulong wire) => global::System.BitConverter.Int64BitsToDouble(unchecked((long)wire));",
+            GesLayoutKind.Temporal => $"private static {type} __Value{node}(ulong wire) => {GesTemporalPlan.CSharpValue(encoding.TemporalKind, $"unchecked((long)({Unsigned(unchecked((ulong)encoding.Lower))} + wire))")};",
             _ => $"private static {type} __Value{node}(ulong wire) => ({type})wire;"
         });
     }
@@ -304,6 +312,7 @@ internal static partial class GesCSharpEmitter
                 code.Line($"if ({a} != {b}) return false;");
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Line($"if (__Wire{node}({a}, paths, at) != __Wire{node}({b}, paths, at)) return false;");
                 break;
             case GesLayoutKind.Text or GesLayoutKind.Bytes:
@@ -320,7 +329,7 @@ internal static partial class GesCSharpEmitter
                         : $"if ({first} != {second}) return false;");
                 }
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
                 foreach (var corner in value.Corners) Same(code, corner, a + "." + corner.Base, b + "." + corner.Base);
                 break;
             case GesLayoutKind.Schema when value.Packed is not null:
@@ -806,6 +815,7 @@ internal static partial class GesCSharpEmitter
                 code.Line($"if ({a} != {b}) {set} = true;");
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Open("{");
                 code.Line($"var value{node} = __Wire{node}({a}, paths, at);");
                 code.Line($"var held{node} = __Wire{node}({b}, paths, at);");
@@ -854,9 +864,10 @@ internal static partial class GesCSharpEmitter
                 code.Line($"if (!{set}) writer.Rewind(first{node});");
                 code.Close();
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
-                // A nested delta of the corners, each one of a Point, or of a disc's centre and radius.
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
+                // A nested delta of the corners, each one of a Point, of a disc's centre and radius, or of a Duration's parts.
                 code.Open("{");
+                foreach (var excluded in GesTemporalPlan.IsDuration(value) ? GesTemporalPlan.Excluded(value) : []) code.Line($"if ({a}.{excluded} != 0) {Throw("OutOfRange", value)}");
                 code.Line($"var first{node} = writer.BitPosition;");
                 code.Line($"writer.Write(0, {N(value.Corners.Count)});");
                 for (var index = 0; index < value.Corners.Count; index++)
@@ -966,6 +977,7 @@ internal static partial class GesCSharpEmitter
                 code.Line($"{a} = !{b};");
                 break;
             case GesLayoutKind.Integer or GesLayoutKind.Quantized or GesLayoutKind.Float or GesLayoutKind.Tag or GesLayoutKind.Flags when encoding.DeltaRange == 0:
+            case GesLayoutKind.Temporal when GesTemporalPlan.IsScalar(value):
                 code.Open("{");
                 code.Line($"var held{node} = __Wire{node}({b}, paths, at);");
                 code.Line($"var value{node} = __Read{node}(ref reader, paths, at);");
@@ -1015,9 +1027,9 @@ internal static partial class GesCSharpEmitter
                 code.Line($"if (!changed{node}) {Throw("InvalidDelta", value)}");
                 code.Close();
                 break;
-            case GesLayoutKind.Box or GesLayoutKind.Disc:
+            case GesLayoutKind.Box or GesLayoutKind.Disc or GesLayoutKind.Temporal:
                 // The corners start as the baseline's; the box orders what the delta changes. A disc takes its centre and radius
-                // likewise.
+                // likewise, and a Duration its parts, which must have one sign.
                 code.Open("{");
                 code.Line($"reader.Require({N(value.Corners.Count)}, {Path(value)});");
                 code.Line($"var bits{node} = reader.BitPosition;");
@@ -1055,7 +1067,13 @@ internal static partial class GesCSharpEmitter
 
                 code.Line($"if (!changed{node}) {Throw("InvalidDelta", value)}");
                 if (value.Encoding.Kind == GesLayoutKind.Disc && value.Corners.Count == 1) code.Line($"var radius{node} = 0d;");
-                code.Line(value.Encoding.Kind == GesLayoutKind.Disc ? $"{a} = new GesDisc(center{node}, radius{node});" : $"{a} = new GesBox(lower{node}, upper{node});");
+                if (GesTemporalPlan.MixedSigns(value, node) is { } mixed) code.Line($"if ({mixed}) {Throw("OutOfRange", value)}");
+                code.Line(value.Encoding.Kind switch
+                {
+                    GesLayoutKind.Disc => $"{a} = new GesDisc(center{node}, radius{node});",
+                    GesLayoutKind.Temporal => $"{a} = new GesDuration({GesTemporalPlan.Parts(value, node)});",
+                    _ => $"{a} = new GesBox(lower{node}, upper{node});"
+                });
                 code.Close();
                 break;
             case GesLayoutKind.Schema when value.Packed is not null:

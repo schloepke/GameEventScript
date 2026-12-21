@@ -235,6 +235,8 @@ ROLE_FILES = ["World.gess", "Panels.gess", "View.gess"]
 CSHARP_GENERATED = ROOT / "implementation/csharp/GameEventScript.Generator/tests/Generated"
 # Ranges per power in meters per watt, in models with documents and wire records that convert to them.
 RADAR_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/radar.gess"
+# Date and time values of every type, Duration forms and ranges, in models with documents and wire records that convert to them.
+TEMPORAL_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/temporal.gess"
 # Tag enums around the widths of an ordinal, whose Swift code alone has members beyond the cases.
 TAGSETS_FIXTURE = ROOT / "conformance/fixtures/SchemaGeneration/tagsets.gess"
 SWIFT_GENERATED = ROOT / "implementation/swift/GameEventScriptConformance/Tests/GameEventScriptConformanceTests/Generated"
@@ -331,6 +333,11 @@ GOLDENS = (
     (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--wire", "radar", "--values", "--models", "GameEventScript.Tests.Generator.Radar.Model"], "csharp",
      "GameEventScript.Tests.Generator.Radar.Wire", CSHARP_GENERATED / "RadarWire.g.cs"),
     (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--wire", "radar", "--values", "--models", "RadarModel"], "swift", "RadarWire", SWIFT_GENERATED / "RadarWire.swift"),
+    (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--model", "temporal", "--values", "--documents"], "csharp", "GameEventScript.Tests.Generator.Temporal.Model", CSHARP_GENERATED / "TemporalModel.g.cs"),
+    (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--model", "temporal", "--values", "--documents"], "swift", "TemporalModel", SWIFT_GENERATED / "TemporalModel.swift"),
+    (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--wire", "temporal", "--values", "--models", "GameEventScript.Tests.Generator.Temporal.Model"], "csharp",
+     "GameEventScript.Tests.Generator.Temporal.Wire", CSHARP_GENERATED / "TemporalWire.g.cs"),
+    (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--wire", "temporal", "--values", "--models", "TemporalModel"], "swift", "TemporalWire", SWIFT_GENERATED / "TemporalWire.swift"),
 )
 TYPESCRIPT_GENERATED = ROOT / "implementation/typescript/Generated"
 # The checked-in TypeScript code, which both CLIs must find current: (directory, files, selection, file).
@@ -358,6 +365,9 @@ TYPESCRIPT_GOLDENS = (
     # Ranges per power in meters per watt, which the radar model test reads from the bytes of the other ports.
     (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--wire", "radar"], TYPESCRIPT_GENERATED / "RadarWire.ts"),
     (RADAR_FIXTURE.parent, [RADAR_FIXTURE.name], ["--model", "radar"], TYPESCRIPT_GENERATED / "RadarModel.ts"),
+    # Date and time values, which the temporal model test reads from the bytes of the other ports.
+    (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--wire", "temporal"], TYPESCRIPT_GENERATED / "TemporalWire.ts"),
+    (TEMPORAL_FIXTURE.parent, [TEMPORAL_FIXTURE.name], ["--model", "temporal"], TYPESCRIPT_GENERATED / "TemporalModel.ts"),
 )
 BUILD_SCHEMA = ROOT / "implementation/schemas/build/GesBuild.gess"
 # The models of GES's own schemas that the CLIs embed, split by file, which both CLIs must find current:

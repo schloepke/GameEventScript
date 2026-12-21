@@ -994,6 +994,8 @@ internal static class GesSchemaLayoutBuilder
                 encoding.TemporalKind = temporal;
                 encoding.Lower = node.Lower;
                 encoding.Upper = node.Lower + (long)node.MaxIndex;
+                encoding.Range = true;
+                encoding.MaxIndex = node.MaxIndex;
                 encoding.Width = node.Width;
                 break;
             case GesSchemaTypeKind.Reference:

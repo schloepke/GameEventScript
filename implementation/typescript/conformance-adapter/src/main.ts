@@ -23,9 +23,10 @@ import {
 import { GesSchemaEncoder } from "../../packages/runtime/src/encode.js";
 import { networkApi } from "./network.js";
 import { schemaApi } from "./schema.js";
+import { temporalText } from "./temporal-text.js";
 import { array, construct, encode, encodeMessage, fields, fromEntries, text, type Json, type JsonObject } from "./transport.js";
 
-const capabilities = ["value-api", "message-api", "network-api", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "schema-values", "schema-computed", "change-bases"];
+const capabilities = ["value-api", "message-api", "network-api", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "schema-values", "schema-computed", "change-bases", "temporal"];
 const supportedKinds = ["valueApi", "messageApi", "networkApi", "schemaApi"];
 const implementation = { id: "typescript", version: "0.0.0" };
 const maxBytes = 32 * 1024 * 1024;
@@ -45,7 +46,12 @@ function main(argv: readonly string[]): number {
         writeFileSync(argv[2]!, JSON.stringify(messages));
         return 0;
     }
-    if (argv.length !== 0) failure("Use no arguments for a JSON batch on stdin, --message-json <input> <output>, or --describe.");
+    if (argv.length === 3 && argv[0] === "--temporal-text") {
+        // The date and time text exchange of scripts/test-temporal-text-roundtrip.py --typescript.
+        temporalText(argv[1]!, argv[2]!);
+        return 0;
+    }
+    if (argv.length !== 0) failure("Use no arguments for a JSON batch on stdin, --message-json <input> <output>, --temporal-text <input> <output>, or --describe.");
     const input = readFileSync(0, "utf8");
     if (input.length > maxBytes) failure("Request exceeds 32 MiB.");
     const request = fields(JSON.parse(input) as Json, "formatVersion", "requestDigest", "cases");

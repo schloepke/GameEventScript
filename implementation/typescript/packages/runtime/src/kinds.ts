@@ -46,6 +46,20 @@ export const GesBytecodeTypeKind = {
     map: 0x22,
     /** A built-in Series. */
     series: 0x31,
+    /** An Instant. */
+    instant: 0x40,
+    /** A DateTime. */
+    dateTime: 0x41,
+    /** A Date. */
+    date: 0x42,
+    /** A Time. */
+    time: 0x43,
+    /** A YearWeek. */
+    yearWeek: 0x44,
+    /** A YearMonth. */
+    yearMonth: 0x45,
+    /** A Duration. */
+    duration: 0x46,
     /** A Record. */
     custom: 0xff,
 } as const;
@@ -78,6 +92,13 @@ export const enum Kind {
     Dice = 0x21,
     Map = 0x22,
     Series = 0x31,
+    Instant = 0x40,
+    DateTime = 0x41,
+    Date = 0x42,
+    Time = 0x43,
+    YearWeek = 0x44,
+    YearMonth = 0x45,
+    Duration = 0x46,
     Record = 0xff,
     FloatRange = 0x10a,
 }

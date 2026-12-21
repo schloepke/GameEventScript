@@ -16,6 +16,7 @@ import {
     GesValue,
     GesBytecodeTypeKind as Kinds,
 } from "../../packages/runtime/src/index.js";
+import { readDate, readDateTime, readDuration, readInstant, readTime, readYearMonth, readYearWeek } from "../../packages/runtime/src/time.js";
 
 /** A parsed JSON value of the request. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -26,6 +27,22 @@ export type JsonObject = { [key: string]: Json };
 export class TransportError extends Error {}
 
 const typeName = /^:[A-Z][A-Za-z0-9]*(?:_[A-Z][A-Za-z0-9]*)*$/;
+
+// The date and time transports `{"type": ":Date", "value": "2026-12-16"}`, read with the full ISO reader as the C# adapter does.
+const temporals: Record<string, (text: string) => GesValue | undefined> = {
+    ":Instant": (text) => present(readInstant(text), GesValue.instant),
+    ":DateTime": (text) => present(readDateTime(text), GesValue.dateTime),
+    ":Date": (text) => present(readDate(text), GesValue.date),
+    ":Time": (text) => present(readTime(text), GesValue.time),
+    ":YearWeek": (text) => present(readYearWeek(text), GesValue.yearWeek),
+    ":YearMonth": (text) => present(readYearMonth(text), GesValue.yearMonth),
+    ":Duration": (text) => present(readDuration(text), GesValue.duration),
+};
+const temporalNames = [":Instant", ":DateTime", ":Date", ":Time", ":YearWeek", ":YearMonth", ":Duration"];
+
+function present<T>(value: T | undefined, make: (value: T) => GesValue): GesValue | undefined {
+    return value === undefined ? undefined : make(value);
+}
 
 /** Requires an object with exactly the given fields. */
 export function fields(value: Json | undefined, ...names: string[]): JsonObject {
@@ -203,6 +220,12 @@ export function decode(raw: Json | undefined): GesValue {
         case ":Dice":
             return GesValue.dice(array(value["rolls"]).map(positiveRoll));
     }
+    const temporal = typeof type === "string" && Object.hasOwn(temporals, type) ? temporals[type]! : undefined;
+    if (temporal !== undefined) {
+        const read = temporal(text(value["value"]));
+        if (read === undefined) throw new TransportError("Invalid " + (type as string).slice(1) + " text.");
+        return read;
+    }
     throw new TransportError("Unsupported runtime value transport.");
 }
 
@@ -322,6 +345,17 @@ export function encode(value: GesValue): Json {
         }
         case Kinds.message:
             return { type: ":Message", message: encodeMessage(value.messageValue!) };
+        case Kinds.instant:
+        case Kinds.dateTime:
+        case Kinds.date:
+        case Kinds.time:
+        case Kinds.yearWeek:
+        case Kinds.yearMonth:
+        case Kinds.duration:
+            return {
+                type: temporalNames[value.valueKind - Kinds.instant]!,
+                value: String(value.instantValue ?? value.dateTimeValue ?? value.dateValue ?? value.timeValue ?? value.yearWeekValue ?? value.yearMonthValue ?? value.durationValue),
+            };
         case Kinds.custom:
         case Kinds.map: {
             const map = value.asMap!;

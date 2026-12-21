@@ -115,7 +115,6 @@ public enum GesSchemaGenerator {
         }
         try checkMessageSuffix(options.messageSuffix)
         var layout = try GesSchemaLayoutBuilder.build(set, roots: roots, parameters: parameters, messageSuffix: options.messageSuffix)
-        for type in layout.types { try refuseTemporal(type.fields) }
         // TypeScript code binds a network from its layout, which holds the store views as further roots; the code declares them too.
         var networkLayout: String?
         if options.language == .typescript && !layout.networks.isEmpty {
@@ -262,7 +261,6 @@ public enum GesSchemaGenerator {
         }
         if options.language == .typescript { try GesTypeScriptModelEmitter.checkModelOptions(options) }
         var layout = try GesModelLayoutBuilder.build(set, roots: roots, messageSuffix: options.messageSuffix)
-        for type in layout.types { try refuseTemporal(type.fields) }
         if !options.useModels.isEmpty { try useModels(set, &layout, options) }
         // Reading documents converts through the plain values, and stores read documents.
         var effective = options
@@ -338,30 +336,6 @@ public enum GesSchemaGenerator {
     }
 
     // The suffix continues a type name in C# and Swift: ASCII letters, digits and underscores.
-    // Code for date and time fields is not generated yet; their layouts describe them (specs/Schemas.md#date-and-time).
-    private static func refuseTemporal(_ fields: [GesLayoutField]) throws(GesGeneratorError) {
-        for field in fields {
-            let encoding = field.encoding
-            if encoding.kind == .temporal { throw temporal(encoding.temporalKind, field.path) }
-            if let element = encoding.element { try refuseTemporal([element]) }
-            try refuseTemporal(encoding.alternatives)
-            try refuseTemporal(encoding.idFields)
-        }
-    }
-
-    private static func refuseTemporal(_ fields: [GesModelField]) throws(GesGeneratorError) {
-        for field in fields {
-            let value = field.value
-            if value.kind == .temporal { throw temporal(value.temporal, field.path) }
-            if let element = value.element { try refuseTemporal([element]) }
-            try refuseTemporal(value.alternatives)
-        }
-    }
-
-    private static func temporal(_ kind: GesSchemaTypeKind, _ path: String) -> GesGeneratorError {
-        GesGeneratorError(GesGeneratorError.unsupported, "Generated code does not support the \(kind.rawValue) at '\(path)' yet; `ges schema layout` describes date and time fields.")
-    }
-
     private static func checkMessageSuffix(_ suffix: String) throws(GesGeneratorError) {
         for character in suffix.unicodeScalars where !(("A"..."Z").contains(character) || ("a"..."z").contains(character) || ("0"..."9").contains(character) || character == "_") {
             throw GesGeneratorError(GesGeneratorError.usage, "The message suffix '\(suffix)' is no identifier part; use ASCII letters, digits and underscores.")

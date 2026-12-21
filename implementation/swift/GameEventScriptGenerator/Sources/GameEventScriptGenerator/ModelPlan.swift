@@ -177,7 +177,7 @@ enum GesModelPlanner {
         switch value.kind {
         case .boolean, .number: .scalar
         case .tag where value.closedTag: .scalar
-        case .tag, .text, .bytes, .dice, .point, .vector: .plain
+        case .tag, .text, .bytes, .dice, .point, .vector, .temporal: .plain
         case .handle: .handle
         default: .nested
         }
@@ -532,7 +532,7 @@ enum GesModelPlanner {
         case .number: return decimal(fallback.value, value.type == "Percentage" ? 2 : 0)
         case .boolean: return fallback.boolean ? "true" : "false"
         case .tag: return "#" + fallback.value
-        case .text: return describeText(fallback.value)
+        case .text: return value.kind == .temporal ? "'" + fallback.value + "'" : describeText(fallback.value)
         case .record:
             if fallback.entries.isEmpty { return "[:]" }
             let fields = layout.type(value.schema).fields
@@ -644,6 +644,23 @@ enum GesModelPlanner {
             text += ":Nothing"
         case .temporal:
             text += ":" + value.temporal.rawValue
+            if value.temporal == .duration && value.durationForm != .full { text += " " + GesSchemaLayoutJson.durationFormName(value.durationForm) }
+            if let lower = value.temporalLower, let upper = value.temporalUpper {
+                text += " between '" + temporalText(value.temporal, lower) + "' and '" + temporalText(value.temporal, upper) + "'"
+            }
+        }
+    }
+
+    // The canonical text of a count, as the runtime's schema rules write it; a Duration's count is an exact Duration's milliseconds.
+    private static func temporalText(_ kind: GesSchemaTypeKind, _ count: Int64) -> String {
+        switch kind {
+        case .instant: GesTemporalText.writeInstant(count)
+        case .dateTime: GesTemporalText.writeDateTime(count)
+        case .date: GesTemporalText.writeDate(count)
+        case .time: GesTemporalText.writeTime(count)
+        case .yearWeek: GesTemporalText.writeYearWeek(count)
+        case .yearMonth: GesTemporalText.writeYearMonth(count)
+        default: GesTemporalText.writeDuration(0, 0, count)
         }
     }
 

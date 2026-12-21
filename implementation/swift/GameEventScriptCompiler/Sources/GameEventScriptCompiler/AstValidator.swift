@@ -314,6 +314,24 @@ final class GesAstValidator {
                 report("validate.unknownHandleType", d.location, symbol: d.name, kind: .type, message: "Handle type '\(d.name)' is not declared.")
             }
             warnUnreachable(d.statements)
+            if let type = handleTypes[String(d.name.dropFirst())], !type.isInternal { refusals(d.statements, type) }
+        }
+    }
+
+    // Each refusal's place names a place of the handler's type's state (specs/Language.md#refusing-at-places).
+    private func refusals(_ list: [GesStatement], _ type: GesHandleType) {
+        for statement in list {
+            switch statement.kind {
+            case .refusal(_, let place?, _):
+                if case .failure(let error) = GesVerbPaths.refusalTemplate(type, place, statement.location) {
+                    report(GesDiagnosticCodes.validateInvalidRefusal, statement.location, symbol: place[0].name, kind: .variable, message: error.message)
+                }
+            case .condition(_, let then, let otherwise):
+                refusals(then, type)
+                refusals(otherwise, type)
+            case .loop(_, _, _, let body): refusals(body, type)
+            default: break
+            }
         }
     }
 
@@ -447,6 +465,9 @@ final class GesAstValidator {
             }
         case .verb(let verb, let path, let value): self.verb(verb, path, value, s.location, scope.types)
         case .decision: break
+        case .refusal(let entry, let place, _):
+            expression(entry, scope.types)
+            for step in place ?? [] { if let index = step.index { expression(index, scope.types) } }
         }
     }
 

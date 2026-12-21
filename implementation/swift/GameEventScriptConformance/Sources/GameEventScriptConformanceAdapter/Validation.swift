@@ -26,12 +26,6 @@ enum Validation {
         }
     }
 
-    /// Whether a case requires an optional capability of `pendingCapabilities`, which this port does not implement yet.
-    static func pending(_ test: Input) -> Bool {
-        guard let optional = test["requires"]?["optional"]?.arrayValue else { return false }
-        return optional.contains { $0.stringValue.map(pendingCapabilities.contains) ?? false }
-    }
-
     static func batch(_ input: Input, measuring: Bool) throws {
         try fields(input, ["formatVersion", "requestDigest", "cases"])
         let digest = try input.text("requestDigest")
@@ -44,7 +38,6 @@ enum Validation {
             try require(!id.isEmpty && ids.insert(id).inserted)
             let kind = try test.text("kind")
             try require(kinds.contains(kind) && (!measuring || kind == "scriptApi"))
-            if pending(test) { continue }
             var fields = ["id", "kind", "sources", "compile", "requires"]
             // A handle setup is optional for compiler, loading and script cases.
             if let store = test["handles"] {

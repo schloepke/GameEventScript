@@ -419,8 +419,6 @@ detail when there are any.
 gesBlock: case
 id: refusal-compiles
 kind: bytecode
-requires:
-  optional: [change-refusals]
 sources:
   - name: refusal-compiles.ges
     program: main
@@ -466,8 +464,6 @@ A place whose name the state's record lacks is `validate.invalidRefusal`.
 ```yaml
 gesBlock: case
 id: refusal-unknown-field
-requires:
-  optional: [change-refusals]
 sources:
   - name: refusal-unknown-field.ges
     program: main
@@ -506,8 +502,6 @@ A computed field is no place a change request writes, so naming it is `validate.
 ```yaml
 gesBlock: case
 id: refusal-computed-field
-requires:
-  optional: [change-refusals]
 sources:
   - name: refusal-computed-field.ges
     program: main
@@ -546,8 +540,6 @@ A place that goes on below a List without naming one of its elements is `validat
 ```yaml
 gesBlock: case
 id: refusal-through-list
-requires:
-  optional: [change-refusals]
 sources:
   - name: refusal-through-list.ges
     program: main
@@ -586,8 +578,6 @@ A place in a type without a state is `validate.invalidRefusal`; the whole entry 
 ```yaml
 gesBlock: case
 id: refusal-without-state
-requires:
-  optional: [change-refusals]
 sources:
   - name: refusal-without-state.ges
     program: main

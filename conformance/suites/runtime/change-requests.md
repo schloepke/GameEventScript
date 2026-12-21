@@ -1999,8 +1999,6 @@ it. A place on an entry no operation is on makes the validator throw, so the req
 ```yaml
 gesBlock: case
 id: native-place-issues
-requires:
-  optional: [change-refusals]
 sources:
   - name: native-place-issues.ges
     program: main

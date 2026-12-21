@@ -894,17 +894,16 @@ handles:
 | `access` | mapping of type names without `@` to `writable`, `acceptsChanges`, `readOnly` or `cached` | no | the [access marks](../Language.md#ownership) the compiler is told; unmarked types are unknown |
 | `validators` | mapping of type names without `@` to decisions | no | native [change validators](../HostRuntime.md#change-requests): `accept`, `undecided` (no decision), `fail` (throws) or `{ reject, detail, issues }`; only `scriptApi` cases |
 | `participants` | mapping of type names without `@` to decisions | no | native change participants of read-only types: `accept`, `later` (leaves the request pending), `fail` or `{ reject, detail, issues }`; only `scriptApi` cases |
-
-The `issues` of a validator's or participant's decision are either `{ operation, detail }` items or, in a case that
-requires the optional capability `change-refusals`, `{ entry, path, detail }` items: issues at
-[places](../HostRuntime.md#issues-at-places), `entry` a handle text and `path` a [change path](../HostRuntime.md#change-paths)
-(absent for the whole entry), which the adapter maps through the request's `IssuesAt` (Swift `issues(at:)`) when it
-decides; one list uses one form.
 | `changeTimeoutMicroseconds` | canonical nonnegative Int64 decimal string | no | how long a request stays pending; default `"0"`, no timeout; only `scriptApi` cases |
 | `compensationWindowMicroseconds` | canonical nonnegative Int64 decimal string | no | the host's [compensation window](../HostRuntime.md#compensation); default `"0"`, keeps nothing; only `scriptApi` cases |
 | `leases` | a mapping with a lease `type` without `@`, an optional `maxPerSession` and the `policy` of a [`schemaApi` case with leases](#schemaapi) | no | the host's [leases](../HostRuntime.md#leases-in-a-host) of that type, its only source, with the case's clock and session numbers of its own; only `scriptApi` cases |
 | `routes` | mapping of type names without `@` to route names | no | change routes of types another host owns: the adapter's route records each send under its name, a route named `fail` throws, and a route named `subscribed` keeps the whole store of its types current like a [static subscription](../Network.md#static-subscriptions), so it covers every watch; a routed type keeps a resolver only as a cache (`caches`) and has no source, validator or participant; only `scriptApi` cases |
 | `listeners` | mapping of type names without `@` to `record`, `fail` or a non-empty list of them | no | [store listeners](../HostRuntime.md#store-listeners) of owned types, one per mode in list order: `record` records each call as a `storeChanges` item, `fail` also throws; not for routed or cached types; only `scriptApi` cases |
+
+The `issues` of a validator's or participant's decision are either `{ operation, detail }` items or `{ entry, path,
+detail }` items: issues at [places](../HostRuntime.md#issues-at-places), `entry` a handle text and `path` a
+[change path](../HostRuntime.md#change-paths) (absent for the whole entry), which the adapter maps through the request's
+`IssuesAt` (Swift `issues(at:)`) when it decides; one list uses one form.
 
 Each answer names one object by the handle's text form and has exactly one of `document` (GES document text, read
 against the state schema), `record` (a data literal of the state record), `model` (a data literal of the state as the

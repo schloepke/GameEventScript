@@ -312,8 +312,9 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
     }
 
     // A scripted decision: `accept`, the word for no decision, or `{ reject, detail, issues }`; a validator or participant that
-    // fails throws.
-    fileprivate static func decision(_ raw: Input, _ none: String?) throws -> GesChangeDecision? {
+    // fails throws. Issues at places, `[{ entry, path, detail }]`, map through the request's issues(at:); without a request they
+    // are only checked.
+    fileprivate static func decision(_ raw: Input, _ none: String?, _ request: GesChangeRequest? = nil) throws -> GesChangeDecision? {
         if let word = raw.stringValue {
             if word == "accept" { return .accept }
             if let none, word == none || word == "fail" { return nil }
@@ -325,7 +326,25 @@ final class AdapterChanges: GesChangeAnswerSink, GesCompensationSink {
             throw ConformanceExecutionError.invalidInput("A rejection has a reason.")
         }
         if let detail = raw["detail"], detail.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid rejection detail.") }
-        return try GesChangeDecision.reject(reason, detail: raw["detail"]?.stringValue, issues: parseIssues(raw))
+        let issues: [GesChangeIssue]
+        if let places = try placeIssues(raw) {
+            issues = try request?.issues(at: places) ?? []
+        } else {
+            issues = try parseIssues(raw)
+        }
+        return try GesChangeDecision.reject(reason, detail: raw["detail"]?.stringValue, issues: issues)
+    }
+
+    // The issues of a scripted decision at places, `[{ entry, path, detail }]`; nil when they name operations.
+    private static func placeIssues(_ decision: Input) throws -> [GesChangePlaceIssue]? {
+        guard let list = decision["issues"]?.arrayValue, list.allSatisfy({ $0["entry"] != nil }) else { return nil }
+        return try list.map { item in
+            try Validation.fields(item, ["entry"], optional: ["path", "detail"])
+            guard let entry = item["entry"]?.stringValue else { throw ConformanceExecutionError.invalidInput("Invalid change issue at a place.") }
+            if let path = item["path"], path.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid change issue at a place.") }
+            if let detail = item["detail"], detail.stringValue == nil { throw ConformanceExecutionError.invalidInput("Invalid change issue at a place.") }
+            return try GesChangePlaceIssue(entry: GesHandle(parsing: entry), path: item["path"]?.stringValue, detail: item["detail"]?.stringValue)
+        }
     }
 
     fileprivate static func encode(_ proposal: GesChangeProposal) throws -> [String: Any] {
@@ -417,7 +436,7 @@ private final class ScriptedValidator: GesChangeValidator {
 
     func validate(_ typeName: String, request: GesChangeRequest) throws -> GesChangeDecision? {
         if decision.stringValue == "fail" { throw ScriptedChangeError(description: "The scripted validator fails.") }
-        return try AdapterChanges.decision(decision, "undecided")
+        return try AdapterChanges.decision(decision, "undecided", request)
     }
 }
 
@@ -434,7 +453,7 @@ private final class ScriptedParticipant: GesChangeParticipant {
     func decide(_ proposal: GesChangeProposal) throws -> GesChangeDecision? {
         owner.proposals.append(try AdapterChanges.encode(proposal))
         if decision.stringValue == "fail" { throw ScriptedChangeError(description: "The scripted participant fails.") }
-        let result = try AdapterChanges.decision(decision, "later")
+        let result = try AdapterChanges.decision(decision, "later", proposal.request)
         if let result, result.accepted {
             try owner.handles!.apply(owner.host!, proposal.changes)
         } else if result == nil {

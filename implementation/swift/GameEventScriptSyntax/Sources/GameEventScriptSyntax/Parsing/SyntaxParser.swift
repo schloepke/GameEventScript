@@ -781,6 +781,33 @@
         if reject && currentKind == .tag { advance() }
     }
 
+    // Inside a change request handler, `refuse` starts a statement when an operand follows it on its line, as a verb does:
+    // `refuse <entry> [at <place>] [with #detail]` (specs/Language.md#refusing-at-places). Elsewhere it remains a name.
+    func isRefusalStatementStart() -> Bool {
+        inChangeRequest && currentKind == .identifier && current.text == "refuse" && Self.verbOperandKinds.contains(tokens[index + 1].kind)
+    }
+
+    // The place names fields of the state from the handler's type on; each index is an expression.
+    func refusalStatement() throws {
+        advanceKeyword()
+        _ = try expression()
+        if matchWord("at") {
+            newlines()
+            repeat {
+                try expect(.identifier)
+                role(.member)
+                guard match(.leftBracket) else { continue }
+                newlines()
+                _ = try expression()
+                newlines()
+                try expect(.rightBracket)
+            } while match(.dot)
+        }
+        guard match(.with) else { return }
+        newlines()
+        try expect(.tag)
+    }
+
     func handlerDeclaration() throws {
         try expect(.on)
         newlines()
@@ -870,6 +897,8 @@
             startNode(.assemblyBlock)
         } else if isDecisionStatementStart() {
             startNode(.decisionStatement)
+        } else if isRefusalStatementStart() {
+            startNode(.refusalStatement)
         } else if currentKind == .keywordRandom && peekKind() == .with {
             startNode(.seededRandomStatement)
         } else if isVerbStatementStart() {
@@ -895,6 +924,8 @@
             try assemblyBlock()
         } else if isDecisionStatementStart() {
             decisionStatement()
+        } else if isRefusalStatementStart() {
+            try refusalStatement()
         } else if currentKind == .emit || currentKind == .publish {
             if peek().isIdentifier("after") || peek().isIdentifier("every") || peek().kind == .on {
                 advance()

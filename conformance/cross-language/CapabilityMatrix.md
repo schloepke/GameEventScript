@@ -43,7 +43,6 @@ Runtime checks also verify interoperability with C# compiler output.
 | Optional | `change-bases` | ✅ | ↪ | ✅ | ✅ | ○ | ○ | ○ | ○ |
 | Optional | `lazy-records` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
 | Optional | `message-derivation` | ✅ | ↪ | ✅ | — | ○ | ○ | ○ | ○ |
-| Optional | `change-refusals` | ✅ | ↪ | ○ | — | ○ | ○ | ○ | ○ |
 
 The TypeScript column is the client subset in `implementation/typescript`: a dash
 marks a capability outside it, which its adapter does not advertise, so the runner

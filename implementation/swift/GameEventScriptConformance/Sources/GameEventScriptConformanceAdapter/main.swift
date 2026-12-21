@@ -10,9 +10,6 @@ let capabilities = [
     "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records",
     "message-derivation",
 ]
-// Optional capabilities the C# reference has and this port gains in a following phase: a case that requires one is neither
-// validated nor run, and the runner reports it skipped. UI-14 phase B implements change-refusals and empties this list.
-let pendingCapabilities: Set<String> = ["change-refusals"]
 let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "externalTypeApi", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi"]
 let identity = ["id": "swift", "version": "development"]
 let maxBytes = 32 * 1024 * 1024
@@ -63,7 +60,6 @@ do {
             let id = try test.text("id")
             guard observations[id] == nil else { throw ConformanceExecutionError.invalidInput("Duplicate case") }
             let kind = try test.text("kind")
-            if Validation.pending(test) { continue }
             do {
                 if let provider {
                     observations[id] = try provider.observation(test)

@@ -1241,7 +1241,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   goes on; `accept` with collected issues rejects with `#refused` and no detail, `reject` keeps its detail, and the host
   maps each issue to the operations whose paths contain the place or lie inside it, else to the nearest one on the
   entry (specs/HostRuntime.md#issues-at-places); an entry the request does not change is `#undecided`. Native
-  validators and participants map places the same way with C# `GesChangeRequest.IssuesAt` and `GesChangePlaceIssue`.
+  validators and participants map places the same way with `GesChangeRequest.IssuesAt` (Swift `issues(at:)`) and
+  `GesChangePlaceIssue`.
   Handlers cannot change stores, send, cancel or draw random values
   (`validate.forbiddenInChangeRequest`), must decide on every path (`validate.undecidedChangeRequest`), and each type
   has at most one (`validate.duplicateChangeRequestHandler`, `validate.invalidChangeRequestHandler`, at load

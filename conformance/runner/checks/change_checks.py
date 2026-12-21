@@ -474,8 +474,3 @@ def compare(exp, obs, value, check):
         check('/loadOrphans', exp['loadOrphans'], observed_load_orphans)
     if 'leases' in exp:
         check('/leases', exp['leases'], observed_leases)
-
-
-def at_places(decisions):
-    """Whether a scripted native decision names its issues at places, which needs the optional capability change-refusals."""
-    return any(isinstance(item, dict) and any('entry' in issue for issue in item.get('issues', [])) for item in decisions.values())

@@ -239,6 +239,42 @@ enum GesVerbPaths {
         preconditionFailure("A nested path has steps.")
     }
 
+    // The template of a refusal's place in the state of an external type (specs/Language.md#refusing-at-places), its names with
+    // `[]` for each index, as a verb's place inside a field spells it; an error when the state has no such place, the place names
+    // a computed field or goes through anything but records and single List elements, or it has too many parts.
+    static func refusalTemplate(_ type: GesHandleType, _ place: [GesRefusalStep], _ location: GesSourceLocation) -> Result<String, GesVerbPathError> {
+        guard type.stateRecord(at: []) != nil else { return .failure(.init("'@\(type.name)' has no state, so a refusal names no place in it.")) }
+        var text = ""
+        var parts = 0
+        for (position, step) in place.enumerated() {
+            guard let record = type.stateRecord(at: place[..<position].map(\.name)) else {
+                return .failure(.init("'\(place[position - 1].name)' holds no record, so a refusal's place cannot go on to '\(step.name)'."))
+            }
+            guard let found = record.fields.first(where: { $0.name == step.name }) else {
+                return .failure(
+                    .init(
+                        record.computed.contains(step.name)
+                            ? "'\(step.name)' is computed by its record, so no change request writes it and no refusal names it."
+                            : "':\(record.name)' has no field '\(step.name)'."
+                    )
+                )
+            }
+            let field = field(found, location)
+            if step.index != nil && !field.isTypedList { return .failure(.init("'\(step.name)' is no bounded List, so it has no elements.")) }
+            text += (position == 0 ? "" : ".") + step.name
+            parts += step.index == nil ? 1 : 2
+            if step.index != nil { text += "[]" }
+            if position == place.count - 1 {
+                let most = GesCompilerSupport.maxChangePathParts
+                return parts > most ? .failure(.init("A refusal's place has at most \(most) names and indexes of the state, and this one has \(parts).")) : .success(text)
+            }
+            if field.isTypedList && step.index == nil {
+                return .failure(.init("'\(step.name)' is a List, so a refusal's place names one of its elements, such as '\(step.name)[1].\(place[position + 1].name)'."))
+            }
+        }
+        preconditionFailure("A refusal's place has steps.")
+    }
+
     private static func tooLong(_ parts: Int) -> GesVerbPathError? {
         let most = GesCompilerSupport.maxChangePathParts
         return parts > most ? .init("A verb path has at most \(most) names and indexes of the state, and this one has \(parts).") : nil

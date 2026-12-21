@@ -39,6 +39,9 @@ final class GesInternalStore: GesHandleResolver {
     // stored fields leave out; nil when none has any.
     private var computed: [String: [GesSchemaComputedFieldInfo]]?
 
+    // Whether a schema the state reaches computes fields, which a script's read of a state adds.
+    var hasComputed: Bool { computed != nil }
+
     let type: GesHandleType
     // The canonical hash of the declaration the store was created for; a Program that declares the type again must match it.
     let hash: UInt64

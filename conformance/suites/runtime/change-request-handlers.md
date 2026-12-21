@@ -493,8 +493,6 @@ place is any expression.
 ```yaml
 gesBlock: case
 id: handler-refuses-at-places
-requires:
-  optional: [change-refusals]
 sources:
   - name: handler-refuses-at-places.ges
     program: main
@@ -635,8 +633,6 @@ changes names its entry as its change does. The remembered handle's block takes 
 ```yaml
 gesBlock: case
 id: refusal-undecided
-requires:
-  optional: [change-refusals]
 sources:
   - name: refusal-undecided.ges
     program: main
@@ -738,8 +734,6 @@ so a rule can name a count.
 ```yaml
 gesBlock: case
 id: handler-reads-computed-fields
-requires:
-  optional: [change-refusals]
 sources:
   - name: handler-reads-computed-fields.ges
     program: main

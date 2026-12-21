@@ -66,6 +66,10 @@ and ANSI text preservation.
 ```
 
 ```highlight
+{"name":"change request refusals","language":"ges","source":"on changeRequest(request) for @P {\n  for change in request.changes { refuse change at steps[1].name with #empty }\n  accept\n}\non Check(refuse) { emit Out(value: refuse) }\n","expect":[{"text":"refuse","kind":"keyword"},{"text":"at","kind":"keyword"},{"text":"with","kind":"keyword"},{"text":"steps","kind":"identifier"},{"text":"name","kind":"identifier"},{"text":"#empty","kind":"tag"},{"text":"accept","kind":"keyword"},{"text":"refuse","occurrence":1,"kind":"identifier"},{"text":"refuse","occurrence":2,"kind":"identifier"}],"diagnostics":[]}
+```
+
+```highlight
 {"name":"zero-width end and embedded block","language":"gesa","source":".segment source \"bot.ges\"\nlet x be 42\n.region-end \"source\"\n.segment code\nLoadInteger r1, #42\n","expect":[{"text":".segment","kind":"keyword"},{"text":"let","kind":"keyword"},{"text":"42","kind":"number"},{"text":"LoadInteger","kind":"keyword"},{"text":"r1","kind":"register"},{"text":"#42","kind":"number"}]}
 ```
 

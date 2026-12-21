@@ -103,6 +103,11 @@ struct GesAstOptimizer {
             guard optimizedPath != nil || optimizedValue != nil else { return nil }
             kind = .verb(verb, optimizedPath ?? path, optimizedValue ?? value)
         case .decision: return nil
+        case .refusal(let entry, let place, let detail):
+            let optimizedEntry = changed(entry)
+            let optimizedPlace = place.flatMap { steps in Self.changedMap(steps) { step in step.index.flatMap(changed).map { GesRefusalStep(name: step.name, index: $0) } } }
+            guard optimizedEntry != nil || optimizedPlace != nil else { return nil }
+            kind = .refusal(optimizedEntry ?? entry, optimizedPlace ?? place, detail)
         }
         return .init(kind: kind, location: s.location)
     }

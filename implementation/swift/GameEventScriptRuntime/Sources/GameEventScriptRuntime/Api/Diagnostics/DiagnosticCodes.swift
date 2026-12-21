@@ -109,6 +109,10 @@ public enum GesDiagnosticCodes {
     /// change requests for: an internal type, or one marked read only or accepting changes.
     public static let validateInvalidChangeRequestHandler = "validate.invalidChangeRequestHandler"
 
+    /// The place of a `refuse` in a change request handler is no place of its type's state: a name the record lacks, a
+    /// computed field, a step through anything but a record or one List element, more than 16 parts, or a type without a state.
+    public static let validateInvalidRefusal = "validate.invalidRefusal"
+
     /// A warning, not an error: no path reaches a statement, such as one after `accept` or `reject` in the same block.
     public static let validateUnreachableStatement = "validate.unreachableStatement"
 

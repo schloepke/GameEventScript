@@ -61,6 +61,7 @@ extension GesCompiler {
         case .loop(_, let sequence, _, let body): return mayMention(sequence, name) || mayMention(body, name)
         case .seeded(let seed, let body): return mayMention(seed, name) || mayMention(body, name)
         case .decision: return false
+        case .refusal(let entry, let place, _): return mayMention(entry, name) || (place ?? []).contains { mayMention($0.index, name) }
         case .transaction(_, let key, let body, _): return mayMention(key, name) || mayMention(body, name)
         case .verb(_, let path, let value): return mayMention(path, name) || mayMention(value, name)
         case .assembly: return true

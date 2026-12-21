@@ -82,8 +82,7 @@ class ChangeCheckTests(unittest.TestCase):
     def test_native_decisions_name_issues_at_places(self):
         places = [{'entry': '@Target:3', 'path': 'card.displayName', 'detail': 'empty'}, {'entry': '@Target:3'}]
         decided = change_checks.decisions({'Target': {'reject': 'refused', 'issues': places}}, change_checks.VALIDATOR_DECISIONS, 'validators')
-        self.assertTrue(change_checks.at_places(decided))
-        self.assertFalse(change_checks.at_places({'Target': {'reject': 'refused', 'issues': [{'operation': 0}]}}))
+        self.assertEqual(places, decided['Target']['issues'])
         for broken in ([{'entry': 'Target:3'}], [{'entry': '@Target:3', 'path': 'tags[0]'}], [{'entry': '@Target:3', 'detail': 'Bad'}],
                        [{'entry': '@Target:3', 'operation': 0}], [{'entry': '@Target:3'}, {'operation': 0}]):
             with self.subTest(broken=broken), self.assertRaises(InvalidDocument):

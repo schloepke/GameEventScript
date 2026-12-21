@@ -353,7 +353,7 @@
         }
 
         // Whether every path through the statements ends in `accept` or `reject`: one statement that decides suffices,
-        // an `if` decides only with an `else` and when all of its branches decide, and a loop never decides.
+        // an `if` decides only with an `else` and when all of its branches decide, and a loop or a `refuse` never decides.
         static func decides(_ block: GesSyntaxNode) -> Bool { block.children.contains { statementDecides($0) } }
 
         static func statementDecides(_ statement: GesSyntaxNode) -> Bool {
@@ -406,6 +406,9 @@
                 elements(node, shadow, validate: true, shadow: true)
             case .expressionStatement: elements(node, shadow, validate: true, shadow: true)
             case .decisionStatement: break
+            case .refusalStatement:
+                // The entry and the indexes are expressions; the place's names are fields of the state.
+                elements(node, shadow, validate: true, shadow: true)
             case .verbStatement:
                 if transactionDepth == 0 && !changeRequest { report(verbOutsideTransaction, "A store verb is written only inside a transaction block", nil, .variable, span(node)) }
                 elements(node, shadow, validate: true, shadow: true)

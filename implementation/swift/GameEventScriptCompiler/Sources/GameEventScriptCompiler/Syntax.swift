@@ -252,6 +252,12 @@ struct GesSelector {
     var location: GesSourceLocation?
 }
 
+// One step of a refusal's place: a field of the state and, with an index expression, one element of its List.
+struct GesRefusalStep {
+    let name: String
+    var index: GesExpression?
+}
+
 struct GesStatement {
     indirect enum Kind {
         case assembly(GesAssembly)
@@ -267,6 +273,9 @@ struct GesStatement {
         case verb(GesVerbKind, GesExpression, GesExpression?)
         // `accept`, `reject` or `reject #detail` in a change request handler, which ends the handler with its decision.
         case decision(Bool, String?)
+        // `refuse <entry> [at <place>] [with #detail]` in a change request handler (specs/Language.md#refusing-at-places), which
+        // collects one issue; the place is nil for the whole entry.
+        case refusal(GesExpression, [GesRefusalStep]?, String?)
     }
 
     let kind: Kind

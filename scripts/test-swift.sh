@@ -131,9 +131,8 @@ run_conformance() {
     swift_test Conformance GameEventScriptConformance "$ges_scratch" release
     # Debug frames are several times larger, so the nesting limits must also fit the 512 KB stack there.
     swift_test Conformance GameEventScriptConformance "$ges_root/artifacts/swift/conformance-debug" debug --filter CompilerStackDepthTests
-    # UI-14 phase B removes this: until then the Swift port skips the cases that need change-refusals.
     ges_step "python3 conformance runner --kind supported" python3 "$ges_root/conformance/runner/main.py" run --kind supported \
-        --allow-skip change-refusals --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
+        --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
         --adapter "$ges_scratch/release/ges-conformance-adapter"
     ges_step "python3 test-performance-correctness.py" python3 "$ges_root/scripts/test-performance-correctness.py" \
         --profile swift-6.4-release-macos27-arm64-m3max \

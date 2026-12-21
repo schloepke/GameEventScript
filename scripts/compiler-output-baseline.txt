@@ -1,9 +1,1 @@
 # case	program	debug	verdict; regenerate with scripts/compare-compiler-output.py --update-baseline
-compile.change-request-handlers/refusal-compiles	main	debug	diagnostics
-compile.change-request-handlers/refusal-computed-field	main	debug	diagnostics
-compile.change-request-handlers/refusal-through-list	main	debug	diagnostics
-compile.change-request-handlers/refusal-unknown-field	main	debug	diagnostics
-compile.change-request-handlers/refusal-without-state	main	debug	diagnostics
-runtime.change-request-handlers/handler-reads-computed-fields	main	debug	diagnostics
-runtime.change-request-handlers/handler-refuses-at-places	main	debug	diagnostics
-runtime.change-request-handlers/refusal-undecided	main	debug	diagnostics

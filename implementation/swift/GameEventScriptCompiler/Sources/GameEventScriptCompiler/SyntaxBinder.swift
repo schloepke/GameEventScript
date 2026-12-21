@@ -651,8 +651,37 @@ final class GesSyntaxBinder {
             let accept = try c.advance().text == "accept"
             let detail = !accept && c.is(.tag) ? String(try c.advance().text.dropFirst()) : nil
             return .decision(accept, detail)
+        case .refusalStatement: return try refusalStatement(&c)
         default: throw Mismatch(token: node.firstToken)
         }
+    }
+
+    func refusalStatement(_ c: inout Cursor) throws -> GesStatement.Kind {
+        try c.advance()
+        let entry = try expression(&c)
+        var place: [GesRefusalStep]?
+        if try c.matchWord("at") {
+            try c.newlines()
+            var steps: [GesRefusalStep] = []
+            repeat {
+                let name = try c.expect(.identifier).text
+                var index: GesExpression?
+                if try c.match(.leftBracket) {
+                    try c.newlines()
+                    index = try expression(&c)
+                    try c.newlines()
+                    try c.expect(.rightBracket)
+                }
+                steps.append(.init(name: name, index: index))
+            } while try c.match(.dot)
+            place = steps
+        }
+        var detail: String?
+        if try c.match(.with) {
+            try c.newlines()
+            detail = String(try c.expect(.tag).text.dropFirst())
+        }
+        return .refusal(entry, place, detail)
     }
 
     func transactionStatement(_ c: inout Cursor, _ binding: String?) throws -> GesStatement.Kind {

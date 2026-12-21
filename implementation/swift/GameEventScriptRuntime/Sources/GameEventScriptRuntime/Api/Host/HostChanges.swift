@@ -491,37 +491,94 @@ extension GameEventScriptHost {
             var requestValue: GesValue?
             for instance in ordered {
                 for handler in instance.linked.changeRequestHandlers where handler.typeName == name {
-                    if requestValue == nil { requestValue = Self.changeRequestValue(request, name, changes) }
-                    let (reason, detail) = decideChangeRequest(instance.linked, handler.entryAddress, requestValue!)
+                    if requestValue == nil { requestValue = changeRequestValue(request, name, changes) }
+                    let (reason, detail, issues) = decideChangeRequest(instance.linked, handler.entryAddress, requestValue!, operations, name)
                     if reason == .none { continue }
                     storage.reject(reason, detail)
+                    for issue in issues { storage.addIssue(operations, issue) }
                     return
                 }
             }
         }
     }
 
-    // Runs one handler; `accept` returns true, `reject` false and `reject #detail` the tag.
-    private func decideChangeRequest(_ program: GesLinkedProgram, _ entryAddress: UInt16, _ requestValue: GesValue) -> (GesTransactionReason, String?) {
+    // Runs one handler; `accept` returns true, `reject` false and `reject #detail` the tag, and with issues that `refuse` collected
+    // both return the issues followed by the detail (specs/Bytecode.md#entry-tables).
+    private func decideChangeRequest(
+        _ program: GesLinkedProgram,
+        _ entryAddress: UInt16,
+        _ requestValue: GesValue,
+        _ operations: [GesChangeOperation],
+        _ typeName: String
+    ) -> (GesTransactionReason, String?, [GesChangeIssue]) {
         let boundary = context.beginHandler()
         let outcome = vm!.construct(program, entry: Int(entryAddress), arguments: [requestValue], context: context)
         _ = context.endBoundary(boundary)
-        guard case .success(let result) = outcome else { return (.undecided, nil) }
+        guard case .success(let result) = outcome else { return (.undecided, nil, []) }
         switch result.kind {
-        case .boolean: return result.asBoolean ? (.none, nil) : (.refused, nil)
-        case .tag: return (.refused, result.asText)
-        default: return (.undecided, nil)
+        case .boolean: return result.asBoolean ? (.none, nil, []) : (.refused, nil, [])
+        case .tag: return (.refused, result.asText, [])
+        case .list: return Self.refusedAtPlaces(result.asList, operations, typeName)
+        default: return (.undecided, nil, [])
         }
     }
 
-    // The handler's `request`: the changes of one type, in the key order of their handles.
-    private static func changeRequestValue(_ request: GesChangeRequest, _ typeName: String, _ changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)]) -> GesValue {
+    // The issues a handler collected, each `[entry, template, detail, index…]`, then the detail: mapped to the operations they
+    // concern (specs/HostRuntime.md#issues-at-places). An entry that is no handle of the handler's type an operation is on, an
+    // index that is no integer from 1 to 2³¹−1 or any other shape decides nothing.
+    private static func refusedAtPlaces(_ items: [GesValue], _ operations: [GesChangeOperation], _ typeName: String) -> (GesTransactionReason, String?, [GesChangeIssue]) {
+        let undecided: (GesTransactionReason, String?, [GesChangeIssue]) = (.undecided, nil, [])
+        guard items.count >= 2, let detail = tagOrNothing(items[items.count - 1]) else { return undecided }
+        var details = [String?](repeating: nil, count: operations.count)
+        var named = [Bool](repeating: false, count: operations.count)
+        for position in 0..<(items.count - 1) {
+            guard let issue = items[position].listValue, issue.count >= 3 else { return undecided }
+            let entryValue = issue[0]
+            let entry = entryValue.kind == .handle ? entryValue.handleValue : entryValue.customTypeName == "Change" ? entryValue["entry"].handleValue : nil
+            guard let entry, entry.typeName == typeName, let issueDetail = tagOrNothing(issue[2]) else { return undecided }
+            var place = GesChangePath.entry
+            var count = 0
+            if issue[1].kind == .text {
+                guard let parsed = GesChangePath.parseTemplate(issue[1].asText) else { return undecided }
+                (place, count) = parsed
+            } else if !issue[1].isNothing {
+                return undecided
+            }
+            guard issue.count == 3 + count else { return undecided }
+            var next = 3
+            let filled = place.fill {
+                let value = issue[next]
+                next += 1
+                guard let index = value.integerValue, value.unit == .none, index >= 1, index <= Int64(Int32.max) else { return nil }
+                return Int(index)
+            }
+            guard filled, GesChangePlaces.map(operations, entry, place, issueDetail, &details, &named) else { return undecided }
+        }
+        return (.refused, detail ?? nil, GesChangePlaces.issues(details, named))
+    }
+
+    // A Tag's name or nil for Nothing, wrapped; nil for any other value.
+    private static func tagOrNothing(_ value: GesValue) -> String?? {
+        if value.isNothing { return .some(nil) }
+        return value.kind == .tag ? .some(value.asText) : nil
+    }
+
+    // The handler's `request`: the changes of one type, in the key order of their handles. Their states read as a script reads a
+    // committed state, with the computed fields of every schema they reach (specs/Language.md#change-requests).
+    private func changeRequestValue(_ request: GesChangeRequest, _ typeName: String, _ changes: [(entry: GesHandle, current: GesValue, proposed: GesValue)]) -> GesValue {
+        let computing = storage.store(typeName).flatMap { $0.hasComputed ? $0.type : nil }
         let own = changes.filter { $0.entry.typeName == typeName }.sorted { $0.entry < $1.entry }
         let items = own.map { change in
-            GesValue.record(
+            var current = change.current
+            var proposed = change.proposed
+            if let computing {
+                current = Self.derived(computing, current)
+                proposed = Self.derived(computing, proposed)
+            }
+            return GesValue.record(
                 typeName: "Change",
                 keys: ["entry", "current", "proposed", "fields"],
-                values: [.handle(change.entry), change.current, change.proposed, .list(GesChangeChecker.changedFields(request, change.entry).map { .text($0) })]
+                values: [.handle(change.entry), current, proposed, .list(GesChangeChecker.changedFields(request, change.entry).map { .text($0) })]
             )
         }
         return .record(
@@ -529,6 +586,12 @@ extension GameEventScriptHost {
             keys: ["author", "transaction", "key", "changes"],
             values: [.integer(Int64(request.author)), .integer(request.transaction), request.key ?? .nothing, .list(items)]
         )
+    }
+
+    // A state with the computed fields added; an absent one stays absent.
+    private static func derived(_ type: GesHandleType, _ state: GesValue) -> GesValue {
+        if state.isNothing { return state }
+        return (try? GesHandleStates.derived(type, state)) ?? state
     }
 
     // Loads a native source's committed entry into its shadow the first time a compensation touches it, with the checks'

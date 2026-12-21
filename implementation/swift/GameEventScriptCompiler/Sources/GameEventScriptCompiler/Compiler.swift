@@ -177,6 +177,9 @@ final class GesCompiler {
     // The internal stores the running transaction block writes, in first-write order, for its normalization loops; nil
     // outside a block.
     var transactionWrites: [(type: GesHandleType, record: GesWrittenRecord)]?
+    // The list builder of the issues the running change request handler's `refuse` statements collect and the flag that is true
+    // once it holds one; nil in a handler without `refuse`.
+    var refusals: (builder: Int, refused: Int)?
 
     // Lowers the modules and declarations of a completed validation.
     init(_ validated: GesAstValidator, sources: [GesSource], options: GesCompileOptions) {
@@ -243,11 +246,32 @@ final class GesCompiler {
             let result = try expression(value, r, scope)
             r.emit(.returnValue, 0, result)
         } else {
+            // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag that says
+            // whether it holds any (specs/Bytecode.md#entry-tables); a builder may only be added to or finished, so the flag
+            // answers that. A handler without `refuse` compiles as it did before.
+            if definition.kind == "changeRequestHandler" && Self.containsRefusal(definition.statements) {
+                let refusalBuilder = r.temporary()
+                let refused = r.temporary()
+                refusals = (refusalBuilder, refused)
+                r.emit(.loadFalse, refused)
+            }
+            defer { refusals = nil }
             try statements(definition.statements, r, scope)
             r.location = definition.location
             r.emit(.returnVoid)
         }
         return r
+    }
+
+    static func containsRefusal(_ statements: [GesStatement]) -> Bool {
+        statements.contains { statement in
+            switch statement.kind {
+            case .refusal: true
+            case .condition(_, let yes, let no): containsRefusal(yes) || containsRefusal(no)
+            case .loop(_, _, _, let body): containsRefusal(body)
+            default: false
+            }
+        }
     }
 
     func recordRoutine(_ record: GesRecord) throws -> GesRoutine {

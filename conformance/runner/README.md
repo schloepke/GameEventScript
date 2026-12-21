@@ -39,11 +39,7 @@ returns observations, never expected results or a pass/fail decision.
 
 `run` selects the whole corpus. Performance is opt-in; without a measurement
 profile the 31 cases are explicitly skipped, with exit code 3. No unsupported
-case is silently filtered out. `--allow-skip CAPABILITY` (repeatable) exits 0 instead
-when every skipped case misses only the named optional capabilities; the skipped cases stay
-in the report and are named on stderr. A port uses it only for a capability it gains in a
-following phase (the Swift corpus runs pass `--allow-skip change-refusals` until UI-14 phase B).
-`validate` checks every selected kind and nested
+case is silently filtered out. `validate` checks every selected kind and nested
 execution schema before an adapter is started. `requests`/`verify` provide the
 separate correctness observation-file workflow; their default selection is the
 1,925 non-performance cases. `--kind supported` selects that same subset explicitly.

@@ -331,6 +331,24 @@ public struct GesChangeRequest {
     /// - Parameter leaseType: The lease type.
     /// - Returns: The number of the session, or 0 for a request without one.
     public func leaseSession(for leaseType: GesHandleType) -> Int64 { leaseSessions[leaseType.name] ?? 0 }
+
+    /// Maps issues at places of entries to the issues of the operations they concern (specs/HostRuntime.md#issues-at-places), by
+    /// the rule the host applies to a change request handler's `refuse`: an issue concerns each operation on its entry whose path
+    /// equals its place, lies inside it or contains it, a path-less operation containing every place, and otherwise the operation
+    /// on the entry whose path shares the most leading parts with the place, the first of equal ones. An operation keeps the
+    /// first issue that concerns it. Pass the result to ``GesChangeDecision/reject(_:detail:issues:)``.
+    ///
+    /// - Parameter places: The issues in the order they are named.
+    /// - Returns: At most one issue per operation, in ascending operation order.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when an issue names an entry no operation of the request is on.
+    public func issues(at places: [GesChangePlaceIssue]) throws(GesApiError) -> [GesChangeIssue] {
+        var details = [String?](repeating: nil, count: operations.count)
+        var named = [Bool](repeating: false, count: operations.count)
+        for place in places where !GesChangePlaces.map(operations, place.entry, place.target, place.detail, &details, &named) {
+            throw .invalidArgument("An issue at a place names an entry an operation of the request is on.")
+        }
+        return GesChangePlaces.issues(details, named)
+    }
 }
 
 /// What a change request does to one entry: the state before it and the state it proposes.
@@ -398,6 +416,12 @@ public struct GesChangeIssue: Hashable, Sendable {
         self.detail = GesTransactionLog.reasonTag(reason)
     }
 
+    // An issue whose detail is already a tag name or nil.
+    init(operation: Int, checkedDetail detail: String?) {
+        self.operation = operation
+        self.detail = detail
+    }
+
     // Checks issues for an answer or a decision: in strictly ascending operation order, so at most one per operation.
     static func checked(_ issues: [GesChangeIssue]) throws(GesApiError) -> [GesChangeIssue] {
         for index in issues.indices where index > 0 && issues[index].operation <= issues[index - 1].operation {
@@ -408,6 +432,115 @@ public struct GesChangeIssue: Hashable, Sendable {
 
     // Whether every issue names an operation of a request with the given number of operations.
     static func fit(_ issues: [GesChangeIssue], _ operations: Int) -> Bool { issues.last.map { $0.operation < operations } ?? true }
+}
+
+/// An issue at a place of an entry's state (specs/HostRuntime.md#issues-at-places), which
+/// ``GesChangeRequest/issues(at:)`` maps to the operations it concerns.
+public struct GesChangePlaceIssue: Hashable, Sendable {
+    /// The entry.
+    public let entry: GesHandle
+    /// The place in the entry's state, or nil for the whole entry.
+    public let path: String?
+    /// The detail tag name, without `#`, or nil.
+    public let detail: String?
+    // The parsed place.
+    let target: GesChangePath
+
+    /// Creates an issue at a place.
+    ///
+    /// - Parameters:
+    ///   - entry: The entry.
+    ///   - path: The place in the entry's state in the spelling of a change path (specs/HostRuntime.md#change-paths), such as
+    ///     `card.displayName` or `steps[3].name`; nil, the default, for the whole entry.
+    ///   - detail: An optional tag name, without `#`.
+    /// - Throws: ``GesApiError/invalidArgument(_:)`` when the path is no change path or the detail is no tag name.
+    public init(entry: GesHandle, path: String? = nil, detail: String? = nil) throws(GesApiError) {
+        if let path, GesChangePath.parse(path) == nil { throw .invalidArgument("'\(path)' is no change path.") }
+        if let detail, !GesText.isLowerName(detail) { throw .invalidArgument("'\(detail)' is no tag name.") }
+        self.entry = entry
+        target = path.flatMap(GesChangePath.parse) ?? .entry
+        self.path = path
+        self.detail = detail
+    }
+
+    // An issue a change request handler named, whose place the host already checked.
+    init(entry: GesHandle, target: GesChangePath, detail: String?) {
+        self.entry = entry
+        self.target = target
+        path = target.text
+        self.detail = detail
+    }
+
+    /// Compares two issues by entry, place and detail.
+    ///
+    /// - Parameters:
+    ///   - left: The first issue.
+    ///   - right: The second issue.
+    /// - Returns: Whether they are equal.
+    public static func == (left: GesChangePlaceIssue, right: GesChangePlaceIssue) -> Bool {
+        left.entry == right.entry && left.path == right.path && left.detail == right.detail
+    }
+
+    /// Hashes the entry, the place and the detail.
+    ///
+    /// - Parameter hasher: The hasher.
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(entry)
+        hasher.combine(path)
+        hasher.combine(detail)
+    }
+}
+
+// The mapping of issues at places to the operations they concern (specs/HostRuntime.md#issues-at-places).
+enum GesChangePlaces {
+    // Records the issue at a place on the operations it concerns that have none yet; false when no operation is on the entry.
+    static func map(_ operations: [GesChangeOperation], _ entry: GesHandle, _ place: GesChangePath, _ detail: String?, _ details: inout [String?], _ named: inout [Bool]) -> Bool {
+        let steps = place.isEntry ? [] : (0...place.lastStep).map(place.step)
+        var nearest = -1
+        var shared = -1
+        var related = false
+        for index in operations.indices where isOn(operations[index], entry) {
+            let target = operations[index].target
+            if self.related(target, place) {
+                related = true
+                name(index, detail, &details, &named)
+                continue
+            }
+            let parts = target.sharedParts(steps)
+            if parts > shared { (nearest, shared) = (index, parts) }
+        }
+        if !related && nearest >= 0 { name(nearest, detail, &details, &named) }
+        return related || nearest >= 0
+    }
+
+    // The named operations' issues in ascending operation order.
+    static func issues(_ details: [String?], _ named: [Bool]) -> [GesChangeIssue] {
+        named.indices.filter { named[$0] }.map { GesChangeIssue(operation: $0, checkedDetail: details[$0]) }
+    }
+
+    // An operation that names the entry, or a RemoveAll of its type or of its root, which removes it.
+    private static func isOn(_ operation: GesChangeOperation, _ entry: GesHandle) -> Bool {
+        if operation.verb == .removeAll { return operation.typeName == entry.typeName && (operation.entry.map { GesHandle.keyEquals($0.id, entry.id) } ?? true) }
+        return operation.entry == entry
+    }
+
+    // Whether one path equals, lies inside or contains the other: they agree on every step of the shorter one, a step without an
+    // index holding every element of its List. The whole entry contains every place.
+    private static func related(_ operation: GesChangePath, _ place: GesChangePath) -> Bool {
+        if operation.isEntry || place.isEntry { return true }
+        for position in 0...min(operation.lastStep, place.lastStep) {
+            let step = operation.step(position)
+            let other = place.step(position)
+            if !GesText.scalarEqual(step.name, other.name) || (step.index != other.index && step.index > 0 && other.index > 0) { return false }
+        }
+        return true
+    }
+
+    private static func name(_ operation: Int, _ detail: String?, _ details: inout [String?], _ named: inout [Bool]) {
+        if named[operation] { return }
+        named[operation] = true
+        details[operation] = detail
+    }
 }
 
 /// The decision of a native validator or participant on a change request, and that of `GesLeases.request(_:session:partyValues:)`.

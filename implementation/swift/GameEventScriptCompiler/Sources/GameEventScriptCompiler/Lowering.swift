@@ -32,13 +32,56 @@ extension GesCompiler {
                 r.emit(.randomPop)
             case .transaction(let overwrite, let key, let body, let binding): try transactionStatement(overwrite, key, body, binding, statement.location, r, scope)
             case .verb(let verb, let path, let value): try verbStatement(verb, path, value, statement.location, r, scope)
+            case .refusal(let entry, let place, let detail): try refusalStatement(entry, place, detail, r, scope)
             case .decision(let accept, let detail):
+                // With collected issues, accept and reject return the issues followed by the detail, Nothing without one.
+                if let refusals {
+                    let plain = r.emit(.jumpIfNotTrue, 0, refusals.refused)
+                    let detailRegister = r.temporary()
+                    if let detail { r.emit(.loadTag, detailRegister, builder.text(detail)) } else { r.emit(.loadNothing, detailRegister) }
+                    r.emit(.listBuilderAdd, 0, refusals.builder, detailRegister)
+                    let issues = r.temporary()
+                    r.emit(.listBuilderFinish, issues, refusals.builder)
+                    r.emit(.returnValue, 0, issues)
+                    r.mark([plain])
+                }
                 // accept returns true, reject false, reject #detail the Tag (specs/Bytecode.md#entry-tables).
                 let value = GesExpression(.literal(try detail.map { try .tag($0) } ?? .boolean(accept)), statement.location)
                 r.emit(.returnValue, 0, try expression(value, r, scope))
             }
             if let awaitingUse { try requireNoDeferredStoreRead(awaitingUse, r) }
         }
+    }
+
+    // `refuse`: one issue, a List of the entry, the place's template with `[]` for each index (Nothing for the whole entry), the
+    // detail (Nothing without one) and the indexes from left to right, added to the handler's list builder.
+    func refusalStatement(_ entry: GesExpression, _ place: [GesRefusalStep]?, _ detail: String?, _ r: GesRoutine, _ scope: GesScope) throws {
+        guard let refusals else { throw compileError("compile.unsupportedConstruct", r.location, phase: .compile) }
+        let entryRegister = try expression(entry, r, scope)
+        var indexes: [Int] = []
+        var template: String?
+        if let place {
+            var text = ""
+            for step in place {
+                text += (text.isEmpty ? "" : ".") + step.name
+                guard let index = step.index else { continue }
+                text += "[]"
+                indexes.append(try expression(index, r, scope))
+            }
+            template = text
+        }
+        r.emit(.stageRegister, 0, entryRegister)
+        if let template { r.emit(.stageText, 0, builder.text(template)) } else { r.emit(.stageNothing) }
+        if let detail { r.emit(.stageTag, 0, builder.text(detail)) } else { r.emit(.stageNothing) }
+        for index in indexes { r.emit(.stageRegister, 0, index) }
+        r.maxStage = max(r.maxStage, 3 + indexes.count)
+        let issue = r.temporary()
+        r.emit(.createList, issue)
+        let add = r.emit(.jumpIfTrue, 0, refusals.refused)
+        r.emit(.listBuilderCreate, refusals.builder)
+        r.emit(.loadTrue, refusals.refused)
+        r.mark([add])
+        r.emit(.listBuilderAdd, 0, refusals.builder, issue)
     }
 
     func publishStatement(_ publish: Bool, _ message: GesExpression, _ tags: [GesExpression], _ r: GesRoutine, _ scope: GesScope) throws {

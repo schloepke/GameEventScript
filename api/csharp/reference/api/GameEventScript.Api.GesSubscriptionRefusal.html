@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Enum GesSubscriptionRefusal | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Enum GesSubscriptionRefusal | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="Why the owner or the cache refused a subscription (specs/HostRuntime.md#subscriptions).">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesSubscriptionRefusal">
+
+
+
+
+  <h1 id="GameEventScript_Api_GesSubscriptionRefusal" data-uid="GameEventScript.Api.GesSubscriptionRefusal" class="text-break">
+Enum GesSubscriptionRefusal  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>Why the owner or the cache refused a subscription (specs/HostRuntime.md#subscriptions).</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public enum GesSubscriptionRefusal</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+  <h2 id="fields">Fields
+</h2>
+  <dl class="parameters">
+    <dt id="GameEventScript_Api_GesSubscriptionRefusal_Limit"><code>Limit = 0</code></dt>
+  
+  <dd><p>The subscription would exceed a subscription limit of the owner or the byte limit of the cache.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSubscriptionRefusal_Missing"><code>Missing = 1</code></dt>
+  
+  <dd><p>The owner has no object for an entry target. An entry the owner does not show is accepted with a not-visible
+initial state instead.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSubscriptionRefusal_NotEnumerable"><code>NotEnumerable = 2</code></dt>
+  
+  <dd><p>The owner cannot list the entries of a store or root target.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSubscriptionRefusal_NotShared"><code>NotShared = 3</code></dt>
+  
+  <dd><p>The network does not list the view the target names, or lists several views without the full state and the target names
+none (specs/Network.md#choosing-a-view), or it has no line for the attached type (specs/Network.md#attached-types). The
+receiving connection refuses it itself, without asking the owner.</p>
+</dd>
+  </dl>
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

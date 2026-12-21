@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesNetworkOptions | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesNetworkOptions | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesNetworkOptions | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesNetworkOptions | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The limits and transport of one connection. Values are checked when a connection is created.">
       <link rel="icon" href="../assets/logo.svg">
@@ -269,7 +269,7 @@ Class GesNetworkOptions
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets or sets a seed that derives the connection's ephemeral keys instead of the system's random generator.
+  <div class="markdown level1 summary"><p>Gets or sets a seed that derives the connection's ephemeral keys and a server's resume keys instead of the system's random generator.
 INSECURE: anyone who knows the seed reads the session. For tests and golden bytes only: the socket transports
 refuse such options and connections. The default is none.</p>
 </div>
@@ -495,6 +495,105 @@ byte included, at most 1073741824.</p>
 
 
 
+  <a id="GameEventScript_Network_GesNetworkOptions_MaxStoreBytes_" data-uid="GameEventScript.Network.GesNetworkOptions.MaxStoreBytes*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkOptions_MaxStoreBytes" data-uid="GameEventScript.Network.GesNetworkOptions.MaxStoreBytes">
+  MaxStoreBytes
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets the limit of the encoded entry bytes all receiver stores of a connection hold together, 1 to
+1073741824. The default is 67108864.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long MaxStoreBytes { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkOptions_MaxSubscribedBytes_" data-uid="GameEventScript.Network.GesNetworkOptions.MaxSubscribedBytes*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkOptions_MaxSubscribedBytes" data-uid="GameEventScript.Network.GesNetworkOptions.MaxSubscribedBytes">
+  MaxSubscribedBytes
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets the encoded entry bytes the initial states of the other side's store subscriptions may hold together,
+0 to 1073741824, checked when a subscription arrives; later growth is never refused. The default is 67108864.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long MaxSubscribedBytes { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkOptions_MaxSubscriptions_" data-uid="GameEventScript.Network.GesNetworkOptions.MaxSubscriptions*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkOptions_MaxSubscriptions" data-uid="GameEventScript.Network.GesNetworkOptions.MaxSubscriptions">
+  MaxSubscriptions
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets how many store subscriptions the other side may hold at once on the stores this side owns, 0 to 1048576
+(specs/Network.md#store-subscriptions). The default is 256.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int MaxSubscriptions { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkOptions_MaxTransferBytes_" data-uid="GameEventScript.Network.GesNetworkOptions.MaxTransferBytes*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkOptions_MaxTransferBytes" data-uid="GameEventScript.Network.GesNetworkOptions.MaxTransferBytes">
@@ -519,6 +618,40 @@ and the largest record of a bulk route of the network, at most 1073741824.</p>
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a>?</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkOptions_ResumeWindowMicroseconds_" data-uid="GameEventScript.Network.GesNetworkOptions.ResumeWindowMicroseconds*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkOptions_ResumeWindowMicroseconds" data-uid="GameEventScript.Network.GesNetworkOptions.ResumeWindowMicroseconds">
+  ResumeWindowMicroseconds
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets how long a server keeps the session of a client whose transport ended, so that the client may resume it,
+in microseconds, 0 to 3600000000 (specs/Network.md#resuming). With a window the server's <code>welcome</code> gives the
+client a resume key. 0, the default, closes such a session at once; a client ignores the option.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long ResumeWindowMicroseconds { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
     <dd></dd>
   </dl>
 
@@ -947,7 +1080,7 @@ bytes, no acknowledgement delay, no timeout or keepalive and no encryption on ei
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

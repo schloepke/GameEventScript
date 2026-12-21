@@ -264,6 +264,202 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeAnswer.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeAnswer.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeAnswer",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeAnswer.yml\" sourcestartlinenumber=\"1\">The owner's final answer to a change request.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeBase.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeBase.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeBase",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeBase.yml\" sourcestartlinenumber=\"1\">The value a writer read before it changed an entry or a place in it (specs/HostRuntime.md#change-bases): the owner\ncompares it with the current value to find concurrent changes.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeBaseKind.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeBaseKind.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeBaseKind",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeBaseKind.yml\" sourcestartlinenumber=\"1\">The form of a <xref href=\"GameEventScript.Api.GesChangeBase\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeCheck.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeCheck.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeCheck",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeCheck.yml\" sourcestartlinenumber=\"1\">The owner's checks of a change request as one pure function (specs/HostRuntime.md#change-checks): the route, the\noverwrite rule, the replay of every operation with the comparison of its base, the merge-away of mismatched bases and\nthe field, type and record rules. An owner host runs the same checks on every request it decides; an embedding that\nowns its state without a host calls this function and keeps what needs state itself.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeCheckResult.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeCheckResult.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeCheckResult",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeCheckResult.yml\" sourcestartlinenumber=\"1\">The result of <xref href=\"GameEventScript.Api.GesChangeCheck.Check(GameEventScript.Api.GesChangeRequest%2cGameEventScript.Api.IGesChangeReader)\" data-throw-if-not-resolved=\"false\"></xref>: what a request proposes, or why the checks reject it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeDecision.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeDecision.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeDecision",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeDecision.yml\" sourcestartlinenumber=\"1\">The decision of a native validator or participant on a change request, and that of <xref href=\"GameEventScript.Api.GesLeases.Request(GameEventScript.Api.GesChangeRequest%2cSystem.Int64%2cGameEventScript.Runtime.Values.GesValue)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeEntry.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeEntry.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeEntry",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeEntry.yml\" sourcestartlinenumber=\"1\">What a change request does to one entry: the state before it and the state it proposes.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeIssue.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeIssue.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeIssue",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeIssue.yml\" sourcestartlinenumber=\"1\">One issue of a rejected change request (specs/HostRuntime.md#answer-issues): the operation it concerns, by its 0-based\nposition in <xref href=\"GameEventScript.Api.GesChangeRequest.Operations\" data-throw-if-not-resolved=\"false\"></xref>, and an optional detail tag that names the problem, such as\n<code>displayNameEmpty</code>, which the writer maps to its own text.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeOperation.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeOperation.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeOperation",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeOperation.yml\" sourcestartlinenumber=\"1\">One operation of a <xref href=\"GameEventScript.Api.GesChangeRequest\" data-throw-if-not-resolved=\"false\"></xref>: a verb on one entry of a handle type or on a place in its state.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangePlaceIssue.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangePlaceIssue.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangePlaceIssue",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangePlaceIssue.yml\" sourcestartlinenumber=\"1\">An issue at a place of an entry's state (specs/HostRuntime.md#issues-at-places), which\n<xref href=\"GameEventScript.Api.GesChangeRequest.IssuesAt(System.Collections.Generic.IReadOnlyList%7bGameEventScript.Api.GesChangePlaceIssue%7d)\" data-throw-if-not-resolved=\"false\"></xref> maps to the operations it concerns.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeProposal.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeProposal.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeProposal",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeProposal.yml\" sourcestartlinenumber=\"1\">The checked form of a change request that the owner hands its native participant to decide.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeRequest.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeRequest.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeRequest",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeRequest.yml\" sourcestartlinenumber=\"1\">A change request to the owner of external handle types (specs/HostRuntime.md#change-requests): the operations of one\nwriter's transaction block, which the owner applies whole or rejects whole.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeStatus.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeStatus.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeStatus",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeStatus.yml\" sourcestartlinenumber=\"1\">How the owner decided a change request.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesChangeVerb.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesChangeVerb.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesChangeVerb",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesChangeVerb.yml\" sourcestartlinenumber=\"1\">The verb of one operation of a change request, as the transaction block verbs of the same name write it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesCodeSegment.yml",
       "output": {
         ".html": {
@@ -275,6 +471,20 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesCodeSegment",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesCodeSegment.yml\" sourcestartlinenumber=\"1\">The immutable CodeSegment (section <code>0x0010</code>): the program's single linear instruction table of at most 65,535\ninstructions, each encoded as 16 bytes. A code address is the zero-based index of an instruction in this table.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesCompensationRequest.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesCompensationRequest.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesCompensationRequest",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesCompensationRequest.yml\" sourcestartlinenumber=\"1\">A writer's request that the owner undo a change request it applied (specs/HostRuntime.md#compensation), named by the\nwriter's party and its own transaction id.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -306,6 +516,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesConflictPolicy.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesConflictPolicy.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesConflictPolicy",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesConflictPolicy.yml\" sourcestartlinenumber=\"1\">What the owner of a handle type does with a change request whose base no longer matches (specs/Schemas.md#handles).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesContext.yml",
       "output": {
         ".html": {
@@ -317,6 +541,34 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesContext",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesContext.yml\" sourcestartlinenumber=\"1\">Host-owned context shared by native and GameEventScript handlers.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesDate.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesDate.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesDate",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesDate.yml\" sourcestartlinenumber=\"1\">A calendar day without a zone in the proleptic Gregorian calendar, 0001-01-01 to 9999-12-31\n(specs/Semantics/Time.md). It reads <code>2026-12-16</code>, the week date <code>2026-W51-3</code>, the ordinal date <code>2026-350</code>\nand their basic forms, and writes <code>2026-12-16</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesDateTime.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesDateTime.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesDateTime",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesDateTime.yml\" sourcestartlinenumber=\"1\">A date and time of day without a zone, 0001-01-01T00:00 to 9999-12-31T23:59:59.999 (specs/Semantics/Time.md). It reads\na date <code>T</code> a time, both extended or both basic, and writes <code>2026-12-16T10:30</code>.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -530,6 +782,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesDuration.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesDuration.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesDuration",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesDuration.yml\" sourcestartlinenumber=\"1\">An amount of time of months, days and milliseconds, kept apart (specs/Semantics/Time.md#durations): years fold into\nmonths, weeks into days, and hours, minutes and seconds into milliseconds, so <code>P1D</code> is not <code>PT24H</code>. All nonzero\nparts share one sign. Equality compares the parts.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesDynamicLinkException.yml",
       "output": {
         ".html": {
@@ -740,6 +1006,188 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandle.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandle.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandle",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandle.yml\" sourcestartlinenumber=\"1\">An immutable handle: the identity of an object that lives outside the host, of one handle type, and optionally its\nversion or a ref that names one, and the projection it reads through. Equality, hashing, order and the text form use the\ntype and the identity and ignore version, ref and projection. A handle of a type with a root carries the root's id\nand its part, if the type has one; an attached handle carries its root's version, a keyed handle its own.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleAccess.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleAccess.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleAccess",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleAccess.yml\" sourcestartlinenumber=\"1\">What scripts of a host may do with the store of an external handle type (specs/Language.md#ownership), as the\ncompiler is told with <code>GesProgramBuilder.WithHandleTypes</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleAuthority.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleAuthority.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleAuthority",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleAuthority.yml\" sourcestartlinenumber=\"1\">Whether a <xref href=\"GameEventScript.Api.IGesHandleResolver\" data-throw-if-not-resolved=\"false\"></xref> reads the objects themselves or a copy of them\n(specs/HostRuntime.md#resolver-authority).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleChange.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleChange.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleChange",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleChange.yml\" sourcestartlinenumber=\"1\">One changed entry of a native source: reported by the embedding (<xref href=\"GameEventScript.Api.GameEventScriptHost.ReportChanges(System.Collections.Generic.IReadOnlyList%7bGameEventScript.Api.GesHandleChange%7d)\" data-throw-if-not-resolved=\"false\"></xref>) or\ncommitted by the host through a writable source (<xref href=\"GameEventScript.Api.IGesHandleSource.Commit(System.Collections.Generic.IReadOnlyList%7bGameEventScript.Api.GesHandleChange%7d)\" data-throw-if-not-resolved=\"false\"></xref>).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleChangeKind.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleChangeKind.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleChangeKind",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleChangeKind.yml\" sourcestartlinenumber=\"1\">How a <xref href=\"GameEventScript.Api.GesHandleChange\" data-throw-if-not-resolved=\"false\"></xref> changed an entry.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleException.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleException.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleException",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleException.yml\" sourcestartlinenumber=\"1\">Thrown by <xref href=\"GameEventScript.Api.GameEventScriptHost.ResolveRef(GameEventScript.Api.GesHandle)\" data-throw-if-not-resolved=\"false\"></xref> when a ref cannot be turned into a version.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleKey.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleKey.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleKey",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleKey.yml\" sourcestartlinenumber=\"1\">The form of a handle type's id or part: an integer with a closed range or a Text with a maximum. An id of several values\nis a Text too, of at most its longest canonical text (specs/Schemas.md#ids-of-several-values).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleResolveBatch.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleResolveBatch.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleResolveBatch",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleResolveBatch.yml\" sourcestartlinenumber=\"1\">The state reads a host asks a <xref href=\"GameEventScript.Api.IGesHandleResolver\" data-throw-if-not-resolved=\"false\"></xref> to answer together\n(<xref href=\"GameEventScript.Api.IGesHandleResolver.ResolveMany(GameEventScript.Api.GesHandleResolveBatch)\" data-throw-if-not-resolved=\"false\"></xref>). The host reuses the instance and its calls; they are valid only during\nthe synchronous invocation.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleResolveCall.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleResolveCall.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleResolveCall",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleResolveCall.yml\" sourcestartlinenumber=\"1\">One state read a host asks a <xref href=\"GameEventScript.Api.IGesHandleResolver\" data-throw-if-not-resolved=\"false\"></xref> to answer. The host reuses the instance; it is valid\nonly during the synchronous <xref href=\"GameEventScript.Api.IGesHandleResolver.Resolve(GameEventScript.Api.GesHandleResolveCall)\" data-throw-if-not-resolved=\"false\"></xref> call.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleType.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleType.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleType",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleType.yml\" sourcestartlinenumber=\"1\">The declarative description of one <code>handle</code> declaration of a schema set: a reference type to objects that live outside\nthe host, the schema of their state and the form of their identity and version.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHandleVersionKind.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHandleVersionKind.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHandleVersionKind",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHandleVersionKind.yml\" sourcestartlinenumber=\"1\">The kind of version a handle type declares.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHash20.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHash20.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHash20",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHash20.yml\" sourcestartlinenumber=\"1\">A 20-byte hash, such as a SHA-1 handle version, held without allocation; equality and order follow its bytes.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHash32.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHash32.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHash32",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHash32.yml\" sourcestartlinenumber=\"1\">A 32-byte hash, such as a SHA-256 or content hash handle version, held without allocation; equality and order follow its bytes.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesHostBuilder.yml",
       "output": {
         ".html": {
@@ -754,6 +1202,34 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesHostLibrary.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesHostLibrary.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesHostLibrary",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesHostLibrary.yml\" sourcestartlinenumber=\"1\">The standard host library (specs/Language.md#standard-host-library): the extension functions <code>:host.storage()</code> with its\nresult type <code>:HostStorage</code> and <code>:host.now()</code>, which let scripts read what their host holds and the time of its wall clock. A host that offers it passes\n<xref href=\"GameEventScript.Api.GesHostLibrary.Catalog(GameEventScript.Api.IGesExternalTypeCatalog)\" data-throw-if-not-resolved=\"false\"></xref> to the compiler and <xref href=\"GameEventScript.Api.GesHostLibrary.Extensions(GameEventScript.Api.IGesExtensionRegistry)\" data-throw-if-not-resolved=\"false\"></xref> to the host, each in front of its own catalog or\nregistry. The namespace <code>host</code> belongs to GES: without the library a call of it is a compile error, and the\nlibrary never hands a <code>host</code> call to the registry behind it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesInstant.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesInstant.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesInstant",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesInstant.yml\" sourcestartlinenumber=\"1\">A point in time, 0001-01-01T00:00Z to 9999-12-31T23:59:59.999Z, in whole milliseconds (specs/Semantics/Time.md). It\nreads a date-time with <code>Z</code> or a UTC offset and always writes <code>Z</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesIntegerRange.yml",
       "output": {
         ".html": {
@@ -765,6 +1241,62 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesIntegerRange",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesIntegerRange.yml\" sourcestartlinenumber=\"1\">An immutable signed-64 range descriptor. Terms are computed lazily without binary64 conversion.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesLeaseDecision.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesLeaseDecision.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesLeaseDecision",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesLeaseDecision.yml\" sourcestartlinenumber=\"1\">The decision of an <xref href=\"GameEventScript.Api.IGesLeasePolicy\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesLeaseHolder.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesLeaseHolder.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesLeaseHolder",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesLeaseHolder.yml\" sourcestartlinenumber=\"1\">The holder of a lease at one moment.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesLeaseRequest.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesLeaseRequest.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesLeaseRequest",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesLeaseRequest.yml\" sourcestartlinenumber=\"1\">A lease that would begin, which an <xref href=\"GameEventScript.Api.IGesLeasePolicy\" data-throw-if-not-resolved=\"false\"></xref> decides.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesLeases.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesLeases.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesLeases",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesLeases.yml\" sourcestartlinenumber=\"1\">The leases on the entries of one handle type, kept for their owner in memory (specs/HostRuntime.md#leases): who holds one,\nwhen it ends and the records readers see. It needs neither a script host nor a network and changes nothing by itself: it\nenforces a lease only where its owner asks <xref href=\"GameEventScript.Api.GesLeases.Check(GameEventScript.Api.GesChangeRequest%2cSystem.Int64)\" data-throw-if-not-resolved=\"false\"></xref> or <xref href=\"GameEventScript.Api.GesLeases.MayChange(GameEventScript.Api.GesHandle%2cSystem.Int64)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -824,6 +1356,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesMessageModelReader-1.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesMessageModelReader-1.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesMessageModelReader<TModel>",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesMessageModelReader-1.yml\" sourcestartlinenumber=\"1\">Reads one type of message model from GES messages in generic code, such as a registry of handlers by message name, which\ntakes the reader as an argument because a C# interface cannot require a static method here. Every generated\n<xref href=\"GameEventScript.Api.IGesMessageModel\" data-throw-if-not-resolved=\"false\"></xref> declares its reader as the static field <code>ModelReader</code>\n(specs/Schemas.md#generic-code-over-models). A reader holds no state and may be shared.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesMessageSignature.yml",
       "output": {
         ".html": {
@@ -835,6 +1381,34 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesMessageSignature",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesMessageSignature.yml\" sourcestartlinenumber=\"1\">Represents a message signature used in GameEventScript to uniquely define the structure\nof a message, including its name and ordered parameter list. This class provides utilities\nto normalize, validate, and match message signatures accurately.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesMessageTags.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesMessageTags.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesMessageTags",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesMessageTags.yml\" sourcestartlinenumber=\"1\">Checked delivery tags: normalized, unique and in first-occurrence order (specs/PublicApi.md#message-tags). The tags are\nchecked once, when they are created, so a message built or derived with them never checks them again. Immutable and\nreusable for any number of messages.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesModelReader-1.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesModelReader-1.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesModelReader<TModel>",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesModelReader-1.yml\" sourcestartlinenumber=\"1\">Reads one type of schema model from GES values in generic code, which takes the reader as an argument because a C# interface\ncannot require a static method here. Every generated model with values declares its reader as the static field\n<code>ModelReader</code> (specs/Schemas.md#generic-code-over-models). A reader holds no state and may be shared.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -866,6 +1440,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesNetworkOwner.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesNetworkOwner.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesNetworkOwner",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesNetworkOwner.yml\" sourcestartlinenumber=\"1\">One view of an <code>owns</code> route of a network: the side that owns the objects of a handle type and what the other\nside reads of them. A route without a block has one view, a block one per <code>as</code> line. Immutable.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesNetworkRoute.yml",
       "output": {
         ".html": {
@@ -891,6 +1479,34 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesNetworkSide",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesNetworkSide.yml\" sourcestartlinenumber=\"1\">The side a network route starts from.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesNetworkStore.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesNetworkStore.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesNetworkStore",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesNetworkStore.yml\" sourcestartlinenumber=\"1\">A store a network synchronizes (specs/Network.md#stores): one view of an owned type with state, or a type attached to an\nowned root. Its owner answers the other side's index and resolve requests on the store's channel. Immutable.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesNetworkSubscription.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesNetworkSubscription.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesNetworkSubscription",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesNetworkSubscription.yml\" sourcestartlinenumber=\"1\">A <code>subscribes</code> route of a network: the view of a store the side that does not own it subscribes to as a whole\non every connection (specs/Network.md#static-subscriptions). Immutable.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -1160,6 +1776,48 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesRecordFieldKind.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesRecordFieldKind.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesRecordFieldKind",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesRecordFieldKind.yml\" sourcestartlinenumber=\"1\">How the runtime reads one field of a lazy Record (specs/PublicApi.md#lazy-records). The kind decides when the field is\nread and whether its value is kept; it never changes what scripts and APIs observe.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesRecordShape.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesRecordShape.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesRecordShape",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesRecordShape.yml\" sourcestartlinenumber=\"1\">The type name and the declared fields of the lazy Records of one type, checked and ordered once and shared by all\nsources of that type (specs/PublicApi.md#lazy-records). Immutable.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesRemovePolicy.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesRemovePolicy.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesRemovePolicy",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesRemovePolicy.yml\" sourcestartlinenumber=\"1\">What happens to the entries of a handle type with a root when their root is removed (specs/Schemas.md#handles).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesRuntimeLimits.yml",
       "output": {
         ".html": {
@@ -1188,6 +1846,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSchemaAnchorKind.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSchemaAnchorKind.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSchemaAnchorKind",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSchemaAnchorKind.yml\" sourcestartlinenumber=\"1\">How a dependent field relates to its anchor, the field its constraint names.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesSchemaAxisInfo.yml",
       "output": {
         ".html": {
@@ -1199,6 +1871,20 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesSchemaAxisInfo",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSchemaAxisInfo.yml\" sourcestartlinenumber=\"1\">The limits of a numeric axis of a Point, Vector, Box, Poly or Disc, or of the radius of a Disc.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSchemaBlockPart.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSchemaBlockPart.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSchemaBlockPart",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSchemaBlockPart.yml\" sourcestartlinenumber=\"1\">The part of a block that a field fills, as its <code>block</code> marker names it (specs/Schemas.md#block-forms).</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -1370,6 +2056,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSchemaDurationForm.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSchemaDurationForm.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSchemaDurationForm",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSchemaDurationForm.yml\" sourcestartlinenumber=\"1\">The parts a <code>:Duration</code> field holds (specs/Schemas.md#date-and-time).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesSchemaException.yml",
       "output": {
         ".html": {
@@ -1521,6 +2221,20 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesSchemaType",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSchemaType.yml\" sourcestartlinenumber=\"1\">The type of a field, or one alternative of a union.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSchemaTypeBound.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSchemaTypeBound.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSchemaTypeBound",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSchemaTypeBound.yml\" sourcestartlinenumber=\"1\">The kind of type a <code>:Type</code> field holds.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -1706,6 +2420,160 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStore.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStore.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStore",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStore.yml\" sourcestartlinenumber=\"1\">The entries of one handle type read from store documents (specs/Documents.md#stores): every object under a stable\nText id, with references between entries replaced by handles and every state checked against the state schema. A store\nis the handle resolver of its type (specs/Documents.md#stores-as-resolvers).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreDiagnostic.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreDiagnostic.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreDiagnostic",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreDiagnostic.yml\" sourcestartlinenumber=\"1\">One error of reading a store (specs/Documents.md#reading-a-store).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreEntry.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreEntry.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreEntry",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreEntry.yml\" sourcestartlinenumber=\"1\">One object of a store: its id, its handle, its checked state and where it is declared.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreException.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreException.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreException",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreException.yml\" sourcestartlinenumber=\"1\">A store could not be read; <xref href=\"GameEventScript.Api.GesStoreException.Diagnostics\" data-throw-if-not-resolved=\"false\"></xref> holds every error found.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreFile.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreFile.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreFile",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreFile.yml\" sourcestartlinenumber=\"1\">A file a <xref href=\"GameEventScript.Api.IGesStoreSource\" data-throw-if-not-resolved=\"false\"></xref> answers: its text, or missing, and optionally the version of its root it comes from.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreLoadResult.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreLoadResult.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreLoadResult",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreLoadResult.yml\" sourcestartlinenumber=\"1\">The outcome of <xref href=\"GameEventScript.Api.GameEventScriptHost.LoadStores(System.String%2cSystem.Collections.Generic.IReadOnlyList%7bSystem.String%7d)\" data-throw-if-not-resolved=\"false\"></xref>: the id of its transaction and why it was rejected.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreOrphan.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreOrphan.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreOrphan",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreOrphan.yml\" sourcestartlinenumber=\"1\">An entry that a rejected load would have left without its root: one of the document, or one the host keeps.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreRoot.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreRoot.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreRoot",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreRoot.yml\" sourcestartlinenumber=\"1\">A named root of a store and the root-relative path of its root file (specs/Documents.md#reading-a-store).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreSnapshot.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreSnapshot.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreSnapshot",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreSnapshot.yml\" sourcestartlinenumber=\"1\">A read-only snapshot of one internal store of a host (<xref href=\"GameEventScript.Api.GameEventScriptHost.SnapshotStores\" data-throw-if-not-resolved=\"false\"></xref>): its entries in\nkey order, each a handle and the Record of its fields.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoreSourceRoot.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoreSourceRoot.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoreSourceRoot",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoreSourceRoot.yml\" sourcestartlinenumber=\"1\">A root of a store read from versioned sources (specs/Documents.md#reading-from-handles): a root handle, whose id names the\nsource logically, and the path of the root file within it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesStoredEntry.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesStoredEntry.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesStoredEntry",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesStoredEntry.yml\" sourcestartlinenumber=\"1\">One committed entry of a host's own storage as native code reads it (specs/HostRuntime.md#reading-the-storage), from\n<xref href=\"GameEventScript.Api.GameEventScriptHost.StoredState(GameEventScript.Api.GesHandle)\" data-throw-if-not-resolved=\"false\"></xref> or <xref href=\"GameEventScript.Api.GameEventScriptHost.StoredEntries(GameEventScript.Api.GesHandleType%2cGameEventScript.Api.GesHandle)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesStringConstantSegment.SliceEntry.yml",
       "output": {
         ".html": {
@@ -1748,6 +2616,48 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSubscriptionKind.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSubscriptionKind.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSubscriptionKind",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSubscriptionKind.yml\" sourcestartlinenumber=\"1\">What a subscription covers (specs/HostRuntime.md#subscriptions).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSubscriptionRefusal.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSubscriptionRefusal.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSubscriptionRefusal",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSubscriptionRefusal.yml\" sourcestartlinenumber=\"1\">Why the owner or the cache refused a subscription (specs/HostRuntime.md#subscriptions).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSubscriptionTarget.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSubscriptionTarget.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSubscriptionTarget",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSubscriptionTarget.yml\" sourcestartlinenumber=\"1\">The target of a store subscription that a host sends over a change route (specs/HostRuntime.md#subscriptions): a whole\nstore, a root's parts or one entry, read through one view. Two targets are equal when they cover the same entries and name\nthe same view.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesSystemClock.yml",
       "output": {
         ".html": {
@@ -1759,6 +2669,90 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.GesSystemClock",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSystemClock.yml\" sourcestartlinenumber=\"1\">The system monotonic clock, measured from the moment the instance was created. Reading allocates nothing and is\nunaffected by changes of the wall-clock time. An instance may be shared between hosts and network ends that use one\ntimeline.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesSystemWallClock.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesSystemWallClock.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesSystemWallClock",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesSystemWallClock.yml\" sourcestartlinenumber=\"1\">The system's wall clock, the default of every host. Reading allocates nothing; an instance may be shared.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesTime.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesTime.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesTime",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesTime.yml\" sourcestartlinenumber=\"1\">A time of day without a zone, 00:00 to 23:59:59.999, in whole milliseconds (specs/Semantics/Time.md). It reads\n<code>17:30</code>, <code>17:30:15</code>, <code>17:30:15.250</code> and their basic forms and writes seconds and milliseconds only when\nthey are not zero.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesTimerInfo.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesTimerInfo.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesTimerInfo",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesTimerInfo.yml\" sourcestartlinenumber=\"1\">A read-only snapshot of one pending named timer of a host (specs/HostRuntime.md#named-timers), as listed by\n<xref href=\"GameEventScript.Api.GameEventScriptHost.PendingTimers\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesTransactionReason.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesTransactionReason.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesTransactionReason",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesTransactionReason.yml\" sourcestartlinenumber=\"1\">The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same\nname in camel case from the <code>reason</code> field of the block's <code><xref href=\"Transaction\" data-throw-if-not-resolved=\"False\" data-raw-source=\"@Transaction\" sourcefile=\"api/GameEventScript.Api.GesTransactionReason.yml\" sourcestartlinenumber=\"2\"></xref></code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesTypeReference.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesTypeReference.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesTypeReference",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesTypeReference.yml\" sourcestartlinenumber=\"1\">An immutable reference to a type, the content of a <code>:Type</code> value. Its text is the type reference as source\nwrites it: <code>:Number</code>, <code>:Quantity(m)</code>, <code>:Unit</code>, <code><xref href=\"Drone\" data-throw-if-not-resolved=\"False\" data-raw-source=\"@Drone\" sourcefile=\"api/GameEventScript.Api.GesTypeReference.yml\" sourcestartlinenumber=\"2\"></xref></code> or <code><xref href=\"Drone(:DroneView)\" data-throw-if-not-resolved=\"False\" data-raw-source=\"@Drone(:DroneView)\" sourcefile=\"api/GameEventScript.Api.GesTypeReference.yml\" sourcestartlinenumber=\"2\"></xref></code>, or a List type that\ndocuments and <code>parse</code> read, such as <code>:List(:Actor) max 3</code>. Two references are equal when their canonical texts are\nequal.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesTypeReferenceKind.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesTypeReferenceKind.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesTypeReferenceKind",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesTypeReferenceKind.yml\" sourcestartlinenumber=\"1\">The namespace a <xref href=\"GameEventScript.Api.GesTypeReference\" data-throw-if-not-resolved=\"false\"></xref> names.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -1832,6 +2826,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesVirtualWallClock.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesVirtualWallClock.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesVirtualWallClock",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesVirtualWallClock.yml\" sourcestartlinenumber=\"1\">A wall clock for deterministic simulation and tests, set by hand: its time changes only when <xref href=\"GameEventScript.Api.GesVirtualWallClock.UnixMilliseconds\" data-throw-if-not-resolved=\"false\"></xref>\nis set, and it may go back. Not thread-safe; one caller at a time, like the host that reads it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.GesWireException.yml",
       "output": {
         ".html": {
@@ -1860,6 +2868,104 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesYearMonth.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesYearMonth.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesYearMonth",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesYearMonth.yml\" sourcestartlinenumber=\"1\">A month of a year, 0001-01 to 9999-12 (specs/Semantics/Time.md). It reads and writes <code>2026-05</code>; ISO 8601 has no\nbasic form of it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.GesYearWeek.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.GesYearWeek.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.GesYearWeek",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.GesYearWeek.yml\" sourcestartlinenumber=\"1\">An ISO week of an ISO week-numbering year, 0001-W01 to 9999-W52 (specs/Semantics/Time.md). It reads <code>2026-W21</code> and\n<code>2026W21</code> and writes <code>2026-W21</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesChangeAnswerSink.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesChangeAnswerSink.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesChangeAnswerSink",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesChangeAnswerSink.yml\" sourcestartlinenumber=\"1\">Receives the owner's final answer to a submitted change request.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesChangeParticipant.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesChangeParticipant.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesChangeParticipant",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesChangeParticipant.yml\" sourcestartlinenumber=\"1\">Host code that owns a handle type behind a read-only authoritative resolver and decides the change requests for it\n(specs/HostRuntime.md#change-requests): it applies an accepted request itself and reports the changes through\n<xref href=\"GameEventScript.Api.GameEventScriptHost.ReportChanges(System.Collections.Generic.IReadOnlyList%7bGameEventScript.Api.GesHandleChange%7d)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesChangeReader.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesChangeReader.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesChangeReader",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesChangeReader.yml\" sourcestartlinenumber=\"1\">The caller's view of the state it owns, which <xref href=\"GameEventScript.Api.GesChangeCheck.Check(GameEventScript.Api.GesChangeRequest%2cGameEventScript.Api.IGesChangeReader)\" data-throw-if-not-resolved=\"false\"></xref> reads (specs/HostRuntime.md#change-checks):\nthe handle type of each name a request changes and the resolver of its committed entries.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesChangeRoute.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesChangeRoute.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesChangeRoute",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesChangeRoute.yml\" sourcestartlinenumber=\"1\">The writer's way to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):\na transaction block that changes the type sends its operations here as one change request, and the block's\ntransaction stays pending until <xref href=\"GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer(System.Int64%2cGameEventScript.Api.GesTransactionReason%2cSystem.String%2cSystem.Int32%2cSystem.Collections.Generic.IReadOnlyList%7bGameEventScript.Api.GesChangeIssue%7d)\" data-throw-if-not-resolved=\"false\"></xref> settles it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesChangeValidator.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesChangeValidator.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesChangeValidator",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesChangeValidator.yml\" sourcestartlinenumber=\"1\">The owner's native check of change requests for one handle type (specs/HostRuntime.md#change-requests), run after the\nroute and before the type's field rules.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.IGesClock.yml",
       "output": {
         ".html": {
@@ -1871,6 +2977,20 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.IGesClock",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesClock.yml\" sourcestartlinenumber=\"1\">Supplies monotonic elapsed time to a serial host or a network end. Implementations must never move backwards.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesCompensationSink.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesCompensationSink.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesCompensationSink",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesCompensationSink.yml\" sourcestartlinenumber=\"1\">Receives the owner's answer to a compensation request.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -1958,6 +3078,90 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesHandleResolver.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesHandleResolver.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesHandleResolver",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesHandleResolver.yml\" sourcestartlinenumber=\"1\">Reads the state of the objects of one handle type for a host (specs/HostRuntime.md#handles). The host calls it\nsynchronously from script execution on its serial path, at most once per object and handler invocation.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesHandleSource.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesHandleSource.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesHandleSource",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesHandleSource.yml\" sourcestartlinenumber=\"1\">A native source a host owns a handle type through (specs/HostRuntime.md#sources): it reads the objects as an\nauthoritative <xref href=\"GameEventScript.Api.IGesHandleResolver\" data-throw-if-not-resolved=\"false\"></xref> and takes the changes the host's transaction blocks commit.\nRegister it with <xref href=\"GameEventScript.Api.GesHostBuilder.WithHandleSource(GameEventScript.Api.GesHandleType%2cGameEventScript.Api.IGesHandleSource)\" data-throw-if-not-resolved=\"false\"></xref>; a read-only native source is a plain authoritative\nresolver registered with <xref href=\"GameEventScript.Api.GesHostBuilder.WithHandleResolver(GameEventScript.Api.GesHandleType%2cGameEventScript.Api.IGesHandleResolver)\" data-throw-if-not-resolved=\"false\"></xref>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesHandleWaiter.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesHandleWaiter.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesHandleWaiter",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesHandleWaiter.yml\" sourcestartlinenumber=\"1\">Notified by a <xref href=\"GameEventScript.Api.IGesHandleResolver\" data-throw-if-not-resolved=\"false\"></xref> when an answer it gave as pending in\n<xref href=\"GameEventScript.Api.IGesHandleResolver.ResolveCurrent(GameEventScript.Api.GesHandleResolveBatch%2cGameEventScript.Api.IGesHandleWaiter)\" data-throw-if-not-resolved=\"false\"></xref> has arrived. The host asks again at its next pump.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesLeasePolicy.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesLeasePolicy.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesLeasePolicy",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesLeasePolicy.yml\" sourcestartlinenumber=\"1\">The application's side of <xref href=\"GameEventScript.Api.GesLeases\" data-throw-if-not-resolved=\"false\"></xref> (specs/HostRuntime.md#lease-policy): it grants, takes over and refuses\nleases and hears what went wrong in its callbacks.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesMessageModel.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesMessageModel.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesMessageModel",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesMessageModel.yml\" sourcestartlinenumber=\"1\">A generated model of one GES message (specs/Schemas.md#generic-code-over-models): every generated message model and the\nmodel of every message set with parameters, whose message is the envelope named after the set. Generic code reads one\nthrough the <xref href=\"GameEventScript.Api.GesMessageModelReader%601\" data-throw-if-not-resolved=\"false\"></xref> that the model declares as <code>ModelReader</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesModel.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesModel.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesModel",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesModel.yml\" sourcestartlinenumber=\"1\">A generated model of one schema (specs/PublicApi.md#schema-code-generation), which a resolver may answer as it is\n(<xref href=\"GameEventScript.Api.GesHandleResolveCall.SetState(GameEventScript.Api.IGesModel)\" data-throw-if-not-resolved=\"false\"></xref>). Generated models with values implement it; the host trusts\nthat their values fit the schema they name.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.IGesNativeMessageHandler.yml",
       "output": {
         ".html": {
@@ -2014,6 +3218,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesRecordSource.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesRecordSource.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesRecordSource",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesRecordSource.yml\" sourcestartlinenumber=\"1\">The immutable fields of one lazy Record (specs/PublicApi.md#lazy-records), which <xref href=\"GameEventScript.Runtime.Values.GesValue.GesRecord(GameEventScript.Api.IGesRecordSource)\" data-throw-if-not-resolved=\"false\"></xref>\nturns into a Record value whose fields are read on demand. Scripts and APIs see an ordinary Record of the same fields;\na field read reads one field, and a use of the whole Record (equality, text, JSON, iteration, storing) builds the full\nmap once.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Api.IGesRuntimeObserver.yml",
       "output": {
         ".html": {
@@ -2025,6 +3243,62 @@
       "IsMRef": true,
       "Title": "GameEventScript.Api.IGesRuntimeObserver",
       "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesRuntimeObserver.yml\" sourcestartlinenumber=\"1\">Observes synchronous host behavior without participating in dispatch.\nImplementations must not throw and must not recursively pump the observed host.\nEvery queued emit, processed publish, received message, delayed send and initialization message carries a host-local\nsend ID: it starts at 1, increases by one per such send and is reported by every callback about that send, from emit,\npublish or scheduling to each dispatch or discard. 0 reports a send without an ID.\nEvery callback has an empty default implementation, so an observer implements only the callbacks it needs.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesStoreFiles.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesStoreFiles.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesStoreFiles",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesStoreFiles.yml\" sourcestartlinenumber=\"1\">The files of a store's roots. GES reads no files itself: it asks for the text of each file a store reaches.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesStoreListener.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesStoreListener.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesStoreListener",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesStoreListener.yml\" sourcestartlinenumber=\"1\">Native code that hears the changes of one handle type the host owns (specs/HostRuntime.md#store-listeners): after each\ncommit that changed the type and after each batch a native source reported.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesStoreSource.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesStoreSource.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesStoreSource",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesStoreSource.yml\" sourcestartlinenumber=\"1\">The versioned sources of a store's roots, such as repositories at a commit. GES reads no files itself: it asks for the file of\neach root handle and root-relative path a store reaches.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Api.IGesWallClock.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Api.IGesWallClock.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Api.IGesWallClock",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Api.IGesWallClock.yml\" sourcestartlinenumber=\"1\">Supplies the wall-clock time that <code>:host.now()</code> of the <xref href=\"GameEventScript.Api.GesHostLibrary?text=standard+host+library\" data-throw-if-not-resolved=\"false\"></xref> reads\n(specs/HostRuntime.md#wall-clock). Unlike <xref href=\"GameEventScript.Api.IGesClock\" data-throw-if-not-resolved=\"false\"></xref> it may jump and go back; delays, leases and deadlines never\nread it.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -2336,6 +3610,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Generator.GesGeneratorWarning.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Generator.GesGeneratorWarning.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Generator.GesGeneratorWarning",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Generator.GesGeneratorWarning.yml\" sourcestartlinenumber=\"1\">A remark on a generation that succeeds, such as a declaration whose generated code supports it only in part. Callers\nbranch on <xref href=\"GameEventScript.Generator.GesGeneratorWarning.Code\" data-throw-if-not-resolved=\"false\"></xref>, a stable <code>generate.*</code> code; the message is informative text.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Generator.GesSchemaAccess.yml",
       "output": {
         ".html": {
@@ -2406,6 +3694,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Generator.GesSchemaUsedModels.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Generator.GesSchemaUsedModels.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Generator.GesSchemaUsedModels",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Generator.GesSchemaUsedModels.yml\" sourcestartlinenumber=\"1\">A model generation whose model types another model generation of the same module or assembly uses\n(<xref href=\"GameEventScript.Generator.GesSchemaGenerateOptions.UseModels\" data-throw-if-not-resolved=\"false\"></xref>, specs/Schemas.md#shared-models).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Generator.yml",
       "output": {
         ".html": {
@@ -2417,6 +3719,62 @@
       "IsMRef": true,
       "Title": "GameEventScript.Generator",
       "Summary": null
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.GesLeaseLostReason.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.GesLeaseLostReason.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.GesLeaseLostReason",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.GesLeaseLostReason.yml\" sourcestartlinenumber=\"1\">Why a client no longer holds a lease (specs/Network.md#lease-views).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.GesLeaseView.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.GesLeaseView.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.GesLeaseView",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.GesLeaseView.yml\" sourcestartlinenumber=\"1\">The lease on one entry as a client sees it, with the requests that take, keep and return it\n(specs/Network.md#lease-views). It needs a subscription to the lease or its whole store, which the application makes, and\nnever takes a lease by itself. The views of one entry on one connection share their state, since the session holds the lease,\nnot the view. Like the connection it is serial and not synchronized.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.GesLeaseViewState.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.GesLeaseViewState.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.GesLeaseViewState",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.GesLeaseViewState.yml\" sourcestartlinenumber=\"1\">What a client knows of the lease on an entry (specs/Network.md#lease-views).</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.GesNetworkAddress.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.GesNetworkAddress.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.GesNetworkAddress",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.GesNetworkAddress.yml\" sourcestartlinenumber=\"1\">An IPv4 or IPv6 address with a port, as a transport names the other side (specs/Network.md#client-addresses). An IPv4 address\nmapped into IPv6 (<code>::ffff:203.0.113.7</code>) is the IPv4 address, so one client has one address however a server listens.\nAddresses compare and hash by value, the port included. The default value is <code>0.0.0.0</code> without a port.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -2602,6 +3960,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.GesNetworkReconnect.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.GesNetworkReconnect.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.GesNetworkReconnect",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.GesNetworkReconnect.yml\" sourcestartlinenumber=\"1\">How a client end connects again after its session lost the transport (specs/Network.md#reconnecting): the delay\nbefore each attempt, how it grows, its jitter and how many attempts the end makes. Times are whole microseconds.\nImmutable.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Network.GesNetworkSecurity.yml",
       "output": {
         ".html": {
@@ -2700,6 +4072,34 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.GesStoreRemoval.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.GesStoreRemoval.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.GesStoreRemoval",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.GesStoreRemoval.yml\" sourcestartlinenumber=\"1\">One entry a receiver's cache dropped, with the reason it dropped it.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.GesStoreRemovalReason.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.GesStoreRemovalReason.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.GesStoreRemovalReason",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.GesStoreRemovalReason.yml\" sourcestartlinenumber=\"1\">Why a receiver's cache does not hold an entry (specs/Network.md#cache-updates): the owner's answer, an index that no\nlonger lists it, or this side's eviction.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Network.IGesNetworkAcceptor.yml",
       "output": {
         ".html": {
@@ -2756,6 +4156,20 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Network.IGesNetworkValueHandler.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Network.IGesNetworkValueHandler.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Network.IGesNetworkValueHandler",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.IGesNetworkValueHandler.yml\" sourcestartlinenumber=\"1\">Receives the events of a server end during <xref href=\"GameEventScript.Network.GesNetworkServerEnd.PollValues%60%601(%60%600%40)\" data-throw-if-not-resolved=\"false\"></xref>, each message decoded.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Network.Sockets.GesNetworkSocketConnector.yml",
       "output": {
         ".html": {
@@ -2766,7 +4180,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "GameEventScript.Network.Sockets.GesNetworkSocketConnector",
-      "Summary": "<p sourcefile=\"api/GameEventScript.Network.Sockets.GesNetworkSocketConnector.yml\" sourcestartlinenumber=\"1\">Opens the TCP, WebSocket or UDP transport of a client end. Opening runs in the background: the end's first poll\nstarts it, packets wait for it, and a failure to open ends the transport, so the connection closes with\n<code>network.transportClosed</code>. One connector serves one client end.</p>\n"
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.Sockets.GesNetworkSocketConnector.yml\" sourcestartlinenumber=\"1\">Opens the TCP, WebSocket or UDP transport of a client end. Opening runs in the background: the end's first poll\nstarts it, packets wait for it, and a failure to open ends the transport, so the connection closes with\n<code>network.transportClosed</code>. Each <xref href=\"GameEventScript.Network.Sockets.GesNetworkSocketConnector.Connect(GameEventScript.Network.GesNetworkConnection)\" data-throw-if-not-resolved=\"false\"></xref> opens a new transport, so a reconnecting client end\nconnects anew on each attempt. One connector serves one client end.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -2780,7 +4194,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "GameEventScript.Network.Sockets.GesNetworkSocketListener",
-      "Summary": "<p sourcefile=\"api/GameEventScript.Network.Sockets.GesNetworkSocketListener.yml\" sourcestartlinenumber=\"1\">Accepts TCP, WebSocket or UDP clients for a server. A background task accepts sockets and, for WebSocket, answers\nthe HTTP upgrade, or for UDP reads the shared socket, validates unknown addresses and routes each datagram to its\nclient; the host takes each ready client with <xref href=\"GameEventScript.Network.Sockets.GesNetworkSocketListener.Accept(System.Int64)\" data-throw-if-not-resolved=\"false\"></xref> on its own thread. At most 64 clients wait or\nupgrade at once, accepting pauses while they do, and one IP address holds at most 8 of them; its further sockets\nare closed. As an <xref href=\"GameEventScript.Network.IGesNetworkAcceptor\" data-throw-if-not-resolved=\"false\"></xref> it accepts the clients of a server end.</p>\n"
+      "Summary": "<p sourcefile=\"api/GameEventScript.Network.Sockets.GesNetworkSocketListener.yml\" sourcestartlinenumber=\"1\">Accepts TCP, WebSocket or UDP clients for a server. A background task accepts sockets and, for WebSocket, answers\nthe HTTP upgrade, or for UDP reads the shared socket, validates unknown addresses and routes each datagram to its\nclient; the host takes each ready client with <xref href=\"GameEventScript.Network.Sockets.GesNetworkSocketListener.Accept(System.Int64)\" data-throw-if-not-resolved=\"false\"></xref> on its own thread. At most 64 clients wait or\nupgrade at once, accepting pauses while they do, and one IP address holds at most 8 of them; its further sockets\nare closed. Behind a trusted proxy the bound of 8 counts the address of the client. As an <xref href=\"GameEventScript.Network.IGesNetworkAcceptor\" data-throw-if-not-resolved=\"false\"></xref> it accepts the clients of a server end.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -2840,6 +4254,76 @@
     },
     {
       "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Runtime.Values.GesDataList.Enumerator.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Runtime.Values.GesDataList.Enumerator.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Runtime.Values.GesDataList.Enumerator",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesDataList.Enumerator.yml\" sourcestartlinenumber=\"1\">Enumerates the elements of a <xref href=\"GameEventScript.Runtime.Values.GesDataList\" data-throw-if-not-resolved=\"false\"></xref> in order.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Runtime.Values.GesDataList.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Runtime.Values.GesDataList.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Runtime.Values.GesDataList",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesDataList.yml\" sourcestartlinenumber=\"1\">An immutable List that holds only data: no external value anywhere inside, whose fields could change between\nhandlers. Equality and hashing follow GES List semantics. The default value is the empty list.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Runtime.Values.GesDataMap.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Runtime.Values.GesDataMap.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Runtime.Values.GesDataMap",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesDataMap.yml\" sourcestartlinenumber=\"1\">An immutable plain Map that holds only data: no external value anywhere inside, whose fields could change between\nhandlers. Keys are unique and sorted by Unicode scalar values; equality and hashing follow GES Map semantics. The\ndefault value is the empty map.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Runtime.Values.GesDataValue.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Runtime.Values.GesDataValue.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Runtime.Values.GesDataValue",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesDataValue.yml\" sourcestartlinenumber=\"1\">An immutable value of any kind that holds only data: no external value anywhere inside, whose fields could change\nbetween handlers. Generated models hold the values whose type another field decides in it. Equality, hashing and text\nfollow the value. The default value is <code>nothing</code>.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
+      "source_relative_path": "api/GameEventScript.Runtime.Values.GesHandlerSet.yml",
+      "output": {
+        ".html": {
+          "relative_path": "api/GameEventScript.Runtime.Values.GesHandlerSet.html"
+        }
+      },
+      "version": "",
+      "Uid": null,
+      "IsMRef": true,
+      "Title": "GameEventScript.Runtime.Values.GesHandlerSet",
+      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesHandlerSet.yml\" sourcestartlinenumber=\"1\">An immutable handler set: distinct message signatures in their order, as a <code>:HandlerSet</code> value holds them.\nGenerated models hold <code>:HandlerSet</code> fields in it. Equality and hashing compare the signatures in order. The default\nvalue is the empty set.</p>\n"
+    },
+    {
+      "type": "ManagedReference",
       "source_relative_path": "api/GameEventScript.Runtime.Values.GesValue.yml",
       "output": {
         ".html": {
@@ -2850,7 +4334,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "GameEventScript.Runtime.Values.GesValue",
-      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesValue.yml\" sourcestartlinenumber=\"1\">An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice,\nBytes, List, Map, Record, external value, Range, Series, Message or Handler. Equality is strict and structural.</p>\n"
+      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesValue.yml\" sourcestartlinenumber=\"1\">An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice,\nBytes, List, Map, Record, external value, Range, Series, Message, Handler, handler set, handle or type value. Equality is strict and structural.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -2892,7 +4376,7 @@
       "Uid": null,
       "IsMRef": true,
       "Title": "GameEventScript.Runtime.Values.GesValueMap",
-      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesValueMap.yml\" sourcestartlinenumber=\"1\">The immutable Text-keyed entries of a Map or the fields of a Record, with unique keys sorted by Unicode scalar\nvalues; indexing and enumeration follow that canonical order.</p>\n"
+      "Summary": "<p sourcefile=\"api/GameEventScript.Runtime.Values.GesValueMap.yml\" sourcestartlinenumber=\"1\">The immutable entries of a Map or the fields of a Record, with unique keys in canonical order: Text keys sorted by\nUnicode scalar values, then the handle keys of a Map in handle order. Indexing and enumeration follow that order;\nthe enumerated key of a handle key is its text form.</p>\n"
     },
     {
       "type": "ManagedReference",
@@ -3066,11 +4550,11 @@
       "type": "Toc",
       "source_relative_path": "api/toc.yml",
       "output": {
-        ".json": {
-          "relative_path": "api/toc.json"
-        },
         ".html": {
           "relative_path": "api/toc.html"
+        },
+        ".json": {
+          "relative_path": "api/toc.json"
         }
       },
       "version": ""
@@ -3099,11 +4583,11 @@
       "type": "Toc",
       "source_relative_path": "toc.yml",
       "output": {
-        ".json": {
-          "relative_path": "toc.json"
-        },
         ".html": {
           "relative_path": "toc.html"
+        },
+        ".json": {
+          "relative_path": "toc.json"
         }
       },
       "version": ""

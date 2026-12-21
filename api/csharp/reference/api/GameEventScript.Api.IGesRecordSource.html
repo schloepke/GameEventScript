@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Interface IGesRecordSource | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Interface IGesRecordSource | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="The immutable fields of one lazy Record (specs/PublicApi.md#lazy-records), which  turns into a Record value whose fields are read on demand. Scripts and APIs see an ordinary Record of the same fields; a field read reads one field, and a use of the whole Record (equality, text, JSON, iteration, storing) builds the full map once.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.IGesRecordSource">
+
+
+
+  <h1 id="GameEventScript_Api_IGesRecordSource" data-uid="GameEventScript.Api.IGesRecordSource" class="text-break">
+Interface IGesRecordSource  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>The immutable fields of one lazy Record (specs/PublicApi.md#lazy-records), which <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html#GameEventScript_Runtime_Values_GesValue_GesRecord_GameEventScript_Api_IGesRecordSource_">GesRecord(IGesRecordSource)</a>
+turns into a Record value whose fields are read on demand. Scripts and APIs see an ordinary Record of the same fields;
+a field read reads one field, and a use of the whole Record (equality, text, JSON, iteration, storing) builds the full
+map once.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public interface IGesRecordSource</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+  <h2 id="GameEventScript_Api_IGesRecordSource_remarks">Remarks</h2>
+  <div class="markdown level0 remarks"><p>A source must be an immutable snapshot: <a class="xref" href="GameEventScript.Api.IGesRecordSource.html#GameEventScript_Api_IGesRecordSource_Field_System_Int32_">Field(int)</a> must give the same value for the same index on every call,
+from any thread, must not fail and must agree with <a class="xref" href="GameEventScript.Api.IGesRecordSource.html#GameEventScript_Api_IGesRecordSource_Shape">Shape</a> and <a class="xref" href="GameEventScript.Api.IGesRecordSource.html#GameEventScript_Api_IGesRecordSource_PresentFieldCount">PresentFieldCount</a>. Never wrap
+a mutable model object; copy what the Record shows when the source is created. The runtime trusts the source, as it
+trusts the values given to an eager Record; building the full map of a source that breaks this contract throws an
+<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a>.</p>
+</div>
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_IGesRecordSource_PresentFieldCount_" data-uid="GameEventScript.Api.IGesRecordSource.PresentFieldCount*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRecordSource_PresentFieldCount" data-uid="GameEventScript.Api.IGesRecordSource.PresentFieldCount">
+  PresentFieldCount
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of present fields, that is those for which <a class="xref" href="GameEventScript.Api.IGesRecordSource.html#GameEventScript_Api_IGesRecordSource_Field_System_Int32_">Field(int)</a> gives a value other than Nothing.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">int PresentFieldCount { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesRecordSource_Shape_" data-uid="GameEventScript.Api.IGesRecordSource.Shape*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRecordSource_Shape" data-uid="GameEventScript.Api.IGesRecordSource.Shape">
+  Shape
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the shape of the Record, shared by all sources of its type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">GesRecordShape Shape { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesRecordShape.html">GesRecordShape</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_IGesRecordSource_Field_" data-uid="GameEventScript.Api.IGesRecordSource.Field*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRecordSource_Field_System_Int32_" data-uid="GameEventScript.Api.IGesRecordSource.Field(System.Int32)">
+  Field(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads one field.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">GesValue Field(int index)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>index</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The declared index of the field in <a class="xref" href="GameEventScript.Api.IGesRecordSource.html#GameEventScript_Api_IGesRecordSource_Shape">Shape</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The field value, or Nothing when the field is absent, which a full map leaves out: a lazy Record has no field
+that holds Nothing.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesSchemaGenerateOptions | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesSchemaGenerateOptions | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesSchemaGenerateOptions | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesSchemaGenerateOptions | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="How schema code is generated.">
       <link rel="icon" href="../assets/logo.svg">
@@ -406,6 +406,44 @@ namespaces, so C# generation rejects it with <code>generate.usage</code>.</p>
 
 
 
+  <a id="GameEventScript_Generator_GesSchemaGenerateOptions_MessageSuffix_" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.MessageSuffix*"></a>
+
+  <h3 id="GameEventScript_Generator_GesSchemaGenerateOptions_MessageSuffix" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.MessageSuffix">
+  MessageSuffix
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets the text appended to the name of every generated message type, empty for none, the default: with
+<code>Message</code>, the message <code>Move</code> generates the type <code>MoveMessage</code>. It consists of ASCII letters, digits and
+underscores, else generation fails with <code>generate.usage</code>. It names the messages of wire code and the model messages
+of model code alike, and wire code with <a class="xref" href="GameEventScript.Generator.GesSchemaGenerateOptions.html#GameEventScript_Generator_GesSchemaGenerateOptions_Models">Models</a> names the models' messages with it, so those models take the
+same suffix. It changes only generated type names: message sets, the cases and fields of message sets, route members,
+GES message names, hashes, documents and wire bytes keep the declared name, so generations with different suffixes
+interoperate.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string MessageSuffix { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Generator_GesSchemaGenerateOptions_Models_" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.Models*"></a>
 
   <h3 id="GameEventScript_Generator_GesSchemaGenerateOptions_Models" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.Models">
@@ -544,6 +582,79 @@ document readers then use it instead of a private helper, and other generations 
 
 
 
+  <a id="GameEventScript_Generator_GesSchemaGenerateOptions_Stores_" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.Stores*"></a>
+
+  <h3 id="GameEventScript_Generator_GesSchemaGenerateOptions_Stores" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.Stores">
+  Stores
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets whether model generation also writes a typed store <code>&lt;Name&gt;Store</code> for every handle type whose
+state is a model root, whose id is Text and that has no root (specs/Schemas.md#model-stores). It reads, holds
+and resolves the states of that type and includes <a class="xref" href="GameEventScript.Generator.GesSchemaGenerateOptions.html#GameEventScript_Generator_GesSchemaGenerateOptions_Documents">Documents</a>. Only model generation takes it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Stores { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Generator_GesSchemaGenerateOptions_UseModels_" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.UseModels*"></a>
+
+  <h3 id="GameEventScript_Generator_GesSchemaGenerateOptions_UseModels" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.UseModels">
+  UseModels
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets the other model generations of the same module or assembly whose model types this model generation uses,
+empty for none, the default. Every schema, protocol, handle type, tag set and named type that the roots of a used
+generation reach and that this generation lays out exactly alike, together with everything it holds, is referenced in
+that generation's namespace instead of being generated again; the roots of this generation and everything else are
+generated as before (specs/Schemas.md#shared-models). A part that several used generations declare is taken from the
+first of them, so a generation that itself uses another one's models follows it. The used generations convert values
+whenever this one does. Their namespaces differ from each other and from <a class="xref" href="GameEventScript.Generator.GesSchemaGenerateOptions.html#GameEventScript_Generator_GesSchemaGenerateOptions_Namespace">Namespace</a>, and they exclude
+<a class="xref" href="GameEventScript.Generator.GesSchemaGenerateOptions.html#GameEventScript_Generator_GesSchemaGenerateOptions_Bindings">Bindings</a>. Only model generation takes them.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesSchemaUsedModels&gt; UseModels { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Generator.GesSchemaUsedModels.html">GesSchemaUsedModels</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Generator_GesSchemaGenerateOptions_UseSchemaSet_" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.UseSchemaSet*"></a>
 
   <h3 id="GameEventScript_Generator_GesSchemaGenerateOptions_UseSchemaSet" data-uid="GameEventScript.Generator.GesSchemaGenerateOptions.UseSchemaSet">
@@ -630,7 +741,7 @@ allocates and is meant for values from scripts and for converting between models
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

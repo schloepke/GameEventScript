@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesBoundNetwork | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesBoundNetwork | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesBoundNetwork | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesBoundNetwork | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="A network bound to parameter values. Immutable; it can be shared between threads and connections.">
       <link rel="icon" href="../assets/logo.svg">
@@ -264,6 +264,137 @@ Class GesBoundNetwork
 
 
 
+  <a id="GameEventScript_Api_GesBoundNetwork_Stores_" data-uid="GameEventScript.Api.GesBoundNetwork.Stores*"></a>
+
+  <h3 id="GameEventScript_Api_GesBoundNetwork_Stores" data-uid="GameEventScript.Api.GesBoundNetwork.Stores">
+  Stores
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the stores the network synchronizes, by store index (specs/Network.md#stores).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesReadOnlyArray&lt;GesNetworkStore&gt; Stores { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesReadOnlyArray-1.html">GesReadOnlyArray</a>&lt;<a class="xref" href="GameEventScript.Api.GesNetworkStore.html">GesNetworkStore</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesBoundNetwork_FindStore_" data-uid="GameEventScript.Api.GesBoundNetwork.FindStore*"></a>
+
+  <h3 id="GameEventScript_Api_GesBoundNetwork_FindStore_System_String_" data-uid="GameEventScript.Api.GesBoundNetwork.FindStore(System.String)">
+  FindStore(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the store of a handle type when no view is named: that of the full state, or else of the only view
+(specs/Network.md#choosing-a-view).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkStore? FindStore(string typeName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type's name without <code>@</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesNetworkStore.html">GesNetworkStore</a></dt>
+    <dd><p>The store, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the network has none for the type or several views without the full state.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesBoundNetwork_FindStore_" data-uid="GameEventScript.Api.GesBoundNetwork.FindStore*"></a>
+
+  <h3 id="GameEventScript_Api_GesBoundNetwork_FindStore_System_String_System_String_" data-uid="GameEventScript.Api.GesBoundNetwork.FindStore(System.String,System.String)">
+  FindStore(string, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the store of exactly one view of a handle type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkStore? FindStore(string typeName, string viewName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type's name without <code>@</code>.</p>
+</dd>
+    <dt><code>viewName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The name of the store's <a class="xref" href="GameEventScript.Api.GesNetworkStore.html#GameEventScript_Api_GesNetworkStore_View">View</a> without <code>:</code>, a projection or the
+state schema.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesNetworkStore.html">GesNetworkStore</a></dt>
+    <dd><p>The store, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the network has none for the view.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>An argument is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
 
 </article>
 
@@ -281,7 +412,7 @@ Class GesBoundNetwork
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

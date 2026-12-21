@@ -1,0 +1,582 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Interface IGesHandleResolver | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Interface IGesHandleResolver | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="Reads the state of the objects of one handle type for a host (specs/HostRuntime.md#handles). The host calls it synchronously from script execution on its serial path, at most once per object and handler invocation.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.IGesHandleResolver">
+
+
+
+  <h1 id="GameEventScript_Api_IGesHandleResolver" data-uid="GameEventScript.Api.IGesHandleResolver" class="text-break">
+Interface IGesHandleResolver  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>Reads the state of the objects of one handle type for a host (specs/HostRuntime.md#handles). The host calls it
+synchronously from script execution on its serial path, at most once per object and handler invocation.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public interface IGesHandleResolver</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_Authority_" data-uid="GameEventScript.Api.IGesHandleResolver.Authority*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_Authority" data-uid="GameEventScript.Api.IGesHandleResolver.Authority">
+  Authority
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether this resolver reads the objects themselves or a copy of another side's objects
+(specs/HostRuntime.md#resolver-authority). The default is <a class="xref" href="GameEventScript.Api.GesHandleAuthority.html#GameEventScript_Api_GesHandleAuthority_Authoritative">Authoritative</a>. It tells
+whether reads are current, not who may change the objects.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">GesHandleAuthority Authority { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleAuthority.html">GesHandleAuthority</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_HasViews_" data-uid="GameEventScript.Api.IGesHandleResolver.HasViews*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_HasViews" data-uid="GameEventScript.Api.IGesHandleResolver.HasViews">
+  HasViews
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the resolver keeps several views of the objects, each with entries and states of its own, as the cache of a
+network with several views does (specs/HostRuntime.md#several-views). The host then reads each projection through
+the resolver instead of deriving it from a full state, lists a store through <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_System_String_">Handles(GesHandle?, string)</a> and
+never calls <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Enumerate_GameEventScript_Api_GesHandle_">Enumerate(GesHandle?)</a>. The value must not change; the default is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">false</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">bool HasViews { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_Contains_" data-uid="GameEventScript.Api.IGesHandleResolver.Contains*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_Contains_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.IGesHandleResolver.Contains(GameEventScript.Api.GesHandle)">
+  Contains(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers <code>h.@cached</code> without reading the state and without asking another side: whether the local store holds
+the object, and for a handle that carries a version exactly that version. The host calls it on its serial path at
+most once per handle and handler invocation. The default implementation returns <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>: an
+authoritative resolver then answers through a state read, a cache through <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">false</a>. Throwing ends
+the read with <code>runtime.handleResolveFailed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">bool? Contains(GesHandle handle)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>A handle of this resolver's type, with the version it carries, if any.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a>?</dt>
+    <dd><p>Whether the store holds the object, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> to let the host find out.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_Enumerate_" data-uid="GameEventScript.Api.IGesHandleResolver.Enumerate*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_Enumerate_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.IGesHandleResolver.Enumerate(GameEventScript.Api.GesHandle)">
+  Enumerate(GesHandle?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Enumerates the objects a script reads as the store <code>@Name</code>, or the parts of one root as <code>@Name(root)</code>,
+each with its full state Record, in ascending key order (specs/HostRuntime.md#stores). A handle that carries a
+version gives the version of its state. The host takes the entries one at a time as a lazy read reaches them,
+at most once per root and handler invocation, checks each state like an answer of
+<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Resolve_GameEventScript_Api_GesHandleResolveCall_">Resolve(GesHandleResolveCall)</a> and keeps it for later reads of the invocation; it disposes the
+enumerator when the read ends early. The default implementation returns <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, and the host
+lists the store through <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_">Handles(GesHandle?)</a> and reads each state on its own. Throwing, or an entry
+with a <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> handle, a handle of another type or root, or a handle not after the one before it,
+ends the read with <code>runtime.handleResolveFailed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">IEnumerable&lt;(GesHandle Handle, GesValue State)&gt;? Enumerate(GesHandle? root)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The root handle of a type with a part, whose parts to enumerate; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every object of the type.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;(<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-gameeventscript.api.geshandle,gameeventscript.runtime.values.gesvalue-.handle">Handle</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-gameeventscript.api.geshandle,gameeventscript.runtime.values.gesvalue-.state">State</a>)&gt;</dt>
+    <dd><p>The entries in key order, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the source does not enumerate natively.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_Handles_" data-uid="GameEventScript.Api.IGesHandleResolver.Handles*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.IGesHandleResolver.Handles(GameEventScript.Api.GesHandle)">
+  Handles(GesHandle?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Lists the objects a script reads as the store <code>@Name</code>, or the parts of one root as <code>@Name(root)</code>
+(specs/HostRuntime.md#stores), in any order and without versions or views. The host calls it at most once per
+root and handler invocation and sorts the result into key order. The default implementation is for types that do
+not enumerate: it returns <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, and the store reads as Nothing. Throwing, or a list with a
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, a handle of another type or root, or a repeated handle, ends the read with
+<code>runtime.handleResolveFailed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">IReadOnlyList&lt;GesHandle&gt;? Handles(GesHandle? root)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The root handle of a type with a part, whose parts to list; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every object of the type.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd><p>The handles, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the type does not enumerate.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_Handles_" data-uid="GameEventScript.Api.IGesHandleResolver.Handles*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_System_String_" data-uid="GameEventScript.Api.IGesHandleResolver.Handles(GameEventScript.Api.GesHandle,System.String)">
+  Handles(GesHandle?, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Lists the objects of one view, as <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_">Handles(GesHandle?)</a> does; called only when <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_HasViews">HasViews</a> is
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a>. The default implementation lists without regard to the view.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">IReadOnlyList&lt;GesHandle&gt;? Handles(GesHandle? root, string projection)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The root handle of a type with a part, whose parts to list; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every object of the type.</p>
+</dd>
+    <dt><code>projection</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The projection the script reads through, without <code>:</code>; empty without one.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd><p>The handles without versions or views, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the view does not enumerate or is not kept.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_Resolve_" data-uid="GameEventScript.Api.IGesHandleResolver.Resolve*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_Resolve_GameEventScript_Api_GesHandleResolveCall_" data-uid="GameEventScript.Api.IGesHandleResolver.Resolve(GameEventScript.Api.GesHandleResolveCall)">
+  Resolve(GesHandleResolveCall)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers one state read with exactly one of <a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetState_GameEventScript_Runtime_Values_GesValue_">SetState(GesValue)</a>,
+<a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetState_GameEventScript_Api_IGesModel_">SetState(IGesModel)</a>, <a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetDocument_System_String_">SetDocument(string)</a>, <a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetMissing">SetMissing()</a>,
+<a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetNotVisible">SetNotVisible()</a> and <a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetUnchanged">SetUnchanged()</a>. The call must not be retained after returning. Throwing ends the
+read with <code>runtime.handleResolveFailed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void Resolve(GesHandleResolveCall call)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>call</code> <a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html">GesHandleResolveCall</a></dt>
+    <dd><p>The reusable call holding the handle and receiving the answer.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_ResolveCurrent_" data-uid="GameEventScript.Api.IGesHandleResolver.ResolveCurrent*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_ResolveCurrent_GameEventScript_Api_GesHandleResolveBatch_GameEventScript_Api_IGesHandleWaiter_" data-uid="GameEventScript.Api.IGesHandleResolver.ResolveCurrent(GameEventScript.Api.GesHandleResolveBatch,GameEventScript.Api.IGesHandleWaiter)">
+  ResolveCurrent(GesHandleResolveBatch, IGesHandleWaiter)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers the state reads of the <code>resolved</code> arguments of a message before its handlers run
+(specs/HostRuntime.md#resolved-arguments), without blocking. Each call takes an answer of
+<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Resolve_GameEventScript_Api_GesHandleResolveCall_">Resolve(GesHandleResolveCall)</a> or <a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetPending">SetPending()</a> when the answer
+is not current yet; the resolver then calls <a class="xref" href="GameEventScript.Api.IGesHandleWaiter.html#GameEventScript_Api_IGesHandleWaiter_Arrived">Arrived()</a> of
+<code class="paramref">waiter</code> once anything it waited for has arrived, and the host asks again for the calls still
+pending. The default implementation calls <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_ResolveMany_GameEventScript_Api_GesHandleResolveBatch_">ResolveMany(GesHandleResolveBatch)</a>, so every answer is
+current. Throwing ends the message's held state with <code>runtime.handleResolveFailed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void ResolveCurrent(GesHandleResolveBatch batch, IGesHandleWaiter waiter)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>batch</code> <a class="xref" href="GameEventScript.Api.GesHandleResolveBatch.html">GesHandleResolveBatch</a></dt>
+    <dd><p>The reusable batch of calls; valid only during this invocation.</p>
+</dd>
+    <dt><code>waiter</code> <a class="xref" href="GameEventScript.Api.IGesHandleWaiter.html">IGesHandleWaiter</a></dt>
+    <dd><p>The waiter to notify when a pending answer has arrived; it may be retained until then.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_ResolveMany_" data-uid="GameEventScript.Api.IGesHandleResolver.ResolveMany*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_ResolveMany_GameEventScript_Api_GesHandleResolveBatch_" data-uid="GameEventScript.Api.IGesHandleResolver.ResolveMany(GameEventScript.Api.GesHandleResolveBatch)">
+  ResolveMany(GesHandleResolveBatch)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers the state reads of several handles of one type and projection from one List of the current message, the
+read handle first and the others in List order. Each call follows the rules of
+<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Resolve_GameEventScript_Api_GesHandleResolveCall_">Resolve(GesHandleResolveCall)</a>. The default implementation calls <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Resolve_GameEventScript_Api_GesHandleResolveCall_">Resolve(GesHandleResolveCall)</a> for each call
+in order. Throwing ends the read of the first handle with <code>runtime.handleResolveFailed</code>; the others stay
+unresolved.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void ResolveMany(GesHandleResolveBatch batch)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>batch</code> <a class="xref" href="GameEventScript.Api.GesHandleResolveBatch.html">GesHandleResolveBatch</a></dt>
+    <dd><p>The reusable batch of calls; valid only during this invocation.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_ResolveRef_" data-uid="GameEventScript.Api.IGesHandleResolver.ResolveRef*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_ResolveRef_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.IGesHandleResolver.ResolveRef(GameEventScript.Api.GesHandle)">
+  ResolveRef(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Turns the ref a handle read from a document carries into the version it names. The default implementation is
+for types without refs: it throws, which <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ResolveRef_GameEventScript_Api_GesHandle_">ResolveRef(GesHandle)</a> reports as
+<code>runtime.handleResolveFailed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">GesValue ResolveRef(GesHandle handle)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>A handle of this resolver's type that carries a ref.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The version: an integer Number, or Bytes of 20 or 32 bytes for a hash; Nothing when no such ref exists.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The default implementation: the type has no refs.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_IGesHandleResolver_WatchesChanged_" data-uid="GameEventScript.Api.IGesHandleResolver.WatchesChanged*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleResolver_WatchesChanged_GameEventScript_Api_GameEventScriptHost_" data-uid="GameEventScript.Api.IGesHandleResolver.WatchesChanged(GameEventScript.Api.GameEventScriptHost)">
+  WatchesChanged(GameEventScriptHost)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Tells a native source of a host (specs/HostRuntime.md#sources) that the entries its scripts watch changed: a
+deferred send began or stopped watching the type. The source may ask <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_IsWatched_System_String_">IsWatched(string)</a>
+and <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_WatchedHandles_System_String_">WatchedHandles(string)</a> which entries to report through
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReportChanges_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__">ReportChanges(IReadOnlyList&lt;GesHandleChange&gt;)</a>. The host calls it on its serial path; the default implementation
+does nothing. Throwing is reported to the observer as <code>runtime.handleResolveFailed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void WatchesChanged(GameEventScriptHost host)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>host</code> <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html">GameEventScriptHost</a></dt>
+    <dd><p>The host whose watches changed.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

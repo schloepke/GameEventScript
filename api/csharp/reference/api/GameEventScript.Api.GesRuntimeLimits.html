@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesRuntimeLimits | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesRuntimeLimits | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesRuntimeLimits | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesRuntimeLimits | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The safety limits of one host: work, nesting and collection sizes per handler and the queue of the host. They bound time and stack use, not memory (specs/HostRuntime.md). Exceeding most limits stops the active handler with a structured runtime-limit observation; the remarks of each property state its exact outcome.">
       <link rel="icon" href="../assets/logo.svg">
@@ -237,6 +237,44 @@ are clamped to the encoded u16 range. Call graphs are acyclic, so <code>Load</co
 
 
 
+  <a id="GameEventScript_Api_GesRuntimeLimits_MaxCompensationImages_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxCompensationImages*"></a>
+
+  <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxCompensationImages" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxCompensationImages">
+  MaxCompensationImages
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Specifies how many before-images an owner keeps for compensations within its compensation window
+(specs/HostRuntime.md#compensation).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int MaxCompensationImages { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GesRuntimeLimits_MaxCompensationImages_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The default is 4096; a nonpositive value disables the limit. Each applied change request holds one image per entry
+it wrote, and at least one. At the limit the oldest requests drop their images, and a compensation of them is answered
+with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Expired">Expired</a>. The images do not count against the storage limit.</p>
+</div>
+
+
+
+
   <a id="GameEventScript_Api_GesRuntimeLimits_MaxDiceCount_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxDiceCount*"></a>
 
   <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxDiceCount" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxDiceCount">
@@ -384,6 +422,80 @@ size limits; this property does not bound existing inputs or allocated bytes.</p
 
 
 
+  <a id="GameEventScript_Api_GesRuntimeLimits_MaxIdempotencyKeys_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxIdempotencyKeys*"></a>
+
+  <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxIdempotencyKeys" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxIdempotencyKeys">
+  MaxIdempotencyKeys
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Specifies how many idempotency keys the host keeps at once (specs/HostRuntime.md#idempotency-keys).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int MaxIdempotencyKeys { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GesRuntimeLimits_MaxIdempotencyKeys_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The default is 1024; a nonpositive value disables the limit. A new key beyond the limit rejects its transaction with
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_OwnerLimit">OwnerLimit</a> without dropping a live key.</p>
+</div>
+
+
+
+
+  <a id="GameEventScript_Api_GesRuntimeLimits_MaxIdempotencyKeysPerParty_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxIdempotencyKeysPerParty*"></a>
+
+  <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxIdempotencyKeysPerParty" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxIdempotencyKeysPerParty">
+  MaxIdempotencyKeysPerParty
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Specifies how many idempotency keys one party's change requests may hold at once in the host
+(specs/HostRuntime.md#idempotency-keys).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int MaxIdempotencyKeysPerParty { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GesRuntimeLimits_MaxIdempotencyKeysPerParty_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The default is 256; a nonpositive value disables the limit. A new key beyond the limit rejects only that party's
+request with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_OwnerLimit">OwnerLimit</a>. The host's own blocks count only against
+<a class="xref" href="GameEventScript.Api.GesRuntimeLimits.html#GameEventScript_Api_GesRuntimeLimits_MaxIdempotencyKeys">MaxIdempotencyKeys</a>.</p>
+</div>
+
+
+
+
   <a id="GameEventScript_Api_GesRuntimeLimits_MaxLoopIterations_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxLoopIterations*"></a>
 
   <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxLoopIterations" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxLoopIterations">
@@ -417,6 +529,79 @@ size limits; this property does not bound existing inputs or allocated bytes.</p
 but iterator exhaustion does not. Exactly the limit is allowed; the next successful advance
 stops the handler before its body or selector expression executes. The counter persists across
 frame pauses and resets for each handler.</p>
+</div>
+
+
+
+
+  <a id="GameEventScript_Api_GesRuntimeLimits_MaxNamedTimers_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxNamedTimers*"></a>
+
+  <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxNamedTimers" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxNamedTimers">
+  MaxNamedTimers
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Specifies the maximum number of named timers a host may hold across all instances.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int MaxNamedTimers { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GesRuntimeLimits_MaxNamedTimers_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The default is 0, which like every nonpositive value disables the limit. A named send that would register one more
+name stops its handler with this limit; replacing an existing name of the same instance does not count again.</p>
+</div>
+
+
+
+
+  <a id="GameEventScript_Api_GesRuntimeLimits_MaxPendingTransactions_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxPendingTransactions*"></a>
+
+  <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxPendingTransactions" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxPendingTransactions">
+  MaxPendingTransactions
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Specifies how many change requests may wait at once for the later answer of a native participant.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int MaxPendingTransactions { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GesRuntimeLimits_MaxPendingTransactions_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The default is 64; a nonpositive value disables the limit. A pending transaction stays in the transaction log until
+it is answered, beyond <a class="xref" href="GameEventScript.Api.GesRuntimeLimits.html#GameEventScript_Api_GesRuntimeLimits_MaxTransactionLog">MaxTransactionLog</a>. A request that would wait beyond the limit is rejected with
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_PendingLimit">PendingLimit</a> (specs/HostRuntime.md#change-requests).</p>
 </div>
 
 
@@ -610,6 +795,42 @@ declared register requirement exceeds it.</p>
 
 
 
+  <a id="GameEventScript_Api_GesRuntimeLimits_MaxTransactionLog_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxTransactionLog*"></a>
+
+  <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxTransactionLog" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxTransactionLog">
+  MaxTransactionLog
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Specifies how many of the latest transactions the host's transaction log keeps for <code>@Transaction</code> reads.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int MaxTransactionLog { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GesRuntimeLimits_MaxTransactionLog_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The default is 64; a nonpositive value selects that default. An older transaction reads as missing
+(specs/HostRuntime.md#transaction-log).</p>
+</div>
+
+
+
+
   <a id="GameEventScript_Api_GesRuntimeLimits_MaxValueDepth_" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxValueDepth*"></a>
 
   <h3 id="GameEventScript_Api_GesRuntimeLimits_MaxValueDepth" data-uid="GameEventScript.Api.GesRuntimeLimits.MaxValueDepth">
@@ -666,7 +887,7 @@ that native code builds through the API are not checked until a handler nests th
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

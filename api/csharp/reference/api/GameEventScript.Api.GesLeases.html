@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Class GesLeases | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Class GesLeases | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="The leases on the entries of one handle type, kept for their owner in memory (specs/HostRuntime.md#leases): who holds one, when it ends and the records readers see. It needs neither a script host nor a network and changes nothing by itself: it enforces a lease only where its owner asks  or .">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesLeases">
+
+
+
+  <h1 id="GameEventScript_Api_GesLeases" data-uid="GameEventScript.Api.GesLeases" class="text-break">
+Class GesLeases  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>The leases on the entries of one handle type, kept for their owner in memory (specs/HostRuntime.md#leases): who holds one,
+when it ends and the records readers see. It needs neither a script host nor a network and changes nothing by itself: it
+enforces a lease only where its owner asks <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Check_GameEventScript_Api_GesChangeRequest_System_Int64_">Check(GesChangeRequest, long)</a> or <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_MayChange_GameEventScript_Api_GesHandle_System_Int64_">MayChange(GesHandle, long)</a>.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public sealed class GesLeases</code></pre>
+  </div>
+
+
+
+
+  <dl class="typelist inheritance">
+    <dt>Inheritance</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></div>
+      <div><span class="xref">GesLeases</span></div>
+    </dd>
+  </dl>
+
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.tostring">object.ToString()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object)">object.Equals(object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gethashcode">object.GetHashCode()</a>
+    </div>
+  </dd></dl>
+
+
+
+
+  <h2 id="GameEventScript_Api_GesLeases_remarks">Remarks</h2>
+  <div class="markdown level0 remarks"><p>An <em>entry</em> is named by a handle of the leased type, by one of a type attached to it, which the lease of its root
+covers, or by one of the lease type itself; a handle of any other type names an entry without a lease. Every member ends the
+leases whose deadline is reached before it does anything else. The object is not thread-safe: one caller at a time, as for
+a host. The policy and the listeners may call it back, except for <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Request_GameEventScript_Api_GesChangeRequest_System_Int64_GameEventScript_Runtime_Values_GesValue_">Request(GesChangeRequest, long, GesValue)</a>.</p>
+</div>
+
+
+  <h2 class="section" id="constructors">Constructors
+</h2>
+
+
+  <a id="GameEventScript_Api_GesLeases__ctor_" data-uid="GameEventScript.Api.GesLeases.#ctor*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases__ctor_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesClock_GameEventScript_Api_IGesLeasePolicy_System_Int32_" data-uid="GameEventScript.Api.GesLeases.#ctor(GameEventScript.Api.GesHandleType,GameEventScript.Api.IGesClock,GameEventScript.Api.IGesLeasePolicy,System.Int32)">
+  GesLeases(GesHandleType, IGesClock, IGesLeasePolicy, int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates the leases of one lease type, without any session.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesLeases(GesHandleType type, IGesClock clock, IGesLeasePolicy policy, int maxPerSession = 16)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The lease type, declared <code>leases @Root</code> (specs/Schemas.md#leases).</p>
+</dd>
+    <dt><code>clock</code> <a class="xref" href="GameEventScript.Api.IGesClock.html">IGesClock</a></dt>
+    <dd><p>The monotonic clock of every deadline, the one of the network end or host that uses the leases.</p>
+</dd>
+    <dt><code>policy</code> <a class="xref" href="GameEventScript.Api.IGesLeasePolicy.html">IGesLeasePolicy</a></dt>
+    <dd><p>The application's decision on every lease that would begin.</p>
+</dd>
+    <dt><code>maxPerSession</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The most leases one session holds at a time; at least 1.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code>, <code class="paramref">clock</code> or <code class="paramref">policy</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">type</code> is no lease type.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p><code class="paramref">maxPerSession</code> is less than 1.</p>
+</dd>
+  </dl>
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesLeases_NextDeadline_" data-uid="GameEventScript.Api.GesLeases.NextDeadline*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_NextDeadline" data-uid="GameEventScript.Api.GesLeases.NextDeadline">
+  NextDeadline
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the earliest time of the clock at which a lease ends by itself, when <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Advance">Advance()</a> should be called;
+<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64.maxvalue">MaxValue</a> without one.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long NextDeadline { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Resolver_" data-uid="GameEventScript.Api.GesLeases.Resolver*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Resolver" data-uid="GameEventScript.Api.GesLeases.Resolver">
+  Resolver
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the owned source of the lease type's entries, one per lease with the record of its holder, for whoever reads the
+type like any owned type: a network connection, a host or a change check. It enumerates.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesHandleResolver Resolver { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Type_" data-uid="GameEventScript.Api.GesLeases.Type*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Type" data-uid="GameEventScript.Api.GesLeases.Type">
+  Type
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the lease type; its root is the leased type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandleType Type { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesLeases_Advance_" data-uid="GameEventScript.Api.GesLeases.Advance*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Advance" data-uid="GameEventScript.Api.GesLeases.Advance">
+  Advance()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Ends every lease whose deadline is reached, the earliest deadline first and equal ones in the order the leases began. A
+call after <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_NextDeadline">NextDeadline</a> is enough for the listeners to hear it in time; a late one changes no decision.
+Without a due lease it allocates nothing.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Advance()</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Attach_" data-uid="GameEventScript.Api.GesLeases.Attach*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Attach_GameEventScript_Api_IGesStoreListener_" data-uid="GameEventScript.Api.GesLeases.Attach(GameEventScript.Api.IGesStoreListener)">
+  Attach(IGesStoreListener)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Attaches a listener, which from then on hears every lease that begins as a created entry of the lease type and every one
+that ends as a removed one, never as a changed one: a lease that passes to another session is removed first and created in
+a second call. During a call <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Resolver">Resolver</a> holds the entries as that change left them, apart from later ends,
+which the listener hears next. An attached listener stays attached.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Attach(IGesStoreListener listener)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>listener</code> <a class="xref" href="GameEventScript.Api.IGesStoreListener.html">IGesStoreListener</a></dt>
+    <dd><p>The listener; what it throws goes to <a class="xref" href="GameEventScript.Api.IGesLeasePolicy.html#GameEventScript_Api_IGesLeasePolicy_Failed_System_Exception_">Failed(Exception)</a>, and the others still hear the change.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">listener</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Check_" data-uid="GameEventScript.Api.GesLeases.Check*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Check_GameEventScript_Api_GesChangeRequest_System_Int64_" data-uid="GameEventScript.Api.GesLeases.Check(GameEventScript.Api.GesChangeRequest,System.Int64)">
+  Check(GesChangeRequest, long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Names the operations of a change request that would change an entry whose lease another session holds
+(specs/HostRuntime.md#lease-checks). The owner rejects a request with such an operation as a whole with
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Leased">Leased</a> and these issues.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesChangeIssue&gt; Check(GesChangeRequest request, long session)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>request</code> <a class="xref" href="GameEventScript.Api.GesChangeRequest.html">GesChangeRequest</a></dt>
+    <dd><p>The request, on whichever types.</p>
+</dd>
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the sender's session; 0 for a sender without one, who holds no lease.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesChangeIssue.html">GesChangeIssue</a>&gt;</dt>
+    <dd><p>One issue per such operation in ascending order, each with the detail <code>leased</code>; empty when no lease stands against the request.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">request</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Close_" data-uid="GameEventScript.Api.GesLeases.Close*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Close_System_Int64_" data-uid="GameEventScript.Api.GesLeases.Close(System.Int64)">
+  Close(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Closes a session and ends its leases; a closed or unknown one is ignored.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Close(long session)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Detach_" data-uid="GameEventScript.Api.GesLeases.Detach*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Detach_GameEventScript_Api_IGesStoreListener_" data-uid="GameEventScript.Api.GesLeases.Detach(GameEventScript.Api.IGesStoreListener)">
+  Detach(IGesStoreListener)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Detaches a listener, which hears nothing more; an unknown one is ignored.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Detach(IGesStoreListener listener)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>listener</code> <a class="xref" href="GameEventScript.Api.IGesStoreListener.html">IGesStoreListener</a></dt>
+    <dd><p>The listener.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">listener</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Holder_" data-uid="GameEventScript.Api.GesLeases.Holder*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Holder_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GesLeases.Holder(GameEventScript.Api.GesHandle)">
+  Holder(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gives the holder of an entry's lease.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesLeaseHolder? Holder(GesHandle entry)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>entry</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The entry.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesLeaseHolder.html">GesLeaseHolder</a></dt>
+    <dd><p>The holder as it is now, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> without a lease.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">entry</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_MayChange_" data-uid="GameEventScript.Api.GesLeases.MayChange*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_MayChange_GameEventScript_Api_GesHandle_System_Int64_" data-uid="GameEventScript.Api.GesLeases.MayChange(GameEventScript.Api.GesHandle,System.Int64)">
+  MayChange(GesHandle, long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Tells whether a command of the application on behalf of a session may change an entry: unless another session holds its lease.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool MayChange(GesHandle entry, long session)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>entry</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The entry.</p>
+</dd>
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session; 0 for a change without one, which no lease admits.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether no other session holds the lease.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">entry</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_OpenSession_" data-uid="GameEventScript.Api.GesLeases.OpenSession*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_OpenSession" data-uid="GameEventScript.Api.GesLeases.OpenSession">
+  OpenSession()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Opens a session, which may hold leases until it is closed.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long OpenSession()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session, from 1; a number is never issued twice.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Release_" data-uid="GameEventScript.Api.GesLeases.Release*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Release_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GesLeases.Release(GameEventScript.Api.GesHandle)">
+  Release(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Ends the lease on an entry, whoever holds it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Release(GesHandle entry)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>entry</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The entry.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether there was one.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">entry</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Release_" data-uid="GameEventScript.Api.GesLeases.Release*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Release_System_Func_GameEventScript_Api_GesLeaseHolder_System_Boolean__" data-uid="GameEventScript.Api.GesLeases.Release(System.Func{GameEventScript.Api.GesLeaseHolder,System.Boolean})">
+  Release(Func&lt;GesLeaseHolder, bool&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Ends the leases of the holders a condition names, such as those of a blocked account.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Release(Func&lt;GesLeaseHolder, bool&gt; where)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>where</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.func-2">Func</a>&lt;<a class="xref" href="GameEventScript.Api.GesLeaseHolder.html">GesLeaseHolder</a>, <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a>&gt;</dt>
+    <dd><p>The condition, asked once per lease in the order the leases began and before any of them ends; what it throws
+leaves every lease as it is.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The number of leases ended.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">where</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_ReleaseSession_" data-uid="GameEventScript.Api.GesLeases.ReleaseSession*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_ReleaseSession_System_Int64_" data-uid="GameEventScript.Api.GesLeases.ReleaseSession(System.Int64)">
+  ReleaseSession(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Ends every lease of a session, which stays open. The owner calls it when the party values of the session change, so that a
+lease never passes from one user to the next.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int ReleaseSession(long session)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session; a closed or unknown one holds none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The number of leases ended.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Removed_" data-uid="GameEventScript.Api.GesLeases.Removed*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Removed_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandle__" data-uid="GameEventScript.Api.GesLeases.Removed(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesHandle})">
+  Removed(IReadOnlyList&lt;GesHandle&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Ends the leases on entries that the owner removed from the leased type; a new entry of the same id starts without one.
+The removed list of a <a class="xref" href="GameEventScript.Api.IGesStoreListener.html">IGesStoreListener</a> of the leased type fits.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Removed(IReadOnlyList&lt;GesHandle&gt; entries)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>entries</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd><p>The removed entries; handles of other types, attached ones included, are ignored.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">entries</code> or one of them is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Request_" data-uid="GameEventScript.Api.GesLeases.Request*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Request_GameEventScript_Api_GesChangeRequest_System_Int64_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesLeases.Request(GameEventScript.Api.GesChangeRequest,System.Int64,GameEventScript.Runtime.Values.GesValue)">
+  Request(GesChangeRequest, long, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Decides a change request for a lease (specs/HostRuntime.md#lease-requests): exactly one operation on the lease type, either
+<a class="xref" href="GameEventScript.Api.GesChangeVerb.html#GameEventScript_Api_GesChangeVerb_Set">Set</a> of the entry without a base, which acquires the lease or, with
+<a class="xref" href="GameEventScript.Api.GesChangeRequest.html#GameEventScript_Api_GesChangeRequest_Overwrite">Overwrite</a>, takes it over, or <a class="xref" href="GameEventScript.Api.GesChangeVerb.html#GameEventScript_Api_GesChangeVerb_Remove">Remove</a>, which releases it. The
+operand of a set is Nothing, a time for a shorter <code>idle</code>, or the Tag <code>#acted</code>, which starts the <code>idle</code>
+time of the sender's own lease again and never begins one. The caller checks the sender's rights before.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesChangeDecision Request(GesChangeRequest request, long session, GesValue partyValues = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>request</code> <a class="xref" href="GameEventScript.Api.GesChangeRequest.html">GesChangeRequest</a></dt>
+    <dd><p>The request.</p>
+</dd>
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the sender's open session.</p>
+</dd>
+    <dt><code>partyValues</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The party values of the sender as a Map, which the policy receives unchecked; Nothing for none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesChangeDecision.html">GesChangeDecision</a></dt>
+    <dd><p><a class="xref" href="GameEventScript.Api.GesChangeDecision.html#GameEventScript_Api_GesChangeDecision_Accept">Accept</a>, or a rejection with the reason
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Leased">Leased</a> when another session holds the lease and the policy leaves it there,
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_IndexOutOfBounds">IndexOutOfBounds</a> for <code>#acted</code> without a lease and for an entry the type cannot name,
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_OwnerLimit">OwnerLimit</a> when the session holds as many leases as it may, and
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Refused">Refused</a> for any other request, a refusal or failure of the policy, a suspended session
+and a lease that a callback called off.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">request</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The request has no operation on the lease type, or the session is not open.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The policy or a listener calls back with a request; nothing changes.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Resume_" data-uid="GameEventScript.Api.GesLeases.Resume*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Resume_System_Int64_" data-uid="GameEventScript.Api.GesLeases.Resume(System.Int64)">
+  Resume(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Resumes a suspended session, which still holds the leases that did not end meanwhile; any other session stays as it is.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Resume(long session)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesLeases_Suspend_" data-uid="GameEventScript.Api.GesLeases.Suspend*"></a>
+
+  <h3 id="GameEventScript_Api_GesLeases_Suspend_System_Int64_" data-uid="GameEventScript.Api.GesLeases.Suspend(System.Int64)">
+  Suspend(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Suspends a session whose client is not reachable: its leases end after the type's <code>grace</code>, at once without one,
+while their <code>idle</code> time runs on, and it begins none. A suspended, closed or unknown session stays as it is.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Suspend(long session)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

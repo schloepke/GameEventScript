@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Interface IGesNetworkLink | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Interface IGesNetworkLink | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Interface IGesNetworkLink | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Interface IGesNetworkLink | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="One connection&#39;s transport as an end drives it: it passes received packets to the connection and hands the connection&#39;s packets to the transport. Implementations come from a connector or an acceptor.">
       <link rel="icon" href="../assets/logo.svg">
@@ -147,6 +147,39 @@ connection's packets to the transport. Implementations come from a connector or 
 
 
 
+  <a id="GameEventScript_Network_IGesNetworkLink_RemoteAddress_" data-uid="GameEventScript.Network.IGesNetworkLink.RemoteAddress*"></a>
+
+  <h3 id="GameEventScript_Network_IGesNetworkLink_RemoteAddress" data-uid="GameEventScript.Network.IGesNetworkLink.RemoteAddress">
+  RemoteAddress
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the address of the client whose transport an acceptor accepted (specs/Network.md#client-addresses), or null, the
+default, when the transport has none or does not know it. A server end reads it once, when it takes the link.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">GesNetworkAddress? RemoteAddress { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Network.GesNetworkAddress.html">GesNetworkAddress</a>?</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <h2 class="section" id="methods">Methods
 </h2>
 
@@ -229,7 +262,7 @@ the transport with <a class="xref" href="GameEventScript.Network.GesNetworkConne
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

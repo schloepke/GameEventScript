@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Interface IGesRuntimeObserver | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Interface IGesRuntimeObserver | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Interface IGesRuntimeObserver | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Interface IGesRuntimeObserver | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Observes synchronous host behavior without participating in dispatch. Implementations must not throw and must not recursively pump the observed host. Every queued emit, processed publish, received message, delayed send and initialization message carries a host-local send ID: it starts at 1, increases by one per such send and is reported by every callback about that send, from emit, publish or scheduling to each dispatch or discard. 0 reports a send without an ID. Every callback has an empty default implementation, so an observer implements only the callbacks it needs.">
       <link rel="icon" href="../assets/logo.svg">
@@ -112,6 +112,48 @@ Every callback has an empty default implementation, so an observer implements on
 </h2>
 
 
+  <a id="GameEventScript_Api_IGesRuntimeObserver_CompensationFailed_" data-uid="GameEventScript.Api.IGesRuntimeObserver.CompensationFailed*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_CompensationFailed_System_Int64_System_Int32_GameEventScript_Api_GesTransactionReason_" data-uid="GameEventScript.Api.IGesRuntimeObserver.CompensationFailed(System.Int64,System.Int32,GameEventScript.Api.GesTransactionReason)">
+  CompensationFailed(long, int, GesTransactionReason)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Observes a compensation that did not undo a transaction of this host (specs/HostRuntime.md#compensation): the owner
+answered it with a reason, or no answer arrived within the change request timeout.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void CompensationFailed(long id, int part, GesTransactionReason reason)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>id</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>This host's transaction id of the compensated block.</p>
+</dd>
+    <dt><code>part</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The part of the transaction; 0 for a single change request.</p>
+</dd>
+    <dt><code>reason</code> <a class="xref" href="GameEventScript.Api.GesTransactionReason.html">GesTransactionReason</a></dt>
+    <dd><p><a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Conflict">Conflict</a>, <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Expired">Expired</a>,
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_NotFound">NotFound</a>, <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_NotCompensable">NotCompensable</a>,
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_OwnerLimit">OwnerLimit</a> or <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Unreachable">Unreachable</a>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_IGesRuntimeObserver_DispatchCompleted_" data-uid="GameEventScript.Api.IGesRuntimeObserver.DispatchCompleted*"></a>
 
   <h3 id="GameEventScript_Api_IGesRuntimeObserver_DispatchCompleted_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_String_" data-uid="GameEventScript.Api.IGesRuntimeObserver.DispatchCompleted(GameEventScript.Api.GameEventScriptMessage,System.Int64,System.String)">
@@ -137,6 +179,50 @@ Every callback has an empty default implementation, so an observer implements on
 </dd>
     <dt><code>dispatchSignatureId</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
     <dd><p>The stable matched signature identifier.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesRuntimeObserver_DispatchSkipped_" data-uid="GameEventScript.Api.IGesRuntimeObserver.DispatchSkipped*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_DispatchSkipped_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_String_System_Int32_" data-uid="GameEventScript.Api.IGesRuntimeObserver.DispatchSkipped(GameEventScript.Api.GameEventScriptMessage,System.Int64,System.String,System.Int32)">
+  DispatchSkipped(GameEventScriptMessage, long, string, int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Observes a handler that did not run because one of its <code>resolved</code> arguments names a missing object or its
+resolver failed (specs/HostRuntime.md#resolved-arguments). No <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_DispatchStarted_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_String_">DispatchStarted(GameEventScriptMessage, long, string)</a> or
+<a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_DispatchCompleted_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_String_">DispatchCompleted(GameEventScriptMessage, long, string)</a> follows; a failure is reported through <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_RuntimeError_GameEventScript_Api_GesDiagnostic_">RuntimeError(GesDiagnostic)</a> first.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void DispatchSkipped(GameEventScriptMessage message, long id, string dispatchSignatureId, int argument)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>message</code> <a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The message whose handler was skipped.</p>
+</dd>
+    <dt><code>id</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The send ID of the message.</p>
+</dd>
+    <dt><code>dispatchSignatureId</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The stable matched signature identifier.</p>
+</dd>
+    <dt><code>argument</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The zero-based position of the first missing or failed <code>resolved</code> argument.</p>
 </dd>
   </dl>
 
@@ -178,6 +264,34 @@ Every callback has an empty default implementation, so an observer implements on
     <dd><p>The stable matched signature identifier.</p>
 </dd>
   </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesRuntimeObserver_HostReset_" data-uid="GameEventScript.Api.IGesRuntimeObserver.HostReset*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_HostReset" data-uid="GameEventScript.Api.IGesRuntimeObserver.HostReset">
+  HostReset()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Observes one <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Reset_System_Boolean_">Reset(bool)</a>, after the host discarded its queued, delayed and active work
+without reporting those entries individually.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void HostReset()</code></pre>
+  </div>
+
 
 
 
@@ -304,17 +418,19 @@ because an initialization failed. A dispatched or due message is not reported he
 
   <a id="GameEventScript_Api_IGesRuntimeObserver_MessageScheduled_" data-uid="GameEventScript.Api.IGesRuntimeObserver.MessageScheduled*"></a>
 
-  <h3 id="GameEventScript_Api_IGesRuntimeObserver_MessageScheduled_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_Int64_System_Boolean_" data-uid="GameEventScript.Api.IGesRuntimeObserver.MessageScheduled(GameEventScript.Api.GameEventScriptMessage,System.Int64,System.Int64,System.Boolean)">
-  MessageScheduled(GameEventScriptMessage, long, long, bool)
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_MessageScheduled_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_Int64_System_Boolean_GameEventScript_Runtime_Values_GesValue_System_Int64_" data-uid="GameEventScript.Api.IGesRuntimeObserver.MessageScheduled(GameEventScript.Api.GameEventScriptMessage,System.Int64,System.Int64,System.Boolean,GameEventScript.Runtime.Values.GesValue,System.Int64)">
+  MessageScheduled(GameEventScriptMessage, long, long, bool, GesValue, long)
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Observes acceptance of one delayed <code>emit … after</code> or <code>publish … after</code>, once, when it is scheduled.</p>
+  <div class="markdown level1 summary"><p>Observes acceptance of one delayed <code>emit … after</code> or <code>publish … after</code>, once, when it is scheduled, and
+each arming of a repeating <code>every</code> timer: the first by its send and each later one when the previous firing
+completes or found no recipient.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
   <div class="codewrapper">
-    <pre><code class="lang-csharp hljs">void MessageScheduled(GameEventScriptMessage message, long id, long deadline, bool publish)</code></pre>
+    <pre><code class="lang-csharp hljs">void MessageScheduled(GameEventScriptMessage message, long id, long deadline, bool publish, GesValue name, long period)</code></pre>
   </div>
 
   <h4 class="section">Parameters</h4>
@@ -331,6 +447,51 @@ because an initialization failed. A dispatched or due message is not reported he
 </dd>
     <dt><code>publish</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
     <dd><p>Whether the send is a publish rather than an emit.</p>
+</dd>
+    <dt><code>name</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The timer name of a named send, a Text or a handle, or Nothing for an unnamed delayed send.</p>
+</dd>
+    <dt><code>period</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The repeat period of an <code>every</code> timer in whole microseconds, or 0.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesRuntimeObserver_RootRuleInactive_" data-uid="GameEventScript.Api.IGesRuntimeObserver.RootRuleInactive*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_RootRuleInactive_System_String_System_String_" data-uid="GameEventScript.Api.IGesRuntimeObserver.RootRuleInactive(System.String,System.String)">
+  RootRuleInactive(string, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Observes, once per type while the host starts and before any initialization runs, that the <code>on remove cascade</code> or
+<code>on remove restrict</code> of a keyed handle type has no effect here (specs/HostRuntime.md#entries-and-their-root): the
+host owns the type or its root, but its own storage does not keep both, so the types' owners must look after the
+entries of a removed root. It is no error, and a host that only caches both types does not hear it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void RootRuleInactive(string typeName, string rootName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The name of the keyed type, without <code>@</code>.</p>
+</dd>
+    <dt><code>rootName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The name of its root, without <code>@</code>.</p>
 </dd>
   </dl>
 
@@ -417,6 +578,119 @@ because an initialization failed. A dispatched or due message is not reported he
 
 
 
+  <a id="GameEventScript_Api_IGesRuntimeObserver_SubscriptionRefused_" data-uid="GameEventScript.Api.IGesRuntimeObserver.SubscriptionRefused*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_SubscriptionRefused_GameEventScript_Api_GesSubscriptionTarget_GameEventScript_Api_GesSubscriptionRefusal_" data-uid="GameEventScript.Api.IGesRuntimeObserver.SubscriptionRefused(GameEventScript.Api.GesSubscriptionTarget,GameEventScript.Api.GesSubscriptionRefusal)">
+  SubscriptionRefused(GesSubscriptionTarget, GesSubscriptionRefusal)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Observes the refusal of a subscription this host held at a change route (specs/HostRuntime.md#subscriptions): the
+owner refused it, or the cache had no room for it. The refusal ended the subscription host-wide; no instance holds it
+any longer, and the route did not hear an unsubscription. A refusal of a target no instance held, such as a route's
+static subscription, is reported too when the target's type has a route.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void SubscriptionRefused(GesSubscriptionTarget target, GesSubscriptionRefusal reason)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>target</code> <a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
+    <dd><p>The refused target; its type is <a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html#GameEventScript_Api_GesSubscriptionTarget_TypeName">TypeName</a>.</p>
+</dd>
+    <dt><code>reason</code> <a class="xref" href="GameEventScript.Api.GesSubscriptionRefusal.html">GesSubscriptionRefusal</a></dt>
+    <dd><p>Why the subscription was refused.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesRuntimeObserver_TransactionCommitted_" data-uid="GameEventScript.Api.IGesRuntimeObserver.TransactionCommitted*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_TransactionCommitted_System_Int64_System_Int64_" data-uid="GameEventScript.Api.IGesRuntimeObserver.TransactionCommitted(System.Int64,System.Int64)">
+  TransactionCommitted(long, long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Observes the commit of a transaction block of this host (specs/HostRuntime.md#transactions), after its writes are
+in the stores.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void TransactionCommitted(long id, long delta)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>id</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The host-local transaction id, which the block's <code>@Transaction</code> carries as <code>@id</code>.</p>
+</dd>
+    <dt><code>delta</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The change of the logical bytes the host's storage uses; negative when the block freed bytes.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesRuntimeObserver_TransactionRejected_" data-uid="GameEventScript.Api.IGesRuntimeObserver.TransactionRejected*"></a>
+
+  <h3 id="GameEventScript_Api_IGesRuntimeObserver_TransactionRejected_System_Int64_GameEventScript_Api_GesTransactionReason_" data-uid="GameEventScript.Api.IGesRuntimeObserver.TransactionRejected(System.Int64,GameEventScript.Api.GesTransactionReason)">
+  TransactionRejected(long, GesTransactionReason)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Observes the rejection of a transaction block of this host, which applied none of its writes. A rejection is not a
+runtime error: the handler goes on.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void TransactionRejected(long id, GesTransactionReason reason)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>id</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The host-local transaction id, which the block's <code>@Transaction</code> carries as <code>@id</code>.</p>
+</dd>
+    <dt><code>reason</code> <a class="xref" href="GameEventScript.Api.GesTransactionReason.html">GesTransactionReason</a></dt>
+    <dd><p>Why the block was rejected.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
 
 </article>
 
@@ -434,7 +708,7 @@ because an initialization failed. A dispatched or due message is not reported he
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

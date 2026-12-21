@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Enum GesNetworkEventKind | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Enum GesNetworkEventKind | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Enum GesNetworkEventKind | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Enum GesNetworkEventKind | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The kind of a connection event.">
       <link rel="icon" href="../assets/logo.svg">
@@ -103,9 +103,38 @@ Enum GesNetworkEventKind
   <h2 id="fields">Fields
 </h2>
   <dl class="parameters">
+    <dt id="GameEventScript_Network_GesNetworkEventKind_ChangeAnswered"><code>ChangeAnswered = 10</code></dt>
+  
+  <dd><p>The owner answered a change request this side sent through <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_ChangeRoute">ChangeRoute</a>:
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Transaction">Transaction</a>, <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Reason">Reason</a>, <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Detail">Detail</a>,
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Conflicts">Conflicts</a> and <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Issues">Issues</a> are the arguments of
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReceiveChangeAnswer_System_Int64_GameEventScript_Api_GesTransactionReason_System_String_System_Int32_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangeIssue__">ReceiveChangeAnswer(long, GesTransactionReason, string?, int, IReadOnlyList&lt;GesChangeIssue&gt;?)</a>.
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Route">Route</a> tells the store index of the request's first operation.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEventKind_ChangeRequested"><code>ChangeRequested = 9</code></dt>
+  
+  <dd><p>The other side sent a change request to stores this side owns and accepts changes for:
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_ChangeRequest">ChangeRequest</a> holds it, for <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_SubmitChangeRequest_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_IGesChangeAnswerSink_">SubmitChangeRequest(GesChangeRequest, IGesChangeAnswerSink)</a>
+with <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_ChangeAnswers">ChangeAnswers</a>. <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Route">Route</a> tells the store index of
+its first operation.</p>
+</dd>
     <dt id="GameEventScript_Network_GesNetworkEventKind_Closed"><code>Closed = 4</code></dt>
   
   <dd><p>The connection closed.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEventKind_CompensationAnswered"><code>CompensationAnswered = 12</code></dt>
+  
+  <dd><p>The owner answered a compensation this side sent through <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_ChangeRoute">ChangeRoute</a>:
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Transaction">Transaction</a> and <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Reason">Reason</a> are the arguments of
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReceiveCompensationAnswer_System_Int64_GameEventScript_Api_GesTransactionReason_">ReceiveCompensationAnswer(long, GesTransactionReason)</a>. <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Route">Route</a>
+tells the store index of the request's first operation.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEventKind_CompensationRequested"><code>CompensationRequested = 11</code></dt>
+  
+  <dd><p>The other side asked this owner to compensate a change request it sent: <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_CompensationRequest">CompensationRequest</a>
+holds it, for <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_CompensateChangeRequest_GameEventScript_Api_GesCompensationRequest_GameEventScript_Api_IGesCompensationSink_">CompensateChangeRequest(GesCompensationRequest, IGesCompensationSink)</a> with
+<a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_CompensationAnswers">CompensationAnswers</a>. <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Route">Route</a> tells the store index of the
+request's first operation.</p>
 </dd>
     <dt id="GameEventScript_Network_GesNetworkEventKind_Connected"><code>Connected = 2</code></dt>
   
@@ -122,6 +151,22 @@ Enum GesNetworkEventKind
     <dt id="GameEventScript_Network_GesNetworkEventKind_None"><code>None = 0</code></dt>
   
   <dd><p>No event is pending.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEventKind_StoreUpdated"><code>StoreUpdated = 8</code></dt>
+  
+  <dd><p>A receiver store changed: entries of a fetch, a resolve, sending state or a store subscription arrived.
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Route">Route</a> tells the store's index in <a class="xref" href="GameEventScript.Api.GesBoundNetwork.html#GameEventScript_Api_GesBoundNetwork_Stores">Stores</a>;
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Changes">Changes</a> holds the changes a host passes to
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReportChanges_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__">ReportChanges(IReadOnlyList&lt;GesHandleChange&gt;)</a> for its cache watchers.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEventKind_SubscriptionRefused"><code>SubscriptionRefused = 13</code></dt>
+  
+  <dd><p>The owner or this side's cache refused a store subscription this side sent through
+<a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_ChangeRoute">ChangeRoute</a> (specs/Network.md#store-subscriptions): <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Subscription">Subscription</a>
+and <a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Refusal">Refusal</a> tell which and why. The connection has already ended it in its
+<a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_ReceivingHost">ReceivingHost</a>; the event only informs the embedding, which does not pass it on.
+<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Route">Route</a> tells the index of the target's store, -1 with
+<a class="xref" href="GameEventScript.Api.GesSubscriptionRefusal.html#GameEventScript_Api_GesSubscriptionRefusal_NotShared">NotShared</a>, for which there is none.</p>
 </dd>
     <dt id="GameEventScript_Network_GesNetworkEventKind_Tick"><code>Tick = 7</code></dt>
   
@@ -156,7 +201,7 @@ tells its number.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

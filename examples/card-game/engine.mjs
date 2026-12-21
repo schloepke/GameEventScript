@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import { WASI, File, OpenFile, ConsoleStdout } from './vendor/index.js?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
+import { WASI, File, OpenFile, ConsoleStdout } from './vendor/index.js?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
 
 /** Instantiate one isolated, serial Swift rule host. The caller owns worker lifetime. */
 export async function createEngine(binary) {

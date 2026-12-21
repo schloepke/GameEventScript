@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesNetworkConnection | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesNetworkConnection | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesNetworkConnection | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesNetworkConnection | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="One side of a network session: a synchronous state machine without threads, sockets or clocks. The host passes received bytes and the current time, takes events and takes packets to transmit. Times are microseconds of a monotonic clock chosen by the host. Not thread-safe; one caller at a time.">
       <link rel="icon" href="../assets/logo.svg">
@@ -163,6 +163,110 @@ transport.</p>
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_ChangeAnswers_" data-uid="GameEventScript.Network.GesNetworkConnection.ChangeAnswers*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_ChangeAnswers" data-uid="GameEventScript.Network.GesNetworkConnection.ChangeAnswers">
+  ChangeAnswers
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the sink an owner host passes to <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_SubmitChangeRequest_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_IGesChangeAnswerSink_">SubmitChangeRequest(GesChangeRequest, IGesChangeAnswerSink)</a> with the request of a
+<a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_ChangeRequested">ChangeRequested</a> event; it sends the answer as <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_AnswerChange_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_GesTransactionReason_System_String_System_Int32_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangeIssue__">AnswerChange(GesChangeRequest, GesTransactionReason, string?, int, IReadOnlyList&lt;GesChangeIssue&gt;?)</a> does.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesChangeAnswerSink ChangeAnswers { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesChangeAnswerSink.html">IGesChangeAnswerSink</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_ChangeRoute_" data-uid="GameEventScript.Network.GesNetworkConnection.ChangeRoute*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_ChangeRoute" data-uid="GameEventScript.Network.GesNetworkConnection.ChangeRoute">
+  ChangeRoute
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the route a writer host registers with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithChangeRoute_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesChangeRoute_">WithChangeRoute(GesHandleType, IGesChangeRoute)</a> for each type whose store
+this side receives: it sends the operations of a block to the owner as one change request. Its send throws, which
+rejects the block with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Unreachable">Unreachable</a>, when the connection is not connected, an
+operation names a type without a store this side receives, or the request does not fit the send queue or a store
+frame. The owner's answer arrives as a <a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_ChangeAnswered">ChangeAnswered</a> event.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesChangeRoute ChangeRoute { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesChangeRoute.html">IGesChangeRoute</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_CompensationAnswers_" data-uid="GameEventScript.Network.GesNetworkConnection.CompensationAnswers*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_CompensationAnswers" data-uid="GameEventScript.Network.GesNetworkConnection.CompensationAnswers">
+  CompensationAnswers
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the sink an owner host passes to <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_CompensateChangeRequest_GameEventScript_Api_GesCompensationRequest_GameEventScript_Api_IGesCompensationSink_">CompensateChangeRequest(GesCompensationRequest, IGesCompensationSink)</a> with the request of a
+<a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_CompensationRequested">CompensationRequested</a> event; it sends the answer to the other side, which reports it
+as a <a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_CompensationAnswered">CompensationAnswered</a> event. An answer the send queue cannot take closes the
+connection with <code>network.queueFull</code>; on a connection that is no longer connected it is dropped.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesCompensationSink CompensationAnswers { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesCompensationSink.html">IGesCompensationSink</a></dt>
     <dd></dd>
   </dl>
 
@@ -367,6 +471,39 @@ budget refill or, while <a class="xref" href="GameEventScript.Network.GesNetwork
 
 
 
+  <a id="GameEventScript_Network_GesNetworkConnection_Party_" data-uid="GameEventScript.Network.GesNetworkConnection.Party*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_Party" data-uid="GameEventScript.Network.GesNetworkConnection.Party">
+  Party
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the party values the embedding set with <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_SetParty_GameEventScript_Runtime_Values_GesValue_">SetParty(GesValue)</a> (specs/Network.md#party-values): a Map from each
+set value's name to its value, handles without version; empty when none is set and once the connection closed.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue Party { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkConnection_PendingReceiveBytes_" data-uid="GameEventScript.Network.GesNetworkConnection.PendingReceiveBytes*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkConnection_PendingReceiveBytes" data-uid="GameEventScript.Network.GesNetworkConnection.PendingReceiveBytes">
@@ -406,8 +543,8 @@ budget refill or, while <a class="xref" href="GameEventScript.Network.GesNetwork
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the queued reliable and bulk bytes not yet completely sent, on a datagram transport not yet completely
-acknowledged.</p>
+  <div class="markdown level1 summary"><p>Gets the queued reliable and bulk bytes the peer has not yet completely acknowledged, on every transport: sent
+messages and transfers stay queued until then.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -422,6 +559,44 @@ acknowledged.</p>
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_ReceivingHost_" data-uid="GameEventScript.Network.GesNetworkConnection.ReceivingHost*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_ReceivingHost" data-uid="GameEventScript.Network.GesNetworkConnection.ReceivingHost">
+  ReceivingHost
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets the host that registered <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_ChangeRoute">ChangeRoute</a> for the stores this side receives, or
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>. When the owner refuses a store subscription, or this side refuses its newest one because its
+cache cannot free enough bytes, the connection ends it in this host itself with
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_RefuseSubscription_GameEventScript_Api_GesSubscriptionTarget_GameEventScript_Api_GesSubscriptionRefusal_">RefuseSubscription(GesSubscriptionTarget, GesSubscriptionRefusal)</a>, so that every instance gives it up and the host's observer hears
+it, static subscriptions included (specs/Network.md#store-subscriptions). The
+<a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_SubscriptionRefused">SubscriptionRefused</a> event that follows only informs the embedding, which does not
+pass it on.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GameEventScriptHost? ReceivingHost { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GameEventScriptHost.html">GameEventScriptHost</a></dt>
     <dd></dd>
   </dl>
 
@@ -543,7 +718,8 @@ from <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#Gam
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the connection state.</p>
+  <div class="markdown level1 summary"><p>Gets the connection state. A server connection whose client resumed an earlier session reports the state of that
+session, which its transport now carries (specs/Network.md#resuming).</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -558,6 +734,41 @@ from <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#Gam
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Network.GesNetworkState.html">GesNetworkState</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_StoreListener_" data-uid="GameEventScript.Network.GesNetworkConnection.StoreListener*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_StoreListener" data-uid="GameEventScript.Network.GesNetworkConnection.StoreListener">
+  StoreListener
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the listener an owner host registers with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithStoreListener_System_String_GameEventScript_Api_IGesStoreListener_">WithStoreListener(string, IGesStoreListener)</a> for each store this side
+owns: after each commit or report it pushes the changed entries the other side's store subscriptions cover as one
+pushed frame (specs/Network.md#store-subscriptions). A push that does not fit the send queue or a resolver that fails
+closes the connection as an answer does.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesStoreListener StoreListener { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesStoreListener.html">IGesStoreListener</a></dt>
     <dd></dd>
   </dl>
 
@@ -708,6 +919,72 @@ from <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#Gam
 
 
 
+  <a id="GameEventScript_Network_GesNetworkConnection_AnswerChange_" data-uid="GameEventScript.Network.GesNetworkConnection.AnswerChange*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_AnswerChange_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_GesTransactionReason_System_String_System_Int32_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangeIssue__" data-uid="GameEventScript.Network.GesNetworkConnection.AnswerChange(GameEventScript.Api.GesChangeRequest,GameEventScript.Api.GesTransactionReason,System.String,System.Int32,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesChangeIssue})">
+  AnswerChange(GesChangeRequest, GesTransactionReason, string?, int, IReadOnlyList&lt;GesChangeIssue&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Sends the answer to a change request this side received to the other side, which reports it as a
+<a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_ChangeAnswered">ChangeAnswered</a> event. An answer waits in the send queue regardless of its byte
+limit. Never throws for the connection's state.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkSendStatus AnswerChange(GesChangeRequest request, GesTransactionReason reason, string? detail = null, int conflicts = 0, IReadOnlyList&lt;GesChangeIssue&gt;? issues = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>request</code> <a class="xref" href="GameEventScript.Api.GesChangeRequest.html">GesChangeRequest</a></dt>
+    <dd><p>The request of a <a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_ChangeRequested">ChangeRequested</a> event.</p>
+</dd>
+    <dt><code>reason</code> <a class="xref" href="GameEventScript.Api.GesTransactionReason.html">GesTransactionReason</a></dt>
+    <dd><p><a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_None">None</a> when applied, otherwise the reason of the rejection.</p>
+</dd>
+    <dt><code>detail</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The detail tag name of a rejection, without <code>#</code>, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><code>conflicts</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The number of conflicts the owner parked the request with; only with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Conflict">Conflict</a>.</p>
+</dd>
+    <dt><code>issues</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesChangeIssue.html">GesChangeIssue</a>&gt;</dt>
+    <dd><p>The issues of a rejection, each naming an operation of the request, in strictly ascending operation order
+(specs/HostRuntime.md#answer-issues).</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Network.GesNetworkSendStatus.html">GesNetworkSendStatus</a></dt>
+    <dd><p>The send status.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">request</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The request's first operation names a type without a store this side owns, the reason is undefined, the detail is no
+tag name or comes with an application, the conflicts are negative or come without <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Conflict">Conflict</a>,
+or the issues come with an application, are not in strictly ascending operation order or name an operation the request
+does not have.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Network_GesNetworkConnection_BeginTick_" data-uid="GameEventScript.Network.GesNetworkConnection.BeginTick*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkConnection_BeginTick" data-uid="GameEventScript.Network.GesNetworkConnection.BeginTick">
@@ -825,6 +1102,50 @@ cancel frame, also when the transfer was not started, and the connection reports
 
 
 
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_Close_" data-uid="GameEventScript.Network.GesNetworkConnection.Close*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_Close_System_String_System_Boolean_" data-uid="GameEventScript.Network.GesNetworkConnection.Close(System.String,System.Boolean)">
+  Close(string, bool)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Closes the connection as <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_Close_System_String_">Close(string)</a> does; with <code class="paramref">reconnect</code> a server closes it with
+<code>network.restarting</code> instead, which a client end with a reconnect policy answers by connecting again
+(specs/Network.md#reconnecting). Does nothing once closed.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Close(string detail, bool reconnect)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>detail</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The detail sent to the peer, shortened to 512 UTF-8 bytes.</p>
+</dd>
+    <dt><code>reconnect</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the client should connect again; only a server asks for it.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p><code class="paramref">reconnect</code> is true on a client.</p>
+</dd>
+  </dl>
 
 
 
@@ -978,6 +1299,63 @@ cancel frame, also when the transfer was not started, and the connection reports
 
 
 
+  <a id="GameEventScript_Network_GesNetworkConnection_Fetch_" data-uid="GameEventScript.Network.GesNetworkConnection.Fetch*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_Fetch_GameEventScript_Api_GesHandleType_System_String_System_String_" data-uid="GameEventScript.Network.GesNetworkConnection.Fetch(GameEventScript.Api.GesHandleType,System.String,System.String)">
+  Fetch(GesHandleType, string, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Asks the owner for the index of a module of a store this side receives: the identity and version of each object. The
+receiver then requests the entries that are new or changed and drops those no longer listed; a
+<a class="xref" href="GameEventScript.Network.GesNetworkEventKind.html#GameEventScript_Network_GesNetworkEventKind_StoreUpdated">StoreUpdated</a> event follows. Never throws for the connection's state.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkSendStatus Fetch(GesHandleType type, string module, string projection = &quot;&quot;)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type of a store the other side owns.</p>
+</dd>
+    <dt><code>module</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The module whose entries are listed, such as <code>drone</code>; empty for every entry.</p>
+</dd>
+    <dt><code>projection</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The view's name without <code>:</code>: a projection, or the state schema for the full state; empty for
+the full state or else the only view (specs/Network.md#choosing-a-view).</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Network.GesNetworkSendStatus.html">GesNetworkSendStatus</a></dt>
+    <dd><p>The send status.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>An argument is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The network has no such store that this side receives, or the module name is longer than 256 UTF-8 bytes.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Network_GesNetworkConnection_Include_" data-uid="GameEventScript.Network.GesNetworkConnection.Include*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkConnection_Include_System_Int32_" data-uid="GameEventScript.Network.GesNetworkConnection.Include(System.Int32)">
@@ -1021,6 +1399,51 @@ nothing when the topic is a member already, and on a server when the client is n
 
 
 
+  <a id="GameEventScript_Network_GesNetworkConnection_LeaseSession_" data-uid="GameEventScript.Network.GesNetworkConnection.LeaseSession*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_LeaseSession_GameEventScript_Api_GesHandleType_" data-uid="GameEventScript.Network.GesNetworkConnection.LeaseSession(GameEventScript.Api.GesHandleType)">
+  LeaseSession(GesHandleType)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the other side's session in the leases of a type, for <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_MayChange_GameEventScript_Api_GesHandle_System_Int64_">MayChange(GesHandle, long)</a>, <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Check_GameEventScript_Api_GesChangeRequest_System_Int64_">Check(GesChangeRequest, long)</a> and the like.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long LeaseSession(GesHandleType type)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The lease type.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session; 0 before the connection is connected, once it closed and without leases of the type.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Network_GesNetworkConnection_NextEvent_" data-uid="GameEventScript.Network.GesNetworkConnection.NextEvent*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkConnection_NextEvent" data-uid="GameEventScript.Network.GesNetworkConnection.NextEvent">
@@ -1051,6 +1474,65 @@ nothing when the topic is a member already, and on a server when the client is n
 
 
 
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_Own_" data-uid="GameEventScript.Network.GesNetworkConnection.Own*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_Own_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleResolver_System_Int32_GameEventScript_Api_GameEventScriptHost_" data-uid="GameEventScript.Network.GesNetworkConnection.Own(GameEventScript.Api.GesHandleType,GameEventScript.Api.IGesHandleResolver,System.Int32,GameEventScript.Api.GameEventScriptHost)">
+  Own(GesHandleType, IGesHandleResolver, int, GameEventScriptHost?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers the resolver that answers the other side's index and resolve requests for a store this side owns, and whose
+states a value sent on a route with <code>sending state</code> carries. One call serves every view the network lists of the type;
+with several, each resolve call asks for the full state, which the connection filters and projects for each view
+(specs/Network.md#push-work). A later call replaces the resolver.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Own(GesHandleType type, IGesHandleResolver resolver, int party = 0, GameEventScriptHost? host = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type of a store this side owns.</p>
+</dd>
+    <dt><code>resolver</code> <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a></dt>
+    <dd><p>The resolver; its <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_">Handles(GesHandle?)</a> lists the store's objects.</p>
+</dd>
+    <dt><code>party</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The party passed to every resolve call.</p>
+</dd>
+    <dt><code>host</code> <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html">GameEventScriptHost</a></dt>
+    <dd><p>The host that keeps the store, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>. The other side's accepted store subscriptions count as
+owned subscriptions of this host while they last (specs/Network.md#store-subscriptions). Pass it on the first call:
+a later call does not move the subscriptions already counted.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> or <code class="paramref">resolver</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The network has no store of the type that this side owns, the store is served from leases (<a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_UseLeases_GameEventScript_Api_GesLeases_System_Int64_">UseLeases(GesLeases, long)</a>,
+<a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_AddLeases_GameEventScript_Api_GesLeases_">AddLeases(GesLeases)</a>), or the resolver is a cache
+(<a class="xref" href="GameEventScript.Api.GesHandleAuthority.html#GameEventScript_Api_GesHandleAuthority_Cache">Cache</a>), which never makes a side the owner (specs/Language.md#ownership), or the
+store accepts changes and the party is less than 1, since it authors the other side's change requests.</p>
+</dd>
+  </dl>
 
 
 
@@ -1181,6 +1663,109 @@ is false close the connection with <code>network.rateExceeded</code>.</p>
 
 
 
+  <a id="GameEventScript_Network_GesNetworkConnection_Resolve_" data-uid="GameEventScript.Network.GesNetworkConnection.Resolve*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_Resolve_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandle__System_String_" data-uid="GameEventScript.Network.GesNetworkConnection.Resolve(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesHandle},System.String)">
+  Resolve(IReadOnlyList&lt;GesHandle&gt;, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Requests the entries of handles of stores this side receives, as a program's miss does; handles already requested are
+skipped. Never throws for the connection's state.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkSendStatus Resolve(IReadOnlyList&lt;GesHandle&gt; handles, string projection = &quot;&quot;)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handles</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd><p>The handles; versions and projections are ignored.</p>
+</dd>
+    <dt><code>projection</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The view's name without <code>:</code>: a projection, or the state schema for the full state; empty for
+the full state or else the only view (specs/Network.md#choosing-a-view).</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Network.GesNetworkSendStatus.html">GesNetworkSendStatus</a></dt>
+    <dd><p>The send status.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">handles</code>, one of its handles or <code class="paramref">projection</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>A handle's type has no such store this side receives.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_Resolver_" data-uid="GameEventScript.Network.GesNetworkConnection.Resolver*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_Resolver_GameEventScript_Api_GesHandleType_" data-uid="GameEventScript.Network.GesNetworkConnection.Resolver(GameEventScript.Api.GesHandleType)">
+  Resolver(GesHandleType)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the resolver a host registers for a handle type this side receives, one for all its views. It answers from the cache of
+the view the read handle reads (specs/Network.md#reading-handles); a miss answers missing and requests the entry, so a later
+read finds it. A handle that no listed view covers is answered as not visible.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesHandleResolver Resolver(GesHandleType type)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type of a store the other side owns.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a></dt>
+    <dd><p>The resolver, the same on each call.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The network has no store of the type that this side receives.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Network_GesNetworkConnection_Send_" data-uid="GameEventScript.Network.GesNetworkConnection.Send*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkConnection_Send_System_Int32_System_ReadOnlySpan_System_Byte__" data-uid="GameEventScript.Network.GesNetworkConnection.Send(System.Int32,System.ReadOnlySpan{System.Byte})">
@@ -1222,6 +1807,119 @@ throws; the status tells the result.</p>
 
 
 
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_SetParty_" data-uid="GameEventScript.Network.GesNetworkConnection.SetParty*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_SetParty_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Network.GesNetworkConnection.SetParty(GameEventScript.Runtime.Values.GesValue)">
+  SetParty(GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Sets all party values of the other side's party at once (specs/Network.md#party-values), which the visibility rules
+of the stores this side owns read (specs/Network.md#visibility-rules). A value the call does not name, or names with
+<code>nothing</code>, becomes absent; Nothing or an empty Map clears all. Values never travel. Setting the values the
+connection holds already does nothing. Otherwise, while connected, the call re-tests at once every entry of every store
+this side owns, with a rule or not, because each resolve call passes the party values and a resolver may hide entries
+by them: the entries the other side holds and those its subscriptions cover, resolved without the held versions. It
+queues, per store with a change, one pushed frame with the entries that became visible or changed and
+<code>notVisible</code> markers for the held entries that no longer are, so that a message sent after the call arrives after
+them; a store whose answers did not change pushes nothing. Before the handshake the values are kept for it;
+once the connection closed the call has no effect, and a closed connection forgets its values.</p>
+<p>
+GES authenticates no party: the embedding sets the values after its own login and must clear them at logout itself,
+for example with <code>SetParty(default)</code>, or the other side keeps seeing what the old values showed. Party values
+describe rights and accounts such as a profile, a role or a team, which change rarely; what changes every tick,
+such as what a player currently sees, belongs to the engine's interest management
+(specs/Network.md#party-values).
+</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SetParty(GesValue values)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>values</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>A Map or Record keyed by party values of the network, or Nothing.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The values are no Map or Record, name a value the network does not declare, or
+hold a value that does not fit its declared type (a handle of its type, a Boolean, a tag of its closed set, a number
+of its kind, unit and range); nothing changes.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The call comes from inside a resolver this connection runs, while it
+resolves or lists entries.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Network_GesNetworkConnection_Store_" data-uid="GameEventScript.Network.GesNetworkConnection.Store*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_Store_GameEventScript_Api_GesHandleType_System_String_" data-uid="GameEventScript.Network.GesNetworkConnection.Store(GameEventScript.Api.GesHandleType,System.String)">
+  Store(GesHandleType, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the current cache of a store this side receives; each change replaces it by a new store.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesStore Store(GesHandleType type, string projection = &quot;&quot;)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type of a store the other side owns.</p>
+</dd>
+    <dt><code>projection</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The view's name without <code>:</code>: a projection, or the state schema for the full state; empty for
+the full state or else the only view (specs/Network.md#choosing-a-view).</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a></dt>
+    <dd><p>The cache.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> or <code class="paramref">projection</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The network has no such store that this side receives.</p>
+</dd>
+  </dl>
 
 
 
@@ -1383,6 +2081,61 @@ states. A latest state already started and queued reliable states are still sent
 
 
 
+  <a id="GameEventScript_Network_GesNetworkConnection_UseLeases_" data-uid="GameEventScript.Network.GesNetworkConnection.UseLeases*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkConnection_UseLeases_GameEventScript_Api_GesLeases_System_Int64_" data-uid="GameEventScript.Network.GesNetworkConnection.UseLeases(GameEventScript.Api.GesLeases,System.Int64)">
+  UseLeases(GesLeases, long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Enforces leases on a connection without a server end (specs/Network.md#leases); a server end uses
+<a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_AddLeases_GameEventScript_Api_GesLeases_">AddLeases(GesLeases)</a> instead. The connection serves the lease type's store, when the network lists
+it, in place of a call of <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_Own_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleResolver_System_Int32_GameEventScript_Api_GameEventScriptHost_">Own(GesHandleType, IGesHandleResolver, int, GameEventScriptHost?)</a>, decides the other side's requests for leases, pushes every lease that begins
+or ends, refuses a change request against another session's lease with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Leased">Leased</a>, and
+suspends, resumes and closes the session with its own state. The embedding opens the session, calls
+<a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Advance">Advance()</a> at <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_NextDeadline">NextDeadline</a> and reports removed entries of the leased type
+through <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_StoreListener">StoreListener</a> or <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Removed_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandle__">Removed(IReadOnlyList&lt;GesHandle&gt;)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void UseLeases(GesLeases leases, long session)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>leases</code> <a class="xref" href="GameEventScript.Api.GesLeases.html">GesLeases</a></dt>
+    <dd><p>The leases; several connections may share them, each with a session of its own.</p>
+</dd>
+    <dt><code>session</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The other side's session, which <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_OpenSession">OpenSession()</a> gave. A connection that is closed already closes it.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">leases</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The session is not open, this side owns no store of the leased type, the connection has leases of the type or another
+source for its store already, or the network declares the type differently.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The call comes from inside a resolver this connection runs.</p>
+</dd>
+  </dl>
+
+
+
 
 </article>
 
@@ -1400,7 +2153,7 @@ states. A latest state already started and queued reliable states are still sent
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

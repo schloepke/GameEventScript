@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Class GesHandle | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Class GesHandle | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="An immutable handle: the identity of an object that lives outside the host, of one handle type, and optionally its version or a ref that names one, and the projection it reads through. Equality, hashing, order and the text form use the type and the identity and ignore version, ref and projection. A handle of a type with a root carries the root&#39;s id and its part, if the type has one; an attached handle carries its root&#39;s version, a keyed handle its own.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesHandle">
+
+
+
+  <h1 id="GameEventScript_Api_GesHandle" data-uid="GameEventScript.Api.GesHandle" class="text-break">
+Class GesHandle  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>An immutable handle: the identity of an object that lives outside the host, of one handle type, and optionally its
+version or a ref that names one, and the projection it reads through. Equality, hashing, order and the text form use the
+type and the identity and ignore version, ref and projection. A handle of a type with a root carries the root's id
+and its part, if the type has one; an attached handle carries its root's version, a keyed handle its own.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public sealed class GesHandle : IEquatable&lt;GesHandle&gt;, IComparable&lt;GesHandle&gt;</code></pre>
+  </div>
+
+
+
+
+  <dl class="typelist inheritance">
+    <dt>Inheritance</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></div>
+      <div><span class="xref">GesHandle</span></div>
+    </dd>
+  </dl>
+
+  <dl class="typelist implements">
+    <dt>Implements</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.iequatable-1">IEquatable</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</div>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.icomparable-1">IComparable</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</div>
+    </dd>
+  </dl>
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesHandle_HasPart_" data-uid="GameEventScript.Api.GesHandle.HasPart*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_HasPart" data-uid="GameEventScript.Api.GesHandle.HasPart">
+  HasPart
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the handle carries a part.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool HasPart { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_HasVersion_" data-uid="GameEventScript.Api.GesHandle.HasVersion*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_HasVersion" data-uid="GameEventScript.Api.GesHandle.HasVersion">
+  HasVersion
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the handle carries a version.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool HasVersion { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Id_" data-uid="GameEventScript.Api.GesHandle.Id*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Id" data-uid="GameEventScript.Api.GesHandle.Id">
+  Id
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the id, an integer Number or a Text; that of a handle of a type with a root is its root's.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue Id { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_IsKeyed_" data-uid="GameEventScript.Api.GesHandle.IsKeyed*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_IsKeyed" data-uid="GameEventScript.Api.GesHandle.IsKeyed">
+  IsKeyed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the handle is a keyed handle with a part, whose text form writes its own version after the part; equality and
+order ignore it. A text form with a part but without a version or ref reads as not keyed; a keyed handle that gains a version
+is created with <a class="xref" href="GameEventScript.Api.GesHandle.html#GameEventScript_Api_GesHandle_CreateKeyed_System_String_GameEventScript_Api_GesHandle_GameEventScript_Runtime_Values_GesValue_GameEventScript_Runtime_Values_GesValue_">CreateKeyed(string, GesHandle, GesValue, GesValue)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsKeyed { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Part_" data-uid="GameEventScript.Api.GesHandle.Part*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Part" data-uid="GameEventScript.Api.GesHandle.Part">
+  Part
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the part of a handle of a type with a root and a part, an integer Number or a Text; Nothing for any other handle.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue Part { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Projection_" data-uid="GameEventScript.Api.GesHandle.Projection*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Projection" data-uid="GameEventScript.Api.GesHandle.Projection">
+  Projection
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the name of the <a href="https://gameeventscript.org/docs/reference/schemas/#projections">projection</a> the
+handle reads its state through, without the leading <code>:</code>; empty for the full view.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Projection { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Ref_" data-uid="GameEventScript.Api.GesHandle.Ref*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Ref" data-uid="GameEventScript.Api.GesHandle.Ref">
+  Ref
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the ref that names a version through the owner, a Tag or a Text, otherwise Nothing.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue Ref { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_TypeName_" data-uid="GameEventScript.Api.GesHandle.TypeName*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_TypeName" data-uid="GameEventScript.Api.GesHandle.TypeName">
+  TypeName
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the handle type name, without the leading <code>@</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string TypeName { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Version_" data-uid="GameEventScript.Api.GesHandle.Version*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Version" data-uid="GameEventScript.Api.GesHandle.Version">
+  Version
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the version: an integer Number for a revision, Bytes for a hash, otherwise Nothing; an attached handle's is its
+root's, a keyed handle's its own.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue Version { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesHandle_CompareTo_" data-uid="GameEventScript.Api.GesHandle.CompareTo*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_CompareTo_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GesHandle.CompareTo(GameEventScript.Api.GesHandle)">
+  CompareTo(GesHandle?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares in key order: by type name in Unicode scalar order, then the id, integers numerically before Texts in scalar order, then the part, none first.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int CompareTo(GesHandle? other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The other handle; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> sorts first.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>A negative number, zero or a positive number.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Create_" data-uid="GameEventScript.Api.GesHandle.Create*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Create_System_String_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesHandle.Create(System.String,GameEventScript.Runtime.Values.GesValue)">
+  Create(string, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a handle without a version.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesHandle Create(string typeName, GesValue id)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name, without the leading <code>@</code>.</p>
+</dd>
+    <dt><code>id</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The id, an integer Number or a Text.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the type name or the id is invalid.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Create_" data-uid="GameEventScript.Api.GesHandle.Create*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Create_System_String_GameEventScript_Runtime_Values_GesValue_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesHandle.Create(System.String,GameEventScript.Runtime.Values.GesValue,GameEventScript.Runtime.Values.GesValue)">
+  Create(string, GesValue, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a handle with a version.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesHandle Create(string typeName, GesValue id, GesValue version)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name, without the leading <code>@</code>.</p>
+</dd>
+    <dt><code>id</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The id, an integer Number or a Text.</p>
+</dd>
+    <dt><code>version</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>An integer Number for a revision or 20 or 32 Bytes for a hash; Nothing for none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the type name, the id or the version is invalid.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHandle_CreateAttached_" data-uid="GameEventScript.Api.GesHandle.CreateAttached*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_CreateAttached_System_String_GameEventScript_Api_GesHandle_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesHandle.CreateAttached(System.String,GameEventScript.Api.GesHandle,GameEventScript.Runtime.Values.GesValue)">
+  CreateAttached(string, GesHandle, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates an attached handle (specs/Schemas.md#handles): an object that belongs to the object of a root handle, with the
+root's id, version and ref and optionally a part.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesHandle CreateAttached(string typeName, GesHandle root, GesValue part = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The attached handle type name, without the leading <code>@</code>.</p>
+</dd>
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The root handle, which carries no part.</p>
+</dd>
+    <dt><code>part</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The part, an integer Number or a Text; Nothing for a type without a part.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">root</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the type name or the part is invalid or the root carries a part.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHandle_CreateKeyed_" data-uid="GameEventScript.Api.GesHandle.CreateKeyed*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_CreateKeyed_System_String_GameEventScript_Api_GesHandle_GameEventScript_Runtime_Values_GesValue_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesHandle.CreateKeyed(System.String,GameEventScript.Api.GesHandle,GameEventScript.Runtime.Values.GesValue,GameEventScript.Runtime.Values.GesValue)">
+  CreateKeyed(string, GesHandle, GesValue, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a keyed handle (specs/Schemas.md#handles): an object of its own, identified by a root handle's id and optionally a
+part, with its own version; the root's version and ref are not carried.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesHandle CreateKeyed(string typeName, GesHandle root, GesValue part = default, GesValue version = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The keyed handle type name, without the leading <code>@</code>.</p>
+</dd>
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The root handle, which carries no part.</p>
+</dd>
+    <dt><code>part</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The part, an integer Number or a Text; Nothing for a type without a part.</p>
+</dd>
+    <dt><code>version</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>An integer Number for a revision or 20 or 32 Bytes for a hash; Nothing for none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">root</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the type name, the part or the version is invalid or the root carries a part.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Equals_" data-uid="GameEventScript.Api.GesHandle.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Equals_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GesHandle.Equals(GameEventScript.Api.GesHandle)">
+  Equals(GesHandle?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Determines whether another handle has the same type and identity.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Equals(GesHandle? other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The other handle.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when type and identity are equal.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Equals_" data-uid="GameEventScript.Api.GesHandle.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Equals_System_Object_" data-uid="GameEventScript.Api.GesHandle.Equals(System.Object)">
+  Equals(object?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override bool Equals(object? obj)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>obj</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_GetHashCode_" data-uid="GameEventScript.Api.GesHandle.GetHashCode*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_GetHashCode" data-uid="GameEventScript.Api.GesHandle.GetHashCode">
+  GetHashCode()
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override int GetHashCode()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_Parse_" data-uid="GameEventScript.Api.GesHandle.Parse*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_Parse_System_String_" data-uid="GameEventScript.Api.GesHandle.Parse(System.String)">
+  Parse(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads the text form of a handle, a ref included, such as <code>@Drone:7~120</code>, <code>@Unit:drone.gnabblo~#live</code>, the attached
+<code>@UnitSlot:drone.gnabblo~3f2a…/1</code> or the keyed <code>@Stats:3/7~12</code>, whose version after the part marks it as keyed.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesHandle Parse(string text)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>text</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text form.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">text</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the text is no handle.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHandle_ToString_" data-uid="GameEventScript.Api.GesHandle.ToString*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_ToString" data-uid="GameEventScript.Api.GesHandle.ToString">
+  ToString()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Writes the canonical text form, such as <code>@Drone:7~120</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override string ToString()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text form.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHandle_WithProjection_" data-uid="GameEventScript.Api.GesHandle.WithProjection*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_WithProjection_System_String_" data-uid="GameEventScript.Api.GesHandle.WithProjection(System.String)">
+  WithProjection(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the handle reading its state through a projection, or through the full view for an empty name.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandle WithProjection(string projection)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>projection</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The projection's schema name without the leading <code>:</code>, or empty for the full view.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle with the projection; its identity, version and ref are unchanged.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">projection</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the name is no type name.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHandle_WithVersion_" data-uid="GameEventScript.Api.GesHandle.WithVersion*"></a>
+
+  <h3 id="GameEventScript_Api_GesHandle_WithVersion_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesHandle.WithVersion(GameEventScript.Runtime.Values.GesValue)">
+  WithVersion(GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the handle with a version instead of its version or ref; an attached handle takes it as its root's.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandle WithVersion(GesValue version)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>version</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>An integer Number for a revision or 20 or 32 Bytes for a hash; Nothing for none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle with the version.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the version is invalid.</p>
+</dd>
+  </dl>
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

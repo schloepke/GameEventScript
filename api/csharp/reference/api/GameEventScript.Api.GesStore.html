@@ -1,0 +1,1040 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Class GesStore | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Class GesStore | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="The entries of one handle type read from store documents (specs/Documents.md#stores): every object under a stable Text id, with references between entries replaced by handles and every state checked against the state schema. A store is the handle resolver of its type (specs/Documents.md#stores-as-resolvers).">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesStore">
+
+
+
+  <h1 id="GameEventScript_Api_GesStore" data-uid="GameEventScript.Api.GesStore" class="text-break">
+Class GesStore  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>The entries of one handle type read from store documents (specs/Documents.md#stores): every object under a stable
+Text id, with references between entries replaced by handles and every state checked against the state schema. A store
+is the handle resolver of its type (specs/Documents.md#stores-as-resolvers).</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public sealed class GesStore : IGesHandleResolver</code></pre>
+  </div>
+
+
+
+
+  <dl class="typelist inheritance">
+    <dt>Inheritance</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></div>
+      <div><span class="xref">GesStore</span></div>
+    </dd>
+  </dl>
+
+  <dl class="typelist implements">
+    <dt>Implements</dt>
+    <dd>
+      <div><a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a></div>
+    </dd>
+  </dl>
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.tostring">object.ToString()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object)">object.Equals(object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gethashcode">object.GetHashCode()</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesStore_Entries_" data-uid="GameEventScript.Api.GesStore.Entries*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Entries" data-uid="GameEventScript.Api.GesStore.Entries">
+  Entries
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets every entry, sorted by id in scalar order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesStoreEntry&gt; Entries { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreEntry.html">GesStoreEntry</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStore_Item_" data-uid="GameEventScript.Api.GesStore.Item*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Item_System_String_" data-uid="GameEventScript.Api.GesStore.Item(System.String)">
+  this[string]
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the entry with an id.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesStoreEntry? this[string id] { get; }</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>id</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The id.</p>
+</dd>
+  </dl>
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreEntry.html">GesStoreEntry</a></dt>
+    <dd><p>The entry, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the store has none with that id.</p>
+</dd>
+  </dl>
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">id</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Sources_" data-uid="GameEventScript.Api.GesStore.Sources*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Sources" data-uid="GameEventScript.Api.GesStore.Sources">
+  Sources
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the root handles a store read from handles was read from, each with the version it was read at, in the given order;
+empty for a store read from named roots.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesHandle&gt; Sources { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStore_Type_" data-uid="GameEventScript.Api.GesStore.Type*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Type" data-uid="GameEventScript.Api.GesStore.Type">
+  Type
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the handle type of every entry.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandleType Type { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesStore_Contains_" data-uid="GameEventScript.Api.GesStore.Contains*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Contains_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GesStore.Contains(GameEventScript.Api.GesHandle)">
+  Contains(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns whether the store holds an entry for a handle's identity, its id and part; its version is not compared.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Contains(GesHandle handle)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when the store has an entry of the handle's type with its identity.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">handle</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Create_" data-uid="GameEventScript.Api.GesStore.Create*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Create_GameEventScript_Api_GesHandleType_System_Collections_Generic_IEnumerable_System_ValueTuple_GameEventScript_Api_GesHandle_GameEventScript_Runtime_Values_GesValue___" data-uid="GameEventScript.Api.GesStore.Create(GameEventScript.Api.GesHandleType,System.Collections.Generic.IEnumerable{System.ValueTuple{GameEventScript.Api.GesHandle,GameEventScript.Runtime.Values.GesValue}})">
+  Create(GesHandleType, IEnumerable&lt;(GesHandle Handle, GesValue State)&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a store of a handle type from its entries (specs/Documents.md#creating-and-printing-stores), as a native source or a database holds
+them: each a handle and its state, checked against the state schema like a resolver's answer. The store holds the entries as
+<a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Read_GameEventScript_Api_GesHandleType_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStoreRoot__GameEventScript_Api_IGesStoreFiles_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__">Read(GesHandleType, IReadOnlyList&lt;GesStoreRoot&gt;, IGesStoreFiles, IReadOnlyList&lt;GesStore&gt;?)</a> would read them and prints
+them with <a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Print_GameEventScript_Api_GesDocumentFormat_">Print(GesDocumentFormat?)</a> without a host.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesStore Create(GesHandleType type, IEnumerable&lt;(GesHandle Handle, GesValue State)&gt; entries)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type, which has a state and is not internal.</p>
+</dd>
+    <dt><code>entries</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;(<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-gameeventscript.api.geshandle,gameeventscript.runtime.values.gesvalue-.handle">Handle</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-gameeventscript.api.geshandle,gameeventscript.runtime.values.gesvalue-.state">State</a>)&gt;</dt>
+    <dd><p>The entries in any order: each handle of the type, without projection or ref, whose version is not kept, and its state, a Record of
+the state type.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a></dt>
+    <dd><p>The store: entries sorted by id with their states, defaults applied, their handles without version, or with the content hash
+of their state for a type <code>versioned by hash(#ges)</code>, and an origin without root, path or position.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code>, <code class="paramref">entries</code> or a handle is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type has no state or is internal, a handle is no handle of the type or carries a projection or ref, two handles have the same
+identity, or a state does not fit the state schema.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Enumerate_" data-uid="GameEventScript.Api.GesStore.Enumerate*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Enumerate_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GesStore.Enumerate(GameEventScript.Api.GesHandle)">
+  Enumerate(GesHandle?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Enumerates the entries <a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Handles_GameEventScript_Api_GesHandle_">Handles(GesHandle?)</a> lists, in key order, each with its state and, for a type
+versioned by <code>#ges</code>, its version; a view of a network cache returns <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, so that the host
+resolves each state through <a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Resolve_GameEventScript_Api_GesHandleResolveCall_">Resolve(GesHandleResolveCall)</a> and its narrowing check.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IEnumerable&lt;(GesHandle Handle, GesValue State)&gt;? Enumerate(GesHandle? root)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>Null for every entry, else the root whose keyed entries are enumerated.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;(<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-gameeventscript.api.geshandle,gameeventscript.runtime.values.gesvalue-.handle">Handle</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-gameeventscript.api.geshandle,gameeventscript.runtime.values.gesvalue-.state">State</a>)&gt;</dt>
+    <dd><p>The entries in key order, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for a view.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStore_Handles_" data-uid="GameEventScript.Api.GesStore.Handles*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Handles_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GesStore.Handles(GameEventScript.Api.GesHandle)">
+  Handles(GesHandle?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Lists the handle of every entry, sorted by id, without versions; for a root, a type with that root lists the entries with the
+root's id, any other type none.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesHandle&gt;? Handles(GesHandle? root)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>Null for every entry, else the root whose keyed entries are listed.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd><p>The entry handles.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStore_Index_" data-uid="GameEventScript.Api.GesStore.Index*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Index_GameEventScript_Api_GesSchema_" data-uid="GameEventScript.Api.GesStore.Index(GameEventScript.Api.GesSchema)">
+  Index(GesSchema)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the handles of every entry through a projection (specs/Schemas.md#projections), sorted by id, each carrying the
+projection and its version: the content hash of the projected state for a type <code>versioned by hash(#ges)</code>, the entry's version
+otherwise. A filtered projection lists only the entries that pass its rules. The list is computed on each call.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesHandle&gt; Index(GesSchema projection)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>projection</code> <a class="xref" href="GameEventScript.Api.GesSchema.html">GesSchema</a></dt>
+    <dd><p>A projection of the store's state, one of <a class="xref" href="GameEventScript.Api.GesHandleType.html#GameEventScript_Api_GesHandleType_Projections">Projections</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd><p>The projected handles, as a script receives them as <code>@Name(:P)~</code>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">projection</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">projection</code> is no projection of the store's state.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Module_" data-uid="GameEventScript.Api.GesStore.Module*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Module_System_String_" data-uid="GameEventScript.Api.GesStore.Module(System.String)">
+  Module(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the entries of a module: those whose id starts with the module name and <code>.</code>, sorted by id.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesStoreEntry&gt; Module(string name)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The module name, such as <code>drone</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreEntry.html">GesStoreEntry</a>&gt;</dt>
+    <dd><p>The module's entries; empty when it has none.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">name</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Print_" data-uid="GameEventScript.Api.GesStore.Print*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Print_GameEventScript_Api_GesDocumentFormat_" data-uid="GameEventScript.Api.GesStore.Print(GameEventScript.Api.GesDocumentFormat)">
+  Print(GesDocumentFormat?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Prints the store as a store document of its type (specs/HostRuntime.md#printing-stores), exactly as a host that owns the
+entries prints them with <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_PrintStores_System_Collections_Generic_IReadOnlyList_System_String__GameEventScript_Api_GesDocumentFormat_">PrintStores(IReadOnlyList&lt;string&gt;?, GesDocumentFormat?)</a>: entries in key order, without fields equal to their
+default or computed fields, nested records as Maps.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Print(GesDocumentFormat? format = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>format</code> <a class="xref" href="GameEventScript.Api.GesDocumentFormat.html">GesDocumentFormat</a></dt>
+    <dd><p>The layout options; the defaults when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The store document, which <a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Read_GameEventScript_Api_GesHandleType_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStoreRoot__GameEventScript_Api_IGesStoreFiles_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__">Read(GesHandleType, IReadOnlyList&lt;GesStoreRoot&gt;, IGesStoreFiles, IReadOnlyList&lt;GesStore&gt;?)</a> reads back to the same entries.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The store is a network cache.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Print_" data-uid="GameEventScript.Api.GesStore.Print*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Print_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__GameEventScript_Api_GesDocumentFormat_" data-uid="GameEventScript.Api.GesStore.Print(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStore},GameEventScript.Api.GesDocumentFormat)">
+  Print(IReadOnlyList&lt;GesStore&gt;, GesDocumentFormat?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Prints stores of several handle types as one store document (specs/HostRuntime.md#printing-stores), as a host prints the
+types it owns: the header names every type in the given order, a single type writes its entries at the root, several types
+one section each, and a type without entries none.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static string Print(IReadOnlyList&lt;GesStore&gt; stores, GesDocumentFormat? format = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>stores</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores, of distinct types, in header and section order.</p>
+</dd>
+    <dt><code>format</code> <a class="xref" href="GameEventScript.Api.GesDocumentFormat.html">GesDocumentFormat</a></dt>
+    <dd><p>The layout options; the defaults when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The store document, or an empty text for no store.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">stores</code> or a store is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Two stores share a type, or a store is a network cache.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Read_" data-uid="GameEventScript.Api.GesStore.Read*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Read_GameEventScript_Api_GesHandleType_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStoreRoot__GameEventScript_Api_IGesStoreFiles_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__" data-uid="GameEventScript.Api.GesStore.Read(GameEventScript.Api.GesHandleType,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStoreRoot},GameEventScript.Api.IGesStoreFiles,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStore})">
+  Read(GesHandleType, IReadOnlyList&lt;GesStoreRoot&gt;, IGesStoreFiles, IReadOnlyList&lt;GesStore&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads a store of a handle type from its roots.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesStore Read(GesHandleType type, IReadOnlyList&lt;GesStoreRoot&gt; roots, IGesStoreFiles files, IReadOnlyList&lt;GesStore&gt;? dependencies = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type, which has a state.</p>
+</dd>
+    <dt><code>roots</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreRoot.html">GesStoreRoot</a>&gt;</dt>
+    <dd><p>The roots, read in this order.</p>
+</dd>
+    <dt><code>files</code> <a class="xref" href="GameEventScript.Api.IGesStoreFiles.html">IGesStoreFiles</a></dt>
+    <dd><p>The source of every file's text.</p>
+</dd>
+    <dt><code>dependencies</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores of other types whose handles entries may name or pin; none when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a></dt>
+    <dd><p>The store.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>An argument other than <code class="paramref">dependencies</code>, a root or a dependency is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type has no state, two roots share a name, or two stores share a type.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreException.html">GesStoreException</a></dt>
+    <dd><p>The store has errors; the exception lists every one.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Read_" data-uid="GameEventScript.Api.GesStore.Read*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Read_GameEventScript_Api_GesHandleType_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStoreSourceRoot__GameEventScript_Api_IGesStoreSource_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__" data-uid="GameEventScript.Api.GesStore.Read(GameEventScript.Api.GesHandleType,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStoreSourceRoot},GameEventScript.Api.IGesStoreSource,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStore})">
+  Read(GesHandleType, IReadOnlyList&lt;GesStoreSourceRoot&gt;, IGesStoreSource, IReadOnlyList&lt;GesStore&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads a store of a handle type from versioned sources (specs/Documents.md#reading-from-handles): each root is a root handle and
+the path of its root file, and every file is requested from the source by the root handle and the file's root-relative path.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesStore Read(GesHandleType type, IReadOnlyList&lt;GesStoreSourceRoot&gt; roots, IGesStoreSource source, IReadOnlyList&lt;GesStore&gt;? dependencies = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type, which has a state.</p>
+</dd>
+    <dt><code>roots</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a>&gt;</dt>
+    <dd><p>The roots, read in this order; a root without a version is pinned by the version of its first answer.</p>
+</dd>
+    <dt><code>source</code> <a class="xref" href="GameEventScript.Api.IGesStoreSource.html">IGesStoreSource</a></dt>
+    <dd><p>The source of every file.</p>
+</dd>
+    <dt><code>dependencies</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores of other types whose handles entries may name or pin; none when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a></dt>
+    <dd><p>The store, whose <a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Sources">Sources</a> are the root handles with the versions they were read at.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>An argument other than <code class="paramref">dependencies</code>, a root or a dependency is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type has no state, a root handle carries a part, two roots have equal handles, or two stores share a type.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleException.html">GesHandleException</a></dt>
+    <dd><p>The source passed an invalid version (<code>runtime.handleResolveFailed</code>) or another version than the root's
+(<code>runtime.handleVersionMismatch</code>).</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreException.html">GesStoreException</a></dt>
+    <dd><p>The store has errors; the exception lists every one.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Read_" data-uid="GameEventScript.Api.GesStore.Read*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Read_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleType__System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStoreRoot__GameEventScript_Api_IGesStoreFiles_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__" data-uid="GameEventScript.Api.GesStore.Read(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesHandleType},System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStoreRoot},GameEventScript.Api.IGesStoreFiles,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStore})">
+  Read(IReadOnlyList&lt;GesHandleType&gt;, IReadOnlyList&lt;GesStoreRoot&gt;, IGesStoreFiles, IReadOnlyList&lt;GesStore&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads the stores of several handle types from the same roots (specs/Documents.md#reading-a-store): each file holds the entries of
+the types its header names, and only the requested types are checked.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static IReadOnlyList&lt;GesStore&gt; Read(IReadOnlyList&lt;GesHandleType&gt; types, IReadOnlyList&lt;GesStoreRoot&gt; roots, IGesStoreFiles files, IReadOnlyList&lt;GesStore&gt;? dependencies = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>types</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a>&gt;</dt>
+    <dd><p>The handle types, each with a state, with distinct names.</p>
+</dd>
+    <dt><code>roots</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreRoot.html">GesStoreRoot</a>&gt;</dt>
+    <dd><p>The roots, read in this order.</p>
+</dd>
+    <dt><code>files</code> <a class="xref" href="GameEventScript.Api.IGesStoreFiles.html">IGesStoreFiles</a></dt>
+    <dd><p>The source of every file's text.</p>
+</dd>
+    <dt><code>dependencies</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores of other types whose handles entries may name or pin; none when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores, one per type in the order of <code class="paramref">types</code>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>An argument other than <code class="paramref">dependencies</code>, a type, a root or a dependency is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>No type is given, a type has no state, two types share a name, two roots share a name, or two stores share a type.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreException.html">GesStoreException</a></dt>
+    <dd><p>The stores have errors; the exception lists every one.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Read_" data-uid="GameEventScript.Api.GesStore.Read*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Read_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleType__System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStoreSourceRoot__GameEventScript_Api_IGesStoreSource_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__" data-uid="GameEventScript.Api.GesStore.Read(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesHandleType},System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStoreSourceRoot},GameEventScript.Api.IGesStoreSource,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStore})">
+  Read(IReadOnlyList&lt;GesHandleType&gt;, IReadOnlyList&lt;GesStoreSourceRoot&gt;, IGesStoreSource, IReadOnlyList&lt;GesStore&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads the stores of several handle types from versioned sources (specs/Documents.md#reading-from-handles), as
+<a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Read_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleType__System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStoreRoot__GameEventScript_Api_IGesStoreFiles_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__">Read(IReadOnlyList&lt;GesHandleType&gt;, IReadOnlyList&lt;GesStoreRoot&gt;, IGesStoreFiles, IReadOnlyList&lt;GesStore&gt;?)</a> reads them from
+named roots.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static IReadOnlyList&lt;GesStore&gt; Read(IReadOnlyList&lt;GesHandleType&gt; types, IReadOnlyList&lt;GesStoreSourceRoot&gt; roots, IGesStoreSource source, IReadOnlyList&lt;GesStore&gt;? dependencies = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>types</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a>&gt;</dt>
+    <dd><p>The handle types, each with a state, with distinct names.</p>
+</dd>
+    <dt><code>roots</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a>&gt;</dt>
+    <dd><p>The roots, read in this order; a root without a version is pinned by the version of its first answer.</p>
+</dd>
+    <dt><code>source</code> <a class="xref" href="GameEventScript.Api.IGesStoreSource.html">IGesStoreSource</a></dt>
+    <dd><p>The source of every file.</p>
+</dd>
+    <dt><code>dependencies</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores of other types whose handles entries may name or pin; none when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores, one per type in the order of <code class="paramref">types</code>, whose <a class="xref" href="GameEventScript.Api.GesStore.html#GameEventScript_Api_GesStore_Sources">Sources</a> are the root handles with the versions they were read at.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>An argument other than <code class="paramref">dependencies</code>, a type, a root or a dependency is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>No type is given, a type has no state, two types share a name, a root handle carries a part, two roots have equal handles, or
+two stores share a type.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleException.html">GesHandleException</a></dt>
+    <dd><p>The source passed an invalid version (<code>runtime.handleResolveFailed</code>) or another version than the root's
+(<code>runtime.handleVersionMismatch</code>).</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreException.html">GesStoreException</a></dt>
+    <dd><p>The stores have errors; the exception lists every one.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_ReadState_" data-uid="GameEventScript.Api.GesStore.ReadState*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_ReadState_GameEventScript_Api_GesHandleType_System_String_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesStore__" data-uid="GameEventScript.Api.GesStore.ReadState(GameEventScript.Api.GesHandleType,System.String,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesStore})">
+  ReadState(GesHandleType, string, IReadOnlyList&lt;GesStore&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads a state document of a handle type alone, outside a store (specs/Documents.md#state-documents): its header names
+the type's state, and its references and handles name entries of the given stores as those of a root entry of the type
+do, the type's own store included.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue ReadState(GesHandleType type, string text, IReadOnlyList&lt;GesStore&gt;? stores = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type, which has a state and is not internal.</p>
+</dd>
+    <dt><code>text</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The document text.</p>
+</dd>
+    <dt><code>stores</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a>&gt;</dt>
+    <dd><p>The stores whose entries the document may name or pin, of distinct types; none when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The state, its references read as handles of the named entries.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code>, <code class="paramref">text</code> or a store is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type has no state or is internal, or two stores share a type.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreException.html">GesStoreException</a></dt>
+    <dd><p>The document has errors; the exception lists every one, without root or path.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesStore_Resolve_" data-uid="GameEventScript.Api.GesStore.Resolve*"></a>
+
+  <h3 id="GameEventScript_Api_GesStore_Resolve_GameEventScript_Api_GesHandleResolveCall_" data-uid="GameEventScript.Api.GesStore.Resolve(GameEventScript.Api.GesHandleResolveCall)">
+  Resolve(GesHandleResolveCall)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers a handle of a known id with its entry's state and, for a type <code>versioned by hash(#ges)</code>, its content hash; any
+other as missing. A network cache (specs/Network.md#stores) answers its entries with their versions, unchanged when the call's
+held version is the one it would answer, and a view it does not hold, wider than the owner's projection, as not visible.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Resolve(GesHandleResolveCall call)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>call</code> <a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html">GesHandleResolveCall</a></dt>
+    <dd><p>The call holding the handle.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

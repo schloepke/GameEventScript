@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Namespace GameEventScript.Network | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Namespace GameEventScript.Network | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Namespace GameEventScript.Network | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Namespace GameEventScript.Network | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       
       <link rel="icon" href="../assets/logo.svg">
@@ -81,6 +81,14 @@
 Classes
 </h3>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.GesLeaseView.html">GesLeaseView</a></dt>
+      <dd><p>The lease on one entry as a client sees it, with the requests that take, keep and return it
+(specs/Network.md#lease-views). It needs a subscription to the lease or its whole store, which the application makes, and
+never takes a lease by itself. The views of one entry on one connection share their state, since the session holds the lease,
+not the view. Like the connection it is serial and not synchronized.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Network.GesNetworkClientEnd.html">GesNetworkClientEnd</a></dt>
       <dd><p>The client end of a session: it owns one client connection and its transport and drives both from
 <a class="xref" href="GameEventScript.Network.GesNetworkClientEnd.html#GameEventScript_Network_GesNetworkClientEnd_Poll__1___0__">Poll&lt;THandler&gt;(ref THandler)</a>. Sends, publishes and ticks made before the session is established wait in the end and
@@ -134,6 +142,13 @@ connection keeps its further packets. Both ends of a pair belong to one caller a
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.GesNetworkReconnect.html">GesNetworkReconnect</a></dt>
+      <dd><p>How a client end connects again after its session lost the transport (specs/Network.md#reconnecting): the delay
+before each attempt, how it grows, its jitter and how many attempts the end makes. Times are whole microseconds.
+Immutable.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html">GesNetworkServerEnd</a></dt>
       <dd><p>The server end of a session: it accepts clients from an acceptor, owns one server connection per client and
 drives all of them from <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Poll__1___0__">Poll&lt;THandler&gt;(ref THandler)</a>. Clients have stable end-local ids. Publishes and ticks reach
@@ -158,6 +173,13 @@ inputs give equal packets, events and times. The host takes the events of both c
 Structs
 </h3>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.GesNetworkAddress.html">GesNetworkAddress</a></dt>
+      <dd><p>An IPv4 or IPv6 address with a port, as a transport names the other side (specs/Network.md#client-addresses). An IPv4 address
+mapped into IPv6 (<code>::ffff:203.0.113.7</code>) is the IPv4 address, so one client has one address however a server listens.
+Addresses compare and hash by value, the port included. The default value is <code>0.0.0.0</code> without a port.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html">GesNetworkEndEvent</a></dt>
       <dd><p>One end event. The payload is borrowed and valid until the handler returns.</p>
 </dd>
@@ -165,6 +187,11 @@ Structs
     <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Network.GesNetworkEvent.html">GesNetworkEvent</a></dt>
       <dd><p>One connection event. The payload is borrowed from the connection and valid until the next event is taken.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.GesStoreRemoval.html">GesStoreRemoval</a></dt>
+      <dd><p>One entry a receiver's cache dropped, with the reason it dropped it.</p>
 </dd>
     </dl>
     <h3 id="interfaces">
@@ -191,9 +218,24 @@ Interfaces
 connection's packets to the transport. Implementations come from a connector or an acceptor.</p>
 </dd>
     </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.IGesNetworkValueHandler.html">IGesNetworkValueHandler</a></dt>
+      <dd><p>Receives the events of a server end during <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_PollValues__1___0__">PollValues&lt;THandler&gt;(ref THandler)</a>, each message decoded.</p>
+</dd>
+    </dl>
     <h3 id="enums">
 Enums
 </h3>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.GesLeaseLostReason.html">GesLeaseLostReason</a></dt>
+      <dd><p>Why a client no longer holds a lease (specs/Network.md#lease-views).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.GesLeaseViewState.html">GesLeaseViewState</a></dt>
+      <dd><p>What a client knows of the lease on an entry (specs/Network.md#lease-views).</p>
+</dd>
+    </dl>
     <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Network.GesNetworkCookieResult.html">GesNetworkCookieResult</a></dt>
       <dd><p>What a server does with a datagram from an address it does not know.</p>
@@ -229,6 +271,12 @@ Enums
       <dd><p>How a transport carries packets.</p>
 </dd>
     </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Network.GesStoreRemovalReason.html">GesStoreRemovalReason</a></dt>
+      <dd><p>Why a receiver's cache does not hold an entry (specs/Network.md#cache-updates): the owner's answer, an index that no
+longer lists it, or this side's eviction.</p>
+</dd>
+    </dl>
 
 
 </article>
@@ -247,7 +295,7 @@ Enums
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

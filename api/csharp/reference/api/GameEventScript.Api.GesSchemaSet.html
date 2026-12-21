@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesSchemaSet | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesSchemaSet | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesSchemaSet | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesSchemaSet | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Validated schema sources. A set is immutable and can be bound any number of times, also with different parameter values within one session.">
       <link rel="icon" href="../assets/logo.svg">
@@ -137,6 +137,38 @@ values within one session.</p>
 </h2>
 
 
+  <a id="GameEventScript_Api_GesSchemaSet_HandleTypes_" data-uid="GameEventScript.Api.GesSchemaSet.HandleTypes*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaSet_HandleTypes" data-uid="GameEventScript.Api.GesSchemaSet.HandleTypes">
+  HandleTypes
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the handle types, in source order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesReadOnlyArray&lt;GesHandleType&gt; HandleTypes { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesReadOnlyArray-1.html">GesReadOnlyArray</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GesSchemaSet_Networks_" data-uid="GameEventScript.Api.GesSchemaSet.Networks*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaSet_Networks" data-uid="GameEventScript.Api.GesSchemaSet.Networks">
@@ -244,6 +276,54 @@ with that name that no other schema of it refers to. <a class="xref" href="GameE
     <dt><a class="xref" href="GameEventScript.Api.GesSchemaException.html">GesSchemaException</a></dt>
     <dd><p>The document is unreadable or breaks its schema; the code is a <code>document.<em></em></code>
 code with its position, or a <code>schema.</code> code when no schema is determined.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSchemaSet_HandleType_" data-uid="GameEventScript.Api.GesSchemaSet.HandleType*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaSet_HandleType_System_String_" data-uid="GameEventScript.Api.GesSchemaSet.HandleType(System.String)">
+  HandleType(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets a handle type by its exact name, compared ordinally.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandleType HandleType(string name)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type's name, with or without the leading <code>@</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>Its description.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">name</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesSchemaException.html">GesSchemaException</a></dt>
+    <dd><p>No handle type has that name (<code>schema.unknownName</code>).</p>
 </dd>
   </dl>
 
@@ -397,7 +477,9 @@ code with its position, or a <code>schema.</code> code when no schema is determi
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets a declaration by its exact name, compared ordinally.</p>
+  <div class="markdown level1 summary"><p>Gets a declaration by its exact name, compared ordinally. Messages and message sets have their own namespace:
+<code>:Name</code> selects a schema, <code>Name()</code> a message or message set, and a plain <code>Name</code> whichever of the two
+declares it.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -408,7 +490,7 @@ code with its position, or a <code>schema.</code> code when no schema is determi
   <h4 class="section">Parameters</h4>
   <dl class="parameters">
     <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
-    <dd><p>The name of a schema, message or message set, without the leading <code>:</code>.</p>
+    <dd><p>The name of a schema, message or message set, written <code>Name</code>, <code>:Name</code> or <code>Name()</code>.</p>
 </dd>
   </dl>
 
@@ -432,7 +514,8 @@ code with its position, or a <code>schema.</code> code when no schema is determi
     <dd><p><code class="paramref">name</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
 </dd>
     <dt><a class="xref" href="GameEventScript.Api.GesSchemaException.html">GesSchemaException</a></dt>
-    <dd><p>The name is not declared (<code>schema.unknownName</code>).</p>
+    <dd><p>The name is not declared (<code>schema.unknownName</code>), or a plain name declares
+both a schema or network and a message or message set (<code>schema.ambiguousName</code>).</p>
 </dd>
   </dl>
 
@@ -455,7 +538,7 @@ code with its position, or a <code>schema.</code> code when no schema is determi
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

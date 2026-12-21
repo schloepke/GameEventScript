@@ -1,0 +1,809 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Struct GesDataMap | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Struct GesDataMap | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="An immutable plain Map that holds only data: no external value anywhere inside, whose fields could change between handlers. Keys are unique and sorted by Unicode scalar values; equality and hashing follow GES Map semantics. The default value is the empty map.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Runtime.Values.GesDataMap">
+
+
+
+  <h1 id="GameEventScript_Runtime_Values_GesDataMap" data-uid="GameEventScript.Runtime.Values.GesDataMap" class="text-break">
+Struct GesDataMap  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Runtime.html">Runtime</a>.<a class="xref" href="GameEventScript.Runtime.Values.html">Values</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>An immutable plain Map that holds only data: no external value anywhere inside, whose fields could change between
+handlers. Keys are unique and sorted by Unicode scalar values; equality and hashing follow GES Map semantics. The
+default value is the empty map.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly struct GesDataMap : IEquatable&lt;GesDataMap&gt;, IEnumerable&lt;KeyValuePair&lt;string, GesValue&gt;&gt;, IEnumerable</code></pre>
+  </div>
+
+
+
+
+
+  <dl class="typelist implements">
+    <dt>Implements</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.iequatable-1">IEquatable</a>&lt;<a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a>&gt;</div>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.keyvaluepair-2">KeyValuePair</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>&gt;&gt;</div>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.ienumerable">IEnumerable</a></div>
+    </dd>
+  </dl>
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="constructors">Constructors
+</h2>
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap__ctor_" data-uid="GameEventScript.Runtime.Values.GesDataMap.#ctor*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap__ctor_GameEventScript_Runtime_Values_GesValueMap_" data-uid="GameEventScript.Runtime.Values.GesDataMap.#ctor(GameEventScript.Runtime.Values.GesValueMap)">
+  GesDataMap(GesValueMap)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a data map that shares the entries of <code class="paramref">map</code>; the stored fields of a Record become plain
+entries.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDataMap(GesValueMap map)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>map</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValueMap.html">GesValueMap</a></dt>
+    <dd><p>The entries.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">map</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when an entry holds an external value anywhere inside.</p>
+</dd>
+  </dl>
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_Empty_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Empty*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_Empty" data-uid="GameEventScript.Runtime.Values.GesDataMap.Empty">
+  Empty
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the map without entries, equal to the default value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesDataMap Empty { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_Length_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Length*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_Length" data-uid="GameEventScript.Runtime.Values.GesDataMap.Length">
+  Length
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of entries.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Length { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_AsMap_" data-uid="GameEventScript.Runtime.Values.GesDataMap.AsMap*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_AsMap" data-uid="GameEventScript.Runtime.Values.GesDataMap.AsMap">
+  AsMap()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the entries without copying them.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValueMap AsMap()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValueMap.html">GesValueMap</a></dt>
+    <dd><p>The entries.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_ContainsKey_" data-uid="GameEventScript.Runtime.Values.GesDataMap.ContainsKey*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_ContainsKey_System_String_" data-uid="GameEventScript.Runtime.Values.GesDataMap.ContainsKey(System.String)">
+  ContainsKey(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Tests whether a scalar-exact key is present, including keys that store Nothing.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool ContainsKey(string key)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The key.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when the key is present.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_Equals_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Equals*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_Equals_GameEventScript_Runtime_Values_GesDataMap_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Equals(GameEventScript.Runtime.Values.GesDataMap)">
+  Equals(GesDataMap)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares the entries as GES compares two Maps.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Equals(GesDataMap other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a></dt>
+    <dd><p>The other map.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when both hold equal entries.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_Equals_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Equals*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_Equals_System_Object_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Equals(System.Object)">
+  Equals(object?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares with another object.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override bool Equals(object? obj)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>obj</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></dt>
+    <dd><p>The other object.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">obj</code> is an equal data map.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_FromValue_" data-uid="GameEventScript.Runtime.Values.GesDataMap.FromValue*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_FromValue_GameEventScript_Runtime_Values_GesValue__" data-uid="GameEventScript.Runtime.Values.GesDataMap.FromValue(GameEventScript.Runtime.Values.GesValue@)">
+  FromValue(in GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the data map of a plain Map value that holds only data, sharing its entries; a Record, an external value,
+every other kind and a Map holding an external value anywhere inside give <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesDataMap? FromValue(in GesValue value)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>value</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The value to read.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a>?</dt>
+    <dd><p>The data map, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_Get_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Get*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_Get_System_String_" data-uid="GameEventScript.Runtime.Values.GesDataMap.Get(System.String)">
+  Get(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Looks up an exact scalar key, distinguishing absence from a stored Nothing.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue? Get(string key)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>key</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The key.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>?</dt>
+    <dd><p>The value, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the key is absent.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_GetEnumerator_" data-uid="GameEventScript.Runtime.Values.GesDataMap.GetEnumerator*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_GetEnumerator" data-uid="GameEventScript.Runtime.Values.GesDataMap.GetEnumerator">
+  GetEnumerator()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns an enumerator over the entries in canonical key order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValueMap.Enumerator GetEnumerator()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValueMap.html">GesValueMap</a>.<a class="xref" href="GameEventScript.Runtime.Values.GesValueMap.Enumerator.html">Enumerator</a></dt>
+    <dd><p>The enumerator.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_GetHashCode_" data-uid="GameEventScript.Runtime.Values.GesDataMap.GetHashCode*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_GetHashCode" data-uid="GameEventScript.Runtime.Values.GesDataMap.GetHashCode">
+  GetHashCode()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Hashes the entries as GES hashes a Map.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override int GetHashCode()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The hash code.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_KeyAt_" data-uid="GameEventScript.Runtime.Values.GesDataMap.KeyAt*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_KeyAt_System_Int32_" data-uid="GameEventScript.Runtime.Values.GesDataMap.KeyAt(System.Int32)">
+  KeyAt(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the key at a zero-based index in canonical key order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string KeyAt(int index)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>index</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The index.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The key.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.indexoutofrangeexception">IndexOutOfRangeException</a></dt>
+    <dd><p>Thrown when <code class="paramref">index</code> is outside the entries.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_ToString_" data-uid="GameEventScript.Runtime.Values.GesDataMap.ToString*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_ToString" data-uid="GameEventScript.Runtime.Values.GesDataMap.ToString">
+  ToString()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the GES text of the Map.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override string ToString()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_ToValue_" data-uid="GameEventScript.Runtime.Values.GesDataMap.ToValue*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_ToValue" data-uid="GameEventScript.Runtime.Values.GesDataMap.ToValue">
+  ToValue()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the Map value that holds the entries, without copying them.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue ToValue()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The Map value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_ValueAt_" data-uid="GameEventScript.Runtime.Values.GesDataMap.ValueAt*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_ValueAt_System_Int32_" data-uid="GameEventScript.Runtime.Values.GesDataMap.ValueAt(System.Int32)">
+  ValueAt(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the value at a zero-based index, in the same order as <a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html#GameEventScript_Runtime_Values_GesDataMap_KeyAt_System_Int32_">KeyAt(int)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesValue ValueAt(int index)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>index</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The index.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.indexoutofrangeexception">IndexOutOfRangeException</a></dt>
+    <dd><p>Thrown when <code class="paramref">index</code> is outside the entries.</p>
+</dd>
+  </dl>
+
+
+
+  <h2 class="section" id="operators">Operators
+</h2>
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_op_Equality_" data-uid="GameEventScript.Runtime.Values.GesDataMap.op_Equality*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_op_Equality_GameEventScript_Runtime_Values_GesDataMap_GameEventScript_Runtime_Values_GesDataMap_" data-uid="GameEventScript.Runtime.Values.GesDataMap.op_Equality(GameEventScript.Runtime.Values.GesDataMap,GameEventScript.Runtime.Values.GesDataMap)">
+  operator ==(GesDataMap, GesDataMap)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares two data maps for equal entries.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator ==(GesDataMap left, GesDataMap right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a></dt>
+    <dd><p>The left map.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a></dt>
+    <dd><p>The right map.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when both hold equal entries.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesDataMap_op_Inequality_" data-uid="GameEventScript.Runtime.Values.GesDataMap.op_Inequality*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesDataMap_op_Inequality_GameEventScript_Runtime_Values_GesDataMap_GameEventScript_Runtime_Values_GesDataMap_" data-uid="GameEventScript.Runtime.Values.GesDataMap.op_Inequality(GameEventScript.Runtime.Values.GesDataMap,GameEventScript.Runtime.Values.GesDataMap)">
+  operator !=(GesDataMap, GesDataMap)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares two data maps for different entries.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator !=(GesDataMap left, GesDataMap right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a></dt>
+    <dd><p>The left map.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Runtime.Values.GesDataMap.html">GesDataMap</a></dt>
+    <dd><p>The right map.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when the entries differ.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

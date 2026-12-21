@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GameEventScriptHost | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GameEventScriptHost | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GameEventScriptHost | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GameEventScriptHost | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Serial message host for native handlers and optional GameEventScript programs. The portable core performs no synchronization and creates no worker threads.">
       <link rel="icon" href="../assets/logo.svg">
@@ -137,6 +137,179 @@ The portable core performs no synchronization and creates no worker threads.</p>
 </h2>
 
 
+  <a id="GameEventScript_Api_GameEventScriptHost_DroppedWrites_" data-uid="GameEventScript.Api.GameEventScriptHost.DroppedWrites*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_DroppedWrites" data-uid="GameEventScript.Api.GameEventScriptHost.DroppedWrites">
+  DroppedWrites
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of writes a transaction dropped because their value could not be stored, such as an arithmetic
+result that is not a number; the transaction kept the field's previous value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long DroppedWrites { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_HandleCacheCount_" data-uid="GameEventScript.Api.GameEventScriptHost.HandleCacheCount*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_HandleCacheCount" data-uid="GameEventScript.Api.GameEventScriptHost.HandleCacheCount">
+  HandleCacheCount
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of handle states the host holds across handlers (specs/HostRuntime.md#state-cache), at most the limit
+of <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleCacheLimit_System_Int32_">WithHandleCacheLimit(int)</a> apart from the states a running or paused handler read.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int HandleCacheCount { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_HandleCacheEvictions_" data-uid="GameEventScript.Api.GameEventScriptHost.HandleCacheEvictions*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_HandleCacheEvictions" data-uid="GameEventScript.Api.GameEventScriptHost.HandleCacheEvictions">
+  HandleCacheEvictions
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets how many held handle states the host has dropped for its limit since it was built.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long HandleCacheEvictions { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_HandlerRevision_" data-uid="GameEventScript.Api.GameEventScriptHost.HandlerRevision*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_HandlerRevision" data-uid="GameEventScript.Api.GameEventScriptHost.HandlerRevision">
+  HandlerRevision
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets a number that changes whenever the answers of <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Wants_System_String_GameEventScript_Api_GesMessageTags_">Wants(string, GesMessageTags)</a> may change: on every
+successful <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Load_GameEventScript_Api_GameEventScriptProgram_System_Int32_">Load(GameEventScriptProgram, int)</a>, successful detach (also the detaches of a failed <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Start">Start()</a> and of a failed later
+initialization), native subscribe, successful unsubscribe, a <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Start">Start()</a> that makes the host ready, and
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Reset_System_Boolean_">Reset(bool)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long HandlerRevision { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_HandlerRevision_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The value starts at 0; by how much it changes is not specified. Receiving, emitting, publishing, pumping, dispatch,
+timers, watchers and store subscriptions never change it, so an embedding may cache <code>Wants</code> answers per name and
+tags until it changes. See specs/HostRuntime.md#message-semantics.</p>
+</div>
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_HeldMessageCount_" data-uid="GameEventScript.Api.GameEventScriptHost.HeldMessageCount*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_HeldMessageCount" data-uid="GameEventScript.Api.GameEventScriptHost.HeldMessageCount">
+  HeldMessageCount
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of messages held until the state their <code>resolved</code> arguments read is current.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int HeldMessageCount { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_HeldMessageCount_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Held messages count towards <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_PendingMessageCount">PendingMessageCount</a> and the queue limit.</p>
+</div>
+
+
+
+
   <a id="GameEventScript_Api_GameEventScriptHost_IdleDurationMicroseconds_" data-uid="GameEventScript.Api.GameEventScriptHost.IdleDurationMicroseconds*"></a>
 
   <h3 id="GameEventScript_Api_GameEventScriptHost_IdleDurationMicroseconds" data-uid="GameEventScript.Api.GameEventScriptHost.IdleDurationMicroseconds">
@@ -236,6 +409,38 @@ The portable core performs no synchronization and creates no worker threads.</p>
 
 
 
+  <a id="GameEventScript_Api_GameEventScriptHost_LastTransactionId_" data-uid="GameEventScript.Api.GameEventScriptHost.LastTransactionId*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_LastTransactionId" data-uid="GameEventScript.Api.GameEventScriptHost.LastTransactionId">
+  LastTransactionId
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the id of the latest transaction of this host, or 0 before the first one.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long LastTransactionId { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GameEventScriptHost_NextMessageDelay_" data-uid="GameEventScript.Api.GameEventScriptHost.NextMessageDelay*"></a>
 
   <h3 id="GameEventScript_Api_GameEventScriptHost_NextMessageDelay" data-uid="GameEventScript.Api.GameEventScriptHost.NextMessageDelay">
@@ -243,7 +448,8 @@ The portable core performs no synchronization and creates no worker threads.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets whole microseconds until the earliest delayed message, or null when no delayed message remains. Reading never pumps the host.</p>
+  <div class="markdown level1 summary"><p>Gets whole microseconds until the earliest delayed message or change request deadline, or null when neither remains.
+Reading never pumps the host.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -300,8 +506,302 @@ The portable core performs no synchronization and creates no worker threads.</p>
 
 
 
+  <a id="GameEventScript_Api_GameEventScriptHost_PendingTimers_" data-uid="GameEventScript.Api.GameEventScriptHost.PendingTimers*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_PendingTimers" data-uid="GameEventScript.Api.GameEventScriptHost.PendingTimers">
+  PendingTimers
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets a snapshot of the pending named timers of all instances, ordered by deadline and then by send order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesTimerInfo&gt; PendingTimers { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesTimerInfo.html">GesTimerInfo</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_PendingTimers_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Reading never pumps the host. A timer whose firing waits in or runs from the message queue keeps that firing's
+deadline; a repeating timer stays listed while its handlers run. Each read returns a new list.</p>
+</div>
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_SkippedDispatchCount_" data-uid="GameEventScript.Api.GameEventScriptHost.SkippedDispatchCount*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_SkippedDispatchCount" data-uid="GameEventScript.Api.GameEventScriptHost.SkippedDispatchCount">
+  SkippedDispatchCount
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of handler dispatches skipped because a <code>resolved</code> argument was missing or its resolver failed.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long SkippedDispatchCount { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_SkippedDispatchCount_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Each skip is also reported through <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_DispatchSkipped_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_String_System_Int32_">DispatchSkipped(GameEventScriptMessage, long, string, int)</a>; the count survives <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Reset_System_Boolean_">Reset(bool)</a>.</p>
+</div>
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_StorageBytes_" data-uid="GameEventScript.Api.GameEventScriptHost.StorageBytes*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_StorageBytes" data-uid="GameEventScript.Api.GameEventScriptHost.StorageBytes">
+  StorageBytes
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the logical bytes all internal stores of this host hold now.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long StorageBytes { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_StorageLimit_" data-uid="GameEventScript.Api.GameEventScriptHost.StorageLimit*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_StorageLimit" data-uid="GameEventScript.Api.GameEventScriptHost.StorageLimit">
+  StorageLimit
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets or sets the storage limit: the logical bytes all internal stores of this host may hold together
+(specs/HostRuntime.md#storage). A transaction that would exceed it is rejected with <code>#storageLimit</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long StorageLimit { get; set; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_StorageLimit_remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>0 or less means no limit. Lowering the limit below the current usage keeps the stored entries; only later
+transactions that grow the storage are rejected.</p>
+</div>
+
+
+
+
   <h2 class="section" id="methods">Methods
 </h2>
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_AcceptSubscription_" data-uid="GameEventScript.Api.GameEventScriptHost.AcceptSubscription*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_AcceptSubscription_GameEventScript_Api_GesSubscriptionTarget_" data-uid="GameEventScript.Api.GameEventScriptHost.AcceptSubscription(GameEventScript.Api.GesSubscriptionTarget)">
+  AcceptSubscription(GesSubscriptionTarget)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reports that the owner accepted a subscription after its initial state arrived (specs/HostRuntime.md#subscriptions):
+when the next pump starts, after the changes reported before, the filtered watches of the cached type that the target
+covers take their membership from what the cache then holds, without firing. A network connection reports its
+accepted answers to its receiving host itself, in order with its events (<code>GesNetworkConnection.ReceivingHost</code>).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool AcceptSubscription(GesSubscriptionTarget target)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>target</code> <a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
+    <dd><p>The accepted target.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the host held the target at a change route.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">target</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_AnswerChangeRequest_" data-uid="GameEventScript.Api.GameEventScriptHost.AnswerChangeRequest*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_AnswerChangeRequest_System_Int64_GameEventScript_Api_GesChangeDecision_" data-uid="GameEventScript.Api.GameEventScriptHost.AnswerChangeRequest(System.Int64,GameEventScript.Api.GesChangeDecision)">
+  AnswerChangeRequest(long, GesChangeDecision)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers a change request that the participant of its type left pending (specs/HostRuntime.md#change-requests). An
+accepted request counts as applied: the participant writes it itself and reports it through
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReportChanges_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__">ReportChanges(IReadOnlyList&lt;GesHandleChange&gt;)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool AnswerChangeRequest(long transactionId, GesChangeDecision decision)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>transactionId</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The owner's transaction id of the request, from <a class="xref" href="GameEventScript.Api.GesChangeProposal.html#GameEventScript_Api_GesChangeProposal_TransactionId">TransactionId</a>.</p>
+</dd>
+    <dt><code>decision</code> <a class="xref" href="GameEventScript.Api.GesChangeDecision.html">GesChangeDecision</a></dt>
+    <dd><p>The decision.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the request was pending; an expired, answered or unknown one is not.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">decision</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>An issue of the decision names an operation the pending request does not have.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_CompensateChangeRequest_" data-uid="GameEventScript.Api.GameEventScriptHost.CompensateChangeRequest*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_CompensateChangeRequest_GameEventScript_Api_GesCompensationRequest_GameEventScript_Api_IGesCompensationSink_" data-uid="GameEventScript.Api.GameEventScriptHost.CompensateChangeRequest(GameEventScript.Api.GesCompensationRequest,GameEventScript.Api.IGesCompensationSink)">
+  CompensateChangeRequest(GesCompensationRequest, IGesCompensationSink)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Asks this host, as the owner, to compensate a change request it committed (specs/HostRuntime.md#compensation): the
+next <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ExecuteFrame_System_Int32_">ExecuteFrame(int)</a> undoes the request's changes as one new transaction, between messages, and answers the
+sink once.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void CompensateChangeRequest(GesCompensationRequest request, IGesCompensationSink sink)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>request</code> <a class="xref" href="GameEventScript.Api.GesCompensationRequest.html">GesCompensationRequest</a></dt>
+    <dd><p>The author and the author's transaction id of the change request.</p>
+</dd>
+    <dt><code>sink</code> <a class="xref" href="GameEventScript.Api.IGesCompensationSink.html">IGesCompensationSink</a></dt>
+    <dd><p>The receiver of the answer.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_CompensateChangeRequest_GameEventScript_Api_GesCompensationRequest_GameEventScript_Api_IGesCompensationSink__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The answer is <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_None">None</a> when every changed entry was restored,
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Conflict">Conflict</a> when an entry changed since, <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Expired">Expired</a> when
+the host keeps no before-images of the request (compensation window 0, or passed, or dropped at
+<a class="xref" href="GameEventScript.Api.GesRuntimeLimits.html#GameEventScript_Api_GesRuntimeLimits_MaxCompensationImages">MaxCompensationImages</a>), <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_NotFound">NotFound</a> for a request it
+rejected, and <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_NotCompensable">NotCompensable</a> for one a participant applied or still decides. A repeat answers the
+first result. The request counts as a queued message for <a class="xref" href="GameEventScript.Api.GesRuntimeLimits.html#GameEventScript_Api_GesRuntimeLimits_MaxQueuedMessages">MaxQueuedMessages</a>; when the
+queue is full, the sink receives <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_OwnerLimit">OwnerLimit</a> before this method returns.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">request</code> or <code class="paramref">sink</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
 
 
   <a id="GameEventScript_Api_GameEventScriptHost_CreateBuilder_" data-uid="GameEventScript.Api.GameEventScriptHost.CreateBuilder*"></a>
@@ -334,6 +834,92 @@ The portable core performs no synchronization and creates no worker threads.</p>
 
 
 
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_DiscardHeld_" data-uid="GameEventScript.Api.GameEventScriptHost.DiscardHeld*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_DiscardHeld_System_Int64_" data-uid="GameEventScript.Api.GameEventScriptHost.DiscardHeld(System.Int64)">
+  DiscardHeld(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Drops the held messages of one source, for example when its connection closes.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int DiscardHeld(long source)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>source</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The source number passed to <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Receive_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_Int32_System_Boolean_">Receive(GameEventScriptMessage, long, int, bool)</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The number of dropped messages; each is reported through <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_MessageDiscarded_System_Int64_">MessageDiscarded(long)</a>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_EntryBytesOf_" data-uid="GameEventScript.Api.GameEventScriptHost.EntryBytesOf*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_EntryBytesOf_System_String_" data-uid="GameEventScript.Api.GameEventScriptHost.EntryBytesOf(System.String)">
+  EntryBytesOf(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the logical bytes of one entry of an internal handle type with full lists, as the declaring Program carries it
+(<a class="xref" href="GameEventScript.Api.GameEventScriptProgram.html#GameEventScript_Api_GameEventScriptProgram_EntryBytesOf_System_String_">EntryBytesOf(string)</a>), so that an embedding can check against <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_StorageLimit">StorageLimit</a>
+before it starts that the entries it expects fit.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long EntryBytesOf(string typeName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The bytes of one entry, or 0 when no loaded Program declares an internal type of that name.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
 
 
 
@@ -383,6 +969,158 @@ The portable core performs no synchronization and creates no worker threads.</p>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
     <dd><p>Thrown when <code class="paramref">opcodeBudget</code> is not positive.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_ForgetHandleStates_" data-uid="GameEventScript.Api.GameEventScriptHost.ForgetHandleStates*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_ForgetHandleStates" data-uid="GameEventScript.Api.GameEventScriptHost.ForgetHandleStates">
+  ForgetHandleStates()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Drops every handle state the host holds across handlers, so the next read of each object asks its resolver without a
+held version (specs/HostRuntime.md#state-cache). A running or paused handler keeps the states it has read.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void ForgetHandleStates()</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_ForgetHandleStates_" data-uid="GameEventScript.Api.GameEventScriptHost.ForgetHandleStates*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_ForgetHandleStates_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GameEventScriptHost.ForgetHandleStates(GameEventScript.Api.GesHandle)">
+  ForgetHandleStates(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Drops the handle states of one object the host holds across handlers, of every projection and party.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void ForgetHandleStates(GesHandle handle)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>A handle of the object; its version and view do not matter.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">handle</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_ForgetHandleStates_" data-uid="GameEventScript.Api.GameEventScriptHost.ForgetHandleStates*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_ForgetHandleStates_System_String_" data-uid="GameEventScript.Api.GameEventScriptHost.ForgetHandleStates(System.String)">
+  ForgetHandleStates(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Drops the handle states of one type the host holds across handlers.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void ForgetHandleStates(string typeName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_IsWatched_" data-uid="GameEventScript.Api.GameEventScriptHost.IsWatched*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_IsWatched_System_String_" data-uid="GameEventScript.Api.GameEventScriptHost.IsWatched(System.String)">
+  IsWatched(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns whether a deferred send of this host watches the store of a handle type now, or a subscription holds it
+(specs/HostRuntime.md#subscriptions).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsWatched(string typeName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether a send watches or a subscription holds the type, one of its entries or the parts of one root.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
 </dd>
   </dl>
 
@@ -450,6 +1188,122 @@ registration or VM preparation. A full queue rejects loading with the link diagn
 
 
 
+  <a id="GameEventScript_Api_GameEventScriptHost_LoadStores_" data-uid="GameEventScript.Api.GameEventScriptHost.LoadStores*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_LoadStores_System_String_System_Collections_Generic_IReadOnlyList_System_String__" data-uid="GameEventScript.Api.GameEventScriptHost.LoadStores(System.String,System.Collections.Generic.IReadOnlyList{System.String})">
+  LoadStores(string, IReadOnlyList&lt;string&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Replaces the entries of handle types with those of a store document (specs/HostRuntime.md#loading-stores), as one
+ordinary transaction: it gets an id and an <code>@Transaction</code> entry, commits all types or none, follows the rules of a
+block and fires the creation, change and removal sends of the replaced entries.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesStoreLoadResult LoadStores(string document, IReadOnlyList&lt;string&gt;? types = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>document</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text of a store document whose header names the types.</p>
+</dd>
+    <dt><code>types</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd><p>The handle type names without <code>@</code> to replace; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> replaces every type of the header that the
+host knows. Types the list does not name stay untouched.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreLoadResult.html">GesStoreLoadResult</a></dt>
+    <dd><p>The transaction's id and outcome.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">document</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">types</code> holds <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> or a name twice.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The host is executing a callback, pumping, or has a paused script handler.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesStoreException.html">GesStoreException</a></dt>
+    <dd><p>The document cannot be read for the types, or its header does not name a requested type; nothing was loaded.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_PrintStores_" data-uid="GameEventScript.Api.GameEventScriptHost.PrintStores*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_PrintStores_System_Collections_Generic_IReadOnlyList_System_String__GameEventScript_Api_GesDocumentFormat_" data-uid="GameEventScript.Api.GameEventScriptHost.PrintStores(System.Collections.Generic.IReadOnlyList{System.String},GameEventScript.Api.GesDocumentFormat)">
+  PrintStores(IReadOnlyList&lt;string&gt;?, GesDocumentFormat?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Prints the entries of handle types the host owns as one store document (specs/HostRuntime.md#printing-stores), which
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_LoadStores_System_String_System_Collections_Generic_IReadOnlyList_System_String__">LoadStores(string, IReadOnlyList&lt;string&gt;?)</a> reads back: entries in key order, without fields equal to their default or computed fields.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string PrintStores(IReadOnlyList&lt;string&gt;? types = null, GesDocumentFormat? format = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>types</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd><p>The handle type names without <code>@</code>, in section order; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> prints the types the host's own storage
+keeps in code-point order of the names, <code>@Conflict</code> only while it holds parked conflicts. Types with a native
+source, read-only or writable, and lease types are printed only by naming them.</p>
+</dd>
+    <dt><code>format</code> <a class="xref" href="GameEventScript.Api.GesDocumentFormat.html">GesDocumentFormat</a></dt>
+    <dd><p>The layout options; the defaults when <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>. <a class="xref" href="GameEventScript.Api.GesDocumentFormat.html#GameEventScript_Api_GesDocumentFormat_Blocks">Blocks</a>
+writes the records of state schemas with a block form as blocks.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The store document, or an empty text when no type is printed.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">types</code> holds <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, a name twice or a type the host does not own: an unknown type,
+a cache, <code>@Transaction</code> or an internal type no loaded Program declares.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The host is executing a callback, pumping, or has a paused script handler.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GameEventScriptHost_Receive_" data-uid="GameEventScript.Api.GameEventScriptHost.Receive*"></a>
 
   <h3 id="GameEventScript_Api_GameEventScriptHost_Receive_GameEventScript_Api_GameEventScriptMessage_" data-uid="GameEventScript.Api.GameEventScriptHost.Receive(GameEventScript.Api.GameEventScriptMessage)">
@@ -493,6 +1347,399 @@ registration or VM preparation. A full queue rejects loading with the link diagn
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
     <dd><p>Thrown when <code class="paramref">message</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p>An argument contains a handle that carries a ref (<code>wire.unresolvedRef</code>).</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_Receive_" data-uid="GameEventScript.Api.GameEventScriptHost.Receive*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_Receive_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_Int32_System_Boolean_" data-uid="GameEventScript.Api.GameEventScriptHost.Receive(GameEventScript.Api.GameEventScriptMessage,System.Int64,System.Int32,System.Boolean)">
+  Receive(GameEventScriptMessage, long, int, bool)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Enqueues one externally received message on an ordered route, for local dispatch only
+(specs/HostRuntime.md#resolved-arguments).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Receive(GameEventScriptMessage message, long source, int route, bool latestReplaces)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>message</code> <a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The immutable message to enqueue.</p>
+</dd>
+    <dt><code>source</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The host-local number of the connection or party the message came from.</p>
+</dd>
+    <dt><code>route</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The order key within the source: messages of one route are dispatched in arrival order.</p>
+</dd>
+    <dt><code>latestReplaces</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether this message replaces the held messages of the same route and signature that wait for state.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when the host accepted the message, queued or held; otherwise <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">false</a>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_Receive_GameEventScript_Api_GameEventScriptMessage_System_Int64_System_Int32_System_Boolean__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>A message whose captured handlers mark an argument <code>resolved</code> asks the resolvers for current state through
+<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_ResolveCurrent_GameEventScript_Api_GesHandleResolveBatch_GameEventScript_Api_IGesHandleWaiter_">ResolveCurrent(GesHandleResolveBatch, IGesHandleWaiter)</a>; while an answer is pending, the message and every later message of
+its route are held outside the queue. This method never invokes the publish sink or pumps the host.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">message</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p>An argument contains a handle that carries a ref (<code>wire.unresolvedRef</code>).</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_ReceiveChangeAnswer_" data-uid="GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_ReceiveChangeAnswer_System_Int64_GameEventScript_Api_GesTransactionReason_System_String_System_Int32_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangeIssue__" data-uid="GameEventScript.Api.GameEventScriptHost.ReceiveChangeAnswer(System.Int64,GameEventScript.Api.GesTransactionReason,System.String,System.Int32,System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesChangeIssue})">
+  ReceiveChangeAnswer(long, GesTransactionReason, string?, int, IReadOnlyList&lt;GesChangeIssue&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Settles a transaction that a block left pending by sending a change request through an
+<a class="xref" href="GameEventScript.Api.IGesChangeRoute.html">IGesChangeRoute</a> (specs/HostRuntime.md#change-requests), with the owner's answer to it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool ReceiveChangeAnswer(long transactionId, GesTransactionReason reason, string? detail = null, int conflicts = 0, IReadOnlyList&lt;GesChangeIssue&gt;? issues = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>transactionId</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>This host's transaction id of the block, as <a class="xref" href="GameEventScript.Api.IGesChangeRoute.html#GameEventScript_Api_IGesChangeRoute_Send_System_Int64_GameEventScript_Runtime_Values_GesValue_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangeOperation__System_Boolean_">Send(long, GesValue, IReadOnlyList&lt;GesChangeOperation&gt;, bool)</a> named it.</p>
+</dd>
+    <dt><code>reason</code> <a class="xref" href="GameEventScript.Api.GesTransactionReason.html">GesTransactionReason</a></dt>
+    <dd><p><a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_None">None</a> when the owner applied the request, otherwise the reason it rejected it with.</p>
+</dd>
+    <dt><code>detail</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The detail tag name of a rejection, without <code>#</code>, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><code>conflicts</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The conflicts the owner parked for a rejection with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Conflict">Conflict</a>, from
+<a class="xref" href="GameEventScript.Api.GesChangeAnswer.html#GameEventScript_Api_GesChangeAnswer_Conflicts">Conflicts</a> (specs/HostRuntime.md#parked-conflicts); 0 otherwise.</p>
+</dd>
+    <dt><code>issues</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesChangeIssue.html">GesChangeIssue</a>&gt;</dt>
+    <dd><p>The issues of a rejection in strictly ascending operation order, from <a class="xref" href="GameEventScript.Api.GesChangeAnswer.html#GameEventScript_Api_GesChangeAnswer_Issues">Issues</a>
+(specs/HostRuntime.md#answer-issues); the log keeps them with the entry and path of each operation the block sent. An
+issue that names an operation the block did not send is left out.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the transaction was pending; an expired, settled or unknown one is not.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_ReceiveChangeAnswer_System_Int64_GameEventScript_Api_GesTransactionReason_System_String_System_Int32_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangeIssue___remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The deferred sends that wait for the transaction fire now; the route may also answer during its send.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">reason</code> is undefined, <code class="paramref">detail</code> is no tag name or comes with an application,
+<code class="paramref">conflicts</code> is negative or comes with another reason than <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Conflict">Conflict</a>,
+or <code class="paramref">issues</code> come with an application or are not in strictly ascending operation order.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_ReceiveCompensationAnswer_" data-uid="GameEventScript.Api.GameEventScriptHost.ReceiveCompensationAnswer*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_ReceiveCompensationAnswer_System_Int64_GameEventScript_Api_GesTransactionReason_" data-uid="GameEventScript.Api.GameEventScriptHost.ReceiveCompensationAnswer(System.Int64,GameEventScript.Api.GesTransactionReason)">
+  ReceiveCompensationAnswer(long, GesTransactionReason)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reports the owner's answer to a compensation this host sent through <a class="xref" href="GameEventScript.Api.IGesChangeRoute.html#GameEventScript_Api_IGesChangeRoute_Compensate_System_Int64_System_String_">Compensate(long, string)</a>
+(specs/HostRuntime.md#compensation). <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_None">None</a> marks the transaction compensated;
+another reason reaches <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_CompensationFailed_System_Int64_System_Int32_GameEventScript_Api_GesTransactionReason_">CompensationFailed(long, int, GesTransactionReason)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool ReceiveCompensationAnswer(long transactionId, GesTransactionReason reason)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>transactionId</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>This host's transaction id, as <a class="xref" href="GameEventScript.Api.IGesChangeRoute.html#GameEventScript_Api_IGesChangeRoute_Compensate_System_Int64_System_String_">Compensate(long, string)</a> named it.</p>
+</dd>
+    <dt><code>reason</code> <a class="xref" href="GameEventScript.Api.GesTransactionReason.html">GesTransactionReason</a></dt>
+    <dd><p>The owner's answer.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the host awaited the compensation; a late, repeated or unknown answer is not.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">reason</code> is undefined.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_RefuseSubscription_" data-uid="GameEventScript.Api.GameEventScriptHost.RefuseSubscription*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_RefuseSubscription_GameEventScript_Api_GesSubscriptionTarget_GameEventScript_Api_GesSubscriptionRefusal_" data-uid="GameEventScript.Api.GameEventScriptHost.RefuseSubscription(GameEventScript.Api.GesSubscriptionTarget,GameEventScript.Api.GesSubscriptionRefusal)">
+  RefuseSubscription(GesSubscriptionTarget, GesSubscriptionRefusal)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Ends a subscription the owner or the cache refused (specs/HostRuntime.md#subscriptions): every instance of this host
+gives it up, its count becomes 0 and the observer hears <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_SubscriptionRefused_GameEventScript_Api_GesSubscriptionTarget_GameEventScript_Api_GesSubscriptionRefusal_">SubscriptionRefused(GesSubscriptionTarget, GesSubscriptionRefusal)</a>; the
+change route does not hear an unsubscription. A network connection ends its refusals in its receiving host itself
+(<code>GesNetworkConnection.ReceivingHost</code>); its event only informs the embedding, which does not pass it on.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool RefuseSubscription(GesSubscriptionTarget target, GesSubscriptionRefusal reason)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>target</code> <a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
+    <dd><p>The refused target.</p>
+</dd>
+    <dt><code>reason</code> <a class="xref" href="GameEventScript.Api.GesSubscriptionRefusal.html">GesSubscriptionRefusal</a></dt>
+    <dd><p>Why it was refused.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the host held the target at a change route.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_RefuseSubscription_GameEventScript_Api_GesSubscriptionTarget_GameEventScript_Api_GesSubscriptionRefusal__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The observer also hears a refusal of a target no instance holds, such as a network's static subscription, when this
+host routes the target's type.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">target</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p><code class="paramref">reason</code> is not defined.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_ReportChanges_" data-uid="GameEventScript.Api.GameEventScriptHost.ReportChanges*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_ReportChanges_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__" data-uid="GameEventScript.Api.GameEventScriptHost.ReportChanges(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesHandleChange})">
+  ReportChanges(IReadOnlyList&lt;GesHandleChange&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reports one batch of changes a native source made to its objects (specs/HostRuntime.md#sources): the next
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ExecuteFrame_System_Int32_">ExecuteFrame(int)</a>, between messages, forgets the states the host read of these entries and fires the
+deferred sends that watch them, once for the whole batch, as for one committed transaction. It writes no
+transaction log entry. A source reports only changes it made itself, never those it took through
+<a class="xref" href="GameEventScript.Api.IGesHandleSource.html#GameEventScript_Api_IGesHandleSource_Commit_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__">Commit(IReadOnlyList&lt;GesHandleChange&gt;)</a>; an empty batch fires nothing. For a type the host caches through a change
+route, the embedding reports the changes a network connection applied to the cache
+(specs/HostRuntime.md#subscriptions); they fire only the deferred sends that watch the cache.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void ReportChanges(IReadOnlyList&lt;GesHandleChange&gt; changes)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>changes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleChange.html">GesHandleChange</a>&gt;</dt>
+    <dd><p>The changes; versions, refs and projections of their handles are ignored. The host copies them.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">changes</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>A change has no handle or an undefined kind, or names a type the host neither reads from a native source nor caches
+through a change route.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_Reset_" data-uid="GameEventScript.Api.GameEventScriptHost.Reset*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_Reset_System_Boolean_" data-uid="GameEventScript.Api.GameEventScriptHost.Reset(System.Boolean)">
+  Reset(bool)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Discards all queued, delayed and active work and returns the host to the loading state, keeping its Programs,
+instances, registrations and random state.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Reset(bool keepStorage = false)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>keepStorage</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the internal stores and the transaction log keep their contents.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_Reset_System_Boolean__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The runnable queue, delayed entries and named timers, buffered initialization outputs, a paused handler, the
+waiting state and every start result are cleared without individual discard reports; the observer receives one
+<a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_HostReset">HostReset()</a>. The initialization of each attached instance is queued again in load
+order under new send IDs, so a following <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Start">Start()</a> runs it as the initial group. Send IDs keep counting
+and the random generator is neither reseeded nor rewound. A reset is also allowed after a failed start, which has already detached its Programs.
+Unless <code class="paramref">keepStorage</code> is set, every internal store is emptied, the transaction log cleared and transaction
+ids start again at 1; the declared store types, the storage limit and the dropped-write count remain.
+The idempotency keys of keyed transactions are forgotten either way.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>Thrown while the host is starting or pumping, or from an observer or publish-sink callback of another host operation.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_ResolveRef_" data-uid="GameEventScript.Api.GameEventScriptHost.ResolveRef*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_ResolveRef_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GameEventScriptHost.ResolveRef(GameEventScript.Api.GesHandle)">
+  ResolveRef(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Turns the ref a handle read from a document carries into a version through the resolver of its type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandle? ResolveRef(GesHandle handle)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle; one without a ref is returned unchanged.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle carrying the version its resolver named for the ref, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the resolver returned Nothing because no such ref exists.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_ResolveRef_GameEventScript_Api_GesHandle__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Messages and values passed to the host must not contain refs; see specs/HostRuntime.md#handles.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">handle</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleException.html">GesHandleException</a></dt>
+    <dd><p>No resolver is registered for the type, the resolver failed, or it returned no valid version.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesFatalRuntimeException.html">GesFatalRuntimeException</a></dt>
+    <dd><p>The resolver threw one; it is rethrown unchanged.</p>
 </dd>
   </dl>
 
@@ -540,6 +1787,46 @@ registration or VM preparation. A full queue rejects loading with the link diagn
 
 
 
+  <a id="GameEventScript_Api_GameEventScriptHost_SnapshotStores_" data-uid="GameEventScript.Api.GameEventScriptHost.SnapshotStores*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_SnapshotStores" data-uid="GameEventScript.Api.GameEventScriptHost.SnapshotStores">
+  SnapshotStores()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Takes a read-only snapshot of the internal stores of this host, one table per handle type in type-name order, for
+tools and consoles; <code>@Conflict</code> appears only while it holds parked conflicts.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesStoreSnapshot&gt; SnapshotStores()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreSnapshot.html">GesStoreSnapshot</a>&gt;</dt>
+    <dd><p>The stores with their entries in key order; the snapshot does not change with later transactions.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The host is executing a callback.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GameEventScriptHost_Start_" data-uid="GameEventScript.Api.GameEventScriptHost.Start*"></a>
 
   <h3 id="GameEventScript_Api_GameEventScriptHost_Start" data-uid="GameEventScript.Api.GameEventScriptHost.Start">
@@ -570,13 +1857,265 @@ registration or VM preparation. A full queue rejects loading with the link diagn
 
 
   <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_Start_remarks">Remarks</h4>
-  <div class="markdown level1 remarks"><p>Register all programs and native handlers before calling this method. A failed start is terminal; create a new host to retry.</p>
+  <div class="markdown level1 remarks"><p>Register all programs and native handlers before calling this method. A failed start is terminal until <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Reset_System_Boolean_">Reset(bool)</a> returns the host to the loading state.</p>
 </div>
 
   <h4 class="section">Exceptions</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
     <dd><p>The host is already executing a callback or initialization.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_StorageBytesOf_" data-uid="GameEventScript.Api.GameEventScriptHost.StorageBytesOf*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_StorageBytesOf_System_String_" data-uid="GameEventScript.Api.GameEventScriptHost.StorageBytesOf(System.String)">
+  StorageBytesOf(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the logical bytes the internal store of one handle type holds now.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long StorageBytesOf(string typeName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The bytes of the store, or 0 when no loaded Program declares the type.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_StorageResolver_" data-uid="GameEventScript.Api.GameEventScriptHost.StorageResolver*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_StorageResolver_GameEventScript_Api_GesHandleType_" data-uid="GameEventScript.Api.GameEventScriptHost.StorageResolver(GameEventScript.Api.GesHandleType)">
+  StorageResolver(GesHandleType)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the resolver of a handle type whose source is this host's own storage (<a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleStorage_GameEventScript_Api_GesHandleType_">WithHandleStorage(GesHandleType)</a>),
+for a network connection or another reader that serves its entries (specs/HostRuntime.md#reading-the-storage). It is
+authoritative, answers each entry with its committed state and revision, lists handles in key order and the parts of
+one root, and is the same object for the life of the host.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesHandleResolver StorageResolver(GesHandleType type)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type registered with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleStorage_GameEventScript_Api_GesHandleType_">WithHandleStorage(GesHandleType)</a>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a></dt>
+    <dd><p>The resolver; it is used from the host's serial path, like the host itself.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type's source in this host is not its own storage.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_StoredEntries_" data-uid="GameEventScript.Api.GameEventScriptHost.StoredEntries*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_StoredEntries_GameEventScript_Api_GesHandleType_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GameEventScriptHost.StoredEntries(GameEventScript.Api.GesHandleType,GameEventScript.Api.GesHandle)">
+  StoredEntries(GesHandleType, GesHandle?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Enumerates the committed entries of a handle type of this host's own storage in key order, or the parts of one root,
+without copying them (specs/HostRuntime.md#reading-the-storage). The enumeration ends before the type's next change:
+going on with it after a commit, store load or reset that changed the type's entries throws, so take a list first to
+keep the entries across a change.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IEnumerable&lt;GesStoredEntry&gt; StoredEntries(GesHandleType type, GesHandle? root = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type registered with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleStorage_GameEventScript_Api_GesHandleType_">WithHandleStorage(GesHandleType)</a>.</p>
+</dd>
+    <dt><code>root</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The root whose parts are read, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every entry.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoredEntry.html">GesStoredEntry</a>&gt;</dt>
+    <dd><p>The entries, lazily.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type's source in this host is not its own storage.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>Thrown while enumerating after the type's entries changed.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_StoredState_" data-uid="GameEventScript.Api.GameEventScriptHost.StoredState*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_StoredState_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Api.GameEventScriptHost.StoredState(GameEventScript.Api.GesHandle)">
+  StoredState(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads one committed entry of this host's own storage without copying it (specs/HostRuntime.md#reading-the-storage). A
+running transaction block is not seen: its changes count once it commits.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesStoredEntry? StoredState(GesHandle handle)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The entry's handle; a version, ref or projection it carries is ignored.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesStoredEntry.html">GesStoredEntry</a>?</dt>
+    <dd><p>The entry, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the storage holds none of that handle.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">handle</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The handle's type has another source in this host than its own storage.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_SubmitChangeRequest_" data-uid="GameEventScript.Api.GameEventScriptHost.SubmitChangeRequest*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_SubmitChangeRequest_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_IGesChangeAnswerSink_" data-uid="GameEventScript.Api.GameEventScriptHost.SubmitChangeRequest(GameEventScript.Api.GesChangeRequest,GameEventScript.Api.IGesChangeAnswerSink)">
+  SubmitChangeRequest(GesChangeRequest, IGesChangeAnswerSink)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Submits a change request to this host as the owner of the types it changes (specs/HostRuntime.md#change-requests).
+The next <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ExecuteFrame_System_Int32_">ExecuteFrame(int)</a> checks it between messages, before the next queued message: route, native
+validators, replay, field rules. It commits the request as one transaction or proposes it to the type's
+participant, and answers the sink once.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SubmitChangeRequest(GesChangeRequest request, IGesChangeAnswerSink sink)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>request</code> <a class="xref" href="GameEventScript.Api.GesChangeRequest.html">GesChangeRequest</a></dt>
+    <dd><p>The request.</p>
+</dd>
+    <dt><code>sink</code> <a class="xref" href="GameEventScript.Api.IGesChangeAnswerSink.html">IGesChangeAnswerSink</a></dt>
+    <dd><p>The receiver of the answer.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_SubmitChangeRequest_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_IGesChangeAnswerSink__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>The request counts as a queued message for <a class="xref" href="GameEventScript.Api.GesRuntimeLimits.html#GameEventScript_Api_GesRuntimeLimits_MaxQueuedMessages">MaxQueuedMessages</a>; when the queue is full,
+the sink receives a rejection with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_OwnerLimit">OwnerLimit</a> and transaction id 0 before this
+method returns.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">request</code> or <code class="paramref">sink</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
 </dd>
   </dl>
 
@@ -777,6 +2316,171 @@ registration or VM preparation. A full queue rejects loading with the link diagn
 
 
 
+  <a id="GameEventScript_Api_GameEventScriptHost_Wants_" data-uid="GameEventScript.Api.GameEventScriptHost.Wants*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_Wants_System_String_GameEventScript_Api_GesMessageTags_" data-uid="GameEventScript.Api.GameEventScriptHost.Wants(System.String,GameEventScript.Api.GesMessageTags)">
+  Wants(string, GesMessageTags)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers whether a current registration could take a message of <code class="paramref">name</code> with <code class="paramref">tags</code>,
+by the name and tag rules of dispatch, without building or receiving the message.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Wants(string name, GesMessageTags tags)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The message name; surrounding ASCII whitespace is removed as message construction does.</p>
+</dd>
+    <dt><code>tags</code> <a class="xref" href="GameEventScript.Api.GesMessageTags.html">GesMessageTags</a></dt>
+    <dd><p>The checked delivery tags of the message.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when the host is ready and a handler or native subscription of that name, exact or by name,
+or an <code>undeliverable</code> registration accepts the tags by its <code>matching</code>, <code>|</code> and <code>without</code> filters;
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">false</a> otherwise, also for an empty name and the system endpoints <code>initialization</code> and
+<code>undeliverable</code>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_Wants_System_String_GameEventScript_Api_GesMessageTags__remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Arguments, argument labels, queue capacity, refs and <code>resolved</code> arguments are not considered, so a
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> answer promises nothing; after a <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">false</a> answer, <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Receive_GameEventScript_Api_GameEventScriptMessage_">Receive(GameEventScriptMessage)</a> refuses
+every message of that name and those tags until <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_HandlerRevision">HandlerRevision</a> changes. Deliveries already captured for
+a detached instance do not count. A normalized name with checked tags allocates nothing; the first call after
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_HandlerRevision">HandlerRevision</a> changed rebuilds an index. See specs/HostRuntime.md#message-semantics.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">name</code> or <code class="paramref">tags</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">name</code> is not valid Unicode or not a message name, as message construction rejects it.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_Wants_" data-uid="GameEventScript.Api.GameEventScriptHost.Wants*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_Wants_System_String_System_Collections_Generic_IReadOnlyList_System_String__" data-uid="GameEventScript.Api.GameEventScriptHost.Wants(System.String,System.Collections.Generic.IReadOnlyList{System.String})">
+  Wants(string, IReadOnlyList&lt;string&gt;?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Answers <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Wants_System_String_GameEventScript_Api_GesMessageTags_">Wants(string, GesMessageTags)</a> for tags as given, with or without a leading <code>#</code>, checked as
+<a class="xref" href="GameEventScript.Api.GesMessageTags.html#GameEventScript_Api_GesMessageTags_Create_System_Collections_Generic_IEnumerable_System_String__">Create(IEnumerable&lt;string&gt;?)</a> checks them but without allocating.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Wants(string name, IReadOnlyList&lt;string&gt;? tags = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The message name; surrounding ASCII whitespace is removed as message construction does.</p>
+</dd>
+    <dt><code>tags</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd><p>The tag names or tag literals; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, empty and <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> entries mean no tags. To ask without tags, omit the argument (<code>Wants(name)</code>): a <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> literal matches both overloads and does not compile.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>The answer of <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Wants_System_String_GameEventScript_Api_GesMessageTags_">Wants(string, GesMessageTags)</a> for the normalized tags.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section" id="GameEventScript_Api_GameEventScriptHost_Wants_System_String_System_Collections_Generic_IReadOnlyList_System_String___remarks">Remarks</h4>
+  <div class="markdown level1 remarks"><p>Every tag is checked before the answer, also when the host is not ready.</p>
+</div>
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">name</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">name</code> is not a message name, or a tag is not valid Unicode or, after normalization, not a portable lowercase tag name.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptHost_WatchedHandles_" data-uid="GameEventScript.Api.GameEventScriptHost.WatchedHandles*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptHost_WatchedHandles_System_String_" data-uid="GameEventScript.Api.GameEventScriptHost.WatchedHandles(System.String)">
+  WatchedHandles(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns the entries of a handle type that deferred sends of this host watch or subscriptions hold now, so a native
+source reports only those (<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_WatchesChanged_GameEventScript_Api_GameEventScriptHost_">WatchesChanged(GameEventScriptHost)</a>).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesHandle&gt;? WatchedHandles(string typeName)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd><p>The watched or subscribed entries and the roots whose parts are watched or subscribed, distinct and in key order;
+empty when nothing is watched or subscribed, and <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when a send watches or a subscription holds
+the whole store.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
 
 </article>
 
@@ -794,7 +2498,7 @@ registration or VM preparation. A full queue rejects loading with the link diagn
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

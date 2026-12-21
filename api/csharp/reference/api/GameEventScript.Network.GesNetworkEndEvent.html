@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Struct GesNetworkEndEvent | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Struct GesNetworkEndEvent | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Struct GesNetworkEndEvent | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Struct GesNetworkEndEvent | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="One end event. The payload is borrowed and valid until the handler returns.">
       <link rel="icon" href="../assets/logo.svg">
@@ -129,6 +129,71 @@ Struct GesNetworkEndEvent
 </h2>
 
 
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Added_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Added*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Added" data-uid="GameEventScript.Network.GesNetworkEndEvent.Added">
+  Added
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the identities a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_StoreUpdated">StoreUpdated</a> event's cache gained, in handle order, whatever
+brought them (specs/Network.md#cache-updates); empty for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesHandle&gt; Added { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Attempt_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Attempt*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Attempt" data-uid="GameEventScript.Network.GesNetworkEndEvent.Attempt">
+  Attempt
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of the next attempt of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Reconnecting">Reconnecting</a> event, from 1; 0 for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Attempt { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkEndEvent_ByPeer_" data-uid="GameEventScript.Network.GesNetworkEndEvent.ByPeer*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkEndEvent_ByPeer" data-uid="GameEventScript.Network.GesNetworkEndEvent.ByPeer">
@@ -136,7 +201,7 @@ Struct GesNetworkEndEvent
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets whether the peer closed the connection of a disconnect or cancelled the transfer of a cancelled event.</p>
+  <div class="markdown level1 summary"><p>Gets whether the peer closed the connection of a disconnect, reconnecting or suspended event or cancelled the transfer of a cancelled event.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -193,6 +258,138 @@ Struct GesNetworkEndEvent
 
 
 
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Cause_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Cause*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Cause" data-uid="GameEventScript.Network.GesNetworkEndEvent.Cause">
+  Cause
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets why this side closed the connection of a disconnect when an error caused the close, such as the description of
+the error an owner's store resolver threw (specs/Network.md#stores). It stays on this side: the peer receives only
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Detail">Detail</a>. Empty for other disconnects and events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Cause { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_ChangeRequest_" data-uid="GameEventScript.Network.GesNetworkEndEvent.ChangeRequest*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_ChangeRequest" data-uid="GameEventScript.Network.GesNetworkEndEvent.ChangeRequest">
+  ChangeRequest
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the request of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ChangeRequested">ChangeRequested</a> event; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesChangeRequest? ChangeRequest { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesChangeRequest.html">GesChangeRequest</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Changed_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Changed*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Changed" data-uid="GameEventScript.Network.GesNetworkEndEvent.Changed">
+  Changed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the identities a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_StoreUpdated">StoreUpdated</a> event's cache now holds at another content
+hash, in handle order; empty for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesHandle&gt; Changed { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Changes_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Changes*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Changes" data-uid="GameEventScript.Network.GesNetworkEndEvent.Changes">
+  Changes
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the changes of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_StoreUpdated">StoreUpdated</a> event's cache in handle order, for the cache
+watchers of the receiving host (specs/Network.md#store-subscriptions); empty for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesHandleChange&gt; Changes { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleChange.html">GesHandleChange</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkEndEvent_Client_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Client*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkEndEvent_Client" data-uid="GameEventScript.Network.GesNetworkEndEvent.Client">
@@ -232,7 +429,7 @@ Struct GesNetworkEndEvent
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the close code of a disconnect or the code of a cancelled transfer; empty for other events.</p>
+  <div class="markdown level1 summary"><p>Gets the close code of a disconnect, reconnecting or suspended event or the code of a cancelled transfer; empty for other events.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -257,6 +454,104 @@ Struct GesNetworkEndEvent
 
 
 
+  <a id="GameEventScript_Network_GesNetworkEndEvent_CompensationRequest_" data-uid="GameEventScript.Network.GesNetworkEndEvent.CompensationRequest*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_CompensationRequest" data-uid="GameEventScript.Network.GesNetworkEndEvent.CompensationRequest">
+  CompensationRequest
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the request of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_CompensationRequested">CompensationRequested</a> event; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesCompensationRequest? CompensationRequest { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesCompensationRequest.html">GesCompensationRequest</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Conflicts_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Conflicts*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Conflicts" data-uid="GameEventScript.Network.GesNetworkEndEvent.Conflicts">
+  Conflicts
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of conflicts the owner parked a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ChangeAnswered">ChangeAnswered</a> event's request
+with, whose reason is then <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Conflict">Conflict</a>; 0 for other answers and events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Conflicts { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_DelayMicroseconds_" data-uid="GameEventScript.Network.GesNetworkEndEvent.DelayMicroseconds*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_DelayMicroseconds" data-uid="GameEventScript.Network.GesNetworkEndEvent.DelayMicroseconds">
+  DelayMicroseconds
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the delay in microseconds before the next attempt of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Reconnecting">Reconnecting</a> event,
+its jitter included; 0 for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long DelayMicroseconds { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkEndEvent_Detail_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Detail*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkEndEvent_Detail" data-uid="GameEventScript.Network.GesNetworkEndEvent.Detail">
@@ -264,7 +559,7 @@ Struct GesNetworkEndEvent
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the close detail of a disconnect; empty for other events.</p>
+  <div class="markdown level1 summary"><p>Gets the close detail of a disconnect, reconnecting or suspended event or the detail tag name of a change answer; empty for other events.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -279,6 +574,72 @@ Struct GesNetworkEndEvent
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Evicted_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Evicted*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Evicted" data-uid="GameEventScript.Network.GesNetworkEndEvent.Evicted">
+  Evicted
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the entries this side evicted from a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_StoreUpdated">StoreUpdated</a> event's cache, in handle
+order, each with the reason <a class="xref" href="GameEventScript.Network.GesStoreRemovalReason.html#GameEventScript_Network_GesStoreRemovalReason_Evicted">Evicted</a>; empty for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesStoreRemoval&gt; Evicted { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Network.GesStoreRemoval.html">GesStoreRemoval</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Issues_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Issues*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Issues" data-uid="GameEventScript.Network.GesNetworkEndEvent.Issues">
+  Issues
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the issues of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ChangeAnswered">ChangeAnswered</a> event's rejection in strictly ascending
+operation order (specs/HostRuntime.md#answer-issues); empty for other answers and events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesChangeIssue&gt; Issues { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesChangeIssue.html">GesChangeIssue</a>&gt;</dt>
     <dd></dd>
   </dl>
 
@@ -353,6 +714,208 @@ Struct GesNetworkEndEvent
 
 
 
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Previous_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Previous*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Previous" data-uid="GameEventScript.Network.GesNetworkEndEvent.Previous">
+  Previous
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the end-local id of the suspended or connected client whose resume key a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Connecting">Connecting</a>
+event's hello presented, which the handler may resume with <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Resume_System_Int32_System_Int32_">Resume(int, int)</a>
+(specs/Network.md#resuming); -1 without one and for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Previous { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Reason_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Reason*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Reason" data-uid="GameEventScript.Network.GesNetworkEndEvent.Reason">
+  Reason
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the reason of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ChangeAnswered">ChangeAnswered</a> event: <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_None">None</a>
+when the owner applied the request; of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_CompensationAnswered">CompensationAnswered</a> event:
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_None">None</a> when the owner compensated it; <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_None">None</a> for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesTransactionReason Reason { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesTransactionReason.html">GesTransactionReason</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Refusal_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Refusal*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Refusal" data-uid="GameEventScript.Network.GesNetworkEndEvent.Refusal">
+  Refusal
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets why a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_SubscriptionRefused">SubscriptionRefused</a> event's subscription was refused;
+<a class="xref" href="GameEventScript.Api.GesSubscriptionRefusal.html#GameEventScript_Api_GesSubscriptionRefusal_Limit">Limit</a> for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSubscriptionRefusal Refusal { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionRefusal.html">GesSubscriptionRefusal</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_RemoteAddress_" data-uid="GameEventScript.Network.GesNetworkEndEvent.RemoteAddress*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_RemoteAddress" data-uid="GameEventScript.Network.GesNetworkEndEvent.RemoteAddress">
+  RemoteAddress
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the address of the client's transport on a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Connecting">Connecting</a>,
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ClientConnected">ClientConnected</a> or <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ClientResumed">ClientResumed</a> event, after a
+resumption that of the new transport (specs/Network.md#client-addresses); null for other events and when the transport
+has none. <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_RemoteAddress_System_Int32_">RemoteAddress(int)</a> gives it at any time.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkAddress? RemoteAddress { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Network.GesNetworkAddress.html">GesNetworkAddress</a>?</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Removed_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Removed*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Removed" data-uid="GameEventScript.Network.GesNetworkEndEvent.Removed">
+  Removed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the entries the owner removed from a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_StoreUpdated">StoreUpdated</a> event's cache, in handle
+order, each with its reason (<a class="xref" href="GameEventScript.Network.GesNetworkEvent.html#GameEventScript_Network_GesNetworkEvent_Removed">Removed</a>); empty for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesStoreRemoval&gt; Removed { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Network.GesStoreRemoval.html">GesStoreRemoval</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Resumed_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Resumed*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Resumed" data-uid="GameEventScript.Network.GesNetworkEndEvent.Resumed">
+  Resumed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the session of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Reconnected">Reconnected</a> event resumed; false for a new session
+and other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Resumed { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkEndEvent_Route_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Route*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkEndEvent_Route" data-uid="GameEventScript.Network.GesNetworkEndEvent.Route">
@@ -392,7 +955,7 @@ Struct GesNetworkEndEvent
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the reached security of a connect event; <a class="xref" href="GameEventScript.Network.GesNetworkSecurity.html#GameEventScript_Network_GesNetworkSecurity_None">None</a> for other events.</p>
+  <div class="markdown level1 summary"><p>Gets the reached security of a connect, reconnect or resumed event; <a class="xref" href="GameEventScript.Network.GesNetworkSecurity.html#GameEventScript_Network_GesNetworkSecurity_None">None</a> for other events.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -407,6 +970,38 @@ Struct GesNetworkEndEvent
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Network.GesNetworkSecurity.html">GesNetworkSecurity</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Subscription_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Subscription*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Subscription" data-uid="GameEventScript.Network.GesNetworkEndEvent.Subscription">
+  Subscription
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the target of a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_SubscriptionRefused">SubscriptionRefused</a> event; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSubscriptionTarget? Subscription { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
     <dd></dd>
   </dl>
 
@@ -481,6 +1076,39 @@ Struct GesNetworkEndEvent
 
 
 
+  <a id="GameEventScript_Network_GesNetworkEndEvent_Transaction_" data-uid="GameEventScript.Network.GesNetworkEndEvent.Transaction*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkEndEvent_Transaction" data-uid="GameEventScript.Network.GesNetworkEndEvent.Transaction">
+  Transaction
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets this side's transaction id that a <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ChangeAnswered">ChangeAnswered</a> or
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_CompensationAnswered">CompensationAnswered</a> event answers; 0 for other events.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long Transaction { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkEndEvent_TransferId_" data-uid="GameEventScript.Network.GesNetworkEndEvent.TransferId*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkEndEvent_TransferId" data-uid="GameEventScript.Network.GesNetworkEndEvent.TransferId">
@@ -530,7 +1158,7 @@ Struct GesNetworkEndEvent
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

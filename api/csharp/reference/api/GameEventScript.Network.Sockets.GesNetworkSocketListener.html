@@ -2,11 +2,11 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesNetworkSocketListener | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesNetworkSocketListener | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesNetworkSocketListener | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesNetworkSocketListener | Game Event Script C# API — Unreleased (a73eef969024) ">
       
-      <meta name="description" content="Accepts TCP, WebSocket or UDP clients for a server. A background task accepts sockets and, for WebSocket, answers the HTTP upgrade, or for UDP reads the shared socket, validates unknown addresses and routes each datagram to its client; the host takes each ready client with  on its own thread. At most 64 clients wait or upgrade at once, accepting pauses while they do, and one IP address holds at most 8 of them; its further sockets are closed. As an  it accepts the clients of a server end.">
+      <meta name="description" content="Accepts TCP, WebSocket or UDP clients for a server. A background task accepts sockets and, for WebSocket, answers the HTTP upgrade, or for UDP reads the shared socket, validates unknown addresses and routes each datagram to its client; the host takes each ready client with  on its own thread. At most 64 clients wait or upgrade at once, accepting pauses while they do, and one IP address holds at most 8 of them; its further sockets are closed. Behind a trusted proxy the bound of 8 counts the address of the client. As an  it accepts the clients of a server end.">
       <link rel="icon" href="../assets/logo.svg">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -87,7 +87,7 @@ Class GesNetworkSocketListener
 the HTTP upgrade, or for UDP reads the shared socket, validates unknown addresses and routes each datagram to its
 client; the host takes each ready client with <a class="xref" href="GameEventScript.Network.Sockets.GesNetworkSocketListener.html#GameEventScript_Network_Sockets_GesNetworkSocketListener_Accept_System_Int64_">Accept(long)</a> on its own thread. At most 64 clients wait or
 upgrade at once, accepting pauses while they do, and one IP address holds at most 8 of them; its further sockets
-are closed. As an <a class="xref" href="GameEventScript.Network.IGesNetworkAcceptor.html">IGesNetworkAcceptor</a> it accepts the clients of a server end.</p>
+are closed. Behind a trusted proxy the bound of 8 counts the address of the client. As an <a class="xref" href="GameEventScript.Network.IGesNetworkAcceptor.html">IGesNetworkAcceptor</a> it accepts the clients of a server end.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -369,17 +369,18 @@ a valid cookie becomes ready for <a class="xref" href="GameEventScript.Network.S
 
   <a id="GameEventScript_Network_Sockets_GesNetworkSocketListener_ListenWebSocket_" data-uid="GameEventScript.Network.Sockets.GesNetworkSocketListener.ListenWebSocket*"></a>
 
-  <h3 id="GameEventScript_Network_Sockets_GesNetworkSocketListener_ListenWebSocket_System_Net_IPEndPoint_System_String_GameEventScript_Api_GesBoundNetwork_GameEventScript_Network_GesNetworkOptions_" data-uid="GameEventScript.Network.Sockets.GesNetworkSocketListener.ListenWebSocket(System.Net.IPEndPoint,System.String,GameEventScript.Api.GesBoundNetwork,GameEventScript.Network.GesNetworkOptions)">
-  ListenWebSocket(IPEndPoint, string, GesBoundNetwork, GesNetworkOptions)
+  <h3 id="GameEventScript_Network_Sockets_GesNetworkSocketListener_ListenWebSocket_System_Net_IPEndPoint_System_String_GameEventScript_Api_GesBoundNetwork_GameEventScript_Network_GesNetworkOptions_System_Collections_Generic_IEnumerable_System_String__System_Collections_Generic_IEnumerable_System_String__" data-uid="GameEventScript.Network.Sockets.GesNetworkSocketListener.ListenWebSocket(System.Net.IPEndPoint,System.String,GameEventScript.Api.GesBoundNetwork,GameEventScript.Network.GesNetworkOptions,System.Collections.Generic.IEnumerable{System.String},System.Collections.Generic.IEnumerable{System.String})">
+  ListenWebSocket(IPEndPoint, string, GesBoundNetwork, GesNetworkOptions, IEnumerable&lt;string&gt;?, IEnumerable&lt;string&gt;?)
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Starts accepting WebSocket clients for server connections of the message transport.</p>
+  <div class="markdown level1 summary"><p>Starts accepting WebSocket clients for server connections of the message transport. The upgrade request head
+may be at most 16384 bytes long including its empty line; a longer one receives 400.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
   <div class="codewrapper">
-    <pre><code class="lang-csharp hljs">public static GesNetworkSocketListener ListenWebSocket(IPEndPoint endPoint, string path, GesBoundNetwork network, GesNetworkOptions options)</code></pre>
+    <pre><code class="lang-csharp hljs">public static GesNetworkSocketListener ListenWebSocket(IPEndPoint endPoint, string path, GesBoundNetwork network, GesNetworkOptions options, IEnumerable&lt;string&gt;? allowedOrigins = null, IEnumerable&lt;string&gt;? trustedProxies = null)</code></pre>
   </div>
 
   <h4 class="section">Parameters</h4>
@@ -395,6 +396,17 @@ a valid cookie becomes ready for <a class="xref" href="GameEventScript.Network.S
 </dd>
     <dt><code>options</code> <a class="xref" href="GameEventScript.Network.GesNetworkOptions.html">GesNetworkOptions</a></dt>
     <dd><p>The options of every server connection, using <a class="xref" href="GameEventScript.Network.GesNetworkTransport.html#GameEventScript_Network_GesNetworkTransport_Message">Message</a>.</p>
+</dd>
+    <dt><code>allowedOrigins</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd><p>The origins browsers may upgrade from, such as <code>https://game.example</code>, compared without regard to ASCII
+case; an upgrade without exactly one <code>Origin</code> header naming one of them receives 403 and is closed. Null, the
+default, accepts every origin, as clients outside a browser send none.</p>
+</dd>
+    <dt><code>trustedProxies</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd><p>The addresses, such as <code>10.0.0.5</code>, and networks, such as <code>10.0.0.0/8</code>, of the proxies in front of this listener.
+For an upgrade from one of them the address of the client is the one it forwards in <code>X-Forwarded-For</code>, through
+several trusted proxies if need be. Every address in the list can claim any client address, so name only the proxies
+themselves, never a network that clients share. Null, the default, reads no header.</p>
 </dd>
   </dl>
 
@@ -415,7 +427,7 @@ a valid cookie becomes ready for <a class="xref" href="GameEventScript.Network.S
   <h4 class="section">Exceptions</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
-    <dd><p>The path does not start with <code>/</code>, or the options use another transport, name an insecure test key seed or are out of range, or set no server security.</p>
+    <dd><p>The path does not start with <code>/</code>; the allowed origins are empty or hold an empty origin or one with characters other than visible ASCII; a trusted proxy is no address or network; or the options use another transport, name an insecure test key seed or are out of range, or set no server security.</p>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.net.sockets.socketexception">SocketException</a></dt>
     <dd><p>The address cannot be bound.</p>
@@ -441,7 +453,7 @@ a valid cookie becomes ready for <a class="xref" href="GameEventScript.Network.S
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

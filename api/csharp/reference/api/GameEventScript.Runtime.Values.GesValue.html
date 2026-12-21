@@ -2,11 +2,11 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Struct GesValue | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Struct GesValue | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Struct GesValue | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Struct GesValue | Game Event Script C# API — Unreleased (a73eef969024) ">
       
-      <meta name="description" content="An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice, Bytes, List, Map, Record, external value, Range, Series, Message or Handler. Equality is strict and structural.">
+      <meta name="description" content="An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice, Bytes, List, Map, Record, external value, Range, Series, Message, Handler, handler set, handle or type value. Equality is strict and structural.">
       <link rel="icon" href="../assets/logo.svg">
       <link rel="stylesheet" href="../public/docfx.min.css">
       <link rel="stylesheet" href="../public/main.css">
@@ -84,7 +84,7 @@ Struct GesValue
   </div>
 
   <div class="markdown summary"><p>An immutable GES value: Nothing, a number with optional quantity unit, Boolean, Text, Tag, Vector, Point, Dice,
-Bytes, List, Map, Record, external value, Range, Series, Message or Handler. Equality is strict and structural.</p>
+Bytes, List, Map, Record, external value, Range, Series, Message, Handler, handler set, handle or type value. Equality is strict and structural.</p>
 </div>
   <div class="markdown conceptual"></div>
 
@@ -227,6 +227,38 @@ constructors.</p>
 
 
 
+  <a id="GameEventScript_Runtime_Values_GesValue_Handle_" data-uid="GameEventScript.Runtime.Values.GesValue.Handle*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_Handle" data-uid="GameEventScript.Runtime.Values.GesValue.Handle">
+  Handle
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the wrapped handle of a handle value, otherwise <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesHandle? Handle { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Runtime_Values_GesValue_Handler_" data-uid="GameEventScript.Runtime.Values.GesValue.Handler*"></a>
 
   <h3 id="GameEventScript_Runtime_Values_GesValue_Handler" data-uid="GameEventScript.Runtime.Values.GesValue.Handler">
@@ -249,6 +281,38 @@ constructors.</p>
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Api.GesMessageSignature.html">GesMessageSignature</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_HandlerSet_" data-uid="GameEventScript.Runtime.Values.GesValue.HandlerSet*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_HandlerSet" data-uid="GameEventScript.Runtime.Values.GesValue.HandlerSet">
+  HandlerSet
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the signatures of a handler set value in their order, otherwise <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly IReadOnlyList&lt;GesMessageSignature&gt;? HandlerSet { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesMessageSignature.html">GesMessageSignature</a>&gt;</dt>
     <dd></dd>
   </dl>
 
@@ -432,7 +496,8 @@ factories never store one.</p>
 
   <div class="markdown level1 summary"><p>Reads a member by name: the field of a Record, the entry of a Map, or the coordinate <code>x</code>, <code>y</code> or
 <code>z</code> of a Vector or Point. A missing name and every other value, including an external value, give
-Nothing; external field getters are not invoked, and a stored Nothing reads like a missing name.</p>
+Nothing; external field getters are not invoked, a lazy Record reads only that field, and a stored Nothing reads
+like a missing name.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -525,6 +590,71 @@ fields without running a getter, also those a materialized map leaves out; scala
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_RecordSource_" data-uid="GameEventScript.Runtime.Values.GesValue.RecordSource*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_RecordSource" data-uid="GameEventScript.Runtime.Values.GesValue.RecordSource">
+  RecordSource
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the source of a lazy Record, otherwise <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, also after the Record built its full map; the
+fastest way back to the data a source holds (specs/PublicApi.md#lazy-records).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly IGesRecordSource? RecordSource { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesRecordSource.html">IGesRecordSource</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_TypeReference_" data-uid="GameEventScript.Runtime.Values.GesValue.TypeReference*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_TypeReference" data-uid="GameEventScript.Runtime.Values.GesValue.TypeReference">
+  TypeReference
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the type reference of a type value, otherwise <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesTypeReference? TypeReference { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesTypeReference.html">GesTypeReference</a></dt>
     <dd></dd>
   </dl>
 
@@ -768,6 +898,72 @@ kind gives <a href="https://learn.microsoft.com/dotnet/csharp/language-reference
 
 
 
+  <a id="GameEventScript_Runtime_Values_GesValue_AsDate_" data-uid="GameEventScript.Runtime.Values.GesValue.AsDate*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_AsDate" data-uid="GameEventScript.Runtime.Values.GesValue.AsDate">
+  AsDate()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the date of a Date value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesDate? AsDate()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a>?</dt>
+    <dd><p>The date, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every other kind.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_AsDateTime_" data-uid="GameEventScript.Runtime.Values.GesValue.AsDateTime*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_AsDateTime" data-uid="GameEventScript.Runtime.Values.GesValue.AsDateTime">
+  AsDateTime()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the date-time of a DateTime value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesDateTime? AsDateTime()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a>?</dt>
+    <dd><p>The date-time, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every other kind.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Runtime_Values_GesValue_AsDice_" data-uid="GameEventScript.Runtime.Values.GesValue.AsDice*"></a>
 
   <h3 id="GameEventScript_Runtime_Values_GesValue_AsDice" data-uid="GameEventScript.Runtime.Values.GesValue.AsDice">
@@ -788,6 +984,72 @@ kind gives <a href="https://learn.microsoft.com/dotnet/csharp/language-reference
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a>[]</dt>
     <dd><p>A new array the caller owns.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_AsDuration_" data-uid="GameEventScript.Runtime.Values.GesValue.AsDuration*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_AsDuration" data-uid="GameEventScript.Runtime.Values.GesValue.AsDuration">
+  AsDuration()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the Duration of a Duration value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesDuration? AsDuration()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a>?</dt>
+    <dd><p>The Duration, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every other kind.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_AsInstant_" data-uid="GameEventScript.Runtime.Values.GesValue.AsInstant*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_AsInstant" data-uid="GameEventScript.Runtime.Values.GesValue.AsInstant">
+  AsInstant()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the instant of an Instant value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesInstant? AsInstant()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesInstant.html">GesInstant</a>?</dt>
+    <dd><p>The instant, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every other kind.</p>
 </dd>
   </dl>
 
@@ -877,8 +1139,9 @@ gives an empty slice.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Returns the stored entries of a Map or the stored fields of a Record, otherwise <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.
-External field getters are not invoked; <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html#GameEventScript_Runtime_Values_GesValue_MaterializedMap">MaterializedMap()</a> reads them.</p>
+  <div class="markdown level1 summary"><p>Returns the stored entries of a Map or the stored fields of a Record, otherwise <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>; a lazy
+Record builds its full map on the first call and keeps it. External field getters are not invoked;
+<a class="xref" href="GameEventScript.Runtime.Values.GesValue.html#GameEventScript_Runtime_Values_GesValue_MaterializedMap">MaterializedMap()</a> reads them.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -960,6 +1223,105 @@ language text as <a class="xref" href="GameEventScript.Runtime.Values.GesValue.h
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
     <dd><p>The text.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_AsTime_" data-uid="GameEventScript.Runtime.Values.GesValue.AsTime*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_AsTime" data-uid="GameEventScript.Runtime.Values.GesValue.AsTime">
+  AsTime()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the time of day of a Time value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesTime? AsTime()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesTime.html">GesTime</a>?</dt>
+    <dd><p>The time of day, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every other kind.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_AsYearMonth_" data-uid="GameEventScript.Runtime.Values.GesValue.AsYearMonth*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_AsYearMonth" data-uid="GameEventScript.Runtime.Values.GesValue.AsYearMonth">
+  AsYearMonth()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the month of a YearMonth value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesYearMonth? AsYearMonth()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a>?</dt>
+    <dd><p>The month, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every other kind.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_AsYearWeek_" data-uid="GameEventScript.Runtime.Values.GesValue.AsYearWeek*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_AsYearWeek" data-uid="GameEventScript.Runtime.Values.GesValue.AsYearWeek">
+  AsYearWeek()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the week of a YearWeek value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly GesYearWeek? AsYearWeek()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesYearWeek.html">GesYearWeek</a>?</dt>
+    <dd><p>The week, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for every other kind.</p>
 </dd>
   </dl>
 
@@ -1223,6 +1585,84 @@ whose type name is not a type name.</p>
 
 
 
+  <a id="GameEventScript_Runtime_Values_GesValue_GesDate_" data-uid="GameEventScript.Runtime.Values.GesValue.GesDate*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesDate_GameEventScript_Api_GesDate_" data-uid="GameEventScript.Runtime.Values.GesValue.GesDate(GameEventScript.Api.GesDate)">
+  GesDate(GesDate)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a Date value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesDate(GesDate date)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>date</code> <a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a></dt>
+    <dd><p>The date.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The Date value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesDateTime_" data-uid="GameEventScript.Runtime.Values.GesValue.GesDateTime*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesDateTime_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Runtime.Values.GesValue.GesDateTime(GameEventScript.Api.GesDateTime)">
+  GesDateTime(GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a DateTime value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesDateTime(GesDateTime dateTime)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>dateTime</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The date-time.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The DateTime value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Runtime_Values_GesValue_GesDice_" data-uid="GameEventScript.Runtime.Values.GesValue.GesDice*"></a>
 
   <h3 id="GameEventScript_Runtime_Values_GesValue_GesDice_System_Int32___" data-uid="GameEventScript.Runtime.Values.GesValue.GesDice(System.Int32[])">
@@ -1250,6 +1690,45 @@ numbers. The rolls are not validated; the value's number is their sum.</p>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
     <dd><p>The Dice value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesDuration_" data-uid="GameEventScript.Runtime.Values.GesValue.GesDuration*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesDuration_GameEventScript_Api_GesDuration_" data-uid="GameEventScript.Runtime.Values.GesValue.GesDuration(GameEventScript.Api.GesDuration)">
+  GesDuration(GesDuration)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a Duration value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesDuration(GesDuration duration)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>duration</code> <a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+    <dd><p>The Duration.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The Duration value.</p>
 </dd>
   </dl>
 
@@ -1356,6 +1835,51 @@ Nothing without a unit.</p>
 
 
 
+  <a id="GameEventScript_Runtime_Values_GesValue_GesHandle_" data-uid="GameEventScript.Runtime.Values.GesValue.GesHandle*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesHandle_GameEventScript_Api_GesHandle_" data-uid="GameEventScript.Runtime.Values.GesValue.GesHandle(GameEventScript.Api.GesHandle)">
+  GesHandle(GesHandle)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Wraps an immutable handle as a value without copying it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesHandle(GesHandle handle)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle to wrap.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The handle value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">handle</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Runtime_Values_GesValue_GesHandler_" data-uid="GameEventScript.Runtime.Values.GesValue.GesHandler*"></a>
 
   <h3 id="GameEventScript_Runtime_Values_GesValue_GesHandler_GameEventScript_Api_GesMessageSignature_" data-uid="GameEventScript.Runtime.Values.GesValue.GesHandler(GameEventScript.Api.GesMessageSignature)">
@@ -1382,6 +1906,93 @@ Nothing without a unit.</p>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
     <dd><p>The Handler value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesHandlerSet_" data-uid="GameEventScript.Runtime.Values.GesValue.GesHandlerSet*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesHandlerSet_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesMessageSignature__" data-uid="GameEventScript.Runtime.Values.GesValue.GesHandlerSet(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesMessageSignature})">
+  GesHandlerSet(IReadOnlyList&lt;GesMessageSignature&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a handler set value of distinct signatures in the given order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesHandlerSet(IReadOnlyList&lt;GesMessageSignature&gt; signatures)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>signatures</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesMessageSignature.html">GesMessageSignature</a>&gt;</dt>
+    <dd><p>The signatures; their order is part of the value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The handler set value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">signatures</code> or one of its items is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when a signature repeats.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesInstant_" data-uid="GameEventScript.Runtime.Values.GesValue.GesInstant*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesInstant_GameEventScript_Api_GesInstant_" data-uid="GameEventScript.Runtime.Values.GesValue.GesInstant(GameEventScript.Api.GesInstant)">
+  GesInstant(GesInstant)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates an Instant value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesInstant(GesInstant instant)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>instant</code> <a class="xref" href="GameEventScript.Api.GesInstant.html">GesInstant</a></dt>
+    <dd><p>The instant.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The Instant value.</p>
 </dd>
   </dl>
 
@@ -1545,7 +2156,7 @@ Extra keys or values beyond the shorter array are ignored.</p>
 
   <h4 class="section">Parameters</h4>
   <dl class="parameters">
-    <dt><code>entries</code> (<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>)[]</dt>
+    <dt><code>entries</code> (<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-system.string,gameeventscript.runtime.values.gesvalue-.name">name</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-system.string,gameeventscript.runtime.values.gesvalue-.value">value</a>)[]</dt>
     <dd><p>The ordered key-value entries.</p>
 </dd>
   </dl>
@@ -1571,6 +2182,59 @@ Extra keys or values beyond the shorter array are ignored.</p>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
     <dd><p>Thrown when a key is not valid Unicode.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesMapOfKeys_" data-uid="GameEventScript.Runtime.Values.GesValue.GesMapOfKeys*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesMapOfKeys_GameEventScript_Runtime_Values_GesValue___GameEventScript_Runtime_Values_GesValue___" data-uid="GameEventScript.Runtime.Values.GesValue.GesMapOfKeys(GameEventScript.Runtime.Values.GesValue[],GameEventScript.Runtime.Values.GesValue[])">
+  GesMapOfKeys(GesValue[], GesValue[])
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a Map from parallel Text and handle keys and values in canonical key order, keeping the last value of a
+duplicate key. Text keys come first in Unicode scalar order, then handle keys in handle order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesMapOfKeys(GesValue[] keys, GesValue[] values)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>keys</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>[]</dt>
+    <dd><p>The keys, each a Text or a handle, paired by position with <code class="paramref">values</code>.</p>
+</dd>
+    <dt><code>values</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>[]</dt>
+    <dd><p>The values, paired by position with <code class="paramref">keys</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The Map value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when an array is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>Thrown when the arrays differ in length, or a key is neither a Text nor a
+handle or is not valid Unicode.</p>
 </dd>
   </dl>
 
@@ -1830,6 +2494,58 @@ step, or a step whose sign points away from <code class="paramref">to</code>, yi
 
   <a id="GameEventScript_Runtime_Values_GesValue_GesRecord_" data-uid="GameEventScript.Runtime.Values.GesValue.GesRecord*"></a>
 
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesRecord_GameEventScript_Api_IGesRecordSource_" data-uid="GameEventScript.Runtime.Values.GesValue.GesRecord(GameEventScript.Api.IGesRecordSource)">
+  GesRecord(IGesRecordSource)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a lazy Record from an immutable source (specs/PublicApi.md#lazy-records): a Record of the source's type
+and present fields that scripts and APIs cannot tell from an eager one. Its fields are read on demand: a field read
+reads one field, and a use of the whole Record, such as equality, hashing, text, JSON, iteration, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html#GameEventScript_Runtime_Values_GesValue_AsMap">AsMap()</a>
+or storing, builds the full map once. Creation reads only the <a class="xref" href="GameEventScript.Api.GesRecordFieldKind.html#GameEventScript_Api_GesRecordFieldKind_Handle">Handle</a> and
+<a class="xref" href="GameEventScript.Api.GesRecordFieldKind.html#GameEventScript_Api_GesRecordFieldKind_Nested">Nested</a> fields.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesRecord(IGesRecordSource source)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>source</code> <a class="xref" href="GameEventScript.Api.IGesRecordSource.html">IGesRecordSource</a></dt>
+    <dd><p>The immutable snapshot of the fields; see <a class="xref" href="GameEventScript.Api.IGesRecordSource.html">IGesRecordSource</a> for its contract.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The Record value, whose <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html#GameEventScript_Runtime_Values_GesValue_RecordSource">RecordSource</a> is <code class="paramref">source</code>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">source</code> or its shape is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The present field count lies outside 0 and the shape's field count.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesRecord_" data-uid="GameEventScript.Runtime.Values.GesValue.GesRecord*"></a>
+
   <h3 id="GameEventScript_Runtime_Values_GesValue_GesRecord_System_String_System_String___GameEventScript_Runtime_Values_GesValue___" data-uid="GameEventScript.Runtime.Values.GesValue.GesRecord(System.String,System.String[],GameEventScript.Runtime.Values.GesValue[])">
   GesRecord(string, string[], GesValue[])
   
@@ -1903,7 +2619,7 @@ duplicate name. Extra names or values beyond the shorter array are ignored.</p>
     <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
     <dd><p>The Record type name; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> becomes empty.</p>
 </dd>
-    <dt><code>fields</code> (<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>)[]</dt>
+    <dt><code>fields</code> (<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-system.string,gameeventscript.runtime.values.gesvalue-.name">name</a>, <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.valuetuple-system.string,gameeventscript.runtime.values.gesvalue-.value">value</a>)[]</dt>
     <dd><p>The ordered field name and value entries.</p>
 </dd>
   </dl>
@@ -2026,6 +2742,90 @@ Equality and ordering use Unicode scalars, not canonical equivalence.</p>
 
 
 
+  <a id="GameEventScript_Runtime_Values_GesValue_GesTime_" data-uid="GameEventScript.Runtime.Values.GesValue.GesTime*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesTime_GameEventScript_Api_GesTime_" data-uid="GameEventScript.Runtime.Values.GesValue.GesTime(GameEventScript.Api.GesTime)">
+  GesTime(GesTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a Time value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesTime(GesTime time)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>time</code> <a class="xref" href="GameEventScript.Api.GesTime.html">GesTime</a></dt>
+    <dd><p>The time of day.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The Time value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesType_" data-uid="GameEventScript.Runtime.Values.GesValue.GesType*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesType_GameEventScript_Api_GesTypeReference_" data-uid="GameEventScript.Runtime.Values.GesValue.GesType(GameEventScript.Api.GesTypeReference)">
+  GesType(GesTypeReference)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Wraps a type reference as a type value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesType(GesTypeReference reference)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>reference</code> <a class="xref" href="GameEventScript.Api.GesTypeReference.html">GesTypeReference</a></dt>
+    <dd><p>The type reference.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The type value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>Thrown when <code class="paramref">reference</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Runtime_Values_GesValue_GesVector_" data-uid="GameEventScript.Runtime.Values.GesValue.GesVector*"></a>
 
   <h3 id="GameEventScript_Runtime_Values_GesValue_GesVector_System_Double_System_Double_System_Double_GameEventScript_Api_GesQuantityUnit_" data-uid="GameEventScript.Runtime.Values.GesValue.GesVector(System.Double,System.Double,System.Double,GameEventScript.Api.GesQuantityUnit)">
@@ -2062,6 +2862,84 @@ infinities are kept; any NaN coordinate yields Nothing.</p>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
     <dd><p>The Vector, or Nothing.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesYearMonth_" data-uid="GameEventScript.Runtime.Values.GesValue.GesYearMonth*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesYearMonth_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Runtime.Values.GesValue.GesYearMonth(GameEventScript.Api.GesYearMonth)">
+  GesYearMonth(GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a YearMonth value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesYearMonth(GesYearMonth yearMonth)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>yearMonth</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The month.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The YearMonth value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Runtime_Values_GesValue_GesYearWeek_" data-uid="GameEventScript.Runtime.Values.GesValue.GesYearWeek*"></a>
+
+  <h3 id="GameEventScript_Runtime_Values_GesValue_GesYearWeek_GameEventScript_Api_GesYearWeek_" data-uid="GameEventScript.Runtime.Values.GesValue.GesYearWeek(GameEventScript.Api.GesYearWeek)">
+  GesYearWeek(GesYearWeek)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a YearWeek value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue GesYearWeek(GesYearWeek yearWeek)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>yearWeek</code> <a class="xref" href="GameEventScript.Api.GesYearWeek.html">GesYearWeek</a></dt>
+    <dd><p>The week.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The YearWeek value.</p>
 </dd>
   </dl>
 
@@ -2393,7 +3271,7 @@ nested Text in collections quoted.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

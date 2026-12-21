@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Interface IGesLeasePolicy | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Interface IGesLeasePolicy | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="The application&#39;s side of  (specs/HostRuntime.md#lease-policy): it grants, takes over and refuses leases and hears what went wrong in its callbacks.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.IGesLeasePolicy">
+
+
+
+  <h1 id="GameEventScript_Api_IGesLeasePolicy" data-uid="GameEventScript.Api.IGesLeasePolicy" class="text-break">
+Interface IGesLeasePolicy  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>The application's side of <a class="xref" href="GameEventScript.Api.GesLeases.html">GesLeases</a> (specs/HostRuntime.md#lease-policy): it grants, takes over and refuses
+leases and hears what went wrong in its callbacks.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public interface IGesLeasePolicy</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_IGesLeasePolicy_Decide_" data-uid="GameEventScript.Api.IGesLeasePolicy.Decide*"></a>
+
+  <h3 id="GameEventScript_Api_IGesLeasePolicy_Decide_GameEventScript_Api_GesLeaseRequest_" data-uid="GameEventScript.Api.IGesLeasePolicy.Decide(GameEventScript.Api.GesLeaseRequest)">
+  Decide(GesLeaseRequest)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Decides whether a lease begins. It is asked only when one would: not for a holder that acquires or acts again, a release
+or a session at its limit. It may call the leases back, except for <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Request_GameEventScript_Api_GesChangeRequest_System_Int64_GameEventScript_Runtime_Values_GesValue_">Request(GesChangeRequest, long, GesValue)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">GesLeaseDecision Decide(GesLeaseRequest request)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>request</code> <a class="xref" href="GameEventScript.Api.GesLeaseRequest.html">GesLeaseRequest</a></dt>
+    <dd><p>Who wants the lease of which entry, and who holds it.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesLeaseDecision.html">GesLeaseDecision</a></dt>
+    <dd><p>The decision; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> and any exception refuse the lease and go to <a class="xref" href="GameEventScript.Api.IGesLeasePolicy.html#GameEventScript_Api_IGesLeasePolicy_Failed_System_Exception_">Failed(Exception)</a>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_IGesLeasePolicy_Failed_" data-uid="GameEventScript.Api.IGesLeasePolicy.Failed*"></a>
+
+  <h3 id="GameEventScript_Api_IGesLeasePolicy_Failed_System_Exception_" data-uid="GameEventScript.Api.IGesLeasePolicy.Failed(System.Exception)">
+  Failed(Exception)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Hears a failure that no caller sees: an exception of <a class="xref" href="GameEventScript.Api.IGesLeasePolicy.html#GameEventScript_Api_IGesLeasePolicy_Decide_GameEventScript_Api_GesLeaseRequest_">Decide(GesLeaseRequest)</a>, a granted record that does not fit the lease
+type's state (<a class="xref" href="GameEventScript.Api.GesFatalRuntimeException.html">GesFatalRuntimeException</a> with <code>runtime.invalidHandleState</code>), which refuses the lease, or an
+exception of a listener, which changes nothing. It must not throw. The default ignores it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void Failed(Exception exception)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>exception</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.exception">Exception</a></dt>
+    <dd><p>The failure.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

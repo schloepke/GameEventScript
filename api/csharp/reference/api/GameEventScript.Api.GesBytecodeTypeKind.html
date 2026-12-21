@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Enum GesBytecodeTypeKind | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Enum GesBytecodeTypeKind | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Enum GesBytecodeTypeKind | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Enum GesBytecodeTypeKind | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Identifies portable value kinds and VM-internal storage kinds used as bytecode type operands.">
       <link rel="icon" href="../assets/logo.svg">
@@ -115,6 +115,14 @@ Enum GesBytecodeTypeKind
   
   <dd><p>Record or host-defined external value.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_Date"><code>Date = 66</code></dt>
+  
+  <dd><p>Calendar day without a zone: days since 1970-01-01.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_DateTime"><code>DateTime = 65</code></dt>
+  
+  <dd><p>Date and time of day without a zone: milliseconds since 1970-01-01T00:00.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeTypeKind_Dice"><code>Dice = 33</code></dt>
   
   <dd><p>Descending Int32 dice rolls.</p>
@@ -122,6 +130,10 @@ Enum GesBytecodeTypeKind
     <dt id="GameEventScript_Api_GesBytecodeTypeKind_DistinctBuilder"><code>DistinctBuilder = 37</code></dt>
   
   <dd><p>Internal distinct-value construction state.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_Duration"><code>Duration = 70</code></dt>
+  
+  <dd><p>Amount of time of months, days and milliseconds with one sign.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeTypeKind_Float"><code>Float = 4</code></dt>
   
@@ -131,9 +143,21 @@ Enum GesBytecodeTypeKind
   
   <dd><p>Internal grouping construction state.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_Handle"><code>Handle = 18</code></dt>
+  
+  <dd><p>Handle of an object outside the host: type, identity and optional version.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeTypeKind_Handler"><code>Handler = 16</code></dt>
   
   <dd><p>Message-handler signature.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_HandlerSet"><code>HandlerSet = 20</code></dt>
+  
+  <dd><p>Handler set value: distinct message signatures in their given order.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_Instant"><code>Instant = 64</code></dt>
+  
+  <dd><p>Instant: milliseconds since 1970-01-01T00:00Z (specs/Semantics/Time.md).</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeTypeKind_Integer"><code>Integer = 3</code></dt>
   
@@ -195,9 +219,25 @@ Enum GesBytecodeTypeKind
   
   <dd><p>Unicode text.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_Time"><code>Time = 67</code></dt>
+  
+  <dd><p>Time of day without a zone: milliseconds since midnight.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_Type"><code>Type = 19</code></dt>
+  
+  <dd><p>Type value: a reference to a built-in, custom or handle type.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeTypeKind_Vector"><code>Vector = 8</code></dt>
   
   <dd><p>Three-coordinate vector.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_YearMonth"><code>YearMonth = 69</code></dt>
+  
+  <dd><p>Month of a year: months since 1970-01.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeTypeKind_YearWeek"><code>YearWeek = 68</code></dt>
+  
+  <dd><p>ISO week of an ISO week-numbering year: weeks since the week of 1970-01-01.</p>
 </dd>
   </dl>
 
@@ -219,7 +259,7 @@ Enum GesBytecodeTypeKind
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

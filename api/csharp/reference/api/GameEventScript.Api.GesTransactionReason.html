@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Enum GesTransactionReason | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Enum GesTransactionReason | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same name in camel case from the reason field of the block&#39;s .">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesTransactionReason">
+
+
+
+
+  <h1 id="GameEventScript_Api_GesTransactionReason" data-uid="GameEventScript.Api.GesTransactionReason" class="text-break">
+Enum GesTransactionReason  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same
+name in camel case from the <code>reason</code> field of the block's <code>@Transaction</code>.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public enum GesTransactionReason : ushort</code></pre>
+  </div>
+
+
+
+
+
+
+
+
+
+  <h2 id="fields">Fields
+</h2>
+  <dl class="parameters">
+    <dt id="GameEventScript_Api_GesTransactionReason_Conflict"><code>Conflict = 15</code></dt>
+  
+  <dd><p>A base of the request no longer matched the owner's state, and the change did not converge.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_Expired"><code>Expired = 18</code></dt>
+  
+  <dd><p>The owner no longer holds the before-images of the transaction to compensate: its compensation window passed, the
+window is 0, or the bound of images dropped them (specs/HostRuntime.md#compensation). Only compensation answers
+and <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_CompensationFailed_System_Int64_System_Int32_GameEventScript_Api_GesTransactionReason_">CompensationFailed(long, int, GesTransactionReason)</a> carry it.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_FieldRule"><code>FieldRule = 4</code></dt>
+  
+  <dd><p>A record failed a field rule of its type.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_IndexOutOfBounds"><code>IndexOutOfBounds = 2</code></dt>
+  
+  <dd><p>A handle, key or list index named no entry or element.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_Leased"><code>Leased = 21</code></dt>
+  
+  <dd><p>Another session holds the lease of an entry the request changes or wants to lease (specs/HostRuntime.md#leases).</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_MissingRoot"><code>MissingRoot = 17</code></dt>
+  
+  <dd><p>The change would leave an entry without its root in a host that stores both (specs/HostRuntime.md#entries-and-their-root):
+an entry it writes of a type attached to its root or declared <code>on remove cascade</code> or <code>on remove restrict</code> has no
+root after it, it removes a root with an entry declared <code>on remove restrict</code>, or a load leaves one without.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_NoRight"><code>NoRight = 9</code></dt>
+  
+  <dd><p>The owner's native validator found that the author may not change a type of the request.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_None"><code>None = 0</code></dt>
+  
+  <dd><p>The block was not rejected.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_NotCompensable"><code>NotCompensable = 20</code></dt>
+  
+  <dd><p>The transaction to compensate was applied by a participant, which cannot be compensated. Only compensation answers
+and <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_CompensationFailed_System_Int64_System_Int32_GameEventScript_Api_GesTransactionReason_">CompensationFailed(long, int, GesTransactionReason)</a> carry it.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_NotFound"><code>NotFound = 19</code></dt>
+  
+  <dd><p>The owner never applied the transaction to compensate: it rejected, parked or never received it. Only compensation
+answers and <a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html#GameEventScript_Api_IGesRuntimeObserver_CompensationFailed_System_Int64_System_Int32_GameEventScript_Api_GesTransactionReason_">CompensationFailed(long, int, GesTransactionReason)</a> carry it.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_NotOwned"><code>NotOwned = 5</code></dt>
+  
+  <dd><p>The host does not own a type the block writes.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_OverwriteForbidden"><code>OverwriteForbidden = 16</code></dt>
+  
+  <dd><p>The request may overwrite another writer's change of a type declared <code>without overwrite</code>.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_OwnerLimit"><code>OwnerLimit = 12</code></dt>
+  
+  <dd><p>The owner could not take the request: its work queue is full.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_PendingLimit"><code>PendingLimit = 14</code></dt>
+  
+  <dd><p>The owner already waits for as many answers of its participants as it allows.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_ReadOnly"><code>ReadOnly = 6</code></dt>
+  
+  <dd><p>A type the block writes is read only for this host's scripts.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_Refused"><code>Refused = 10</code></dt>
+  
+  <dd><p>The owner's native validator or participant refused the request; the log entry's <code>detail</code> may say why.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_SeveralSources"><code>SeveralSources = 8</code></dt>
+  
+  <dd><p>The block writes the types of more than one source; the host's own storage counts as one.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_SourceFailed"><code>SourceFailed = 7</code></dt>
+  
+  <dd><p>A writable native source refused the block's changes.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_StorageLimit"><code>StorageLimit = 1</code></dt>
+  
+  <dd><p>The changed entries would exceed a store's byte limit.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_TypeMismatch"><code>TypeMismatch = 3</code></dt>
+  
+  <dd><p>A value did not have or convert to the field's type.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_Undecided"><code>Undecided = 11</code></dt>
+  
+  <dd><p>A check of the request stopped without deciding it.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesTransactionReason_Unreachable"><code>Unreachable = 13</code></dt>
+  
+  <dd><p>No answer to the request arrived within the owner's change request timeout.</p>
+</dd>
+  </dl>
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

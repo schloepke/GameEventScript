@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Namespace GameEventScript.Api | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Namespace GameEventScript.Api | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Namespace GameEventScript.Api | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Namespace GameEventScript.Api | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       
       <link rel="icon" href="../assets/logo.svg">
@@ -118,6 +118,62 @@ event-driven execution between components, scripts, and handlers.</p>
       <dt><a class="xref" href="GameEventScript.Api.GesBuildMetadataSegment.html">GesBuildMetadataSegment</a></dt>
       <dd><p>The immutable optional BuildMetadataSegment (section <code>0x0030</code>), which names the producing compiler. Runtime
 behaviour never depends on it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeAnswer.html">GesChangeAnswer</a></dt>
+      <dd><p>The owner's final answer to a change request.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeBase.html">GesChangeBase</a></dt>
+      <dd><p>The value a writer read before it changed an entry or a place in it (specs/HostRuntime.md#change-bases): the owner
+compares it with the current value to find concurrent changes.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeCheck.html">GesChangeCheck</a></dt>
+      <dd><p>The owner's checks of a change request as one pure function (specs/HostRuntime.md#change-checks): the route, the
+overwrite rule, the replay of every operation with the comparison of its base, the merge-away of mismatched bases and
+the field, type and record rules. An owner host runs the same checks on every request it decides; an embedding that
+owns its state without a host calls this function and keeps what needs state itself.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeCheckResult.html">GesChangeCheckResult</a></dt>
+      <dd><p>The result of <a class="xref" href="GameEventScript.Api.GesChangeCheck.html#GameEventScript_Api_GesChangeCheck_Check_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_IGesChangeReader_">Check(GesChangeRequest, IGesChangeReader)</a>: what a request proposes, or why the checks reject it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeDecision.html">GesChangeDecision</a></dt>
+      <dd><p>The decision of a native validator or participant on a change request, and that of <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Request_GameEventScript_Api_GesChangeRequest_System_Int64_GameEventScript_Runtime_Values_GesValue_">Request(GesChangeRequest, long, GesValue)</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeEntry.html">GesChangeEntry</a></dt>
+      <dd><p>What a change request does to one entry: the state before it and the state it proposes.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeOperation.html">GesChangeOperation</a></dt>
+      <dd><p>One operation of a <a class="xref" href="GameEventScript.Api.GesChangeRequest.html">GesChangeRequest</a>: a verb on one entry of a handle type or on a place in its state.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeProposal.html">GesChangeProposal</a></dt>
+      <dd><p>The checked form of a change request that the owner hands its native participant to decide.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeRequest.html">GesChangeRequest</a></dt>
+      <dd><p>A change request to the owner of external handle types (specs/HostRuntime.md#change-requests): the operations of one
+writer's transaction block, which the owner applies whole or rejects whole.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesCompensationRequest.html">GesCompensationRequest</a></dt>
+      <dd><p>A writer's request that the owner undo a change request it applied (specs/HostRuntime.md#compensation), named by the
+writer's party and its own transaction id.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -264,13 +320,76 @@ the host, each in front of its own catalog or registry, which resolves what the 
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+      <dd><p>An immutable handle: the identity of an object that lives outside the host, of one handle type, and optionally its
+version or a ref that names one, and the projection it reads through. Equality, hashing, order and the text form use the
+type and the identity and ignore version, ref and projection. A handle of a type with a root carries the root's id
+and its part, if the type has one; an attached handle carries its root's version, a keyed handle its own.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleException.html">GesHandleException</a></dt>
+      <dd><p>Thrown by <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ResolveRef_GameEventScript_Api_GesHandle_">ResolveRef(GesHandle)</a> when a ref cannot be turned into a version.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleResolveBatch.html">GesHandleResolveBatch</a></dt>
+      <dd><p>The state reads a host asks a <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a> to answer together
+(<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_ResolveMany_GameEventScript_Api_GesHandleResolveBatch_">ResolveMany(GesHandleResolveBatch)</a>). The host reuses the instance and its calls; they are valid only during
+the synchronous invocation.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html">GesHandleResolveCall</a></dt>
+      <dd><p>One state read a host asks a <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a> to answer. The host reuses the instance; it is valid
+only during the synchronous <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Resolve_GameEventScript_Api_GesHandleResolveCall_">Resolve(GesHandleResolveCall)</a> call.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+      <dd><p>The declarative description of one <code>handle</code> declaration of a schema set: a reference type to objects that live outside
+the host, the schema of their state and the form of their identity and version.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
       <dd><p>Configures and creates independent serial <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html">GameEventScriptHost</a> instances.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHostLibrary.html">GesHostLibrary</a></dt>
+      <dd><p>The standard host library (specs/Language.md#standard-host-library): the extension functions <code>:host.storage()</code> with its
+result type <code>:HostStorage</code> and <code>:host.now()</code>, which let scripts read what their host holds and the time of its wall clock. A host that offers it passes
+<a class="xref" href="GameEventScript.Api.GesHostLibrary.html#GameEventScript_Api_GesHostLibrary_Catalog_GameEventScript_Api_IGesExternalTypeCatalog_">Catalog(IGesExternalTypeCatalog?)</a> to the compiler and <a class="xref" href="GameEventScript.Api.GesHostLibrary.html#GameEventScript_Api_GesHostLibrary_Extensions_GameEventScript_Api_IGesExtensionRegistry_">Extensions(IGesExtensionRegistry?)</a> to the host, each in front of its own catalog or
+registry. The namespace <code>host</code> belongs to GES: without the library a call of it is a compile error, and the
+library never hands a <code>host</code> call to the registry behind it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesIntegerRange.html">GesIntegerRange</a></dt>
       <dd><p>An immutable signed-64 range descriptor. Terms are computed lazily without binary64 conversion.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesLeaseDecision.html">GesLeaseDecision</a></dt>
+      <dd><p>The decision of an <a class="xref" href="GameEventScript.Api.IGesLeasePolicy.html">IGesLeasePolicy</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesLeaseHolder.html">GesLeaseHolder</a></dt>
+      <dd><p>The holder of a lease at one moment.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesLeaseRequest.html">GesLeaseRequest</a></dt>
+      <dd><p>A lease that would begin, which an <a class="xref" href="GameEventScript.Api.IGesLeasePolicy.html">IGesLeasePolicy</a> decides.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesLeases.html">GesLeases</a></dt>
+      <dd><p>The leases on the entries of one handle type, kept for their owner in memory (specs/HostRuntime.md#leases): who holds one,
+when it ends and the records readers see. It needs neither a script host nor a network and changes nothing by itself: it
+enforces a lease only where its owner asks <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Check_GameEventScript_Api_GesChangeRequest_System_Int64_">Check(GesChangeRequest, long)</a> or <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_MayChange_GameEventScript_Api_GesHandle_System_Int64_">MayChange(GesHandle, long)</a>.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -290,10 +409,32 @@ and therefore preserve source order.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesMessageModelReader-1.html">GesMessageModelReader&lt;TModel&gt;</a></dt>
+      <dd><p>Reads one type of message model from GES messages in generic code, such as a registry of handlers by message name, which
+takes the reader as an argument because a C# interface cannot require a static method here. Every generated
+<a class="xref" href="GameEventScript.Api.IGesMessageModel.html">IGesMessageModel</a> declares its reader as the static field <code>ModelReader</code>
+(specs/Schemas.md#generic-code-over-models). A reader holds no state and may be shared.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesMessageSignature.html">GesMessageSignature</a></dt>
       <dd><p>Represents a message signature used in GameEventScript to uniquely define the structure
 of a message, including its name and ordered parameter list. This class provides utilities
 to normalize, validate, and match message signatures accurately.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesMessageTags.html">GesMessageTags</a></dt>
+      <dd><p>Checked delivery tags: normalized, unique and in first-occurrence order (specs/PublicApi.md#message-tags). The tags are
+checked once, when they are created, so a message built or derived with them never checks them again. Immutable and
+reusable for any number of messages.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesModelReader-1.html">GesModelReader&lt;TModel&gt;</a></dt>
+      <dd><p>Reads one type of schema model from GES values in generic code, which takes the reader as an argument because a C# interface
+cannot require a static method here. Every generated model with values declares its reader as the static field
+<code>ModelReader</code> (specs/Schemas.md#generic-code-over-models). A reader holds no state and may be shared.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -302,8 +443,26 @@ to normalize, validate, and match message signatures accurately.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesNetworkOwner.html">GesNetworkOwner</a></dt>
+      <dd><p>One view of an <code>owns</code> route of a network: the side that owns the objects of a handle type and what the other
+side reads of them. A route without a block has one view, a block one per <code>as</code> line. Immutable.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesNetworkRoute.html">GesNetworkRoute</a></dt>
       <dd><p>One route of a network. Immutable.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesNetworkStore.html">GesNetworkStore</a></dt>
+      <dd><p>A store a network synchronizes (specs/Network.md#stores): one view of an owned type with state, or a type attached to an
+owned root. Its owner answers the other side's index and resolve requests on the store's channel. Immutable.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesNetworkSubscription.html">GesNetworkSubscription</a></dt>
+      <dd><p>A <code>subscribes</code> route of a network: the view of a store the side that does not own it subscribes to as a whole
+on every connection (specs/Network.md#static-subscriptions). Immutable.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -365,6 +524,12 @@ limit outside its supported range makes Read throw <a class="xref" href="https:/
 either through a pseudo-random number generator or a predefined sequence of values.
 This class is useful for scenarios where deterministic or non-deterministic random
 value generation is required, especially in game event scripts.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesRecordShape.html">GesRecordShape</a></dt>
+      <dd><p>The type name and the declared fields of the lazy Records of one type, checked and ordered once and shared by all
+sources of that type (specs/PublicApi.md#lazy-records). Immutable.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -501,8 +666,64 @@ logical UTF-8 source, not UTF-16 code units.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a></dt>
+      <dd><p>The entries of one handle type read from store documents (specs/Documents.md#stores): every object under a stable
+Text id, with references between entries replaced by handles and every state checked against the state schema. A store
+is the handle resolver of its type (specs/Documents.md#stores-as-resolvers).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreDiagnostic.html">GesStoreDiagnostic</a></dt>
+      <dd><p>One error of reading a store (specs/Documents.md#reading-a-store).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreEntry.html">GesStoreEntry</a></dt>
+      <dd><p>One object of a store: its id, its handle, its checked state and where it is declared.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreException.html">GesStoreException</a></dt>
+      <dd><p>A store could not be read; <a class="xref" href="GameEventScript.Api.GesStoreException.html#GameEventScript_Api_GesStoreException_Diagnostics">Diagnostics</a> holds every error found.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreLoadResult.html">GesStoreLoadResult</a></dt>
+      <dd><p>The outcome of <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_LoadStores_System_String_System_Collections_Generic_IReadOnlyList_System_String__">LoadStores(string, IReadOnlyList&lt;string&gt;?)</a>: the id of its transaction and why it was rejected.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreOrphan.html">GesStoreOrphan</a></dt>
+      <dd><p>An entry that a rejected load would have left without its root: one of the document, or one the host keeps.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreRoot.html">GesStoreRoot</a></dt>
+      <dd><p>A named root of a store and the root-relative path of its root file (specs/Documents.md#reading-a-store).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreSnapshot.html">GesStoreSnapshot</a></dt>
+      <dd><p>A read-only snapshot of one internal store of a host (<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_SnapshotStores">SnapshotStores()</a>): its entries in
+key order, each a handle and the Record of its fields.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a></dt>
+      <dd><p>A root of a store read from versioned sources (specs/Documents.md#reading-from-handles): a root handle, whose id names the
+source logically, and the path of the root file within it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesSubscription.html">GesSubscription</a></dt>
       <dd><p>Represents one host-local native message subscription.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
+      <dd><p>The target of a store subscription that a host sends over a change route (specs/HostRuntime.md#subscriptions): a whole
+store, a root's parts or one entry, read through one view. Two targets are equal when they cover the same entries and name
+the same view.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -513,9 +734,34 @@ timeline.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSystemWallClock.html">GesSystemWallClock</a></dt>
+      <dd><p>The system's wall clock, the default of every host. Reading allocates nothing; an instance may be shared.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesTimerInfo.html">GesTimerInfo</a></dt>
+      <dd><p>A read-only snapshot of one pending named timer of a host (specs/HostRuntime.md#named-timers), as listed by
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_PendingTimers">PendingTimers</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesTypeReference.html">GesTypeReference</a></dt>
+      <dd><p>An immutable reference to a type, the content of a <code>:Type</code> value. Its text is the type reference as source
+writes it: <code>:Number</code>, <code>:Quantity(m)</code>, <code>:Unit</code>, <code>@Drone</code> or <code>@Drone(:DroneView)</code>, or a List type that
+documents and <code>parse</code> read, such as <code>:List(:Actor) max 3</code>. Two references are equal when their canonical texts are
+equal.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesVirtualClock.html">GesVirtualClock</a></dt>
       <dd><p>A virtual clock for deterministic simulation and tests: its time changes only through <a class="xref" href="GameEventScript.Api.GesVirtualClock.html#GameEventScript_Api_GesVirtualClock_Advance_System_Int64_">Advance(long)</a>. Not
 thread-safe; one caller at a time, like the host or end that reads it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesVirtualWallClock.html">GesVirtualWallClock</a></dt>
+      <dd><p>A wall clock for deterministic simulation and tests, set by hand: its time changes only when <a class="xref" href="GameEventScript.Api.GesVirtualWallClock.html#GameEventScript_Api_GesVirtualWallClock_UnixMilliseconds">UnixMilliseconds</a>
+is set, and it may go back. Not thread-safe; one caller at a time, like the host that reads it.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -575,9 +821,35 @@ in-memory layout does not define the encoding.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeIssue.html">GesChangeIssue</a></dt>
+      <dd><p>One issue of a rejected change request (specs/HostRuntime.md#answer-issues): the operation it concerns, by its 0-based
+position in <a class="xref" href="GameEventScript.Api.GesChangeRequest.html#GameEventScript_Api_GesChangeRequest_Operations">Operations</a>, and an optional detail tag that names the problem, such as
+<code>displayNameEmpty</code>, which the writer maps to its own text.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangePlaceIssue.html">GesChangePlaceIssue</a></dt>
+      <dd><p>An issue at a place of an entry's state (specs/HostRuntime.md#issues-at-places), which
+<a class="xref" href="GameEventScript.Api.GesChangeRequest.html#GameEventScript_Api_GesChangeRequest_IssuesAt_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangePlaceIssue__">IssuesAt(IReadOnlyList&lt;GesChangePlaceIssue&gt;)</a> maps to the operations it concerns.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesCodeSegment.html">GesCodeSegment</a></dt>
       <dd><p>The immutable CodeSegment (section <code>0x0010</code>): the program's single linear instruction table of at most 65,535
 instructions, each encoded as 16 bytes. A code address is the zero-based index of an instruction in this table.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a></dt>
+      <dd><p>A calendar day without a zone in the proleptic Gregorian calendar, 0001-01-01 to 9999-12-31
+(specs/Semantics/Time.md). It reads <code>2026-12-16</code>, the week date <code>2026-W51-3</code>, the ordinal date <code>2026-350</code>
+and their basic forms, and writes <code>2026-12-16</code>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+      <dd><p>A date and time of day without a zone, 0001-01-01T00:00 to 9999-12-31T23:59:59.999 (specs/Semantics/Time.md). It reads
+a date <code>T</code> a time, both extended or both basic, and writes <code>2026-12-16T10:30</code>.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -595,8 +867,43 @@ operations give <code>nothing</code> for a domain failure. Scripts see it as the
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+      <dd><p>An amount of time of months, days and milliseconds, kept apart (specs/Semantics/Time.md#durations): years fold into
+months, weeks into days, and hours, minutes and seconds into milliseconds, so <code>P1D</code> is not <code>PT24H</code>. All nonzero
+parts share one sign. Equality compares the parts.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesExecutionResult.html">GesExecutionResult</a></dt>
       <dd><p>Provides an allocation-free summary of one host pump.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleChange.html">GesHandleChange</a></dt>
+      <dd><p>One changed entry of a native source: reported by the embedding (<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReportChanges_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__">ReportChanges(IReadOnlyList&lt;GesHandleChange&gt;)</a>) or
+committed by the host through a writable source (<a class="xref" href="GameEventScript.Api.IGesHandleSource.html#GameEventScript_Api_IGesHandleSource_Commit_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__">Commit(IReadOnlyList&lt;GesHandleChange&gt;)</a>).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleKey.html">GesHandleKey</a></dt>
+      <dd><p>The form of a handle type's id or part: an integer with a closed range or a Text with a maximum. An id of several values
+is a Text too, of at most its longest canonical text (specs/Schemas.md#ids-of-several-values).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHash20.html">GesHash20</a></dt>
+      <dd><p>A 20-byte hash, such as a SHA-1 handle version, held without allocation; equality and order follow its bytes.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHash32.html">GesHash32</a></dt>
+      <dd><p>A 32-byte hash, such as a SHA-256 or content hash handle version, held without allocation; equality and order follow its bytes.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesInstant.html">GesInstant</a></dt>
+      <dd><p>A point in time, 0001-01-01T00:00Z to 9999-12-31T23:59:59.999Z, in whole milliseconds (specs/Semantics/Time.md). It
+reads a date-time with <code>Z</code> or a UTC offset and always writes <code>Z</code>.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -681,6 +988,17 @@ declaration order; a nested schema, Point or Vector is entered with <a class="xr
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoreFile.html">GesStoreFile</a></dt>
+      <dd><p>A file a <a class="xref" href="GameEventScript.Api.IGesStoreSource.html">IGesStoreSource</a> answers: its text, or missing, and optionally the version of its root it comes from.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesStoredEntry.html">GesStoredEntry</a></dt>
+      <dd><p>One committed entry of a host's own storage as native code reads it (specs/HostRuntime.md#reading-the-storage), from
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_StoredState_GameEventScript_Api_GesHandle_">StoredState(GesHandle)</a> or <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_StoredEntries_GameEventScript_Api_GesHandleType_GameEventScript_Api_GesHandle_">StoredEntries(GesHandleType, GesHandle?)</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesStringConstantSegment.html">GesStringConstantSegment</a></dt>
       <dd><p>The immutable StringConstantSegment (section <code>0x0002</code>): an ordered pool of at most 65,535 strict UTF-8 strings
 that bytecode and bindings reference by zero-based <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.uint16">ushort</a> index. Order and duplicates are program data.</p>
@@ -689,6 +1007,13 @@ that bytecode and bindings reference by zero-based <a class="xref" href="https:/
     <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesStringConstantSegment.SliceEntry.html">GesStringConstantSegment.SliceEntry</a></dt>
       <dd><p>Locates one string entry inside <a class="xref" href="GameEventScript.Api.GesStringConstantSegment.html#GameEventScript_Api_GesStringConstantSegment_Data">Data</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesTime.html">GesTime</a></dt>
+      <dd><p>A time of day without a zone, 00:00 to 23:59:59.999, in whole milliseconds (specs/Semantics/Time.md). It reads
+<code>17:30</code>, <code>17:30:15</code>, <code>17:30:15.250</code> and their basic forms and writes seconds and milliseconds only when
+they are not zero.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -716,12 +1041,60 @@ what the elements mean, for example string indices of argument names and tags, o
 from a <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>.</p>
 </dd>
     </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+      <dd><p>A month of a year, 0001-01 to 9999-12 (specs/Semantics/Time.md). It reads and writes <code>2026-05</code>; ISO 8601 has no
+basic form of it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesYearWeek.html">GesYearWeek</a></dt>
+      <dd><p>An ISO week of an ISO week-numbering year, 0001-W01 to 9999-W52 (specs/Semantics/Time.md). It reads <code>2026-W21</code> and
+<code>2026W21</code> and writes <code>2026-W21</code>.</p>
+</dd>
+    </dl>
     <h3 id="interfaces">
 Interfaces
 </h3>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesChangeAnswerSink.html">IGesChangeAnswerSink</a></dt>
+      <dd><p>Receives the owner's final answer to a submitted change request.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesChangeParticipant.html">IGesChangeParticipant</a></dt>
+      <dd><p>Host code that owns a handle type behind a read-only authoritative resolver and decides the change requests for it
+(specs/HostRuntime.md#change-requests): it applies an accepted request itself and reports the changes through
+<a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReportChanges_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__">ReportChanges(IReadOnlyList&lt;GesHandleChange&gt;)</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesChangeReader.html">IGesChangeReader</a></dt>
+      <dd><p>The caller's view of the state it owns, which <a class="xref" href="GameEventScript.Api.GesChangeCheck.html#GameEventScript_Api_GesChangeCheck_Check_GameEventScript_Api_GesChangeRequest_GameEventScript_Api_IGesChangeReader_">Check(GesChangeRequest, IGesChangeReader)</a> reads (specs/HostRuntime.md#change-checks):
+the handle type of each name a request changes and the resolver of its committed entries.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesChangeRoute.html">IGesChangeRoute</a></dt>
+      <dd><p>The writer's way to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):
+a transaction block that changes the type sends its operations here as one change request, and the block's
+transaction stays pending until <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_ReceiveChangeAnswer_System_Int64_GameEventScript_Api_GesTransactionReason_System_String_System_Int32_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesChangeIssue__">ReceiveChangeAnswer(long, GesTransactionReason, string?, int, IReadOnlyList&lt;GesChangeIssue&gt;?)</a> settles it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesChangeValidator.html">IGesChangeValidator</a></dt>
+      <dd><p>The owner's native check of change requests for one handle type (specs/HostRuntime.md#change-requests), run after the
+route and before the type's field rules.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.IGesClock.html">IGesClock</a></dt>
       <dd><p>Supplies monotonic elapsed time to a serial host or a network end. Implementations must never move backwards.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesCompensationSink.html">IGesCompensationSink</a></dt>
+      <dd><p>Receives the owner's answer to a compensation request.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -760,6 +1133,46 @@ encoding reads all declared fields in declaration order.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a></dt>
+      <dd><p>Reads the state of the objects of one handle type for a host (specs/HostRuntime.md#handles). The host calls it
+synchronously from script execution on its serial path, at most once per object and handler invocation.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesHandleSource.html">IGesHandleSource</a></dt>
+      <dd><p>A native source a host owns a handle type through (specs/HostRuntime.md#sources): it reads the objects as an
+authoritative <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a> and takes the changes the host's transaction blocks commit.
+Register it with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleSource_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleSource_">WithHandleSource(GesHandleType, IGesHandleSource)</a>; a read-only native source is a plain authoritative
+resolver registered with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleResolver_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleResolver_">WithHandleResolver(GesHandleType, IGesHandleResolver)</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesHandleWaiter.html">IGesHandleWaiter</a></dt>
+      <dd><p>Notified by a <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a> when an answer it gave as pending in
+<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_ResolveCurrent_GameEventScript_Api_GesHandleResolveBatch_GameEventScript_Api_IGesHandleWaiter_">ResolveCurrent(GesHandleResolveBatch, IGesHandleWaiter)</a> has arrived. The host asks again at its next pump.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesLeasePolicy.html">IGesLeasePolicy</a></dt>
+      <dd><p>The application's side of <a class="xref" href="GameEventScript.Api.GesLeases.html">GesLeases</a> (specs/HostRuntime.md#lease-policy): it grants, takes over and refuses
+leases and hears what went wrong in its callbacks.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesMessageModel.html">IGesMessageModel</a></dt>
+      <dd><p>A generated model of one GES message (specs/Schemas.md#generic-code-over-models): every generated message model and the
+model of every message set with parameters, whose message is the envelope named after the set. Generic code reads one
+through the <a class="xref" href="GameEventScript.Api.GesMessageModelReader-1.html">GesMessageModelReader&lt;TModel&gt;</a> that the model declares as <code>ModelReader</code>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesModel.html">IGesModel</a></dt>
+      <dd><p>A generated model of one schema (specs/PublicApi.md#schema-code-generation), which a resolver may answer as it is
+(<a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetState_GameEventScript_Api_IGesModel_">SetState(IGesModel)</a>). Generated models with values implement it; the host trusts
+that their values fit the schema they name.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.IGesNativeMessageHandler.html">IGesNativeMessageHandler</a></dt>
       <dd><p>Portable synchronous message handler invoked by a <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html">GameEventScriptHost</a>.</p>
 </dd>
@@ -782,6 +1195,14 @@ or modify execution. No callback is made while the host waits between slices.</p
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesRecordSource.html">IGesRecordSource</a></dt>
+      <dd><p>The immutable fields of one lazy Record (specs/PublicApi.md#lazy-records), which <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html#GameEventScript_Runtime_Values_GesValue_GesRecord_GameEventScript_Api_IGesRecordSource_">GesRecord(IGesRecordSource)</a>
+turns into a Record value whose fields are read on demand. Scripts and APIs see an ordinary Record of the same fields;
+a field read reads one field, and a use of the whole Record (equality, text, JSON, iteration, storing) builds the full
+map once.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.IGesRuntimeObserver.html">IGesRuntimeObserver</a></dt>
       <dd><p>Observes synchronous host behavior without participating in dispatch.
 Implementations must not throw and must not recursively pump the observed host.
@@ -789,6 +1210,30 @@ Every queued emit, processed publish, received message, delayed send and initial
 send ID: it starts at 1, increases by one per such send and is reported by every callback about that send, from emit,
 publish or scheduling to each dispatch or discard. 0 reports a send without an ID.
 Every callback has an empty default implementation, so an observer implements only the callbacks it needs.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesStoreFiles.html">IGesStoreFiles</a></dt>
+      <dd><p>The files of a store's roots. GES reads no files itself: it asks for the text of each file a store reaches.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesStoreListener.html">IGesStoreListener</a></dt>
+      <dd><p>Native code that hears the changes of one handle type the host owns (specs/HostRuntime.md#store-listeners): after each
+commit that changed the type and after each batch a native source reported.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesStoreSource.html">IGesStoreSource</a></dt>
+      <dd><p>The versioned sources of a store's roots, such as repositories at a commit. GES reads no files itself: it asks for the file of
+each root handle and root-relative path a store reaches.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.IGesWallClock.html">IGesWallClock</a></dt>
+      <dd><p>Supplies the wall-clock time that <code>:host.now()</code> of the <a class="xref" href="GameEventScript.Api.GesHostLibrary.html">standard host library</a> reads
+(specs/HostRuntime.md#wall-clock). Unlike <a class="xref" href="GameEventScript.Api.IGesClock.html">IGesClock</a> it may jump and go back; delays, leases and deadlines never
+read it.</p>
 </dd>
     </dl>
     <h3 id="enums">
@@ -822,6 +1267,26 @@ semantics are defined in the bytecode specification.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeBaseKind.html">GesChangeBaseKind</a></dt>
+      <dd><p>The form of a <a class="xref" href="GameEventScript.Api.GesChangeBase.html">GesChangeBase</a>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeStatus.html">GesChangeStatus</a></dt>
+      <dd><p>How the owner decided a change request.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesChangeVerb.html">GesChangeVerb</a></dt>
+      <dd><p>The verb of one operation of a change request, as the transaction block verbs of the same name write it.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesConflictPolicy.html">GesConflictPolicy</a></dt>
+      <dd><p>What the owner of a handle type does with a change request whose base no longer matches (specs/Schemas.md#handles).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesDebugInfoOptions.html">GesDebugInfoOptions</a></dt>
       <dd><p>Selects which optional debug sections the Compiler emits. Compilation includes all of them by default;
 size-sensitive builds opt out with <a class="xref" href="GameEventScript.Api.GesDebugInfoOptions.html#GameEventScript_Api_GesDebugInfoOptions_None">None</a>.</p>
@@ -851,6 +1316,28 @@ size-sensitive builds opt out with <a class="xref" href="GameEventScript.Api.Ges
     <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesExecutionState.html">GesExecutionState</a></dt>
       <dd><p>Identifies why a synchronous host pump returned.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleAccess.html">GesHandleAccess</a></dt>
+      <dd><p>What scripts of a host may do with the store of an external handle type (specs/Language.md#ownership), as the
+compiler is told with <code>GesProgramBuilder.WithHandleTypes</code>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleAuthority.html">GesHandleAuthority</a></dt>
+      <dd><p>Whether a <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a> reads the objects themselves or a copy of them
+(specs/HostRuntime.md#resolver-authority).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleChangeKind.html">GesHandleChangeKind</a></dt>
+      <dd><p>How a <a class="xref" href="GameEventScript.Api.GesHandleChange.html">GesHandleChange</a> changed an entry.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesHandleVersionKind.html">GesHandleVersionKind</a></dt>
+      <dd><p>The kind of version a handle type declares.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -891,13 +1378,44 @@ are always read, and an unknown section flagged as required always fails.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesRecordFieldKind.html">GesRecordFieldKind</a></dt>
+      <dd><p>How the runtime reads one field of a lazy Record (specs/PublicApi.md#lazy-records). The kind decides when the field is
+read and whether its value is kept; it never changes what scripts and APIs observe.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesRemovePolicy.html">GesRemovePolicy</a></dt>
+      <dd><p>What happens to the entries of a handle type with a root when their root is removed (specs/Schemas.md#handles).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSchemaAnchorKind.html">GesSchemaAnchorKind</a></dt>
+      <dd><p>How a dependent field relates to its anchor, the field its constraint names.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSchemaBlockPart.html">GesSchemaBlockPart</a></dt>
+      <dd><p>The part of a block that a field fills, as its <code>block</code> marker names it (specs/Schemas.md#block-forms).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesSchemaDefaultKind.html">GesSchemaDefaultKind</a></dt>
       <dd><p>The kinds of a field's default.</p>
 </dd>
     </dl>
     <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSchemaDurationForm.html">GesSchemaDurationForm</a></dt>
+      <dd><p>The parts a <code>:Duration</code> field holds (specs/Schemas.md#date-and-time).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
       <dt><a class="xref" href="GameEventScript.Api.GesSchemaKind.html">GesSchemaKind</a></dt>
       <dd><p>The kinds of declarations that have a hash and can be bound.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSchemaTypeBound.html">GesSchemaTypeBound</a></dt>
+      <dd><p>The kind of type a <code>:Type</code> field holds.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -922,6 +1440,27 @@ are invalid; <code>0x8000</code>–<code>0xFFFD</code> are free for private or e
       <dd><p>Identifies the outcome of host or instance initialization.</p>
 </dd>
     </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionKind.html">GesSubscriptionKind</a></dt>
+      <dd><p>What a subscription covers (specs/HostRuntime.md#subscriptions).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionRefusal.html">GesSubscriptionRefusal</a></dt>
+      <dd><p>Why the owner or the cache refused a subscription (specs/HostRuntime.md#subscriptions).</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesTransactionReason.html">GesTransactionReason</a></dt>
+      <dd><p>The reason a transaction block was rejected (specs/Language.md#transactions); scripts read it as the tag of the same
+name in camel case from the <code>reason</code> field of the block's <code>@Transaction</code>.</p>
+</dd>
+    </dl>
+    <dl class="jumplist">
+      <dt><a class="xref" href="GameEventScript.Api.GesTypeReferenceKind.html">GesTypeReferenceKind</a></dt>
+      <dd><p>The namespace a <a class="xref" href="GameEventScript.Api.GesTypeReference.html">GesTypeReference</a> names.</p>
+</dd>
+    </dl>
 
 
 </article>
@@ -940,7 +1479,7 @@ are invalid; <code>0x8000</code>–<code>0xFFFD</code> are free for private or e
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

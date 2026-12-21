@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesProgramBuilder | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesProgramBuilder | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesProgramBuilder | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesProgramBuilder | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Compiles source text into immutable Programs using the optional GameEventScript.Compiler package.">
       <link rel="icon" href="../assets/logo.svg">
@@ -166,6 +166,43 @@ Class GesProgramBuilder
 
 
 
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesProgramBuilder_Warnings_" data-uid="GameEventScript.Api.GesProgramBuilder.Warnings*"></a>
+
+  <h3 id="GameEventScript_Api_GesProgramBuilder_Warnings" data-uid="GameEventScript.Api.GesProgramBuilder.Warnings">
+  Warnings
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The warnings of the last <a class="xref" href="GameEventScript.Api.GesProgramBuilder.html#GameEventScript_Api_GesProgramBuilder_Compile_GameEventScript_Api_GesCompileOptions_">Compile(GesCompileOptions?)</a> call, in report order; empty before the first call. Warnings do
+not fail a compilation, and a failed compilation reports them as of its validation.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IReadOnlyList&lt;GesDiagnostic&gt; Warnings { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesDiagnostic.html">GesDiagnostic</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <h2 class="section" id="methods">Methods
 </h2>
 
@@ -297,6 +334,54 @@ diagnostic when the portable source nesting limits are exceeded.</p>
 
 
 
+  <a id="GameEventScript_Api_GesProgramBuilder_WithEnumerableHandleTypes_" data-uid="GameEventScript.Api.GesProgramBuilder.WithEnumerableHandleTypes*"></a>
+
+  <h3 id="GameEventScript_Api_GesProgramBuilder_WithEnumerableHandleTypes_System_Collections_Generic_IEnumerable_System_String__" data-uid="GameEventScript.Api.GesProgramBuilder.WithEnumerableHandleTypes(System.Collections.Generic.IEnumerable{System.String})">
+  WithEnumerableHandleTypes(IEnumerable&lt;string&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Tells the compiler which handle types the host enumerates (<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_">Handles(GesHandle?)</a>), so that a
+store read of any other declared type, which reads as Nothing, reports a
+<a class="xref" href="GameEventScript.Api.GesDiagnosticCodes.html#GameEventScript_Api_GesDiagnosticCodes_ValidateHandleTypeNotEnumerable">ValidateHandleTypeNotEnumerable</a> warning in <a class="xref" href="GameEventScript.Api.GesProgramBuilder.html#GameEventScript_Api_GesProgramBuilder_Warnings">Warnings</a>. Without this
+call the compiler does not know and warns about none; each call replaces the previous set.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesProgramBuilder WithEnumerableHandleTypes(IEnumerable&lt;string&gt; names)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>names</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd><p>The handle type names without <code>@</code>.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesProgramBuilder.html">GesProgramBuilder</a></dt>
+    <dd><p>The current builder instance.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">names</code> or one of its elements is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GesProgramBuilder_WithExternalTypeCatalog_" data-uid="GameEventScript.Api.GesProgramBuilder.WithExternalTypeCatalog*"></a>
 
   <h3 id="GameEventScript_Api_GesProgramBuilder_WithExternalTypeCatalog_GameEventScript_Api_IGesExternalTypeCatalog_" data-uid="GameEventScript.Api.GesProgramBuilder.WithExternalTypeCatalog(GameEventScript.Api.IGesExternalTypeCatalog)">
@@ -333,6 +418,108 @@ diagnostic when the portable source nesting limits are exceeded.</p>
 
 
 
+
+
+
+  <a id="GameEventScript_Api_GesProgramBuilder_WithHandleTypes_" data-uid="GameEventScript.Api.GesProgramBuilder.WithHandleTypes*"></a>
+
+  <h3 id="GameEventScript_Api_GesProgramBuilder_WithHandleTypes_System_Collections_Generic_IEnumerable_GameEventScript_Api_GesHandleType__" data-uid="GameEventScript.Api.GesProgramBuilder.WithHandleTypes(System.Collections.Generic.IEnumerable{GameEventScript.Api.GesHandleType})">
+  WithHandleTypes(IEnumerable&lt;GesHandleType&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Declares the handle types the sources may name as <code>@Name</code>, usually from
+<a class="xref" href="GameEventScript.Api.GesSchemaSet.html#GameEventScript_Api_GesSchemaSet_HandleTypes">HandleTypes</a>. A later declaration of the same name replaces an earlier one; the roots of
+attached and keyed types are known through <a class="xref" href="GameEventScript.Api.GesHandleType.html#GameEventScript_Api_GesHandleType_Root">Root</a> and need not be declared separately.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesProgramBuilder WithHandleTypes(IEnumerable&lt;GesHandleType&gt; types)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>types</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a>&gt;</dt>
+    <dd><p>The handle type declarations.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesProgramBuilder.html">GesProgramBuilder</a></dt>
+    <dd><p>The current builder instance.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">types</code> or one of its elements is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesProgramBuilder_WithHandleTypes_" data-uid="GameEventScript.Api.GesProgramBuilder.WithHandleTypes*"></a>
+
+  <h3 id="GameEventScript_Api_GesProgramBuilder_WithHandleTypes_System_Collections_Generic_IEnumerable_GameEventScript_Api_GesHandleType__GameEventScript_Api_GesHandleAccess_" data-uid="GameEventScript.Api.GesProgramBuilder.WithHandleTypes(System.Collections.Generic.IEnumerable{GameEventScript.Api.GesHandleType},GameEventScript.Api.GesHandleAccess)">
+  WithHandleTypes(IEnumerable&lt;GesHandleType&gt;, GesHandleAccess)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Declares handle types as <a class="xref" href="GameEventScript.Api.GesProgramBuilder.html#GameEventScript_Api_GesProgramBuilder_WithHandleTypes_System_Collections_Generic_IEnumerable_GameEventScript_Api_GesHandleType__">WithHandleTypes(IEnumerable&lt;GesHandleType&gt;)</a> does and tells the compiler what
+the sources may do with their stores (specs/Language.md#ownership): a transaction block that writes a type marked
+<a class="xref" href="GameEventScript.Api.GesHandleAccess.html#GameEventScript_Api_GesHandleAccess_ReadOnly">ReadOnly</a> or <a class="xref" href="GameEventScript.Api.GesHandleAccess.html#GameEventScript_Api_GesHandleAccess_Cached">Cached</a> is a <a class="xref" href="GameEventScript.Api.GesDiagnosticCodes.html#GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidVerb">ValidateInvalidVerb</a> error, while a
+block on any other type compiles and the host decides when it runs. The mark applies to the given types, not to
+their roots; a later declaration of a name replaces its mark.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesProgramBuilder WithHandleTypes(IEnumerable&lt;GesHandleType&gt; types, GesHandleAccess access)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>types</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ienumerable-1">IEnumerable</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a>&gt;</dt>
+    <dd><p>The handle type declarations.</p>
+</dd>
+    <dt><code>access</code> <a class="xref" href="GameEventScript.Api.GesHandleAccess.html">GesHandleAccess</a></dt>
+    <dd><p>What the sources may do with the stores of these types.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesProgramBuilder.html">GesProgramBuilder</a></dt>
+    <dd><p>The current builder instance.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">types</code> or one of its elements is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p><code class="paramref">access</code> is no defined value.</p>
+</dd>
+  </dl>
 
 
 
@@ -392,7 +579,7 @@ diagnostic when the portable source nesting limits are exceeded.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

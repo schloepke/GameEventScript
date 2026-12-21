@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesSchemaGenerator | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesSchemaGenerator | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesSchemaGenerator | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesSchemaGenerator | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Generates code and layouts from schemas at build time. Every type reached from the roots is bound once with the given parameters, so a type that several roots share appears once. The generator belongs to build tools and is never part of a game.">
       <link rel="icon" href="../assets/logo.svg">
@@ -538,6 +538,69 @@ binding, since models are never encoded. Every port writes identical text.</p>
 
 
 
+  <a id="GameEventScript_Generator_GesSchemaGenerator_Warnings_" data-uid="GameEventScript.Generator.GesSchemaGenerator.Warnings*"></a>
+
+  <h3 id="GameEventScript_Generator_GesSchemaGenerator_Warnings_GameEventScript_Api_GesSchemaSet_System_Collections_Generic_IReadOnlyList_System_String__GameEventScript_Api_GesSchemaParameters_GameEventScript_Generator_GesSchemaGenerateOptions_" data-uid="GameEventScript.Generator.GesSchemaGenerator.Warnings(GameEventScript.Api.GesSchemaSet,System.Collections.Generic.IReadOnlyList{System.String},GameEventScript.Api.GesSchemaParameters,GameEventScript.Generator.GesSchemaGenerateOptions)">
+  Warnings(GesSchemaSet, IReadOnlyList&lt;string&gt;, GesSchemaParameters, GesSchemaGenerateOptions)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Lists the warnings of a wire generation that <a class="xref" href="GameEventScript.Generator.GesSchemaGenerator.html#GameEventScript_Generator_GesSchemaGenerator_Generate_GameEventScript_Api_GesSchemaSet_System_Collections_Generic_IReadOnlyList_System_String__GameEventScript_Api_GesSchemaParameters_GameEventScript_Generator_GesSchemaGenerateOptions_">Generate(GesSchemaSet, IReadOnlyList&lt;string&gt;, GesSchemaParameters, GesSchemaGenerateOptions)</a> or <a class="xref" href="GameEventScript.Generator.GesSchemaGenerator.html#GameEventScript_Generator_GesSchemaGenerator_GenerateFiles_GameEventScript_Api_GesSchemaSet_System_Collections_Generic_IReadOnlyList_System_String__GameEventScript_Api_GesSchemaParameters_GameEventScript_Generator_GesSchemaGenerateOptions_">GenerateFiles(GesSchemaSet, IReadOnlyList&lt;string&gt;, GesSchemaParameters, GesSchemaGenerateOptions)</a> carries out with
+the same arguments, in root order: <code>generate.clientOwnedStore</code> once for each network whose client owns stores
+when TypeScript is generated, since the TypeScript client holds no objects and answers those stores as an owner
+without objects. Every port lists identical warnings.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static IReadOnlyList&lt;GesGeneratorWarning&gt; Warnings(GesSchemaSet set, IReadOnlyList&lt;string&gt; roots, GesSchemaParameters parameters, GesSchemaGenerateOptions options)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>set</code> <a class="xref" href="GameEventScript.Api.GesSchemaSet.html">GesSchemaSet</a></dt>
+    <dd><p>The schemas.</p>
+</dd>
+    <dt><code>roots</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd><p>The schemas, messages, message sets or networks to generate.</p>
+</dd>
+    <dt><code>parameters</code> <a class="xref" href="GameEventScript.Api.GesSchemaParameters.html">GesSchemaParameters</a></dt>
+    <dd><p>A value for every parameter the roots reach.</p>
+</dd>
+    <dt><code>options</code> <a class="xref" href="GameEventScript.Generator.GesSchemaGenerateOptions.html">GesSchemaGenerateOptions</a></dt>
+    <dd><p>The options of the generation; only the language and the message suffix matter.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Generator.GesGeneratorWarning.html">GesGeneratorWarning</a>&gt;</dt>
+    <dd><p>The warnings, empty when there are none.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>A root is not declared.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Generator.GesGeneratorException.html">GesGeneratorException</a></dt>
+    <dd><p>No root is given.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesSchemaException.html">GesSchemaException</a></dt>
+    <dd><p>A root cannot be bound, for example because a parameter has no value.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Generator_GesSchemaGenerator_WireRoots_" data-uid="GameEventScript.Generator.GesSchemaGenerator.WireRoots*"></a>
 
   <h3 id="GameEventScript_Generator_GesSchemaGenerator_WireRoots_GameEventScript_Api_GesSchemaSet_System_String_" data-uid="GameEventScript.Generator.GesSchemaGenerator.WireRoots(GameEventScript.Api.GesSchemaSet,System.String)">
@@ -598,7 +661,7 @@ binding, since models are never encoded. Every port writes identical text.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

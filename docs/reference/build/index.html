@@ -1,0 +1,720 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>GES build files | Game Event Script</title><link rel="canonical" href="https://gameeventscript.org/docs/reference/build/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon-pixel-duo.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.3.5"/><meta name="generator" content="Starlight v0.42.4"/><meta property="og:title" content="GES build files"/><meta property="og:type" content="article"/><meta property="og:url" content="https://gameeventscript.org/docs/reference/build/"/><meta property="og:locale" content="en"/><meta property="og:description" content="GES build files — Game Event Script documentation."/><meta property="og:site_name" content="Game Event Script"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="GES build files — Game Event Script documentation."/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/_astro/common.C_48xT6o.css"><script type="module" src="/_astro/page.Dwipeu-R.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/" class="site-title sl-flex astro-6rvad3va"><img class="astro-6rvad3va" alt src="/_astro/mark.DsNbRX0k.svg" width="64" height="64"><span class="astro-6rvad3va" translate="no">Game Event Script</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.BuGLwjLu.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"><a href="https://github.com/schloepke/GameEventScript" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div><aside class="ges-development-notice" aria-label="Documentation version" data-pagefind-ignore>Development documentation. Check the <a href="/docs/changelog/">changelog</a> when using a published package.</aside><script type="module">var e=document.querySelector(`.ges-development-notice`);if(e){let t=()=>document.documentElement.style.setProperty(`--ges-notice-height`,`${e.getBoundingClientRect().height}px`);t(),new ResizeObserver(t).observe(e)}</script></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="1ffabmw" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/" class="large astro-rmhv4bp6"><span class="astro-rmhv4bp6">Home</span></a></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Documentation overview</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/language/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Learn the language</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Embed in C#</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/swift/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Embed in Swift</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/schemas/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Schemas</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/handles/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Handles</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/stores/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stores</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/build/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Build files</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Tools</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/tools/downloads/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">CLI installation and downloads</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/csharp-cli/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Game Event Script CLI</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/swift-cli/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Native Swift CLI</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/csharp-syntax/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# Syntax module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/swift-syntax/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift Syntax module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/csharp-generator/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# Generator module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/swift-generator/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift Generator module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/editor-bundles/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Editor packages and syntax highlighting</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Native integration</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/implementations/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# implementation</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/integration/csharp-bridge/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# bridge</span></a></li><li class="astro-rmhv4bp6"><a href="/api/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# API reference</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/implementations/swift/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift implementation</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/integration/swift-bridge/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift bridge</span></a></li><li class="astro-rmhv4bp6"><a href="/api/swift/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift API reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Language and host reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/language/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Game Event Script language specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/syntax/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Syntax module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/inline-assembly/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Inline assembly specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/text/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable text and Unicode semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/numbers/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable number semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/time/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Date and time semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/determinism/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable determinism semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/host-runtime/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Host runtime specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/public-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable public API specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/diagnostics/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable diagnostics specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/message-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Product message JSON V1</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/syntax-highlighting/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Syntax highlighting</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Data formats</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/documents/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES documents</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/schemas/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES schemas and wire format</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/build/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES build files</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Network</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/learn/network/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connect a client and a server</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/network/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES network</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Program formats</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/program-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable program model specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/bytecode/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Bytecode specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/binary-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">`.gesb` binary format specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/assembler-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">`.gesa` assembler format specification</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Conformance</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/markdown-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Conformance Markdown format specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/runner/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Conformance runner specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/python-runner/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Independent Python runner and internal adapters</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/environment/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Conformance environment specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/coverage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable Conformance Coverage</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/cross-language-acceptance/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cross-language conformance acceptance</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Packages and releases</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/distribution/packages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Library packages and releases</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/distribution/platforms/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Platform support and release evidence</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/distribution/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# distribution</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/changelog/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Changelog</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/distribution/performance/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Performance and allocation release checks</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"><a href="https://github.com/schloepke/GameEventScript" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#schema" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Schema</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#paths-and-file-lists" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Paths and file lists</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#variables" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Variables</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#running-a-build" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Running a build</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#run-steps" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Run steps</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#incremental-builds" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Incremental builds</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#output" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Output</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#codes-and-exit-codes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Codes and exit codes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#launches" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Launches</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#command-line" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Command line</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#parameters" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Parameters</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#starting" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Starting</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#stopping" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Stopping</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#watching" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Watching</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#watched-files" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Watched files</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#rounds" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Rounds</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#restarting-processes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Restarting processes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#built-in-schemas" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Built-in schemas</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#gess-own-sources" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">GES’s own sources</span></a></li></ul></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#schema" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Schema</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#paths-and-file-lists" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Paths and file lists</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#variables" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Variables</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#running-a-build" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Running a build</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#run-steps" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Run steps</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#incremental-builds" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Incremental builds</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#output" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Output</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#codes-and-exit-codes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Codes and exit codes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#launches" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Launches</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#command-line" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Command line</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#parameters" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Parameters</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#starting" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Starting</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#stopping" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Stopping</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#watching" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Watching</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#watched-files" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Watched files</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#rounds" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Rounds</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#restarting-processes" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Restarting processes</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#built-in-schemas" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Built-in schemas</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#gess-own-sources" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">GES’s own sources</span></a></li></ul></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">GES build files</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<p>This document owns GES build files: <a href="/docs/reference/documents/">GES documents</a> with the header <code>:Schema(:GesBuild)</code> that describe
+how a project generates schema code, checks documents, compiles scripts, runs external programs and launches its
+processes. It also owns the built-in schemas of the CLIs, through which a build file is checked without <code>--schema</code>.</p>
+<p>A build file is ordinary document data. Its schema is <a href="https://github.com/schloepke/GameEventScript/blob/main/implementation/schemas/build/GesBuild.gess"><code>implementation/schemas/build/GesBuild.gess</code></a>,
+which is normative: every field, constraint and default stated there belongs to this contract. This document explains
+the rules that the schema expresses and those that it cannot. <code>ges build</code> runs a build file’s steps
+(<a href="#running-a-build">Running a build</a>); <code>ges launch</code> builds a launch’s target and runs its processes together
+(<a href="#launches">Launches</a>).</p>
+<div class="expressive-code"><link rel="stylesheet" href="/_astro/ec.w36nc.css"><script type="module" src="/_astro/ec.0vx5m.js"></script><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="gesd"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">:Schema</span><span style="--0:#D6DEEB;--1:#403F53">(:GesBuild)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#80CBC4;--1:#096E72">sets</span><span style="--0:#D6DEEB;--1:#403F53">: [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">set </span><span style="--0:#CAECE6;--1:#8844AE">#wire</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">files</span><span style="--0:#D6DEEB;--1:#403F53">: [</span><span style="--0:#ECC48D;--1:#984E4D">'schemas/Account.gess'</span><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#80CBC4;--1:#096E72">steps</span><span style="--0:#D6DEEB;--1:#403F53">: [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">generate </span><span style="--0:#CAECE6;--1:#8844AE">#clientWire</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">set</span><span style="--0:#D6DEEB;--1:#403F53">: wire, </span><span style="--0:#80CBC4;--1:#096E72">roots</span><span style="--0:#D6DEEB;--1:#403F53">: [</span><span style="--0:#ECC48D;--1:#984E4D">'Account'</span><span style="--0:#D6DEEB;--1:#403F53">], </span><span style="--0:#80CBC4;--1:#096E72">language</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#CAECE6;--1:#8844AE">#typescript</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">output</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'client/src/Account.ts'</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">documents </span><span style="--0:#CAECE6;--1:#8844AE">#data</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">set</span><span style="--0:#D6DEEB;--1:#403F53">: wire, </span><span style="--0:#80CBC4;--1:#096E72">files</span><span style="--0:#D6DEEB;--1:#403F53">: [</span><span style="--0:#ECC48D;--1:#984E4D">'data/*.gesd'</span><span style="--0:#D6DEEB;--1:#403F53">, [</span><span style="--0:#80CBC4;--1:#096E72">optional</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'data/local.gesd'</span><span style="--0:#D6DEEB;--1:#403F53">]]</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">run </span><span style="--0:#CAECE6;--1:#8844AE">#bundle</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">program</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'npm'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">arguments</span><span style="--0:#D6DEEB;--1:#403F53">: [</span><span style="--0:#ECC48D;--1:#984E4D">'run'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#ECC48D;--1:#984E4D">'build'</span><span style="--0:#D6DEEB;--1:#403F53">], </span><span style="--0:#80CBC4;--1:#096E72">directory</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'client'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">after</span><span style="--0:#D6DEEB;--1:#403F53">: [clientWire]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#80CBC4;--1:#096E72">targets</span><span style="--0:#D6DEEB;--1:#403F53">: [</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">target </span><span style="--0:#CAECE6;--1:#8844AE">#default</span><span style="--0:#D6DEEB;--1:#403F53"> {</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">clientWire</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">    </span></span><span style="--0:#D6DEEB;--1:#403F53">bundle</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#D6DEEB;--1:#403F53">  </span></span><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code=":Schema(:GesBuild)sets: [  set #wire, files: [&#x27;schemas/Account.gess&#x27;]]steps: [  generate #clientWire, set: wire, roots: [&#x27;Account&#x27;], language: #typescript, output: &#x27;client/src/Account.ts&#x27;  documents #data, set: wire, files: [&#x27;data/*.gesd&#x27;, [optional: &#x27;data/local.gesd&#x27;]]  run #bundle, program: &#x27;npm&#x27;, arguments: [&#x27;run&#x27;, &#x27;build&#x27;], directory: &#x27;client&#x27;, after: [clientWire]]targets: [  target #default {    clientWire    bundle  }]"><div></div></button></div></figure></div>
+<h2 id="schema">Schema</h2>
+<p>The root <code>:GesBuild</code> holds lists of <code>variables</code>, <code>sets</code>, <code>steps</code>, <code>targets</code> and <code>launches</code> and the file-level
+<code>defaults</code>. Each list entry is a record with a key <code>name</code>, an open <code>:Tag</code> of at most 32 characters, which its block word
+introduces: <code>set #wire</code>, <code>generate #clientWire</code>, <code>target #default</code>. Names are unique per list, <code>steps</code> across all of
+its kinds, and other entries refer to them by bare name, checked by <a href="/docs/reference/schemas/#dependent-fields"><code>name in</code></a> against
+the List they name (<code>document.unknownName</code>, <code>document.duplicateName</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Refers to</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:GesBuild_StepRef</code></td>
+<td>an entry of <code>steps</code></td>
+</tr>
+<tr>
+<td><code>:GesBuild_TargetRef</code></td>
+<td>an entry of <code>targets</code></td>
+</tr>
+<tr>
+<td><code>:GesBuild_SetRef</code></td>
+<td>an entry of <code>sets</code></td>
+</tr>
+</tbody>
+</table>
+<p><code>steps</code> is a List of the union <code>:GesBuild_Step</code> of the step kinds <code>generate</code>, <code>layout</code>, <code>hash</code>, <code>schemas</code>,
+<code>documents</code>, <code>scripts</code>, <code>compile</code>, <code>export</code>, <code>run</code> and <code>copy</code>, whose head words select the alternative. Every step takes
+<code>after</code>, steps that must run first, and <code>systems</code>, the systems (<code>#macos</code>, <code>#linux</code>, <code>#windows</code>) on which it runs; a step
+without <code>systems</code> runs on every system.</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Does</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>generate</code></td>
+<td>generates code of a set, as <code>ges schema generate</code>: <code>language</code>, <code>namespace</code>, the root selection (<code>roots</code>, <code>allRoots</code>, <code>wire</code>, <code>model</code>), the generation options and <code>output</code> or <code>folder</code></td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td>writes the generation layout of a set, as <code>ges schema layout</code></td>
+</tr>
+<tr>
+<td><code>hash</code></td>
+<td>writes the hash of one <code>root</code> of a set</td>
+</tr>
+<tr>
+<td><code>schemas</code></td>
+<td>checks a set</td>
+</tr>
+<tr>
+<td><code>documents</code></td>
+<td>checks documents, against <code>set</code> and optionally <code>stores</code></td>
+</tr>
+<tr>
+<td><code>scripts</code></td>
+<td>checks GES scripts, each file alone or <code>together</code></td>
+</tr>
+<tr>
+<td><code>compile</code></td>
+<td>compiles GES scripts to <code>.gesb</code>, <code>debug</code> information by default</td>
+</tr>
+<tr>
+<td><code>export</code></td>
+<td>exports store documents of a set as <code>ges store export</code> does</td>
+</tr>
+<tr>
+<td><code>run</code></td>
+<td>runs an external <code>program</code> with <code>arguments</code> in <code>directory</code>, with <code>inputs</code> and <code>outputs</code> for incremental builds; <code>checks</code> makes it run under <code>--check</code></td>
+</tr>
+<tr>
+<td><code>copy</code></td>
+<td>copies <code>files</code> from <code>base</code> into <code>folder</code>, optionally emptying it first (<code>clean</code>)</td>
+</tr>
+</tbody>
+</table>
+<p><code>sets</code> name schema sets: <code>files</code>, the <code>with</code> sets they extend and <code>parameters</code>, a Map of the set’s
+<a href="/docs/reference/schemas/#set-parameters">parameters</a>. <code>defaults.generate</code> holds generation options that every <code>generate</code> step takes
+unless it gives its own; targets have no defaults, so a step’s output never depends on the selected target. A <code>target</code> lists the steps it builds in its
+block body and <code>includes</code> other targets. A <code>launch</code> names the target it <code>build</code>s first, its <code>parameters</code> (a
+<code>parameter</code> with an optional <code>default</code>, or a <code>flag</code> with the <code>value</code> it inserts) and the <code>process</code> blocks it starts, each
+with <code>program</code>, <code>arguments</code>, <code>directory</code>, <code>environment</code>, <code>systems</code>, whether it takes the <code>rest</code> of the command line and
+the steps whose changed output <code>restart</code>s it under <code>ges launch --watch</code> (<a href="#watching">Watching</a>).</p>
+<p><code>variables</code> declare per-machine values: <code>variable #godot, environment: 'GODOT', macos: '/Applications/Godot.app'</code>.
+<code>:GesBuild_Local</code>, a Map of variable values, is the schema of an optional local file beside a build file
+(<a href="#variables">Variables</a>).</p>
+<h3 id="paths-and-file-lists">Paths and file lists</h3>
+<p><code>:GesBuild_Path</code> is a path with <code>/</code> separators, relative unless a variable such as <code>{root}</code> makes it absolute, at most
+256 characters; <code>:GesBuild_Text</code> is a text of at most
+1024 characters. File lists (<code>files</code>, <code>inputs</code>) hold <code>:GesBuild_Input</code>, either a path or the marker
+<code>[optional: 'path']</code>, a <code>:GesBuild_Optional</code> record. A path that matches no file is an error when the build runs;
+the marker states that the entry may match nothing, such as a file that only exists after a first run. The marker is
+written as a Map because a block cannot stand inside the List of a labelled value.</p>
+<p>Paths are relative to the build file’s directory and normalized lexically: empty and <code>.</code> segments vanish, <code>..</code> removes
+the segment before it and may lead outside the directory. A segment of a file-list entry may hold the wildcards <code>*</code>, any
+run of characters, and <code>?</code>, one Unicode scalar; the whole segment <code>**</code> matches any number of directories. Names
+compare case-sensitively by Unicode scalars, on every file system. An entry without wildcards names one file, which must
+exist. Expansion walks the directory before the first wildcard segment, never follows symbolic links, matches names
+that begin with <code>.</code> like any other, and returns the files in <a href="/docs/reference/semantics/determinism/#text-order">scalar order</a> of their paths; each file is taken
+once, in the order of the entries, and <code>exclude</code> patterns remove files from the result. An entry that matches nothing is
+<code>build.noMatch</code> unless it is optional, and so is a <code>files</code> list that <code>exclude</code> empties.</p>
+<h3 id="variables">Variables</h3>
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<p>Every <code>:GesBuild_Text</code> and <code>:GesBuild_Path</code> of a build file may name a variable as <code>{name}</code>: the paths and texts of
+sets, steps and launches, file-list entries and <code>exclude</code> patterns included, but not the values of variables, which are
+taken as written, nor other texts such as namespaces. <code>{{</code> and <code>}}</code> write one brace; a <code>{</code> that no name and <code>}</code> follow is
+an ordinary character. A document never reads the environment; <code>ges build</code> replaces the names after reading it. A
+variable’s value is the first of</p>
+<ol>
+<li><code>--set name=value</code>;</li>
+<li>the environment variable that <code>environment</code> names, unless it is unset or blank;</li>
+<li>the entry <code>name</code> of <code>build.local.gesd</code> beside the build file;</li>
+<li>the value for this system: <code>macos</code>, <code>linux</code> or <code>windows</code>;</li>
+<li><code>default</code>.</li>
+</ol>
+<p>The built-in variables are <code>{system}</code> (<code>macos</code>, <code>linux</code> or <code>windows</code>), <code>{architecture}</code> (the architecture of the
+running CLI in the spelling of .NET runtime identifiers: <code>arm64</code> or <code>x64</code>), <code>{exe}</code> (<code>.exe</code> on Windows, empty
+elsewhere) and <code>{root}</code> (the absolute directory of the build file, with <code>/</code> separators); a declaration may not take
+their names (<code>build.duplicateName</code>), nor may <code>--set</code> or <code>build.local.gesd</code> give them. A name that is no variable is
+<code>build.unknownVariable</code> at the text that names it; the texts of a launch’s processes also know its parameters, which
+<code>ges launch</code> replaces (<a href="#launches">Launches</a>). A variable without a value is an error only when a step that runs uses it, through its own texts or the
+sources of its set: <code>build.missingVariable</code> at the text, for instance</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">build.gesd(40,22): error build.missingVariable: 'godot' has no value on linux; set GODOT, add it to build.local.gesd or pass --set godot=….</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="build.gesd(40,22): error build.missingVariable: &#x27;godot&#x27; has no value on linux; set GODOT, add it to build.local.gesd or pass --set godot=…."><div></div></button></div></figure></div>
+<p>A step that its <code>systems</code> skip and a <code>run</code> step that <code>--check</code> skips use nothing, so a Godot path is never needed on a
+Linux CI machine.</p>
+<p><code>build.local.gesd</code> is a document <code>:Schema(:GesBuild_Local)</code> whose <code>variables</code> Map gives Text values by variable name:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="gesd"><code><div class="ec-line"><div class="code"><span style="--0:#C792EA;--1:#8844AE">:Schema</span><span style="--0:#D6DEEB;--1:#403F53">(:GesBuild_Local)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#80CBC4;--1:#096E72">variables</span><span style="--0:#D6DEEB;--1:#403F53">: [</span><span style="--0:#80CBC4;--1:#096E72">godot</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'/opt/godot/Godot_mono'</span><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code=":Schema(:GesBuild_Local)variables: [godot: &#x27;/opt/godot/Godot_mono&#x27;]"><div></div></button></div></figure></div>
+<p>It belongs to one machine, so projects list it in <code>.gitignore</code>. Its document errors stop the build as those of the build
+file do; a name that the build file declares no variable for is <code>build.unknownVariable</code> and a value that is no Text
+<code>build.variableType</code>, at its position in <code>build.local.gesd</code>.</p>
+<h2 id="running-a-build">Running a build</h2>
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">ges build [&lt;build.gesd&gt;] [&lt;target|step&gt; ...] [--check | --plan | --watch] [--keep-going] [--force]</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">          </span></span><span style="--0:#d6deeb;--1:#403f53">[--param [&lt;set&gt;.]&lt;name&gt;=&lt;literal&gt; ...] [--set &lt;name&gt;=&lt;value&gt; ...]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--keep-going] [--force]          [--param [<set>.]<name>=<literal> ...] [--set <name>=<value> ...]"><div></div></button></div></figure></div>
+<p>The build file is the argument that ends in <code>.gesd</code>, otherwise <code>build.gesd</code> in the current directory. Both CLIs run it
+the same way and print the same text, except for durations; <code>dotnet ges</code> prints <code>ges</code> in its plan too.</p>
+<ol>
+<li><strong>Reading.</strong> The document check against <code>:GesBuild</code> runs first and reports its first error as <code>ges document check</code>
+does: <code>path(line,column): error document.code: message</code>.</li>
+<li><strong>Validation.</strong> Then <code>build.local.gesd</code> is read, the variables are replaced, and the build validation reports every
+error below, in file order, as <code>path(line,column): error build.code: message</code>, followed by those of
+<code>build.local.gesd</code>. Any error of these stages stops the build before a step runs. A <code>--set</code> for a name that is no
+declared variable exits with code 2.</li>
+<li><strong>Selection.</strong> Each name is looked up as a target, then as a step: a target selects its members and those of the
+targets it includes, a step itself. Without names the target <code>default</code> is built, or every step if there is none. The
+selection grows by everything its steps depend on. Every variable without a value that a selected step uses is
+<code>build.missingVariable</code>, unless the step does not run here.</li>
+<li><strong>Order.</strong> A step depends on the steps of its <code>after</code>, <code>useSchemas</code> and <code>useModels</code>, and on every other step that
+writes a file one of its inputs matches: a source of its set or of the sets that set builds on, or an entry of its
+<code>files</code> or <code>inputs</code>; a pattern that could match inside a step’s <code>folder</code> counts, and so does a pattern that could
+match an entry of a <code>run</code> step’s <code>outputs</code>, an entry with wildcards counting as the folder before its first wildcard
+segment. Steps run in dependency order, among the steps that are ready the earliest in the file first.</li>
+<li><strong>Parameters.</strong> The parameters of every set a selected step uses must be declared by a source of the set
+(<code>build.unknownParameter</code>), with a literal of the declared kind and unit (<code>build.parameterType</code>): <code>:Number</code>,
+<code>:Percentage</code> or <code>:Quantity(unit)</code>. A set’s values extend those of the sets it builds on. <code>--param name=literal</code>
+overrides the value in every selected set whose sources declare it, <code>--param set.name=literal</code> in that set alone; a
+name that no such set declares, an unknown set or a literal of the wrong kind exits with code 2. A <code>generate</code>,
+<code>layout</code> or <code>hash</code> step passes only the values that its roots reach, model code none; a <code>documents</code> step passes
+every value of its set. <code>ges document check --param name=literal</code> checks its values against the sources of
+<code>--schema</code> with the same codes and exit code.</li>
+<li><strong>Steps.</strong> Each CLI step runs in process as the CLI command its kind names, on the paths of its files relative to the
+current directory; <code>run</code> and <code>copy</code> steps follow <a href="#run-steps">their own rules</a>. A step with <code>systems</code> that excludes
+this system prints <code>skip &lt;kind&gt; &lt;name&gt;: only on &lt;systems&gt;.</code> and counts as skipped. A step whose key is unchanged since
+its last successful run prints <code>&lt;kind&gt; &lt;name&gt;: up to date.</code> instead of running (<a href="#incremental-builds">Incremental builds</a>).</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Runs</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>generate</code></td>
+<td><code>schema generate</code> on the sources of <code>set</code> with the root selection, the options of the step over <code>defaults.generate</code>, <code>--use-schemas</code> of the <code>useSchemas</code> step’s namespace and set, one <code>--use-models &lt;model&gt;=&lt;namespace&gt;</code> per <code>useModels</code> step in the order written, and <code>-o output</code>, or <code>-d folder</code> with <code>--split</code></td>
+</tr>
+<tr>
+<td><code>layout</code></td>
+<td><code>schema layout</code>, printed into <code>output</code></td>
+</tr>
+<tr>
+<td><code>hash</code></td>
+<td><code>schema hash --root root</code>, printed into <code>output</code></td>
+</tr>
+<tr>
+<td><code>schemas</code></td>
+<td><code>schema check</code></td>
+</tr>
+<tr>
+<td><code>documents</code></td>
+<td><code>document check</code> on <code>files</code> with <code>--schema</code> of the set’s sources, <code>--param</code> of every parameter value of the set and <code>--store</code> of <code>stores</code></td>
+</tr>
+<tr>
+<td><code>scripts</code></td>
+<td><code>check</code> on each file, or on all <code>together</code></td>
+</tr>
+<tr>
+<td><code>compile</code></td>
+<td><code>compile</code> of each file into <code>folder</code>, keeping its path below the directory before the pattern’s first wildcard segment, with <code>.gesb</code> instead of its extension; with <code>together</code>, one Program into <code>output</code>; <code>--no-debug</code> when <code>debug</code> is false</td>
+</tr>
+<tr>
+<td><code>export</code></td>
+<td><code>store export</code> into <code>output</code></td>
+</tr>
+</tbody>
+</table>
+<p>A default that does not concern a step’s language or code kind, such as <code>access</code> for TypeScript, is not passed; the same
+option written on the step itself is <code>build.invalidStep</code>.</p>
+<p>A step writes a file only when its content changes. <code>--check</code> writes nothing: every step runs its checks and compares
+what it would write with the files, reporting each difference as <code>error cli.outdated: …</code>; outdated files fail the
+build, and <code>--check</code> implies <code>--keep-going</code>. A <code>run</code> step does not run under <code>--check</code> and prints
+<code>skip run &lt;name&gt;: not run with --check.</code>, unless it says <code>checks: true</code>. <code>--plan</code> runs nothing and prints each step as
+the <code>ges</code> commands it runs, one line each, with an output that a command prints redirected by <code>-o</code> or, for <code>schema hash</code>, <code>&gt;</code>; arguments are quoted for a POSIX shell, and an entry that matches nothing yet is printed as written. A <code>run</code>
+step prints as a shell runs it, its <code>environment</code> entries before the program, in <code>(cd &lt;directory&gt; &amp;&amp; …)</code> when its
+directory is not the current one; a <code>copy</code> step prints <code>copy &lt;name&gt;: &lt;files&gt; [except &lt;patterns&gt;] [below &lt;base&gt;] into &lt;folder&gt;[, cleaning it].</code></p>
+<h3 id="run-steps">Run steps</h3>
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<p>A <code>run</code> step starts <code>program</code> with <code>arguments</code> without a shell, so no argument is split, expanded or quoted. Its working
+directory is <code>directory</code>, by default the build file’s directory; one that does not exist is <code>build.noMatch</code>. Its
+environment is the CLI’s with the <code>environment</code> entries, each written <code>NAME=value</code> (else <code>build.invalidStep</code>), set over
+it. Standard input reads the null device. A <code>program</code> with a directory separator is a path relative to the working
+directory; a bare name is the first executable file of that name in the directories of <code>PATH</code>, on Windows with each
+extension of <code>PATHEXT</code>; none is <code>build.programNotFound</code> at <code>program</code>. On Windows a <code>.cmd</code> or <code>.bat</code> program runs
+through <code>cmd.exe</code>, which interprets <code>"&amp;|&lt;&gt;^%</code> in its arguments whatever their quoting; an argument with one of them is
+<code>build.unsafeArgument</code>. The <code>inputs</code> must match files as every file list does (<code>build.noMatch</code>); they and <code>outputs</code>
+order the build and make up the step’s key (<a href="#incremental-builds">Incremental builds</a>), while <code>ges build</code> checks
+neither what the program reads nor what it writes, and <code>outputs</code> take part in no <code>build.outputConflict</code>.</p>
+<p>The step prints <code>run &lt;name&gt;: &lt;program and arguments&gt;</code> before the program starts. Each line the program writes is
+printed with <code>&lt;name&gt; | </code> before it on the stream it was written to, as soon as it ends: lines end at <code>\n</code>, one <code>\r</code>
+before it is removed, the bytes are read as UTF-8 with replacement characters, and a last line without <code>\n</code> is printed
+when the program ends. An exit code of 0 prints <code>run &lt;name&gt;: done.</code>; any other prints
+<code>run &lt;name&gt;: failed with exit code N.</code> and fails the step; a program ended by a signal reports 128 plus the signal.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">run server: swift build --product DoctrineServer --configuration release</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">server | Building for production...</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">server | Build complete! (41.20s)</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">run server: done.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="run server: swift build --product DoctrineServer --configuration releaseserver | Building for production...server | Build complete! (41.20s)run server: done."><div></div></button></div></figure></div>
+<p>A <code>copy</code> step copies every file of <code>files</code>, less those of <code>exclude</code> and those inside its own <code>folder</code>, into <code>folder</code>.
+Each file keeps its path below <code>base</code>, or without <code>base</code> below the directory before its pattern’s first wildcard
+segment; a file outside <code>base</code> is <code>build.invalidStep</code>, two files on one path <code>build.outputConflict</code>. A file is written
+only when its bytes or its permissions differ, and takes the permissions of its source (of the file a source named as a
+symbolic link points to), so an executable stays executable; symbolic links are never followed. With <code>clean</code>, the files
+and symbolic links in <code>folder</code> that no <code>copy</code> step into the same folder that runs here copies are removed, and then the
+directories that this left empty; the folder must lie inside the build file’s directory and may not be that directory
+itself (<code>build.unsafeClean</code>). Several <code>copy</code> steps may write into one folder, which no other kind of step may write
+into. The step prints <code>copy &lt;name&gt;: N files copied to &lt;folder&gt;[, K removed].</code> or
+<code>copy &lt;name&gt;: &lt;folder&gt; unchanged (N files).</code>; under <code>--check</code> it reports changed and missing files and, with <code>clean</code>, the files it would remove (<code>error cli.outdated: &lt;file&gt; is not copied.</code>).</p>
+<p>Ctrl-C (SIGINT) ends the build at once: the CLI kills the running program with everything it started, removes its
+temporary folder and exits with code 130 without a message.</p>
+<h3 id="incremental-builds">Incremental builds</h3>
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<p><code>ges build</code>, and <code>ges launch</code> when it builds, skip a step whose key equals the key of its last successful run: the step
+prints <code>&lt;kind&gt; &lt;name&gt;: up to date.</code> and counts as done for the steps that depend on it. A step’s key is a SHA-256 digest
+over</p>
+<ul>
+<li>the CLI, its version as <code>--version</code> prints it, and an identity of the program files it runs from: the SHA-256 digest
+of each GameEventScript assembly of <code>dotnet ges</code> (of its executable when it is a native build), and of the <code>ges</code>
+executable, which on Linux may be the build ID its linker derived from the content. So every new version, each of the
+two CLIs and a rebuilt CLI with an unchanged version (a local development build) build with keys of their own. The
+CLI computes the identity once, when the first key needs it; a CLI that cannot read its own files computes no keys,
+and every step runs;</li>
+<li>the step’s kind, name and resolved arguments, with its parameters (also those of <code>--param</code>) and variables (also those
+of <code>--set</code>): for a CLI step the arguments of the commands it runs, as <code>--plan</code> prints them but with paths relative to
+the build file, and the files they write; for a <code>run</code> step its program, arguments, directory and <code>environment</code>
+entries; for a <code>copy</code> step its folder, <code>clean</code> and each file with its destination;</li>
+<li>its input files in scalar order of their paths, each with its content hash and permissions: the sources of its set
+and of the sets that set builds on, for a <code>generate</code> step also those of its <code>useSchemas</code> and <code>useModels</code> steps; the
+files of <code>files</code> less <code>exclude</code>; a <code>run</code> step’s <code>inputs</code>; a <code>copy</code> step’s files;</li>
+<li>its output files with the same: an <code>output</code>; the files of a generated <code>folder</code> that its manifest lists, and the
+manifest; the programs of a <code>compile</code> folder; the destinations of a <code>copy</code> step and, with <code>clean</code>, the files in its
+folder that it would remove; the entries of a <code>run</code> step’s <code>outputs</code> as written, and the files they name: an entry
+with wildcards the files it matches, a directory every file below it but a <code>.ges-build</code> folder. A missing file counts
+as missing.</li>
+</ul>
+<p>An input file that an entry names as a symbolic link (wildcards never reach one) counts as the file it points to, with
+that file’s content hash and permissions, because the step reads that file: a changed target runs the step again. A link
+that points to no file matches nothing, as a missing file does. An output that is a symbolic link, and a symbolic link
+inside an output directory, counts with the path it points to, never followed.</p>
+<p>So a changed or added source, a hand-edited or deleted output and a changed parameter or variable run the step again,
+and a step that reads another step’s outputs runs again when that step changed them. A key covers what the step
+declares: files that a <code>run</code> program reads without listing them in <code>inputs</code> do not count. A <code>run</code> step without <code>inputs</code>
+has no key and always runs. A step whose key cannot be computed, because an entry matches nothing or a file cannot be
+read, runs and reports its error.</p>
+<p>After each step that runs, the build records its key, or forgets the step when it failed or has no key; a step that does
+not run (selected out, skipped for its system or blocked by a failure) keeps its entry. The recorded key holds the
+arguments and input files as they were before the step ran, and the output files as they are after it: an input that
+changes while the step runs (by hand, by another program or by the step itself) runs the step again in the next build or
+<code>--watch</code> round. <code>--force</code> runs every selected step and records its key. <code>--check</code> and <code>--plan</code> neither read nor write
+the keys: <code>--check</code> always compares every step.</p>
+<p>The keys live in <code>.ges-build/state.json</code> beside the build file, which is written atomically after each step that changes
+it, so that an interrupted build keeps the keys of the steps it finished. Before writing, the CLI takes an exclusive lock
+on <code>.ges-build/state.lock</code> (<code>flock</code> on macOS and Linux, a share lock on Windows), reads the state again and changes only
+the entry of that step, keeping the other entries of a state in canonical form as they are then, and holds the lock until
+the new state replaced the old one, so that builds of one build file running at the same time, also of both CLIs, keep
+each other’s steps; when two of them record the same step, the last writer wins. The lock file stays and counts as no
+input or output of any step. Beside it the CLI writes <code>.ges-build/.gitignore</code> with <code>*</code>, which keeps the folder out of version
+control. The state is canonical JSON: an object <code>steps</code> with one entry per step name in scalar order, each a key of 64
+lowercase hexadecimal digits, and <code>version</code> 1, without spaces, ending with a line break:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="json"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">{</span><span style="--0:#7FDBCA;--1:#096E72">"steps"</span><span style="--0:#D6DEEB;--1:#403F53">:{</span><span style="--0:#7FDBCA;--1:#096E72">"types"</span><span style="--0:#D6DEEB;--1:#403F53">:</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">444a1013…</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">,</span><span style="--0:#7FDBCA;--1:#096E72">"wire"</span><span style="--0:#D6DEEB;--1:#403F53">:</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#C789D6;--1:#7C5686">5896029b…</span><span style="--0:#D9F5DD;--1:#111111">"</span><span style="--0:#D6DEEB;--1:#403F53">},</span><span style="--0:#7FDBCA;--1:#096E72">"version"</span><span style="--0:#D6DEEB;--1:#403F53">:</span><span style="--0:#F78C6C;--1:#AA0982">1</span><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="{&quot;steps&quot;:{&quot;types&quot;:&quot;444a1013…&quot;,&quot;wire&quot;:&quot;5896029b…&quot;},&quot;version&quot;:1}"><div></div></button></div></figure></div>
+<p>A state that is not exactly in this form, of another version included, counts as empty as a whole, so that every step
+runs; the entries of steps that the build file no longer declares are dropped. A state that cannot be written prints
+<code>warning cli.io: &lt;path&gt; cannot be written; the steps it misses run again.</code> once, and the build goes on.</p>
+<h3 id="output">Output</h3>
+<p>Standard output carries the header, a line per step and the summary; standard error carries diagnostics, the lines of
+outdated files and the failure summary:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Build build.gesd, target dist: 10 steps.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">schemas check: 2 schemas checked.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">generate wire: 2 files written to out/Wire.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">generate clientWire: out/client/Pose.ts unchanged.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">compile programs: 2 files written to out/programs.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Built target dist: 10 steps done (0.2 s).</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="Build build.gesd, target dist: 10 steps.schemas check: 2 schemas checked.generate wire: 2 files written to out/Wire.generate clientWire: out/client/Pose.ts unchanged.compile programs: 2 files written to out/programs.Built target dist: 10 steps done (0.2 s)."><div></div></button></div></figure></div>
+<p>A second build without changes prints <code>&lt;kind&gt; &lt;name&gt;: up to date.</code> per step and
+<code>Built target dist: 0 steps done, 10 up to date (0.1 s).</code>; the summary counts the steps that ran (<code>done</code>), were up to date
+and were skipped (<code>, K skipped</code>), each part only when it is not zero, apart from <code>done</code>.
+The header names what was selected (<code>target dist</code>, <code>step pin</code>, or <code>all steps</code>); <code>--check</code> says <code>Check</code> and <code>Checked</code>.
+A step line reports what the step did: <code>N schemas checked</code>, <code>N documents checked</code>, <code>N programs checked</code>,
+<code>N files checked as one program</code>, <code>&lt;file&gt; written</code> or <code>unchanged</code>, or for a folder <code>N files written to &lt;folder&gt;[, K removed]</code>
+or <code>&lt;folder&gt; unchanged (N files)</code>, counted over the files of its generation manifest. A failing step prints the
+diagnostics of its commands and <code>&lt;kind&gt; &lt;name&gt;: failed.</code>; the steps that depend on it do not run, and without
+<code>--keep-going</code> neither does any later step. An outdated step prints <code>&lt;kind&gt; &lt;name&gt;: outdated (N files).</code> and the
+<code>cli.outdated</code> lines; it blocks no other step. A failed build ends with</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types), 1 step failed (documents data), 2 steps not run.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="build.gesd: error build.stepFailed: Check failed: 1 step outdated (layout types), 1 step failed (documents data), 2 steps not run."><div></div></button></div></figure></div>
+<h3 id="codes-and-exit-codes">Codes and exit codes</h3>
+<table>
+<thead>
+<tr>
+<th>Code</th>
+<th>Reported for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>build.notFound</code></td>
+<td>a build file that does not exist</td>
+</tr>
+<tr>
+<td><code>build.duplicateName</code></td>
+<td>a target named like a step, a built-in variable name (<code>system</code>, <code>architecture</code>, <code>exe</code>, <code>root</code>), a launch parameter named like an option of <code>ges launch</code> (<code>no-build</code>, <code>watch</code>, <code>help</code>, <code>set</code>, <code>plan</code>, <code>force</code>) or a variable, or declared twice, a process declared twice in a launch</td>
+</tr>
+<tr>
+<td><code>build.unknownVariable</code></td>
+<td>a <code>{name}</code> that no variable declares, a <code>build.local.gesd</code> entry or a <code>--set</code> (exit code 2) for a name that is no declared variable</td>
+</tr>
+<tr>
+<td><code>build.missingVariable</code></td>
+<td>a variable without a value that a step that runs uses</td>
+</tr>
+<tr>
+<td><code>build.variableType</code></td>
+<td>a <code>build.local.gesd</code> value that is no Text</td>
+</tr>
+<tr>
+<td><code>build.invalidStep</code></td>
+<td>a step whose fields do not fit: not exactly one of <code>roots</code>, <code>allRoots</code>, <code>wire</code> and <code>model</code> (<code>generate</code>, <code>layout</code>); not exactly one of <code>output</code> and <code>folder</code> (<code>generate</code>); <code>split</code> with <code>output</code>; <code>documents</code>, <code>stores</code>, <code>bindings</code> or <code>useModels</code> without <code>model</code>; <code>checkedExclusivity</code> or <code>models</code> with <code>model</code>; <code>extendNamespace</code> or <code>imports</code> for another language than Swift; both <code>schemaSet</code> and <code>useSchemas</code>; <code>compile</code> without <code>folder</code>, or with <code>together</code> and without <code>output</code>; an <code>environment</code> entry not written <code>NAME=value</code>; a launch <code>flag</code> without <code>value</code> or with <code>default</code>, a launch <code>parameter</code> with <code>value</code>, more than one process of a launch with <code>rest</code></td>
+</tr>
+<tr>
+<td><code>build.invalidReference</code></td>
+<td><code>useSchemas</code> naming no <code>generate</code> step with a <code>schemaSet</code> of the same language, <code>useModels</code> naming no <code>generate</code> step with <code>model</code> of the same language</td>
+</tr>
+<tr>
+<td><code>build.cycle</code></td>
+<td>a cycle of step dependencies, of sets through <code>with</code> or of targets through <code>includes</code>, at the reference that closes it</td>
+</tr>
+<tr>
+<td><code>build.outputConflict</code></td>
+<td>two steps writing the same file, or one writing into the <code>folder</code> of another, at the later step’s output; copy steps may share folders, <code>run</code> outputs are not checked; two files of one step on one path</td>
+</tr>
+<tr>
+<td><code>build.unsafeClean</code></td>
+<td>a <code>copy</code> with <code>clean</code> into the build file’s directory or outside it</td>
+</tr>
+<tr>
+<td><code>build.unknownTarget</code></td>
+<td>a name that is neither a target nor a step</td>
+</tr>
+<tr>
+<td><code>build.unknownParameter</code></td>
+<td>a parameter that no source of its set declares, or a <code>--param</code> that no selected set declares (in <code>ges document check</code>: no source of <code>--schema</code>)</td>
+</tr>
+<tr>
+<td><code>build.parameterType</code></td>
+<td>a parameter value of another kind or unit than its declaration, here or in <code>ges document check --param</code></td>
+</tr>
+<tr>
+<td><code>build.noMatch</code></td>
+<td>a file-list entry that matches nothing, a <code>files</code> list that <code>exclude</code> empties, a <code>run</code> directory that does not exist</td>
+</tr>
+<tr>
+<td><code>build.programNotFound</code></td>
+<td>a <code>run</code> program that does not exist, is not executable or is not on <code>PATH</code>, or that does not start</td>
+</tr>
+<tr>
+<td><code>build.unsafeArgument</code></td>
+<td>on Windows, an argument with <code>"&amp;|&lt;&gt;^%</code> for a <code>.cmd</code> or <code>.bat</code> program</td>
+</tr>
+<tr>
+<td><code>build.stepFailed</code></td>
+<td>the summary of a build in which a step failed or, with <code>--check</code>, was outdated</td>
+</tr>
+<tr>
+<td><code>build.unknownLaunch</code></td>
+<td>a <code>ges launch</code> name that is no launch (exit code 2)</td>
+</tr>
+<tr>
+<td><code>build.processEnded</code></td>
+<td>the summary of a launch whose process ended with another exit code than 0 or through a signal</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>every selected step is done or skipped, or the plan was printed</td>
+</tr>
+<tr>
+<td>1</td>
+<td>a document or validation error, a failed or outdated step, a missing build file</td>
+</tr>
+<tr>
+<td>2</td>
+<td>a usage error (<code>cli.usage</code>), an unknown target or step, a wrong <code>--param</code>, a <code>--set</code> of no declared variable</td>
+</tr>
+<tr>
+<td>130</td>
+<td>interrupted by SIGINT (Ctrl+C), which ends the CLI and the running program at once; the only end of <code>--watch</code></td>
+</tr>
+</tbody>
+</table>
+<h2 id="launches">Launches</h2>
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">ges launch [&lt;name&gt;] [&lt;build.gesd&gt;] [--no-build | --watch] [--force] [--plan] [--set &lt;name&gt;=&lt;value&gt; ...]</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">           </span></span><span style="--0:#d6deeb;--1:#403f53">[--&lt;parameter&gt; &lt;value&gt; | --&lt;parameter&gt;=&lt;value&gt; | --&lt;flag&gt; ...] [-- &lt;argument&gt; ...]</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="ges launch [<name>] [<build.gesd>] [--no-build | --watch] [--force] [--plan] [--set <name>=<value> ...]           [--<parameter> <value> | --<parameter>=<value> | --<flag> ...] [-- <argument> ...]"><div></div></button></div></figure></div>
+<p><code>ges launch</code> reads and validates the build file as <code>ges build</code> does (stages 1 and 2 of
+<a href="#running-a-build">Running a build</a>), including <code>--set</code>. Without a name it lists the launches, one line each with their
+options (a parameter with a default in brackets), the target they build and the processes they start:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Launches in build.gesd:</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">server: builds contract, starts server.</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">dist [--address &lt;value&gt;]: builds dist, starts client (only on macos).</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="Launches in build.gesd:  server: builds contract, starts server.  dist [--address <value>]: builds dist, starts client (only on macos)."><div></div></button></div></figure></div>
+<p>A name that is no launch is <code>build.unknownLaunch</code> with exit code 2.</p>
+<h3 id="command-line">Command line</h3>
+<p>The build file is the argument that ends in <code>.gesd</code>, otherwise <code>build.gesd</code> in the current directory. <code>--no-build</code>,
+<code>--watch</code>, <code>--force</code>, <code>--plan</code>, <code>--set</code> and <code>--help</code> may stand anywhere before <code>--</code>; the first other argument is the launch’s
+name, and the launch’s parameters follow it: <code>--name value</code> or <code>--name=value</code> for a parameter, <code>--name</code> for a flag. An argument that
+ends in <code>.gesd</code> and directly follows an option <code>--name</code> without <code>=</code> is the value of <code>name</code> when <code>name</code> is a parameter,
+not a flag, of the selected launch and the build file is otherwise determined: by another <code>.gesd</code> argument that follows
+no such option, or by <code>build.gesd</code> in the current directory. Otherwise it is the build file: when nothing else determines
+one (then exactly one such argument may stand), and after a flag or a name that is no parameter of the launch, the
+<code>--name</code> before it then standing alone. When that <code>--name</code> is a parameter of the launch, it has no value, which is a usage
+error that names the build file it became:
+<code>&lt;x.gesd&gt; was taken as the build file, so --&lt;name&gt; has no value; write --&lt;name&gt;=&lt;x.gesd&gt; if it is the value.</code>
+Two build files are a usage error (<code>Specify one build file.</code>). <code>--name=value</code>
+always gives a parameter its value. Every argument after <code>--</code> is passed on as written. A usage error (<code>cli.usage</code>, exit code 2) is an option before the name,
+an argument that is no option, an unknown parameter, a parameter given twice, a flag with a value, a parameter without its
+value, a parameter without <code>default</code> that is not given, and <code>--watch</code> with <code>--plan</code> or <code>--no-build</code>
+(<a href="#watching">Watching</a>).</p>
+<h3 id="parameters">Parameters</h3>
+<p>A <code>parameter</code> takes the text the command line gives, as written, otherwise its <code>default</code>; a <code>flag</code> takes its <code>value</code>
+when it is given, otherwise the empty text. The texts of <code>default</code> and <code>value</code> name variables only; the texts of a
+process (<code>program</code>, <code>arguments</code>, <code>directory</code>, <code>environment</code>) name variables and the launch’s parameters as <code>{name}</code>. An
+argument that is exactly <code>{name}</code> of a parameter whose value is empty is left out, so that a flag inserts or omits an
+argument:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="gesd"><code><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">launch </span><span style="--0:#CAECE6;--1:#8844AE">#server</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">build</span><span style="--0:#D6DEEB;--1:#403F53">: contract, </span><span style="--0:#80CBC4;--1:#096E72">parameters</span><span style="--0:#D6DEEB;--1:#403F53">: [[</span><span style="--0:#80CBC4;--1:#096E72">name</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#CAECE6;--1:#8844AE">#port</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">default</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'47000'</span><span style="--0:#D6DEEB;--1:#403F53">], [</span><span style="--0:#80CBC4;--1:#096E72">name</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#CAECE6;--1:#8844AE">#trace</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">kind</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#CAECE6;--1:#8844AE">#flag</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">value</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'--trace'</span><span style="--0:#D6DEEB;--1:#403F53">]] {</span></div></div><div class="ec-line"><div class="code"><span class="indent">  </span><span style="--0:#CAECE6;--1:#8844AE">process</span><span style="--0:#D6DEEB;--1:#403F53"> </span><span style="--0:#CAECE6;--1:#8844AE">#server</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">program</span><span style="--0:#D6DEEB;--1:#403F53">: </span><span style="--0:#ECC48D;--1:#984E4D">'swift'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#80CBC4;--1:#096E72">arguments</span><span style="--0:#D6DEEB;--1:#403F53">: [</span><span style="--0:#ECC48D;--1:#984E4D">'run'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#ECC48D;--1:#984E4D">'Server'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#ECC48D;--1:#984E4D">'--port'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#ECC48D;--1:#984E4D">'{port}'</span><span style="--0:#D6DEEB;--1:#403F53">, </span><span style="--0:#ECC48D;--1:#984E4D">'{trace}'</span><span style="--0:#D6DEEB;--1:#403F53">]</span></div></div><div class="ec-line"><div class="code"><span style="--0:#D6DEEB;--1:#403F53">}</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="launch #server, build: contract, parameters: [[name: #port, default: &#x27;47000&#x27;], [name: #trace, kind: #flag, value: &#x27;--trace&#x27;]] {  process #server, program: &#x27;swift&#x27;, arguments: [&#x27;run&#x27;, &#x27;Server&#x27;, &#x27;--port&#x27;, &#x27;{port}&#x27;, &#x27;{trace}&#x27;]}"><div></div></button></div></figure></div>
+<p><code>ges launch server --port 47100</code> runs <code>swift run Server --port 47100</code>, <code>ges launch server --trace</code> runs
+<code>swift run Server --port 47000 --trace</code>. A parameter’s name is no option of <code>ges launch</code> (<code>no-build</code>, <code>watch</code>, <code>help</code>,
+<code>set</code>, <code>plan</code>, <code>force</code>) and no variable’s name (<code>build.duplicateName</code>).</p>
+<h3 id="starting">Starting</h3>
+<ol>
+<li>Unless <code>--no-build</code> is given, the launch first builds its <code>build</code> target as <code>ges build &lt;target&gt;</code> does, with its
+output, skipping the steps that are up to date (<a href="#incremental-builds">Incremental builds</a>) unless <code>--force</code> is
+given; a failed build ends the launch with exit code 1 before any process starts (under <code>--watch</code> it keeps
+watching, <a href="#restarting-processes">Restarting processes</a>). A variable without a value that a
+selected step or a process that runs here uses is <code>build.missingVariable</code>.</li>
+<li>The processes whose <code>systems</code> include this system are checked as <code>run</code> steps are: a missing <code>directory</code>
+(<code>build.noMatch</code>), a program that is not found (<code>build.programNotFound</code>), unsafe arguments on Windows
+(<code>build.unsafeArgument</code>). Programs are resolved after the build, so a launch may start what its build made. Any
+error starts no process.</li>
+<li>The launch prints <code>Launch &lt;file&gt;, &lt;name&gt;: N processes.</code> and starts the processes in file order, each after the line
+<code>process &lt;name&gt;: &lt;program and arguments&gt;</code>; a process of another system prints
+<code>skip process &lt;name&gt;: only on &lt;systems&gt;.</code></li>
+<li>Each process runs as a <code>run</code> step does: without a shell, in its <code>directory</code> (by default the build file’s), with its
+<code>environment</code> entries over the CLI’s environment and standard input from the null device. The arguments after <code>--</code>
+follow the arguments of the process marked <code>rest</code>, otherwise those of the first process that runs here. Each line of
+its output is printed with <code>&lt;name&gt; | </code> before it, on the stream it was written to, as for <code>run</code> steps. The processes
+run concurrently, so the lines of different processes interleave with each other and with the CLI’s own lines in
+whatever order they arrive, even when one process waits for another; only the lines of one process keep their order
+on each stream, and they come before the line that reports its end.</li>
+</ol>
+<p>On macOS and Linux each process runs in a process group of its own, so that the terminal’s Ctrl-C reaches only the CLI,
+which forwards it, and a signal reaches everything the process started. On Windows the processes share the CLI’s
+console, which gives each of them Ctrl-C.</p>
+<p><code>--plan</code> runs nothing: it prints the build’s plan (unless <code>--no-build</code>), then each process as <code>process &lt;name&gt;: </code> and
+the line a shell would run, as a <code>run</code> step prints in a plan, and the <code>skip</code> lines.</p>
+<h3 id="stopping">Stopping</h3>
+<p>A launch runs until one of its processes ends, or until the CLI receives Ctrl-C (SIGINT) or SIGTERM; under <code>--watch</code>
+only the signals end it (<a href="#restarting-processes">Restarting processes</a>). Then it stops every
+process together: each process group receives SIGINT, the groups that still run SIGTERM after 5 s and SIGKILL after
+another 5 s; a second Ctrl-C sends SIGKILL at once. The group of a process that ended receives them too, since it may
+hold what that process started, until the CLI sees it empty: from then on its id may name another process group, so the
+CLI never signals it again. Ended processes that nobody has reaped, as in a container whose first process reaps none, do
+not keep a group. The launch waits until every process and the other members of its group have ended (after
+SIGKILL only for the processes) and at most 1 s more for their output. On Windows the processes receive no signal: after
+a Ctrl-C they have 10 s before their process trees are killed, and when a process ends, the trees of the others are
+killed at once.</p>
+<p>The process that ended prints <code>process &lt;name&gt;: ended with exit code N.</code>, on standard output for 0 and on standard error
+otherwise, or <code>process &lt;name&gt;: ended by signal S.</code> on standard error, once its output has ended; then each other process
+prints <code>process &lt;name&gt;: stopped.</code> in file order. A launch whose process ended with another exit code than 0 or through a
+signal ends with</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">build.gesd: error build.processEnded: Launch local stopped: process server ended with exit code 3.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="build.gesd: error build.processEnded: Launch local stopped: process server ended with exit code 3."><div></div></button></div></figure></div>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Launch build.gesd, local: 2 processes.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">process server: swift run DoctrineServer</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">process client: /Applications/Godot_mono.app/Contents/MacOS/Godot --path Clients/Godot -- --connect 127.0.0.1:47000</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">server | Listening on 127.0.0.1:47000</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">client | Godot Engine v4.3.stable.mono.official</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">process client: ended with exit code 0.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">server | Stopping</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">process server: stopped.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="Launch build.gesd, local: 2 processes.process server: swift run DoctrineServerprocess client: /Applications/Godot_mono.app/Contents/MacOS/Godot --path Clients/Godot -- --connect 127.0.0.1:47000server | Listening on 127.0.0.1:47000client | Godot Engine v4.3.stable.mono.officialprocess client: ended with exit code 0.server | Stoppingprocess server: stopped."><div></div></button></div></figure></div>
+<table>
+<thead>
+<tr>
+<th>Exit code</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td>the process that ended exited with 0, no process runs on this system, or the launches or the plan were printed</td>
+</tr>
+<tr>
+<td>N</td>
+<td>the process that ended exited with N</td>
+</tr>
+<tr>
+<td>1</td>
+<td>a signal ended the process; a document or validation error, a failed build, a process that cannot start</td>
+</tr>
+<tr>
+<td>2</td>
+<td>a usage error (<code>cli.usage</code>), an unknown launch, a <code>--set</code> of no declared variable</td>
+</tr>
+<tr>
+<td>130</td>
+<td>stopped by SIGINT (Ctrl+C)</td>
+</tr>
+<tr>
+<td>143</td>
+<td>stopped by SIGTERM</td>
+</tr>
+</tbody>
+</table>
+<h2 id="watching">Watching</h2>
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<p><code>ges build --watch</code> and <code>ges launch --watch</code> keep running after the first build and build again when files change, until
+SIGINT (or, for a launch, SIGTERM). <code>ges build --watch</code> does not go with <code>--check</code> or <code>--plan</code>, <code>ges launch --watch</code> not
+with <code>--plan</code> or <code>--no-build</code>; each is a usage error (<code>cli.usage</code>, exit code 2).</p>
+<h3 id="watched-files">Watched files</h3>
+<p>The watch covers the input files of the selected steps that run here (for a launch, the steps of its <code>build</code> target):
+the sources of a step’s set and of the sets it builds on, for a <code>generate</code> step also those of its <code>useSchemas</code> and
+<code>useModels</code> steps; the files of <code>files</code> less <code>exclude</code>; a <code>run</code> step’s <code>inputs</code>; a <code>copy</code> step’s files. Each entry is
+expanded again when a directory that holds a watched file, or one of its parents up to the build file’s directory,
+changed its modification time, and at least every 2 s, so a new file that an entry matches and a removed one count as
+changes; the polls between compare the files of the last expansion. Files that a selected step writes are not watched:
+an <code>output</code>, anything inside a <code>folder</code>, an entry of a <code>run</code> step’s <code>outputs</code> (a file it names, or the files below it,
+or the files a pattern with wildcards matches), and nothing in <code>.ges-build</code>. So a build’s own outputs never start
+another build, and a step that reads another step’s outputs builds again as that step’s dependent. A <code>run</code> step without
+<code>inputs</code> has nothing to watch. The build file and <code>build.local.gesd</code> beside it are watched too.</p>
+<p>Both CLIs poll: every 250 ms they check whether those directories changed and compare each watched file’s size,
+modification time and permissions with the previous poll and, when size or time differ, its SHA-256, so that a file
+written with the same content is no change. A changed hash, changed permissions, a new file and a removed file are
+changes; a file that cannot be read counts as missing. An input named as a symbolic link is watched as the file it
+finally points to, as its key counts it (<a href="#incremental-builds">Incremental builds</a>): a changed target and a link pointed
+to another file are changes, and a link that points to nothing counts as a removed file. A change settles once 200 ms
+pass without another; the changes until then form one round. Changes made while a round builds or restarts are found by
+the next poll and form the next round. Polling needs no file-system events and behaves alike on every system.</p>
+<h3 id="rounds">Rounds</h3>
+<p>A settled change prints the first changed file in scalar order, as the CLI shows paths, and the number of the others:</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">watch: notes.txt and 1 more file changed, rebuilding.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="watch: notes.txt and 1 more file changed, rebuilding."><div></div></button></div></figure></div>
+<p>The round builds the steps that read a changed file, the steps that depend on them, and, after a failed round, the steps
+of that round again, in build order, with the usual header, step lines and summary; the header keeps the title of the
+selection and counts these steps (<code>Build build.gesd, target default: 2 steps.</code>). Steps that are up to date print so
+(<a href="#incremental-builds">Incremental builds</a>). A failed build prints its errors and keeps watching. After the first build
+and after each round, a launch after starting or restarting its processes, the CLI prints <code>watch: waiting for changes.</code>
+on standard output.</p>
+<p>A change of the build file or of <code>build.local.gesd</code> prints <code>watch: build.gesd changed, reloading.</code> and reads the file
+again with the same command line, through stages 1 to 3 and the parameters of <a href="#running-a-build">Running a build</a> or, for
+a launch, <a href="#parameters">Parameters</a>; then the whole selection builds, skipping what is up to date. A file with errors
+prints them as at the start, then on standard error</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">watch: build.gesd has errors; the previous version stays in use.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="watch: build.gesd has errors; the previous version stays in use."><div></div></button></div></figure></div>
+<p>and the previous file, selection and processes stay until the next change.</p>
+<p><code>ges build --watch</code> ends only through SIGINT, at once and with exit code 130 as an interrupted build does: a running
+program is killed with everything it started.</p>
+<h3 id="restarting-processes">Restarting processes</h3>
+<p><code>ges launch --watch</code> builds its target and starts its processes as <a href="#starting">Starting</a> describes; when that first build
+fails or a program is missing, it keeps watching and starts the processes after the next successful build. After each
+later successful build a process restarts when one of its <code>restart</code> steps changed its output in that build, or in a
+failed build since the process last started. A step changed its output when it ran, was not up to date, and the files it
+writes differ afterwards: its <code>output</code>, the files in its <code>folder</code>, the entries of a <code>run</code> step’s <code>outputs</code>; a <code>run</code> step
+without <code>outputs</code> that ran counts as changed, while <code>schemas</code>, <code>documents</code> and <code>scripts</code> steps write nothing and restart
+no process. After a reload a process also restarts when its program, arguments, directory or environment changed; a
+process the file no longer declares stops and prints <code>process &lt;name&gt;: stopped.</code>, and a new one starts. A failed build
+restarts nothing, and the processes keep running.</p>
+<p>Each process to restart prints <code>process &lt;name&gt;: restarting.</code>; they stop together as in <a href="#stopping">Stopping</a> (SIGINT,
+SIGTERM after 5 s, SIGKILL after another 5 s), and then start again in file order, each after its
+<code>process &lt;name&gt;: &lt;program and arguments&gt;</code> line. Under <code>--watch</code> a process that ends by itself prints
+<code>process &lt;name&gt;: ended with exit code N.</code> (or <code>ended by signal S.</code>) as usual, but the others keep running and no
+<code>build.processEnded</code> follows; it starts again when a step of its <code>restart</code> changes its output. SIGINT and SIGTERM stop
+every process as <a href="#stopping">Stopping</a> describes, printing <code>process &lt;name&gt;: stopped.</code> for each that still ran, and end
+the launch with 130 or 143; a build that runs then is cancelled first, its program killed with everything it started.</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">watch: waiting for changes.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">watch: Contract/Schemas/Unit.gess changed, rebuilding.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Build build.gesd, target local: 2 steps.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">generate serverWire: 1 file written to Server/Generated/Wire.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">export views: Views/export/ui.json written.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">Built target local: 2 steps done (0.4 s).</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">process server: restarting.</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">server | Stopping</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">process server: swift run DoctrineServer</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">watch: waiting for changes.</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="watch: waiting for changes.watch: Contract/Schemas/Unit.gess changed, rebuilding.Build build.gesd, target local: 2 steps.generate serverWire: 1 file written to Server/Generated/Wire.export views: Views/export/ui.json written.Built target local: 2 steps done (0.4 s).process server: restarting.server | Stoppingprocess server: swift run DoctrineServerwatch: waiting for changes."><div></div></button></div></figure></div>
+<h2 id="built-in-schemas">Built-in schemas</h2>
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<p>The CLIs embed GES’s own schemas, today only <code>:GesBuild</code> with its <code>:GesBuild_…</code> types, as generated models whose
+schema set holds the source text. A document header <code>:Schema(:Name)</code> resolves:</p>
+<ol>
+<li>from the schema set of <code>--schema</code>, if it declares the name;</li>
+<li>otherwise from the built-in schemas, an ordered list of providers, each a name and its embedded set. A name that two
+providers declare is <code>schema.ambiguousName</code>.</li>
+</ol>
+<p>A name that neither declares behaves as before: with <code>--schema</code> it is <code>schema.unknownName</code>, without it the document is
+only read. <code>document check</code>, <code>document format</code> (also with <code>--blocks</code>) and the console’s <code>:show</code> use the built-in
+schemas, so <code>ges document check build.gesd</code> checks a build file without <code>--schema</code>. A later schema library becomes one
+more provider without changing this resolution.</p>
+<p><code>ges schema builtin</code> lists the providers by name; <code>ges schema builtin &lt;Name&gt;</code> prints the source of the provider of that
+name, or of the provider that declares the schema <code>Name</code>, so that other tools can generate their own models from it.
+An unknown name is <code>schema.unknownName</code> with exit code 1.</p>
+<h3 id="gess-own-sources">GES’s own sources</h3>
+<p>Only GES’s own schemas may declare <a href="/docs/reference/schemas/#reserved-names">reserved names</a>, which begin with <code>Ges</code> and an
+uppercase letter. The Runtime reads a schema set as GES’s own only through an internal entry point (C#
+<code>GesSchemaSet.ParseBuiltin</code>, Swift <code>@_spi(Builtin) GesSchemaSet(builtinSources:)</code>), which the code generated for a
+built-in set calls; no public API or CLI option selects it. A CLI reads sources from files as GES’s own when every
+source’s text, with CRLF read as LF, equals an embedded source of a provider. So <code>ges schema check GesBuild.gess</code> and
+<code>--schema GesBuild.gess</code> accept the shipped file, while any changed copy is checked as a foreign schema and reports
+<code>schema.reservedName</code>.</p>
+<p>The generated models live in <code>implementation/csharp/GameEventScript.Tool/src/Generated/Build</code> and
+<code>implementation/swift/GameEventScriptTool/Sources/GameEventScriptTool/Generated/Build</code>, generated with</p>
+<div class="expressive-code"><figure class="frame not-content"><figcaption class="header"></figcaption><pre data-language="text"><code><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">ges schema generate GesBuild.gess --model build --documents --schemas GesBuildSchemas --access internal \</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">--language csharp --namespace GameEventScript.Tool.Build -d &lt;C# folder&gt; --split file</span></div></div><div class="ec-line"><div class="code"><span style="--0:#d6deeb;--1:#403f53">ges schema generate GesBuild.gess --model build --documents --schemas GesBuildSchemas --access internal \</span></div></div><div class="ec-line"><div class="code"><span class="indent"><span style="--0:#d6deeb;--1:#403f53">  </span></span><span style="--0:#d6deeb;--1:#403f53">--language swift --namespace Build -d &lt;Swift folder&gt; --split file</span></div></div></code></pre><div class="copy"><div aria-live="polite"></div><button title="Copy to clipboard" data-copied="Copied!" data-code="ges schema generate GesBuild.gess --model build --documents --schemas GesBuildSchemas --access internal \  --language csharp --namespace GameEventScript.Tool.Build -d <C# folder> --split fileges schema generate GesBuild.gess --model build --documents --schemas GesBuildSchemas --access internal \  --language swift --namespace Build -d <Swift folder> --split file"><div></div></button></div></figure></div>
+<p>A native test in each CLI’s test project generates both folders in process and requires them current;
+<code>scripts/compare-schema-generation.py</code> requires both CLIs to find them current. After a change of <code>GesBuild.gess</code> the
+CLIs no longer recognize the changed source as their own, so the folders are regenerated by running the C# Tool test
+<code>TheEmbeddedBuildModelsAreCurrent</code> or the Swift Tool test <code>testTheEmbeddedBuildModelsAreCurrent</code> with
+<code>GES_UPDATE_BUILTIN_SCHEMAS=1</code>.</p>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"><a href="https://github.com/schloepke/GameEventScript/edit/main/specs/Build.md" class="sl-flex print:hidden astro-qlekgd3o"><svg aria-hidden="true" class="astro-qlekgd3o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/docs/reference/schemas/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">GES schemas and wire format</span></span></a><a href="/docs/learn/network/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Connect a client and a server</span></span></a></div></footer><script type="module" src="/_astro/DocsFooter.astro_astro_type_script_index_0_lang.BnfRB8VC.js"></script></div></div></main></div></div></div></div></body></html>

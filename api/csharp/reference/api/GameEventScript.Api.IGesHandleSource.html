@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Interface IGesHandleSource | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Interface IGesHandleSource | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="A native source a host owns a handle type through (specs/HostRuntime.md#sources): it reads the objects as an authoritative  and takes the changes the host&#39;s transaction blocks commit. Register it with ; a read-only native source is a plain authoritative resolver registered with .">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.IGesHandleSource">
+
+
+
+  <h1 id="GameEventScript_Api_IGesHandleSource" data-uid="GameEventScript.Api.IGesHandleSource" class="text-break">
+Interface IGesHandleSource  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>A native source a host owns a handle type through (specs/HostRuntime.md#sources): it reads the objects as an
+authoritative <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a> and takes the changes the host's transaction blocks commit.
+Register it with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleSource_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleSource_">WithHandleSource(GesHandleType, IGesHandleSource)</a>; a read-only native source is a plain authoritative
+resolver registered with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithHandleResolver_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleResolver_">WithHandleResolver(GesHandleType, IGesHandleResolver)</a>.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public interface IGesHandleSource : IGesHandleResolver</code></pre>
+  </div>
+
+
+
+
+
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Resolve_GameEventScript_Api_GesHandleResolveCall_">IGesHandleResolver.Resolve(GesHandleResolveCall)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_ResolveRef_GameEventScript_Api_GesHandle_">IGesHandleResolver.ResolveRef(GesHandle)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_">IGesHandleResolver.Handles(GesHandle)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Handles_GameEventScript_Api_GesHandle_System_String_">IGesHandleResolver.Handles(GesHandle, string)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Enumerate_GameEventScript_Api_GesHandle_">IGesHandleResolver.Enumerate(GesHandle)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_ResolveMany_GameEventScript_Api_GesHandleResolveBatch_">IGesHandleResolver.ResolveMany(GesHandleResolveBatch)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Contains_GameEventScript_Api_GesHandle_">IGesHandleResolver.Contains(GesHandle)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_ResolveCurrent_GameEventScript_Api_GesHandleResolveBatch_GameEventScript_Api_IGesHandleWaiter_">IGesHandleResolver.ResolveCurrent(GesHandleResolveBatch, IGesHandleWaiter)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_WatchesChanged_GameEventScript_Api_GameEventScriptHost_">IGesHandleResolver.WatchesChanged(GameEventScriptHost)</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_HasViews">IGesHandleResolver.HasViews</a>
+    </div>
+    <div>
+      <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Authority">IGesHandleResolver.Authority</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_IGesHandleSource_Commit_" data-uid="GameEventScript.Api.IGesHandleSource.Commit*"></a>
+
+  <h3 id="GameEventScript_Api_IGesHandleSource_Commit_System_Collections_Generic_IReadOnlyList_GameEventScript_Api_GesHandleChange__" data-uid="GameEventScript.Api.IGesHandleSource.Commit(System.Collections.Generic.IReadOnlyList{GameEventScript.Api.GesHandleChange})">
+  Commit(IReadOnlyList&lt;GesHandleChange&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Takes the changes one committed transaction block made to this source's type, in key order, each with its new
+state. The host calls it on its serial path after the block passed every rule and the storage limit, and before
+it logs the transaction. Afterwards the source reads the changes; it reports none of them again. Throwing rejects
+the block with <code>#sourceFailed</code>, and the host changes nothing. A block writes the types of at most one
+source; one that writes several is rejected with <code>#severalSources</code> before any call.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">void Commit(IReadOnlyList&lt;GesHandleChange&gt; changes)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>changes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Api.GesHandleChange.html">GesHandleChange</a>&gt;</dt>
+    <dd><p>The changes; valid only during this invocation.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

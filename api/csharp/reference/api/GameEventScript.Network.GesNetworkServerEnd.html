@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesNetworkServerEnd | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesNetworkServerEnd | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesNetworkServerEnd | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesNetworkServerEnd | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The server end of a session: it accepts clients from an acceptor, owns one server connection per client and drives all of them from . Clients have stable end-local ids. Publishes and ticks reach every client. One caller at a time; not thread-affine.">
       <link rel="icon" href="../assets/logo.svg">
@@ -146,8 +146,8 @@ every client. One caller at a time; not thread-affine.</p>
 
   <a id="GameEventScript_Network_GesNetworkServerEnd__ctor_" data-uid="GameEventScript.Network.GesNetworkServerEnd.#ctor*"></a>
 
-  <h3 id="GameEventScript_Network_GesNetworkServerEnd__ctor_GameEventScript_Api_GesBoundNetwork_GameEventScript_Network_IGesNetworkAcceptor_GameEventScript_Api_IGesClock_System_Boolean_" data-uid="GameEventScript.Network.GesNetworkServerEnd.#ctor(GameEventScript.Api.GesBoundNetwork,GameEventScript.Network.IGesNetworkAcceptor,GameEventScript.Api.IGesClock,System.Boolean)">
-  GesNetworkServerEnd(GesBoundNetwork, IGesNetworkAcceptor, IGesClock, bool)
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd__ctor_GameEventScript_Api_GesBoundNetwork_GameEventScript_Network_IGesNetworkAcceptor_GameEventScript_Api_IGesClock_System_Boolean_System_Int32_" data-uid="GameEventScript.Network.GesNetworkServerEnd.#ctor(GameEventScript.Api.GesBoundNetwork,GameEventScript.Network.IGesNetworkAcceptor,GameEventScript.Api.IGesClock,System.Boolean,System.Int32)">
+  GesNetworkServerEnd(GesBoundNetwork, IGesNetworkAcceptor, IGesClock, bool, int)
   
   </h3>
 
@@ -156,7 +156,7 @@ every client. One caller at a time; not thread-affine.</p>
   <div class="markdown level1 conceptual"></div>
 
   <div class="codewrapper">
-    <pre><code class="lang-csharp hljs">public GesNetworkServerEnd(GesBoundNetwork network, IGesNetworkAcceptor acceptor, IGesClock clock, bool subscribeAll = true)</code></pre>
+    <pre><code class="lang-csharp hljs">public GesNetworkServerEnd(GesBoundNetwork network, IGesNetworkAcceptor acceptor, IGesClock clock, bool subscribeAll = true, int maxSuspended = 256)</code></pre>
   </div>
 
   <h4 class="section">Parameters</h4>
@@ -173,6 +173,10 @@ every client. One caller at a time; not thread-affine.</p>
     <dt><code>subscribeAll</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
     <dd><p>Whether every connected client is subscribed to every topic the server publishes.</p>
 </dd>
+    <dt><code>maxSuspended</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>How many suspended clients the end keeps for their resume window (specs/Network.md#resuming); beyond it the client
+suspended longest ends with <code>network.notResumed</code>. The default is 256.</p>
+</dd>
   </dl>
 
 
@@ -187,6 +191,9 @@ every client. One caller at a time; not thread-affine.</p>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
     <dd><p>An argument is null.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p><code class="paramref">maxSuspended</code> is negative.</p>
 </dd>
   </dl>
 
@@ -235,7 +242,7 @@ every client. One caller at a time; not thread-affine.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the number of clients the end holds, connecting or connected.</p>
+  <div class="markdown level1 summary"><p>Gets the number of clients the end holds, connecting, connected or suspended.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -332,7 +339,7 @@ every client. One caller at a time; not thread-affine.</p>
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the earliest deadline of all clients, now while a send, publish, tick or close outside a poll left packets
-for the next poll; long.MaxValue without clients.</p>
+for the next poll, or the next end of a lease (<a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_AddLeases_GameEventScript_Api_GesLeases_">AddLeases(GesLeases)</a>); long.MaxValue without clients and leases.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -360,8 +367,95 @@ for the next poll; long.MaxValue without clients.</p>
 
 
 
+  <a id="GameEventScript_Network_GesNetworkServerEnd_StoreListener_" data-uid="GameEventScript.Network.GesNetworkServerEnd.StoreListener*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_StoreListener" data-uid="GameEventScript.Network.GesNetworkServerEnd.StoreListener">
+  StoreListener
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the listener an owner host registers with <a class="xref" href="GameEventScript.Api.GesHostBuilder.html#GameEventScript_Api_GesHostBuilder_WithStoreListener_System_String_GameEventScript_Api_IGesStoreListener_">WithStoreListener(string, IGesStoreListener)</a> for each store the
+server owns: it pushes each commit's or report's changes to all clients in one round, as each client's
+<a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_StoreListener">StoreListener</a> would push what that client's store subscriptions cover, but resolving,
+checking, encoding and hashing each changed entry once for the clients whose resolve calls see the same inputs
+(specs/Network.md#push-work).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public IGesStoreListener StoreListener { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.IGesStoreListener.html">IGesStoreListener</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <h2 class="section" id="methods">Methods
 </h2>
+
+
+  <a id="GameEventScript_Network_GesNetworkServerEnd_AddLeases_" data-uid="GameEventScript.Network.GesNetworkServerEnd.AddLeases*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_AddLeases_GameEventScript_Api_GesLeases_" data-uid="GameEventScript.Network.GesNetworkServerEnd.AddLeases(GameEventScript.Api.GesLeases)">
+  AddLeases(GesLeases)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Enforces leases on every client (specs/Network.md#leases): the end serves the lease type's store, when the network lists
+it, in place of a call of <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_Own_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleResolver_System_Int32_GameEventScript_Api_GameEventScriptHost_">Own(GesHandleType, IGesHandleResolver, int, GameEventScriptHost?)</a>, opens one session per client when it connects, keeps it
+while the client is suspended and resumed, closes it when the client leaves, releases its leases when its party values
+change, decides the clients' requests for leases, pushes every lease that begins or ends, refuses a change request against
+another session's lease with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Leased">Leased</a>, and calls <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Advance">Advance()</a> in each
+poll. <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_StoreListener">StoreListener</a> passes the removed entries of the leased type on. Clients connected already get a session at once.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void AddLeases(GesLeases leases)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>leases</code> <a class="xref" href="GameEventScript.Api.GesLeases.html">GesLeases</a></dt>
+    <dd><p>The leases, with the clock of the end; they serve until the end is disposed.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">leases</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The server owns no store of the leased type, the end has leases of the type or a client's connection has another source for
+its store already, or the network declares the type differently; nothing changes.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.objectdisposedexception">ObjectDisposedException</a></dt>
+    <dd><p>The end is disposed.</p>
+</dd>
+  </dl>
+
 
 
   <a id="GameEventScript_Network_GesNetworkServerEnd_BeginTick_" data-uid="GameEventScript.Network.GesNetworkServerEnd.BeginTick*"></a>
@@ -446,7 +540,8 @@ for the next poll; long.MaxValue without clients.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Closes the connections of all clients.</p>
+  <div class="markdown level1 summary"><p>Closes the connections of all clients. This only queues the close packets, which the next poll sends: poll once more
+before disposing the end.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -458,6 +553,45 @@ for the next poll; long.MaxValue without clients.</p>
   <dl class="parameters">
     <dt><code>detail</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
     <dd><p>The detail sent to the clients.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkServerEnd_Close_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Close*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_Close_System_String_System_Boolean_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Close(System.String,System.Boolean)">
+  Close(string, bool)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Closes the connections of all clients; with <code class="paramref">reconnect</code> it closes them with <code>network.restarting</code>
+instead of <code>network.closed</code>, so that client ends with a reconnect policy connect again
+(specs/Network.md#reconnecting), for example to a restarted server. The next poll sends the close packets, as with
+<a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Close_System_String_">Close(string)</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Close(string detail, bool reconnect)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>detail</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The detail sent to the clients.</p>
+</dd>
+    <dt><code>reconnect</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the clients should connect again.</p>
 </dd>
   </dl>
 
@@ -524,7 +658,7 @@ for the next poll; long.MaxValue without clients.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Releases every client's transport once the packets already handed to it have left, and the acceptor.</p>
+  <div class="markdown level1 summary"><p>Releases every client's transport once the packets already handed to it have left, and the acceptor, and ends the clients' store subscriptions and lease sessions.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -626,6 +760,108 @@ state names it, a subscribed client that has not receives it.</p>
 
 
 
+  <a id="GameEventScript_Network_GesNetworkServerEnd_LeaseSession_" data-uid="GameEventScript.Network.GesNetworkServerEnd.LeaseSession*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_LeaseSession_System_Int32_GameEventScript_Api_GesHandleType_" data-uid="GameEventScript.Network.GesNetworkServerEnd.LeaseSession(System.Int32,GameEventScript.Api.GesHandleType)">
+  LeaseSession(int, GesHandleType)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the session of a client in the leases of a type, for <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_MayChange_GameEventScript_Api_GesHandle_System_Int64_">MayChange(GesHandle, long)</a>, <a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Check_GameEventScript_Api_GesChangeRequest_System_Int64_">Check(GesChangeRequest, long)</a> and the like.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long LeaseSession(int client, GesHandleType type)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>client</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The end-local client id.</p>
+</dd>
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The lease type.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The number of the session; 0 before the client is connected, once it closed and without leases of the type.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>No client has the id.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Network_GesNetworkServerEnd_PollValues_" data-uid="GameEventScript.Network.GesNetworkServerEnd.PollValues*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_PollValues__1___0__" data-uid="GameEventScript.Network.GesNetworkServerEnd.PollValues``1(``0@)">
+  PollValues&lt;THandler&gt;(ref THandler)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Polls the end as <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Poll__1___0__">Poll&lt;THandler&gt;(ref THandler)</a> does and hands the handler each message decoded, for code that serves any
+network without generated types (specs/Network.md#decoded-messages). The events and their order are the same. A message
+whose bytes do not decode as its route's root closes that client with the detail <code>undecodable Root</code>
+(<code>undecodable :Root</code> for a schema) and never reaches the handler. Decoding allocates for every message.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void PollValues&lt;THandler&gt;(ref THandler handler) where THandler : IGesNetworkValueHandler</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handler</code> <span class="xref">THandler</span></dt>
+    <dd><p>The handler of the events and values.</p>
+</dd>
+  </dl>
+
+
+  <h4 class="section">Type Parameters</h4>
+  <dl class="parameters">
+    <dt><code>THandler</code></dt>
+    <dd><p>The handler type.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.objectdisposedexception">ObjectDisposedException</a></dt>
+    <dd><p>The end is disposed.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The handler polls the end again.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Network_GesNetworkServerEnd_Poll_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Poll*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkServerEnd_Poll__1___0__" data-uid="GameEventScript.Network.GesNetworkServerEnd.Poll``1(``0@)">
@@ -686,7 +922,8 @@ never calls the handler outside this call.</p>
   </h3>
 
   <div class="markdown level1 summary"><p>Publishes a state on a topic the server publishes to every subscribed client. In an open tick a latest state is
-a member of it.</p>
+a member of it. The end keeps the state as the topic's last one; for a reliable topic each client whose
+subscription starts later receives it (<a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Subscribe_System_Int32_System_Int32_">Subscribe(int, int)</a>), until <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Unpublish_System_Int32_">Unpublish(int)</a>.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -761,6 +998,105 @@ are skipped.</p>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
     <dd><p>No client has the id.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The client is not connecting.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Network_GesNetworkServerEnd_RemoteAddress_" data-uid="GameEventScript.Network.GesNetworkServerEnd.RemoteAddress*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_RemoteAddress_System_Int32_" data-uid="GameEventScript.Network.GesNetworkServerEnd.RemoteAddress(System.Int32)">
+  RemoteAddress(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the address of a client's transport (specs/Network.md#client-addresses), from its
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Connecting">Connecting</a> event until the handler of its
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ClientDisconnected">ClientDisconnected</a> event returns: after a resumption that of the new transport, and
+while the client is suspended the last one. GES only hands it to the application and writes it nowhere.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkAddress? RemoteAddress(int client)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>client</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The end-local client id.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Network.GesNetworkAddress.html">GesNetworkAddress</a>?</dt>
+    <dd><p>The address with its port, or null when the transport has none, such as in process.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>No client has the id.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Network_GesNetworkServerEnd_Resume_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Resume*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_Resume_System_Int32_System_Int32_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Resume(System.Int32,System.Int32)">
+  Resume(int, int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Resumes the session of a suspended or connected client during the <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Connecting">Connecting</a> event
+of a client whose hello presented that session's resume key (specs/Network.md#resuming). Call it after checking the
+token as for any client. The connecting client leaves the end silently and its transport carries the previous
+client's session: the end reports <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ClientResumed">ClientResumed</a> for the previous client once the
+client's first data packet arrives, and both sides send again what the other lacks. A transport of a still connected
+previous client ends without a close packet. When the hello's received counts lie outside what the session holds, the
+connecting client closes with <code>network.malformed</code> and the previous client with <code>network.notResumed</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Resume(int client, int previous)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>client</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The end-local id of the connecting client.</p>
+</dd>
+    <dt><code>previous</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The client the event's <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Previous">Previous</a> names.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>No client has the id, or <code class="paramref">previous</code> is not the event's previous client.</p>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
     <dd><p>The client is not connecting.</p>
@@ -862,6 +1198,54 @@ are skipped.</p>
 
 
 
+  <a id="GameEventScript_Network_GesNetworkServerEnd_SetParty_" data-uid="GameEventScript.Network.GesNetworkServerEnd.SetParty*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_SetParty_System_Int32_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Network.GesNetworkServerEnd.SetParty(System.Int32,GameEventScript.Runtime.Values.GesValue)">
+  SetParty(int, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Sets all party values of a client, as <a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_SetParty_GameEventScript_Runtime_Values_GesValue_">SetParty(GesValue)</a>: the visibility rules and resolvers
+of the stores the server owns read them, and a change re-tests every owned store and pushes what it shows or hides to
+that client before any message sent after the call. GES authenticates no party: the embedding sets the values after its login and must clear them at logout
+itself, for example with <code>SetParty(client, default)</code> (specs/Network.md#party-values).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SetParty(int client, GesValue values)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>client</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The end-local client id.</p>
+</dd>
+    <dt><code>values</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>A Map or Record keyed by party values of the network, or Nothing to clear all.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>No client has the id, or the values do not fit the network's party values.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.invalidoperationexception">InvalidOperationException</a></dt>
+    <dd><p>The call comes from inside a resolver the client's connection runs.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Network_GesNetworkServerEnd_Subscribe_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Subscribe*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkServerEnd_Subscribe_System_Int32_System_Int32_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Subscribe(System.Int32,System.Int32)">
@@ -869,7 +1253,10 @@ are skipped.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Subscribes a client to a topic the server publishes.</p>
+  <div class="markdown level1 summary"><p>Subscribes a client to a topic the server publishes. When the subscription of a connected client starts, a
+reliable topic's last published state is published to it at once, after the reliable messages queued to it
+before; a client subscribed before it connects receives it when it connects. A latest topic sends nothing.
+Does nothing when the client is subscribed.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -899,6 +1286,47 @@ are skipped.</p>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
     <dd><p>No client has the id, or the route is no topic the server publishes.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Network_GesNetworkServerEnd_Unpublish_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Unpublish*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkServerEnd_Unpublish_System_Int32_" data-uid="GameEventScript.Network.GesNetworkServerEnd.Unpublish(System.Int32)">
+  Unpublish(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Forgets the last published state of a reliable topic, so that a subscription that starts later receives nothing
+until the next <a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Publish_System_Int32_System_ReadOnlySpan_System_Byte__">Publish(int, ReadOnlySpan&lt;byte&gt;)</a>. Sends nothing: clients that received the state keep it. Does nothing when
+the topic has no published state.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Unpublish(int route)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>route</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The route index of a reliable topic the server publishes.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The route is no reliable topic the server publishes.</p>
 </dd>
   </dl>
 
@@ -963,7 +1391,7 @@ are skipped.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

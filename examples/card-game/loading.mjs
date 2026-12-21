@@ -4,7 +4,7 @@
 /** Download progress measures decoded bytes; compressed Content-Length is not comparable. */
 export async function loadWasm(report) {
   report({ phase: 'download', loaded: 0, total: null });
-  const response = await fetch('./card-game.wasm?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818', { cache: 'no-cache' });
+  const response = await fetch('./card-game.wasm?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8', { cache: 'no-cache' });
   if (!response.ok) throw new Error(`Wasm download failed: ${response.status}`);
 
   const length = Number(response.headers.get('Content-Length'));

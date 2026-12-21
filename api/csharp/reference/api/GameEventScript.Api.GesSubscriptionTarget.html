@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Class GesSubscriptionTarget | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Class GesSubscriptionTarget | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="The target of a store subscription that a host sends over a change route (specs/HostRuntime.md#subscriptions): a whole store, a root&#39;s parts or one entry, read through one view. Two targets are equal when they cover the same entries and name the same view.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesSubscriptionTarget">
+
+
+
+  <h1 id="GameEventScript_Api_GesSubscriptionTarget" data-uid="GameEventScript.Api.GesSubscriptionTarget" class="text-break">
+Class GesSubscriptionTarget  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>The target of a store subscription that a host sends over a change route (specs/HostRuntime.md#subscriptions): a whole
+store, a root's parts or one entry, read through one view. Two targets are equal when they cover the same entries and name
+the same view.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public sealed class GesSubscriptionTarget : IEquatable&lt;GesSubscriptionTarget&gt;</code></pre>
+  </div>
+
+
+
+
+  <dl class="typelist inheritance">
+    <dt>Inheritance</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></div>
+      <div><span class="xref">GesSubscriptionTarget</span></div>
+    </dd>
+  </dl>
+
+  <dl class="typelist implements">
+    <dt>Implements</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.iequatable-1">IEquatable</a>&lt;<a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a>&gt;</div>
+    </dd>
+  </dl>
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_Handle_" data-uid="GameEventScript.Api.GesSubscriptionTarget.Handle*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_Handle" data-uid="GameEventScript.Api.GesSubscriptionTarget.Handle">
+  Handle
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the root's partless handle or the entry's handle, without version, reference or projection;
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for a store.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandle? Handle { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_Kind_" data-uid="GameEventScript.Api.GesSubscriptionTarget.Kind*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_Kind" data-uid="GameEventScript.Api.GesSubscriptionTarget.Kind">
+  Kind
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets what the target covers.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSubscriptionKind Kind { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionKind.html">GesSubscriptionKind</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_Projection_" data-uid="GameEventScript.Api.GesSubscriptionTarget.Projection*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_Projection" data-uid="GameEventScript.Api.GesSubscriptionTarget.Projection">
+  Projection
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the name of the view the target subscribes to, without <code>:</code>: a projection, or the state schema for the full
+state. Empty when the target names none: the full state, else the only view (specs/Network.md#choosing-a-view).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Projection { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_TypeName_" data-uid="GameEventScript.Api.GesSubscriptionTarget.TypeName*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_TypeName" data-uid="GameEventScript.Api.GesSubscriptionTarget.TypeName">
+  TypeName
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the handle type name, without <code>@</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string TypeName { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_Equals_" data-uid="GameEventScript.Api.GesSubscriptionTarget.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_Equals_GameEventScript_Api_GesSubscriptionTarget_" data-uid="GameEventScript.Api.GesSubscriptionTarget.Equals(GameEventScript.Api.GesSubscriptionTarget)">
+  Equals(GesSubscriptionTarget?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether this target covers the same entries of the same named view as another.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Equals(GesSubscriptionTarget? other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
+    <dd><p>The other target.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the targets are equal.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_Equals_" data-uid="GameEventScript.Api.GesSubscriptionTarget.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_Equals_System_Object_" data-uid="GameEventScript.Api.GesSubscriptionTarget.Equals(System.Object)">
+  Equals(object?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override bool Equals(object? obj)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>obj</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_ForHandle_" data-uid="GameEventScript.Api.GesSubscriptionTarget.ForHandle*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_ForHandle_GameEventScript_Api_GesHandle_System_Boolean_System_String_" data-uid="GameEventScript.Api.GesSubscriptionTarget.ForHandle(GameEventScript.Api.GesHandle,System.Boolean,System.String)">
+  ForHandle(GesHandle, bool, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates the target of a root's parts or of one entry.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesSubscriptionTarget ForHandle(GesHandle handle, bool root, string projection = &quot;&quot;)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The handle; its version, reference and projection are dropped.</p>
+</dd>
+    <dt><code>root</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the handle names a root whose parts the target covers.</p>
+</dd>
+    <dt><code>projection</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The view's name without <code>:</code>, or empty to name none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
+    <dd><p>The root or entry target.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">handle</code> or <code class="paramref">projection</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">root</code> is true and <code class="paramref">handle</code> has a part.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_ForStore_" data-uid="GameEventScript.Api.GesSubscriptionTarget.ForStore*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_ForStore_System_String_System_String_" data-uid="GameEventScript.Api.GesSubscriptionTarget.ForStore(System.String,System.String)">
+  ForStore(string, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates the target of a whole store.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesSubscriptionTarget ForStore(string typeName, string projection = &quot;&quot;)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name, without <code>@</code>.</p>
+</dd>
+    <dt><code>projection</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The view's name without <code>:</code>, or empty to name none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSubscriptionTarget.html">GesSubscriptionTarget</a></dt>
+    <dd><p>The store target.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p>An argument is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">typeName</code> is empty.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_GetHashCode_" data-uid="GameEventScript.Api.GesSubscriptionTarget.GetHashCode*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_GetHashCode" data-uid="GameEventScript.Api.GesSubscriptionTarget.GetHashCode">
+  GetHashCode()
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override int GetHashCode()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSubscriptionTarget_ToString_" data-uid="GameEventScript.Api.GesSubscriptionTarget.ToString*"></a>
+
+  <h3 id="GameEventScript_Api_GesSubscriptionTarget_ToString" data-uid="GameEventScript.Api.GesSubscriptionTarget.ToString">
+  ToString()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets <code>@X</code> for a store, otherwise the handle's text, followed by <code>(:P)</code> when the target names a view.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override string ToString()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The target's text.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

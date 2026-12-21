@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Enum GesNetworkEndEventKind | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Enum GesNetworkEndEventKind | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Enum GesNetworkEndEventKind | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Enum GesNetworkEndEventKind | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The kind of an end event.">
       <link rel="icon" href="../assets/logo.svg">
@@ -103,6 +103,17 @@ Enum GesNetworkEndEventKind
   <h2 id="fields">Fields
 </h2>
   <dl class="parameters">
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_ChangeAnswered"><code>ChangeAnswered = 11</code></dt>
+  
+  <dd><p>The owner answered a change request this side sent: <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Transaction">Transaction</a>,
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Reason">Reason</a>, <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Detail">Detail</a>, <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Conflicts">Conflicts</a>
+and <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Issues">Issues</a> tell the answer.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_ChangeRequested"><code>ChangeRequested = 10</code></dt>
+  
+  <dd><p>The other side sent a change request to stores this side owns; <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_ChangeRequest">ChangeRequest</a> holds it
+and <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Route">Route</a> tells the store index of its first operation.</p>
+</dd>
     <dt id="GameEventScript_Network_GesNetworkEndEventKind_ClientConnected"><code>ClientConnected = 3</code></dt>
   
   <dd><p>A client was accepted and is connected, with the reached security. Server only.</p>
@@ -110,6 +121,28 @@ Enum GesNetworkEndEventKind
     <dt id="GameEventScript_Network_GesNetworkEndEventKind_ClientDisconnected"><code>ClientDisconnected = 4</code></dt>
   
   <dd><p>A client's connection closed, with its code, detail and whether the peer closed it; the client leaves the end. Server only.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_ClientResumed"><code>ClientResumed = 19</code></dt>
+  
+  <dd><p>A suspended client resumed its session over a new transport, with the reached security, after the host's
+<a class="xref" href="GameEventScript.Network.GesNetworkServerEnd.html#GameEventScript_Network_GesNetworkServerEnd_Resume_System_Int32_System_Int32_">Resume(int, int)</a> and the client's first data packet. Server only.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_ClientSuspended"><code>ClientSuspended = 18</code></dt>
+  
+  <dd><p>A client's transport ended and the server keeps its session for its resume window (specs/Network.md#resuming):
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Code">Code</a>, <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Detail">Detail</a> and <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_ByPeer">ByPeer</a>
+tell the drop. The client stays in the end and receives what the host sends while it is suspended; it ends with
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_ClientDisconnected">ClientDisconnected</a> and <code>network.notResumed</code> when it does not resume. Server only.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_CompensationAnswered"><code>CompensationAnswered = 13</code></dt>
+  
+  <dd><p>The owner answered a compensation this side sent: <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Transaction">Transaction</a> and
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Reason">Reason</a> tell the answer.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_CompensationRequested"><code>CompensationRequested = 12</code></dt>
+  
+  <dd><p>The other side asked this owner to compensate a change request; <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_CompensationRequest">CompensationRequest</a>
+holds it and <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Route">Route</a> tells the store index of the request's first operation.</p>
 </dd>
     <dt id="GameEventScript_Network_GesNetworkEndEventKind_Connected"><code>Connected = 1</code></dt>
   
@@ -128,9 +161,32 @@ unless the handler refused it with <a class="xref" href="GameEventScript.Network
   
   <dd><p>A complete message arrived on a route.</p>
 </dd>
-    <dt id="GameEventScript_Network_GesNetworkEndEventKind_Received"><code>Received = 9</code></dt>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_Received"><code>Received = 15</code></dt>
   
   <dd><p>The last event of a poll that reported at least one message or tick.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_Reconnected"><code>Reconnected = 17</code></dt>
+  
+  <dd><p>The client's end connected again, with the reached security; <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Resumed">Resumed</a> tells whether the
+session resumed or is new. A new session dropped the sends that waited and emptied the caches. Client only.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_Reconnecting"><code>Reconnecting = 16</code></dt>
+  
+  <dd><p>The client's session lost its transport and the end connects again (specs/Network.md#reconnecting):
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Attempt">Attempt</a> and <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_DelayMicroseconds">DelayMicroseconds</a> tell the next attempt,
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Code">Code</a>, <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Detail">Detail</a> and <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_ByPeer">ByPeer</a>
+the drop. The handler may set the token of the attempt with <a class="xref" href="GameEventScript.Network.GesNetworkClientEnd.html#GameEventScript_Network_GesNetworkClientEnd_SetToken_System_ReadOnlySpan_System_Byte__">SetToken(ReadOnlySpan&lt;byte&gt;)</a>. Client only.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_StoreUpdated"><code>StoreUpdated = 9</code></dt>
+  
+  <dd><p>A receiver store changed; <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Route">Route</a> tells the store's index.</p>
+</dd>
+    <dt id="GameEventScript_Network_GesNetworkEndEventKind_SubscriptionRefused"><code>SubscriptionRefused = 14</code></dt>
+  
+  <dd><p>The owner or this side's cache refused a store subscription this side sent, which has ended
+(specs/Network.md#store-subscriptions): <a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Subscription">Subscription</a> and
+<a class="xref" href="GameEventScript.Network.GesNetworkEndEvent.html#GameEventScript_Network_GesNetworkEndEvent_Refusal">Refusal</a> tell which and why. The connection has already ended it in its
+<a class="xref" href="GameEventScript.Network.GesNetworkConnection.html#GameEventScript_Network_GesNetworkConnection_ReceivingHost">ReceivingHost</a>; the event only informs the embedding, which does not pass it on.</p>
 </dd>
     <dt id="GameEventScript_Network_GesNetworkEndEventKind_Tick"><code>Tick = 6</code></dt>
   
@@ -164,7 +220,7 @@ unless the handler refused it with <a class="xref" href="GameEventScript.Network
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

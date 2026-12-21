@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Enum GesSchemaTypeKind | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Enum GesSchemaTypeKind | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Enum GesSchemaTypeKind | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Enum GesSchemaTypeKind | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The kinds of types a schema field can have.">
       <link rel="icon" href="../assets/logo.svg">
@@ -115,6 +115,18 @@ Enum GesSchemaTypeKind
   
   <dd><p>A Bytes value.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_Date"><code>Date = 28</code></dt>
+  
+  <dd><p>A Date of the proleptic Gregorian calendar.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_DateTime"><code>DateTime = 27</code></dt>
+  
+  <dd><p>A DateTime, a local date and time without a zone.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_Dependent"><code>Dependent = 25</code></dt>
+  
+  <dd><p>A value whose type another field decides: <code>type at f</code> or <code>value of f</code>.</p>
+</dd>
     <dt id="GameEventScript_Api_GesSchemaTypeKind_Dice"><code>Dice = 13</code></dt>
   
   <dd><p>A Dice value.</p>
@@ -123,13 +135,29 @@ Enum GesSchemaTypeKind
   
   <dd><p>A filled circle in the plane z = 0: a centre Point and a radius.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_Duration"><code>Duration = 32</code></dt>
+  
+  <dd><p>A Duration of months, days and milliseconds, of the form <a class="xref" href="GameEventScript.Api.GesSchemaDurationForm.html">GesSchemaDurationForm</a> names.</p>
+</dd>
     <dt id="GameEventScript_Api_GesSchemaTypeKind_Flags"><code>Flags = 18</code></dt>
   
   <dd><p>Flags of a closed set, as a Map of the set members.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_Handle"><code>Handle = 22</code></dt>
+  
+  <dd><p>A handle of a handle type, an identity of an object outside the host.</p>
+</dd>
     <dt id="GameEventScript_Api_GesSchemaTypeKind_Handler"><code>Handler = 15</code></dt>
   
   <dd><p>A Handler.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_HandlerSet"><code>HandlerSet = 24</code></dt>
+  
+  <dd><p>A handler set, the ordered signatures of a message set.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_Instant"><code>Instant = 26</code></dt>
+  
+  <dd><p>An Instant, a moment in UTC in milliseconds (specs/Semantics/Time.md).</p>
 </dd>
     <dt id="GameEventScript_Api_GesSchemaTypeKind_List"><code>List = 8</code></dt>
   
@@ -187,9 +215,25 @@ Enum GesSchemaTypeKind
   
   <dd><p>A Text.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_Time"><code>Time = 29</code></dt>
+  
+  <dd><p>A Time of day in milliseconds.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_Type"><code>Type = 23</code></dt>
+  
+  <dd><p>A type value, of any kind or of the kind <a class="xref" href="GameEventScript.Api.GesSchemaTypeBound.html">GesSchemaTypeBound</a> names.</p>
+</dd>
     <dt id="GameEventScript_Api_GesSchemaTypeKind_Vector"><code>Vector = 5</code></dt>
   
   <dd><p>A Vector.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_YearMonth"><code>YearMonth = 31</code></dt>
+  
+  <dd><p>A YearMonth, a month of a year.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesSchemaTypeKind_YearWeek"><code>YearWeek = 30</code></dt>
+  
+  <dd><p>A YearWeek, a week of the ISO week-numbering year.</p>
 </dd>
   </dl>
 
@@ -211,7 +255,7 @@ Enum GesSchemaTypeKind
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

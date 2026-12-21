@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Struct GesBytecodeInstruction | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Struct GesBytecodeInstruction | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Struct GesBytecodeInstruction | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Struct GesBytecodeInstruction | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="One logical bytecode instruction: an opcode, a unit-and-flags byte, three 16-bit operand words and a 64-bit payload, encoded as 16 bytes in .gesb. The named properties are opcode-specific views of the same words; the in-memory layout does not define the encoding.">
       <link rel="icon" href="../assets/logo.svg">
@@ -132,6 +132,38 @@ in-memory layout does not define the encoding.</p>
 
 
 
+  <h3 id="GameEventScript_Api_GesBytecodeInstruction_Modifiers" data-uid="GameEventScript.Api.GesBytecodeInstruction.Modifiers">
+  Modifiers
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The opcode-defined modifiers: each opcode defines which flags, mode fields or unit field this byte holds, and
+every bit it does not define is zero (specs/Bytecode.md#modifiers).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public byte Modifiers</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesBytecodeInstruction_OpCode" data-uid="GameEventScript.Api.GesBytecodeInstruction.OpCode">
   OpCode
   
@@ -182,37 +214,6 @@ in-memory layout does not define the encoding.</p>
   <h4 class="section">Field Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.uint64">ulong</a></dt>
-    <dd></dd>
-  </dl>
-
-
-
-
-
-
-
-
-
-
-  <h3 id="GameEventScript_Api_GesBytecodeInstruction_UnitAndFlags" data-uid="GameEventScript.Api.GesBytecodeInstruction.UnitAndFlags">
-  UnitAndFlags
-  
-  </h3>
-
-  <div class="markdown level1 summary"><p>The quantity unit ID in bits 0 to 4 and opcode-specific instruction flags in bits 5 to 7.</p>
-</div>
-  <div class="markdown level1 conceptual"></div>
-
-  <div class="codewrapper">
-    <pre><code class="lang-csharp hljs">public byte UnitAndFlags</code></pre>
-  </div>
-
-
-
-
-  <h4 class="section">Field Value</h4>
-  <dl class="parameters">
-    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a></dt>
     <dd></dd>
   </dl>
 
@@ -1141,7 +1142,7 @@ in-memory layout does not define the encoding.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

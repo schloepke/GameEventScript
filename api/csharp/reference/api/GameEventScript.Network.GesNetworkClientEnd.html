@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesNetworkClientEnd | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesNetworkClientEnd | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesNetworkClientEnd | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesNetworkClientEnd | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The client end of a session: it owns one client connection and its transport and drives both from . Sends, publishes and ticks made before the session is established wait in the end and reach the connection when it connects. One caller at a time; not thread-affine.">
       <link rel="icon" href="../assets/logo.svg">
@@ -146,8 +146,8 @@ reach the connection when it connects. One caller at a time; not thread-affine.<
 
   <a id="GameEventScript_Network_GesNetworkClientEnd__ctor_" data-uid="GameEventScript.Network.GesNetworkClientEnd.#ctor*"></a>
 
-  <h3 id="GameEventScript_Network_GesNetworkClientEnd__ctor_GameEventScript_Api_GesBoundNetwork_GameEventScript_Network_IGesNetworkConnector_GameEventScript_Network_GesNetworkOptions_System_ReadOnlySpan_System_Byte__GameEventScript_Api_IGesClock_" data-uid="GameEventScript.Network.GesNetworkClientEnd.#ctor(GameEventScript.Api.GesBoundNetwork,GameEventScript.Network.IGesNetworkConnector,GameEventScript.Network.GesNetworkOptions,System.ReadOnlySpan{System.Byte},GameEventScript.Api.IGesClock)">
-  GesNetworkClientEnd(GesBoundNetwork, IGesNetworkConnector, GesNetworkOptions, ReadOnlySpan&lt;byte&gt;, IGesClock)
+  <h3 id="GameEventScript_Network_GesNetworkClientEnd__ctor_GameEventScript_Api_GesBoundNetwork_GameEventScript_Network_IGesNetworkConnector_GameEventScript_Network_GesNetworkOptions_System_ReadOnlySpan_System_Byte__GameEventScript_Api_IGesClock_GameEventScript_Network_GesNetworkReconnect_" data-uid="GameEventScript.Network.GesNetworkClientEnd.#ctor(GameEventScript.Api.GesBoundNetwork,GameEventScript.Network.IGesNetworkConnector,GameEventScript.Network.GesNetworkOptions,System.ReadOnlySpan{System.Byte},GameEventScript.Api.IGesClock,GameEventScript.Network.GesNetworkReconnect)">
+  GesNetworkClientEnd(GesBoundNetwork, IGesNetworkConnector, GesNetworkOptions, ReadOnlySpan&lt;byte&gt;, IGesClock, GesNetworkReconnect?)
   
   </h3>
 
@@ -156,7 +156,7 @@ reach the connection when it connects. One caller at a time; not thread-affine.<
   <div class="markdown level1 conceptual"></div>
 
   <div class="codewrapper">
-    <pre><code class="lang-csharp hljs">public GesNetworkClientEnd(GesBoundNetwork network, IGesNetworkConnector connector, GesNetworkOptions options, ReadOnlySpan&lt;byte&gt; token, IGesClock clock)</code></pre>
+    <pre><code class="lang-csharp hljs">public GesNetworkClientEnd(GesBoundNetwork network, IGesNetworkConnector connector, GesNetworkOptions options, ReadOnlySpan&lt;byte&gt; token, IGesClock clock, GesNetworkReconnect? reconnect = null)</code></pre>
   </div>
 
   <h4 class="section">Parameters</h4>
@@ -176,6 +176,10 @@ reach the connection when it connects. One caller at a time; not thread-affine.<
     <dt><code>clock</code> <a class="xref" href="GameEventScript.Api.IGesClock.html">IGesClock</a></dt>
     <dd><p>The clock the end reads on every poll; the connection starts at its current time.</p>
 </dd>
+    <dt><code>reconnect</code> <a class="xref" href="GameEventScript.Network.GesNetworkReconnect.html">GesNetworkReconnect</a></dt>
+    <dd><p>How the end connects again after an established session lost its transport, timed out or the server restarts
+(specs/Network.md#reconnecting); <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>, the default, closes the connection instead.</p>
+</dd>
   </dl>
 
 
@@ -189,7 +193,7 @@ reach the connection when it connects. One caller at a time; not thread-affine.<
   <h4 class="section">Exceptions</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
-    <dd><p>An argument is null.</p>
+    <dd><p>An argument other than <code class="paramref">reconnect</code> is null.</p>
 </dd>
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
     <dd><p>The options use another transport than the connector, or are invalid.</p>
@@ -298,6 +302,39 @@ reach the connection when it connects. One caller at a time; not thread-affine.<
 
 
 
+  <a id="GameEventScript_Network_GesNetworkClientEnd_IsReconnecting_" data-uid="GameEventScript.Network.GesNetworkClientEnd.IsReconnecting*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkClientEnd_IsReconnecting" data-uid="GameEventScript.Network.GesNetworkClientEnd.IsReconnecting">
+  IsReconnecting
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the end connects again: from the <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Reconnecting">Reconnecting</a> event of a drop until
+the <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Reconnected">Reconnected</a> or the final <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Disconnected">Disconnected</a> event.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsReconnecting { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Network_GesNetworkClientEnd_Network_" data-uid="GameEventScript.Network.GesNetworkClientEnd.Network*"></a>
 
   <h3 id="GameEventScript_Network_GesNetworkClientEnd_Network" data-uid="GameEventScript.Network.GesNetworkClientEnd.Network">
@@ -338,7 +375,8 @@ reach the connection when it connects. One caller at a time; not thread-affine.<
   </h3>
 
   <div class="markdown level1 summary"><p>Gets the earliest time at which a poll has work without new input: now before the first poll and while a
-send, publish, tick or close outside a poll left packets for the next poll, else the connection's next deadline.</p>
+send, publish, tick or close outside a poll left packets for the next poll, the time of the next attempt while the
+end reconnects, else the connection's next deadline.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -353,6 +391,70 @@ send, publish, tick or close outside a poll left packets for the next poll, else
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkClientEnd_Reconnect_" data-uid="GameEventScript.Network.GesNetworkClientEnd.Reconnect*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkClientEnd_Reconnect" data-uid="GameEventScript.Network.GesNetworkClientEnd.Reconnect">
+  Reconnect
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the reconnect policy of the end; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when it does not reconnect.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesNetworkReconnect? Reconnect { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Network.GesNetworkReconnect.html">GesNetworkReconnect</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Network_GesNetworkClientEnd_ReconnectAttempt_" data-uid="GameEventScript.Network.GesNetworkClientEnd.ReconnectAttempt*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkClientEnd_ReconnectAttempt" data-uid="GameEventScript.Network.GesNetworkClientEnd.ReconnectAttempt">
+  ReconnectAttempt
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of the current or next attempt since the last drop, from 1; 0 while the end does not reconnect.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int ReconnectAttempt { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
     <dd></dd>
   </dl>
 
@@ -407,7 +509,10 @@ send, publish, tick or close outside a poll left packets for the next poll, else
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Closes the connection with a detail and drops the sends that wait for the handshake. Does nothing once closed.</p>
+  <div class="markdown level1 summary"><p>Closes the connection with a detail and drops the sends that wait for the handshake; it also stops reconnecting, and
+a connection without a transport sends nothing. Does nothing once closed.
+This only queues the close packet, which the next poll sends: a caller that will not poll again polls once after it,
+else the server only sees the transport end and keeps the session for its resume window, if it has one.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -440,7 +545,8 @@ send, publish, tick or close outside a poll left packets for the next poll, else
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Releases the transport once the packets already handed to it have left. Further polls throw.</p>
+  <div class="markdown level1 summary"><p>Releases the transport once the packets already handed to it have left and ends the server's subscriptions to stores this
+side owns and its lease sessions. Further polls throw.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -677,6 +783,47 @@ reliable and bulk sends in order, a latest send as the newest of its route.</p>
 
 
 
+  <a id="GameEventScript_Network_GesNetworkClientEnd_SetToken_" data-uid="GameEventScript.Network.GesNetworkClientEnd.SetToken*"></a>
+
+  <h3 id="GameEventScript_Network_GesNetworkClientEnd_SetToken_System_ReadOnlySpan_System_Byte__" data-uid="GameEventScript.Network.GesNetworkClientEnd.SetToken(System.ReadOnlySpan{System.Byte})">
+  SetToken(ReadOnlySpan&lt;byte&gt;)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Sets the token of the next <code>hello</code>, at most 512 bytes: the server's host receives it with <code>connecting</code> when
+the end connects again. Set it before an attempt, for example from the <a class="xref" href="GameEventScript.Network.GesNetworkEndEventKind.html#GameEventScript_Network_GesNetworkEndEventKind_Reconnecting">Reconnecting</a>
+event.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void SetToken(ReadOnlySpan&lt;byte&gt; token)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>token</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.readonlyspan-1">ReadOnlySpan</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
+    <dd><p>The token; it is copied.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The token holds more than 512 bytes.</p>
+</dd>
+  </dl>
+
+
+
 
 </article>
 
@@ -694,7 +841,7 @@ reliable and bulk sends in order, a latest send as the newest of its route.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

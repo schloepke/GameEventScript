@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesDiagnosticCodes | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesDiagnosticCodes | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesDiagnosticCodes | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesDiagnosticCodes | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Defines the stable diagnostic code strings; a code is compared together with its , never through the message text.">
       <link rel="icon" href="../assets/logo.svg">
@@ -419,6 +419,37 @@ Class GesDiagnosticCodes
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_LinkInvalidChangeRequestHandler" data-uid="GameEventScript.Api.GesDiagnosticCodes.LinkInvalidChangeRequestHandler">
+  LinkInvalidChangeRequestHandler
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The Program has a change request handler for a handle type for which the host has no source that takes change requests.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string LinkInvalidChangeRequestHandler = &quot;link.invalidChangeRequestHandler&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_LinkInvalidExtensionReference" data-uid="GameEventScript.Api.GesDiagnosticCodes.LinkInvalidExtensionReference">
   LinkInvalidExtensionReference
   
@@ -512,6 +543,69 @@ Class GesDiagnosticCodes
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_LinkMismatchedHandleType" data-uid="GameEventScript.Api.GesDiagnosticCodes.LinkMismatchedHandleType">
+  LinkMismatchedHandleType
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The handle type registered with a resolver has another schema hash than the Program's.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string LinkMismatchedHandleType = &quot;link.mismatchedHandleType&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_LinkMismatchedStoreType" data-uid="GameEventScript.Api.GesDiagnosticCodes.LinkMismatchedStoreType">
+  LinkMismatchedStoreType
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The Program declares an internal handle type that a loaded Program declared differently, or whose name a resolver
+of the host already owns (specs/HostRuntime.md#storage).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string LinkMismatchedStoreType = &quot;link.mismatchedStoreType&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_LinkMissingExtension" data-uid="GameEventScript.Api.GesDiagnosticCodes.LinkMissingExtension">
   LinkMissingExtension
   
@@ -574,6 +668,37 @@ Class GesDiagnosticCodes
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_LinkMissingHandleResolver" data-uid="GameEventScript.Api.GesDiagnosticCodes.LinkMissingHandleResolver">
+  LinkMissingHandleResolver
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The Program reads the state of a handle type that has no registered resolver.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string LinkMissingHandleResolver = &quot;link.missingHandleResolver&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_LinkRequiredCallStackDepthExceeded" data-uid="GameEventScript.Api.GesDiagnosticCodes.LinkRequiredCallStackDepthExceeded">
   LinkRequiredCallStackDepthExceeded
   
@@ -616,6 +741,37 @@ Class GesDiagnosticCodes
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public const string LinkRequiredRegisterCountExceeded = &quot;link.requiredRegisterCountExceeded&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ParseAmbiguousUnit" data-uid="GameEventScript.Api.GesDiagnosticCodes.ParseAmbiguousUnit">
+  ParseAmbiguousUnit
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A number is followed by an ambiguous data spelling such as <code>KB</code>; the symbol is that spelling.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ParseAmbiguousUnit = &quot;parse.ambiguousUnit&quot;</code></pre>
   </div>
 
 
@@ -825,6 +981,100 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeHandleNotVisible" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeHandleNotVisible">
+  RuntimeHandleNotVisible
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A handle resolver answered that the asking party may not see an object; reported to the runtime observer only, the
+read gives <code>nothing</code> and the handler continues.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string RuntimeHandleNotVisible = &quot;runtime.handleNotVisible&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeHandleResolveFailed" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeHandleResolveFailed">
+  RuntimeHandleResolveFailed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A handle resolver threw or reported a failure, or a state read found no resolver for its type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string RuntimeHandleResolveFailed = &quot;runtime.handleResolveFailed&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeHandleVersionMismatch" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeHandleVersionMismatch">
+  RuntimeHandleVersionMismatch
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A passed or computed handle version differs from the version the handle carries or from the content hash.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string RuntimeHandleVersionMismatch = &quot;runtime.handleVersionMismatch&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeIllegalOpcode" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeIllegalOpcode">
   RuntimeIllegalOpcode
   
@@ -918,6 +1168,38 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeInternalHandleOutbound" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeInternalHandleOutbound">
+  RuntimeInternalHandleOutbound
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A published or outbound scheduled message holds a handle of one of the host's internal types, which never leaves
+the host; the send fails and ends the handler.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string RuntimeInternalHandleOutbound = &quot;runtime.internalHandleOutbound&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeInvalidExtensionBinding" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeInvalidExtensionBinding">
   RuntimeInvalidExtensionBinding
   
@@ -960,6 +1242,37 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public const string RuntimeInvalidExternalTypeBinding = &quot;runtime.invalidExternalTypeBinding&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeInvalidHandleState" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeInvalidHandleState">
+  RuntimeInvalidHandleState
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A handle resolver answered without a result, with two results, or with a state that does not fit the state schema.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string RuntimeInvalidHandleState = &quot;runtime.invalidHandleState&quot;</code></pre>
   </div>
 
 
@@ -1053,6 +1366,38 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public const string RuntimeInvalidSeriesKind = &quot;runtime.invalidSeriesKind&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeInvalidTransactionKey" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeInvalidTransactionKey">
+  RuntimeInvalidTransactionKey
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The key of a keyed transaction block is neither a Text of 1 to 128 UTF-8 bytes nor an integral unitless Number in
+the Int64 range; the handler ends before the block begins.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string RuntimeInvalidTransactionKey = &quot;runtime.invalidTransactionKey&quot;</code></pre>
   </div>
 
 
@@ -1259,6 +1604,37 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeStoreListenerFailure" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeStoreListenerFailure">
+  RuntimeStoreListenerFailure
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A store listener threw; the commit and the sends it fires are unchanged.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string RuntimeStoreListenerFailure = &quot;runtime.storeListenerFailure&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_RuntimeUnhandledFailure" data-uid="GameEventScript.Api.GesDiagnosticCodes.RuntimeUnhandledFailure">
   RuntimeUnhandledFailure
   
@@ -1301,6 +1677,68 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public const string RuntimeVmStateConflict = &quot;runtime.vmStateConflict&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateBoundEntryArgument" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateBoundEntryArgument">
+  ValidateBoundEntryArgument
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The <code>as</code> name of a deferred send is not used exactly once, as the whole value of one message argument.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateBoundEntryArgument = &quot;validate.boundEntryArgument&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateDuplicateChangeRequestHandler" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateDuplicateChangeRequestHandler">
+  ValidateDuplicateChangeRequestHandler
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A Program declares a second change request handler for one handle type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateDuplicateChangeRequestHandler = &quot;validate.duplicateChangeRequestHandler&quot;</code></pre>
   </div>
 
 
@@ -1569,6 +2007,258 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateForbiddenInChangeRequest" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateForbiddenInChangeRequest">
+  ValidateForbiddenInChangeRequest
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A change request handler writes a store, sends, cancels a send or draws a random value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateForbiddenInChangeRequest = &quot;validate.forbiddenInChangeRequest&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateForbiddenInTransaction" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateForbiddenInTransaction">
+  ValidateForbiddenInTransaction
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A <code>transaction</code> block contains <code>emit</code>, <code>publish</code>, <code>cancel</code> or another block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateForbiddenInTransaction = &quot;validate.forbiddenInTransaction&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateHandleTypeNotEnumerable" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateHandleTypeNotEnumerable">
+  ValidateHandleTypeNotEnumerable
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A warning, not an error: a script reads the store of a handle type the host does not enumerate, which reads as
+Nothing (<code>GesProgramBuilder.WithEnumerableHandleTypes</code>).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateHandleTypeNotEnumerable = &quot;validate.handleTypeNotEnumerable&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateHandleWidening" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateHandleWidening">
+  ValidateHandleWidening
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A projected handle passes to a wider view, or <code>as</code> converts it to a schema its projection does not narrow.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateHandleWidening = &quot;validate.handleWidening&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInternalHandleOutbound" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInternalHandleOutbound">
+  ValidateInternalHandleOutbound
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A handle of an internal type is published or sent outbound, where it would leave the host.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInternalHandleOutbound = &quot;validate.internalHandleOutbound&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidChangeRequestHandler" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidChangeRequestHandler">
+  ValidateInvalidChangeRequestHandler
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A change request handler does not take exactly one untyped parameter, or names a type this host cannot receive
+change requests for: an internal type, or one marked read only or accepting changes.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidChangeRequestHandler = &quot;validate.invalidChangeRequestHandler&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidHandleDeclaration" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidHandleDeclaration">
+  ValidateInvalidHandleDeclaration
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A <code>handle</code> declaration names an unknown record or root, a key out of range, a name already declared, or a record
+with a field a store cannot hold.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidHandleDeclaration = &quot;validate.invalidHandleDeclaration&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidHandleUse" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidHandleUse">
+  ValidateInvalidHandleUse
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A handle type is used where it is not allowed: <code>as @Name</code> outside a parameter or field, <code>@Name~</code> or
+<code>h.version</code> of a type without versions, or a union mixing handle and other types.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidHandleUse = &quot;validate.invalidHandleUse&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidIdentifierCase" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidIdentifierCase">
   ValidateInvalidIdentifierCase
   
@@ -1662,6 +2352,102 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidProjection" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidProjection">
+  ValidateInvalidProjection
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A projected handle type names no projection of the type's state, projects a type with a part, stands beside the same type
+without projection in a union, or reads a member that is no field of its projection.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidProjection = &quot;validate.invalidProjection&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidRefusal" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidRefusal">
+  ValidateInvalidRefusal
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The place of a <code>refuse</code> in a change request handler is no place of its type's state: a name the record lacks, a
+computed field, a step through anything but a record or one List element, more than 16 parts, or a type without a state.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidRefusal = &quot;validate.invalidRefusal&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidSubscription" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidSubscription">
+  ValidateInvalidSubscription
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A subscription's operand has a known type that cannot be subscribed: not a handle, a log type, a type without state
+or a projected store.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidSubscription = &quot;validate.invalidSubscription&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidTag" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidTag">
   ValidateInvalidTag
   
@@ -1724,6 +2510,37 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidTransactionKey" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidTransactionKey">
+  ValidateInvalidTransactionKey
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The key of a <code>transaction keyed by</code> block is statically known to be neither a Text nor an integral unitless Number.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidTransactionKey = &quot;validate.invalidTransactionKey&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidTypeConstructor" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidTypeConstructor">
   ValidateInvalidTypeConstructor
   
@@ -1735,6 +2552,69 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public const string ValidateInvalidTypeConstructor = &quot;validate.invalidTypeConstructor&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidVerb" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidVerb">
+  ValidateInvalidVerb
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A verb writes a path that does not start at a handle of a known type, a computed field, a store this host does not
+own or a read-only type, or applies to a value of the wrong kind.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidVerb = &quot;validate.invalidVerb&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateInvalidWatch" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateInvalidWatch">
+  ValidateInvalidWatch
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A deferred send watches an operand whose known type does not fit its condition.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateInvalidWatch = &quot;validate.invalidWatch&quot;</code></pre>
   </div>
 
 
@@ -1848,6 +2728,99 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
 
 
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateUndecidedChangeRequest" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateUndecidedChangeRequest">
+  ValidateUndecidedChangeRequest
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A path through a change request handler ends without <code>accept</code> or <code>reject</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateUndecidedChangeRequest = &quot;validate.undecidedChangeRequest&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateUnknownHandleType" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateUnknownHandleType">
+  ValidateUnknownHandleType
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>An <code>@Name</code> names no handle type of the compilation's handle types.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateUnknownHandleType = &quot;validate.unknownHandleType&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateUnreachableStatement" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateUnreachableStatement">
+  ValidateUnreachableStatement
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A warning, not an error: no path reaches a statement, such as one after <code>accept</code> or <code>reject</code> in the same block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateUnreachableStatement = &quot;validate.unreachableStatement&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateUnresolvedVariable" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateUnresolvedVariable">
   ValidateUnresolvedVariable
   
@@ -1859,6 +2832,37 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public const string ValidateUnresolvedVariable = &quot;validate.unresolvedVariable&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Api_GesDiagnosticCodes_ValidateVerbOutsideTransaction" data-uid="GameEventScript.Api.GesDiagnosticCodes.ValidateVerbOutsideTransaction">
+  ValidateVerbOutsideTransaction
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A verb (<code>set</code>, <code>add</code>, <code>remove</code>, ...) stands outside a <code>transaction</code> block.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string ValidateVerbOutsideTransaction = &quot;validate.verbOutsideTransaction&quot;</code></pre>
   </div>
 
 
@@ -2000,7 +3004,7 @@ other than a deliberately reported <a class="xref" href="GameEventScript.Api.Ges
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

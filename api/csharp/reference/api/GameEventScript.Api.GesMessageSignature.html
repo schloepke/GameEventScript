@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesMessageSignature | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesMessageSignature | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesMessageSignature | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesMessageSignature | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Represents a message signature used in GameEventScript to uniquely define the structure of a message, including its name and ordered parameter list. This class provides utilities to normalize, validate, and match message signatures accurately.">
       <link rel="icon" href="../assets/logo.svg">
@@ -395,6 +395,59 @@ Copies the values so later changes to the supplied collection cannot modify the 
 
 
 
+  <a id="GameEventScript_Api_GesMessageSignature_CreateMessage_" data-uid="GameEventScript.Api.GesMessageSignature.CreateMessage*"></a>
+
+  <h3 id="GameEventScript_Api_GesMessageSignature_CreateMessage_System_Collections_Generic_IReadOnlyList_GameEventScript_Runtime_Values_GesValue__GameEventScript_Api_GesMessageTags_" data-uid="GameEventScript.Api.GesMessageSignature.CreateMessage(System.Collections.Generic.IReadOnlyList{GameEventScript.Runtime.Values.GesValue},GameEventScript.Api.GesMessageTags)">
+  CreateMessage(IReadOnlyList&lt;GesValue&gt;, GesMessageTags?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a message with already checked delivery tags by binding ordered values to this signature's parameter names. Neither
+the name, the labels nor the tags are checked again, so a signature and tags held for the life of a program, as generated
+message types hold them, make each message cost only the copy of its values. The result equals, hashes and serializes
+exactly like the message created with the same name, arguments and tags. Copies the values so later changes to the supplied
+collection cannot modify the message.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GameEventScriptMessage? CreateMessage(IReadOnlyList&lt;GesValue&gt; arguments, GesMessageTags? tags)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>arguments</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist-1">IReadOnlyList</a>&lt;<a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a>&gt;</dt>
+    <dd><p>The ordered argument values to bind to the signature parameters; each is stored as given.</p>
+</dd>
+    <dt><code>tags</code> <a class="xref" href="GameEventScript.Api.GesMessageTags.html">GesMessageTags</a></dt>
+    <dd><p>The checked delivery tags, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The created message when the argument count matches; otherwise <code>null</code>, also for <a class="xref" href="GameEventScript.Api.GesMessageSignature.html#GameEventScript_Api_GesMessageSignature_Empty">Empty</a> and a system
+endpoint.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">arguments</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GesMessageSignature_CreateSignatureId_" data-uid="GameEventScript.Api.GesMessageSignature.CreateSignatureId*"></a>
 
   <h3 id="GameEventScript_Api_GesMessageSignature_CreateSignatureId_System_String_System_Collections_Generic_IEnumerable_System_String__" data-uid="GameEventScript.Api.GesMessageSignature.CreateSignatureId(System.String,System.Collections.Generic.IEnumerable{System.String})">
@@ -721,7 +774,7 @@ Copies the values so later changes to the supplied array cannot modify the messa
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

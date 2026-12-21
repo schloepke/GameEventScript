@@ -1,0 +1,973 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Struct GesDateTime | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Struct GesDateTime | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="A date and time of day without a zone, 0001-01-01T00:00 to 9999-12-31T23:59:59.999 (specs/Semantics/Time.md). It reads a date T a time, both extended or both basic, and writes 2026-12-16T10:30.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesDateTime">
+
+
+
+  <h1 id="GameEventScript_Api_GesDateTime" data-uid="GameEventScript.Api.GesDateTime" class="text-break">
+Struct GesDateTime  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>A date and time of day without a zone, 0001-01-01T00:00 to 9999-12-31T23:59:59.999 (specs/Semantics/Time.md). It reads
+a date <code>T</code> a time, both extended or both basic, and writes <code>2026-12-16T10:30</code>.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly struct GesDateTime : IEquatable&lt;GesDateTime&gt;, IComparable&lt;GesDateTime&gt;</code></pre>
+  </div>
+
+
+
+
+
+  <dl class="typelist implements">
+    <dt>Implements</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.iequatable-1">IEquatable</a>&lt;<a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a>&gt;</div>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.icomparable-1">IComparable</a>&lt;<a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a>&gt;</div>
+    </dd>
+  </dl>
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="constructors">Constructors
+</h2>
+
+
+  <a id="GameEventScript_Api_GesDateTime__ctor_" data-uid="GameEventScript.Api.GesDateTime.#ctor*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime__ctor_GameEventScript_Api_GesDate_GameEventScript_Api_GesTime_" data-uid="GameEventScript.Api.GesDateTime.#ctor(GameEventScript.Api.GesDate,GameEventScript.Api.GesTime)">
+  GesDateTime(GesDate, GesTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a date-time from a date and a time of day.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDateTime(GesDate date, GesTime time)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>date</code> <a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a></dt>
+    <dd><p>The date.</p>
+</dd>
+    <dt><code>time</code> <a class="xref" href="GameEventScript.Api.GesTime.html">GesTime</a></dt>
+    <dd><p>The time of day.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesDateTime_Date_" data-uid="GameEventScript.Api.GesDateTime.Date*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Date" data-uid="GameEventScript.Api.GesDateTime.Date">
+  Date
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the date.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDate Date { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_MillisecondCount_" data-uid="GameEventScript.Api.GesDateTime.MillisecondCount*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_MillisecondCount" data-uid="GameEventScript.Api.GesDateTime.MillisecondCount">
+  MillisecondCount
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the milliseconds since 1970-01-01T00:00.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long MillisecondCount { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_Time_" data-uid="GameEventScript.Api.GesDateTime.Time*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Time" data-uid="GameEventScript.Api.GesDateTime.Time">
+  Time
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the time of day.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesTime Time { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesTime.html">GesTime</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesDateTime_Add_" data-uid="GameEventScript.Api.GesDateTime.Add*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Add_GameEventScript_Api_GesDuration_" data-uid="GameEventScript.Api.GesDateTime.Add(GameEventScript.Api.GesDuration)">
+  Add(GesDuration)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a Duration: months first, clamped to the end of the month, then days, then milliseconds.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDateTime? Add(GesDuration duration)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>duration</code> <a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+    <dd><p>The Duration.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a>?</dt>
+    <dd><p>The date-time, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the result leaves the range.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_AtOffset_" data-uid="GameEventScript.Api.GesDateTime.AtOffset*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_AtOffset_System_Int32_" data-uid="GameEventScript.Api.GesDateTime.AtOffset(System.Int32)">
+  AtOffset(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gives the instant of this date-time at a UTC offset: the date-time minus the offset.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesInstant? AtOffset(int offsetMinutes)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>offsetMinutes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The offset east of UTC in minutes, under 24 hours.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesInstant.html">GesInstant</a>?</dt>
+    <dd><p>The instant, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the offset or the result leaves its range.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_CompareTo_" data-uid="GameEventScript.Api.GesDateTime.CompareTo*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_CompareTo_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.CompareTo(GameEventScript.Api.GesDateTime)">
+  CompareTo(GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders by the count.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int CompareTo(GesDateTime other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The value to compare with.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>A negative number, zero or a positive number.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_Equals_" data-uid="GameEventScript.Api.GesDateTime.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Equals_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.Equals(GameEventScript.Api.GesDateTime)">
+  Equals(GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares the counts.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Equals(GesDateTime other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The value to compare with.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when both are the same.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_Equals_" data-uid="GameEventScript.Api.GesDateTime.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Equals_System_Object_" data-uid="GameEventScript.Api.GesDateTime.Equals(System.Object)">
+  Equals(object?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares with a boxed value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override bool Equals(object? obj)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>obj</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></dt>
+    <dd><p>The object to compare with.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">obj</code> is an equal value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_FromMillisecondCount_" data-uid="GameEventScript.Api.GesDateTime.FromMillisecondCount*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_FromMillisecondCount_System_Int64_" data-uid="GameEventScript.Api.GesDateTime.FromMillisecondCount(System.Int64)">
+  FromMillisecondCount(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a date and time from its milliseconds since 1970-01-01T00:00.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesDateTime FromMillisecondCount(long milliseconds)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>milliseconds</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The milliseconds.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The date and time.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>Thrown when the value lies outside years 0001 to 9999.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_GetHashCode_" data-uid="GameEventScript.Api.GesDateTime.GetHashCode*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_GetHashCode" data-uid="GameEventScript.Api.GesDateTime.GetHashCode">
+  GetHashCode()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Computes a hash code from the count.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override int GetHashCode()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The hash code.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_Parse_" data-uid="GameEventScript.Api.GesDateTime.Parse*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Parse_System_String_" data-uid="GameEventScript.Api.GesDateTime.Parse(System.String)">
+  Parse(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads a date-time in the extended or basic ISO 8601 format.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesDateTime? Parse(string text)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>text</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a>?</dt>
+    <dd><p>The date-time, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the text is none.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_Subtract_" data-uid="GameEventScript.Api.GesDateTime.Subtract*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Subtract_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.Subtract(GameEventScript.Api.GesDateTime)">
+  Subtract(GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gives the days and milliseconds from another date-time to this one, with one sign and less than a day of
+milliseconds.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDuration Subtract(GesDateTime other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The other date-time.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+    <dd><p>The Duration.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_Subtract_" data-uid="GameEventScript.Api.GesDateTime.Subtract*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_Subtract_GameEventScript_Api_GesDuration_" data-uid="GameEventScript.Api.GesDateTime.Subtract(GameEventScript.Api.GesDuration)">
+  Subtract(GesDuration)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Subtracts a Duration.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDateTime? Subtract(GesDuration duration)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>duration</code> <a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+    <dd><p>The Duration.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a>?</dt>
+    <dd><p>The date-time, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the result leaves the range.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_ToString_" data-uid="GameEventScript.Api.GesDateTime.ToString*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_ToString" data-uid="GameEventScript.Api.GesDateTime.ToString">
+  ToString()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Writes the canonical ISO 8601 text, such as <code>2026-12-16T10:30</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override string ToString()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <h2 class="section" id="operators">Operators
+</h2>
+
+
+  <a id="GameEventScript_Api_GesDateTime_op_Equality_" data-uid="GameEventScript.Api.GesDateTime.op_Equality*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_op_Equality_GameEventScript_Api_GesDateTime_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.op_Equality(GameEventScript.Api.GesDateTime,GameEventScript.Api.GesDateTime)">
+  operator ==(GesDateTime, GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator ==(GesDateTime left, GesDateTime right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when both are the same.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_op_GreaterThan_" data-uid="GameEventScript.Api.GesDateTime.op_GreaterThan*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_op_GreaterThan_GameEventScript_Api_GesDateTime_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.op_GreaterThan(GameEventScript.Api.GesDateTime,GameEventScript.Api.GesDateTime)">
+  operator &gt;(GesDateTime, GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &gt;(GesDateTime left, GesDateTime right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> comes last.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_op_GreaterThanOrEqual_" data-uid="GameEventScript.Api.GesDateTime.op_GreaterThanOrEqual*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_op_GreaterThanOrEqual_GameEventScript_Api_GesDateTime_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.op_GreaterThanOrEqual(GameEventScript.Api.GesDateTime,GameEventScript.Api.GesDateTime)">
+  operator &gt;=(GesDateTime, GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &gt;=(GesDateTime left, GesDateTime right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> does not come first.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_op_Inequality_" data-uid="GameEventScript.Api.GesDateTime.op_Inequality*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_op_Inequality_GameEventScript_Api_GesDateTime_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.op_Inequality(GameEventScript.Api.GesDateTime,GameEventScript.Api.GesDateTime)">
+  operator !=(GesDateTime, GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator !=(GesDateTime left, GesDateTime right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when they differ.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_op_LessThan_" data-uid="GameEventScript.Api.GesDateTime.op_LessThan*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_op_LessThan_GameEventScript_Api_GesDateTime_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.op_LessThan(GameEventScript.Api.GesDateTime,GameEventScript.Api.GesDateTime)">
+  operator &lt;(GesDateTime, GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &lt;(GesDateTime left, GesDateTime right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> comes first.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesDateTime_op_LessThanOrEqual_" data-uid="GameEventScript.Api.GesDateTime.op_LessThanOrEqual*"></a>
+
+  <h3 id="GameEventScript_Api_GesDateTime_op_LessThanOrEqual_GameEventScript_Api_GesDateTime_GameEventScript_Api_GesDateTime_" data-uid="GameEventScript.Api.GesDateTime.op_LessThanOrEqual(GameEventScript.Api.GesDateTime,GameEventScript.Api.GesDateTime)">
+  operator &lt;=(GesDateTime, GesDateTime)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &lt;=(GesDateTime left, GesDateTime right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesDateTime.html">GesDateTime</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> does not come last.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

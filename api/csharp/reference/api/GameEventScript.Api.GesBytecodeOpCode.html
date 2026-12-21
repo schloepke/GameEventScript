@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Enum GesBytecodeOpCode | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Enum GesBytecodeOpCode | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Enum GesBytecodeOpCode | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Enum GesBytecodeOpCode | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Identifies a V1 bytecode instruction. The numeric values are part of the .gesb format; operand layouts and semantics are defined in the bytecode specification.">
       <link rel="icon" href="../assets/logo.svg">
@@ -159,6 +159,11 @@ or <code>nothing</code>.</p>
   <dd><p>Calls a dynamically bound host extension. With <code>NormalizeResultAsPredicate</code>, the result is normalized to
 boolean or <code>nothing</code>.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_CancelTimers"><code>CancelTimers = 227</code></dt>
+  
+  <dd><p>Cancels the sending instance's timers by name, all named timers, or all named and unnamed delayed sends, and
+writes whether anything was removed to the destination register.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Cartesian"><code>Cartesian = 224</code></dt>
   
   <dd><p>Materializes the ordered Cartesian product of two Lists as two-element Lists.</p>
@@ -180,7 +185,7 @@ text writes <code>nothing</code>. Integral values stay integer; otherwise the re
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_CastUnit"><code>CastUnit = 22</code></dt>
   
-  <dd><p>Converts <code>X</code> to the numeric unit carried in <code>UnitAndFlags</code>. Units are not represented as declared type
+  <dd><p>Converts <code>X</code> to the numeric unit carried in <code>Modifiers</code>. Units are not represented as declared type
 kinds.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Ceil"><code>Ceil = 114</code></dt>
@@ -209,13 +214,18 @@ here.</p>
   <dd><p>Writes whether <code>X</code> has a runtime numeric view. Numbers, percentages, booleans (<code>false</code> = <code>0</code>,
 <code>true</code> = <code>1</code>), and dice sums are numeric. Text and tags are not parsed here.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_CheckSignature"><code>CheckSignature = 242</code></dt>
+  
+  <dd><p>Writes whether <code>X</code> is a Message or Handler of the signature in the message shape <code>ListIndex</code>, which is
+<code>[messageNameStringIndex, argumentNameStringIndex...]</code>.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_CheckType"><code>CheckType = 24</code></dt>
   
   <dd><p>Writes whether <code>X</code> has the declared built-in type. Custom/record types use <code>CheckCustomType</code>.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_CheckUnit"><code>CheckUnit = 26</code></dt>
   
-  <dd><p>Writes whether <code>X</code> has the numeric unit carried in <code>UnitAndFlags</code>. Units are not represented as
+  <dd><p>Writes whether <code>X</code> has the numeric unit carried in <code>Modifiers</code>. Units are not represented as
 declared type kinds.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Clamp"><code>Clamp = 105</code></dt>
@@ -251,6 +261,14 @@ match or exhaustion.</p>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Count"><code>Count = 172</code></dt>
   
   <dd><p>Counts collection/string/range/map items or consumes an iterator to count.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_CountParts"><code>CountParts = 74</code></dt>
+  
+  <dd><p>Writes the number of parts of the root handle in <code>X</code> in the store <code>@Name</code> named by <code>TypeOperand</code>.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_CountStore"><code>CountStore = 70</code></dt>
+  
+  <dd><p>Writes the number of objects of the store <code>@Name</code> named by <code>TypeOperand</code>, or <code>nothing</code> when the type does not enumerate.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_CreateDice"><code>CreateDice = 54</code></dt>
   
@@ -434,6 +452,16 @@ component may lift a Vector or Point, 1 for labeled y, 2 for labeled z, or 3 for
   
   <dd><p>Emits a statically shaped message with tags.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_EmitNamed"><code>EmitNamed = 225</code></dt>
+  
+  <dd><p>Emits after a time quantity under a sender-scoped name, replacing an earlier entry of that name, optionally
+repeating every period, and writes host acceptance to the destination register.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_EmitOn"><code>EmitOn = 238</code></dt>
+  
+  <dd><p>Emits once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+under a sender-scoped name, and writes whether the host set it up or queued it to the destination register.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_EndsWith"><code>EndsWith = 174</code></dt>
   
   <dd><p>Text/tag raw-text suffix check or list/dice/range sequence suffix check.</p>
@@ -441,6 +469,14 @@ component may lift a Vector or Point, 1 for labeled y, 2 for labeled z, or 3 for
     <dt id="GameEventScript_Api_GesBytecodeOpCode_EntriesOfMap"><code>EntriesOfMap = 186</code></dt>
   
   <dd><p>Map/custom-type entries projection; <code>nothing</code> and non-map operands produce <code>nothing</code>.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_EntriesOfParts"><code>EntriesOfParts = 77</code></dt>
+  
+  <dd><p>Writes the parts of the root handle in <code>X</code> in the store <code>@Name</code> named by <code>TypeOperand</code> as a List of Maps with <code>key</code> and <code>value</code> in key order.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_EntriesOfStore"><code>EntriesOfStore = 73</code></dt>
+  
+  <dd><p>Writes the store <code>@Name</code> named by <code>TypeOperand</code> as a List of Maps with <code>key</code> and <code>value</code> in key order.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Equal"><code>Equal = 85</code></dt>
   
@@ -565,6 +601,14 @@ sources -&gt; <code>nothing</code>.</p>
   
   <dd><p>Map/custom-type keys projection; <code>nothing</code> and non-map operands produce <code>nothing</code>.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_KeysOfParts"><code>KeysOfParts = 75</code></dt>
+  
+  <dd><p>Writes the part handles of the root handle in <code>X</code> in the store <code>@Name</code> named by <code>TypeOperand</code> as a List in key order.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_KeysOfStore"><code>KeysOfStore = 71</code></dt>
+  
+  <dd><p>Writes the handles of the store <code>@Name</code> named by <code>TypeOperand</code> as a List in key order.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Last"><code>Last = 188</code></dt>
   
   <dd><p>Returns the last element from list, dice, range, map/custom values, text/tag, or iterator; invalid/empty sources
@@ -642,9 +686,17 @@ sources -&gt; <code>nothing</code>.</p>
   
   <dd><p>Loads boolean <code>true</code>.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_LoadType"><code>LoadType = 78</code></dt>
+  
+  <dd><p>Loads the type value whose canonical reference text is the <code>StringIndex</code> constant, such as <code>:Quantity(m)</code>.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_LogN"><code>LogN = 103</code></dt>
   
   <dd><p>Natural logarithm.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_MakeHandle"><code>MakeHandle = 235</code></dt>
+  
+  <dd><p>Makes the handle of an internal store's entry from its id, or its root and part; a key out of range gives Nothing.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_MapBuilderAdd"><code>MapBuilderAdd = 203</code></dt>
   
@@ -775,6 +827,16 @@ yield <code>nothing</code>.</p>
   
   <dd><p>Publishes a statically shaped message with tags.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_PublishNamed"><code>PublishNamed = 226</code></dt>
+  
+  <dd><p>Publishes after a time quantity under a sender-scoped name, replacing an earlier entry of that name, optionally
+repeating every period, and writes host acceptance to the destination register.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_PublishOn"><code>PublishOn = 239</code></dt>
+  
+  <dd><p>Publishes once or every time a condition on a watched entry, a root's parts, a store or a transaction holds, optionally
+under a sender-scoped name, and writes whether the host set it up or queued it to the destination register.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_RandomPop"><code>RandomPop = 110</code></dt>
   
   <dd><p>Restores the previous random scope.</p>
@@ -894,6 +956,16 @@ invalid/empty/multiple-element sources -&gt; <code>nothing</code>.</p>
   
   <dd><p>Text/tag raw-text prefix check or list/dice/range sequence prefix check.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_StoreBytes"><code>StoreBytes = 236</code></dt>
+  
+  <dd><p>Reads the logical bytes an internal store uses.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_Subscribe"><code>Subscribe = 240</code></dt>
+  
+  <dd><p>Subscribes the running instance to a handle's target (the handle in X, AU 0), a store (its type name as Text in X,
+AU 1) or a root's parts (the type name in X and the root's handle in Y, AU 2) and writes whether the host holds the
+subscription to the destination register.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Subtract"><code>Subtract = 92</code></dt>
   
   <dd><p>Subtracts <code>Y</code> from <code>X</code>; the <code>Numeric</code> flag selects scalar arithmetic.</p>
@@ -938,17 +1010,76 @@ iterators materialize as lists.</p>
   
   <dd><p>Reads a zero-based mathematical series term; non-series sources yield <code>nothing</code>.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionArithmetic"><code>TransactionArithmetic = 229</code></dt>
+  
+  <dd><p>Stages an arithmetic verb (add, subtract, scale, raise, lower; the operator in DU) on a number field or list element,
+or element-wise on a number list, of the internal store named by its StringIndex, against the value the verbs before
+it in the running block left.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionBegin"><code>TransactionBegin = 228</code></dt>
+  
+  <dd><p>Begins a transaction block; the Overwrite flag marks a block without a base for its sets.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionCommit"><code>TransactionCommit = 234</code></dt>
+  
+  <dd><p>Commits or rejects the running block and optionally writes its <code>@Transaction</code> handle.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionDefaults"><code>TransactionDefaults = 237</code></dt>
+  
+  <dd><p>Jumps when the running block already holds the default record of the internal store named by its StringIndex; otherwise
+falls through to the instructions that build it and record it with <span class="xref">GameEventScript.Api.GesTransactionVerbKind.SetDefaults</span>.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionNext"><code>TransactionNext = 232</code></dt>
+  
+  <dd><p>Moves to the next entry of a store the running block changed and reads its pending record, or jumps when none is left.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionPath"><code>TransactionPath = 243</code></dt>
+  
+  <dd><p>Stages any verb but a removal of entries at a place inside a field of an entry: <code>CU</code> is the path's text with
+<code>[]</code> for each index, <code>BU</code> the list of the registers that hold the indexes and <code>DU</code> the verb. Two more
+values of <code>DU</code> teach an internal store the default records of the path.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionReplace"><code>TransactionReplace = 233</code></dt>
+  
+  <dd><p>Replaces the pending record of the entry <a class="xref" href="GameEventScript.Api.GesBytecodeOpCode.html#GameEventScript_Api_GesBytecodeOpCode_TransactionNext">TransactionNext</a> read with its normalized record.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionStore"><code>TransactionStore = 230</code></dt>
+  
+  <dd><p>Stages a value for an entry, a field or a list element of an internal store in the running block.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TransactionVerb"><code>TransactionVerb = 231</code></dt>
+  
+  <dd><p>Stages a list verb (append, remove first), a removal (an entry, a root's parts, a store) or a rejection in the
+running block.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Truncate"><code>Truncate = 115</code></dt>
   
   <dd><p>Truncates a unitless numeric value toward zero and writes an integer.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_TypeOf"><code>TypeOf = 79</code></dt>
+  
+  <dd><p>Writes the runtime type of <code>X</code>: a type value, the signature of a Message as a Handler, or Nothing for Nothing.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_Union"><code>Union = 181</code></dt>
   
   <dd><p>Collection union/merge for list, dice, and map shapes; invalid shapes -&gt; <code>nothing</code>.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_Unsubscribe"><code>Unsubscribe = 241</code></dt>
+  
+  <dd><p>Ends the running instance's subscription to a handle's target (AU 0), a store (AU 1) or a root's parts (AU 2), with
+the operands of <a class="xref" href="GameEventScript.Api.GesBytecodeOpCode.html#GameEventScript_Api_GesBytecodeOpCode_Subscribe">Subscribe</a>, and writes whether the instance held it to the destination register.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_ValuesOfMap"><code>ValuesOfMap = 185</code></dt>
   
   <dd><p>Map/custom-type values projection; <code>nothing</code> and non-map operands produce <code>nothing</code>.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_ValuesOfParts"><code>ValuesOfParts = 76</code></dt>
+  
+  <dd><p>Writes the states of the parts of the root handle in <code>X</code> in the store <code>@Name</code> named by <code>TypeOperand</code> as a List in key order.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBytecodeOpCode_ValuesOfStore"><code>ValuesOfStore = 72</code></dt>
+  
+  <dd><p>Writes the states of the store <code>@Name</code> named by <code>TypeOperand</code> as a List in key order.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBytecodeOpCode_WrapDegree"><code>WrapDegree = 121</code></dt>
   
@@ -982,7 +1113,7 @@ iterators materialize as lists.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

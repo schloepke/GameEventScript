@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Class GesStoreSourceRoot | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Class GesStoreSourceRoot | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="A root of a store read from versioned sources (specs/Documents.md#reading-from-handles): a root handle, whose id names the source logically, and the path of the root file within it.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesStoreSourceRoot">
+
+
+
+  <h1 id="GameEventScript_Api_GesStoreSourceRoot" data-uid="GameEventScript.Api.GesStoreSourceRoot" class="text-break">
+Class GesStoreSourceRoot  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>A root of a store read from versioned sources (specs/Documents.md#reading-from-handles): a root handle, whose id names the
+source logically, and the path of the root file within it.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public sealed record GesStoreSourceRoot : IEquatable&lt;GesStoreSourceRoot&gt;</code></pre>
+  </div>
+
+
+
+
+  <dl class="typelist inheritance">
+    <dt>Inheritance</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></div>
+      <div><span class="xref">GesStoreSourceRoot</span></div>
+    </dd>
+  </dl>
+
+  <dl class="typelist implements">
+    <dt>Implements</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.iequatable-1">IEquatable</a>&lt;<a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a>&gt;</div>
+    </dd>
+  </dl>
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="constructors">Constructors
+</h2>
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot__ctor_" data-uid="GameEventScript.Api.GesStoreSourceRoot.#ctor*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot__ctor_GameEventScript_Api_GesHandle_System_String_" data-uid="GameEventScript.Api.GesStoreSourceRoot.#ctor(GameEventScript.Api.GesHandle,System.String)">
+  GesStoreSourceRoot(GesHandle, string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A root of a store read from versioned sources (specs/Documents.md#reading-from-handles): a root handle, whose id names the
+source logically, and the path of the root file within it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesStoreSourceRoot(GesHandle Handle, string Path)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>Handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The root handle, which carries no part, optionally with a version or a ref.</p>
+</dd>
+    <dt><code>Path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The path of the root file, relative to the root.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_Handle_" data-uid="GameEventScript.Api.GesStoreSourceRoot.Handle*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_Handle" data-uid="GameEventScript.Api.GesStoreSourceRoot.Handle">
+  Handle
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The root handle, which carries no part, optionally with a version or a ref.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandle Handle { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_Path_" data-uid="GameEventScript.Api.GesStoreSourceRoot.Path*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_Path" data-uid="GameEventScript.Api.GesStoreSourceRoot.Path">
+  Path
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The path of the root file, relative to the root.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Path { get; init; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_Deconstruct_" data-uid="GameEventScript.Api.GesStoreSourceRoot.Deconstruct*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_Deconstruct_GameEventScript_Api_GesHandle__System_String__" data-uid="GameEventScript.Api.GesStoreSourceRoot.Deconstruct(GameEventScript.Api.GesHandle@,System.String@)">
+  Deconstruct(out GesHandle, out string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public void Deconstruct(out GesHandle Handle, out string Path)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>Handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd></dd>
+    <dt><code>Path</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_Equals_" data-uid="GameEventScript.Api.GesStoreSourceRoot.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_Equals_GameEventScript_Api_GesStoreSourceRoot_" data-uid="GameEventScript.Api.GesStoreSourceRoot.Equals(GameEventScript.Api.GesStoreSourceRoot)">
+  Equals(GesStoreSourceRoot?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Equals(GesStoreSourceRoot? other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_Equals_" data-uid="GameEventScript.Api.GesStoreSourceRoot.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_Equals_System_Object_" data-uid="GameEventScript.Api.GesStoreSourceRoot.Equals(System.Object)">
+  Equals(object?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override bool Equals(object? obj)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>obj</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_GetHashCode_" data-uid="GameEventScript.Api.GesStoreSourceRoot.GetHashCode*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_GetHashCode" data-uid="GameEventScript.Api.GesStoreSourceRoot.GetHashCode">
+  GetHashCode()
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override int GetHashCode()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_ToString_" data-uid="GameEventScript.Api.GesStoreSourceRoot.ToString*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_ToString" data-uid="GameEventScript.Api.GesStoreSourceRoot.ToString">
+  ToString()
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override string ToString()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <h2 class="section" id="operators">Operators
+</h2>
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_op_Equality_" data-uid="GameEventScript.Api.GesStoreSourceRoot.op_Equality*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_op_Equality_GameEventScript_Api_GesStoreSourceRoot_GameEventScript_Api_GesStoreSourceRoot_" data-uid="GameEventScript.Api.GesStoreSourceRoot.op_Equality(GameEventScript.Api.GesStoreSourceRoot,GameEventScript.Api.GesStoreSourceRoot)">
+  operator ==(GesStoreSourceRoot?, GesStoreSourceRoot?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator ==(GesStoreSourceRoot? left, GesStoreSourceRoot? right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a></dt>
+    <dd></dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesStoreSourceRoot_op_Inequality_" data-uid="GameEventScript.Api.GesStoreSourceRoot.op_Inequality*"></a>
+
+  <h3 id="GameEventScript_Api_GesStoreSourceRoot_op_Inequality_GameEventScript_Api_GesStoreSourceRoot_GameEventScript_Api_GesStoreSourceRoot_" data-uid="GameEventScript.Api.GesStoreSourceRoot.op_Inequality(GameEventScript.Api.GesStoreSourceRoot,GameEventScript.Api.GesStoreSourceRoot)">
+  operator !=(GesStoreSourceRoot?, GesStoreSourceRoot?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"></div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator !=(GesStoreSourceRoot? left, GesStoreSourceRoot? right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a></dt>
+    <dd></dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesStoreSourceRoot.html">GesStoreSourceRoot</a></dt>
+    <dd></dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

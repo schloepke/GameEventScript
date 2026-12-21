@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GameEventScriptMessage | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GameEventScriptMessage | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GameEventScriptMessage | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GameEventScriptMessage | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Represents a message used within the Game Event Script system. This message serves as a fundamental unit for communication, allowing for event-driven execution between components, scripts, and handlers.">
       <link rel="icon" href="../assets/logo.svg">
@@ -676,6 +676,108 @@ This representation includes the message name and, if present, its associated ar
 
 
 
+  <a id="GameEventScript_Api_GameEventScriptMessage_WithLeadingArgument_" data-uid="GameEventScript.Api.GameEventScriptMessage.WithLeadingArgument*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptMessage_WithLeadingArgument_System_String_GameEventScript_Runtime_Values_GesValue__GameEventScript_Api_GesMessageTags_" data-uid="GameEventScript.Api.GameEventScriptMessage.WithLeadingArgument(System.String,GameEventScript.Runtime.Values.GesValue@,GameEventScript.Api.GesMessageTags)">
+  WithLeadingArgument(string?, in GesValue, GesMessageTags?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a message with one more argument in front of the existing ones and, optionally, checked delivery tags merged in, as
+<a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html#GameEventScript_Api_GameEventScriptMessage_WithTags_GameEventScript_Api_GesMessageTags_">WithTags(GesMessageTags)</a> merges them. Only the new label is checked: it is normalized like the label of a
+<a class="xref" href="GameEventScript.Api.GesMessageArgument.html">GesMessageArgument</a>, and a named label must differ from every existing label (the positional label <code>_</code> may
+repeat). The value is stored as given; the existing labels, values and tags are reused without checking them again. The
+result equals, hashes and serializes exactly like the message created with the same name, arguments and tags.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GameEventScriptMessage WithLeadingArgument(string? name, in GesValue value, GesMessageTags? tags = null)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>name</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The label of the new first argument, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> for a positional argument.</p>
+</dd>
+    <dt><code>value</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The value of the new first argument.</p>
+</dd>
+    <dt><code>tags</code> <a class="xref" href="GameEventScript.Api.GesMessageTags.html">GesMessageTags</a></dt>
+    <dd><p>Checked tags to merge in, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> to keep the tags.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The derived message, for example <code>Sensed(bot, part, contact)</code> from <code>Sensed(part, contact)</code>.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">name</code> is not valid Unicode, not a portable lowercase argument label, or a
+named label the message already has.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GameEventScriptMessage_WithTags_" data-uid="GameEventScript.Api.GameEventScriptMessage.WithTags*"></a>
+
+  <h3 id="GameEventScript_Api_GameEventScriptMessage_WithTags_GameEventScript_Api_GesMessageTags_" data-uid="GameEventScript.Api.GameEventScriptMessage.WithTags(GameEventScript.Api.GesMessageTags)">
+  WithTags(GesMessageTags)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a message with already checked delivery tags merged into the existing tags in first-occurrence order. The tags are
+not checked again; only repeated tags are skipped.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GameEventScriptMessage WithTags(GesMessageTags tags)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>tags</code> <a class="xref" href="GameEventScript.Api.GesMessageTags.html">GesMessageTags</a></dt>
+    <dd><p>The checked tags to add.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>A message with the merged tags; this message itself when every tag is already present.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">tags</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GameEventScriptMessage_WithTags_" data-uid="GameEventScript.Api.GameEventScriptMessage.WithTags*"></a>
 
   <h3 id="GameEventScript_Api_GameEventScriptMessage_WithTags_System_Collections_Generic_IEnumerable_System_String__" data-uid="GameEventScript.Api.GameEventScriptMessage.WithTags(System.Collections.Generic.IEnumerable{System.String})">
@@ -771,7 +873,7 @@ This representation includes the message name and, if present, its associated ar
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

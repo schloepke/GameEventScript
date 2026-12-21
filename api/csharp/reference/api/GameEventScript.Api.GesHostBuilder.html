@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesHostBuilder | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesHostBuilder | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesHostBuilder | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesHostBuilder | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Configures and creates independent serial  instances.">
       <link rel="icon" href="../assets/logo.svg">
@@ -199,6 +199,204 @@ Class GesHostBuilder
 
 
 
+  <a id="GameEventScript_Api_GesHostBuilder_WithChangeParticipant_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeParticipant*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithChangeParticipant_System_String_GameEventScript_Api_IGesChangeParticipant_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeParticipant(System.String,GameEventScript.Api.IGesChangeParticipant)">
+  WithChangeParticipant(string, IGesChangeParticipant)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers the participant that decides the change requests for a handle type this builder already reads through a
+read-only authoritative resolver (specs/HostRuntime.md#change-requests).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithChangeParticipant(string typeName, IGesChangeParticipant participant)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+    <dt><code>participant</code> <a class="xref" href="GameEventScript.Api.IGesChangeParticipant.html">IGesChangeParticipant</a></dt>
+    <dd><p>The participant. It is shared by every host this builder builds afterwards.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> or <code class="paramref">participant</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type has no read-only authoritative resolver with a state in this builder, is served by leases or already has a participant.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithChangeRequestTimeout_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeRequestTimeout*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithChangeRequestTimeout_System_Int64_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeRequestTimeout(System.Int64)">
+  WithChangeRequestTimeout(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures how long a change request may wait for its participant's answer before it is rejected with
+<a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Unreachable">Unreachable</a> (specs/HostRuntime.md#change-requests).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithChangeRequestTimeout(long microseconds)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>microseconds</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The time in microseconds of the host's clock; 0 or less waits without a deadline, the default.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithChangeRoute_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeRoute*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithChangeRoute_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesChangeRoute_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeRoute(GameEventScript.Api.GesHandleType,GameEventScript.Api.IGesChangeRoute)">
+  WithChangeRoute(GesHandleType, IGesChangeRoute)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers the route to the owner of an external handle type that another host owns (specs/HostRuntime.md#change-requests):
+a transaction block that changes the type sends its operations through the route as one change request instead of
+being rejected with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_NotOwned">NotOwned</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithChangeRoute(GesHandleType type, IGesChangeRoute route)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The external handle type with a state, from a schema set.</p>
+</dd>
+    <dt><code>route</code> <a class="xref" href="GameEventScript.Api.IGesChangeRoute.html">IGesChangeRoute</a></dt>
+    <dd><p>The route. It is shared by every host this builder builds afterwards.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> or <code class="paramref">route</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type is internal, named <code>Transaction</code> or <code>Conflict</code> or has no state, this builder already gave it an owned source (its
+storage, a writable source or an authoritative resolver; a cache resolver may serve it), it has a store listener, or it already has a route.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithChangeValidator_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeValidator*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithChangeValidator_System_String_GameEventScript_Api_IGesChangeValidator_" data-uid="GameEventScript.Api.GesHostBuilder.WithChangeValidator(System.String,GameEventScript.Api.IGesChangeValidator)">
+  WithChangeValidator(string, IGesChangeValidator)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers the native check of change requests for a handle type this builder already gave an owned source: its
+storage, a writable source or an authoritative resolver (specs/HostRuntime.md#change-requests).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithChangeValidator(string typeName, IGesChangeValidator validator)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+    <dt><code>validator</code> <a class="xref" href="GameEventScript.Api.IGesChangeValidator.html">IGesChangeValidator</a></dt>
+    <dd><p>The validator. It is shared by every host this builder builds afterwards.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> or <code class="paramref">validator</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type has no owned source in this builder, is served by leases or already has a validator.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GesHostBuilder_WithClock_" data-uid="GameEventScript.Api.GesHostBuilder.WithClock*"></a>
 
   <h3 id="GameEventScript_Api_GesHostBuilder_WithClock_GameEventScript_Api_IGesClock_" data-uid="GameEventScript.Api.GesHostBuilder.WithClock(GameEventScript.Api.IGesClock)">
@@ -235,6 +433,94 @@ Class GesHostBuilder
 
 
 
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithCompensationWindow_" data-uid="GameEventScript.Api.GesHostBuilder.WithCompensationWindow*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithCompensationWindow_System_Int64_" data-uid="GameEventScript.Api.GesHostBuilder.WithCompensationWindow(System.Int64)">
+  WithCompensationWindow(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures how long subsequently built hosts keep the before-images of the change requests they apply as owner, so
+that a writer can have them compensated (specs/HostRuntime.md#compensation), and how long a writer remembers a
+request it settled as unreachable, so that a late acceptance is compensated.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithCompensationWindow(long microseconds)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>microseconds</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The window in microseconds of the host's clock; 0 or less, the default, keeps nothing.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithConflictTextLimit_" data-uid="GameEventScript.Api.GesHostBuilder.WithConflictTextLimit*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithConflictTextLimit_System_Int32_" data-uid="GameEventScript.Api.GesHostBuilder.WithConflictTextLimit(System.Int32)">
+  WithConflictTextLimit(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures the most UTF-8 bytes of one printed value of a parked conflict in subsequently built hosts
+(specs/HostRuntime.md#parked-conflicts): a conflict whose current, proposed or base value prints longer rejects
+its change request with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_OwnerLimit">OwnerLimit</a> instead of parking it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithConflictTextLimit(int bytes)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>bytes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The limit in UTF-8 bytes; 4096 by default.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p><code class="paramref">bytes</code> is less than 1.</p>
+</dd>
+  </dl>
 
 
 
@@ -296,6 +582,346 @@ Class GesHostBuilder
   <dl class="parameters">
     <dt><code>registry</code> <a class="xref" href="GameEventScript.Api.IGesExternalTypeRegistry.html">IGesExternalTypeRegistry</a></dt>
     <dd><p>The host runtime external-type registry.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithHandleCacheLimit_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleCacheLimit*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithHandleCacheLimit_System_Int32_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleCacheLimit(System.Int32)">
+  WithHandleCacheLimit(int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures how many handle states subsequently built hosts hold across handlers (specs/HostRuntime.md#state-cache):
+the first read of an object in a handler passes the version of a held state to its resolver, which may answer that it
+is unchanged. Beyond the limit the least recently used states go; a running or paused handler keeps the ones it read.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithHandleCacheLimit(int entries)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>entries</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The most states, 1024 by default; 0 holds none.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p><code class="paramref">entries</code> is negative.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithHandleResolver_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleResolver*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithHandleResolver_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleResolver_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleResolver(GameEventScript.Api.GesHandleType,GameEventScript.Api.IGesHandleResolver)">
+  WithHandleResolver(GesHandleType, IGesHandleResolver)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers the resolver that reads the state of one handle type's objects (specs/HostRuntime.md#sources). An
+authoritative resolver, such as store files read through <a class="xref" href="GameEventScript.Api.GesStore.html">GesStore</a> or an engine's state, is a
+read-only source: the host owns the type, and scripts read it but cannot change it. A cache resolver reads another
+side's objects (<a class="xref" href="GameEventScript.Api.IGesHandleResolver.html#GameEventScript_Api_IGesHandleResolver_Authority">Authority</a>). Loading compares the type's hash with each Program
+that names it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithHandleResolver(GesHandleType type, IGesHandleResolver resolver)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type, from a schema set.</p>
+</dd>
+    <dt><code>resolver</code> <a class="xref" href="GameEventScript.Api.IGesHandleResolver.html">IGesHandleResolver</a></dt>
+    <dd><p>The resolver. It is shared by every host this builder builds afterwards.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> or <code class="paramref">resolver</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type is named <code>Transaction</code> or <code>Conflict</code>, which the host owns, or
+already has a source: a resolver, the host's storage or a native source; or the resolver is a cache of a type with a
+store listener.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithHandleSource_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleSource*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithHandleSource_GameEventScript_Api_GesHandleType_GameEventScript_Api_IGesHandleSource_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleSource(GameEventScript.Api.GesHandleType,GameEventScript.Api.IGesHandleSource)">
+  WithHandleSource(GesHandleType, IGesHandleSource)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers a writable native source of an external handle type (specs/HostRuntime.md#sources): the host owns the
+type, reads it through the source and passes it what its transaction blocks commit.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithHandleSource(GesHandleType type, IGesHandleSource source)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The external handle type, from a schema set.</p>
+</dd>
+    <dt><code>source</code> <a class="xref" href="GameEventScript.Api.IGesHandleSource.html">IGesHandleSource</a></dt>
+    <dd><p>The source. It is shared by every host this builder builds afterwards.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> or <code class="paramref">source</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type is internal, named <code>Transaction</code> or <code>Conflict</code>, or already has a source, or the
+source is not authoritative.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithHandleStorage_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleStorage*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithHandleStorage_GameEventScript_Api_GesHandleType_" data-uid="GameEventScript.Api.GesHostBuilder.WithHandleStorage(GameEventScript.Api.GesHandleType)">
+  WithHandleStorage(GesHandleType)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Makes the host's own storage the source of an external handle type (specs/HostRuntime.md#sources): the host owns
+the type, its transaction blocks change it as they change internal stores, its entries count against the storage
+limit and <a class="xref" href="GameEventScript.Api.GameEventScriptHost.html#GameEventScript_Api_GameEventScriptHost_Reset_System_Boolean_">Reset(bool)</a> clears them. When it also keeps the root of an attached type or
+of a keyed type with an <code>on remove</code> rule, the entries follow their root (specs/HostRuntime.md#entries-and-their-root).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithHandleStorage(GesHandleType type)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>type</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The external handle type, from a schema set.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">type</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type is internal, named <code>Transaction</code> or <code>Conflict</code>, or already has a source.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithIdempotencyWindow_" data-uid="GameEventScript.Api.GesHostBuilder.WithIdempotencyWindow*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithIdempotencyWindow_System_Int64_" data-uid="GameEventScript.Api.GesHostBuilder.WithIdempotencyWindow(System.Int64)">
+  WithIdempotencyWindow(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures how long subsequently built hosts keep the first result of a keyed transaction
+(specs/HostRuntime.md#idempotency-keys): a repeat of the key within the window does nothing and reports that result.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithIdempotencyWindow(long microseconds)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>microseconds</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The window in microseconds of the host's clock, 60 seconds by default; 0 or less turns keys off.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithLeases_" data-uid="GameEventScript.Api.GesHostBuilder.WithLeases*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithLeases_GameEventScript_Api_GesLeases_" data-uid="GameEventScript.Api.GesHostBuilder.WithLeases(GameEventScript.Api.GesLeases)">
+  WithLeases(GesLeases)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers leases at the host that owns the leased type (specs/HostRuntime.md#leases-in-a-host): their
+<a class="xref" href="GameEventScript.Api.GesLeases.html#GameEventScript_Api_GesLeases_Type">Type</a> becomes a read-only source that scripts read and watch, the host rejects a change request
+against another session's lease with <a class="xref" href="GameEventScript.Api.GesTransactionReason.html#GameEventScript_Api_GesTransactionReason_Leased">Leased</a> before its validators, compensates no entry
+under a lease, and ends the leases on entries it removes. A server end or connection may share them, in any order.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithLeases(GesLeases leases)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>leases</code> <a class="xref" href="GameEventScript.Api.GesLeases.html">GesLeases</a></dt>
+    <dd><p>The leases. They are shared by every host this builder builds afterwards and used from the host's serial path.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">leases</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The lease type already has a source, or a change route in this builder.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithModelChecks_" data-uid="GameEventScript.Api.GesHostBuilder.WithModelChecks*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithModelChecks_System_Boolean_" data-uid="GameEventScript.Api.GesHostBuilder.WithModelChecks(System.Boolean)">
+  WithModelChecks(bool)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures whether subsequently built hosts check the model answers of resolvers
+(<a class="xref" href="GameEventScript.Api.GesHandleResolveCall.html#GameEventScript_Api_GesHandleResolveCall_SetState_GameEventScript_Api_IGesModel_">SetState(IGesModel)</a>) like Record answers, against the schema rules, instead of
+trusting them (specs/HostRuntime.md#model-answers). Off by default; turn it on while testing a resolver.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithModelChecks(bool enabled = true)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>enabled</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether to check model answers.</p>
 </dd>
   </dl>
 
@@ -637,6 +1263,141 @@ Class GesHostBuilder
 
 
 
+  <a id="GameEventScript_Api_GesHostBuilder_WithStorageLimit_" data-uid="GameEventScript.Api.GesHostBuilder.WithStorageLimit*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithStorageLimit_System_Int64_" data-uid="GameEventScript.Api.GesHostBuilder.WithStorageLimit(System.Int64)">
+  WithStorageLimit(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures the storage limit of subsequently built hosts: the logical bytes all internal stores may hold together
+(specs/HostRuntime.md#storage).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithStorageLimit(long bytes)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>bytes</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The limit in logical bytes; 0 or less means no limit, the default.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithStoreListener_" data-uid="GameEventScript.Api.GesHostBuilder.WithStoreListener*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithStoreListener_System_String_GameEventScript_Api_IGesStoreListener_" data-uid="GameEventScript.Api.GesHostBuilder.WithStoreListener(System.String,GameEventScript.Api.IGesStoreListener)">
+  WithStoreListener(string, IGesStoreListener)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Registers a native listener of a handle type the hosts this builder builds own (specs/HostRuntime.md#store-listeners):
+it hears the entries each commit that changed the type and each batch its native source reports created, changed and
+removed, and a reset without the storage reports the entries it empties as removed. A type may have several listeners,
+which the host calls in registration order with the same lists. An internal type has no source here yet; its Programs
+declare it when they load.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithStoreListener(string typeName, IGesStoreListener listener)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>typeName</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The handle type name without <code>@</code>.</p>
+</dd>
+    <dt><code>listener</code> <a class="xref" href="GameEventScript.Api.IGesStoreListener.html">IGesStoreListener</a></dt>
+    <dd><p>The listener. It is shared by every host this builder builds afterwards.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">typeName</code> or <code class="paramref">listener</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The type is named <code>Transaction</code> or has a change route or a cache resolver in this builder, or the listener is already
+registered for the type.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesHostBuilder_WithWallClock_" data-uid="GameEventScript.Api.GesHostBuilder.WithWallClock*"></a>
+
+  <h3 id="GameEventScript_Api_GesHostBuilder_WithWallClock_GameEventScript_Api_IGesWallClock_" data-uid="GameEventScript.Api.GesHostBuilder.WithWallClock(GameEventScript.Api.IGesWallClock)">
+  WithWallClock(IGesWallClock)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Configures the wall clock that <code>:host.now()</code> reads in subsequently built hosts, instead of the system's.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHostBuilder WithWallClock(IGesWallClock clock)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>clock</code> <a class="xref" href="GameEventScript.Api.IGesWallClock.html">IGesWallClock</a></dt>
+    <dd><p>A serially accessed clock; it may jump and go back, and each host reads it at most once per logical message.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHostBuilder.html">GesHostBuilder</a></dt>
+    <dd><p>This builder.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
 
 </article>
 
@@ -654,7 +1415,7 @@ Class GesHostBuilder
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

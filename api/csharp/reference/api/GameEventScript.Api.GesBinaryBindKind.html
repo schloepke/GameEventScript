@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Enum GesBinaryBindKind | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Enum GesBinaryBindKind | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Enum GesBinaryBindKind | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Enum GesBinaryBindKind | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="Identifies the role of a  entry: an executable declaration, an outbound message signature or a host import.">
       <link rel="icon" href="../assets/logo.svg">
@@ -104,6 +104,13 @@ or a host import.</p>
   <h2 id="fields">Fields
 </h2>
   <dl class="parameters">
+    <dt id="GameEventScript_Api_GesBinaryBindKind_ChangeRequestHandler"><code>ChangeRequestHandler = 20</code></dt>
+  
+  <dd><p>Script change request handler of the handle type its name gives without <code>@</code>; it takes the fixed argument
+<code>request</code> and returns true to accept, false to reject or a Tag to reject with that detail; after a <code>refuse</code> it
+returns a List of issue Lists (entry, place template Text or Nothing, detail Tag or Nothing, indices) followed by the
+detail Tag or Nothing, which rejects.</p>
+</dd>
     <dt id="GameEventScript_Api_GesBinaryBindKind_ExtensionCall"><code>ExtensionCall = 32</code></dt>
   
   <dd><p>Import resolved against the host extension registry.</p>
@@ -115,6 +122,10 @@ or a host import.</p>
     <dt id="GameEventScript_Api_GesBinaryBindKind_Function"><code>Function = 18</code></dt>
   
   <dd><p>Script function returning a value.</p>
+</dd>
+    <dt id="GameEventScript_Api_GesBinaryBindKind_HandleType"><code>HandleType = 34</code></dt>
+  
+  <dd><p>Handle type the Program names, with its schema hash; its entry address is the first instruction that reads the type's state.</p>
 </dd>
     <dt id="GameEventScript_Api_GesBinaryBindKind_MessageHandler"><code>MessageHandler = 16</code></dt>
   
@@ -136,6 +147,11 @@ or a host import.</p>
   
   <dd><p>Script record constructor.</p>
 </dd>
+    <dt id="GameEventScript_Api_GesBinaryBindKind_StoreType"><code>StoreType = 35</code></dt>
+  
+  <dd><p>Internal handle type the Program declares and the host stores, with its identity hash, state record and key forms;
+its ID is the 0xFFFF sentinel, since the transaction opcodes name a store by its type name (specs/BinaryFormat.md#required-payloads).</p>
+</dd>
   </dl>
 
 
@@ -156,7 +172,7 @@ or a host import.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

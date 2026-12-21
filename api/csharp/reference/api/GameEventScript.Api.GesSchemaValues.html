@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesSchemaValues | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesSchemaValues | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesSchemaValues | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesSchemaValues | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The convenient path between GES values and the wire, for rare data. A Record or Map encodes by field name, and fields without a schema entry, such as computed fields, are not transmitted. Only a Map that selects a union alternative must have a field for each of its keys. Time-critical code uses  and .">
       <link rel="icon" href="../assets/logo.svg">
@@ -142,6 +142,228 @@ have a field for each of its keys. Time-critical code uses
 </h2>
 
 
+  <a id="GameEventScript_Api_GesSchemaValues_CompleteMessage_" data-uid="GameEventScript.Api.GesSchemaValues.CompleteMessage*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaValues_CompleteMessage_GameEventScript_Api_GesBoundSchema_GameEventScript_Api_GameEventScriptMessage_" data-uid="GameEventScript.Api.GesSchemaValues.CompleteMessage(GameEventScript.Api.GesBoundSchema,GameEventScript.Api.GameEventScriptMessage)">
+  CompleteMessage(GesBoundSchema, GameEventScriptMessage)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Completes a Message whose arguments are a subsequence of the declared labels in declared order: a missing argument
+takes its default, or Nothing when it is optional. The result has every declared argument and encodes strictly. This
+lenient read belongs to in-process receivers and to the typing step before encoding, never to a decoder; it checks
+labels only, so kinds and ranges are checked when the result is encoded or read.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GameEventScriptMessage CompleteMessage(GesBoundSchema schema, GameEventScriptMessage message)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>schema</code> <a class="xref" href="GameEventScript.Api.GesBoundSchema.html">GesBoundSchema</a></dt>
+    <dd><p>The bound message or message set; a set selects its member by the message name.</p>
+</dd>
+    <dt><code>message</code> <a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The message.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The completed message with the same name and tags, or the message itself when nothing is missing.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p><code>wire.missingField</code> with the argument path when an argument without default is missing and not optional;
+<code>wire.typeMismatch</code> when the name is not a message of the schema or a label is unknown, repeated or out of order.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSchemaValues_CompleteMessage_" data-uid="GameEventScript.Api.GesSchemaValues.CompleteMessage*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaValues_CompleteMessage_GameEventScript_Api_GesSchema_GameEventScript_Api_GameEventScriptMessage_" data-uid="GameEventScript.Api.GesSchemaValues.CompleteMessage(GameEventScript.Api.GesSchema,GameEventScript.Api.GameEventScriptMessage)">
+  CompleteMessage(GesSchema, GameEventScriptMessage)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Completes a Message like <a class="xref" href="GameEventScript.Api.GesSchemaValues.html#GameEventScript_Api_GesSchemaValues_CompleteMessage_GameEventScript_Api_GesBoundSchema_GameEventScript_Api_GameEventScriptMessage_">CompleteMessage(GesBoundSchema, GameEventScriptMessage)</a> without binding the
+schema, since the lenient read depends on no parameter value. It also completes messages whose arguments hold free
+data, such as a <code>:Map</code>, which have no wire form; generated models use it.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GameEventScriptMessage CompleteMessage(GesSchema schema, GameEventScriptMessage message)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>schema</code> <a class="xref" href="GameEventScript.Api.GesSchema.html">GesSchema</a></dt>
+    <dd><p>The message or message set; a set selects its member by the message name.</p>
+</dd>
+    <dt><code>message</code> <a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The message.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GameEventScriptMessage.html">GameEventScriptMessage</a></dt>
+    <dd><p>The completed message with the same name and tags, or the message itself when nothing is missing.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p><code>wire.missingField</code> with the argument path when an argument without default is missing and not optional;
+<code>wire.typeMismatch</code> when the name is not a message of the schema or a label is unknown, repeated or out of order.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSchemaValues_ContentHash_" data-uid="GameEventScript.Api.GesSchemaValues.ContentHash*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaValues_ContentHash_GameEventScript_Api_GesHandleType_GameEventScript_Api_GesSchema_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesSchemaValues.ContentHash(GameEventScript.Api.GesHandleType,GameEventScript.Api.GesSchema,GameEventScript.Runtime.Values.GesValue)">
+  ContentHash(GesHandleType, GesSchema, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Computes the content hash of a handle's state read through a projection (specs/Schemas.md#projections): the content
+hash of the projection's Record, normalized against the projection. It is the version of <code>@Name(:P)~</code> for a
+<a class="xref" href="GameEventScript.Api.GesHandleVersionKind.html#GameEventScript_Api_GesHandleVersionKind_GesHash">GesHash</a> type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesHash32? ContentHash(GesHandleType handleType, GesSchema projection, GesValue state)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handleType</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type whose state the projection narrows.</p>
+</dd>
+    <dt><code>projection</code> <a class="xref" href="GameEventScript.Api.GesSchema.html">GesSchema</a></dt>
+    <dd><p>A projection of the handle type, one of <a class="xref" href="GameEventScript.Api.GesHandleType.html#GameEventScript_Api_GesHandleType_Projections">Projections</a>.</p>
+</dd>
+    <dt><code>state</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>A Record of the state schema, of a schema the projection narrows, or of the projection itself.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHash32.html">GesHash32</a>?</dt>
+    <dd><p>The content hash of the projected state; <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the state does not pass the rule of a
+filtered projection, which leaves the projected handle without a version.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">handleType</code> or <code class="paramref">projection</code> is
+<a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">projection</code> is no projection of the handle type.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p>As <a class="xref" href="GameEventScript.Api.GesSchemaValues.html#GameEventScript_Api_GesSchemaValues_Project_GameEventScript_Api_GesSchema_GameEventScript_Runtime_Values_GesValue_">Project(GesSchema, GesValue)</a> and <a class="xref" href="GameEventScript.Api.GesSchemaValues.html#GameEventScript_Api_GesSchemaValues_ContentHash_GameEventScript_Api_GesHandleType_GameEventScript_Runtime_Values_GesValue_">ContentHash(GesHandleType, GesValue)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSchemaValues_ContentHash_" data-uid="GameEventScript.Api.GesSchemaValues.ContentHash*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaValues_ContentHash_GameEventScript_Api_GesHandleType_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesSchemaValues.ContentHash(GameEventScript.Api.GesHandleType,GameEventScript.Runtime.Values.GesValue)">
+  ContentHash(GesHandleType, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Computes the content hash of a handle's state (specs/Schemas.md#content-hash): SHA-256 over its compact product JSON,
+normalized against the state schema with defaults applied and absent or <code>nothing</code> optional fields, computed
+fields and undeclared keys left out. It is the version of a <a class="xref" href="GameEventScript.Api.GesHandleVersionKind.html#GameEventScript_Api_GesHandleVersionKind_GesHash">GesHash</a> type and is
+available for every handle type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesHash32 ContentHash(GesHandleType handleType, GesValue state)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>handleType</code> <a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd><p>The handle type whose state schema normalizes the state.</p>
+</dd>
+    <dt><code>state</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>A Record or Map of the state schema; the kinds and ranges of other values are not checked.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHash32.html">GesHash32</a></dt>
+    <dd><p>The content hash.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">handleType</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">handleType</code> has no state.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p><code>wire.typeMismatch</code> with the path when the state, or a value of a field that
+only takes Records, is no Record or Map; <code>wire.missingField</code> with the path when a field without default is missing and not optional.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GesSchemaValues_Decode_" data-uid="GameEventScript.Api.GesSchemaValues.Decode*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaValues_Decode_GameEventScript_Api_GesBoundSchema_System_ReadOnlySpan_System_Byte__GameEventScript_Runtime_Values_GesValue_System_Int64_" data-uid="GameEventScript.Api.GesSchemaValues.Decode(GameEventScript.Api.GesBoundSchema,System.ReadOnlySpan{System.Byte},GameEventScript.Runtime.Values.GesValue,System.Int64)">
@@ -277,7 +499,8 @@ have a field for each of its keys. Time-critical code uses
     <dd><p>The value that the receiver holds.</p>
 </dd>
     <dt><code>buffer</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.span-1">Span</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.byte">byte</a>&gt;</dt>
-    <dd><p>The buffer that receives the delta; <a class="xref" href="GameEventScript.Api.GesBoundSchema.html#GameEventScript_Api_GesBoundSchema_MaxByteCount">MaxByteCount</a> always suffices. Encoding also uses it as scratch space, so a smaller buffer can fail with <code>wire.bufferTooSmall</code> even when the delta would fit.</p>
+    <dd><p>The buffer that receives the delta; <a class="xref" href="GameEventScript.Api.GesBoundSchema.html#GameEventScript_Api_GesBoundSchema_MaxByteCount">MaxByteCount</a> always suffices.
+Encoding also uses it as scratch space, so a smaller buffer can fail with <code>wire.bufferTooSmall</code> even when the delta would fit.</p>
 </dd>
   </dl>
 
@@ -361,6 +584,128 @@ have a field for each of its keys. Time-critical code uses
 
 
 
+  <a id="GameEventScript_Api_GesSchemaValues_IsVisible_" data-uid="GameEventScript.Api.GesSchemaValues.IsVisible*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaValues_IsVisible_GameEventScript_Api_GesNetworkStore_GameEventScript_Runtime_Values_GesValue_GameEventScript_Api_GesHandle_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesSchemaValues.IsVisible(GameEventScript.Api.GesNetworkStore,GameEventScript.Runtime.Values.GesValue,GameEventScript.Api.GesHandle,GameEventScript.Runtime.Values.GesValue)">
+  IsVisible(GesNetworkStore, GesValue, GesHandle, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Tests the visibility rule of a network store (specs/Network.md#visibility-rules) for one entry, as the store's owner
+tests it before it shows the entry to the other side: true without a rule, else whether the rule is true for the
+entry's full state, its handle and the party values; false and nothing hide the entry.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool IsVisible(GesNetworkStore store, GesValue state, GesHandle handle, GesValue partyValues = default)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>store</code> <a class="xref" href="GameEventScript.Api.GesNetworkStore.html">GesNetworkStore</a></dt>
+    <dd><p>The store whose owner tests the entry.</p>
+</dd>
+    <dt><code>state</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The entry's full state, a Record or Map of the type's state schema, not of the store's view.</p>
+</dd>
+    <dt><code>handle</code> <a class="xref" href="GameEventScript.Api.GesHandle.html">GesHandle</a></dt>
+    <dd><p>The entry's handle; its version is ignored.</p>
+</dd>
+    <dt><code>partyValues</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>The party values of the reading party, a Map or Record keyed by their names, or Nothing for
+none; a party value it does not name, or names with <code>nothing</code>, is absent.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p>Whether the owner shows the entry.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">store</code> or <code class="paramref">handle</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p>The handle is of another type, the state is no Record or Map, or the party values
+are no Map or Record, name a value the network does not declare or hold a value that does not fit its declared type.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSchemaValues_Project_" data-uid="GameEventScript.Api.GesSchemaValues.Project*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaValues_Project_GameEventScript_Api_GesSchema_GameEventScript_Runtime_Values_GesValue_" data-uid="GameEventScript.Api.GesSchemaValues.Project(GameEventScript.Api.GesSchema,GameEventScript.Runtime.Values.GesValue)">
+  Project(GesSchema, GesValue)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Converts a value of a projection's source, or of any schema the projection narrows, to the projection
+(specs/Schemas.md#projections): each taken field is read along its path, and an absent or <code>nothing</code> Record on
+the path leaves the field absent. A Record of the projection itself is returned unchanged. A value that does not pass
+the rule of a filtered projection (specs/Schemas.md#filtered-projections) on the way, its own or that of a projection
+it selects from, gives Nothing.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesValue Project(GesSchema projection, GesValue state)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>projection</code> <a class="xref" href="GameEventScript.Api.GesSchema.html">GesSchema</a></dt>
+    <dd><p>The projection, a schema whose <a class="xref" href="GameEventScript.Api.GesSchema.html#GameEventScript_Api_GesSchema_Source">Source</a> is set.</p>
+</dd>
+    <dt><code>state</code> <a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>A Record of a schema the projection narrows; a Map without name counts as a value of the schema
+at the end of the projection's sources.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Runtime.Values.GesValue.html">GesValue</a></dt>
+    <dd><p>A Record of the projection's name with the taken fields that are present, in the projection's order;
+Nothing when a rule does not pass.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">projection</code> is <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a>.</p>
+</dd>
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentexception">ArgumentException</a></dt>
+    <dd><p><code class="paramref">projection</code> is no projection.</p>
+</dd>
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p><code>wire.typeMismatch</code> with the path when the value is no Record or Map, a Record
+of a schema the projection does not narrow, or a Record on a path is no Record or Map.</p>
+</dd>
+  </dl>
+
+
+
   <a id="GameEventScript_Api_GesSchemaValues_ReadKey_" data-uid="GameEventScript.Api.GesSchemaValues.ReadKey*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaValues_ReadKey_GameEventScript_Api_GesBoundSchema_System_ReadOnlySpan_System_Byte__" data-uid="GameEventScript.Api.GesSchemaValues.ReadKey(GameEventScript.Api.GesBoundSchema,System.ReadOnlySpan{System.Byte})">
@@ -389,7 +734,7 @@ have a field for each of its keys. Time-critical code uses
   <h4 class="section">Returns</h4>
   <dl class="parameters">
     <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
-    <dd><p>The key as an Int64, or the tag index of a Tag key.</p>
+    <dd><p>The key as an Int64, or the tag index of a Tag key with a set.</p>
 </dd>
   </dl>
 
@@ -400,6 +745,60 @@ have a field for each of its keys. Time-critical code uses
 
 
 
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesWireException.html">GesWireException</a></dt>
+    <dd><p><code>wire.typeMismatch</code> for a Text key or a Tag key without a set, which is read
+like its field with <a class="xref" href="GameEventScript.Api.GesSchemaReader.html#GameEventScript_Api_GesSchemaReader_ReadText_GameEventScript_Api_GesSchemaField_System_Span_System_Byte__">ReadText(GesSchemaField, Span&lt;byte&gt;)</a>.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesSchemaValues_TrimText_" data-uid="GameEventScript.Api.GesSchemaValues.TrimText*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaValues_TrimText_System_String_" data-uid="GameEventScript.Api.GesSchemaValues.TrimText(System.String)">
+  TrimText(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Returns a Text without the white space at both ends (specs/Semantics/Text.md#white-space); white space inside
+stays, and a Text of only white space becomes empty. A form calls it when it takes a value whose type is not
+untrimmed.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static string TrimText(string text)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>text</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The Text.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The trimmed Text, <code class="paramref">text</code> itself when there is nothing to trim.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentnullexception">ArgumentNullException</a></dt>
+    <dd><p><code class="paramref">text</code> is null.</p>
+</dd>
+  </dl>
 
 
 
@@ -420,7 +819,7 @@ have a field for each of its keys. Time-critical code uses
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

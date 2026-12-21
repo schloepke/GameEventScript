@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesNetworkCodes | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesNetworkCodes | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesNetworkCodes | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesNetworkCodes | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The codes a connection closes or cancels a transfer with. Each is stable and language-neutral.">
       <link rel="icon" href="../assets/logo.svg">
@@ -295,6 +295,39 @@ Class GesNetworkCodes
 
 
 
+  <h3 id="GameEventScript_Network_GesNetworkCodes_NotResumed" data-uid="GameEventScript.Network.GesNetworkCodes.NotResumed">
+  NotResumed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>A suspended client of a server ended without being resumed: its resume window passed, a hello that presented its key
+started a new session or was refused, or the server end held more suspended clients than it keeps
+(specs/Network.md#resuming).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string NotResumed = &quot;network.notResumed&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Network_GesNetworkCodes_PacketTooLarge" data-uid="GameEventScript.Network.GesNetworkCodes.PacketTooLarge">
   PacketTooLarge
   
@@ -450,6 +483,38 @@ Class GesNetworkCodes
 
 
 
+  <h3 id="GameEventScript_Network_GesNetworkCodes_Restarting" data-uid="GameEventScript.Network.GesNetworkCodes.Restarting">
+  Restarting
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The server closed the session to restart: a client end with a reconnect policy connects again
+(specs/Network.md#reconnecting).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string Restarting = &quot;network.restarting&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
   <h3 id="GameEventScript_Network_GesNetworkCodes_SchemaMismatch" data-uid="GameEventScript.Network.GesNetworkCodes.SchemaMismatch">
   SchemaMismatch
   
@@ -461,6 +526,37 @@ Class GesNetworkCodes
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public const string SchemaMismatch = &quot;network.schemaMismatch&quot;</code></pre>
+  </div>
+
+
+
+
+  <h4 class="section">Field Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+  <h3 id="GameEventScript_Network_GesNetworkCodes_StoreFailed" data-uid="GameEventScript.Network.GesNetworkCodes.StoreFailed">
+  StoreFailed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>The owner's resolver of a store failed or gave an invalid answer.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public const string StoreFailed = &quot;network.storeFailed&quot;</code></pre>
   </div>
 
 
@@ -683,7 +779,7 @@ Class GesNetworkCodes
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

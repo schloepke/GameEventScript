@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesSchemaType | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesSchemaType | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesSchemaType | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesSchemaType | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The type of a field, or one alternative of a union.">
       <link rel="icon" href="../assets/logo.svg">
@@ -136,6 +136,106 @@ Class GesSchemaType
 </h2>
 
 
+  <a id="GameEventScript_Api_GesSchemaType_Anchor_" data-uid="GameEventScript.Api.GesSchemaType.Anchor*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_Anchor" data-uid="GameEventScript.Api.GesSchemaType.Anchor">
+  Anchor
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the field the constraint names, looked up in the own record and then outward, or an empty string.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Anchor { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_AnchorKind_" data-uid="GameEventScript.Api.GesSchemaType.AnchorKind*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_AnchorKind" data-uid="GameEventScript.Api.GesSchemaType.AnchorKind">
+  AnchorKind
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets how a dependent field relates to its anchor: a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Text">Text</a> path, name or argument,
+a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Handler">Handler</a> in a set, a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Dependent">Dependent</a> value or a covering
+<a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_List">List</a>; <a class="xref" href="GameEventScript.Api.GesSchemaAnchorKind.html#GameEventScript_Api_GesSchemaAnchorKind_None">None</a> without one.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSchemaAnchorKind AnchorKind { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSchemaAnchorKind.html">GesSchemaAnchorKind</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_AnchorList_" data-uid="GameEventScript.Api.GesSchemaType.AnchorList*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_AnchorList" data-uid="GameEventScript.Api.GesSchemaType.AnchorList">
+  AnchorList
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the List <code>l</code> of a name written <code>name in h.l</code> or a List written <code>covering h.l by ...</code>: a keyed
+List in the state of the entry that the handle field <a class="xref" href="GameEventScript.Api.GesSchemaType.html#GameEventScript_Api_GesSchemaType_Anchor">Anchor</a> names (specs/Schemas.md#names-in-another-entry), or
+an empty string for an anchor of the own entry.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string AnchorList { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GesSchemaType_Axes_" data-uid="GameEventScript.Api.GesSchemaType.Axes*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaType_Axes" data-uid="GameEventScript.Api.GesSchemaType.Axes">
@@ -159,6 +259,72 @@ full: x, y and z, x and y of a Poly, or x, y and the radius of a Disc.</p>
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Api.GesReadOnlyArray-1.html">GesReadOnlyArray</a>&lt;<a class="xref" href="GameEventScript.Api.GesSchemaAxisInfo.html">GesSchemaAxisInfo</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_Bound_" data-uid="GameEventScript.Api.GesSchemaType.Bound*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_Bound" data-uid="GameEventScript.Api.GesSchemaType.Bound">
+  Bound
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the kind of type a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Type">Type</a> holds; <a class="xref" href="GameEventScript.Api.GesSchemaTypeBound.html#GameEventScript_Api_GesSchemaTypeBound_Any">Any</a> for every
+other type (specs/Schemas.md#dependent-fields).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSchemaTypeBound Bound { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSchemaTypeBound.html">GesSchemaTypeBound</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_BoundType_" data-uid="GameEventScript.Api.GesSchemaType.BoundType*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_BoundType" data-uid="GameEventScript.Api.GesSchemaType.BoundType">
+  BoundType
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the named type a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Type">Type</a> written <code>:Type of :Name</code> names, <code>type :Name as
+...</code>, or an empty string; a schema it names is <a class="xref" href="GameEventScript.Api.GesSchemaType.html#GameEventScript_Api_GesSchemaType_Schema">Schema</a>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string BoundType { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
     <dd></dd>
   </dl>
 
@@ -234,6 +400,39 @@ nest in each other at most; 0 for every other type.</p>
 
 
 
+  <a id="GameEventScript_Api_GesSchemaType_DurationForm_" data-uid="GameEventScript.Api.GesSchemaType.DurationForm*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_DurationForm" data-uid="GameEventScript.Api.GesSchemaType.DurationForm">
+  DurationForm
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the parts a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Duration">Duration</a> holds; <a class="xref" href="GameEventScript.Api.GesSchemaDurationForm.html#GameEventScript_Api_GesSchemaDurationForm_Full">Full</a> for
+every other type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSchemaDurationForm DurationForm { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSchemaDurationForm.html">GesSchemaDurationForm</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GesSchemaType_Element_" data-uid="GameEventScript.Api.GesSchemaType.Element*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaType_Element" data-uid="GameEventScript.Api.GesSchemaType.Element">
@@ -266,6 +465,72 @@ nest in each other at most; 0 for every other type.</p>
 
 
 
+  <a id="GameEventScript_Api_GesSchemaType_HandleType_" data-uid="GameEventScript.Api.GesSchemaType.HandleType*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_HandleType" data-uid="GameEventScript.Api.GesSchemaType.HandleType">
+  HandleType
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the handle type of a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Handle">Handle</a>, the key type of a handle Map, or the handle type
+a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Type">Type</a> written <code>:Type of @Name</code> names; null for every other type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesHandleType? HandleType { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesHandleType.html">GesHandleType</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_IsExact_" data-uid="GameEventScript.Api.GesSchemaType.IsExact*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_IsExact" data-uid="GameEventScript.Api.GesSchemaType.IsExact">
+  IsExact
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether a List is fixed, written <code>exactly n</code>: it always holds <a class="xref" href="GameEventScript.Api.GesSchemaType.html#GameEventScript_Api_GesSchemaType_Max">Max</a> elements, which the
+wire writes without a count.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsExact { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GesSchemaType_IsInteger_" data-uid="GameEventScript.Api.GesSchemaType.IsInteger*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaType_IsInteger" data-uid="GameEventScript.Api.GesSchemaType.IsInteger">
@@ -279,6 +544,103 @@ nest in each other at most; 0 for every other type.</p>
 
   <div class="codewrapper">
     <pre><code class="lang-csharp hljs">public bool IsInteger { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_IsRelative_" data-uid="GameEventScript.Api.GesSchemaType.IsRelative*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_IsRelative" data-uid="GameEventScript.Api.GesSchemaType.IsRelative">
+  IsRelative
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether a path is written <code>relative</code>, with or without <code>to</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsRelative { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_IsUntrimmed_" data-uid="GameEventScript.Api.GesSchemaType.IsUntrimmed*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_IsUntrimmed" data-uid="GameEventScript.Api.GesSchemaType.IsUntrimmed">
+  IsUntrimmed
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether a Text is written <code>untrimmed</code>: white space at its ends counts, so a network that trims its
+client's Texts leaves it as it is (specs/Schemas.md#untrimmed-text).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsUntrimmed { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_IsVersioned_" data-uid="GameEventScript.Api.GesSchemaType.IsVersioned*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_IsVersioned" data-uid="GameEventScript.Api.GesSchemaType.IsVersioned">
+  IsVersioned
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether a handle is written <code>@Name~</code> and carries its version.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool IsVersioned { get; }</code></pre>
   </div>
 
 
@@ -402,7 +764,8 @@ names the alternative after it, and it belongs to no hash.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the lower bound, if there is a range.</p>
+  <div class="markdown level1 summary"><p>Gets the lower bound, if there is a range; for a date and time type the count of its text, such as days since
+1970-01-01 for a Date or the milliseconds of an exact Duration (specs/Schemas.md#date-and-time).</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -459,6 +822,171 @@ names the alternative after it, and it belongs to no hash.</p>
 
 
 
+  <a id="GameEventScript_Api_GesSchemaType_Named_" data-uid="GameEventScript.Api.GesSchemaType.Named*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_Named" data-uid="GameEventScript.Api.GesSchemaType.Named">
+  Named
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the name of the named type of one alternative, <code>type :Name as ...</code>, that the field, List element, Map
+value or union alternative was written as, or an empty string; where one named type names another, the name written at
+the use wins. A type written in place leaves it empty, and so does a named union of several alternatives, which
+<a class="xref" href="GameEventScript.Api.GesSchemaType.html#GameEventScript_Api_GesSchemaType_Union">Union</a> names; the name belongs to no hash and does not change the encoding.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Named { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_Projection_" data-uid="GameEventScript.Api.GesSchemaType.Projection*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_Projection" data-uid="GameEventScript.Api.GesSchemaType.Projection">
+  Projection
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the projection a handle written <code>@Name(:P)</code> reads through; null for every other type
+(specs/Schemas.md#projections).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSchema? Projection { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSchema.html">GesSchema</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_RelativeTo_" data-uid="GameEventScript.Api.GesSchemaType.RelativeTo*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_RelativeTo" data-uid="GameEventScript.Api.GesSchemaType.RelativeTo">
+  RelativeTo
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the sibling of a path written <code>relative to g</code>, or an empty string.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string RelativeTo { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_RelativeToEnclosing_" data-uid="GameEventScript.Api.GesSchemaType.RelativeToEnclosing*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_RelativeToEnclosing" data-uid="GameEventScript.Api.GesSchemaType.RelativeToEnclosing">
+  RelativeToEnclosing
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the enclosing field of a path written <code>relative to enclosing g</code>, or an empty string; a path
+written plain <code>relative</code> continues the enclosing field of its own name.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string RelativeToEnclosing { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_Roots_" data-uid="GameEventScript.Api.GesSchemaType.Roots*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_Roots" data-uid="GameEventScript.Api.GesSchemaType.Roots">
+  Roots
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the root lists of a path written <code>with roots r, s</code>, in written order; empty for every other type.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesReadOnlyArray&lt;string&gt; Roots { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesReadOnlyArray-1.html">GesReadOnlyArray</a>&lt;<a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GesSchemaType_Schema_" data-uid="GameEventScript.Api.GesSchemaType.Schema*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaType_Schema" data-uid="GameEventScript.Api.GesSchemaType.Schema">
@@ -466,7 +994,8 @@ names the alternative after it, and it belongs to no hash.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the schema a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Reference">Reference</a> refers to.</p>
+  <div class="markdown level1 summary"><p>Gets the schema a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Reference">Reference</a> refers to, or that a <a class="xref" href="GameEventScript.Api.GesSchemaTypeKind.html#GameEventScript_Api_GesSchemaTypeKind_Type">Type</a>
+written <code>:Type of :Name</code> names.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -588,6 +1117,41 @@ hash and does not change the encoding.</p>
 
 
 
+  <a id="GameEventScript_Api_GesSchemaType_Union_" data-uid="GameEventScript.Api.GesSchemaType.Union*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_Union" data-uid="GameEventScript.Api.GesSchemaType.Union">
+  Union
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the name of the declared union, <code>type :Name as ...</code> with several alternatives, when the field, List
+element or Map value this alternative belongs to is that union written by name, or an empty string; every alternative
+of it carries the name. A named union flattened into another union, and a named type of one alternative, leave it
+empty; the name belongs to no hash and does not change the encoding.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public string Union { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GesSchemaType_Unit_" data-uid="GameEventScript.Api.GesSchemaType.Unit*"></a>
 
   <h3 id="GameEventScript_Api_GesSchemaType_Unit" data-uid="GameEventScript.Api.GesSchemaType.Unit">
@@ -627,7 +1191,7 @@ hash and does not change the encoding.</p>
   
   </h3>
 
-  <div class="markdown level1 summary"><p>Gets the upper bound, if there is a range.</p>
+  <div class="markdown level1 summary"><p>Gets the upper bound, if there is a range; for a date and time type the count of its text.</p>
 </div>
   <div class="markdown level1 conceptual"></div>
 
@@ -642,6 +1206,40 @@ hash and does not change the encoding.</p>
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Api.GesSchemaBound.html">GesSchemaBound</a>?</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesSchemaType_Within_" data-uid="GameEventScript.Api.GesSchemaType.Within*"></a>
+
+  <h3 id="GameEventScript_Api_GesSchemaType_Within" data-uid="GameEventScript.Api.GesSchemaType.Within">
+  Within
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the filtered projection of a handle written <code>@Name in :P</code>, whose rule the entry a document names
+passes when a store is read; the handle itself keeps its full view. Null for every other type
+(specs/Schemas.md#restricted-handles).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesSchema? Within { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesSchema.html">GesSchema</a></dt>
     <dd></dd>
   </dl>
 
@@ -669,7 +1267,7 @@ hash and does not change the encoding.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Enum GesNetworkState | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Enum GesNetworkState | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Enum GesNetworkState | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Enum GesNetworkState | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="The state of a connection.">
       <link rel="icon" href="../assets/logo.svg">
@@ -123,6 +123,13 @@ Enum GesNetworkState
   
   <dd><p>A client that has sent or will send <code>hello</code> and waits for <code>welcome</code>.</p>
 </dd>
+    <dt id="GameEventScript_Network_GesNetworkState_Suspended"><code>Suspended = 5</code></dt>
+  
+  <dd><p>The session lost its transport and waits for the next one (specs/Network.md#reconnecting): a client of a client end
+with a reconnect policy that connects again, or a server with a resume window whose client may resume
+(specs/Network.md#resuming). It counts as connected: sends, publishes and store requests wait within the connected
+limits; a resumed session delivers them, a new one drops them.</p>
+</dd>
   </dl>
 
 
@@ -143,7 +150,7 @@ Enum GesNetworkState
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

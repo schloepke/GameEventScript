@@ -20,7 +20,7 @@ export function createWorkerClient(onProgress) {
 
   function send(payload, timeout = 120000) {
     if (!worker) {
-      const active = new Worker('./worker.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818', { type: 'module' });
+      const active = new Worker('./worker.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8', { type: 'module' });
       worker = active;
       onProgress({ phase: 'download', loaded: 0 });
       active.onmessage = ({ data }) => {

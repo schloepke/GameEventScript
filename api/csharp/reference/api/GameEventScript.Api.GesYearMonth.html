@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+      <title>Struct GesYearMonth | Game Event Script C# API — Unreleased (a73eef969024) </title>
+      <meta name="viewport" content="width=device-width, initial-scale=1.0">
+      <meta name="title" content="Struct GesYearMonth | Game Event Script C# API — Unreleased (a73eef969024) ">
+      
+      <meta name="description" content="A month of a year, 0001-01 to 9999-12 (specs/Semantics/Time.md). It reads and writes 2026-05; ISO 8601 has no basic form of it.">
+      <link rel="icon" href="../assets/logo.svg">
+      <link rel="stylesheet" href="../public/docfx.min.css">
+      <link rel="stylesheet" href="../public/main.css">
+      <meta name="docfx:navrel" content="../toc.html">
+      <meta name="docfx:tocrel" content="../toc.html">
+      
+      <meta name="docfx:rel" content="../">
+      
+      
+      
+      <meta name="loc:inThisArticle" content="In this article">
+      <meta name="loc:searchResultsCount" content="{count} results for &quot;{query}&quot;">
+      <meta name="loc:searchNoResults" content="No results for &quot;{query}&quot;">
+      <meta name="loc:tocFilter" content="Filter by title">
+      <meta name="loc:nextArticle" content="Next">
+      <meta name="loc:prevArticle" content="Previous">
+      <meta name="loc:themeLight" content="Light">
+      <meta name="loc:themeDark" content="Dark">
+      <meta name="loc:themeAuto" content="Auto">
+      <meta name="loc:changeTheme" content="Change theme">
+      <meta name="loc:copy" content="Copy">
+      <meta name="loc:downloadPdf" content="Download PDF">
+
+      <script type="module" src="./../public/docfx.min.js"></script>
+
+      <script>
+        const theme = localStorage.getItem('theme') || 'auto'
+        document.documentElement.setAttribute('data-bs-theme', theme === 'auto' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme)
+      </script>
+
+  </head>
+
+  <body class="tex2jax_ignore" data-layout="" data-yaml-mime="ManagedReference">
+    <header class="bg-body border-bottom">
+      <nav id="autocollapse" class="navbar navbar-expand-md" role="navigation">
+        <div class="container-xxl flex-nowrap">
+          <a class="navbar-brand" href="../index.html">
+            <img id="logo" class="svg" src="../assets/logo.svg" alt="Game Event Script">
+            Game Event Script
+          </a>
+          <button class="btn btn-lg d-md-none border-0" type="button" data-bs-toggle="collapse" data-bs-target="#navpanel" aria-controls="navpanel" aria-expanded="false" aria-label="Toggle navigation">
+            <i class="bi bi-three-dots"></i>
+          </button>
+          <div class="collapse navbar-collapse" id="navpanel">
+            <div id="navbar">
+              <form class="search" role="search" id="search">
+                <i class="bi bi-search"></i>
+                <input class="form-control" id="search-query" type="search" disabled placeholder="Search" autocomplete="off" aria-label="Search">
+              </form>
+            </div>
+          </div>
+        </div>
+      </nav>
+    </header>
+
+    <main class="container-xxl">
+
+      <div class="content">
+        <div class="actionbar">
+
+          <nav id="breadcrumb"></nav>
+        </div>
+
+        <article data-uid="GameEventScript.Api.GesYearMonth">
+
+
+
+  <h1 id="GameEventScript_Api_GesYearMonth" data-uid="GameEventScript.Api.GesYearMonth" class="text-break">
+Struct GesYearMonth  
+  </h1>
+
+  <div class="facts text-secondary">
+    <dl><dt>Namespace</dt><dd><a class="xref" href="GameEventScript.html">GameEventScript</a>.<a class="xref" href="GameEventScript.Api.html">Api</a></dd></dl>
+  <dl><dt>Assembly</dt><dd>GameEventScript.Runtime.dll</dd></dl>
+  </div>
+
+  <div class="markdown summary"><p>A month of a year, 0001-01 to 9999-12 (specs/Semantics/Time.md). It reads and writes <code>2026-05</code>; ISO 8601 has no
+basic form of it.</p>
+</div>
+  <div class="markdown conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public readonly struct GesYearMonth : IEquatable&lt;GesYearMonth&gt;, IComparable&lt;GesYearMonth&gt;</code></pre>
+  </div>
+
+
+
+
+
+  <dl class="typelist implements">
+    <dt>Implements</dt>
+    <dd>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.iequatable-1">IEquatable</a>&lt;<a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a>&gt;</div>
+      <div><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.icomparable-1">IComparable</a>&lt;<a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a>&gt;</div>
+    </dd>
+  </dl>
+
+
+  <dl class="typelist inheritedMembers">
+    <dt>Inherited Members</dt>
+    <dd>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.gettype">object.GetType()</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.equals#system-object-equals(system-object-system-object)">object.Equals(object, object)</a>
+    </div>
+    <div>
+      <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object.referenceequals">object.ReferenceEquals(object, object)</a>
+    </div>
+  </dd></dl>
+
+
+
+
+
+
+  <h2 class="section" id="constructors">Constructors
+</h2>
+
+
+  <a id="GameEventScript_Api_GesYearMonth__ctor_" data-uid="GameEventScript.Api.GesYearMonth.#ctor*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth__ctor_System_Int32_System_Int32_" data-uid="GameEventScript.Api.GesYearMonth.#ctor(System.Int32,System.Int32)">
+  GesYearMonth(int, int)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a month from its year and month.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesYearMonth(int year, int month)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>year</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The year, 1 to 9999.</p>
+</dd>
+    <dt><code>month</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The month, 1 to 12.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>Thrown when a part leaves its range.</p>
+</dd>
+  </dl>
+
+
+
+  <h2 class="section" id="properties">Properties
+</h2>
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Days_" data-uid="GameEventScript.Api.GesYearMonth.Days*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Days" data-uid="GameEventScript.Api.GesYearMonth.Days">
+  Days
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the number of days of the month.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Days { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_End_" data-uid="GameEventScript.Api.GesYearMonth.End*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_End" data-uid="GameEventScript.Api.GesYearMonth.End">
+  End
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the last day of the month.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDate End { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Month_" data-uid="GameEventScript.Api.GesYearMonth.Month*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Month" data-uid="GameEventScript.Api.GesYearMonth.Month">
+  Month
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the month, 1 to 12.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Month { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_MonthCount_" data-uid="GameEventScript.Api.GesYearMonth.MonthCount*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_MonthCount" data-uid="GameEventScript.Api.GesYearMonth.MonthCount">
+  MonthCount
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the months since 1970-01.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public long MonthCount { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Start_" data-uid="GameEventScript.Api.GesYearMonth.Start*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Start" data-uid="GameEventScript.Api.GesYearMonth.Start">
+  Start
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the first day of the month.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDate Start { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Year_" data-uid="GameEventScript.Api.GesYearMonth.Year*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Year" data-uid="GameEventScript.Api.GesYearMonth.Year">
+  Year
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the year.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int Year { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h2 class="section" id="methods">Methods
+</h2>
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Add_" data-uid="GameEventScript.Api.GesYearMonth.Add*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Add_GameEventScript_Api_GesDuration_" data-uid="GameEventScript.Api.GesYearMonth.Add(GameEventScript.Api.GesDuration)">
+  Add(GesDuration)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Adds a Duration whose only part is months.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesYearMonth? Add(GesDuration duration)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>duration</code> <a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+    <dd><p>The Duration.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a>?</dt>
+    <dd><p>The month, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the Duration has other parts or the result leaves the range.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_CompareTo_" data-uid="GameEventScript.Api.GesYearMonth.CompareTo*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_CompareTo_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.CompareTo(GameEventScript.Api.GesYearMonth)">
+  CompareTo(GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders by the count.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public int CompareTo(GesYearMonth other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The value to compare with.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>A negative number, zero or a positive number.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Equals_" data-uid="GameEventScript.Api.GesYearMonth.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Equals_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.Equals(GameEventScript.Api.GesYearMonth)">
+  Equals(GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares the counts.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool Equals(GesYearMonth other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The value to compare with.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when both are the same.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Equals_" data-uid="GameEventScript.Api.GesYearMonth.Equals*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Equals_System_Object_" data-uid="GameEventScript.Api.GesYearMonth.Equals(System.Object)">
+  Equals(object?)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares with a boxed value.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override bool Equals(object? obj)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>obj</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.object">object</a></dt>
+    <dd><p>The object to compare with.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">obj</code> is an equal value.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_FromMonthCount_" data-uid="GameEventScript.Api.GesYearMonth.FromMonthCount*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_FromMonthCount_System_Int64_" data-uid="GameEventScript.Api.GesYearMonth.FromMonthCount(System.Int64)">
+  FromMonthCount(long)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Creates a month from its months since 1970-01.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesYearMonth FromMonthCount(long months)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>months</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int64">long</a></dt>
+    <dd><p>The months.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The month.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <h4 class="section">Exceptions</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception">ArgumentOutOfRangeException</a></dt>
+    <dd><p>Thrown when the month lies outside years 0001 to 9999.</p>
+</dd>
+  </dl>
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_GetHashCode_" data-uid="GameEventScript.Api.GesYearMonth.GetHashCode*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_GetHashCode" data-uid="GameEventScript.Api.GesYearMonth.GetHashCode">
+  GetHashCode()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Computes a hash code from the count.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override int GetHashCode()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.int32">int</a></dt>
+    <dd><p>The hash code.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Of_" data-uid="GameEventScript.Api.GesYearMonth.Of*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Of_GameEventScript_Api_GesDate_" data-uid="GameEventScript.Api.GesYearMonth.Of(GameEventScript.Api.GesDate)">
+  Of(GesDate)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gives the month that holds a date.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesYearMonth Of(GesDate date)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>date</code> <a class="xref" href="GameEventScript.Api.GesDate.html">GesDate</a></dt>
+    <dd><p>The date.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The month.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Parse_" data-uid="GameEventScript.Api.GesYearMonth.Parse*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Parse_System_String_" data-uid="GameEventScript.Api.GesYearMonth.Parse(System.String)">
+  Parse(string)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Reads <code>YYYY-MM</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static GesYearMonth? Parse(string text)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>text</code> <a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a>?</dt>
+    <dd><p>The month, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the text is none.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Subtract_" data-uid="GameEventScript.Api.GesYearMonth.Subtract*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Subtract_GameEventScript_Api_GesDuration_" data-uid="GameEventScript.Api.GesYearMonth.Subtract(GameEventScript.Api.GesDuration)">
+  Subtract(GesDuration)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Subtracts a Duration whose only part is months.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesYearMonth? Subtract(GesDuration duration)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>duration</code> <a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+    <dd><p>The Duration.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a>?</dt>
+    <dd><p>The month, or <a href="https://learn.microsoft.com/dotnet/csharp/language-reference/keywords/null">null</a> when the Duration has other parts or the result leaves the range.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_Subtract_" data-uid="GameEventScript.Api.GesYearMonth.Subtract*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_Subtract_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.Subtract(GameEventScript.Api.GesYearMonth)">
+  Subtract(GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gives the months from another month to this one.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesDuration Subtract(GesYearMonth other)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>other</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The other month.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesDuration.html">GesDuration</a></dt>
+    <dd><p>A Duration of months only.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_ToString_" data-uid="GameEventScript.Api.GesYearMonth.ToString*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_ToString" data-uid="GameEventScript.Api.GesYearMonth.ToString">
+  ToString()
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Writes the canonical ISO 8601 text, such as <code>2026-05</code>.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public override string ToString()</code></pre>
+  </div>
+
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.string">string</a></dt>
+    <dd><p>The text.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <h2 class="section" id="operators">Operators
+</h2>
+
+
+  <a id="GameEventScript_Api_GesYearMonth_op_Equality_" data-uid="GameEventScript.Api.GesYearMonth.op_Equality*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_op_Equality_GameEventScript_Api_GesYearMonth_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.op_Equality(GameEventScript.Api.GesYearMonth,GameEventScript.Api.GesYearMonth)">
+  operator ==(GesYearMonth, GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator ==(GesYearMonth left, GesYearMonth right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when both are the same.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_op_GreaterThan_" data-uid="GameEventScript.Api.GesYearMonth.op_GreaterThan*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_op_GreaterThan_GameEventScript_Api_GesYearMonth_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.op_GreaterThan(GameEventScript.Api.GesYearMonth,GameEventScript.Api.GesYearMonth)">
+  operator &gt;(GesYearMonth, GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &gt;(GesYearMonth left, GesYearMonth right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> comes last.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_op_GreaterThanOrEqual_" data-uid="GameEventScript.Api.GesYearMonth.op_GreaterThanOrEqual*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_op_GreaterThanOrEqual_GameEventScript_Api_GesYearMonth_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.op_GreaterThanOrEqual(GameEventScript.Api.GesYearMonth,GameEventScript.Api.GesYearMonth)">
+  operator &gt;=(GesYearMonth, GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &gt;=(GesYearMonth left, GesYearMonth right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> does not come first.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_op_Inequality_" data-uid="GameEventScript.Api.GesYearMonth.op_Inequality*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_op_Inequality_GameEventScript_Api_GesYearMonth_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.op_Inequality(GameEventScript.Api.GesYearMonth,GameEventScript.Api.GesYearMonth)">
+  operator !=(GesYearMonth, GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Compares two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator !=(GesYearMonth left, GesYearMonth right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when they differ.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_op_LessThan_" data-uid="GameEventScript.Api.GesYearMonth.op_LessThan*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_op_LessThan_GameEventScript_Api_GesYearMonth_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.op_LessThan(GameEventScript.Api.GesYearMonth,GameEventScript.Api.GesYearMonth)">
+  operator &lt;(GesYearMonth, GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &lt;(GesYearMonth left, GesYearMonth right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> comes first.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesYearMonth_op_LessThanOrEqual_" data-uid="GameEventScript.Api.GesYearMonth.op_LessThanOrEqual*"></a>
+
+  <h3 id="GameEventScript_Api_GesYearMonth_op_LessThanOrEqual_GameEventScript_Api_GesYearMonth_GameEventScript_Api_GesYearMonth_" data-uid="GameEventScript.Api.GesYearMonth.op_LessThanOrEqual(GameEventScript.Api.GesYearMonth,GameEventScript.Api.GesYearMonth)">
+  operator &lt;=(GesYearMonth, GesYearMonth)
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Orders two values.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public static bool operator &lt;=(GesYearMonth left, GesYearMonth right)</code></pre>
+  </div>
+
+  <h4 class="section">Parameters</h4>
+  <dl class="parameters">
+    <dt><code>left</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The first value.</p>
+</dd>
+    <dt><code>right</code> <a class="xref" href="GameEventScript.Api.GesYearMonth.html">GesYearMonth</a></dt>
+    <dd><p>The second value.</p>
+</dd>
+  </dl>
+
+  <h4 class="section">Returns</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
+    <dd><p><a href="https://learn.microsoft.com/dotnet/csharp/language-reference/builtin-types/bool">true</a> when <code class="paramref">left</code> does not come last.</p>
+</dd>
+  </dl>
+
+
+
+
+
+
+
+
+
+
+
+
+</article>
+
+
+
+      </div>
+
+      <div class="affix">
+        <nav id="affix"></nav>
+      </div>
+    </main>
+
+    <div class="container-xxl search-results" id="search-results"></div>
+
+    <footer class="border-top text-secondary">
+      <div class="container-xxl">
+        <div class="flex-fill">
+          Game Event Script C# API — Unreleased (a73eef969024)
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

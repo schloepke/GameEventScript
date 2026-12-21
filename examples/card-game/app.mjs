@@ -1,13 +1,13 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import { createWorkerClient } from './worker-client.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
-import { attachSearch } from './search.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
-import { attachDump } from './dump.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
-import { attachEditor } from './editor.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
-import { attachGameLibrary } from './games.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
-import { showLoading } from './loading.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
-import { createCardActionPicker } from './card-actions.mjs?v=f23769f9c321b0c5e7406213df624610d656f94052153e10e974142f5083e818';
+import { createWorkerClient } from './worker-client.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
+import { attachSearch } from './search.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
+import { attachDump } from './dump.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
+import { attachEditor } from './editor.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
+import { attachGameLibrary } from './games.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
+import { showLoading } from './loading.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
+import { createCardActionPicker } from './card-actions.mjs?v=61584a9a5d5e8d6a2e007989c96b0c64ce7642d7226532082fc99e9e3c966dc8';
 
 const byId = (id) => document.getElementById(id);
 const cardActions = createCardActionPicker(act);

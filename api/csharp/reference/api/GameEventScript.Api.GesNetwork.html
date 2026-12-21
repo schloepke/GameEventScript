@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Class GesNetwork | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Class GesNetwork | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Class GesNetwork | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Class GesNetwork | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       <meta name="description" content="A network declaration: the routes of one client–server pair. Immutable; it can be bound any number of times.">
       <link rel="icon" href="../assets/logo.svg">
@@ -168,6 +168,39 @@ Class GesNetwork
 
 
 
+  <a id="GameEventScript_Api_GesNetwork_Owners_" data-uid="GameEventScript.Api.GesNetwork.Owners*"></a>
+
+  <h3 id="GameEventScript_Api_GesNetwork_Owners" data-uid="GameEventScript.Api.GesNetwork.Owners">
+  Owners
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the views of the <code>owns</code> routes in ascending scalar order of the handle type's name, those of one type
+with the full state first and then in ascending scalar order of the projection's name; they have no route index.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesReadOnlyArray&lt;GesNetworkOwner&gt; Owners { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesReadOnlyArray-1.html">GesReadOnlyArray</a>&lt;<a class="xref" href="GameEventScript.Api.GesNetworkOwner.html">GesNetworkOwner</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
   <a id="GameEventScript_Api_GesNetwork_Routes_" data-uid="GameEventScript.Api.GesNetwork.Routes*"></a>
 
   <h3 id="GameEventScript_Api_GesNetwork_Routes" data-uid="GameEventScript.Api.GesNetwork.Routes">
@@ -190,6 +223,73 @@ Class GesNetwork
   <h4 class="section">Property Value</h4>
   <dl class="parameters">
     <dt><a class="xref" href="GameEventScript.Api.GesReadOnlyArray-1.html">GesReadOnlyArray</a>&lt;<a class="xref" href="GameEventScript.Api.GesNetworkRoute.html">GesNetworkRoute</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesNetwork_Subscriptions_" data-uid="GameEventScript.Api.GesNetwork.Subscriptions*"></a>
+
+  <h3 id="GameEventScript_Api_GesNetwork_Subscriptions" data-uid="GameEventScript.Api.GesNetwork.Subscriptions">
+  Subscriptions
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets the <code>subscribes</code> routes in the order of the stores they name, by handle type and view: the stores the side that
+does not own them subscribes to as a whole on every connection (specs/Network.md#static-subscriptions). They have no
+route index.</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public GesReadOnlyArray&lt;GesNetworkSubscription&gt; Subscriptions { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="GameEventScript.Api.GesReadOnlyArray-1.html">GesReadOnlyArray</a>&lt;<a class="xref" href="GameEventScript.Api.GesNetworkSubscription.html">GesNetworkSubscription</a>&gt;</dt>
+    <dd></dd>
+  </dl>
+
+
+
+
+
+
+
+
+  <a id="GameEventScript_Api_GesNetwork_TrimsText_" data-uid="GameEventScript.Api.GesNetwork.TrimsText*"></a>
+
+  <h3 id="GameEventScript_Api_GesNetwork_TrimsText" data-uid="GameEventScript.Api.GesNetwork.TrimsText">
+  TrimsText
+  
+  </h3>
+
+  <div class="markdown level1 summary"><p>Gets whether the network says <code>trim text from client</code>: the Texts its client sends are input, whose white
+space at both ends does not count unless their type is untrimmed (specs/Network.md#trimmed-text).</p>
+</div>
+  <div class="markdown level1 conceptual"></div>
+
+  <div class="codewrapper">
+    <pre><code class="lang-csharp hljs">public bool TrimsText { get; }</code></pre>
+  </div>
+
+
+
+
+
+  <h4 class="section">Property Value</h4>
+  <dl class="parameters">
+    <dt><a class="xref" href="https://learn.microsoft.com/dotnet/api/system.boolean">bool</a></dt>
     <dd></dd>
   </dl>
 
@@ -266,7 +366,7 @@ Class GesNetwork
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

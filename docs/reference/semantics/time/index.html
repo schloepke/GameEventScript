@@ -1,0 +1,533 @@
+<!DOCTYPE html><html lang="en" dir="ltr" data-theme="dark" data-has-toc data-has-sidebar class="astro-g5ptsecz"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Date and time semantics | Game Event Script</title><link rel="canonical" href="https://gameeventscript.org/docs/reference/semantics/time/"/><link rel="sitemap" href="/sitemap-index.xml"/><link rel="shortcut icon" href="/favicon-pixel-duo.svg" type="image/svg+xml"/><meta name="generator" content="Astro v7.3.5"/><meta name="generator" content="Starlight v0.42.4"/><meta property="og:title" content="Date and time semantics"/><meta property="og:type" content="article"/><meta property="og:url" content="https://gameeventscript.org/docs/reference/semantics/time/"/><meta property="og:locale" content="en"/><meta property="og:description" content="Date and time semantics — Game Event Script documentation."/><meta property="og:site_name" content="Game Event Script"/><meta name="twitter:card" content="summary_large_image"/><meta name="description" content="Date and time semantics — Game Event Script documentation."/><script>
+	window.StarlightThemeProvider = (() => {
+		const storedTheme =
+			typeof localStorage !== 'undefined' && localStorage.getItem('starlight-theme');
+		const theme =
+			storedTheme ||
+			(window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+		document.documentElement.dataset.theme = theme === 'light' ? 'light' : 'dark';
+		return {
+			updatePickers(theme = storedTheme || 'auto') {
+				document.querySelectorAll('starlight-theme-select').forEach((picker) => {
+					const select = picker.querySelector('select');
+					if (select) select.value = theme;
+					/** @type {HTMLTemplateElement | null} */
+					const tmpl = document.querySelector(`#theme-icons`);
+					const newIcon = tmpl && tmpl.content.querySelector('.' + theme);
+					if (newIcon) {
+						const oldIcon = picker.querySelector('svg.label-icon');
+						if (oldIcon) {
+							oldIcon.replaceChildren(...newIcon.cloneNode(true).childNodes);
+						}
+					}
+				});
+			},
+		};
+	})();
+</script><template id="theme-icons"><svg aria-hidden="true" class="light astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M5 12a1 1 0 0 0-1-1H3a1 1 0 0 0 0 2h1a1 1 0 0 0 1-1Zm.64 5-.71.71a1 1 0 0 0 0 1.41 1 1 0 0 0 1.41 0l.71-.71A1 1 0 0 0 5.64 17ZM12 5a1 1 0 0 0 1-1V3a1 1 0 0 0-2 0v1a1 1 0 0 0 1 1Zm5.66 2.34a1 1 0 0 0 .7-.29l.71-.71a1 1 0 1 0-1.41-1.41l-.66.71a1 1 0 0 0 0 1.41 1 1 0 0 0 .66.29Zm-12-.29a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.71-.71a1.004 1.004 0 1 0-1.43 1.41l.73.71ZM21 11h-1a1 1 0 0 0 0 2h1a1 1 0 0 0 0-2Zm-2.64 6A1 1 0 0 0 17 18.36l.71.71a1 1 0 0 0 1.41 0 1 1 0 0 0 0-1.41l-.76-.66ZM12 6.5a5.5 5.5 0 1 0 5.5 5.5A5.51 5.51 0 0 0 12 6.5Zm0 9a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7Zm0 3.5a1 1 0 0 0-1 1v1a1 1 0 0 0 2 0v-1a1 1 0 0 0-1-1Z"/></svg><svg aria-hidden="true" class="dark astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.64 13a1 1 0 0 0-1.05-.14 8.049 8.049 0 0 1-3.37.73 8.15 8.15 0 0 1-8.14-8.1 8.59 8.59 0 0 1 .25-2A1 1 0 0 0 8 2.36a10.14 10.14 0 1 0 14 11.69 1 1 0 0 0-.36-1.05Zm-9.5 6.69A8.14 8.14 0 0 1 7.08 5.22v.27a10.15 10.15 0 0 0 10.14 10.14 9.784 9.784 0 0 0 2.1-.22 8.11 8.11 0 0 1-7.18 4.32v-.04Z"/></svg><svg aria-hidden="true" class="auto astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg></template><link rel="stylesheet" href="/_astro/print.ehPL0gv-.css" media="print"><link rel="stylesheet" href="/_astro/common.C_48xT6o.css"><script type="module" src="/_astro/page.Dwipeu-R.js"></script></head><body class="astro-g5ptsecz"><a class="sl-skip-link astro-qb7clj6f" href="#_top">Skip to content</a><div class="page sl-flex astro-yntsjkba"><header class="header astro-yntsjkba"><div class="header astro-by6fddyj"><div class="title-wrapper sl-flex astro-by6fddyj"><a href="/" class="site-title sl-flex astro-6rvad3va"><img class="astro-6rvad3va" alt src="/_astro/mark.DsNbRX0k.svg" width="64" height="64"><span class="astro-6rvad3va" translate="no">Game Event Script</span></a></div><div class="sl-flex print:hidden astro-by6fddyj"><site-search class="astro-by6fddyj astro-b5kgnn7o" data-translations="{&quot;placeholder&quot;:&quot;Search&quot;}"><button data-open-modal disabled aria-label="Search" aria-keyshortcuts="Control+K" class="astro-b5kgnn7o"><svg aria-hidden="true" class="astro-b5kgnn7o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21.71 20.29 18 16.61A9 9 0 1 0 16.61 18l3.68 3.68a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.39ZM11 18a7 7 0 1 1 0-14 7 7 0 0 1 0 14Z"/></svg><span class="sl-hidden md:sl-block astro-b5kgnn7o" aria-hidden="true">Search</span><kbd class="sl-hidden md:sl-flex astro-b5kgnn7o" style="display: none;"><kbd class="astro-b5kgnn7o">Ctrl</kbd><kbd class="astro-b5kgnn7o">K</kbd></kbd></button><dialog style="padding:0" aria-label="Search" class="astro-b5kgnn7o"><div class="dialog-frame sl-flex astro-b5kgnn7o"><button data-close-modal class="sl-flex md:sl-hidden astro-b5kgnn7o">Cancel</button><div class="search-container astro-b5kgnn7o"><div id="starlight__search" class="astro-b5kgnn7o"></div></div></div></dialog></site-search><script>
+	(() => {
+		const openBtn = document.querySelector('button[data-open-modal]');
+		const shortcut = openBtn?.querySelector('kbd');
+		if (!openBtn || !(shortcut instanceof HTMLElement)) return;
+		const platformKey = shortcut.querySelector('kbd');
+		if (platformKey && /(Mac|iPhone|iPod|iPad)/i.test(navigator.platform)) {
+			platformKey.textContent = '⌘';
+			openBtn.setAttribute('aria-keyshortcuts', 'Meta+K');
+		}
+		shortcut.style.display = '';
+	})();
+</script><script type="module" src="/_astro/Search.astro_astro_type_script_index_0_lang.BuGLwjLu.js"></script></div><div class="sl-hidden md:sl-flex print:hidden right-group astro-by6fddyj"><div class="sl-flex social-icons astro-by6fddyj"><a href="https://github.com/schloepke/GameEventScript" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script><script type="module">var e=`starlight-theme`,t=e=>e===`auto`||e===`dark`||e===`light`?e:`auto`,n=()=>t(typeof localStorage<`u`&&localStorage.getItem(e));function r(t){typeof localStorage<`u`&&localStorage.setItem(e,t===`light`||t===`dark`?t:``)}var i=()=>matchMedia(`(prefers-color-scheme: light)`).matches?`light`:`dark`;function a(e){StarlightThemeProvider.updatePickers(e),document.documentElement.dataset.theme=e===`auto`?i():e,r(e)}matchMedia(`(prefers-color-scheme: light)`).addEventListener(`change`,()=>{n()===`auto`&&a(`auto`)});var o=class extends HTMLElement{constructor(){super(),a(n()),this.querySelector(`select`)?.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&a(t(e.currentTarget.value))})}};customElements.define(`starlight-theme-select`,o);</script><script type="module">var e=class extends HTMLElement{constructor(){super();let e=this.querySelector(`select`);e&&(e.addEventListener(`change`,e=>{e.currentTarget instanceof HTMLSelectElement&&(window.location.pathname=e.currentTarget.value)}),window.addEventListener(`pageshow`,t=>{if(!t.persisted)return;let n=e.querySelector(`option[selected]`)?.index;n!==e.selectedIndex&&(e.selectedIndex=n??0)}))}};customElements.define(`starlight-lang-select`,e);</script></div></div><aside class="ges-development-notice" aria-label="Documentation version" data-pagefind-ignore>Development documentation. Check the <a href="/docs/changelog/">changelog</a> when using a published package.</aside><script type="module">var e=document.querySelector(`.ges-development-notice`);if(e){let t=()=>document.documentElement.style.setProperty(`--ges-notice-height`,`${e.getBoundingClientRect().height}px`);t(),new ResizeObserver(t).observe(e)}</script></header><nav class="sidebar print:hidden astro-yntsjkba" aria-label="Main"><button popovertarget="starlight__sidebar" class="sl-menu-button sl-flex md:sl-hidden print:hidden astro-r2osgdlg"><svg aria-hidden="true" class="open-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M3 8h18a1 1 0 1 0 0-2H3a1 1 0 0 0 0 2Zm18 8H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Zm0-5H3a1 1 0 0 0 0 2h18a1 1 0 0 0 0-2Z"/></svg><svg aria-hidden="true" class="close-menu astro-r2osgdlg astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="m13.41 12 6.3-6.29a1.004 1.004 0 1 0-1.42-1.42L12 10.59l-6.29-6.3a1.004 1.004 0 0 0-1.42 1.42l6.3 6.29-6.3 6.29a1 1 0 0 0 0 1.42.998.998 0 0 0 1.42 0l6.29-6.3 6.29 6.3a.999.999 0 0 0 1.42 0 1 1 0 0 0 0-1.42L13.41 12Z"/></svg><span class="sr-only astro-r2osgdlg">Menu</span></button><script type="module">var e=class extends HTMLElement{constructor(){super();let e=matchMedia(`(min-width: 50em)`),t=()=>{this.popover=e.matches?null:`auto`};t(),e.addEventListener(`change`,()=>t()),this.addEventListener(`toggle`,({newState:e})=>this.trapFocus(e===`open`))}trapFocus(e){document.querySelectorAll(`.main-frame, .sl-skip-link`).forEach(t=>{t.toggleAttribute(`inert`,e)})}};customElements.define(`sl-sidebar-pane`,e);</script><sl-sidebar-pane popover id="starlight__sidebar" class="sidebar-pane astro-yntsjkba"><div class="sidebar-content sl-flex astro-yntsjkba"><sl-sidebar-state-persist data-hash="1ffabmw" class="astro-ipdry5cl"><script aria-hidden="true">
+		(() => {
+			try {
+				if (!matchMedia('(min-width: 50em)').matches) return;
+				/** @type {HTMLElement | null} */
+				const target = document.querySelector('sl-sidebar-state-persist');
+				const state = JSON.parse(sessionStorage.getItem('sl-sidebar-state') || '0');
+				if (!target || !state || target.dataset.hash !== state.hash) return;
+				window._starlightScrollRestore = state.scroll;
+				customElements.define(
+					'sl-sidebar-restore',
+					class SidebarRestore extends HTMLElement {
+						connectedCallback() {
+							try {
+								const idx = parseInt(this.dataset.index || '');
+								const details = this.closest('details');
+								if (details && typeof state.open[idx] === 'boolean') details.open = state.open[idx];
+							} catch {}
+						}
+					}
+				);
+			} catch {}
+		})();
+	</script><ul class="top-level astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/" class="large astro-rmhv4bp6"><span class="astro-rmhv4bp6">Home</span></a></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Start here</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="0"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Documentation overview</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/language/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Learn the language</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Embed in C#</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/swift/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Embed in Swift</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/schemas/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Schemas</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/handles/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Handles</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/stores/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Stores</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/learn/build/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Build files</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Tools</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="1"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/tools/downloads/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">CLI installation and downloads</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/csharp-cli/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Game Event Script CLI</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/swift-cli/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Native Swift CLI</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/csharp-syntax/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# Syntax module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/swift-syntax/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift Syntax module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/csharp-generator/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# Generator module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/swift-generator/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift Generator module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/tools/editor-bundles/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Editor packages and syntax highlighting</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Native integration</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="2"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/implementations/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# implementation</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/integration/csharp-bridge/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# bridge</span></a></li><li class="astro-rmhv4bp6"><a href="/api/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# API reference</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/implementations/swift/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift implementation</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/integration/swift-bridge/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift bridge</span></a></li><li class="astro-rmhv4bp6"><a href="/api/swift/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Swift API reference</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Language and host reference</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="3"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/language/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Game Event Script language specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/syntax/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Syntax module</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/inline-assembly/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Inline assembly specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/text/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable text and Unicode semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/numbers/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable number semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/time/" aria-current="page" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Date and time semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/semantics/determinism/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable determinism semantics</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/host-runtime/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Host runtime specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/public-api/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable public API specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/diagnostics/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable diagnostics specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/message-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Product message JSON V1</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/syntax-highlighting/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Syntax highlighting</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Data formats</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="4"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/documents/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES documents</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/schemas/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES schemas and wire format</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/build/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES build files</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Network</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="5"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/learn/network/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Connect a client and a server</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/network/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">GES network</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Program formats</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="6"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/program-model/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable program model specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/bytecode/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Bytecode specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/binary-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">`.gesb` binary format specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/assembler-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">`.gesa` assembler format specification</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Conformance</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="7"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/markdown-format/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Conformance Markdown format specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/runner/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Conformance runner specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/python-runner/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Independent Python runner and internal adapters</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/environment/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Conformance environment specification</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/coverage/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Portable Conformance Coverage</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/reference/conformance/cross-language-acceptance/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Cross-language conformance acceptance</span></a></li></ul></details></li><li class="astro-rmhv4bp6"><details open class="astro-rmhv4bp6"><summary class="astro-rmhv4bp6"><span class="group-label astro-rmhv4bp6"><span class="large astro-rmhv4bp6">Packages and releases</span></span><svg aria-hidden="true" class="caret astro-rmhv4bp6 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.25rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></summary><sl-sidebar-restore data-index="8"></sl-sidebar-restore><ul class="astro-rmhv4bp6"><li class="astro-rmhv4bp6"><a href="/docs/distribution/packages/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Library packages and releases</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/distribution/platforms/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Platform support and release evidence</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/distribution/csharp/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">C# distribution</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/changelog/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Changelog</span></a></li><li class="astro-rmhv4bp6"><a href="/docs/distribution/performance/" class="astro-rmhv4bp6"><span class="astro-rmhv4bp6">Performance and allocation release checks</span></a></li></ul></details></li></ul><script aria-hidden="true">
+		(() => {
+			const scroller = document.getElementById('starlight__sidebar');
+			if (!window._starlightScrollRestore || !scroller) return;
+			scroller.scrollTop = window._starlightScrollRestore;
+			delete window._starlightScrollRestore;
+		})();
+	</script></sl-sidebar-state-persist><div class="md:sl-hidden"><div class="mobile-preferences sl-flex astro-p4azlveh"><div class="social-icons astro-p4azlveh"><a href="https://github.com/schloepke/GameEventScript" rel="me" class="sl-flex astro-n2mnl6yq"><span class="sr-only astro-n2mnl6yq">GitHub</span><svg aria-hidden="true" class="astro-n2mnl6yq astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M12 .3a12 12 0 0 0-3.8 23.38c.6.12.83-.26.83-.57L9 21.07c-3.34.72-4.04-1.61-4.04-1.61-.55-1.39-1.34-1.76-1.34-1.76-1.08-.74.09-.73.09-.73 1.2.09 1.83 1.24 1.83 1.24 1.08 1.83 2.81 1.3 3.5 1 .1-.78.42-1.31.76-1.61-2.67-.3-5.47-1.33-5.47-5.93 0-1.31.47-2.38 1.24-3.22-.14-.3-.54-1.52.1-3.18 0 0 1-.32 3.3 1.23a11.5 11.5 0 0 1 6 0c2.28-1.55 3.29-1.23 3.29-1.23.64 1.66.24 2.88.12 3.18a4.65 4.65 0 0 1 1.23 3.22c0 4.61-2.8 5.63-5.48 5.92.42.36.81 1.1.81 2.22l-.01 3.29c0 .31.2.69.82.57A12 12 0 0 0 12 .3Z"/></svg></a></div><starlight-theme-select><label style="--sl-select-width: 6.25em" class="astro-2z5xp7gb"><span class="sr-only astro-2z5xp7gb">Select theme</span><svg aria-hidden="true" class="icon label-icon astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M21 14h-1V7a3 3 0 0 0-3-3H7a3 3 0 0 0-3 3v7H3a1 1 0 0 0-1 1v2a3 3 0 0 0 3 3h14a3 3 0 0 0 3-3v-2a1 1 0 0 0-1-1ZM6 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v7H6V7Zm14 10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-1h16v1Z"/></svg><select autocomplete="off" class="astro-2z5xp7gb"><option value="dark" class="astro-2z5xp7gb">Dark</option><option value="light" class="astro-2z5xp7gb">Light</option><option value="auto" selected class="astro-2z5xp7gb">Auto</option></select><svg aria-hidden="true" class="icon caret astro-2z5xp7gb astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1em;"><path d="M17 9.17a1 1 0 0 0-1.41 0L12 12.71 8.46 9.17a1 1 0 1 0-1.41 1.42l4.24 4.24a1.002 1.002 0 0 0 1.42 0L17 10.59a1.002 1.002 0 0 0 0-1.42Z"/></svg></label></starlight-theme-select><script>
+	StarlightThemeProvider.updatePickers();
+</script></div></div></div></sl-sidebar-pane></nav><div class="main-frame astro-yntsjkba"><script type="module">var e=document.getElementById(`starlight__sidebar`),t=e?.querySelector(`sl-sidebar-state-persist`),n=`sl-sidebar-state`,r=()=>{let r=[],i=t?.dataset.hash||``;try{let e=sessionStorage.getItem(n),t=JSON.parse(e||`{}`);Array.isArray(t.open)&&t.hash===i&&(r=t.open)}catch{}return{hash:i,open:r,scroll:e?.scrollTop||0}},i=e=>{try{sessionStorage.setItem(n,JSON.stringify(e))}catch{}},a=()=>i(r()),o=(e,t)=>{let n=r();n.open[t]=e,i(n)};t?.addEventListener(`click`,e=>{if(!(e.target instanceof Element))return;let t=e.target.closest(`summary`)?.closest(`details`);if(!t)return;let n=t.querySelector(`sl-sidebar-restore`),r=parseInt(n?.dataset.index||``);isNaN(r)||o(!t.open,r)}),addEventListener(`visibilitychange`,()=>{document.visibilityState===`hidden`&&a()});</script><div class="lg:sl-flex astro-lrzkfocr"><aside class="right-sidebar-container print:hidden astro-lrzkfocr"><div class="right-sidebar astro-lrzkfocr"><div class="lg:sl-hidden astro-qok35upx"><mobile-starlight-toc data-min-h="2" data-max-h="3" class="astro-66cqc7ze"><nav aria-labelledby="starlight__on-this-page--mobile" class="astro-66cqc7ze"><details id="starlight__mobile-toc" class="astro-66cqc7ze"><summary id="starlight__on-this-page--mobile" class="sl-flex astro-66cqc7ze"><span class="toggle sl-flex astro-66cqc7ze">On this page<svg aria-hidden="true" class="caret astro-66cqc7ze astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1rem;"><path d="m14.83 11.29-4.24-4.24a1 1 0 1 0-1.42 1.41L12.71 12l-3.54 3.54a1 1 0 0 0 0 1.41 1 1 0 0 0 .71.29 1 1 0 0 0 .71-.29l4.24-4.24a1.002 1.002 0 0 0 0-1.42Z"/></svg></span><span class="display-current astro-66cqc7ze"></span></summary><div class="dropdown astro-66cqc7ze"><ul class="isMobile astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#values" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Values</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#durations" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Durations</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#text-forms" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Text forms</span></a><ul class="isMobile astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#reading" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Reading</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#writing" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Writing</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#constructors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Constructors</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#parts" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Parts</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#offsets" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Offsets</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#casts-and-checks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Casts and checks</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#exact-durations-and-time-quantities" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Exact Durations and time quantities</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#arithmetic" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Arithmetic</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#comparison" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Comparison</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#binding-errors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Binding errors</span></a></li></ul></div></details></nav></mobile-starlight-toc><script type="module" src="/_astro/MobileTableOfContents.astro_astro_type_script_index_0_lang.C3fM4Kra.js"></script></div><div class="right-sidebar-panel sl-hidden lg:sl-block astro-qok35upx"><div class="sl-container astro-qok35upx"><starlight-toc data-min-h="2" data-max-h="3"><nav aria-labelledby="starlight__on-this-page"><h2 id="starlight__on-this-page">On this page</h2><ul class="astro-jugkfwgx" style="--depth: 0;"><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#_top" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Overview</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#values" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Values</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#durations" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Durations</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#text-forms" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Text forms</span></a><ul class="astro-jugkfwgx" style="--depth: 1;"><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#reading" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Reading</span></a></li><li style="--depth: 1;" class="astro-jugkfwgx"><a href="#writing" style="--depth: 1;" class="astro-jugkfwgx"><span style="--depth: 1;" class="astro-jugkfwgx">Writing</span></a></li></ul></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#constructors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Constructors</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#parts" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Parts</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#offsets" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Offsets</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#casts-and-checks" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Casts and checks</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#exact-durations-and-time-quantities" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Exact Durations and time quantities</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#arithmetic" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Arithmetic</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#comparison" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Comparison</span></a></li><li style="--depth: 0;" class="astro-jugkfwgx"><a href="#binding-errors" style="--depth: 0;" class="astro-jugkfwgx"><span style="--depth: 0;" class="astro-jugkfwgx">Binding errors</span></a></li></ul></nav></starlight-toc><script type="module" src="/_astro/TableOfContents.astro_astro_type_script_index_0_lang.BpJaGz7G.js"></script></div></div></div></aside><div class="main-pane astro-lrzkfocr"><main data-pagefind-body class="astro-g5ptsecz" lang="en" dir="ltr"><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><h1 id="_top" class="astro-bebwqqxs">Date and time semantics</h1></div></div><div class="content-panel astro-a7po4psb"><div class="sl-container astro-a7po4psb"><div class="sl-markdown-content"><!-- Copyright 2026 Stephan Schlöpke -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<p class="ges-since"><strong>Since: 0.7.0</strong></p>
+<p>This document is the normative cross-language contract for the seven date and time types <code>:Instant</code>, <code>:DateTime</code>,
+<code>:Date</code>, <code>:Time</code>, <code>:YearWeek</code>, <code>:YearMonth</code> and <code>:Duration</code>: their values, text forms, constructors, parts, offsets,
+casts, arithmetic and comparison. Computed schema fields read their comparisons and numeric parts as defined here, with
+the restrictions of <a href="/docs/reference/schemas/#computed-date-and-time">Schemas</a>. Their sort order and hashing belong to <a href="/docs/reference/semantics/determinism/#date-and-time-values">Determinism</a>,
+their product JSON to <a href="/docs/reference/message-format/#date-and-time-values">MessageFormat</a>, their type kinds to
+<a href="/docs/reference/bytecode/#registers-and-coercion">Bytecode</a> and their native types to <a href="/docs/reference/public-api/#date-and-time-values">PublicApi</a>.</p>
+<h2 id="values">Values</h2>
+<p>Each value is a count in one unit. The types are unitless, cover the years 0001 to 9999 of the proleptic Gregorian
+calendar in milliseconds, and have no time zone:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Count</th>
+<th>Range</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:Instant</code></td>
+<td>milliseconds since 1970-01-01T00:00Z</td>
+<td>−62,135,596,800,000 … 253,402,300,799,999</td>
+</tr>
+<tr>
+<td><code>:DateTime</code></td>
+<td>milliseconds since 1970-01-01T00:00, no zone</td>
+<td>the same</td>
+</tr>
+<tr>
+<td><code>:Date</code></td>
+<td>days since 1970-01-01</td>
+<td>−719,162 … 2,932,896</td>
+</tr>
+<tr>
+<td><code>:Time</code></td>
+<td>milliseconds since midnight</td>
+<td>0 … 86,399,999</td>
+</tr>
+<tr>
+<td><code>:YearWeek</code></td>
+<td>ISO weeks since the week of 1970-01-01, which starts on Monday 1969-12-29</td>
+<td>−102,737 … 418,985</td>
+</tr>
+<tr>
+<td><code>:YearMonth</code></td>
+<td>months since 1970-01</td>
+<td>−23,628 … 96,359</td>
+</tr>
+<tr>
+<td><code>:Duration</code></td>
+<td>months, days and milliseconds (see below)</td>
+<td>see below</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Leap seconds and <code>24:00</code> do not exist. A value outside its range is <code>nothing</code>, wherever it would arise.</li>
+<li>Every count fits in ±2^53.</li>
+<li>These values are neither true nor false, never empty, and have no numeric view: <code>is :Number</code> is false.</li>
+</ul>
+<h3 id="durations">Durations</h3>
+<p>A Duration has three parts: months, days and milliseconds.</p>
+<ul>
+<li>Years fold into months (×12), weeks into days (×7), and hours, minutes and seconds into milliseconds.</li>
+<li>Equality compares the parts, so <code>P1Y = P12M</code> and <code>P2W = P14D</code>, while <code>P1D &lt;&gt; PT24H</code>.</li>
+<li><strong>All nonzero parts have one sign.</strong> A Duration with mixed signs does not exist: an input or a result with mixed signs
+is <code>nothing</code>.</li>
+<li>The parts are bounded so that the difference of any two values fits: |months| ≤ 119,987, |days| ≤ 3,652,058 and
+|milliseconds| ≤ 315,537,897,599,999.</li>
+<li>A Duration is <em>exact</em> when months and days are both 0 and <em>calendar</em> when its milliseconds are 0. The zero Duration is
+both.</li>
+</ul>
+<h2 id="text-forms">Text forms</h2>
+<h3 id="reading">Reading</h3>
+<p>These forms are read by the cast, by <code>:T("…")</code>, by <code>parse</code> and by documents. Each type reads only its own forms:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Extended</th>
+<th>Basic</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:Date</code></td>
+<td><code>2026-12-16</code>, <code>2026-W51-3</code>, <code>2026-350</code></td>
+<td><code>20261216</code>, <code>2026W513</code>, <code>2026350</code></td>
+</tr>
+<tr>
+<td><code>:Time</code></td>
+<td><code>17:30</code>, <code>17:30:15</code>, <code>17:30:15.250</code></td>
+<td><code>1730</code>, <code>173015</code>, <code>173015.250</code></td>
+</tr>
+<tr>
+<td><code>:DateTime</code></td>
+<td>date <code>T</code> time, both extended</td>
+<td>date <code>T</code> time, both basic</td>
+</tr>
+<tr>
+<td><code>:Instant</code></td>
+<td>an extended date-time followed by <code>Z</code>, <code>±hh:mm</code> or <code>±hh</code></td>
+<td>a basic date-time followed by <code>Z</code>, <code>±hhmm</code> or <code>±hh</code></td>
+</tr>
+<tr>
+<td><code>:YearWeek</code></td>
+<td><code>2026-W21</code></td>
+<td><code>2026W21</code></td>
+</tr>
+<tr>
+<td><code>:YearMonth</code></td>
+<td><code>2026-05</code></td>
+<td>none</td>
+</tr>
+<tr>
+<td><code>:Duration</code></td>
+<td><code>[-]P[nY][nM][nW][nD][T[nH][nM][n[.f]S]]</code> with at least one part</td>
+<td>the same</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>A year has exactly four digits, from 0001 to 9999; the other fields have two digits, an ordinal day three and a weekday
+one (1 = Monday).</li>
+<li>A time has at least hours and minutes. Seconds may follow, and then a fraction of 1 to 3 digits after <code>.</code> or <code>,</code>.</li>
+<li>The week date <code>2026-W51-3</code> and the ordinal date <code>2026-350</code> name days of the ISO week-numbering and calendar year.
+A week or day the year lacks is invalid.</li>
+<li>A text that mixes the extended and the basic form (<code>2026-12-16T100000</code>) is invalid, and so is an Instant whose offset
+has the other form. A lowercase <code>t</code> or <code>z</code>, a space instead of <code>T</code>, <code>-00:00</code>, <code>-00</code> and an offset of 24 hours or more
+are invalid; offset minutes are below 60.</li>
+<li>In a Duration the parts keep the order shown, each at most once; only the seconds may have a fraction (1 to 3 digits),
+the numbers have no sign, and weeks may be combined with the other parts. <code>P</code> alone, a <code>T</code> without a following part and a
+Duration out of the bounds above are invalid.</li>
+<li>Leading or trailing white space, other designators and every other text are invalid.</li>
+<li><code>:Date</code> does not read <code>2026-10-01T18:20Z</code>, and <code>:Instant("2026-10-01")</code> is <code>nothing</code>: a day is not a moment.</li>
+</ul>
+<h3 id="writing">Writing</h3>
+<p>Every output writes the extended form, always the same one:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Form</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:Date</code></td>
+<td><code>2026-12-16</code></td>
+</tr>
+<tr>
+<td><code>:Time</code></td>
+<td><code>09:00</code>, <code>09:00:15</code> or <code>09:00:15.250</code>: seconds only when not zero, and then three fraction digits only when not zero</td>
+</tr>
+<tr>
+<td><code>:DateTime</code></td>
+<td><code>2026-12-16T10:30</code>, with the time written as for <code>:Time</code></td>
+</tr>
+<tr>
+<td><code>:Instant</code></td>
+<td><code>2026-12-16T09:00Z</code>, the UTC date-time with <code>Z</code></td>
+</tr>
+<tr>
+<td><code>:YearWeek</code></td>
+<td><code>2026-W21</code></td>
+</tr>
+<tr>
+<td><code>:YearMonth</code></td>
+<td><code>2026-05</code></td>
+</tr>
+<tr>
+<td><code>:Duration</code></td>
+<td><code>[-]P[nY][nM][nD][T[nH][nM][n[.f]S]]</code></td>
+</tr>
+</tbody>
+</table>
+<p>A Duration writes months of 12 or more as years and months, days never as weeks, hours never as days (<code>PT36H</code>), and the
+seconds’ fraction without trailing zeros; zero is <code>PT0S</code>. The text of a negative Duration starts with <code>-</code>.</p>
+<ul>
+<li><strong><code>as :Text</code></strong> writes the constructor form <code>:Date("2026-12-16")</code>, as for Bytes and Ranges, so <code>parse (v as :Text)</code>
+rebuilds <code>v</code>, also inside Lists and Maps (see <a href="/docs/reference/semantics/text/#text-output-of-data-values">Text</a>).</li>
+<li><strong>The part <code>iso</code></strong> gives the bare text, <code>2026-12-16</code>.</li>
+<li><strong>Text + value</strong> concatenates the <code>as :Text</code> form, so <code>"Due " + d.iso</code> is the display form.</li>
+</ul>
+<h2 id="constructors">Constructors</h2>
+<p>A single unlabeled argument is the <a href="#casts-and-checks">cast</a>. Every other shape constructs a value; positional arguments
+take the order shown, and labels are the part names:</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Forms</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:Instant</code></td>
+<td><code>("…")</code>, <code>(dateTime, offset: o)</code>, <code>(date, time, offset: o)</code>, <code>(epochMilliseconds: n)</code></td>
+</tr>
+<tr>
+<td><code>:DateTime</code></td>
+<td><code>("…")</code>, <code>(year, month, day, hour, minute[, second[, millisecond]])</code>, <code>(date, time)</code>, <code>(instant, offset: o)</code></td>
+</tr>
+<tr>
+<td><code>:Date</code></td>
+<td><code>("…")</code>, <code>(year, month, day)</code>, <code>(dateTime)</code>, <code>(instant, offset: o)</code></td>
+</tr>
+<tr>
+<td><code>:Time</code></td>
+<td><code>("…")</code>, <code>(hour, minute[, second[, millisecond]])</code>, <code>(dateTime)</code>, <code>(instant, offset: o)</code></td>
+</tr>
+<tr>
+<td><code>:YearWeek</code></td>
+<td><code>("…")</code>, <code>(weekYear, week)</code>, <code>(date)</code></td>
+</tr>
+<tr>
+<td><code>:YearMonth</code></td>
+<td><code>("…")</code>, <code>(year, month)</code>, <code>(date)</code></td>
+</tr>
+<tr>
+<td><code>:Duration</code></td>
+<td><code>("…")</code>, <code>(years:, months:, weeks:, days:, hours:, minutes:, seconds:, milliseconds:)</code> with every label optional, <code>()</code>, <code>(90s)</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>Numeric arguments are unitless integers, Int64 or integral binary64, within their calendar ranges: months 1 to 12,
+days within the month, hours 0 to 23, minutes and seconds 0 to 59, milliseconds 0 to 999, weeks within the week year.
+Seconds may not be 60.</li>
+<li>Duration labels take unitless integers of any sign; a fraction of a second is written with <code>milliseconds</code>. The sum must
+keep <a href="#durations">one sign</a> and the bounds.</li>
+<li>An argument of another kind, out of range or a shape outside the table gives <code>nothing</code> at run time; with constant
+arguments it is a <a href="#binding-errors">binding error</a>.</li>
+</ul>
+<h2 id="parts">Parts</h2>
+<p><code>MemberAccess</code> and <code>PropertyAccess</code> read the parts. Parts are Int64 numbers apart from <code>date</code>, <code>time</code>, <code>start</code>, <code>end</code> and
+<code>iso</code>; an unknown part is <code>nothing</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Type</th>
+<th>Parts</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:Instant</code></td>
+<td><code>epochMilliseconds</code>, <code>iso</code></td>
+</tr>
+<tr>
+<td><code>:DateTime</code></td>
+<td><code>date</code>, <code>time</code>, every part of Date and Time, <code>iso</code></td>
+</tr>
+<tr>
+<td><code>:Date</code></td>
+<td><code>year</code>, <code>month</code>, <code>day</code>, <code>weekday</code> (1 = Monday), <code>dayOfYear</code>, <code>week</code>, <code>weekYear</code>, <code>iso</code></td>
+</tr>
+<tr>
+<td><code>:Time</code></td>
+<td><code>hour</code>, <code>minute</code>, <code>second</code>, <code>millisecond</code>, <code>iso</code></td>
+</tr>
+<tr>
+<td><code>:YearWeek</code></td>
+<td><code>weekYear</code>, <code>week</code>, <code>start</code> and <code>end</code> (its Monday and Sunday as <code>:Date</code>), <code>iso</code></td>
+</tr>
+<tr>
+<td><code>:YearMonth</code></td>
+<td><code>year</code>, <code>month</code>, <code>start</code> and <code>end</code> (its first and last day as <code>:Date</code>), <code>days</code>, <code>iso</code></td>
+</tr>
+<tr>
+<td><code>:Duration</code></td>
+<td><code>months</code>, <code>days</code>, <code>milliseconds</code>, <code>iso</code></td>
+</tr>
+</tbody>
+</table>
+<p>The ISO week-numbering year is <code>weekYear</code>: week 1 is the week with the year’s first Thursday, so 2025-12-29 is
+<code>2026-W01-1</code> and 2027-01-03 is <code>2026-W53-7</code>.</p>
+<h2 id="offsets">Offsets</h2>
+<p><code>offset:</code> takes three forms:</p>
+<ul>
+<li>ISO offset Text: <code>"Z"</code>, <code>"+01:00"</code>, <code>"-0530"</code> or <code>"+01"</code></li>
+<li>an exact Duration (<code>:Duration("PT1H")</code>, <code>:Duration("-PT5H30M")</code>)</li>
+<li>a seconds Quantity (<code>3600s</code>)</li>
+</ul>
+<p>The offset must be a whole number of minutes under 24 hours, otherwise the result is <code>nothing</code>. An offset is a number,
+not a zone.</p>
+<ul>
+<li><code>:Instant(dt, offset: o)</code> is <code>dt − o</code>, and <code>:DateTime(at, offset: o)</code> is <code>at + o</code>.</li>
+<li><code>:Date(at, offset: o)</code> and <code>:Time(at, offset: o)</code> take the date and the time of that local date-time.</li>
+</ul>
+<h2 id="casts-and-checks">Casts and checks</h2>
+<p><code>x as :T</code> and <code>:T(x)</code> share one cast:</p>
+<table>
+<thead>
+<tr>
+<th>Target</th>
+<th>From</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>:Date</code></td>
+<td>Text in a Date form, a Date, a DateTime</td>
+</tr>
+<tr>
+<td><code>:Time</code></td>
+<td>Text in a Time form, a Time, a DateTime</td>
+</tr>
+<tr>
+<td><code>:DateTime</code></td>
+<td>Text in a DateTime form, a DateTime</td>
+</tr>
+<tr>
+<td><code>:Instant</code></td>
+<td>Text in an Instant form, an Instant</td>
+</tr>
+<tr>
+<td><code>:YearWeek</code>, <code>:YearMonth</code></td>
+<td>Text in its form, the same type, a Date</td>
+</tr>
+<tr>
+<td><code>:Duration</code></td>
+<td>Text in a Duration form, a Duration, a seconds Quantity that is <a href="#exact-durations-and-time-quantities">whole milliseconds</a></td>
+</tr>
+<tr>
+<td><code>:Quantity(s)</code></td>
+<td>an exact Duration, as integer seconds when whole and binary64 otherwise; a calendar Duration gives <code>nothing</code></td>
+</tr>
+<tr>
+<td><code>:Text</code></td>
+<td>the <a href="#writing">constructor form</a></td>
+</tr>
+<tr>
+<td><code>:Boolean</code>, <code>:List</code>, <code>:Map</code>, <code>:Number</code></td>
+<td>the rules for other unsupported values: false, <code>[]</code>, <code>[:]</code> and <code>nothing</code></td>
+</tr>
+</tbody>
+</table>
+<p>Every other source gives <code>nothing</code>. Nothing converts by itself: <code>date as :DateTime</code> and <code>instant as :Date</code> are <code>nothing</code>.</p>
+<ul>
+<li><code>x is :Date</code> checks the kind; <code>type of x</code> is <code>:Date</code>, and the type values <code>:Type(:Date)</code> and so on exist for all seven
+types.</li>
+</ul>
+<h2 id="exact-durations-and-time-quantities">Exact Durations and time quantities</h2>
+<p>An exact Duration and a seconds Quantity are two kinds.</p>
+<ul>
+<li><strong>A seconds Quantity counts as an exact Duration</strong> wherever an operation takes one, provided it is a whole number of
+milliseconds: the nearest integer <em>m</em> to q·1000 must satisfy m/1000 = q within the two ULPs of
+<a href="/docs/reference/semantics/numbers/">numeric equality</a>. Otherwise the result is <code>nothing</code>.</li>
+<li><strong>A delay</strong> of <code>emit after</code>, <code>publish after</code>, named timers and <code>every</code> may be an exact Duration as well as a seconds
+Quantity; its milliseconds give whole microseconds. A calendar or negative Duration makes the send give false.</li>
+<li><strong>Equality and order never cross kinds</strong>: <code>:Duration("PT2S") = 2s</code> is false and <code>:Duration("PT2S") &lt; 3s</code> is <code>nothing</code>.</li>
+</ul>
+<h2 id="arithmetic">Arithmetic</h2>
+<p>If either operand is <code>nothing</code>, the result is <code>nothing</code>. Every result is range-checked; a result outside its range or
+with mixed Duration signs is <code>nothing</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Expression</th>
+<th>Result</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>Date ± Duration</code> calendar</td>
+<td><code>Date</code>: months first, clamped to the month’s end (2026-01-31 + P1M = 2026-02-28), then days</td>
+</tr>
+<tr>
+<td><code>DateTime ± Duration</code></td>
+<td><code>DateTime</code>: months (clamped), then days, then milliseconds, which carry into the date</td>
+</tr>
+<tr>
+<td><code>Instant ± Duration</code> exact</td>
+<td><code>Instant</code></td>
+</tr>
+<tr>
+<td><code>Time ± Duration</code> exact</td>
+<td><code>Time</code>, wrapping around midnight</td>
+</tr>
+<tr>
+<td><code>YearWeek ± Duration</code> whose only part is days, a multiple of 7</td>
+<td><code>YearWeek</code></td>
+</tr>
+<tr>
+<td><code>YearMonth ± Duration</code> whose only part is months</td>
+<td><code>YearMonth</code></td>
+</tr>
+<tr>
+<td><code>Date + Time</code>, <code>Time + Date</code></td>
+<td><code>DateTime</code></td>
+</tr>
+<tr>
+<td><code>Date − Date</code></td>
+<td><code>Duration</code> in days</td>
+</tr>
+<tr>
+<td><code>DateTime − DateTime</code></td>
+<td><code>Duration</code> of days and milliseconds with one sign and |milliseconds| below one day</td>
+</tr>
+<tr>
+<td><code>Instant − Instant</code>, <code>Time − Time</code></td>
+<td>exact <code>Duration</code>; Time does not wrap</td>
+</tr>
+<tr>
+<td><code>YearMonth − YearMonth</code></td>
+<td><code>Duration</code> in months</td>
+</tr>
+<tr>
+<td><code>YearWeek − YearWeek</code></td>
+<td><code>Duration</code> in days, a multiple of 7</td>
+</tr>
+<tr>
+<td><code>Duration ± Duration</code></td>
+<td><code>Duration</code>, part by part</td>
+</tr>
+<tr>
+<td><code>Duration * n</code>, <code>n * Duration</code></td>
+<td><code>Duration</code> with each part times n, for n a unitless integer (Int64 or integral binary64)</td>
+</tr>
+<tr>
+<td><code>-Duration</code>, <code>abs Duration</code></td>
+<td><code>Duration</code></td>
+</tr>
+<tr>
+<td>anything else, such as <code>Date + 20s</code>, <code>Instant + P1M</code>, <code>Instant + P1D</code>, <code>Time + P1D</code>, <code>Date + Date</code> or <code>Duration / 2</code></td>
+<td><code>nothing</code></td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li><strong>Subtraction</strong> of a Duration adds the negated Duration, so 2026-03-31 − P1M = 2026-02-28.</li>
+<li><strong>Clamping</strong> means that <code>x + P1M + P1M</code> may differ from <code>x + P2M</code>.</li>
+<li><code>min of</code>, <code>max of</code> and <code>clamp … between</code> take values of one type that <a href="#comparison">compare</a>; otherwise they give
+<code>nothing</code>.</li>
+<li>The transaction verbs <code>add</code>, <code>subtract</code>, <code>raise</code> and <code>lower</code> on a date or time field use these rules, <code>set</code> and <code>append</code>
+cast to the field’s type; <a href="/docs/reference/language/#date-and-time-verbs">Language</a> owns what they reject. <code>:host.now()</code> gives the
+<code>Instant</code> of the host’s <a href="/docs/reference/host-runtime/#wall-clock">wall clock</a>.</li>
+</ul>
+<h2 id="comparison">Comparison</h2>
+<ul>
+<li><code>&lt;</code>, <code>&lt;=</code>, <code>&gt;</code> and <code>&gt;=</code> compare two values of one type by their count.</li>
+<li>Two Durations compare only when, taken together, at most one of the three parts is nonzero: <code>P1M &lt; P2M</code> and
+<code>PT1H &lt; PT2H</code> hold, the zero Duration compares with every Duration, and <code>P1M</code> against <code>P30D</code> is <code>nothing</code>.</li>
+<li>Values of different kinds, or a date or time value against any other value, give <code>nothing</code>.</li>
+<li><code>=</code> and <code>&lt;&gt;</code> compare kind and count, and all three parts of a Duration.</li>
+</ul>
+<h2 id="binding-errors">Binding errors</h2>
+<ul>
+<li>A constructor or cast of one of these types whose arguments are all constants and make no value is
+<code>validate.invalidTypeConstructor</code>, for example <code>:Date("2026-13-01")</code>, <code>"x" as :Time</code>, <code>:Date(2026, 2, 30)</code>,
+<code>:Date(2026, 1)</code> and <code>offset: "+25:00"</code>.</li>
+<li>A delay that is statically neither a time quantity nor a Duration, and a constant calendar Duration as a delay, are the
+same error.</li>
+<li>Operators stay dynamic: a script operator on these values never fails to bind.</li>
+<li>Compilers do not fold date and time constants, and <code>constant $name be</code> takes no date or time value.</li>
+</ul>
+</div><footer class="sl-flex astro-ddtxxk7k"><div class="meta sl-flex astro-ddtxxk7k"><a href="https://github.com/schloepke/GameEventScript/edit/main/specs/Semantics/Time.md" class="sl-flex print:hidden astro-qlekgd3o"><svg aria-hidden="true" class="astro-qlekgd3o astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.2em;"><path d="M22 7.24a1 1 0 0 0-.29-.71l-4.24-4.24a1 1 0 0 0-1.1-.22 1 1 0 0 0-.32.22l-2.83 2.83L2.29 16.05a1 1 0 0 0-.29.71V21a1 1 0 0 0 1 1h4.24a1 1 0 0 0 .76-.29l10.87-10.93L21.71 8c.1-.1.17-.2.22-.33a1 1 0 0 0 0-.24v-.14l.07-.05ZM6.83 20H4v-2.83l9.93-9.93 2.83 2.83L6.83 20ZM18.17 8.66l-2.83-2.83 1.42-1.41 2.82 2.82-1.41 1.42Z"/></svg>Edit page</a></div><div class="pagination-links print:hidden astro-b5raizh3" dir="ltr"><a href="/docs/reference/semantics/numbers/" rel="prev" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17 11H9.41l3.3-3.29a1.004 1.004 0 1 0-1.42-1.42l-5 5a1 1 0 0 0-.21.33 1 1 0 0 0 0 .76 1 1 0 0 0 .21.33l5 5a1.002 1.002 0 0 0 1.639-.325 1 1 0 0 0-.219-1.095L9.41 13H17a1 1 0 0 0 0-2Z"/></svg><span class="astro-b5raizh3">Previous<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Portable number semantics</span></span></a><a href="/docs/reference/semantics/determinism/" rel="next" class="astro-b5raizh3"><svg aria-hidden="true" class="astro-b5raizh3 astro-hkc32dio" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" style="--sl-icon-size: 1.5rem;"><path d="M17.92 11.62a1.001 1.001 0 0 0-.21-.33l-5-5a1.003 1.003 0 1 0-1.42 1.42l3.3 3.29H7a1 1 0 0 0 0 2h7.59l-3.3 3.29a1.002 1.002 0 0 0 .325 1.639 1 1 0 0 0 1.095-.219l5-5a1 1 0 0 0 .21-.33 1 1 0 0 0 0-.76Z"/></svg><span class="astro-b5raizh3">Next<br class="astro-b5raizh3"><span class="link-title astro-b5raizh3">Portable determinism semantics</span></span></a></div></footer><script type="module" src="/_astro/DocsFooter.astro_astro_type_script_index_0_lang.BnfRB8VC.js"></script></div></div></main></div></div></div></div></body></html>

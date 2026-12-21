@@ -2,9 +2,9 @@
 <html>
   <head>
     <meta charset="utf-8">
-      <title>Namespace GameEventScript.Network.Sockets | Game Event Script C# API — Unreleased (d42059965dc7) </title>
+      <title>Namespace GameEventScript.Network.Sockets | Game Event Script C# API — Unreleased (a73eef969024) </title>
       <meta name="viewport" content="width=device-width, initial-scale=1.0">
-      <meta name="title" content="Namespace GameEventScript.Network.Sockets | Game Event Script C# API — Unreleased (d42059965dc7) ">
+      <meta name="title" content="Namespace GameEventScript.Network.Sockets | Game Event Script C# API — Unreleased (a73eef969024) ">
       
       
       <link rel="icon" href="../assets/logo.svg">
@@ -84,7 +84,8 @@ Classes
       <dt><a class="xref" href="GameEventScript.Network.Sockets.GesNetworkSocketConnector.html">GesNetworkSocketConnector</a></dt>
       <dd><p>Opens the TCP, WebSocket or UDP transport of a client end. Opening runs in the background: the end's first poll
 starts it, packets wait for it, and a failure to open ends the transport, so the connection closes with
-<code>network.transportClosed</code>. One connector serves one client end.</p>
+<code>network.transportClosed</code>. Each <a class="xref" href="GameEventScript.Network.Sockets.GesNetworkSocketConnector.html#GameEventScript_Network_Sockets_GesNetworkSocketConnector_Connect_GameEventScript_Network_GesNetworkConnection_">Connect(GesNetworkConnection)</a> opens a new transport, so a reconnecting client end
+connects anew on each attempt. One connector serves one client end.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -93,7 +94,7 @@ starts it, packets wait for it, and a failure to open ends the transport, so the
 the HTTP upgrade, or for UDP reads the shared socket, validates unknown addresses and routes each datagram to its
 client; the host takes each ready client with <a class="xref" href="GameEventScript.Network.Sockets.GesNetworkSocketListener.html#GameEventScript_Network_Sockets_GesNetworkSocketListener_Accept_System_Int64_">Accept(long)</a> on its own thread. At most 64 clients wait or
 upgrade at once, accepting pauses while they do, and one IP address holds at most 8 of them; its further sockets
-are closed. As an <a class="xref" href="GameEventScript.Network.IGesNetworkAcceptor.html">IGesNetworkAcceptor</a> it accepts the clients of a server end.</p>
+are closed. Behind a trusted proxy the bound of 8 counts the address of the client. As an <a class="xref" href="GameEventScript.Network.IGesNetworkAcceptor.html">IGesNetworkAcceptor</a> it accepts the clients of a server end.</p>
 </dd>
     </dl>
     <dl class="jumplist">
@@ -129,7 +130,7 @@ wait. A wait may end early; it never ends after the work arrived.</p>
     <footer class="border-top text-secondary">
       <div class="container-xxl">
         <div class="flex-fill">
-          Game Event Script C# API — Unreleased (d42059965dc7)
+          Game Event Script C# API — Unreleased (a73eef969024)
         </div>
       </div>
     </footer>

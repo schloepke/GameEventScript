@@ -2226,17 +2226,20 @@ extension ScannerModel {
 
         static let HeatState__Keys = HeatState__Fields + ["margin", "overheated"]
 
+        static let HeatState__Canonical = ["ambient", "flow", "limit", "temperature"]
+
+        static let HeatState__CanonicalKeys = ["ambient", "flow", "limit", "margin", "overheated", "temperature"]
+
         static func value(_ record: HeatState, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 4 : 6)
-            values.append(.float(record.temperature, unit: .kelvin))
-            values.append(.float(record.limit, unit: .kelvin))
-            values.append(.float(record.ambient, unit: .kelvin))
-            values.append(.float(record.flow, unit: .watt))
-            if stored { return .record(typeName: "HeatState", keys: HeatState__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.margin), .kelvin))
-            values.append(GesComputed.gesValue(GesComputed.read(record.overheated), .none))
-            return .record(typeName: "HeatState", keys: HeatState__Keys, values: values)
+            var values = [GesValue](repeating: .nothing, count: stored ? 4 : 6)
+            values[0] = .float(record.ambient, unit: .kelvin)
+            values[1] = .float(record.flow, unit: .watt)
+            values[2] = .float(record.limit, unit: .kelvin)
+            values[stored ? 3 : 5] = .float(record.temperature, unit: .kelvin)
+            if stored { return .record(typeName: "HeatState", keys: HeatState__Canonical, values: values) }
+            values[3] = GesComputed.gesValue(GesComputed.read(record.margin), .kelvin)
+            values[4] = GesComputed.gesValue(GesComputed.read(record.overheated), .none)
+            return .record(typeName: "HeatState", keys: HeatState__CanonicalKeys, values: values)
         }
 
         static func lazyValue(_ record: HeatState) -> GesValue {
@@ -2308,12 +2311,14 @@ extension ScannerModel {
 
         static let PartDefinition__Fields = ["name", "mass", "range", "cost", "slots"]
 
+        static let PartDefinition__Canonical = ["cost", "mass", "name", "range", "slots"]
+
         static func value(_ record: PartDefinition, stored: Bool) -> GesValue {
-            .record(typeName: "PartDefinition", keys: PartDefinition__Fields, values: [
-                .text(record.name),
-                .float(record.mass, unit: .kilogram),
-                .float(record.range, unit: .meter),
+            .record(typeName: "PartDefinition", keys: PartDefinition__Canonical, values: [
                 .integer(record.cost, unit: .none),
+                .float(record.mass, unit: .kilogram),
+                .text(record.name),
+                .float(record.range, unit: .meter),
                 .integer(Int64(record.slots), unit: .none),
             ])
         }
@@ -2384,36 +2389,38 @@ extension ScannerModel {
 
         static let PartView__Fields = ["key", "name", "kind", "mount", "groups", "primary", "facing", "heat", "scanner", "wear", "drain", "supply", "battery", "weapon", "turret", "shield", "proximity", "listener", "controller", "journal", "readings", "contacts", "signals", "queue", "aim", "definition"]
 
-        static let PartView__Absentable = [1, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
+        static let PartView__Canonical = ["aim", "battery", "contacts", "controller", "definition", "drain", "facing", "groups", "heat", "journal", "key", "kind", "listener", "mount", "name", "primary", "proximity", "queue", "readings", "scanner", "shield", "signals", "supply", "turret", "weapon", "wear"]
+
+        static let PartView__Absentable = [0, 1, 2, 3, 5, 6, 8, 9, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25]
 
         static func value(_ record: PartView, stored: Bool) -> GesValue {
-            present("PartView", PartView__Fields, [
-                .text(record.key),
-                __GesModels28d100524ec1ac72.present(record.name, { .text($0) }),
-                __GesModels28d100524ec1ac72.tag(record.kind),
-                __GesModels28d100524ec1ac72.present(record.mount, { __GesModels28d100524ec1ac72.tag($0) }),
-                .list(record.groups.map { __GesModels28d100524ec1ac72.tag($0) }),
-                .boolean(record.primary),
-                __GesModels28d100524ec1ac72.present(record.facing, { .float($0, unit: .degree) }),
-                __GesModels28d100524ec1ac72.present(record.heat, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.scanner, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.wear, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.drain, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.supply, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.battery, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.weapon, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.turret, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.shield, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.proximity, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.listener, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.controller, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.journal, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.readings, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.contacts, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.signals, { $0.toValue(versioned: false) }),
-                __GesModels28d100524ec1ac72.present(record.queue, { $0.toValue(versioned: false) }),
+            present("PartView", PartView__Canonical, [
                 __GesModels28d100524ec1ac72.present(record.aim, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.battery, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.contacts, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.controller, { $0.toValue(versioned: false) }),
                 record.definition.toValue(versioned: false),
+                __GesModels28d100524ec1ac72.present(record.drain, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.facing, { .float($0, unit: .degree) }),
+                .list(record.groups.map { __GesModels28d100524ec1ac72.tag($0) }),
+                __GesModels28d100524ec1ac72.present(record.heat, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.journal, { $0.toValue(versioned: false) }),
+                .text(record.key),
+                __GesModels28d100524ec1ac72.tag(record.kind),
+                __GesModels28d100524ec1ac72.present(record.listener, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.mount, { __GesModels28d100524ec1ac72.tag($0) }),
+                __GesModels28d100524ec1ac72.present(record.name, { .text($0) }),
+                .boolean(record.primary),
+                __GesModels28d100524ec1ac72.present(record.proximity, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.queue, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.readings, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.scanner, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.shield, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.signals, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.supply, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.turret, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.weapon, { $0.toValue(versioned: false) }),
+                __GesModels28d100524ec1ac72.present(record.wear, { $0.toValue(versioned: false) }),
             ], PartView__Absentable)
         }
 
@@ -2637,27 +2644,29 @@ extension ScannerModel {
 
         static let ScannerState__Fields = ["bearing", "angle", "distance", "revision", "sweep", "found", "time", "rotor", "placed", "travel", "clockwise", "phase", "arc", "window", "blind", "seed", "origin", "located", "pause"]
 
+        static let ScannerState__Canonical = ["angle", "arc", "bearing", "blind", "clockwise", "distance", "found", "located", "origin", "pause", "phase", "placed", "revision", "rotor", "seed", "sweep", "time", "travel", "window"]
+
         static func value(_ record: ScannerState, stored: Bool) -> GesValue {
-            .record(typeName: "ScannerState", keys: ScannerState__Fields, values: [
-                .float(record.bearing, unit: .degree),
+            .record(typeName: "ScannerState", keys: ScannerState__Canonical, values: [
                 .float(record.angle, unit: .degree),
-                .float(record.distance, unit: .meter),
-                .integer(record.revision, unit: .none),
-                .integer(record.sweep, unit: .none),
-                .integer(record.found, unit: .none),
-                .float(record.time, unit: .second),
-                .float(record.rotor, unit: .degree),
-                .boolean(record.placed),
-                .float(record.travel, unit: .degree),
-                .boolean(record.clockwise),
-                .float(record.phase, unit: .degree),
                 .float(record.arc, unit: .degree),
-                .integer(record.window, unit: .none),
+                .float(record.bearing, unit: .degree),
                 .boolean(record.blind),
-                .integer(record.seed, unit: .none),
-                record.origin.value(unit: .meter),
+                .boolean(record.clockwise),
+                .float(record.distance, unit: .meter),
+                .integer(record.found, unit: .none),
                 .boolean(record.located),
+                record.origin.value(unit: .meter),
                 __GesModels28d100524ec1ac72.tag(record.pause),
+                .float(record.phase, unit: .degree),
+                .boolean(record.placed),
+                .integer(record.revision, unit: .none),
+                .float(record.rotor, unit: .degree),
+                .integer(record.seed, unit: .none),
+                .integer(record.sweep, unit: .none),
+                .float(record.time, unit: .second),
+                .float(record.travel, unit: .degree),
+                .integer(record.window, unit: .none),
             ])
         }
 
@@ -2783,10 +2792,12 @@ extension ScannerModel {
 
         static let ScannerSweep__Fields = ["bearing", "angle", "origin"]
 
+        static let ScannerSweep__Canonical = ["angle", "bearing", "origin"]
+
         static func value(_ record: ScannerSweep, stored: Bool) -> GesValue {
-            .record(typeName: "ScannerSweep", keys: ScannerSweep__Fields, values: [
-                .float(record.bearing, unit: .degree),
+            .record(typeName: "ScannerSweep", keys: ScannerSweep__Canonical, values: [
                 .float(record.angle, unit: .degree),
+                .float(record.bearing, unit: .degree),
                 record.origin.value(unit: .meter),
             ])
         }

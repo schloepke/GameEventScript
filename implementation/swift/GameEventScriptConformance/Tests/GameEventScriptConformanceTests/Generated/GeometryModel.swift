@@ -317,16 +317,18 @@ extension GeometryModel {
     enum __GesModelValues8946028ff0621cf2 {
         static let Reach__Fields = ["zone", "free", "aura", "mark", "pick", "rings"]
 
+        static let Reach__Canonical = ["aura", "free", "mark", "pick", "rings", "zone"]
+
         static let Reach__Absentable = [1]
 
         static func value(_ record: Reach, stored: Bool) -> GesValue {
-            present("Reach", Reach__Fields, [
-                record.zone.value(unit: .meter),
-                __GesModels8946028ff0621cf2.present(record.free, { $0.value(unit: .none) }),
+            present("Reach", Reach__Canonical, [
                 record.aura.value(unit: .meter),
+                __GesModels8946028ff0621cf2.present(record.free, { $0.value(unit: .none) }),
                 record.mark.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.pick, { $0.value(unit: .meter) }),
                 .list(record.rings.map { $0.value(unit: .meter) }),
+                record.zone.value(unit: .meter),
             ], Reach__Absentable)
         }
 
@@ -420,15 +422,17 @@ extension GeometryModel {
 
         static let Zone__Fields = ["id", "area", "bounds", "outline", "free", "pick", "rings"]
 
-        static let Zone__Absentable = [2]
+        static let Zone__Canonical = ["area", "bounds", "free", "id", "outline", "pick", "rings"]
+
+        static let Zone__Absentable = [1]
 
         static func value(_ record: Zone, stored: Bool) -> GesValue {
-            present("Zone", Zone__Fields, [
-                .integer(Int64(record.id), unit: .none),
+            present("Zone", Zone__Canonical, [
                 record.area.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.bounds, { $0.value(unit: .none) }),
-                record.outline.value(unit: .meter),
                 record.free.value(unit: .none),
+                .integer(Int64(record.id), unit: .none),
+                record.outline.value(unit: .meter),
                 __GesModels8946028ff0621cf2.present(record.pick, { $0.value(unit: .meter) }),
                 .list(record.rings.map { $0.value(unit: .meter) }),
             ], Zone__Absentable)

@@ -1558,12 +1558,14 @@ namespace GameEventScript.Tests.Generator.Unions.Model
     {
         private static readonly string[] BoundFields = { "low", "high" };
 
+        private static readonly string[] Bound__Canonical = { "high", "low" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Unions.Model.Bound record, bool stored)
         {
             var values = new GesValue[2];
-            values[0] = GesValue.GesInteger(record.Low, GesQuantityUnit.UnitNone);
-            values[1] = GesValue.GesInteger(record.High, GesQuantityUnit.UnitNone);
-            return GesValue.GesRecord("Bound", BoundFields, values);
+            values[0] = GesValue.GesInteger(record.High, GesQuantityUnit.UnitNone);
+            values[1] = GesValue.GesInteger(record.Low, GesQuantityUnit.UnitNone);
+            return GesValue.GesRecord("Bound", Bound__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Unions.Model.Bound record) => GesValue.GesRecord(new Bound__Source(record));

@@ -1430,12 +1430,14 @@ namespace GameEventScript.Tests.Generator.Store.Model
     {
         private static readonly string[] HullFields = { "name", "armor" };
 
+        private static readonly string[] Hull__Canonical = { "armor", "name" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Hull record, bool stored)
         {
             var values = new GesValue[2];
-            values[0] = GesValue.GesText(record.Name);
-            values[1] = GesValue.GesInteger(record.Armor, GesQuantityUnit.UnitNone);
-            return GesValue.GesRecord("Hull", HullFields, values);
+            values[0] = GesValue.GesInteger(record.Armor, GesQuantityUnit.UnitNone);
+            values[1] = GesValue.GesText(record.Name);
+            return GesValue.GesRecord("Hull", Hull__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Store.Model.Hull record) => GesValue.GesRecord(new Hull__Source(record));
@@ -1565,17 +1567,19 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         private static readonly string[] UnitFields = { "name", "hull", "escorts", "speed", "look" };
 
-        private static readonly int[] UnitAbsentable = { 4 };
+        private static readonly string[] Unit__Canonical = { "escorts", "hull", "look", "name", "speed" };
+
+        private static readonly int[] UnitAbsentable = { 2 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.Unit record, bool stored)
         {
             var values = new GesValue[5];
-            values[0] = GesValue.GesText(record.Name);
+            values[0] = __GesModels614175444c65c71a.List(record.Escorts, x0 => x0.ToValue(false));
             values[1] = record.Hull.ToValue(true);
-            values[2] = __GesModels614175444c65c71a.List(record.Escorts, x0 => x0.ToValue(false));
-            values[3] = GesValue.GesFloat(record.Speed, GesQuantityUnit.UnitMeterPerSecond);
-            values[4] = record.Look is { } value4_0 ? Value(value4_0, stored) : GesValue.GesNothing();
-            return Present("Unit", UnitFields, values, UnitAbsentable);
+            values[2] = record.Look is { } value4_0 ? Value(value4_0, stored) : GesValue.GesNothing();
+            values[3] = GesValue.GesText(record.Name);
+            values[4] = GesValue.GesFloat(record.Speed, GesQuantityUnit.UnitMeterPerSecond);
+            return Present("Unit", Unit__Canonical, values, UnitAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Store.Model.Unit record) => GesValue.GesRecord(new Unit__Source(record));
@@ -1662,15 +1666,17 @@ namespace GameEventScript.Tests.Generator.Store.Model
 
         private static readonly string[] UnitDisplayFields = { "name", "hull", "icon" };
 
-        private static readonly int[] UnitDisplayAbsentable = { 2 };
+        private static readonly string[] UnitDisplay__Canonical = { "hull", "icon", "name" };
+
+        private static readonly int[] UnitDisplayAbsentable = { 1 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay record, bool stored)
         {
             var values = new GesValue[3];
-            values[0] = GesValue.GesText(record.Name);
-            values[1] = record.Hull.ToValue(true);
-            values[2] = record.Icon is { } value2_0 ? GesValue.GesText(value2_0) : GesValue.GesNothing();
-            return Present("UnitDisplay", UnitDisplayFields, values, UnitDisplayAbsentable);
+            values[0] = record.Hull.ToValue(true);
+            values[1] = record.Icon is { } value2_0 ? GesValue.GesText(value2_0) : GesValue.GesNothing();
+            values[2] = GesValue.GesText(record.Name);
+            return Present("UnitDisplay", UnitDisplay__Canonical, values, UnitDisplayAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Store.Model.UnitDisplay record) => GesValue.GesRecord(new UnitDisplay__Source(record));

@@ -441,14 +441,16 @@ namespace GameEventScript.Tests.Generator.UnitUnions.Model
     {
         private static readonly string[] UI_PanelFields = { "width", "gap", "inset", "sizes" };
 
+        private static readonly string[] UI_Panel__Canonical = { "gap", "inset", "sizes", "width" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel record, bool stored)
         {
             var values = new GesValue[4];
-            values[0] = Value(record.Width);
-            values[1] = Value(record.Gap);
-            values[2] = record.Inset is { } value2_0 ? Value(value2_0) : GesValue.GesNothing();
-            values[3] = __GesModelsf12b81afa0e5a7c8.List(record.Sizes, x0 => Value(x0));
-            return GesValue.GesRecord("UI_Panel", UI_PanelFields, values);
+            values[0] = Value(record.Gap);
+            values[1] = record.Inset is { } value2_0 ? Value(value2_0) : GesValue.GesNothing();
+            values[2] = __GesModelsf12b81afa0e5a7c8.List(record.Sizes, x0 => Value(x0));
+            values[3] = Value(record.Width);
+            return GesValue.GesRecord("UI_Panel", UI_Panel__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.UnitUnions.Model.UI_Panel record)

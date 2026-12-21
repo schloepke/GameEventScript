@@ -548,38 +548,43 @@ extension SpatialModel {
 
         static let Ground__Keys = Ground__Fields + ["size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick"]
 
-        static let Ground__Absentable = [2]
+        static let Ground__Canonical = ["arena", "drift", "marks", "origin", "posts"]
+
+        static let Ground__CanonicalKeys = ["area", "arena", "around", "back", "bounds", "corners", "diagonal", "drift", "drifting", "fence", "half", "marks", "middle", "moved", "origin", "outline", "path", "pick", "posts", "reach", "ring", "shifted", "size", "span", "zone"]
+
+        static let Ground__Absentable = [1]
+
+        static let Ground__KeyAbsentable = [7]
 
         static func value(_ record: Ground, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 5 : 25)
-            values.append(__GesModelValues8e3847bedb6a3e80.value(record.arena, stored: stored))
-            values.append(record.origin.value(unit: .meter))
-            values.append(__GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) }))
-            values.append(.list(record.marks.map { $0.value(unit: .meter) }))
-            values.append(.list(record.posts.map { __GesModelValues8e3847bedb6a3e80.value($0, stored: stored) }))
-            if stored { return present("Ground", Ground__Fields, values, Ground__Absentable) }
-            values.append(GesComputed.gesValue(record.__size_(), .meter))
-            values.append(GesComputed.gesValue(record.__bounds_(), .meter))
-            values.append(GesComputed.gesValue(record.__middle_(), .meter))
-            values.append(GesComputed.gesValue(record.__area_(), .squareMeter))
-            values.append(GesComputed.gesValue(record.__diagonal_(), .meter))
-            values.append(GesComputed.gesValue(record.__shifted_(), .meter))
-            values.append(GesComputed.gesValue(record.__moved_(), .meter))
-            values.append(GesComputed.gesValue(record.__drifting_(), .none))
-            values.append(GesComputed.gesValue(record.__half_(), .meter))
-            values.append(GesComputed.gesValue(record.__back_(), .meter))
-            values.append(GesComputed.gesValue(record.__span_(), .meter))
-            values.append(GesComputed.gesValue(record.__around_(), .meter))
-            values.append(GesComputed.gesValue(record.__zone_(), .meter))
-            values.append(GesComputed.gesValue(record.__ring_(), .meter))
-            values.append(GesComputed.gesValue(record.__reach_(), .meter))
-            values.append(GesComputed.gesValue(record.__outline_(), .meter))
-            values.append(GesComputed.gesValue(record.__path_(), .meter))
-            values.append(GesComputed.gesValue(record.__fence_(), .meter))
-            values.append(GesComputed.gesValue(record.__corners_(), .none))
-            values.append(GesComputed.gesValue(record.__pick_(), .meter))
-            return present("Ground", Ground__Keys, values, Ground__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 5 : 25)
+            values[stored ? 0 : 1] = __GesModelValues8e3847bedb6a3e80.value(record.arena, stored: stored)
+            values[stored ? 1 : 7] = __GesModels8e3847bedb6a3e80.present(record.drift, { $0.value(unit: .meter) })
+            values[stored ? 2 : 11] = .list(record.marks.map { $0.value(unit: .meter) })
+            values[stored ? 3 : 14] = record.origin.value(unit: .meter)
+            values[stored ? 4 : 18] = .list(record.posts.map { __GesModelValues8e3847bedb6a3e80.value($0, stored: stored) })
+            if stored { return present("Ground", Ground__Canonical, values, Ground__Absentable) }
+            values[22] = GesComputed.gesValue(record.__size_(), .meter)
+            values[4] = GesComputed.gesValue(record.__bounds_(), .meter)
+            values[12] = GesComputed.gesValue(record.__middle_(), .meter)
+            values[0] = GesComputed.gesValue(record.__area_(), .squareMeter)
+            values[6] = GesComputed.gesValue(record.__diagonal_(), .meter)
+            values[21] = GesComputed.gesValue(record.__shifted_(), .meter)
+            values[13] = GesComputed.gesValue(record.__moved_(), .meter)
+            values[8] = GesComputed.gesValue(record.__drifting_(), .none)
+            values[10] = GesComputed.gesValue(record.__half_(), .meter)
+            values[3] = GesComputed.gesValue(record.__back_(), .meter)
+            values[23] = GesComputed.gesValue(record.__span_(), .meter)
+            values[2] = GesComputed.gesValue(record.__around_(), .meter)
+            values[24] = GesComputed.gesValue(record.__zone_(), .meter)
+            values[20] = GesComputed.gesValue(record.__ring_(), .meter)
+            values[19] = GesComputed.gesValue(record.__reach_(), .meter)
+            values[15] = GesComputed.gesValue(record.__outline_(), .meter)
+            values[16] = GesComputed.gesValue(record.__path_(), .meter)
+            values[9] = GesComputed.gesValue(record.__fence_(), .meter)
+            values[5] = GesComputed.gesValue(record.__corners_(), .none)
+            values[17] = GesComputed.gesValue(record.__pick_(), .meter)
+            return present("Ground", Ground__CanonicalKeys, values, Ground__KeyAbsentable)
         }
 
         static func lazyValue(_ record: Ground) -> GesValue {

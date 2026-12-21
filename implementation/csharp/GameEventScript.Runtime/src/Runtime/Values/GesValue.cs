@@ -348,19 +348,30 @@ public partial struct GesValue : IEquatable<GesValue>
             (keys[index], values[index]) = entries[index];
     }
 
-    // Sorts once and keeps the highest input position of each run of equal keys, because Array.Sort is not stable.
+    // Takes keys already in strictly ascending order as they are, which one comparison per key detects; otherwise sorts once
+    // and keeps the highest input position of each run of equal keys, because Array.Sort is not stable.
     private static GesValueMap UniqueEntries(string[] keys, GesValue[] values, string parameterName)
     {
         var count = keys.Length < values.Length ? keys.Length : values.Length;
         var sortedKeys = new string[count];
-        var positions = new int[count];
+        var ordered = true;
         for (var index = 0; index < count; index++)
         {
-            GameEventScript.Syntax.GesText.RequireValidUnicode(keys[index] ?? throw new ArgumentNullException(parameterName), parameterName);
-            sortedKeys[index] = keys[index];
-            positions[index] = index;
+            var key = keys[index] ?? throw new ArgumentNullException(parameterName);
+            GameEventScript.Syntax.GesText.RequireValidUnicode(key, parameterName);
+            sortedKeys[index] = key;
+            if (ordered && index > 0 && GameEventScript.Syntax.GesText.ScalarComparer.Compare(sortedKeys[index - 1], key) >= 0) ordered = false;
         }
 
+        if (ordered)
+        {
+            var orderedValues = new GesValue[count];
+            Array.Copy(values, orderedValues, count);
+            return new GesValueMap(sortedKeys, orderedValues);
+        }
+
+        var positions = new int[count];
+        for (var index = 0; index < count; index++) positions[index] = index;
         Array.Sort(sortedKeys, positions, GameEventScript.Syntax.GesText.ScalarComparer);
         var sortedValues = new GesValue[count];
         var uniqueCount = 0;

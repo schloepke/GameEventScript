@@ -941,26 +941,28 @@ extension ContactsModel {
 
         static let SensorContact__Fields = ["range", "bearing", "elevation", "speed", "heading", "size", "strength", "confidence", "age", "tick", "count", "position", "velocity", "kind", "friendly", "target"]
 
+        static let SensorContact__Canonical = ["age", "bearing", "confidence", "count", "elevation", "friendly", "heading", "kind", "position", "range", "size", "speed", "strength", "target", "tick", "velocity"]
+
         static let SensorContact__Absentable = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
 
         static func value(_ record: SensorContact, stored: Bool) -> GesValue {
-            present("SensorContact", SensorContact__Fields, [
-                __GesModels9e399d0aa060ccdf.present(record.range, { .float($0, unit: .meter) }),
-                __GesModels9e399d0aa060ccdf.present(record.bearing, { .float($0, unit: .degree) }),
-                __GesModels9e399d0aa060ccdf.present(record.elevation, { .float($0, unit: .degree) }),
-                __GesModels9e399d0aa060ccdf.present(record.speed, { .float($0, unit: .meterPerSecond) }),
-                __GesModels9e399d0aa060ccdf.present(record.heading, { .float($0, unit: .degree) }),
-                __GesModels9e399d0aa060ccdf.present(record.size, { .float($0, unit: .meter) }),
-                __GesModels9e399d0aa060ccdf.present(record.strength, { .float($0, unit: .none) }),
-                __GesModels9e399d0aa060ccdf.present(record.confidence, { .float($0, unit: .none) }),
+            present("SensorContact", SensorContact__Canonical, [
                 __GesModels9e399d0aa060ccdf.present(record.age, { .float($0, unit: .second) }),
-                __GesModels9e399d0aa060ccdf.present(record.tick, { .integer($0, unit: .none) }),
+                __GesModels9e399d0aa060ccdf.present(record.bearing, { .float($0, unit: .degree) }),
+                __GesModels9e399d0aa060ccdf.present(record.confidence, { .float($0, unit: .none) }),
                 __GesModels9e399d0aa060ccdf.present(record.count, { .integer($0, unit: .none) }),
-                __GesModels9e399d0aa060ccdf.present(record.position, { $0.value(unit: .meter) }),
-                __GesModels9e399d0aa060ccdf.present(record.velocity, { $0.value(unit: .meter) }),
-                __GesModels9e399d0aa060ccdf.present(record.kind, { __GesModels9e399d0aa060ccdf.tag($0) }),
+                __GesModels9e399d0aa060ccdf.present(record.elevation, { .float($0, unit: .degree) }),
                 __GesModels9e399d0aa060ccdf.present(record.friendly, { .boolean($0) }),
+                __GesModels9e399d0aa060ccdf.present(record.heading, { .float($0, unit: .degree) }),
+                __GesModels9e399d0aa060ccdf.present(record.kind, { __GesModels9e399d0aa060ccdf.tag($0) }),
+                __GesModels9e399d0aa060ccdf.present(record.position, { $0.value(unit: .meter) }),
+                __GesModels9e399d0aa060ccdf.present(record.range, { .float($0, unit: .meter) }),
+                __GesModels9e399d0aa060ccdf.present(record.size, { .float($0, unit: .meter) }),
+                __GesModels9e399d0aa060ccdf.present(record.speed, { .float($0, unit: .meterPerSecond) }),
+                __GesModels9e399d0aa060ccdf.present(record.strength, { .float($0, unit: .none) }),
                 __GesModels9e399d0aa060ccdf.present(record.target, { $0.toValue(versioned: false) }),
+                __GesModels9e399d0aa060ccdf.present(record.tick, { .integer($0, unit: .none) }),
+                __GesModels9e399d0aa060ccdf.present(record.velocity, { $0.value(unit: .meter) }),
             ], SensorContact__Absentable)
         }
 
@@ -1093,11 +1095,13 @@ extension ContactsModel {
 
         static let SensorSignal__Fields = ["bearing", "strength", "kind"]
 
+        static let SensorSignal__Canonical = ["bearing", "kind", "strength"]
+
         static func value(_ record: SensorSignal, stored: Bool) -> GesValue {
-            .record(typeName: "SensorSignal", keys: SensorSignal__Fields, values: [
+            .record(typeName: "SensorSignal", keys: SensorSignal__Canonical, values: [
                 .float(record.bearing, unit: .degree),
-                .float(record.strength, unit: .none),
                 __GesModels9e399d0aa060ccdf.tag(record.kind),
+                .float(record.strength, unit: .none),
             ])
         }
 

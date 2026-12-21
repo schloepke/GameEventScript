@@ -910,13 +910,15 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static readonly string[] LeafFields = { "tag", "kids", "name" };
 
+        private static readonly string[] Leaf__Canonical = { "kids", "name", "tag" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Leaf record, bool stored)
         {
             var values = new GesValue[3];
-            values[0] = GesValue.GesText(record.Tag);
-            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, stored));
-            values[2] = GesValue.GesText(record.Name);
-            return GesValue.GesRecord("Leaf", LeafFields, values);
+            values[0] = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, stored));
+            values[1] = GesValue.GesText(record.Name);
+            values[2] = GesValue.GesText(record.Tag);
+            return GesValue.GesRecord("Leaf", Leaf__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Leaf record) => GesValue.GesRecord(new Leaf__Source(record));
@@ -990,14 +992,16 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static readonly string[] LoadoutFields = { "root", "team", "leaf", "crew" };
 
+        private static readonly string[] Loadout__Canonical = { "crew", "leaf", "root", "team" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Loadout record, bool stored)
         {
             var values = new GesValue[4];
-            values[0] = Value(record.Root, stored);
-            values[1] = Value(record.Team, stored);
-            values[2] = Value(record.Leaf, stored);
-            values[3] = Value(record.Crew, stored);
-            return GesValue.GesRecord("Loadout", LoadoutFields, values);
+            values[0] = Value(record.Crew, stored);
+            values[1] = Value(record.Leaf, stored);
+            values[2] = Value(record.Root, stored);
+            values[3] = Value(record.Team, stored);
+            return GesValue.GesRecord("Loadout", Loadout__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Loadout record) => GesValue.GesRecord(new Loadout__Source(record));
@@ -1078,12 +1082,14 @@ namespace GameEventScript.Tests.Generator.Tree.Model
 
         private static readonly string[] NodeFields = { "tag", "kids" };
 
+        private static readonly string[] Node__Canonical = { "kids", "tag" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Tree.Model.Node record, bool stored)
         {
             var values = new GesValue[2];
-            values[0] = GesValue.GesText(record.Tag);
-            values[1] = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, stored));
-            return GesValue.GesRecord("Node", NodeFields, values);
+            values[0] = __GesModels11c860af28a25901.List(record.Kids, x0 => Value(x0, stored));
+            values[1] = GesValue.GesText(record.Tag);
+            return GesValue.GesRecord("Node", Node__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Tree.Model.Node record) => GesValue.GesRecord(new Node__Source(record));

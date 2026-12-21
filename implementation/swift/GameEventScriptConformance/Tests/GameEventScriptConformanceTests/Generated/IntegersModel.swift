@@ -361,18 +361,20 @@ extension IntegersModel {
     enum __GesModelValues9148ff68226d4428 {
         static let Counts__Fields = ["full", "above", "below", "unbounded", "maybe", "small", "large", "narrow", "wide"]
 
+        static let Counts__Canonical = ["above", "below", "full", "large", "maybe", "narrow", "small", "unbounded", "wide"]
+
         static let Counts__Absentable = [4]
 
         static func value(_ record: Counts, stored: Bool) -> GesValue {
-            present("Counts", Counts__Fields, [
-                .integer(Int64(record.full), unit: .none),
+            present("Counts", Counts__Canonical, [
                 .integer(record.above, unit: .none),
                 .integer(record.below, unit: .none),
-                .integer(record.unbounded, unit: .none),
-                __GesModels9148ff68226d4428.present(record.maybe, { .integer($0, unit: .none) }),
-                .list(record.small.map { .integer(Int64($0), unit: .none) }),
+                .integer(Int64(record.full), unit: .none),
                 .list(record.large.map { .integer($0, unit: .none) }),
+                __GesModels9148ff68226d4428.present(record.maybe, { .integer($0, unit: .none) }),
                 __GesModels9148ff68226d4428.handleMap(record.narrow, { $0.toValue(versioned: false) }, { .integer(Int64($0), unit: .none) }),
+                .list(record.small.map { .integer(Int64($0), unit: .none) }),
+                .integer(record.unbounded, unit: .none),
                 __GesModels9148ff68226d4428.handleMap(record.wide, { $0.toValue(versioned: false) }, { .integer($0, unit: .none) }),
             ], Counts__Absentable)
         }

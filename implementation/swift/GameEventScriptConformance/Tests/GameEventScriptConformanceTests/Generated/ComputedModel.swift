@@ -1251,16 +1251,19 @@ extension ComputedModel {
 
         static let Branch__Keys = Branch__Fields + ["below", "grand", "size"]
 
+        static let Branch__Canonical = ["branches", "own"]
+
+        static let Branch__CanonicalKeys = ["below", "branches", "grand", "own", "size"]
+
         static func value(_ record: Branch, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 2 : 5)
-            values.append(.integer(Int64(record.own), unit: .none))
-            values.append(.list(record.branches.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) }))
-            if stored { return .record(typeName: "Branch", keys: Branch__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.below), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.grand), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.size), .none))
-            return .record(typeName: "Branch", keys: Branch__Keys, values: values)
+            var values = [GesValue](repeating: .nothing, count: stored ? 2 : 5)
+            values[stored ? 0 : 1] = .list(record.branches.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) })
+            values[stored ? 1 : 3] = .integer(Int64(record.own), unit: .none)
+            if stored { return .record(typeName: "Branch", keys: Branch__Canonical, values: values) }
+            values[0] = GesComputed.gesValue(GesComputed.read(record.below), .none)
+            values[2] = GesComputed.gesValue(GesComputed.read(record.grand), .none)
+            values[4] = GesComputed.gesValue(GesComputed.read(record.size), .none)
+            return .record(typeName: "Branch", keys: Branch__CanonicalKeys, values: values)
         }
 
         static func lazyValue(_ record: Branch) -> GesValue {
@@ -1333,27 +1336,32 @@ extension ComputedModel {
 
         static let Card__Keys = Card__Fields + ["boss", "notBoss", "sameTeam", "own", "visible", "hidden", "ranked", "guarded"]
 
-        static let Card__Absentable = [1, 2, 4]
+        static let Card__Canonical = ["isPublic", "kind", "owner", "rank", "team", "viewer"]
+
+        static let Card__CanonicalKeys = ["boss", "guarded", "hidden", "isPublic", "kind", "notBoss", "own", "owner", "rank", "ranked", "sameTeam", "team", "viewer", "visible"]
+
+        static let Card__Absentable = [3, 4, 5]
+
+        static let Card__KeyAbsentable = [8, 11, 12]
 
         static func value(_ record: Card, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 6 : 14)
-            values.append(__GesModelsb29fc79dc88aecce.tag(record.kind))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.rank, { __GesModelsb29fc79dc88aecce.tag($0) }))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.team, { __GesModelsb29fc79dc88aecce.tag($0) }))
-            values.append(record.owner.toValue(versioned: false))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.viewer, { $0.toValue(versioned: true) }))
-            values.append(.boolean(record.isPublic))
-            if stored { return present("Card", Card__Fields, values, Card__Absentable) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.boss), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.notBoss), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.sameTeam), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.own), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.visible), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.hidden), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.ranked), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.guarded), .none))
-            return present("Card", Card__Keys, values, Card__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 6 : 14)
+            values[stored ? 0 : 3] = .boolean(record.isPublic)
+            values[stored ? 1 : 4] = __GesModelsb29fc79dc88aecce.tag(record.kind)
+            values[stored ? 2 : 7] = record.owner.toValue(versioned: false)
+            values[stored ? 3 : 8] = __GesModelsb29fc79dc88aecce.present(record.rank, { __GesModelsb29fc79dc88aecce.tag($0) })
+            values[stored ? 4 : 11] = __GesModelsb29fc79dc88aecce.present(record.team, { __GesModelsb29fc79dc88aecce.tag($0) })
+            values[stored ? 5 : 12] = __GesModelsb29fc79dc88aecce.present(record.viewer, { $0.toValue(versioned: true) })
+            if stored { return present("Card", Card__Canonical, values, Card__Absentable) }
+            values[0] = GesComputed.gesValue(GesComputed.read(record.boss), .none)
+            values[5] = GesComputed.gesValue(GesComputed.read(record.notBoss), .none)
+            values[10] = GesComputed.gesValue(GesComputed.read(record.sameTeam), .none)
+            values[6] = GesComputed.gesValue(GesComputed.read(record.own), .none)
+            values[13] = GesComputed.gesValue(GesComputed.read(record.visible), .none)
+            values[2] = GesComputed.gesValue(GesComputed.read(record.hidden), .none)
+            values[9] = GesComputed.gesValue(GesComputed.read(record.ranked), .none)
+            values[1] = GesComputed.gesValue(GesComputed.read(record.guarded), .none)
+            return present("Card", Card__CanonicalKeys, values, Card__KeyAbsentable)
         }
 
         static func lazyValue(_ record: Card) -> GesValue {
@@ -1463,11 +1471,10 @@ extension ComputedModel {
         static let Cell__Keys = Cell__Fields + ["peak"]
 
         static func value(_ record: Cell, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 1 : 2)
-            values.append(.float(record.draw, unit: .watt))
+            var values = [GesValue](repeating: .nothing, count: stored ? 1 : 2)
+            values[0] = .float(record.draw, unit: .watt)
             if stored { return .record(typeName: "Cell", keys: Cell__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.peak), .watt))
+            values[1] = GesComputed.gesValue(GesComputed.read(record.peak), .watt)
             return .record(typeName: "Cell", keys: Cell__Keys, values: values)
         }
 
@@ -1527,16 +1534,21 @@ extension ComputedModel {
 
         static let Check__Keys = Check__Fields + ["passed"]
 
-        static let Check__Absentable = [0]
+        static let Check__Canonical = ["notes", "score"]
+
+        static let Check__CanonicalKeys = ["notes", "passed", "score"]
+
+        static let Check__Absentable = [1]
+
+        static let Check__KeyAbsentable = [2]
 
         static func value(_ record: Check, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 2 : 3)
-            values.append(__GesModelsb29fc79dc88aecce.present(record.score, { .integer(Int64($0), unit: .none) }))
-            values.append(.list(record.notes.map { .integer(Int64($0), unit: .none) }))
-            if stored { return present("Check", Check__Fields, values, Check__Absentable) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.passed), .none))
-            return present("Check", Check__Keys, values, Check__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 2 : 3)
+            values[0] = .list(record.notes.map { .integer(Int64($0), unit: .none) })
+            values[stored ? 1 : 2] = __GesModelsb29fc79dc88aecce.present(record.score, { .integer(Int64($0), unit: .none) })
+            if stored { return present("Check", Check__Canonical, values, Check__Absentable) }
+            values[1] = GesComputed.gesValue(GesComputed.read(record.passed), .none)
+            return present("Check", Check__CanonicalKeys, values, Check__KeyAbsentable)
         }
 
         static func lazyValue(_ record: Check) -> GesValue {
@@ -1604,31 +1616,36 @@ extension ComputedModel {
 
         static let Checklist__Keys = Checklist__Fields + ["done", "missing", "scored", "noted", "share", "ready", "opened", "bosses", "watched", "high", "exact"]
 
-        static let Checklist__Absentable = [0, 1]
+        static let Checklist__Canonical = ["checks", "levels", "limit", "open", "owner", "ranks", "watchers"]
+
+        static let Checklist__CanonicalKeys = ["bosses", "checks", "done", "exact", "high", "levels", "limit", "missing", "noted", "open", "opened", "owner", "ranks", "ready", "scored", "share", "watched", "watchers"]
+
+        static let Checklist__Absentable = [2, 4]
+
+        static let Checklist__KeyAbsentable = [6, 11]
 
         static func value(_ record: Checklist, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 7 : 18)
-            values.append(__GesModelsb29fc79dc88aecce.present(record.limit, { .integer(Int64($0), unit: .none) }))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.owner, { $0.toValue(versioned: false) }))
-            values.append(.boolean(record.`open`))
-            values.append(.list(record.checks.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) }))
-            values.append(.list(record.levels.map { .integer($0, unit: .none) }))
-            values.append(.list(record.ranks.map { __GesModelsb29fc79dc88aecce.tag($0) }))
-            values.append(.list(record.watchers.map { $0.toValue(versioned: false) }))
-            if stored { return present("Checklist", Checklist__Fields, values, Checklist__Absentable) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.done), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.missing), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.scored), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.noted), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.share), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.ready), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.opened), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.bosses), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.watched), .none))
-            values.append(GesComputed.gesValue(record.__high_(), .none))
-            values.append(GesComputed.gesValue(record.__exact_(), .none))
-            return present("Checklist", Checklist__Keys, values, Checklist__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 7 : 18)
+            values[stored ? 0 : 1] = .list(record.checks.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) })
+            values[stored ? 1 : 5] = .list(record.levels.map { .integer($0, unit: .none) })
+            values[stored ? 2 : 6] = __GesModelsb29fc79dc88aecce.present(record.limit, { .integer(Int64($0), unit: .none) })
+            values[stored ? 3 : 9] = .boolean(record.`open`)
+            values[stored ? 4 : 11] = __GesModelsb29fc79dc88aecce.present(record.owner, { $0.toValue(versioned: false) })
+            values[stored ? 5 : 12] = .list(record.ranks.map { __GesModelsb29fc79dc88aecce.tag($0) })
+            values[stored ? 6 : 17] = .list(record.watchers.map { $0.toValue(versioned: false) })
+            if stored { return present("Checklist", Checklist__Canonical, values, Checklist__Absentable) }
+            values[2] = GesComputed.gesValue(GesComputed.read(record.done), .none)
+            values[7] = GesComputed.gesValue(GesComputed.read(record.missing), .none)
+            values[14] = GesComputed.gesValue(GesComputed.read(record.scored), .none)
+            values[8] = GesComputed.gesValue(GesComputed.read(record.noted), .none)
+            values[15] = GesComputed.gesValue(GesComputed.read(record.share), .none)
+            values[13] = GesComputed.gesValue(GesComputed.read(record.ready), .none)
+            values[10] = GesComputed.gesValue(GesComputed.read(record.opened), .none)
+            values[0] = GesComputed.gesValue(GesComputed.read(record.bosses), .none)
+            values[16] = GesComputed.gesValue(GesComputed.read(record.watched), .none)
+            values[4] = GesComputed.gesValue(record.__high_(), .none)
+            values[3] = GesComputed.gesValue(record.__exact_(), .none)
+            return present("Checklist", Checklist__CanonicalKeys, values, Checklist__KeyAbsentable)
         }
 
         static func lazyValue(_ record: Checklist) -> GesValue {
@@ -1758,13 +1775,14 @@ extension ComputedModel {
 
         static let Lane__Keys = Lane__Fields + ["double"]
 
+        static let Lane__CanonicalKeys = ["double", "width"]
+
         static func value(_ record: Lane, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 1 : 2)
-            values.append(.integer(Int64(record.width), unit: .meter))
+            var values = [GesValue](repeating: .nothing, count: stored ? 1 : 2)
+            values[stored ? 0 : 1] = .integer(Int64(record.width), unit: .meter)
             if stored { return .record(typeName: "Lane", keys: Lane__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.double), .meter))
-            return .record(typeName: "Lane", keys: Lane__Keys, values: values)
+            values[0] = GesComputed.gesValue(GesComputed.read(record.double), .meter)
+            return .record(typeName: "Lane", keys: Lane__CanonicalKeys, values: values)
         }
 
         static func lazyValue(_ record: Lane) -> GesValue {
@@ -1823,41 +1841,46 @@ extension ComputedModel {
 
         static let Reactor__Keys = Reactor__Fields + ["power", "boosted", "level", "trimmed", "marked", "load", "cellCount", "steady", "balanced", "doubled", "area", "side", "reach", "lean", "half", "settled", "fallen", "stretched", "paired"]
 
-        static let Reactor__Absentable = [3]
+        static let Reactor__Canonical = ["boost", "cells", "duration", "energy", "heading", "length", "span", "ticks", "trim"]
+
+        static let Reactor__CanonicalKeys = ["area", "balanced", "boost", "boosted", "cellCount", "cells", "doubled", "duration", "energy", "fallen", "half", "heading", "lean", "length", "level", "load", "marked", "paired", "power", "reach", "settled", "side", "span", "steady", "stretched", "ticks", "trim", "trimmed"]
+
+        static let Reactor__Absentable = [8]
+
+        static let Reactor__KeyAbsentable = [26]
 
         static func value(_ record: Reactor, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 9 : 28)
-            values.append(.float(record.energy, unit: .joule))
-            values.append(.float(record.duration, unit: .second))
-            values.append(.percentage(record.boost))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.trim, { .float($0, unit: .none) }))
-            values.append(.list(record.cells.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) }))
-            values.append(.integer(record.ticks, unit: .none))
-            values.append(.float(record.span, unit: .meter))
-            values.append(.float(record.heading, unit: .degree))
-            values.append(.float(record.length, unit: .none))
-            if stored { return present("Reactor", Reactor__Fields, values, Reactor__Absentable) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.power), .watt))
-            values.append(GesComputed.gesValue(GesComputed.read(record.boosted), .watt))
-            values.append(GesComputed.gesValue(GesComputed.read(record.level), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.trimmed), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.marked), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.load), .watt))
-            values.append(GesComputed.gesValue(GesComputed.read(record.cellCount), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.steady), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.balanced), .none))
-            values.append(GesComputed.gesValue(record.__doubled_(), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.area), .squareMeter))
-            values.append(GesComputed.gesValue(GesComputed.read(record.side), .meter))
-            values.append(GesComputed.gesValue(GesComputed.read(record.reach), .meter))
-            values.append(GesComputed.gesValue(GesComputed.read(record.lean), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.half), .none))
-            values.append(GesComputed.gesValue(record.__settled_(), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.fallen), .none))
-            values.append(GesComputed.gesValue(record.__stretched_(), .none))
-            values.append(GesComputed.gesValue(record.__paired_(), .none))
-            return present("Reactor", Reactor__Keys, values, Reactor__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 9 : 28)
+            values[stored ? 0 : 2] = .percentage(record.boost)
+            values[stored ? 1 : 5] = .list(record.cells.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) })
+            values[stored ? 2 : 7] = .float(record.duration, unit: .second)
+            values[stored ? 3 : 8] = .float(record.energy, unit: .joule)
+            values[stored ? 4 : 11] = .float(record.heading, unit: .degree)
+            values[stored ? 5 : 13] = .float(record.length, unit: .none)
+            values[stored ? 6 : 22] = .float(record.span, unit: .meter)
+            values[stored ? 7 : 25] = .integer(record.ticks, unit: .none)
+            values[stored ? 8 : 26] = __GesModelsb29fc79dc88aecce.present(record.trim, { .float($0, unit: .none) })
+            if stored { return present("Reactor", Reactor__Canonical, values, Reactor__Absentable) }
+            values[18] = GesComputed.gesValue(GesComputed.read(record.power), .watt)
+            values[3] = GesComputed.gesValue(GesComputed.read(record.boosted), .watt)
+            values[14] = GesComputed.gesValue(GesComputed.read(record.level), .none)
+            values[27] = GesComputed.gesValue(GesComputed.read(record.trimmed), .none)
+            values[16] = GesComputed.gesValue(GesComputed.read(record.marked), .none)
+            values[15] = GesComputed.gesValue(GesComputed.read(record.load), .watt)
+            values[4] = GesComputed.gesValue(GesComputed.read(record.cellCount), .none)
+            values[23] = GesComputed.gesValue(GesComputed.read(record.steady), .none)
+            values[1] = GesComputed.gesValue(GesComputed.read(record.balanced), .none)
+            values[6] = GesComputed.gesValue(record.__doubled_(), .none)
+            values[0] = GesComputed.gesValue(GesComputed.read(record.area), .squareMeter)
+            values[21] = GesComputed.gesValue(GesComputed.read(record.side), .meter)
+            values[19] = GesComputed.gesValue(GesComputed.read(record.reach), .meter)
+            values[12] = GesComputed.gesValue(GesComputed.read(record.lean), .none)
+            values[10] = GesComputed.gesValue(GesComputed.read(record.half), .none)
+            values[20] = GesComputed.gesValue(record.__settled_(), .none)
+            values[9] = GesComputed.gesValue(GesComputed.read(record.fallen), .none)
+            values[24] = GesComputed.gesValue(record.__stretched_(), .none)
+            values[17] = GesComputed.gesValue(record.__paired_(), .none)
+            return present("Reactor", Reactor__CanonicalKeys, values, Reactor__KeyAbsentable)
         }
 
         static func lazyValue(_ record: Reactor) -> GesValue {
@@ -2007,19 +2030,22 @@ extension ComputedModel {
 
         static let Step__Keys = Step__Fields + ["points"]
 
-        static let Step__Absentable = [3]
+        static let Step__Canonical = ["active", "card", "extra", "notes", "ticks"]
+
+        static let Step__CanonicalKeys = ["active", "card", "extra", "notes", "points", "ticks"]
+
+        static let Step__Absentable = [2]
 
         static func value(_ record: Step, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 5 : 6)
-            values.append(.list(record.notes.map { .integer(Int64($0), unit: .none) }))
-            values.append(.list(record.ticks.map { .integer($0, unit: .none) }))
-            values.append(.boolean(record.active))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.extra, { .integer(Int64($0), unit: .none) }))
-            values.append(__GesModelValuesb29fc79dc88aecce.value(record.card, stored: stored))
-            if stored { return present("Step", Step__Fields, values, Step__Absentable) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.points), .none))
-            return present("Step", Step__Keys, values, Step__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 5 : 6)
+            values[0] = .boolean(record.active)
+            values[1] = __GesModelValuesb29fc79dc88aecce.value(record.card, stored: stored)
+            values[2] = __GesModelsb29fc79dc88aecce.present(record.extra, { .integer(Int64($0), unit: .none) })
+            values[3] = .list(record.notes.map { .integer(Int64($0), unit: .none) })
+            values[stored ? 4 : 5] = .list(record.ticks.map { .integer($0, unit: .none) })
+            if stored { return present("Step", Step__Canonical, values, Step__Absentable) }
+            values[4] = GesComputed.gesValue(GesComputed.read(record.points), .none)
+            return present("Step", Step__CanonicalKeys, values, Step__Absentable)
         }
 
         static func lazyValue(_ record: Step) -> GesValue {
@@ -2161,18 +2187,23 @@ extension ComputedModel {
 
         static let Tally__Keys = Tally__Fields + ["big"]
 
+        static let Tally__Canonical = ["kind", "owner", "ticks", "viewer"]
+
+        static let Tally__CanonicalKeys = ["big", "kind", "owner", "ticks", "viewer"]
+
         static let Tally__Absentable = [3]
 
+        static let Tally__KeyAbsentable = [4]
+
         static func value(_ record: Tally, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 4 : 5)
-            values.append(.integer(record.ticks, unit: .none))
-            values.append(__GesModelsb29fc79dc88aecce.tag(record.kind))
-            values.append(record.owner.toValue(versioned: false))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.viewer, { $0.toValue(versioned: false) }))
-            if stored { return present("Tally", Tally__Fields, values, Tally__Absentable) }
-            values.append(GesComputed.gesValue(record.__big_(), .none))
-            return present("Tally", Tally__Keys, values, Tally__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 4 : 5)
+            values[stored ? 0 : 1] = __GesModelsb29fc79dc88aecce.tag(record.kind)
+            values[stored ? 1 : 2] = record.owner.toValue(versioned: false)
+            values[stored ? 2 : 3] = .integer(record.ticks, unit: .none)
+            values[stored ? 3 : 4] = __GesModelsb29fc79dc88aecce.present(record.viewer, { $0.toValue(versioned: false) })
+            if stored { return present("Tally", Tally__Canonical, values, Tally__Absentable) }
+            values[0] = GesComputed.gesValue(record.__big_(), .none)
+            return present("Tally", Tally__CanonicalKeys, values, Tally__KeyAbsentable)
         }
 
         static func lazyValue(_ record: Tally) -> GesValue {
@@ -2250,39 +2281,44 @@ extension ComputedModel {
 
         static let Totals__Keys = Totals__Fields + ["passed", "noted", "points", "offset", "extra", "kept", "clamped", "top", "over", "safe", "beyond", "wide", "width", "across", "ratio", "share", "mixed", "halfSpare", "twice", "flat"]
 
-        static let Totals__Absentable = [1, 5]
+        static let Totals__Canonical = ["bonus", "checks", "lane", "seed", "spare", "ticks"]
+
+        static let Totals__CanonicalKeys = ["across", "beyond", "bonus", "checks", "clamped", "extra", "flat", "halfSpare", "kept", "lane", "mixed", "noted", "offset", "over", "passed", "points", "ratio", "safe", "seed", "share", "spare", "ticks", "top", "twice", "wide", "width"]
+
+        static let Totals__Absentable = [0, 4]
+
+        static let Totals__KeyAbsentable = [2, 20]
 
         static func value(_ record: Totals, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 6 : 26)
-            values.append(.list(record.checks.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) }))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.bonus, { .integer(Int64($0), unit: .none) }))
-            values.append(.integer(Int64(record.seed), unit: .none))
-            values.append(.integer(record.ticks, unit: .none))
-            values.append(__GesModelValuesb29fc79dc88aecce.value(record.lane, stored: stored))
-            values.append(__GesModelsb29fc79dc88aecce.present(record.spare, { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) }))
-            if stored { return present("Totals", Totals__Fields, values, Totals__Absentable) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.passed), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.noted), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.points), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.offset), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.extra), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.kept), .none))
-            values.append(GesComputed.gesValue(record.__clamped_(), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.top), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.over), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.safe), .none))
-            values.append(GesComputed.gesValue(record.__beyond_(), .none))
-            values.append(GesComputed.gesValue(record.__wide_(), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.width), .meter))
-            values.append(GesComputed.gesValue(GesComputed.read(record.across), .meter))
-            values.append(GesComputed.gesValue(GesComputed.read(record.ratio), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.share), .none))
-            values.append(GesComputed.gesValue(record.__mixed_(), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.halfSpare), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.twice), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.flat), .none))
-            return present("Totals", Totals__Keys, values, Totals__Absentable)
+            var values = [GesValue](repeating: .nothing, count: stored ? 6 : 26)
+            values[stored ? 0 : 2] = __GesModelsb29fc79dc88aecce.present(record.bonus, { .integer(Int64($0), unit: .none) })
+            values[stored ? 1 : 3] = .list(record.checks.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) })
+            values[stored ? 2 : 9] = __GesModelValuesb29fc79dc88aecce.value(record.lane, stored: stored)
+            values[stored ? 3 : 18] = .integer(Int64(record.seed), unit: .none)
+            values[stored ? 4 : 20] = __GesModelsb29fc79dc88aecce.present(record.spare, { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) })
+            values[stored ? 5 : 21] = .integer(record.ticks, unit: .none)
+            if stored { return present("Totals", Totals__Canonical, values, Totals__Absentable) }
+            values[14] = GesComputed.gesValue(GesComputed.read(record.passed), .none)
+            values[11] = GesComputed.gesValue(GesComputed.read(record.noted), .none)
+            values[15] = GesComputed.gesValue(GesComputed.read(record.points), .none)
+            values[12] = GesComputed.gesValue(GesComputed.read(record.offset), .none)
+            values[5] = GesComputed.gesValue(GesComputed.read(record.extra), .none)
+            values[8] = GesComputed.gesValue(GesComputed.read(record.kept), .none)
+            values[4] = GesComputed.gesValue(record.__clamped_(), .none)
+            values[22] = GesComputed.gesValue(GesComputed.read(record.top), .none)
+            values[13] = GesComputed.gesValue(GesComputed.read(record.over), .none)
+            values[17] = GesComputed.gesValue(GesComputed.read(record.safe), .none)
+            values[1] = GesComputed.gesValue(record.__beyond_(), .none)
+            values[24] = GesComputed.gesValue(record.__wide_(), .none)
+            values[25] = GesComputed.gesValue(GesComputed.read(record.width), .meter)
+            values[0] = GesComputed.gesValue(GesComputed.read(record.across), .meter)
+            values[16] = GesComputed.gesValue(GesComputed.read(record.ratio), .none)
+            values[19] = GesComputed.gesValue(GesComputed.read(record.share), .none)
+            values[10] = GesComputed.gesValue(record.__mixed_(), .none)
+            values[7] = GesComputed.gesValue(GesComputed.read(record.halfSpare), .none)
+            values[23] = GesComputed.gesValue(GesComputed.read(record.twice), .none)
+            values[6] = GesComputed.gesValue(GesComputed.read(record.flat), .none)
+            return present("Totals", Totals__CanonicalKeys, values, Totals__KeyAbsentable)
         }
 
         static func lazyValue(_ record: Totals) -> GesValue {
@@ -2429,23 +2465,26 @@ extension ComputedModel {
 
         static let Workflow__Keys = Workflow__Fields + ["counted", "summed", "chosen", "ticked", "mixed", "partly", "pooled", "cells", "total"]
 
+        static let Workflow__Canonical = ["notes", "rows", "steps"]
+
+        static let Workflow__CanonicalKeys = ["cells", "chosen", "counted", "mixed", "notes", "partly", "pooled", "rows", "steps", "summed", "ticked", "total"]
+
         static func value(_ record: Workflow, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 3 : 12)
-            values.append(.list(record.notes.map { .integer(Int64($0), unit: .none) }))
-            values.append(.list(record.steps.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) }))
-            values.append(.list(record.rows.map { .list($0.map { .integer(Int64($0), unit: .none) }) }))
-            if stored { return .record(typeName: "Workflow", keys: Workflow__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.counted), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.summed), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.chosen), .none))
-            values.append(GesComputed.gesValue(record.__ticked_(), .none))
-            values.append(GesComputed.gesValue(record.__mixed_(), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.partly), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.pooled), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.cells), .none))
-            values.append(GesComputed.gesValue(GesComputed.read(record.total), .none))
-            return .record(typeName: "Workflow", keys: Workflow__Keys, values: values)
+            var values = [GesValue](repeating: .nothing, count: stored ? 3 : 12)
+            values[stored ? 0 : 4] = .list(record.notes.map { .integer(Int64($0), unit: .none) })
+            values[stored ? 1 : 7] = .list(record.rows.map { .list($0.map { .integer(Int64($0), unit: .none) }) })
+            values[stored ? 2 : 8] = .list(record.steps.map { __GesModelValuesb29fc79dc88aecce.value($0, stored: stored) })
+            if stored { return .record(typeName: "Workflow", keys: Workflow__Canonical, values: values) }
+            values[2] = GesComputed.gesValue(GesComputed.read(record.counted), .none)
+            values[9] = GesComputed.gesValue(GesComputed.read(record.summed), .none)
+            values[1] = GesComputed.gesValue(GesComputed.read(record.chosen), .none)
+            values[10] = GesComputed.gesValue(record.__ticked_(), .none)
+            values[3] = GesComputed.gesValue(record.__mixed_(), .none)
+            values[5] = GesComputed.gesValue(GesComputed.read(record.partly), .none)
+            values[6] = GesComputed.gesValue(GesComputed.read(record.pooled), .none)
+            values[0] = GesComputed.gesValue(GesComputed.read(record.cells), .none)
+            values[11] = GesComputed.gesValue(GesComputed.read(record.total), .none)
+            return .record(typeName: "Workflow", keys: Workflow__CanonicalKeys, values: values)
         }
 
         static func lazyValue(_ record: Workflow) -> GesValue {

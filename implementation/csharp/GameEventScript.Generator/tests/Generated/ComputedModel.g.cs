@@ -2209,16 +2209,20 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] BranchKeys = { "own", "branches", "below", "grand", "size" };
 
+        private static readonly string[] Branch__Canonical = { "branches", "own" };
+
+        private static readonly string[] Branch__CanonicalKeys = { "below", "branches", "grand", "own", "size" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Branch record, bool stored)
         {
             var values = new GesValue[stored ? 2 : 5];
-            values[0] = GesValue.GesInteger(record.Own, GesQuantityUnit.UnitNone);
-            values[1] = __GesModelsb29fc79dc88aecce.List(record.Branches, x0 => Value(x0, stored));
-            if (stored) return GesValue.GesRecord("Branch", BranchFields, values);
-            values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Below), GesQuantityUnit.UnitNone);
-            values[3] = GesComputed.ToGesValue(GesComputed.Read(record.Grand), GesQuantityUnit.UnitNone);
+            values[stored ? 0 : 1] = __GesModelsb29fc79dc88aecce.List(record.Branches, x0 => Value(x0, stored));
+            values[stored ? 1 : 3] = GesValue.GesInteger(record.Own, GesQuantityUnit.UnitNone);
+            if (stored) return GesValue.GesRecord("Branch", Branch__Canonical, values);
+            values[0] = GesComputed.ToGesValue(GesComputed.Read(record.Below), GesQuantityUnit.UnitNone);
+            values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Grand), GesQuantityUnit.UnitNone);
             values[4] = GesComputed.ToGesValue(GesComputed.Read(record.Size), GesQuantityUnit.UnitNone);
-            return GesValue.GesRecord("Branch", BranchKeys, values);
+            return GesValue.GesRecord("Branch", Branch__CanonicalKeys, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Branch record)
@@ -2302,27 +2306,33 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] CardKeys = { "kind", "rank", "team", "owner", "viewer", "isPublic", "boss", "notBoss", "sameTeam", "own", "visible", "hidden", "ranked", "guarded" };
 
-        private static readonly int[] CardAbsentable = { 1, 2, 4 };
+        private static readonly string[] Card__Canonical = { "isPublic", "kind", "owner", "rank", "team", "viewer" };
+
+        private static readonly string[] Card__CanonicalKeys = { "boss", "guarded", "hidden", "isPublic", "kind", "notBoss", "own", "owner", "rank", "ranked", "sameTeam", "team", "viewer", "visible" };
+
+        private static readonly int[] CardAbsentable = { 3, 4, 5 };
+
+        private static readonly int[] Card__KeyAbsentable = { 8, 11, 12 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Card record, bool stored)
         {
             var values = new GesValue[stored ? 6 : 14];
-            values[0] = __GesModelsb29fc79dc88aecce.Tag(record.Kind);
-            values[1] = record.Rank is { } value1_0 ? __GesModelsb29fc79dc88aecce.Tag(value1_0) : GesValue.GesNothing();
-            values[2] = record.Team is { } value2_0 ? __GesModelsb29fc79dc88aecce.Tag(value2_0) : GesValue.GesNothing();
-            values[3] = record.Owner.ToValue(false);
-            values[4] = record.Viewer is { } value4_0 ? value4_0.ToValue(true) : GesValue.GesNothing();
-            values[5] = GesValue.GesBoolean(record.IsPublic);
-            if (stored) return Present("Card", CardFields, values, CardAbsentable);
-            values[6] = GesComputed.ToGesValue(GesComputed.Read(record.Boss), GesQuantityUnit.UnitNone);
-            values[7] = GesComputed.ToGesValue(GesComputed.Read(record.NotBoss), GesQuantityUnit.UnitNone);
-            values[8] = GesComputed.ToGesValue(GesComputed.Read(record.SameTeam), GesQuantityUnit.UnitNone);
-            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Own), GesQuantityUnit.UnitNone);
-            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Visible), GesQuantityUnit.UnitNone);
-            values[11] = GesComputed.ToGesValue(GesComputed.Read(record.Hidden), GesQuantityUnit.UnitNone);
-            values[12] = GesComputed.ToGesValue(GesComputed.Read(record.Ranked), GesQuantityUnit.UnitNone);
-            values[13] = GesComputed.ToGesValue(GesComputed.Read(record.Guarded), GesQuantityUnit.UnitNone);
-            return Present("Card", CardKeys, values, CardAbsentable);
+            values[stored ? 0 : 3] = GesValue.GesBoolean(record.IsPublic);
+            values[stored ? 1 : 4] = __GesModelsb29fc79dc88aecce.Tag(record.Kind);
+            values[stored ? 2 : 7] = record.Owner.ToValue(false);
+            values[stored ? 3 : 8] = record.Rank is { } value1_0 ? __GesModelsb29fc79dc88aecce.Tag(value1_0) : GesValue.GesNothing();
+            values[stored ? 4 : 11] = record.Team is { } value2_0 ? __GesModelsb29fc79dc88aecce.Tag(value2_0) : GesValue.GesNothing();
+            values[stored ? 5 : 12] = record.Viewer is { } value4_0 ? value4_0.ToValue(true) : GesValue.GesNothing();
+            if (stored) return Present("Card", Card__Canonical, values, CardAbsentable);
+            values[0] = GesComputed.ToGesValue(GesComputed.Read(record.Boss), GesQuantityUnit.UnitNone);
+            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.NotBoss), GesQuantityUnit.UnitNone);
+            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.SameTeam), GesQuantityUnit.UnitNone);
+            values[6] = GesComputed.ToGesValue(GesComputed.Read(record.Own), GesQuantityUnit.UnitNone);
+            values[13] = GesComputed.ToGesValue(GesComputed.Read(record.Visible), GesQuantityUnit.UnitNone);
+            values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Hidden), GesQuantityUnit.UnitNone);
+            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Ranked), GesQuantityUnit.UnitNone);
+            values[1] = GesComputed.ToGesValue(GesComputed.Read(record.Guarded), GesQuantityUnit.UnitNone);
+            return Present("Card", Card__CanonicalKeys, values, Card__KeyAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Card record)
@@ -2562,16 +2572,22 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] CheckKeys = { "score", "notes", "passed" };
 
-        private static readonly int[] CheckAbsentable = { 0 };
+        private static readonly string[] Check__Canonical = { "notes", "score" };
+
+        private static readonly string[] Check__CanonicalKeys = { "notes", "passed", "score" };
+
+        private static readonly int[] CheckAbsentable = { 1 };
+
+        private static readonly int[] Check__KeyAbsentable = { 2 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Check record, bool stored)
         {
             var values = new GesValue[stored ? 2 : 3];
-            values[0] = record.Score is { } value0_0 ? GesValue.GesInteger(value0_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[1] = __GesModelsb29fc79dc88aecce.List(record.Notes, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            if (stored) return Present("Check", CheckFields, values, CheckAbsentable);
-            values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Passed), GesQuantityUnit.UnitNone);
-            return Present("Check", CheckKeys, values, CheckAbsentable);
+            values[0] = __GesModelsb29fc79dc88aecce.List(record.Notes, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[stored ? 1 : 2] = record.Score is { } value0_0 ? GesValue.GesInteger(value0_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            if (stored) return Present("Check", Check__Canonical, values, CheckAbsentable);
+            values[1] = GesComputed.ToGesValue(GesComputed.Read(record.Passed), GesQuantityUnit.UnitNone);
+            return Present("Check", Check__CanonicalKeys, values, Check__KeyAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Check record)
@@ -2649,31 +2665,37 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] ChecklistKeys = { "limit", "owner", "open", "checks", "levels", "ranks", "watchers", "done", "missing", "scored", "noted", "share", "ready", "opened", "bosses", "watched", "high", "exact" };
 
-        private static readonly int[] ChecklistAbsentable = { 0, 1 };
+        private static readonly string[] Checklist__Canonical = { "checks", "levels", "limit", "open", "owner", "ranks", "watchers" };
+
+        private static readonly string[] Checklist__CanonicalKeys = { "bosses", "checks", "done", "exact", "high", "levels", "limit", "missing", "noted", "open", "opened", "owner", "ranks", "ready", "scored", "share", "watched", "watchers" };
+
+        private static readonly int[] ChecklistAbsentable = { 2, 4 };
+
+        private static readonly int[] Checklist__KeyAbsentable = { 6, 11 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Checklist record, bool stored)
         {
             var values = new GesValue[stored ? 7 : 18];
-            values[0] = record.Limit is { } value0_0 ? GesValue.GesInteger(value0_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[1] = record.Owner is { } value1_0 ? value1_0.ToValue(false) : GesValue.GesNothing();
-            values[2] = GesValue.GesBoolean(record.Open);
-            values[3] = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => Value(x0, stored));
-            values[4] = __GesModelsb29fc79dc88aecce.List(record.Levels, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[5] = __GesModelsb29fc79dc88aecce.List(record.Ranks, x0 => __GesModelsb29fc79dc88aecce.Tag(x0));
-            values[6] = __GesModelsb29fc79dc88aecce.List(record.Watchers, x0 => x0.ToValue(false));
-            if (stored) return Present("Checklist", ChecklistFields, values, ChecklistAbsentable);
-            values[7] = GesComputed.ToGesValue(GesComputed.Read(record.Done), GesQuantityUnit.UnitNone);
-            values[8] = GesComputed.ToGesValue(GesComputed.Read(record.Missing), GesQuantityUnit.UnitNone);
-            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Scored), GesQuantityUnit.UnitNone);
-            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Noted), GesQuantityUnit.UnitNone);
-            values[11] = GesComputed.ToGesValue(GesComputed.Read(record.Share), GesQuantityUnit.UnitNone);
-            values[12] = GesComputed.ToGesValue(GesComputed.Read(record.Ready), GesQuantityUnit.UnitNone);
-            values[13] = GesComputed.ToGesValue(GesComputed.Read(record.Opened), GesQuantityUnit.UnitNone);
-            values[14] = GesComputed.ToGesValue(GesComputed.Read(record.Bosses), GesQuantityUnit.UnitNone);
-            values[15] = GesComputed.ToGesValue(GesComputed.Read(record.Watched), GesQuantityUnit.UnitNone);
-            values[16] = GesComputed.ToGesValue(record.__High_(), GesQuantityUnit.UnitNone);
-            values[17] = GesComputed.ToGesValue(record.__Exact_(), GesQuantityUnit.UnitNone);
-            return Present("Checklist", ChecklistKeys, values, ChecklistAbsentable);
+            values[stored ? 0 : 1] = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => Value(x0, stored));
+            values[stored ? 1 : 5] = __GesModelsb29fc79dc88aecce.List(record.Levels, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[stored ? 2 : 6] = record.Limit is { } value0_0 ? GesValue.GesInteger(value0_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[stored ? 3 : 9] = GesValue.GesBoolean(record.Open);
+            values[stored ? 4 : 11] = record.Owner is { } value1_0 ? value1_0.ToValue(false) : GesValue.GesNothing();
+            values[stored ? 5 : 12] = __GesModelsb29fc79dc88aecce.List(record.Ranks, x0 => __GesModelsb29fc79dc88aecce.Tag(x0));
+            values[stored ? 6 : 17] = __GesModelsb29fc79dc88aecce.List(record.Watchers, x0 => x0.ToValue(false));
+            if (stored) return Present("Checklist", Checklist__Canonical, values, ChecklistAbsentable);
+            values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Done), GesQuantityUnit.UnitNone);
+            values[7] = GesComputed.ToGesValue(GesComputed.Read(record.Missing), GesQuantityUnit.UnitNone);
+            values[14] = GesComputed.ToGesValue(GesComputed.Read(record.Scored), GesQuantityUnit.UnitNone);
+            values[8] = GesComputed.ToGesValue(GesComputed.Read(record.Noted), GesQuantityUnit.UnitNone);
+            values[15] = GesComputed.ToGesValue(GesComputed.Read(record.Share), GesQuantityUnit.UnitNone);
+            values[13] = GesComputed.ToGesValue(GesComputed.Read(record.Ready), GesQuantityUnit.UnitNone);
+            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Opened), GesQuantityUnit.UnitNone);
+            values[0] = GesComputed.ToGesValue(GesComputed.Read(record.Bosses), GesQuantityUnit.UnitNone);
+            values[16] = GesComputed.ToGesValue(GesComputed.Read(record.Watched), GesQuantityUnit.UnitNone);
+            values[4] = GesComputed.ToGesValue(record.__High_(), GesQuantityUnit.UnitNone);
+            values[3] = GesComputed.ToGesValue(record.__Exact_(), GesQuantityUnit.UnitNone);
+            return Present("Checklist", Checklist__CanonicalKeys, values, Checklist__KeyAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Checklist record)
@@ -2815,13 +2837,15 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] LaneKeys = { "width", "double" };
 
+        private static readonly string[] Lane__CanonicalKeys = { "double", "width" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Lane record, bool stored)
         {
             var values = new GesValue[stored ? 1 : 2];
-            values[0] = GesValue.GesInteger(record.Width, GesQuantityUnit.UnitMeter);
+            values[stored ? 0 : 1] = GesValue.GesInteger(record.Width, GesQuantityUnit.UnitMeter);
             if (stored) return GesValue.GesRecord("Lane", LaneFields, values);
-            values[1] = GesComputed.ToGesValue(GesComputed.Read(record.Double), GesQuantityUnit.UnitMeter);
-            return GesValue.GesRecord("Lane", LaneKeys, values);
+            values[0] = GesComputed.ToGesValue(GesComputed.Read(record.Double), GesQuantityUnit.UnitMeter);
+            return GesValue.GesRecord("Lane", Lane__CanonicalKeys, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Lane record)
@@ -2892,41 +2916,47 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] ReactorKeys = { "energy", "duration", "boost", "trim", "cells", "ticks", "span", "heading", "length", "power", "boosted", "level", "trimmed", "marked", "load", "cellCount", "steady", "balanced", "doubled", "area", "side", "reach", "lean", "half", "settled", "fallen", "stretched", "paired" };
 
-        private static readonly int[] ReactorAbsentable = { 3 };
+        private static readonly string[] Reactor__Canonical = { "boost", "cells", "duration", "energy", "heading", "length", "span", "ticks", "trim" };
+
+        private static readonly string[] Reactor__CanonicalKeys = { "area", "balanced", "boost", "boosted", "cellCount", "cells", "doubled", "duration", "energy", "fallen", "half", "heading", "lean", "length", "level", "load", "marked", "paired", "power", "reach", "settled", "side", "span", "steady", "stretched", "ticks", "trim", "trimmed" };
+
+        private static readonly int[] ReactorAbsentable = { 8 };
+
+        private static readonly int[] Reactor__KeyAbsentable = { 26 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Reactor record, bool stored)
         {
             var values = new GesValue[stored ? 9 : 28];
-            values[0] = GesValue.GesFloat(record.Energy, GesQuantityUnit.UnitJoule);
-            values[1] = GesValue.GesFloat(record.Duration, GesQuantityUnit.UnitSecond);
-            values[2] = GesValue.GesPercentage(record.Boost);
-            values[3] = record.Trim is { } value3_0 ? GesValue.GesFloat(value3_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[4] = __GesModelsb29fc79dc88aecce.List(record.Cells, x0 => Value(x0, stored));
-            values[5] = GesValue.GesInteger(record.Ticks, GesQuantityUnit.UnitNone);
-            values[6] = GesValue.GesFloat(record.Span, GesQuantityUnit.UnitMeter);
-            values[7] = GesValue.GesFloat(record.Heading, GesQuantityUnit.UnitDegree);
-            values[8] = GesValue.GesFloat(record.Length, GesQuantityUnit.UnitNone);
-            if (stored) return Present("Reactor", ReactorFields, values, ReactorAbsentable);
-            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Power), GesQuantityUnit.UnitWatt);
-            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Boosted), GesQuantityUnit.UnitWatt);
-            values[11] = GesComputed.ToGesValue(GesComputed.Read(record.Level), GesQuantityUnit.UnitNone);
-            values[12] = GesComputed.ToGesValue(GesComputed.Read(record.Trimmed), GesQuantityUnit.UnitNone);
-            values[13] = GesComputed.ToGesValue(GesComputed.Read(record.Marked), GesQuantityUnit.UnitNone);
-            values[14] = GesComputed.ToGesValue(GesComputed.Read(record.Load), GesQuantityUnit.UnitWatt);
-            values[15] = GesComputed.ToGesValue(GesComputed.Read(record.CellCount), GesQuantityUnit.UnitNone);
-            values[16] = GesComputed.ToGesValue(GesComputed.Read(record.Steady), GesQuantityUnit.UnitNone);
-            values[17] = GesComputed.ToGesValue(GesComputed.Read(record.Balanced), GesQuantityUnit.UnitNone);
-            values[18] = GesComputed.ToGesValue(record.__Doubled_(), GesQuantityUnit.UnitNone);
-            values[19] = GesComputed.ToGesValue(GesComputed.Read(record.Area), GesQuantityUnit.UnitSquareMeter);
-            values[20] = GesComputed.ToGesValue(GesComputed.Read(record.Side), GesQuantityUnit.UnitMeter);
-            values[21] = GesComputed.ToGesValue(GesComputed.Read(record.Reach), GesQuantityUnit.UnitMeter);
-            values[22] = GesComputed.ToGesValue(GesComputed.Read(record.Lean), GesQuantityUnit.UnitNone);
-            values[23] = GesComputed.ToGesValue(GesComputed.Read(record.Half), GesQuantityUnit.UnitNone);
-            values[24] = GesComputed.ToGesValue(record.__Settled_(), GesQuantityUnit.UnitNone);
-            values[25] = GesComputed.ToGesValue(GesComputed.Read(record.Fallen), GesQuantityUnit.UnitNone);
-            values[26] = GesComputed.ToGesValue(record.__Stretched_(), GesQuantityUnit.UnitNone);
-            values[27] = GesComputed.ToGesValue(record.__Paired_(), GesQuantityUnit.UnitNone);
-            return Present("Reactor", ReactorKeys, values, ReactorAbsentable);
+            values[stored ? 0 : 2] = GesValue.GesPercentage(record.Boost);
+            values[stored ? 1 : 5] = __GesModelsb29fc79dc88aecce.List(record.Cells, x0 => Value(x0, stored));
+            values[stored ? 2 : 7] = GesValue.GesFloat(record.Duration, GesQuantityUnit.UnitSecond);
+            values[stored ? 3 : 8] = GesValue.GesFloat(record.Energy, GesQuantityUnit.UnitJoule);
+            values[stored ? 4 : 11] = GesValue.GesFloat(record.Heading, GesQuantityUnit.UnitDegree);
+            values[stored ? 5 : 13] = GesValue.GesFloat(record.Length, GesQuantityUnit.UnitNone);
+            values[stored ? 6 : 22] = GesValue.GesFloat(record.Span, GesQuantityUnit.UnitMeter);
+            values[stored ? 7 : 25] = GesValue.GesInteger(record.Ticks, GesQuantityUnit.UnitNone);
+            values[stored ? 8 : 26] = record.Trim is { } value3_0 ? GesValue.GesFloat(value3_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            if (stored) return Present("Reactor", Reactor__Canonical, values, ReactorAbsentable);
+            values[18] = GesComputed.ToGesValue(GesComputed.Read(record.Power), GesQuantityUnit.UnitWatt);
+            values[3] = GesComputed.ToGesValue(GesComputed.Read(record.Boosted), GesQuantityUnit.UnitWatt);
+            values[14] = GesComputed.ToGesValue(GesComputed.Read(record.Level), GesQuantityUnit.UnitNone);
+            values[27] = GesComputed.ToGesValue(GesComputed.Read(record.Trimmed), GesQuantityUnit.UnitNone);
+            values[16] = GesComputed.ToGesValue(GesComputed.Read(record.Marked), GesQuantityUnit.UnitNone);
+            values[15] = GesComputed.ToGesValue(GesComputed.Read(record.Load), GesQuantityUnit.UnitWatt);
+            values[4] = GesComputed.ToGesValue(GesComputed.Read(record.CellCount), GesQuantityUnit.UnitNone);
+            values[23] = GesComputed.ToGesValue(GesComputed.Read(record.Steady), GesQuantityUnit.UnitNone);
+            values[1] = GesComputed.ToGesValue(GesComputed.Read(record.Balanced), GesQuantityUnit.UnitNone);
+            values[6] = GesComputed.ToGesValue(record.__Doubled_(), GesQuantityUnit.UnitNone);
+            values[0] = GesComputed.ToGesValue(GesComputed.Read(record.Area), GesQuantityUnit.UnitSquareMeter);
+            values[21] = GesComputed.ToGesValue(GesComputed.Read(record.Side), GesQuantityUnit.UnitMeter);
+            values[19] = GesComputed.ToGesValue(GesComputed.Read(record.Reach), GesQuantityUnit.UnitMeter);
+            values[12] = GesComputed.ToGesValue(GesComputed.Read(record.Lean), GesQuantityUnit.UnitNone);
+            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Half), GesQuantityUnit.UnitNone);
+            values[20] = GesComputed.ToGesValue(record.__Settled_(), GesQuantityUnit.UnitNone);
+            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Fallen), GesQuantityUnit.UnitNone);
+            values[24] = GesComputed.ToGesValue(record.__Stretched_(), GesQuantityUnit.UnitNone);
+            values[17] = GesComputed.ToGesValue(record.__Paired_(), GesQuantityUnit.UnitNone);
+            return Present("Reactor", Reactor__CanonicalKeys, values, Reactor__KeyAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Reactor record)
@@ -3100,19 +3130,23 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] StepKeys = { "notes", "ticks", "active", "extra", "card", "points" };
 
-        private static readonly int[] StepAbsentable = { 3 };
+        private static readonly string[] Step__Canonical = { "active", "card", "extra", "notes", "ticks" };
+
+        private static readonly string[] Step__CanonicalKeys = { "active", "card", "extra", "notes", "points", "ticks" };
+
+        private static readonly int[] StepAbsentable = { 2 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Step record, bool stored)
         {
             var values = new GesValue[stored ? 5 : 6];
-            values[0] = __GesModelsb29fc79dc88aecce.List(record.Notes, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[1] = __GesModelsb29fc79dc88aecce.List(record.Ticks, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[2] = GesValue.GesBoolean(record.Active);
-            values[3] = record.Extra is { } value3_0 ? GesValue.GesInteger(value3_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[4] = Value(record.Card, stored);
-            if (stored) return Present("Step", StepFields, values, StepAbsentable);
-            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Points), GesQuantityUnit.UnitNone);
-            return Present("Step", StepKeys, values, StepAbsentable);
+            values[0] = GesValue.GesBoolean(record.Active);
+            values[1] = Value(record.Card, stored);
+            values[2] = record.Extra is { } value3_0 ? GesValue.GesInteger(value3_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[3] = __GesModelsb29fc79dc88aecce.List(record.Notes, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[stored ? 4 : 5] = __GesModelsb29fc79dc88aecce.List(record.Ticks, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            if (stored) return Present("Step", Step__Canonical, values, StepAbsentable);
+            values[4] = GesComputed.ToGesValue(GesComputed.Read(record.Points), GesQuantityUnit.UnitNone);
+            return Present("Step", Step__CanonicalKeys, values, StepAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Step record)
@@ -3274,18 +3308,24 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] TallyKeys = { "ticks", "kind", "owner", "viewer", "big" };
 
+        private static readonly string[] Tally__Canonical = { "kind", "owner", "ticks", "viewer" };
+
+        private static readonly string[] Tally__CanonicalKeys = { "big", "kind", "owner", "ticks", "viewer" };
+
         private static readonly int[] TallyAbsentable = { 3 };
+
+        private static readonly int[] Tally__KeyAbsentable = { 4 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Tally record, bool stored)
         {
             var values = new GesValue[stored ? 4 : 5];
-            values[0] = GesValue.GesInteger(record.Ticks, GesQuantityUnit.UnitNone);
-            values[1] = __GesModelsb29fc79dc88aecce.Tag(record.Kind);
-            values[2] = record.Owner.ToValue(false);
-            values[3] = record.Viewer is { } value3_0 ? value3_0.ToValue(false) : GesValue.GesNothing();
-            if (stored) return Present("Tally", TallyFields, values, TallyAbsentable);
-            values[4] = GesComputed.ToGesValue(record.__Big_(), GesQuantityUnit.UnitNone);
-            return Present("Tally", TallyKeys, values, TallyAbsentable);
+            values[stored ? 0 : 1] = __GesModelsb29fc79dc88aecce.Tag(record.Kind);
+            values[stored ? 1 : 2] = record.Owner.ToValue(false);
+            values[stored ? 2 : 3] = GesValue.GesInteger(record.Ticks, GesQuantityUnit.UnitNone);
+            values[stored ? 3 : 4] = record.Viewer is { } value3_0 ? value3_0.ToValue(false) : GesValue.GesNothing();
+            if (stored) return Present("Tally", Tally__Canonical, values, TallyAbsentable);
+            values[0] = GesComputed.ToGesValue(record.__Big_(), GesQuantityUnit.UnitNone);
+            return Present("Tally", Tally__CanonicalKeys, values, Tally__KeyAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Tally record)
@@ -3389,39 +3429,45 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] TotalsKeys = { "checks", "bonus", "seed", "ticks", "lane", "spare", "passed", "noted", "points", "offset", "extra", "kept", "clamped", "top", "over", "safe", "beyond", "wide", "width", "across", "ratio", "share", "mixed", "halfSpare", "twice", "flat" };
 
-        private static readonly int[] TotalsAbsentable = { 1, 5 };
+        private static readonly string[] Totals__Canonical = { "bonus", "checks", "lane", "seed", "spare", "ticks" };
+
+        private static readonly string[] Totals__CanonicalKeys = { "across", "beyond", "bonus", "checks", "clamped", "extra", "flat", "halfSpare", "kept", "lane", "mixed", "noted", "offset", "over", "passed", "points", "ratio", "safe", "seed", "share", "spare", "ticks", "top", "twice", "wide", "width" };
+
+        private static readonly int[] TotalsAbsentable = { 0, 4 };
+
+        private static readonly int[] Totals__KeyAbsentable = { 2, 20 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Totals record, bool stored)
         {
             var values = new GesValue[stored ? 6 : 26];
-            values[0] = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => Value(x0, stored));
-            values[1] = record.Bonus is { } value1_0 ? GesValue.GesInteger(value1_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[2] = GesValue.GesInteger(record.Seed, GesQuantityUnit.UnitNone);
-            values[3] = GesValue.GesInteger(record.Ticks, GesQuantityUnit.UnitNone);
-            values[4] = Value(record.Lane, stored);
-            values[5] = record.Spare is { } value5_0 ? Value(value5_0, stored) : GesValue.GesNothing();
-            if (stored) return Present("Totals", TotalsFields, values, TotalsAbsentable);
-            values[6] = GesComputed.ToGesValue(GesComputed.Read(record.Passed), GesQuantityUnit.UnitNone);
-            values[7] = GesComputed.ToGesValue(GesComputed.Read(record.Noted), GesQuantityUnit.UnitNone);
-            values[8] = GesComputed.ToGesValue(GesComputed.Read(record.Points), GesQuantityUnit.UnitNone);
-            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Offset), GesQuantityUnit.UnitNone);
-            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Extra), GesQuantityUnit.UnitNone);
-            values[11] = GesComputed.ToGesValue(GesComputed.Read(record.Kept), GesQuantityUnit.UnitNone);
-            values[12] = GesComputed.ToGesValue(record.__Clamped_(), GesQuantityUnit.UnitNone);
-            values[13] = GesComputed.ToGesValue(GesComputed.Read(record.Top), GesQuantityUnit.UnitNone);
-            values[14] = GesComputed.ToGesValue(GesComputed.Read(record.Over), GesQuantityUnit.UnitNone);
-            values[15] = GesComputed.ToGesValue(GesComputed.Read(record.Safe), GesQuantityUnit.UnitNone);
-            values[16] = GesComputed.ToGesValue(record.__Beyond_(), GesQuantityUnit.UnitNone);
-            values[17] = GesComputed.ToGesValue(record.__Wide_(), GesQuantityUnit.UnitNone);
-            values[18] = GesComputed.ToGesValue(GesComputed.Read(record.Width), GesQuantityUnit.UnitMeter);
-            values[19] = GesComputed.ToGesValue(GesComputed.Read(record.Across), GesQuantityUnit.UnitMeter);
-            values[20] = GesComputed.ToGesValue(GesComputed.Read(record.Ratio), GesQuantityUnit.UnitNone);
-            values[21] = GesComputed.ToGesValue(GesComputed.Read(record.Share), GesQuantityUnit.UnitNone);
-            values[22] = GesComputed.ToGesValue(record.__Mixed_(), GesQuantityUnit.UnitNone);
-            values[23] = GesComputed.ToGesValue(GesComputed.Read(record.HalfSpare), GesQuantityUnit.UnitNone);
-            values[24] = GesComputed.ToGesValue(GesComputed.Read(record.Twice), GesQuantityUnit.UnitNone);
-            values[25] = GesComputed.ToGesValue(GesComputed.Read(record.Flat), GesQuantityUnit.UnitNone);
-            return Present("Totals", TotalsKeys, values, TotalsAbsentable);
+            values[stored ? 0 : 2] = record.Bonus is { } value1_0 ? GesValue.GesInteger(value1_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[stored ? 1 : 3] = __GesModelsb29fc79dc88aecce.List(record.Checks, x0 => Value(x0, stored));
+            values[stored ? 2 : 9] = Value(record.Lane, stored);
+            values[stored ? 3 : 18] = GesValue.GesInteger(record.Seed, GesQuantityUnit.UnitNone);
+            values[stored ? 4 : 20] = record.Spare is { } value5_0 ? Value(value5_0, stored) : GesValue.GesNothing();
+            values[stored ? 5 : 21] = GesValue.GesInteger(record.Ticks, GesQuantityUnit.UnitNone);
+            if (stored) return Present("Totals", Totals__Canonical, values, TotalsAbsentable);
+            values[14] = GesComputed.ToGesValue(GesComputed.Read(record.Passed), GesQuantityUnit.UnitNone);
+            values[11] = GesComputed.ToGesValue(GesComputed.Read(record.Noted), GesQuantityUnit.UnitNone);
+            values[15] = GesComputed.ToGesValue(GesComputed.Read(record.Points), GesQuantityUnit.UnitNone);
+            values[12] = GesComputed.ToGesValue(GesComputed.Read(record.Offset), GesQuantityUnit.UnitNone);
+            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Extra), GesQuantityUnit.UnitNone);
+            values[8] = GesComputed.ToGesValue(GesComputed.Read(record.Kept), GesQuantityUnit.UnitNone);
+            values[4] = GesComputed.ToGesValue(record.__Clamped_(), GesQuantityUnit.UnitNone);
+            values[22] = GesComputed.ToGesValue(GesComputed.Read(record.Top), GesQuantityUnit.UnitNone);
+            values[13] = GesComputed.ToGesValue(GesComputed.Read(record.Over), GesQuantityUnit.UnitNone);
+            values[17] = GesComputed.ToGesValue(GesComputed.Read(record.Safe), GesQuantityUnit.UnitNone);
+            values[1] = GesComputed.ToGesValue(record.__Beyond_(), GesQuantityUnit.UnitNone);
+            values[24] = GesComputed.ToGesValue(record.__Wide_(), GesQuantityUnit.UnitNone);
+            values[25] = GesComputed.ToGesValue(GesComputed.Read(record.Width), GesQuantityUnit.UnitMeter);
+            values[0] = GesComputed.ToGesValue(GesComputed.Read(record.Across), GesQuantityUnit.UnitMeter);
+            values[16] = GesComputed.ToGesValue(GesComputed.Read(record.Ratio), GesQuantityUnit.UnitNone);
+            values[19] = GesComputed.ToGesValue(GesComputed.Read(record.Share), GesQuantityUnit.UnitNone);
+            values[10] = GesComputed.ToGesValue(record.__Mixed_(), GesQuantityUnit.UnitNone);
+            values[7] = GesComputed.ToGesValue(GesComputed.Read(record.HalfSpare), GesQuantityUnit.UnitNone);
+            values[23] = GesComputed.ToGesValue(GesComputed.Read(record.Twice), GesQuantityUnit.UnitNone);
+            values[6] = GesComputed.ToGesValue(GesComputed.Read(record.Flat), GesQuantityUnit.UnitNone);
+            return Present("Totals", Totals__CanonicalKeys, values, Totals__KeyAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Totals record)
@@ -3582,23 +3628,27 @@ namespace GameEventScript.Tests.Generator.Computed.Model
 
         private static readonly string[] WorkflowKeys = { "notes", "steps", "rows", "counted", "summed", "chosen", "ticked", "mixed", "partly", "pooled", "cells", "total" };
 
+        private static readonly string[] Workflow__Canonical = { "notes", "rows", "steps" };
+
+        private static readonly string[] Workflow__CanonicalKeys = { "cells", "chosen", "counted", "mixed", "notes", "partly", "pooled", "rows", "steps", "summed", "ticked", "total" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Computed.Model.Workflow record, bool stored)
         {
             var values = new GesValue[stored ? 3 : 12];
-            values[0] = __GesModelsb29fc79dc88aecce.List(record.Notes, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[1] = __GesModelsb29fc79dc88aecce.List(record.Steps, x0 => Value(x0, stored));
-            values[2] = __GesModelsb29fc79dc88aecce.List(record.Rows, x0 => __GesModelsb29fc79dc88aecce.List(x0, x1 => GesValue.GesInteger(x1, GesQuantityUnit.UnitNone)));
-            if (stored) return GesValue.GesRecord("Workflow", WorkflowFields, values);
-            values[3] = GesComputed.ToGesValue(GesComputed.Read(record.Counted), GesQuantityUnit.UnitNone);
-            values[4] = GesComputed.ToGesValue(GesComputed.Read(record.Summed), GesQuantityUnit.UnitNone);
-            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Chosen), GesQuantityUnit.UnitNone);
-            values[6] = GesComputed.ToGesValue(record.__Ticked_(), GesQuantityUnit.UnitNone);
-            values[7] = GesComputed.ToGesValue(record.__Mixed_(), GesQuantityUnit.UnitNone);
-            values[8] = GesComputed.ToGesValue(GesComputed.Read(record.Partly), GesQuantityUnit.UnitNone);
-            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Pooled), GesQuantityUnit.UnitNone);
-            values[10] = GesComputed.ToGesValue(GesComputed.Read(record.Cells), GesQuantityUnit.UnitNone);
+            values[stored ? 0 : 4] = __GesModelsb29fc79dc88aecce.List(record.Notes, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[stored ? 1 : 7] = __GesModelsb29fc79dc88aecce.List(record.Rows, x0 => __GesModelsb29fc79dc88aecce.List(x0, x1 => GesValue.GesInteger(x1, GesQuantityUnit.UnitNone)));
+            values[stored ? 2 : 8] = __GesModelsb29fc79dc88aecce.List(record.Steps, x0 => Value(x0, stored));
+            if (stored) return GesValue.GesRecord("Workflow", Workflow__Canonical, values);
+            values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Counted), GesQuantityUnit.UnitNone);
+            values[9] = GesComputed.ToGesValue(GesComputed.Read(record.Summed), GesQuantityUnit.UnitNone);
+            values[1] = GesComputed.ToGesValue(GesComputed.Read(record.Chosen), GesQuantityUnit.UnitNone);
+            values[10] = GesComputed.ToGesValue(record.__Ticked_(), GesQuantityUnit.UnitNone);
+            values[3] = GesComputed.ToGesValue(record.__Mixed_(), GesQuantityUnit.UnitNone);
+            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Partly), GesQuantityUnit.UnitNone);
+            values[6] = GesComputed.ToGesValue(GesComputed.Read(record.Pooled), GesQuantityUnit.UnitNone);
+            values[0] = GesComputed.ToGesValue(GesComputed.Read(record.Cells), GesQuantityUnit.UnitNone);
             values[11] = GesComputed.ToGesValue(GesComputed.Read(record.Total), GesQuantityUnit.UnitNone);
-            return GesValue.GesRecord("Workflow", WorkflowKeys, values);
+            return GesValue.GesRecord("Workflow", Workflow__CanonicalKeys, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Computed.Model.Workflow record)

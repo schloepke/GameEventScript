@@ -549,18 +549,20 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
     {
         private static readonly string[] ReachFields = { "zone", "free", "aura", "mark", "pick", "rings" };
 
+        private static readonly string[] Reach__Canonical = { "aura", "free", "mark", "pick", "rings", "zone" };
+
         private static readonly int[] ReachAbsentable = { 1 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record, bool stored)
         {
             var values = new GesValue[6];
-            values[0] = record.Zone.ToValue(GesQuantityUnit.UnitMeter);
+            values[0] = record.Aura.ToValue(GesQuantityUnit.UnitMeter);
             values[1] = record.Free is { } value1_0 ? value1_0.ToValue(GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[2] = record.Aura.ToValue(GesQuantityUnit.UnitMeter);
-            values[3] = record.Mark.ToValue(GesQuantityUnit.UnitMeter);
-            values[4] = record.Pick is { } value4_0 ? value4_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
-            values[5] = __GesModels8946028ff0621cf2.List(record.Rings, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            return Present("Reach", ReachFields, values, ReachAbsentable);
+            values[2] = record.Mark.ToValue(GesQuantityUnit.UnitMeter);
+            values[3] = record.Pick is { } value4_0 ? value4_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+            values[4] = __GesModels8946028ff0621cf2.List(record.Rings, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
+            values[5] = record.Zone.ToValue(GesQuantityUnit.UnitMeter);
+            return Present("Reach", Reach__Canonical, values, ReachAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Geometry.Model.Reach record)
@@ -662,19 +664,21 @@ namespace GameEventScript.Tests.Generator.Geometry.Model
 
         private static readonly string[] ZoneFields = { "id", "area", "bounds", "outline", "free", "pick", "rings" };
 
-        private static readonly int[] ZoneAbsentable = { 2 };
+        private static readonly string[] Zone__Canonical = { "area", "bounds", "free", "id", "outline", "pick", "rings" };
+
+        private static readonly int[] ZoneAbsentable = { 1 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record, bool stored)
         {
             var values = new GesValue[7];
-            values[0] = GesValue.GesInteger(record.Id, GesQuantityUnit.UnitNone);
-            values[1] = record.Area.ToValue(GesQuantityUnit.UnitMeter);
-            values[2] = record.Bounds is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[3] = record.Outline.ToValue(GesQuantityUnit.UnitMeter);
-            values[4] = record.Free.ToValue(GesQuantityUnit.UnitNone);
+            values[0] = record.Area.ToValue(GesQuantityUnit.UnitMeter);
+            values[1] = record.Bounds is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[2] = record.Free.ToValue(GesQuantityUnit.UnitNone);
+            values[3] = GesValue.GesInteger(record.Id, GesQuantityUnit.UnitNone);
+            values[4] = record.Outline.ToValue(GesQuantityUnit.UnitMeter);
             values[5] = record.Pick is { } value5_0 ? value5_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
             values[6] = __GesModels8946028ff0621cf2.List(record.Rings, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            return Present("Zone", ZoneFields, values, ZoneAbsentable);
+            return Present("Zone", Zone__Canonical, values, ZoneAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Geometry.Model.Zone record)

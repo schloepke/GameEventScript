@@ -171,10 +171,12 @@ extension SharedData {
     enum __GesModelValues754ed198cfd97068 {
         static let Body__Fields = ["shape", "mass"]
 
+        static let Body__Canonical = ["mass", "shape"]
+
         static func value(_ record: Body, stored: Bool) -> GesValue {
-            .record(typeName: "Body", keys: Body__Fields, values: [
-                __GesModelValues754ed198cfd97068.value(record.shape, stored: stored),
+            .record(typeName: "Body", keys: Body__Canonical, values: [
                 .float(record.mass, unit: .kilogram),
+                __GesModelValues754ed198cfd97068.value(record.shape, stored: stored),
             ])
         }
 
@@ -345,18 +347,20 @@ extension SharedData {
             nonisolated(unsafe) static let weather: GesValue = SharedView.Weather(wind: 2).toGesValue()
         }
 
-        static let Entity__Absentable = [6]
+        static let Entity__Canonical = ["body", "course", "footprint", "look", "map", "rain", "shapes", "weather"]
+
+        static let Entity__Absentable = [2]
 
         static func value(_ record: Entity, stored: Bool) -> GesValue {
-            present("Entity", Entity__Fields, [
+            present("Entity", Entity__Canonical, [
                 __GesModelValues754ed198cfd97068.value(record.body, stored: stored),
+                __GesModelValues754ed198cfd97068.value(record.course),
+                __GesModels754ed198cfd97068.present(record.footprint, { __GesModelValues754ed198cfd97068.value($0, stored: stored) }),
                 __GesModelValues754ed198cfd97068.value(record.look, stored: stored),
-                __GesModelValues754ed198cfd97068.value(record.weather, stored: stored),
                 record.map.toValue(versioned: false),
                 __GesModels754ed198cfd97068.tag(record.rain),
                 .list(record.shapes.map { __GesModelValues754ed198cfd97068.value($0, stored: stored) }),
-                __GesModels754ed198cfd97068.present(record.footprint, { __GesModelValues754ed198cfd97068.value($0, stored: stored) }),
-                __GesModelValues754ed198cfd97068.value(record.course),
+                __GesModelValues754ed198cfd97068.value(record.weather, stored: stored),
             ], Entity__Absentable)
         }
 

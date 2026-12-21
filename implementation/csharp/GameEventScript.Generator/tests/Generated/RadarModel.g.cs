@@ -305,19 +305,23 @@ namespace GameEventScript.Tests.Generator.Radar.Model
 
         private static readonly string[] RadarKeys = { "power", "share", "perPower", "range", "measured", "needed", "beam", "spread" };
 
+        private static readonly string[] Radar__Canonical = { "perPower", "power", "share" };
+
+        private static readonly string[] Radar__CanonicalKeys = { "beam", "measured", "needed", "perPower", "power", "range", "share", "spread" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Radar.Model.Radar record, bool stored)
         {
             var values = new GesValue[stored ? 3 : 8];
-            values[0] = GesValue.GesFloat(record.Power, GesQuantityUnit.UnitWatt);
-            values[1] = GesValue.GesPercentage(record.Share);
-            values[2] = Value(record.PerPower, stored);
-            if (stored) return GesValue.GesRecord("Radar", RadarFields, values);
-            values[3] = GesComputed.ToGesValue(GesComputed.Read(record.Range), GesQuantityUnit.UnitMeter);
-            values[4] = GesComputed.ToGesValue(GesComputed.Read(record.Measured), GesQuantityUnit.UnitMeterPerWatt);
-            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Needed), GesQuantityUnit.UnitWatt);
-            values[6] = GesComputed.ToGesValue(record.__Beam_(), GesQuantityUnit.UnitMeter);
+            values[stored ? 0 : 3] = Value(record.PerPower, stored);
+            values[stored ? 1 : 4] = GesValue.GesFloat(record.Power, GesQuantityUnit.UnitWatt);
+            values[stored ? 2 : 6] = GesValue.GesPercentage(record.Share);
+            if (stored) return GesValue.GesRecord("Radar", Radar__Canonical, values);
+            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Range), GesQuantityUnit.UnitMeter);
+            values[1] = GesComputed.ToGesValue(GesComputed.Read(record.Measured), GesQuantityUnit.UnitMeterPerWatt);
+            values[2] = GesComputed.ToGesValue(GesComputed.Read(record.Needed), GesQuantityUnit.UnitWatt);
+            values[0] = GesComputed.ToGesValue(record.__Beam_(), GesQuantityUnit.UnitMeter);
             values[7] = GesComputed.ToGesValue(record.__Spread_(), GesQuantityUnit.UnitMeterPerWatt);
-            return GesValue.GesRecord("Radar", RadarKeys, values);
+            return GesValue.GesRecord("Radar", Radar__CanonicalKeys, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Radar.Model.Radar record)

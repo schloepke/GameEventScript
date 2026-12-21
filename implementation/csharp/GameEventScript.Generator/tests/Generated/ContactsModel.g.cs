@@ -1682,28 +1682,30 @@ namespace GameEventScript.Tests.Generator.Contacts.Model
 
         private static readonly string[] SensorContactFields = { "range", "bearing", "elevation", "speed", "heading", "size", "strength", "confidence", "age", "tick", "count", "position", "velocity", "kind", "friendly", "target" };
 
+        private static readonly string[] SensorContact__Canonical = { "age", "bearing", "confidence", "count", "elevation", "friendly", "heading", "kind", "position", "range", "size", "speed", "strength", "target", "tick", "velocity" };
+
         private static readonly int[] SensorContactAbsentable = { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Contacts.Model.SensorContact record, bool stored)
         {
             var values = new GesValue[16];
-            values[0] = record.Range is { } value0_0 ? GesValue.GesFloat(value0_0, GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+            values[0] = record.Age is { } value8_0 ? GesValue.GesFloat(value8_0, GesQuantityUnit.UnitSecond) : GesValue.GesNothing();
             values[1] = record.Bearing is { } value1_0 ? GesValue.GesFloat(value1_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing();
-            values[2] = record.Elevation is { } value2_0 ? GesValue.GesFloat(value2_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing();
-            values[3] = record.Speed is { } value3_0 ? GesValue.GesFloat(value3_0, GesQuantityUnit.UnitMeterPerSecond) : GesValue.GesNothing();
-            values[4] = record.Heading is { } value4_0 ? GesValue.GesFloat(value4_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing();
-            values[5] = record.Size is { } value5_0 ? GesValue.GesFloat(value5_0, GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
-            values[6] = record.Strength is { } value6_0 ? GesValue.GesFloat(value6_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[7] = record.Confidence is { } value7_0 ? GesValue.GesFloat(value7_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[8] = record.Age is { } value8_0 ? GesValue.GesFloat(value8_0, GesQuantityUnit.UnitSecond) : GesValue.GesNothing();
-            values[9] = record.Tick is { } value9_0 ? GesValue.GesInteger(value9_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[10] = record.Count is { } value10_0 ? GesValue.GesInteger(value10_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[11] = record.Position is { } value11_0 ? value11_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
-            values[12] = record.Velocity is { } value12_0 ? value12_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
-            values[13] = record.Kind is { } value13_0 ? __GesModels9e399d0aa060ccdf.Tag(value13_0) : GesValue.GesNothing();
-            values[14] = record.Friendly is { } value14_0 ? GesValue.GesBoolean(value14_0) : GesValue.GesNothing();
-            values[15] = record.Target is { } value15_0 ? value15_0.ToValue(false) : GesValue.GesNothing();
-            return Present("SensorContact", SensorContactFields, values, SensorContactAbsentable);
+            values[2] = record.Confidence is { } value7_0 ? GesValue.GesFloat(value7_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[3] = record.Count is { } value10_0 ? GesValue.GesInteger(value10_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[4] = record.Elevation is { } value2_0 ? GesValue.GesFloat(value2_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing();
+            values[5] = record.Friendly is { } value14_0 ? GesValue.GesBoolean(value14_0) : GesValue.GesNothing();
+            values[6] = record.Heading is { } value4_0 ? GesValue.GesFloat(value4_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing();
+            values[7] = record.Kind is { } value13_0 ? __GesModels9e399d0aa060ccdf.Tag(value13_0) : GesValue.GesNothing();
+            values[8] = record.Position is { } value11_0 ? value11_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+            values[9] = record.Range is { } value0_0 ? GesValue.GesFloat(value0_0, GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+            values[10] = record.Size is { } value5_0 ? GesValue.GesFloat(value5_0, GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+            values[11] = record.Speed is { } value3_0 ? GesValue.GesFloat(value3_0, GesQuantityUnit.UnitMeterPerSecond) : GesValue.GesNothing();
+            values[12] = record.Strength is { } value6_0 ? GesValue.GesFloat(value6_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[13] = record.Target is { } value15_0 ? value15_0.ToValue(false) : GesValue.GesNothing();
+            values[14] = record.Tick is { } value9_0 ? GesValue.GesInteger(value9_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
+            values[15] = record.Velocity is { } value12_0 ? value12_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+            return Present("SensorContact", SensorContact__Canonical, values, SensorContactAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Contacts.Model.SensorContact record) => GesValue.GesRecord(new SensorContact__Source(record));
@@ -1870,13 +1872,15 @@ namespace GameEventScript.Tests.Generator.Contacts.Model
 
         private static readonly string[] SensorSignalFields = { "bearing", "strength", "kind" };
 
+        private static readonly string[] SensorSignal__Canonical = { "bearing", "kind", "strength" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Contacts.Model.SensorSignal record, bool stored)
         {
             var values = new GesValue[3];
             values[0] = GesValue.GesFloat(record.Bearing, GesQuantityUnit.UnitDegree);
-            values[1] = GesValue.GesFloat(record.Strength, GesQuantityUnit.UnitNone);
-            values[2] = __GesModels9e399d0aa060ccdf.Tag(record.Kind);
-            return GesValue.GesRecord("SensorSignal", SensorSignalFields, values);
+            values[1] = __GesModels9e399d0aa060ccdf.Tag(record.Kind);
+            values[2] = GesValue.GesFloat(record.Strength, GesQuantityUnit.UnitNone);
+            return GesValue.GesRecord("SensorSignal", SensorSignal__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Contacts.Model.SensorSignal record) => GesValue.GesRecord(new SensorSignal__Source(record));

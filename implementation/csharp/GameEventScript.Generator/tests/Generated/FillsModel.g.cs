@@ -180,17 +180,19 @@ namespace GameEventScript.Tests.Generator.Fills.Model
     {
         private static readonly string[] GearFields = { "weapons", "ranks", "marks", "flags", "levels", "scales", "names" };
 
+        private static readonly string[] Gear__Canonical = { "flags", "levels", "marks", "names", "ranks", "scales", "weapons" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Fills.Model.Gear record, bool stored)
         {
             var values = new GesValue[7];
-            values[0] = __GesModels18c87126382f0aed.List(record.Weapons, x0 => __GesModels18c87126382f0aed.Tag(x0));
-            values[1] = __GesModels18c87126382f0aed.List(record.Ranks, x0 => __GesModels18c87126382f0aed.Tag(x0));
+            values[0] = __GesModels18c87126382f0aed.List(record.Flags, x0 => GesValue.GesBoolean(x0));
+            values[1] = __GesModels18c87126382f0aed.List(record.Levels, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
             values[2] = __GesModels18c87126382f0aed.List(record.Marks, x0 => __GesModels18c87126382f0aed.Tag(x0));
-            values[3] = __GesModels18c87126382f0aed.List(record.Flags, x0 => GesValue.GesBoolean(x0));
-            values[4] = __GesModels18c87126382f0aed.List(record.Levels, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[3] = __GesModels18c87126382f0aed.List(record.Names, x0 => GesValue.GesText(x0));
+            values[4] = __GesModels18c87126382f0aed.List(record.Ranks, x0 => __GesModels18c87126382f0aed.Tag(x0));
             values[5] = __GesModels18c87126382f0aed.List(record.Scales, x0 => GesValue.GesFloat(x0, GesQuantityUnit.UnitNone));
-            values[6] = __GesModels18c87126382f0aed.List(record.Names, x0 => GesValue.GesText(x0));
-            return GesValue.GesRecord("Gear", GearFields, values);
+            values[6] = __GesModels18c87126382f0aed.List(record.Weapons, x0 => __GesModels18c87126382f0aed.Tag(x0));
+            return GesValue.GesRecord("Gear", Gear__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Fills.Model.Gear record) => GesValue.GesRecord(new Gear__Source(record));

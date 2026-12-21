@@ -618,19 +618,21 @@ namespace GameEventScript.Tests.Generator.FreeData.Model
     {
         private static readonly string[] ProgramFields = { "script", "extra", "layers", "pick", "data", "args", "steps" };
 
-        private static readonly int[] ProgramAbsentable = { 1 };
+        private static readonly string[] Program__Canonical = { "args", "data", "extra", "layers", "pick", "script", "steps" };
+
+        private static readonly int[] ProgramAbsentable = { 2 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.FreeData.Model.Program record, bool stored)
         {
             var values = new GesValue[7];
-            values[0] = GesValue.GesText(record.Script);
-            values[1] = record.Extra is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-            values[2] = __GesModelsde0f9d8828ecec6c.List(record.Layers, x0 => x0.ToValue());
-            values[3] = Value(record.Pick);
-            values[4] = record.Data.ToValue();
-            values[5] = record.Args.ToValue();
+            values[0] = record.Args.ToValue();
+            values[1] = record.Data.ToValue();
+            values[2] = record.Extra is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
+            values[3] = __GesModelsde0f9d8828ecec6c.List(record.Layers, x0 => x0.ToValue());
+            values[4] = Value(record.Pick);
+            values[5] = GesValue.GesText(record.Script);
             values[6] = __GesModelsde0f9d8828ecec6c.List(record.Steps, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            return Present("Program", ProgramFields, values, ProgramAbsentable);
+            return Present("Program", Program__Canonical, values, ProgramAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.FreeData.Model.Program record) => GesValue.GesRecord(new Program__Source(record));

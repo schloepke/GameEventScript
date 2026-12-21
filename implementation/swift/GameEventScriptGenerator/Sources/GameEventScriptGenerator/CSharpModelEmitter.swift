@@ -1284,8 +1284,8 @@ enum GesCSharpModelEmitter {
         for alternative in value.alternatives { conversions(alternative, &found) }
     }
 
-    // The plain values of the models: a Record of each schema with its fields in declared order, as the value path decodes the
-    // bytes of a record, so that wire records read them and give them back.
+    // The plain values of the models: a Record of each schema with its fields, as the value path decodes the bytes of a record,
+    // so that wire records read them and give them back. An eager Record lists its fields in canonical order.
     private static func valueConversions(_ code: inout Code, _ layout: GesModelLayout, _ name: String, _ qualifier: String, _ support: String, _ computed: GesComputedEmitter) {
         code.line("/// <summary>The plain GES values of the models of this file, as <see cref=\"GesSchemaValues\"/> reads and writes them.</summary>")
         code.line("internal static class \(name)")
@@ -1318,34 +1318,64 @@ enum GesCSharpModelEmitter {
                 code.line("internal static GesValue Value(\(record) record, bool stored) => stored ? record.ToStoredValue() : record.ToGesValue();")
                 code.blank()
             } else if schema {
-                // One statement per field, so that the pattern variables of optional fields stay apart.
+                // One statement per field, so that the pattern variables of optional fields stay apart. The values stand in canonical
+                // order, so that the runtime takes the keys without sorting them.
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 let absentable = GesModelPlanner.absentable(type, fields)
-
-                func recordValue(_ keys: String) -> String {
-                    absentable.isEmpty ? "GesValue.GesRecord(\(typeLiteral), \(keys), values)" : "Present(\(typeLiteral), \(keys), values, \(type.name)Absentable)"
-                }
-
-                if !absentable.isEmpty {
-                    code.line("private static readonly int[] \(type.name)Absentable = { \(absentable.map(String.init).joined(separator: ", ")) };")
+                let plainNames = fields.map { $0.field.name }
+                let plain = GesModelPlanner.canonicalOrder(plainNames)
+                let plainAt = GesModelPlanner.positions(plain)
+                let fullNames = plainNames + type.computed.map { $0.name }
+                let full = GesModelPlanner.canonicalOrder(fullNames)
+                let fullAt = GesModelPlanner.positions(full)
+                var plainKeys = names
+                if !GesModelPlanner.declared(plain) {
+                    plainKeys = type.name + "__Canonical"
+                    code.line("private static readonly string[] \(plainKeys) = { \(plain.map { literal(plainNames[$0]) }.joined(separator: ", ")) };")
                     code.blank()
                 }
+                var fullKeys = plainKeys
+                if !type.computed.isEmpty && GesModelPlanner.declared(full) {
+                    fullKeys = keys
+                } else if !type.computed.isEmpty {
+                    fullKeys = type.name + "__CanonicalKeys"
+                    code.line("private static readonly string[] \(fullKeys) = { \(full.map { literal(fullNames[$0]) }.joined(separator: ", ")) };")
+                    code.blank()
+                }
+                let plainAbsent = GesModelPlanner.positioned(absentable, plainAt)
+                let fullAbsent = GesModelPlanner.positioned(absentable, fullAt)
+                var fullAbsentName = type.name + "Absentable"
+                if !absentable.isEmpty {
+                    code.line("private static readonly int[] \(type.name)Absentable = { \(plainAbsent.map(String.init).joined(separator: ", ")) };")
+                    code.blank()
+                    if !type.computed.isEmpty && fullAbsent != plainAbsent {
+                        fullAbsentName = type.name + "__KeyAbsentable"
+                        code.line("private static readonly int[] \(fullAbsentName) = { \(fullAbsent.map(String.init).joined(separator: ", ")) };")
+                        code.blank()
+                    }
+                }
+
+                func recordValue(_ keys: String, _ absent: String) -> String {
+                    absentable.isEmpty ? "GesValue.GesRecord(\(typeLiteral), \(keys), values)" : "Present(\(typeLiteral), \(keys), values, \(absent))"
+                }
+
                 code.line("internal static GesValue Value(\(record) record, bool stored)")
                 code.open("{")
                 code.line(type.computed.isEmpty ? "var values = new GesValue[\(fields.count)];" : "var values = new GesValue[stored ? \(fields.count) : \(fields.count + type.computed.count)];")
-                for (index, field) in fields.enumerated() {
-                    code.line("values[\(index)] = \(encode(field.value, type.name, "record." + field.base, qualifier, support, plain: true, pattern: "value\(index)_", stored: "stored"));")
+                for (position, index) in plain.enumerated() {
+                    let target = type.computed.isEmpty || fullAt[index] == position ? "\(position)" : "stored ? \(position) : \(fullAt[index])"
+                    code.line("values[\(target)] = \(encode(fields[index].value, type.name, "record." + fields[index].base, qualifier, support, plain: true, pattern: "value\(index)_", stored: "stored"));")
                 }
 
                 if type.computed.isEmpty {
-                    code.line("return \(recordValue(names));")
+                    code.line("return \(recordValue(plainKeys, type.name + "Absentable"));")
                 } else {
-                    code.line("if (stored) return \(recordValue(names));")
+                    code.line("if (stored) return \(recordValue(plainKeys, type.name + "Absentable"));")
                     for (index, field) in type.computed.enumerated() {
                         let unit = unitName(field.kind == .quantity || field.isSpatial ? field.unit.rawValue : "none")
-                        code.line("values[\(fields.count + index)] = \(computed.helper).ToGesValue(\(computed.valueOf("record", type.name, field)), \(unit));")
+                        code.line("values[\(fullAt[fields.count + index])] = \(computed.helper).ToGesValue(\(computed.valueOf("record", type.name, field)), \(unit));")
                     }
-                    code.line("return \(recordValue(keys));")
+                    code.line("return \(recordValue(fullKeys, fullAbsentName));")
                 }
                 code.close()
                 code.blank()

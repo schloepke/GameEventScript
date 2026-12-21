@@ -30,27 +30,73 @@ public struct GesValueMap: Hashable {
     // Derived rather than stored: handle keys must not grow every Map and Record payload.
     var textCount: Int { keyStorage.count - handleStorage.count }
 
-    // Sorts entries by scalar-exact keys and keeps the last input value for each duplicate key.
+    // Entries in canonical key order, the last input value of each duplicate key winning. Keys already in strictly ascending
+    // scalar order, which one comparison per key detects, are taken as they are; others are sorted.
     init(_ entries: [GesMapEntry]) {
-        let sorted = entries.enumerated().sorted {
-            if GesText.scalarEqual($0.element.key, $1.element.key) { return $0.offset < $1.offset }
-            return GesText.scalarLess($0.element.key, $1.element.key)
+        var ordered = true
+        var index = 1
+        while index < entries.count {
+            if !GesText.scalarLess(entries[index - 1].key, entries[index].key) {
+                ordered = false
+                break
+            }
+            index += 1
         }
-        var keys: [String] = []
-        var values: [GesValue] = []
-        keys.reserveCapacity(sorted.count)
-        values.reserveCapacity(sorted.count)
-        for item in sorted {
-            if let last = keys.last, GesText.scalarEqual(last, item.element.key) {
-                values[values.count - 1] = item.element.value
+        let keys = entries.map(\.key)
+        let values = entries.map(\.value)
+        if ordered {
+            keyStorage = keys
+            valueStorage = values
+        } else {
+            (keyStorage, valueStorage) = Self.sorted(keys, values, entries.count)
+        }
+        handleStorage = []
+    }
+
+    // Parallel keys and values in canonical key order, the last value of each duplicate key winning; extra keys or values
+    // beyond the shorter array are ignored. Keys already in strictly ascending scalar order, which one comparison per key
+    // detects, are taken as they are, sharing both arrays when they are equally long; others are sorted.
+    init(keys: [String], values: [GesValue]) {
+        let count = Swift.min(keys.count, values.count)
+        var ordered = true
+        var index = 1
+        while index < count {
+            if !GesText.scalarLess(keys[index - 1], keys[index]) {
+                ordered = false
+                break
+            }
+            index += 1
+        }
+        if ordered {
+            keyStorage = count == keys.count ? keys : Array(keys[..<count])
+            valueStorage = count == values.count ? values : Array(values[..<count])
+        } else {
+            (keyStorage, valueStorage) = Self.sorted(keys, values, count)
+        }
+        handleStorage = []
+    }
+
+    // Sorts the first count keys through an array of their positions, not through entries, and keeps the last input value
+    // of each duplicate key.
+    private static func sorted(_ keys: [String], _ values: [GesValue], _ count: Int) -> ([String], [GesValue]) {
+        var order = Array(0..<count)
+        order.sort { left, right in
+            if GesText.scalarEqual(keys[left], keys[right]) { return left < right }
+            return GesText.scalarLess(keys[left], keys[right])
+        }
+        var sortedKeys: [String] = []
+        var sortedValues: [GesValue] = []
+        sortedKeys.reserveCapacity(count)
+        sortedValues.reserveCapacity(count)
+        for position in order {
+            if let last = sortedKeys.last, GesText.scalarEqual(last, keys[position]) {
+                sortedValues[sortedValues.count - 1] = values[position]
             } else {
-                keys.append(item.element.key)
-                values.append(item.element.value)
+                sortedKeys.append(keys[position])
+                sortedValues.append(values[position])
             }
         }
-        keyStorage = keys
-        valueStorage = values
-        handleStorage = []
+        return (sortedKeys, sortedValues)
     }
 
     // Trusted entries already in canonical order without duplicate keys.

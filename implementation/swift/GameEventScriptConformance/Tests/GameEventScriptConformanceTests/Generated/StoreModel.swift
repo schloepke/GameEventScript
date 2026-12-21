@@ -866,10 +866,12 @@ extension StoreModel {
     enum __GesModelValues614175444c65c71a {
         static let Hull__Fields = ["name", "armor"]
 
+        static let Hull__Canonical = ["armor", "name"]
+
         static func value(_ record: Hull, stored: Bool) -> GesValue {
-            .record(typeName: "Hull", keys: Hull__Fields, values: [
-                .text(record.name),
+            .record(typeName: "Hull", keys: Hull__Canonical, values: [
                 .integer(Int64(record.armor), unit: .none),
+                .text(record.name),
             ])
         }
 
@@ -983,15 +985,17 @@ extension StoreModel {
 
         static let Unit__Fields = ["name", "hull", "escorts", "speed", "look"]
 
-        static let Unit__Absentable = [4]
+        static let Unit__Canonical = ["escorts", "hull", "look", "name", "speed"]
+
+        static let Unit__Absentable = [2]
 
         static func value(_ record: Unit, stored: Bool) -> GesValue {
-            present("Unit", Unit__Fields, [
-                .text(record.name),
-                record.hull.toValue(versioned: true),
+            present("Unit", Unit__Canonical, [
                 .list(record.escorts.map { $0.toValue(versioned: false) }),
-                .float(record.speed, unit: .meterPerSecond),
+                record.hull.toValue(versioned: true),
                 __GesModels614175444c65c71a.present(record.look, { __GesModelValues614175444c65c71a.value($0, stored: stored) }),
+                .text(record.name),
+                .float(record.speed, unit: .meterPerSecond),
             ], Unit__Absentable)
         }
 
@@ -1070,13 +1074,15 @@ extension StoreModel {
 
         static let UnitDisplay__Fields = ["name", "hull", "icon"]
 
-        static let UnitDisplay__Absentable = [2]
+        static let UnitDisplay__Canonical = ["hull", "icon", "name"]
+
+        static let UnitDisplay__Absentable = [1]
 
         static func value(_ record: UnitDisplay, stored: Bool) -> GesValue {
-            present("UnitDisplay", UnitDisplay__Fields, [
-                .text(record.name),
+            present("UnitDisplay", UnitDisplay__Canonical, [
                 record.hull.toValue(versioned: true),
                 __GesModels614175444c65c71a.present(record.icon, { .text($0) }),
+                .text(record.name),
             ], UnitDisplay__Absentable)
         }
 

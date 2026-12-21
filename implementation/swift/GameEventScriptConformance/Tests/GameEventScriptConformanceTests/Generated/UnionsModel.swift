@@ -399,10 +399,12 @@ extension UnionsModel {
     enum __GesModelValuesb26a808bdb3d5314 {
         static let Bound__Fields = ["low", "high"]
 
+        static let Bound__Canonical = ["high", "low"]
+
         static func value(_ record: Bound, stored: Bool) -> GesValue {
-            .record(typeName: "Bound", keys: Bound__Fields, values: [
-                .integer(Int64(record.low), unit: .none),
+            .record(typeName: "Bound", keys: Bound__Canonical, values: [
                 .integer(Int64(record.high), unit: .none),
+                .integer(Int64(record.low), unit: .none),
             ])
         }
 

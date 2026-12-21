@@ -14,16 +14,18 @@ extension Build {
     enum __GesModelValues14944b1632c0cea1 {
         static let GesBuild__Fields = ["variables", "sets", "defaults", "steps", "targets", "launches"]
 
+        static let GesBuild__Canonical = ["defaults", "launches", "sets", "steps", "targets", "variables"]
+
         static let GesBuild__Absentable = [0, 1, 2, 4, 5]
 
         static func value(_ record: GesBuild, stored: Bool) -> GesValue {
-            present("GesBuild", GesBuild__Fields, [
-                __GesModels14944b1632c0cea1.present(record.variables, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
-                __GesModels14944b1632c0cea1.present(record.sets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+            present("GesBuild", GesBuild__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.defaults, { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
+                __GesModels14944b1632c0cea1.present(record.launches, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+                __GesModels14944b1632c0cea1.present(record.sets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
                 .list(record.steps.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
                 __GesModels14944b1632c0cea1.present(record.targets, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
-                __GesModels14944b1632c0cea1.present(record.launches, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+                __GesModels14944b1632c0cea1.present(record.variables, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
             ], GesBuild__Absentable)
         }
 
@@ -141,21 +143,23 @@ extension Build {
 
         static let GesBuild_Compile__Fields = ["name", "kind", "after", "systems", "set", "files", "exclude", "together", "debug", "output", "folder"]
 
-        static let GesBuild_Compile__Absentable = [2, 3, 4, 6, 9, 10]
+        static let GesBuild_Compile__Canonical = ["after", "debug", "exclude", "files", "folder", "kind", "name", "output", "set", "systems", "together"]
+
+        static let GesBuild_Compile__Absentable = [0, 2, 4, 7, 8, 9]
 
         static func value(_ record: GesBuild_Compile, stored: Bool) -> GesValue {
-            present("GesBuild_Compile", GesBuild_Compile__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Compile", GesBuild_Compile__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
-                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
-                __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
-                .boolean(record.together),
                 .boolean(record.debug),
-                __GesModels14944b1632c0cea1.present(record.output, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
+                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
                 __GesModels14944b1632c0cea1.present(record.folder, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.output, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                .boolean(record.together),
             ], GesBuild_Compile__Absentable)
         }
 
@@ -283,19 +287,21 @@ extension Build {
 
         static let GesBuild_Copy__Fields = ["name", "kind", "after", "systems", "files", "exclude", "base", "folder", "clean"]
 
-        static let GesBuild_Copy__Absentable = [2, 3, 5, 6]
+        static let GesBuild_Copy__Canonical = ["after", "base", "clean", "exclude", "files", "folder", "kind", "name", "systems"]
+
+        static let GesBuild_Copy__Absentable = [0, 1, 3, 8]
 
         static func value(_ record: GesBuild_Copy, stored: Bool) -> GesValue {
-            present("GesBuild_Copy", GesBuild_Copy__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Copy", GesBuild_Copy__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
-                __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.base, { .text($0) }),
-                .text(record.folder),
                 .boolean(record.clean),
+                __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
+                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
+                .text(record.folder),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Copy__Absentable)
         }
 
@@ -457,18 +463,20 @@ extension Build {
 
         static let GesBuild_Documents__Fields = ["name", "kind", "after", "systems", "set", "files", "exclude", "stores"]
 
-        static let GesBuild_Documents__Absentable = [2, 3, 4, 6, 7]
+        static let GesBuild_Documents__Canonical = ["after", "exclude", "files", "kind", "name", "set", "stores", "systems"]
+
+        static let GesBuild_Documents__Absentable = [0, 1, 5, 6, 7]
 
         static func value(_ record: GesBuild_Documents, stored: Bool) -> GesValue {
-            present("GesBuild_Documents", GesBuild_Documents__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Documents", GesBuild_Documents__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
-                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
                 __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
+                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
                 __GesModels14944b1632c0cea1.present(record.stores, { .list($0.map { .text($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Documents__Absentable)
         }
 
@@ -568,19 +576,21 @@ extension Build {
 
         static let GesBuild_Export__Fields = ["name", "kind", "after", "systems", "set", "files", "exclude", "stores", "output"]
 
-        static let GesBuild_Export__Absentable = [2, 3, 6, 7]
+        static let GesBuild_Export__Canonical = ["after", "exclude", "files", "kind", "name", "output", "set", "stores", "systems"]
+
+        static let GesBuild_Export__Absentable = [0, 1, 7, 8]
 
         static func value(_ record: GesBuild_Export, stored: Bool) -> GesValue {
-            present("GesBuild_Export", GesBuild_Export__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Export", GesBuild_Export__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.tag(record.set),
-                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
                 __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.stores, { .list($0.map { .text($0) }) }),
+                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 .text(record.output),
+                __GesModels14944b1632c0cea1.tag(record.set),
+                __GesModels14944b1632c0cea1.present(record.stores, { .list($0.map { .text($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Export__Absentable)
         }
 
@@ -687,37 +697,39 @@ extension Build {
 
         static let GesBuild_Generate__Fields = ["name", "kind", "after", "systems", "set", "roots", "allRoots", "wire", "model", "language", "namespace", "access", "values", "documents", "stores", "bindings", "checkedExclusivity", "messageSuffix", "split", "schemaSet", "useSchemas", "useModels", "models", "extendNamespace", "imports", "output", "folder"]
 
-        static let GesBuild_Generate__Absentable = [2, 3, 5, 6, 7, 8, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26]
+        static let GesBuild_Generate__Canonical = ["access", "after", "allRoots", "bindings", "checkedExclusivity", "documents", "extendNamespace", "folder", "imports", "kind", "language", "messageSuffix", "model", "models", "name", "namespace", "output", "roots", "schemaSet", "set", "split", "stores", "systems", "useModels", "useSchemas", "values", "wire"]
+
+        static let GesBuild_Generate__Absentable = [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12, 13, 15, 16, 17, 18, 20, 21, 22, 23, 24, 25, 26]
 
         static func value(_ record: GesBuild_Generate, stored: Bool) -> GesValue {
-            present("GesBuild_Generate", GesBuild_Generate__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
-                __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.tag(record.set),
-                __GesModels14944b1632c0cea1.present(record.roots, { .list($0.map { .text($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.allRoots, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.wire, { .text($0) }),
-                __GesModels14944b1632c0cea1.present(record.model, { .text($0) }),
-                __GesModels14944b1632c0cea1.tag(record.language),
-                __GesModels14944b1632c0cea1.present(record.namespace, { .text($0) }),
+            present("GesBuild_Generate", GesBuild_Generate__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.access, { __GesModels14944b1632c0cea1.tag($0) }),
-                __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) }),
+                __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.allRoots, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) }),
-                __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) }),
-                __GesModels14944b1632c0cea1.present(record.schemaSet, { .text($0) }),
-                __GesModels14944b1632c0cea1.present(record.useSchemas, { __GesModels14944b1632c0cea1.tag($0) }),
-                __GesModels14944b1632c0cea1.present(record.useModels, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.models, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.extendNamespace, { .text($0) }),
-                __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.output, { .text($0) }),
                 __GesModels14944b1632c0cea1.present(record.folder, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.imports, { .list($0.map { .text($0) }) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.language),
+                __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.model, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.models, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.namespace, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.output, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.roots, { .list($0.map { .text($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.schemaSet, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.set),
+                __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) }),
+                __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) }),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.useModels, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.useSchemas, { __GesModels14944b1632c0cea1.tag($0) }),
+                __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) }),
+                __GesModels14944b1632c0cea1.present(record.wire, { .text($0) }),
             ], GesBuild_Generate__Absentable)
         }
 
@@ -931,18 +943,20 @@ extension Build {
 
         static let GesBuild_GenerateDefaults__Fields = ["access", "values", "documents", "stores", "bindings", "checkedExclusivity", "messageSuffix", "split"]
 
+        static let GesBuild_GenerateDefaults__Canonical = ["access", "bindings", "checkedExclusivity", "documents", "messageSuffix", "split", "stores", "values"]
+
         static let GesBuild_GenerateDefaults__Absentable = [0, 1, 2, 3, 4, 5, 6, 7]
 
         static func value(_ record: GesBuild_GenerateDefaults, stored: Bool) -> GesValue {
-            present("GesBuild_GenerateDefaults", GesBuild_GenerateDefaults__Fields, [
+            present("GesBuild_GenerateDefaults", GesBuild_GenerateDefaults__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.access, { __GesModels14944b1632c0cea1.tag($0) }),
-                __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.bindings, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.checkedExclusivity, { .boolean($0) }),
+                __GesModels14944b1632c0cea1.present(record.documents, { .boolean($0) }),
                 __GesModels14944b1632c0cea1.present(record.messageSuffix, { .text($0) }),
                 __GesModels14944b1632c0cea1.present(record.split, { __GesModels14944b1632c0cea1.tag($0) }),
+                __GesModels14944b1632c0cea1.present(record.stores, { .boolean($0) }),
+                __GesModels14944b1632c0cea1.present(record.values, { .boolean($0) }),
             ], GesBuild_GenerateDefaults__Absentable)
         }
 
@@ -1031,17 +1045,19 @@ extension Build {
 
         static let GesBuild_Hash__Fields = ["name", "kind", "after", "systems", "set", "root", "output"]
 
-        static let GesBuild_Hash__Absentable = [2, 3]
+        static let GesBuild_Hash__Canonical = ["after", "kind", "name", "output", "root", "set", "systems"]
+
+        static let GesBuild_Hash__Absentable = [0, 6]
 
         static func value(_ record: GesBuild_Hash, stored: Bool) -> GesValue {
-            present("GesBuild_Hash", GesBuild_Hash__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Hash", GesBuild_Hash__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.tag(record.set),
-                .text(record.root),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 .text(record.output),
+                .text(record.root),
+                __GesModels14944b1632c0cea1.tag(record.set),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Hash__Absentable)
         }
 
@@ -1134,13 +1150,15 @@ extension Build {
 
         static let GesBuild_Launch__Fields = ["name", "kind", "build", "parameters", "processes"]
 
-        static let GesBuild_Launch__Absentable = [2, 3]
+        static let GesBuild_Launch__Canonical = ["build", "kind", "name", "parameters", "processes"]
+
+        static let GesBuild_Launch__Absentable = [0, 3]
 
         static func value(_ record: GesBuild_Launch, stored: Bool) -> GesValue {
-            present("GesBuild_Launch", GesBuild_Launch__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Launch", GesBuild_Launch__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.build, { __GesModels14944b1632c0cea1.tag($0) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 __GesModels14944b1632c0cea1.present(record.parameters, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
                 .list(record.processes.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
             ], GesBuild_Launch__Absentable)
@@ -1221,13 +1239,15 @@ extension Build {
 
         static let GesBuild_LaunchParameter__Fields = ["name", "kind", "default", "value"]
 
-        static let GesBuild_LaunchParameter__Absentable = [2, 3]
+        static let GesBuild_LaunchParameter__Canonical = ["default", "kind", "name", "value"]
+
+        static let GesBuild_LaunchParameter__Absentable = [0, 3]
 
         static func value(_ record: GesBuild_LaunchParameter, stored: Bool) -> GesValue {
-            present("GesBuild_LaunchParameter", GesBuild_LaunchParameter__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_LaunchParameter", GesBuild_LaunchParameter__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.`default`, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 __GesModels14944b1632c0cea1.present(record.value, { .text($0) }),
             ], GesBuild_LaunchParameter__Absentable)
         }
@@ -1300,20 +1320,22 @@ extension Build {
 
         static let GesBuild_Layout__Fields = ["name", "kind", "after", "systems", "set", "roots", "allRoots", "wire", "model", "output"]
 
-        static let GesBuild_Layout__Absentable = [2, 3, 5, 6, 7, 8]
+        static let GesBuild_Layout__Canonical = ["after", "allRoots", "kind", "model", "name", "output", "roots", "set", "systems", "wire"]
+
+        static let GesBuild_Layout__Absentable = [0, 1, 3, 6, 8, 9]
 
         static func value(_ record: GesBuild_Layout, stored: Bool) -> GesValue {
-            present("GesBuild_Layout", GesBuild_Layout__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Layout", GesBuild_Layout__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.tag(record.set),
-                __GesModels14944b1632c0cea1.present(record.roots, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.allRoots, { .boolean($0) }),
-                __GesModels14944b1632c0cea1.present(record.wire, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
                 __GesModels14944b1632c0cea1.present(record.model, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 .text(record.output),
+                __GesModels14944b1632c0cea1.present(record.roots, { .list($0.map { .text($0) }) }),
+                __GesModels14944b1632c0cea1.tag(record.set),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.wire, { .text($0) }),
             ], GesBuild_Layout__Absentable)
         }
 
@@ -1539,19 +1561,21 @@ extension Build {
 
         static let GesBuild_Process__Fields = ["name", "kind", "program", "arguments", "directory", "environment", "systems", "rest", "restart"]
 
-        static let GesBuild_Process__Absentable = [3, 4, 5, 6, 8]
+        static let GesBuild_Process__Canonical = ["arguments", "directory", "environment", "kind", "name", "program", "rest", "restart", "systems"]
+
+        static let GesBuild_Process__Absentable = [0, 1, 2, 7, 8]
 
         static func value(_ record: GesBuild_Process, stored: Bool) -> GesValue {
-            present("GesBuild_Process", GesBuild_Process__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
-                .text(record.program),
+            present("GesBuild_Process", GesBuild_Process__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.arguments, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.directory, { .text($0) }),
                 __GesModels14944b1632c0cea1.present(record.environment, { .list($0.map { .text($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
+                .text(record.program),
                 .boolean(record.rest),
                 __GesModels14944b1632c0cea1.present(record.restart, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Process__Absentable)
         }
 
@@ -1655,21 +1679,23 @@ extension Build {
 
         static let GesBuild_Run__Fields = ["name", "kind", "after", "systems", "program", "arguments", "directory", "environment", "inputs", "outputs", "checks"]
 
-        static let GesBuild_Run__Absentable = [2, 3, 5, 6, 7, 8, 9]
+        static let GesBuild_Run__Canonical = ["after", "arguments", "checks", "directory", "environment", "inputs", "kind", "name", "outputs", "program", "systems"]
+
+        static let GesBuild_Run__Absentable = [0, 1, 3, 4, 5, 8, 10]
 
         static func value(_ record: GesBuild_Run, stored: Bool) -> GesValue {
-            present("GesBuild_Run", GesBuild_Run__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Run", GesBuild_Run__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                .text(record.program),
                 __GesModels14944b1632c0cea1.present(record.arguments, { .list($0.map { .text($0) }) }),
+                .boolean(record.checks),
                 __GesModels14944b1632c0cea1.present(record.directory, { .text($0) }),
                 __GesModels14944b1632c0cea1.present(record.environment, { .list($0.map { .text($0) }) }),
                 __GesModels14944b1632c0cea1.present(record.inputs, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 __GesModels14944b1632c0cea1.present(record.outputs, { .list($0.map { .text($0) }) }),
-                .boolean(record.checks),
+                .text(record.program),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Run__Absentable)
         }
 
@@ -1787,15 +1813,17 @@ extension Build {
 
         static let GesBuild_Schemas__Fields = ["name", "kind", "after", "systems", "set"]
 
-        static let GesBuild_Schemas__Absentable = [2, 3]
+        static let GesBuild_Schemas__Canonical = ["after", "kind", "name", "set", "systems"]
+
+        static let GesBuild_Schemas__Absentable = [0, 4]
 
         static func value(_ record: GesBuild_Schemas, stored: Bool) -> GesValue {
-            present("GesBuild_Schemas", GesBuild_Schemas__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Schemas", GesBuild_Schemas__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 __GesModels14944b1632c0cea1.tag(record.set),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Schemas__Absentable)
         }
 
@@ -1874,17 +1902,19 @@ extension Build {
 
         static let GesBuild_Scripts__Fields = ["name", "kind", "after", "systems", "set", "files", "exclude", "together"]
 
-        static let GesBuild_Scripts__Absentable = [2, 3, 4, 6]
+        static let GesBuild_Scripts__Canonical = ["after", "exclude", "files", "kind", "name", "set", "systems", "together"]
+
+        static let GesBuild_Scripts__Absentable = [0, 1, 5, 6]
 
         static func value(_ record: GesBuild_Scripts, stored: Bool) -> GesValue {
-            present("GesBuild_Scripts", GesBuild_Scripts__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Scripts", GesBuild_Scripts__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.after, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
-                __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
-                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
                 __GesModels14944b1632c0cea1.present(record.exclude, { .list($0.map { .text($0) }) }),
+                .list(record.files.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
+                __GesModels14944b1632c0cea1.present(record.set, { __GesModels14944b1632c0cea1.tag($0) }),
+                __GesModels14944b1632c0cea1.present(record.systems, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
                 .boolean(record.together),
             ], GesBuild_Scripts__Absentable)
         }
@@ -1982,15 +2012,17 @@ extension Build {
 
         static let GesBuild_Set__Fields = ["name", "kind", "files", "with", "parameters"]
 
-        static let GesBuild_Set__Absentable = [2, 3, 4]
+        static let GesBuild_Set__Canonical = ["files", "kind", "name", "parameters", "with"]
+
+        static let GesBuild_Set__Absentable = [0, 3, 4]
 
         static func value(_ record: GesBuild_Set, stored: Bool) -> GesValue {
-            present("GesBuild_Set", GesBuild_Set__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Set", GesBuild_Set__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.files, { .list($0.map { __GesModelValues14944b1632c0cea1.value($0, stored: stored) }) }),
-                __GesModels14944b1632c0cea1.present(record.with, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 __GesModels14944b1632c0cea1.present(record.parameters, { $0.toValue() }),
+                __GesModels14944b1632c0cea1.present(record.with, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
             ], GesBuild_Set__Absentable)
         }
 
@@ -2069,14 +2101,16 @@ extension Build {
 
         static let GesBuild_Target__Fields = ["name", "kind", "includes", "members"]
 
-        static let GesBuild_Target__Absentable = [2, 3]
+        static let GesBuild_Target__Canonical = ["includes", "kind", "members", "name"]
+
+        static let GesBuild_Target__Absentable = [0, 2]
 
         static func value(_ record: GesBuild_Target, stored: Bool) -> GesValue {
-            present("GesBuild_Target", GesBuild_Target__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
+            present("GesBuild_Target", GesBuild_Target__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.includes, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
                 __GesModels14944b1632c0cea1.present(record.members, { .list($0.map { __GesModels14944b1632c0cea1.tag($0) }) }),
+                __GesModels14944b1632c0cea1.tag(record.name),
             ], GesBuild_Target__Absentable)
         }
 
@@ -2148,16 +2182,18 @@ extension Build {
 
         static let GesBuild_Variable__Fields = ["name", "kind", "environment", "default", "macos", "linux", "windows"]
 
-        static let GesBuild_Variable__Absentable = [2, 3, 4, 5, 6]
+        static let GesBuild_Variable__Canonical = ["default", "environment", "kind", "linux", "macos", "name", "windows"]
+
+        static let GesBuild_Variable__Absentable = [0, 1, 3, 4, 6]
 
         static func value(_ record: GesBuild_Variable, stored: Bool) -> GesValue {
-            present("GesBuild_Variable", GesBuild_Variable__Fields, [
-                __GesModels14944b1632c0cea1.tag(record.name),
-                __GesModels14944b1632c0cea1.tag(record.kind),
-                __GesModels14944b1632c0cea1.present(record.environment, { .text($0) }),
+            present("GesBuild_Variable", GesBuild_Variable__Canonical, [
                 __GesModels14944b1632c0cea1.present(record.`default`, { .text($0) }),
-                __GesModels14944b1632c0cea1.present(record.macos, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.environment, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.kind),
                 __GesModels14944b1632c0cea1.present(record.linux, { .text($0) }),
+                __GesModels14944b1632c0cea1.present(record.macos, { .text($0) }),
+                __GesModels14944b1632c0cea1.tag(record.name),
                 __GesModels14944b1632c0cea1.present(record.windows, { .text($0) }),
             ], GesBuild_Variable__Absentable)
         }

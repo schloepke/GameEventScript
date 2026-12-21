@@ -1587,11 +1587,13 @@ extension TagSetsModel {
 
         static let Wide__Fields = ["word", "overWord", "overByte"]
 
+        static let Wide__Canonical = ["overByte", "overWord", "word"]
+
         static func value(_ record: Wide, stored: Bool) -> GesValue {
-            .record(typeName: "Wide", keys: Wide__Fields, values: [
-                __GesModelsb67582d408af0e3a.tag(record.word),
-                __GesModelsb67582d408af0e3a.tag(record.overWord),
+            .record(typeName: "Wide", keys: Wide__Canonical, values: [
                 __GesModelsb67582d408af0e3a.tag(record.overByte),
+                __GesModelsb67582d408af0e3a.tag(record.overWord),
+                __GesModelsb67582d408af0e3a.tag(record.word),
             ])
         }
 

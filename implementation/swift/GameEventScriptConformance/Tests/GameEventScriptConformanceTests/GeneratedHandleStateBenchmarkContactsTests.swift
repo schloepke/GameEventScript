@@ -131,6 +131,70 @@ extension GeneratedHandleStateBenchmarkTests {
         #endif
     }
 
+    // Upper bounds of the allocations of one eager build of each row: the stored value of a generated model, which stays an
+    // eager Record with eager nested records (specs/Schemas.md#lazy-model-values), as a store keeps it. Generated code lists the
+    // fields in canonical order and the runtime takes such keys without sorting or an array of entries (Doctrine-2 phase C);
+    // sorted, the rows allocated 12, 31, 202 and 11 times in five to twelve times the time.
+    private static let eagerBounds: [String: Double] = [
+        "contact": 5,
+        "readings": 12,
+        "contacts": 86,
+        "scanner state": 3,
+    ]
+
+    // The eager rows: one 16-field contact, the readings with two of them, the contacts of two sweeps with eight each and the
+    // 19-field scanner state of scanner.gess.
+    func testEagerModelValueCost() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let resolver = try ContactResolver()
+            resolver.advance()
+            let scanner = try Resolver()
+            scanner.advance()
+            let rows: [(name: String, build: () -> GesValue)] = [
+                ("contact", { resolver.readings.latestReading!.toStoredValue() }),
+                ("readings", { resolver.readings.toStoredValue() }),
+                ("contacts", { resolver.contacts.toStoredValue() }),
+                ("scanner state", { scanner.scannerState.toStoredValue() }),
+            ]
+            var samples: [String: Sample] = [:]
+            for _ in 0..<2 {
+                for row in rows { samples[row.name] = measureEager(row.build) }
+            }
+            let lines = rows.map { row in
+                let sample = samples[row.name]!
+                return "\(row.name.padding(toLength: 14, withPad: " ", startingAt: 0)): \(format(sample.microseconds, 3)) µs, \(format(sample.allocations, 1)) allocations, \(format(sample.bytes, 1)) bytes"
+            }
+            print("Eager model values per build (Swift):\n" + lines.joined(separator: "\n"))
+            for row in rows { AllocationBounds.check(samples[row.name]!.allocations, Self.eagerBounds[row.name]!, row.name) }
+        #endif
+    }
+
+    private func measureEager(_ build: () -> GesValue) -> Sample {
+        let warmup = 20000
+        let measured = 100_000
+        var keep = 0
+        for _ in 0..<warmup { keep += build().length }
+        var total = (nanoseconds: UInt64(0), allocations: UInt64(0), bytes: UInt64(0))
+        // Counted in blocks, so that the counter's own cost stays out of the time.
+        for _ in 0..<(measured / 1000) {
+            let start = ges_monotonic_nanoseconds()
+            XCTAssertTrue(ges_allocation_begin())
+            for _ in 0..<1000 { keep += build().length }
+            let sample = ges_allocation_end()
+            let end = ges_monotonic_nanoseconds()
+            XCTAssertTrue(sample.valid)
+            total.nanoseconds += end - start
+            total.allocations += sample.allocations
+            total.bytes += sample.bytes
+        }
+        XCTAssertGreaterThan(keep, 0)
+        let count = Double(measured)
+        return Sample(microseconds: Double(total.nanoseconds) / count / 1000, allocations: Double(total.allocations) / count, bytes: Double(total.bytes) / count)
+    }
+
     private func measureContacts(_ handler: String, frozen: Bool, sweep: Bool) throws -> Sample {
         let (host, resolver, out) = try Self.contactHost("module main\n" + handler + "\n")
         resolver.frozen = frozen

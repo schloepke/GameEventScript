@@ -377,11 +377,13 @@ extension TreeModel {
 
         static let Leaf__Fields = ["tag", "kids", "name"]
 
+        static let Leaf__Canonical = ["kids", "name", "tag"]
+
         static func value(_ record: Leaf, stored: Bool) -> GesValue {
-            .record(typeName: "Leaf", keys: Leaf__Fields, values: [
-                .text(record.tag),
+            .record(typeName: "Leaf", keys: Leaf__Canonical, values: [
                 .list(record.kids.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
                 .text(record.name),
+                .text(record.tag),
             ])
         }
 
@@ -449,12 +451,14 @@ extension TreeModel {
 
         static let Loadout__Fields = ["root", "team", "leaf", "crew"]
 
+        static let Loadout__Canonical = ["crew", "leaf", "root", "team"]
+
         static func value(_ record: Loadout, stored: Bool) -> GesValue {
-            .record(typeName: "Loadout", keys: Loadout__Fields, values: [
+            .record(typeName: "Loadout", keys: Loadout__Canonical, values: [
+                __GesModelValues11c860af28a25901.value(record.crew, stored: stored),
+                __GesModelValues11c860af28a25901.value(record.leaf, stored: stored),
                 __GesModelValues11c860af28a25901.value(record.root, stored: stored),
                 __GesModelValues11c860af28a25901.value(record.team, stored: stored),
-                __GesModelValues11c860af28a25901.value(record.leaf, stored: stored),
-                __GesModelValues11c860af28a25901.value(record.crew, stored: stored),
             ])
         }
 
@@ -529,10 +533,12 @@ extension TreeModel {
 
         static let Node__Fields = ["tag", "kids"]
 
+        static let Node__Canonical = ["kids", "tag"]
+
         static func value(_ record: Node, stored: Bool) -> GesValue {
-            .record(typeName: "Node", keys: Node__Fields, values: [
-                .text(record.tag),
+            .record(typeName: "Node", keys: Node__Canonical, values: [
                 .list(record.kids.map { __GesModelValues11c860af28a25901.value($0, stored: stored) }),
+                .text(record.tag),
             ])
         }
 

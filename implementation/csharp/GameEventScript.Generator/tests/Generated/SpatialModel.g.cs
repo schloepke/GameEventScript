@@ -865,38 +865,44 @@ namespace GameEventScript.Tests.Generator.Spatial.Model
 
         private static readonly string[] GroundKeys = { "arena", "origin", "drift", "marks", "posts", "size", "bounds", "middle", "area", "diagonal", "shifted", "moved", "drifting", "half", "back", "span", "around", "zone", "ring", "reach", "outline", "path", "fence", "corners", "pick" };
 
-        private static readonly int[] GroundAbsentable = { 2 };
+        private static readonly string[] Ground__Canonical = { "arena", "drift", "marks", "origin", "posts" };
+
+        private static readonly string[] Ground__CanonicalKeys = { "area", "arena", "around", "back", "bounds", "corners", "diagonal", "drift", "drifting", "fence", "half", "marks", "middle", "moved", "origin", "outline", "path", "pick", "posts", "reach", "ring", "shifted", "size", "span", "zone" };
+
+        private static readonly int[] GroundAbsentable = { 1 };
+
+        private static readonly int[] Ground__KeyAbsentable = { 7 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record, bool stored)
         {
             var values = new GesValue[stored ? 5 : 25];
-            values[0] = Value(record.Arena, stored);
-            values[1] = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
-            values[2] = record.Drift is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
-            values[3] = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
-            values[4] = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => Value(x0, stored));
-            if (stored) return Present("Ground", GroundFields, values, GroundAbsentable);
-            values[5] = GesComputed.ToGesValue(record.__Size_(), GesQuantityUnit.UnitMeter);
-            values[6] = GesComputed.ToGesValue(record.__Bounds_(), GesQuantityUnit.UnitMeter);
-            values[7] = GesComputed.ToGesValue(record.__Middle_(), GesQuantityUnit.UnitMeter);
-            values[8] = GesComputed.ToGesValue(record.__Area_(), GesQuantityUnit.UnitSquareMeter);
-            values[9] = GesComputed.ToGesValue(record.__Diagonal_(), GesQuantityUnit.UnitMeter);
-            values[10] = GesComputed.ToGesValue(record.__Shifted_(), GesQuantityUnit.UnitMeter);
-            values[11] = GesComputed.ToGesValue(record.__Moved_(), GesQuantityUnit.UnitMeter);
-            values[12] = GesComputed.ToGesValue(record.__Drifting_(), GesQuantityUnit.UnitNone);
-            values[13] = GesComputed.ToGesValue(record.__Half_(), GesQuantityUnit.UnitMeter);
-            values[14] = GesComputed.ToGesValue(record.__Back_(), GesQuantityUnit.UnitMeter);
-            values[15] = GesComputed.ToGesValue(record.__Span_(), GesQuantityUnit.UnitMeter);
-            values[16] = GesComputed.ToGesValue(record.__Around_(), GesQuantityUnit.UnitMeter);
-            values[17] = GesComputed.ToGesValue(record.__Zone_(), GesQuantityUnit.UnitMeter);
-            values[18] = GesComputed.ToGesValue(record.__Ring_(), GesQuantityUnit.UnitMeter);
+            values[stored ? 0 : 1] = Value(record.Arena, stored);
+            values[stored ? 1 : 7] = record.Drift is { } value2_0 ? value2_0.ToValue(GesQuantityUnit.UnitMeter) : GesValue.GesNothing();
+            values[stored ? 2 : 11] = __GesModels8e3847bedb6a3e80.List(record.Marks, x0 => x0.ToValue(GesQuantityUnit.UnitMeter));
+            values[stored ? 3 : 14] = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
+            values[stored ? 4 : 18] = __GesModels8e3847bedb6a3e80.List(record.Posts, x0 => Value(x0, stored));
+            if (stored) return Present("Ground", Ground__Canonical, values, GroundAbsentable);
+            values[22] = GesComputed.ToGesValue(record.__Size_(), GesQuantityUnit.UnitMeter);
+            values[4] = GesComputed.ToGesValue(record.__Bounds_(), GesQuantityUnit.UnitMeter);
+            values[12] = GesComputed.ToGesValue(record.__Middle_(), GesQuantityUnit.UnitMeter);
+            values[0] = GesComputed.ToGesValue(record.__Area_(), GesQuantityUnit.UnitSquareMeter);
+            values[6] = GesComputed.ToGesValue(record.__Diagonal_(), GesQuantityUnit.UnitMeter);
+            values[21] = GesComputed.ToGesValue(record.__Shifted_(), GesQuantityUnit.UnitMeter);
+            values[13] = GesComputed.ToGesValue(record.__Moved_(), GesQuantityUnit.UnitMeter);
+            values[8] = GesComputed.ToGesValue(record.__Drifting_(), GesQuantityUnit.UnitNone);
+            values[10] = GesComputed.ToGesValue(record.__Half_(), GesQuantityUnit.UnitMeter);
+            values[3] = GesComputed.ToGesValue(record.__Back_(), GesQuantityUnit.UnitMeter);
+            values[23] = GesComputed.ToGesValue(record.__Span_(), GesQuantityUnit.UnitMeter);
+            values[2] = GesComputed.ToGesValue(record.__Around_(), GesQuantityUnit.UnitMeter);
+            values[24] = GesComputed.ToGesValue(record.__Zone_(), GesQuantityUnit.UnitMeter);
+            values[20] = GesComputed.ToGesValue(record.__Ring_(), GesQuantityUnit.UnitMeter);
             values[19] = GesComputed.ToGesValue(record.__Reach_(), GesQuantityUnit.UnitMeter);
-            values[20] = GesComputed.ToGesValue(record.__Outline_(), GesQuantityUnit.UnitMeter);
-            values[21] = GesComputed.ToGesValue(record.__Path_(), GesQuantityUnit.UnitMeter);
-            values[22] = GesComputed.ToGesValue(record.__Fence_(), GesQuantityUnit.UnitMeter);
-            values[23] = GesComputed.ToGesValue(record.__Corners_(), GesQuantityUnit.UnitNone);
-            values[24] = GesComputed.ToGesValue(record.__Pick_(), GesQuantityUnit.UnitMeter);
-            return Present("Ground", GroundKeys, values, GroundAbsentable);
+            values[15] = GesComputed.ToGesValue(record.__Outline_(), GesQuantityUnit.UnitMeter);
+            values[16] = GesComputed.ToGesValue(record.__Path_(), GesQuantityUnit.UnitMeter);
+            values[9] = GesComputed.ToGesValue(record.__Fence_(), GesQuantityUnit.UnitMeter);
+            values[5] = GesComputed.ToGesValue(record.__Corners_(), GesQuantityUnit.UnitNone);
+            values[17] = GesComputed.ToGesValue(record.__Pick_(), GesQuantityUnit.UnitMeter);
+            return Present("Ground", Ground__CanonicalKeys, values, Ground__KeyAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Spatial.Model.Ground record)

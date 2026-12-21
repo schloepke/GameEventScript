@@ -89,12 +89,14 @@ extension UnitUnionsModel {
     enum __GesModelValuesf12b81afa0e5a7c8 {
         static let UI_Panel__Fields = ["width", "gap", "inset", "sizes"]
 
+        static let UI_Panel__Canonical = ["gap", "inset", "sizes", "width"]
+
         static func value(_ record: UI_Panel, stored: Bool) -> GesValue {
-            .record(typeName: "UI_Panel", keys: UI_Panel__Fields, values: [
-                __GesModelValuesf12b81afa0e5a7c8.value(record.width),
+            .record(typeName: "UI_Panel", keys: UI_Panel__Canonical, values: [
                 __GesModelValuesf12b81afa0e5a7c8.value(record.gap),
                 __GesModelsf12b81afa0e5a7c8.present(record.inset, { __GesModelValuesf12b81afa0e5a7c8.value($0) }),
                 .list(record.sizes.map { __GesModelValuesf12b81afa0e5a7c8.value($0) }),
+                __GesModelValuesf12b81afa0e5a7c8.value(record.width),
             ])
         }
 

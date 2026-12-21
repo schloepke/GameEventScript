@@ -94,6 +94,63 @@ public sealed partial class GesHandleStateBenchmarkTests
         foreach (var (name, _, _, _, _, _) in ContactRows) Assert.IsLessThanOrEqualTo(ContactBounds[name], samples[name].Bytes, name);
     }
 
+    // Upper bounds of the bytes one eager build of each row allocates: the stored value of a generated model, which stays an
+    // eager Record with eager nested records (specs/Schemas.md#lazy-model-values), as a store keeps it. Generated code lists
+    // the fields in canonical order and the runtime takes such keys without sorting (Doctrine-2 phase C); sorted, the rows
+    // allocated 1 648, 3 632, 27 976 and 1 672 bytes in about twice the time.
+    private static readonly Dictionary<string, double> EagerBounds = new()
+    {
+        ["contact"] = 1_600,
+        ["readings"] = 3_500,
+        ["contacts"] = 26_600,
+        ["scanner state"] = 1_600,
+    };
+
+    // The eager rows: one 16-field contact, the readings with two of them, the contacts of two sweeps with eight each and the
+    // 19-field scanner state of scanner.gess.
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    public void EagerModelValueCost()
+    {
+        var resolver = new ContactResolver();
+        resolver.Advance();
+        var scanner = new Resolver();
+        scanner.Advance();
+        var rows = new (string Name, Func<GesValue> Build)[]
+        {
+            ("contact", () => resolver.Readings.LatestReading!.ToStoredValue()),
+            ("readings", resolver.Readings.ToStoredValue),
+            ("contacts", resolver.Contacts.ToStoredValue),
+            ("scanner state", scanner.ScannerState.ToStoredValue),
+        };
+        var samples = new Dictionary<string, Sample>();
+        for (var pass = 0; pass < 3; pass++)
+        {
+            foreach (var (name, build) in rows) samples[name] = MeasureEager(build);
+        }
+
+        Console.WriteLine("Eager model values per build (C#):\n" + string.Join('\n', rows.Select(row => $"{row.Name,-14}: {samples[row.Name].Microseconds:0.000} µs, {samples[row.Name].Bytes:0.0} bytes")));
+        foreach (var (name, _) in rows) Assert.IsLessThanOrEqualTo(EagerBounds[name], samples[name].Bytes, name);
+    }
+
+    private static Sample MeasureEager(Func<GesValue> build)
+    {
+        const int Warmup = 20_000, Measured = 100_000;
+        var keep = 0;
+        for (var index = 0; index < Warmup; index++) keep += build().Length;
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var start = Stopwatch.GetTimestamp();
+        for (var index = 0; index < Measured; index++) keep += build().Length;
+        var end = Stopwatch.GetTimestamp();
+        var after = GC.GetAllocatedBytesForCurrentThread();
+        Assert.IsGreaterThan(0, keep);
+        return new Sample((end - start) * 1_000_000.0 / Stopwatch.Frequency / Measured, (after - before) / (double)Measured);
+    }
+
     // Each benchmark read gives what the resolver answered in that tick: the nested field, the count, the text of the nested
     // record, the count and the minimum through the bot's parts, and the minimum of a message's argument.
     [TestMethod]

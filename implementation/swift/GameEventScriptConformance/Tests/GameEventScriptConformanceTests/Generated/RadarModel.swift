@@ -151,19 +151,22 @@ extension RadarModel {
 
         static let Radar__Keys = Radar__Fields + ["range", "measured", "needed", "beam", "spread"]
 
+        static let Radar__Canonical = ["perPower", "power", "share"]
+
+        static let Radar__CanonicalKeys = ["beam", "measured", "needed", "perPower", "power", "range", "share", "spread"]
+
         static func value(_ record: Radar, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 3 : 8)
-            values.append(.float(record.power, unit: .watt))
-            values.append(.percentage(record.share))
-            values.append(__GesModelValuesc05e02252d722110.value(record.perPower, stored: stored))
-            if stored { return .record(typeName: "Radar", keys: Radar__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.range), .meter))
-            values.append(GesComputed.gesValue(GesComputed.read(record.measured), .meterPerWatt))
-            values.append(GesComputed.gesValue(GesComputed.read(record.needed), .watt))
-            values.append(GesComputed.gesValue(record.__beam_(), .meter))
-            values.append(GesComputed.gesValue(record.__spread_(), .meterPerWatt))
-            return .record(typeName: "Radar", keys: Radar__Keys, values: values)
+            var values = [GesValue](repeating: .nothing, count: stored ? 3 : 8)
+            values[stored ? 0 : 3] = __GesModelValuesc05e02252d722110.value(record.perPower, stored: stored)
+            values[stored ? 1 : 4] = .float(record.power, unit: .watt)
+            values[stored ? 2 : 6] = .percentage(record.share)
+            if stored { return .record(typeName: "Radar", keys: Radar__Canonical, values: values) }
+            values[5] = GesComputed.gesValue(GesComputed.read(record.range), .meter)
+            values[1] = GesComputed.gesValue(GesComputed.read(record.measured), .meterPerWatt)
+            values[2] = GesComputed.gesValue(GesComputed.read(record.needed), .watt)
+            values[0] = GesComputed.gesValue(record.__beam_(), .meter)
+            values[7] = GesComputed.gesValue(record.__spread_(), .meterPerWatt)
+            return .record(typeName: "Radar", keys: Radar__CanonicalKeys, values: values)
         }
 
         static func lazyValue(_ record: Radar) -> GesValue {

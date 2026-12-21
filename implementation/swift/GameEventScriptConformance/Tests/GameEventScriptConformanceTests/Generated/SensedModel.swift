@@ -400,26 +400,28 @@ extension SensedModel {
 
         static let SensorContact__Fields = ["family", "class", "part", "time", "bearing", "kind", "strength", "tracked", "change", "range", "position", "elevation", "level", "revision", "label", "target"]
 
-        static let SensorContact__Absentable = [8, 9, 10, 11, 12, 13, 14, 15]
+        static let SensorContact__Canonical = ["bearing", "change", "class", "elevation", "family", "kind", "label", "level", "part", "position", "range", "revision", "strength", "target", "time", "tracked"]
+
+        static let SensorContact__Absentable = [1, 3, 6, 7, 9, 10, 11, 13]
 
         static func value(_ record: SensorContact, stored: Bool) -> GesValue {
-            present("SensorContact", SensorContact__Fields, [
-                __GesModelsea1004d0a4a4b37b.tag(record.family),
-                __GesModelsea1004d0a4a4b37b.tag(record.`class`),
-                .text(record.part),
-                .float(record.time, unit: .second),
+            present("SensorContact", SensorContact__Canonical, [
                 .float(record.bearing, unit: .degree),
-                __GesModelsea1004d0a4a4b37b.tag(record.kind),
-                .float(record.strength, unit: .none),
-                .boolean(record.tracked),
                 __GesModelsea1004d0a4a4b37b.present(record.change, { __GesModelsea1004d0a4a4b37b.tag($0) }),
-                __GesModelsea1004d0a4a4b37b.present(record.range, { .float($0, unit: .meter) }),
-                __GesModelsea1004d0a4a4b37b.present(record.position, { $0.value(unit: .meter) }),
+                __GesModelsea1004d0a4a4b37b.tag(record.`class`),
                 __GesModelsea1004d0a4a4b37b.present(record.elevation, { .float($0, unit: .degree) }),
-                __GesModelsea1004d0a4a4b37b.present(record.level, { .float($0, unit: .decibel) }),
-                __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer($0, unit: .none) }),
+                __GesModelsea1004d0a4a4b37b.tag(record.family),
+                __GesModelsea1004d0a4a4b37b.tag(record.kind),
                 __GesModelsea1004d0a4a4b37b.present(record.label, { .text($0) }),
+                __GesModelsea1004d0a4a4b37b.present(record.level, { .float($0, unit: .decibel) }),
+                .text(record.part),
+                __GesModelsea1004d0a4a4b37b.present(record.position, { $0.value(unit: .meter) }),
+                __GesModelsea1004d0a4a4b37b.present(record.range, { .float($0, unit: .meter) }),
+                __GesModelsea1004d0a4a4b37b.present(record.revision, { .integer($0, unit: .none) }),
+                .float(record.strength, unit: .none),
                 __GesModelsea1004d0a4a4b37b.present(record.target, { $0.toValue(versioned: false) }),
+                .float(record.time, unit: .second),
+                .boolean(record.tracked),
             ], SensorContact__Absentable)
         }
 

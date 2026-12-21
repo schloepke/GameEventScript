@@ -1202,14 +1202,16 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static readonly string[] UI_BindingFields = { "kind", "event", "events", "held" };
 
+        private static readonly string[] UI_Binding__Canonical = { "event", "events", "held", "kind" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Views.Model.UI_Binding record, bool stored)
         {
             var values = new GesValue[4];
-            values[0] = GesValue.GesType(record.Kind);
-            values[1] = GesValue.GesHandler(record.Event);
-            values[2] = record.Events.ToValue();
-            values[3] = record.Held.ToValue();
-            return GesValue.GesRecord("UI_Binding", UI_BindingFields, values);
+            values[0] = GesValue.GesHandler(record.Event);
+            values[1] = record.Events.ToValue();
+            values[2] = record.Held.ToValue();
+            values[3] = GesValue.GesType(record.Kind);
+            return GesValue.GesRecord("UI_Binding", UI_Binding__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Binding record) => GesValue.GesRecord(new UI_Binding__Source(record));
@@ -1290,17 +1292,19 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static readonly string[] UI_NodeFields = { "path", "initial", "send", "arguments", "children" };
 
+        private static readonly string[] UI_Node__Canonical = { "arguments", "children", "initial", "path", "send" };
+
         private static readonly int[] UI_NodeAbsentable = { 0, 1, 2, 3, 4 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Views.Model.UI_Node record, bool stored)
         {
             var values = new GesValue[5];
-            values[0] = record.Path is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
-            values[1] = record.Initial is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-            values[2] = record.Send is { } value2_0 ? GesValue.GesHandler(value2_0) : GesValue.GesNothing();
-            values[3] = record.Arguments is { } value3_0 ? __GesModels4f315fed5fcced65.List(value3_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
-            values[4] = record.Children is { } value4_0 ? __GesModels4f315fed5fcced65.List(value4_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
-            return Present("UI_Node", UI_NodeFields, values, UI_NodeAbsentable);
+            values[0] = record.Arguments is { } value3_0 ? __GesModels4f315fed5fcced65.List(value3_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
+            values[1] = record.Children is { } value4_0 ? __GesModels4f315fed5fcced65.List(value4_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
+            values[2] = record.Initial is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
+            values[3] = record.Path is { } value0_0 ? GesValue.GesText(value0_0) : GesValue.GesNothing();
+            values[4] = record.Send is { } value2_0 ? GesValue.GesHandler(value2_0) : GesValue.GesNothing();
+            return Present("UI_Node", UI_Node__Canonical, values, UI_NodeAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Node record) => GesValue.GesRecord(new UI_Node__Source(record));
@@ -1388,15 +1392,17 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static readonly string[] UI_VariableFields = { "name", "type", "initial" };
 
-        private static readonly int[] UI_VariableAbsentable = { 2 };
+        private static readonly string[] UI_Variable__Canonical = { "initial", "name", "type" };
+
+        private static readonly int[] UI_VariableAbsentable = { 0 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Views.Model.UI_Variable record, bool stored)
         {
             var values = new GesValue[3];
-            values[0] = GesValue.GesText(record.Name);
-            values[1] = GesValue.GesType(record.Type);
-            values[2] = record.Initial is { } value2_0 ? value2_0.ToValue() : GesValue.GesNothing();
-            return Present("UI_Variable", UI_VariableFields, values, UI_VariableAbsentable);
+            values[0] = record.Initial is { } value2_0 ? value2_0.ToValue() : GesValue.GesNothing();
+            values[1] = GesValue.GesText(record.Name);
+            values[2] = GesValue.GesType(record.Type);
+            return Present("UI_Variable", UI_Variable__Canonical, values, UI_VariableAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_Variable record) => GesValue.GesRecord(new UI_Variable__Source(record));
@@ -1470,16 +1476,18 @@ namespace GameEventScript.Tests.Generator.Views.Model
 
         private static readonly string[] UI_ViewFields = { "source", "actions", "state", "body" };
 
-        private static readonly int[] UI_ViewAbsentable = { 1, 2 };
+        private static readonly string[] UI_View__Canonical = { "actions", "body", "source", "state" };
+
+        private static readonly int[] UI_ViewAbsentable = { 0, 3 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Views.Model.UI_View record, bool stored)
         {
             var values = new GesValue[4];
-            values[0] = GesValue.GesType(record.Source);
-            values[1] = record.Actions is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
-            values[2] = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
-            values[3] = Value(record.Body, stored);
-            return Present("UI_View", UI_ViewFields, values, UI_ViewAbsentable);
+            values[0] = record.Actions is { } value1_0 ? value1_0.ToValue() : GesValue.GesNothing();
+            values[1] = Value(record.Body, stored);
+            values[2] = GesValue.GesType(record.Source);
+            values[3] = record.State is { } value2_0 ? __GesModels4f315fed5fcced65.List(value2_0, x1 => Value(x1, stored)) : GesValue.GesNothing();
+            return Present("UI_View", UI_View__Canonical, values, UI_ViewAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Views.Model.UI_View record) => GesValue.GesRecord(new UI_View__Source(record));

@@ -399,12 +399,14 @@ namespace GameEventScript.Tests.Generator.Shared.Data
     {
         private static readonly string[] BodyFields = { "shape", "mass" };
 
+        private static readonly string[] Body__Canonical = { "mass", "shape" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Shared.Data.Body record, bool stored)
         {
             var values = new GesValue[2];
-            values[0] = Value(record.Shape, stored);
-            values[1] = GesValue.GesFloat(record.Mass, GesQuantityUnit.UnitKilogram);
-            return GesValue.GesRecord("Body", BodyFields, values);
+            values[0] = GesValue.GesFloat(record.Mass, GesQuantityUnit.UnitKilogram);
+            values[1] = Value(record.Shape, stored);
+            return GesValue.GesRecord("Body", Body__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Shared.Data.Body record) => GesValue.GesRecord(new Body__Source(record));
@@ -613,20 +615,22 @@ namespace GameEventScript.Tests.Generator.Shared.Data
             internal static readonly GesValue Weather = new global::GameEventScript.Tests.Generator.Shared.View.Weather(precipitation: null, wind: 2, gusts: new List<double>(), heading: null).ToGesValue();
         }
 
-        private static readonly int[] EntityAbsentable = { 6 };
+        private static readonly string[] Entity__Canonical = { "body", "course", "footprint", "look", "map", "rain", "shapes", "weather" };
+
+        private static readonly int[] EntityAbsentable = { 2 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Shared.Data.Entity record, bool stored)
         {
             var values = new GesValue[8];
             values[0] = Value(record.Body, stored);
-            values[1] = Value(record.Look, stored);
-            values[2] = Value(record.Weather, stored);
-            values[3] = record.Map.ToValue(false);
-            values[4] = __GesModels267c3d14c9b7d8b1.Tag(record.Rain);
-            values[5] = __GesModels267c3d14c9b7d8b1.List(record.Shapes, x0 => Value(x0, stored));
-            values[6] = record.Footprint is { } value6_0 ? Value(value6_0, stored) : GesValue.GesNothing();
-            values[7] = Value(record.Course);
-            return Present("Entity", EntityFields, values, EntityAbsentable);
+            values[1] = Value(record.Course);
+            values[2] = record.Footprint is { } value6_0 ? Value(value6_0, stored) : GesValue.GesNothing();
+            values[3] = Value(record.Look, stored);
+            values[4] = record.Map.ToValue(false);
+            values[5] = __GesModels267c3d14c9b7d8b1.Tag(record.Rain);
+            values[6] = __GesModels267c3d14c9b7d8b1.List(record.Shapes, x0 => Value(x0, stored));
+            values[7] = Value(record.Weather, stored);
+            return Present("Entity", Entity__Canonical, values, EntityAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Shared.Data.Entity record) => GesValue.GesRecord(new Entity__Source(record));

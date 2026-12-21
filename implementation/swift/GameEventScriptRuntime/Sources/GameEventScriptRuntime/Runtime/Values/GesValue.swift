@@ -574,7 +574,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     /// Creates a map from parallel keys and values in scalar key order, keeping the last value for duplicate keys.
     /// Extra keys or values beyond the shorter array are ignored, as in C# `GesValue.GesMap`.
-    public static func map(keys: [String], values: [GesValue]) -> Self { map(zip(keys, values).map { GesMapEntry(key: $0, value: $1) }) }
+    public static func map(keys: [String], values: [GesValue]) -> Self { map(GesValueMap(keys: keys, values: values)) }
 
     /// Creates a map from ordered entries in scalar key order, keeping the last value for duplicate keys.
     public static func map(_ entries: [(key: String, value: GesValue)]) -> Self { map(entries.map { GesMapEntry(key: $0.key, value: $0.value) }) }
@@ -604,7 +604,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// Creates a Record from parallel field names and values in scalar key order, keeping the last value for duplicate
     /// names. Extra names or values beyond the shorter array are ignored, as in C# `GesValue.GesRecord`.
     public static func record(typeName: String, keys: [String], values: [GesValue]) -> Self {
-        record(typeName: typeName, entries: zip(keys, values).map { GesMapEntry(key: $0, value: $1) })
+        record(typeName: typeName, fields: GesValueMap(keys: keys, values: values))
     }
 
     /// Creates a Record from ordered fields in scalar key order, keeping the last value for duplicate names.

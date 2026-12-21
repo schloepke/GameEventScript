@@ -707,12 +707,14 @@ extension ViewsModel {
 
         static let UI_Binding__Fields = ["kind", "event", "events", "held"]
 
+        static let UI_Binding__Canonical = ["event", "events", "held", "kind"]
+
         static func value(_ record: UI_Binding, stored: Bool) -> GesValue {
-            .record(typeName: "UI_Binding", keys: UI_Binding__Fields, values: [
-                .type(record.kind),
+            .record(typeName: "UI_Binding", keys: UI_Binding__Canonical, values: [
                 .handler(record.event),
                 record.events.toValue(),
                 record.held.toValue(),
+                .type(record.kind),
             ])
         }
 
@@ -787,15 +789,17 @@ extension ViewsModel {
 
         static let UI_Node__Fields = ["path", "initial", "send", "arguments", "children"]
 
+        static let UI_Node__Canonical = ["arguments", "children", "initial", "path", "send"]
+
         static let UI_Node__Absentable = [0, 1, 2, 3, 4]
 
         static func value(_ record: UI_Node, stored: Bool) -> GesValue {
-            present("UI_Node", UI_Node__Fields, [
-                __GesModels4f315fed5fcced65.present(record.path, { .text($0) }),
-                __GesModels4f315fed5fcced65.present(record.initial, { $0.toValue() }),
-                __GesModels4f315fed5fcced65.present(record.send, { .handler($0) }),
+            present("UI_Node", UI_Node__Canonical, [
                 __GesModels4f315fed5fcced65.present(record.arguments, { .list($0.map { __GesModelValues4f315fed5fcced65.value($0, stored: stored) }) }),
                 __GesModels4f315fed5fcced65.present(record.children, { .list($0.map { __GesModelValues4f315fed5fcced65.value($0, stored: stored) }) }),
+                __GesModels4f315fed5fcced65.present(record.initial, { $0.toValue() }),
+                __GesModels4f315fed5fcced65.present(record.path, { .text($0) }),
+                __GesModels4f315fed5fcced65.present(record.send, { .handler($0) }),
             ], UI_Node__Absentable)
         }
 
@@ -877,13 +881,15 @@ extension ViewsModel {
 
         static let UI_Variable__Fields = ["name", "type", "initial"]
 
-        static let UI_Variable__Absentable = [2]
+        static let UI_Variable__Canonical = ["initial", "name", "type"]
+
+        static let UI_Variable__Absentable = [0]
 
         static func value(_ record: UI_Variable, stored: Bool) -> GesValue {
-            present("UI_Variable", UI_Variable__Fields, [
+            present("UI_Variable", UI_Variable__Canonical, [
+                __GesModels4f315fed5fcced65.present(record.initial, { $0.toValue() }),
                 .text(record.name),
                 .type(record.type),
-                __GesModels4f315fed5fcced65.present(record.initial, { $0.toValue() }),
             ], UI_Variable__Absentable)
         }
 
@@ -951,14 +957,16 @@ extension ViewsModel {
 
         static let UI_View__Fields = ["source", "actions", "state", "body"]
 
-        static let UI_View__Absentable = [1, 2]
+        static let UI_View__Canonical = ["actions", "body", "source", "state"]
+
+        static let UI_View__Absentable = [0, 3]
 
         static func value(_ record: UI_View, stored: Bool) -> GesValue {
-            present("UI_View", UI_View__Fields, [
-                .type(record.source),
+            present("UI_View", UI_View__Canonical, [
                 __GesModels4f315fed5fcced65.present(record.actions, { $0.toValue() }),
-                __GesModels4f315fed5fcced65.present(record.state, { .list($0.map { __GesModelValues4f315fed5fcced65.value($0, stored: stored) }) }),
                 __GesModelValues4f315fed5fcced65.value(record.body, stored: stored),
+                .type(record.source),
+                __GesModels4f315fed5fcced65.present(record.state, { .list($0.map { __GesModelValues4f315fed5fcced65.value($0, stored: stored) }) }),
             ], UI_View__Absentable)
         }
 

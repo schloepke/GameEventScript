@@ -445,16 +445,19 @@ extension SharedView {
 
         static let BodyShape__Keys = BodyShape__Fields + ["span"]
 
+        static let BodyShape__Canonical = ["extent", "kind", "name", "size"]
+
+        static let BodyShape__CanonicalKeys = ["extent", "kind", "name", "size", "span"]
+
         static func value(_ record: BodyShape, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 4 : 5)
-            values.append(.text(record.name))
-            values.append(__GesModels0c83352c4a70fef2.tag(record.kind))
-            values.append(.float(record.size, unit: .meter))
-            values.append(__GesModelValues0c83352c4a70fef2.value(record.extent))
-            if stored { return .record(typeName: "BodyShape", keys: BodyShape__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.span), .meter))
-            return .record(typeName: "BodyShape", keys: BodyShape__Keys, values: values)
+            var values = [GesValue](repeating: .nothing, count: stored ? 4 : 5)
+            values[0] = __GesModelValues0c83352c4a70fef2.value(record.extent)
+            values[1] = __GesModels0c83352c4a70fef2.tag(record.kind)
+            values[2] = .text(record.name)
+            values[3] = .float(record.size, unit: .meter)
+            if stored { return .record(typeName: "BodyShape", keys: BodyShape__Canonical, values: values) }
+            values[4] = GesComputed.gesValue(GesComputed.read(record.span), .meter)
+            return .record(typeName: "BodyShape", keys: BodyShape__CanonicalKeys, values: values)
         }
 
         static func lazyValue(_ record: BodyShape) -> GesValue {
@@ -543,14 +546,16 @@ extension SharedView {
 
         static let EntityView__Fields = ["look", "weather", "map", "footprint"]
 
-        static let EntityView__Absentable = [1, 3]
+        static let EntityView__Canonical = ["footprint", "look", "map", "weather"]
+
+        static let EntityView__Absentable = [0, 3]
 
         static func value(_ record: EntityView, stored: Bool) -> GesValue {
-            present("EntityView", EntityView__Fields, [
-                __GesModelValues0c83352c4a70fef2.value(record.look, stored: stored),
-                __GesModels0c83352c4a70fef2.present(record.weather, { __GesModelValues0c83352c4a70fef2.value($0, stored: stored) }),
-                record.map.toValue(versioned: false),
+            present("EntityView", EntityView__Canonical, [
                 __GesModels0c83352c4a70fef2.present(record.footprint, { __GesModelValues0c83352c4a70fef2.value($0, stored: stored) }),
+                __GesModelValues0c83352c4a70fef2.value(record.look, stored: stored),
+                record.map.toValue(versioned: false),
+                __GesModels0c83352c4a70fef2.present(record.weather, { __GesModelValues0c83352c4a70fef2.value($0, stored: stored) }),
             ], EntityView__Absentable)
         }
 
@@ -627,18 +632,21 @@ extension SharedView {
 
         static let Footprint__Keys = Footprint__Fields + ["corner", "innerHalfLength", "innerHalfWidth", "reach"]
 
+        static let Footprint__Canonical = ["cornerRadius", "length", "width"]
+
+        static let Footprint__CanonicalKeys = ["corner", "cornerRadius", "innerHalfLength", "innerHalfWidth", "length", "reach", "width"]
+
         static func value(_ record: Footprint, stored: Bool) -> GesValue {
-            var values: [GesValue] = []
-            values.reserveCapacity(stored ? 3 : 7)
-            values.append(.float(record.length, unit: .meter))
-            values.append(.float(record.width, unit: .meter))
-            values.append(.float(record.cornerRadius, unit: .meter))
-            if stored { return .record(typeName: "Footprint", keys: Footprint__Fields, values: values) }
-            values.append(GesComputed.gesValue(GesComputed.read(record.corner), .meter))
-            values.append(GesComputed.gesValue(record.__innerHalfLength_(), .meter))
-            values.append(GesComputed.gesValue(record.__innerHalfWidth_(), .meter))
-            values.append(GesComputed.gesValue(record.__reach_(), .meter))
-            return .record(typeName: "Footprint", keys: Footprint__Keys, values: values)
+            var values = [GesValue](repeating: .nothing, count: stored ? 3 : 7)
+            values[stored ? 0 : 1] = .float(record.cornerRadius, unit: .meter)
+            values[stored ? 1 : 4] = .float(record.length, unit: .meter)
+            values[stored ? 2 : 6] = .float(record.width, unit: .meter)
+            if stored { return .record(typeName: "Footprint", keys: Footprint__Canonical, values: values) }
+            values[0] = GesComputed.gesValue(GesComputed.read(record.corner), .meter)
+            values[2] = GesComputed.gesValue(record.__innerHalfLength_(), .meter)
+            values[3] = GesComputed.gesValue(record.__innerHalfWidth_(), .meter)
+            values[5] = GesComputed.gesValue(record.__reach_(), .meter)
+            return .record(typeName: "Footprint", keys: Footprint__CanonicalKeys, values: values)
         }
 
         static func lazyValue(_ record: Footprint) -> GesValue {
@@ -712,14 +720,16 @@ extension SharedView {
 
         static let Weather__Fields = ["precipitation", "wind", "gusts", "heading"]
 
-        static let Weather__Absentable = [0, 3]
+        static let Weather__Canonical = ["gusts", "heading", "precipitation", "wind"]
+
+        static let Weather__Absentable = [1, 2]
 
         static func value(_ record: Weather, stored: Bool) -> GesValue {
-            present("Weather", Weather__Fields, [
-                __GesModels0c83352c4a70fef2.present(record.precipitation, { __GesModels0c83352c4a70fef2.tag($0) }),
-                .float(record.wind, unit: .meterPerSecond),
+            present("Weather", Weather__Canonical, [
                 .list(record.gusts.map { .float($0, unit: .meterPerSecond) }),
                 __GesModels0c83352c4a70fef2.present(record.heading, { __GesModelValues0c83352c4a70fef2.value($0) }),
+                __GesModels0c83352c4a70fef2.present(record.precipitation, { __GesModels0c83352c4a70fef2.tag($0) }),
+                .float(record.wind, unit: .meterPerSecond),
             ], Weather__Absentable)
         }
 

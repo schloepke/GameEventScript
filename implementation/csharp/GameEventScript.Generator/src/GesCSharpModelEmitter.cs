@@ -1249,8 +1249,8 @@ internal static partial class GesCSharpModelEmitter
         foreach (var alternative in value.Alternatives) Conversions(alternative, found);
     }
 
-    // The plain values of the models: a Record of each schema with its fields in declared order, as the value path decodes the
-    // bytes of a record, so that wire records read them and give them back.
+    // The plain values of the models: a Record of each schema with its fields, as the value path decodes the bytes of a record,
+    // so that wire records read them and give them back. An eager Record lists its fields in canonical order.
     private static void Values(GesSchemaPlanner.Code code, GesModelLayout layout, string name, string qualifier, string support, GesComputedEmitter computed)
     {
         code.Line("/// <summary>The plain GES values of the models of this file, as <see cref=\"GesSchemaValues\"/> reads and writes them.</summary>");
@@ -1292,38 +1292,77 @@ internal static partial class GesCSharpModelEmitter
             }
             else if (schema)
             {
-                // One statement per field, so that the pattern variables of optional fields stay apart.
+                // One statement per field, so that the pattern variables of optional fields stay apart. The values stand in canonical
+                // order, so that the runtime takes the keys without sorting them.
                 // A stored value leaves out the computed fields at every depth, as a store keeps the record.
                 var absentable = GesModelPlanner.Absentable(type, fields);
-                string Record(string keyList) => absentable.Count == 0
-                    ? $"GesValue.GesRecord({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values)"
-                    : $"Present({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values, {type.Name}Absentable)";
-                if (absentable.Count > 0)
+                var plainNames = fields.ConvertAll(field => field.Field.Name);
+                var plain = GesModelPlanner.CanonicalOrder(plainNames);
+                var plainAt = GesModelPlanner.Positions(plain);
+                var fullNames = new List<string>(plainNames);
+                foreach (var field in type.Computed) fullNames.Add(field.Name);
+                var full = GesModelPlanner.CanonicalOrder(fullNames);
+                var fullAt = GesModelPlanner.Positions(full);
+                var plainKeys = names;
+                if (!GesModelPlanner.Declared(plain))
                 {
-                    code.Line($"private static readonly int[] {type.Name}Absentable = {{ {string.Join(", ", absentable.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))} }};");
+                    plainKeys = type.Name + "__Canonical";
+                    code.Line($"private static readonly string[] {plainKeys} = {{ {string.Join(", ", System.Array.ConvertAll(plain, index => GesSchemaPlanner.Literal(plainNames[index], false)))} }};");
                     code.Blank();
                 }
+
+                var fullKeys = plainKeys;
+                if (type.Computed.Length > 0 && GesModelPlanner.Declared(full)) fullKeys = keys;
+                else if (type.Computed.Length > 0)
+                {
+                    fullKeys = type.Name + "__CanonicalKeys";
+                    code.Line($"private static readonly string[] {fullKeys} = {{ {string.Join(", ", System.Array.ConvertAll(full, index => GesSchemaPlanner.Literal(fullNames[index], false)))} }};");
+                    code.Blank();
+                }
+
+                var plainAbsent = GesModelPlanner.Positioned(absentable, plainAt);
+                var fullAbsent = GesModelPlanner.Positioned(absentable, fullAt);
+                var fullAbsentName = type.Name + "Absentable";
+                if (absentable.Count > 0)
+                {
+                    code.Line($"private static readonly int[] {type.Name}Absentable = {{ {string.Join(", ", plainAbsent.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))} }};");
+                    code.Blank();
+                    if (type.Computed.Length > 0 && string.Join(",", fullAbsent) != string.Join(",", plainAbsent))
+                    {
+                        fullAbsentName = type.Name + "__KeyAbsentable";
+                        code.Line($"private static readonly int[] {fullAbsentName} = {{ {string.Join(", ", fullAbsent.ConvertAll(index => index.ToString(CultureInfo.InvariantCulture)))} }};");
+                        code.Blank();
+                    }
+                }
+
+                string Record(string keyList, string absent) => absentable.Count == 0
+                    ? $"GesValue.GesRecord({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values)"
+                    : $"Present({GesSchemaPlanner.Literal(type.Declared, false)}, {keyList}, values, {absent})";
 
                 code.Line($"internal static GesValue Value({record} record, bool stored)");
                 code.Open("{");
                 var count = fields.Count.ToString(CultureInfo.InvariantCulture);
                 var total = (fields.Count + type.Computed.Length).ToString(CultureInfo.InvariantCulture);
                 code.Line(type.Computed.Length == 0 ? $"var values = new GesValue[{count}];" : $"var values = new GesValue[stored ? {count} : {total}];");
-                for (var index = 0; index < fields.Count; index++)
-                    code.Line($"values[{Depth(index)}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "stored")};");
+                for (var position = 0; position < fields.Count; position++)
+                {
+                    var index = plain[position];
+                    var target = type.Computed.Length == 0 || fullAt[index] == position ? Depth(position) : $"stored ? {Depth(position)} : {Depth(fullAt[index])}";
+                    code.Line($"values[{target}] = {Encode(fields[index].Value, type.Name, "record." + fields[index].Base, qualifier, support, plain: true, pattern: "value" + Depth(index) + "_", stored: "stored")};");
+                }
 
-                if (type.Computed.Length == 0) code.Line($"return {Record(names)};");
+                if (type.Computed.Length == 0) code.Line($"return {Record(plainKeys, type.Name + "Absentable")};");
                 else
                 {
-                    code.Line($"if (stored) return {Record(names)};");
+                    code.Line($"if (stored) return {Record(plainKeys, type.Name + "Absentable")};");
                     for (var index = 0; index < type.Computed.Length; index++)
                     {
                         var field = type.Computed[index];
                         var unit = UnitName(field.Kind == GesSchemaTypeKind.Quantity || field.IsSpatial ? field.Unit.ToTypeName() : "none");
-                        code.Line($"values[{Depth(fields.Count + index)}] = {computed.HelperName}.ToGesValue({computed.ValueOf("record", type.Name, field)}, {unit});");
+                        code.Line($"values[{Depth(fullAt[fields.Count + index])}] = {computed.HelperName}.ToGesValue({computed.ValueOf("record", type.Name, field)}, {unit});");
                     }
 
-                    code.Line($"return {Record(keys)};");
+                    code.Line($"return {Record(fullKeys, fullAbsentName)};");
                 }
 
                 code.Close();

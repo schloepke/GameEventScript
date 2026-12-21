@@ -573,13 +573,15 @@ struct Pair: Hashable, Sendable, Codable, GesModel {
 enum __GesModelValuesccffb4914c9f4f34 {
     static let Cell__Fields = ["level", "open", "kind", "slope", "marks"]
 
+    static let Cell__Canonical = ["kind", "level", "marks", "open", "slope"]
+
     static func value(_ record: Cell, stored: Bool) -> GesValue {
-        .record(typeName: "Cell", keys: Cell__Fields, values: [
-            .integer(Int64(record.level), unit: .none),
-            .boolean(record.`open`),
+        .record(typeName: "Cell", keys: Cell__Canonical, values: [
             __GesModelsccffb4914c9f4f34.tag(record.kind),
-            .percentage(record.slope),
+            .integer(Int64(record.level), unit: .none),
             __GesModelValuesccffb4914c9f4f34.value(record.marks),
+            .boolean(record.`open`),
+            .percentage(record.slope),
         ])
     }
 
@@ -658,20 +660,22 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let Grid__Fields = ["name", "cells", "pairs", "origin", "note", "reading", "labels", "depth", "rows", "offset"]
 
+    static let Grid__Canonical = ["cells", "depth", "labels", "name", "note", "offset", "origin", "pairs", "reading", "rows"]
+
     static let Grid__Absentable = [4]
 
     static func value(_ record: Grid, stored: Bool) -> GesValue {
-        present("Grid", Grid__Fields, [
-            .text(record.name),
+        present("Grid", Grid__Canonical, [
             .list(record.cells.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
-            .list(record.pairs.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
-            __GesModelValuesccffb4914c9f4f34.value(record.origin, stored: stored),
-            __GesModelsccffb4914c9f4f34.present(record.note, { .text($0) }),
-            __GesModelsccffb4914c9f4f34.present(record.reading, { __GesModelValuesccffb4914c9f4f34.value($0) }),
-            .list(record.labels.map { .text($0) }),
             .float(record.depth, unit: .meter),
-            .list(record.rows.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
+            .list(record.labels.map { .text($0) }),
+            .text(record.name),
+            __GesModelsccffb4914c9f4f34.present(record.note, { .text($0) }),
             __GesModelValuesccffb4914c9f4f34.value(record.offset, stored: stored),
+            __GesModelValuesccffb4914c9f4f34.value(record.origin, stored: stored),
+            .list(record.pairs.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
+            __GesModelsccffb4914c9f4f34.present(record.reading, { __GesModelValuesccffb4914c9f4f34.value($0) }),
+            .list(record.rows.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
         ], Grid__Absentable)
     }
 
@@ -803,10 +807,12 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let Grid_Row__Fields = ["index", "cells"]
 
+    static let Grid_Row__Canonical = ["cells", "index"]
+
     static func value(_ record: Grid_Row, stored: Bool) -> GesValue {
-        .record(typeName: "Grid_Row", keys: Grid_Row__Fields, values: [
-            .integer(Int64(record.index), unit: .none),
+        .record(typeName: "Grid_Row", keys: Grid_Row__Canonical, values: [
             .list(record.cells.map { __GesModelValuesccffb4914c9f4f34.value($0, stored: stored) }),
+            .integer(Int64(record.index), unit: .none),
         ])
     }
 
@@ -864,12 +870,14 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let Offset__Fields = ["delta", "gear", "lift", "kind"]
 
+    static let Offset__Canonical = ["delta", "gear", "kind", "lift"]
+
     static func value(_ record: Offset, stored: Bool) -> GesValue {
-        .record(typeName: "Offset", keys: Offset__Fields, values: [
+        .record(typeName: "Offset", keys: Offset__Canonical, values: [
             .integer(Int64(record.delta), unit: .none),
             .integer(Int64(record.gear), unit: .none),
-            .float(record.lift, unit: .meter),
             __GesModelsccffb4914c9f4f34.tag(record.kind),
+            .float(record.lift, unit: .meter),
         ])
     }
 
@@ -934,10 +942,12 @@ enum __GesModelValuesccffb4914c9f4f34 {
 
     static let Pair__Fields = ["low", "high"]
 
+    static let Pair__Canonical = ["high", "low"]
+
     static func value(_ record: Pair, stored: Bool) -> GesValue {
-        .record(typeName: "Pair", keys: Pair__Fields, values: [
-            __GesModelValuesccffb4914c9f4f34.value(record.low, stored: stored),
+        .record(typeName: "Pair", keys: Pair__Canonical, values: [
             __GesModelValuesccffb4914c9f4f34.value(record.high, stored: stored),
+            __GesModelValuesccffb4914c9f4f34.value(record.low, stored: stored),
         ])
     }
 

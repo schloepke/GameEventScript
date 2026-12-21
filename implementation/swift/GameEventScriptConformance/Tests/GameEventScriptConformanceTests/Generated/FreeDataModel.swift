@@ -320,16 +320,18 @@ extension FreeDataModel {
     enum __GesModelValuesde0f9d8828ecec6c {
         static let Program__Fields = ["script", "extra", "layers", "pick", "data", "args", "steps"]
 
-        static let Program__Absentable = [1]
+        static let Program__Canonical = ["args", "data", "extra", "layers", "pick", "script", "steps"]
+
+        static let Program__Absentable = [2]
 
         static func value(_ record: Program, stored: Bool) -> GesValue {
-            present("Program", Program__Fields, [
-                .text(record.script),
+            present("Program", Program__Canonical, [
+                record.args.toValue(),
+                record.data.toValue(),
                 __GesModelsde0f9d8828ecec6c.present(record.extra, { $0.toValue() }),
                 .list(record.layers.map { $0.toValue() }),
                 __GesModelValuesde0f9d8828ecec6c.value(record.pick),
-                record.data.toValue(),
-                record.args.toValue(),
+                .text(record.script),
                 .list(record.steps.map { .integer($0, unit: .none) }),
             ], Program__Absentable)
         }

@@ -359,6 +359,40 @@ internal static partial class GesModelPlanner
         return indexes;
     }
 
+    // The canonical order of the eager Record of a schema (Doctrine-2 R5), computed once at generation so that the runtime
+    // takes the keys without sorting: for each position the index of its name in names, by Unicode scalars.
+    internal static int[] CanonicalOrder(List<string> names)
+    {
+        var order = new int[names.Count];
+        for (var index = 0; index < order.Length; index++) order[index] = index;
+        System.Array.Sort(names.ToArray(), order, GesText.ScalarComparer);
+        return order;
+    }
+
+    // Whether the canonical order keeps the declared order.
+    internal static bool Declared(int[] order)
+    {
+        for (var index = 0; index < order.Length; index++)
+            if (order[index] != index) return false;
+        return true;
+    }
+
+    // For each index of a name its canonical position.
+    internal static int[] Positions(int[] order)
+    {
+        var positions = new int[order.Length];
+        for (var position = 0; position < order.Length; position++) positions[order[position]] = position;
+        return positions;
+    }
+
+    // The canonical positions of the given indexes in ascending order, as Present walks them.
+    internal static List<int> Positioned(List<int> indexes, int[] positions)
+    {
+        var result = indexes.ConvertAll(index => positions[index]);
+        result.Sort();
+        return result;
+    }
+
     // The indexes of a schema's fields that may give nothing although the schema keeps them in its GES value as a Nothing entry,
     // which a lazy Record cannot hold: a record whose such field gives nothing converts to the eager Record.
     internal static List<int> NothingEntries(GesModelType type, List<GesModelPlanField> fields)

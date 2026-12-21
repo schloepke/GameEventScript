@@ -231,6 +231,23 @@ enum GesModelPlanner {
         return fields.indices.filter { fields[$0].field.optional && !fields[$0].tag }
     }
 
+    // The canonical order of the eager Record of a schema (Doctrine-2 R5), computed once at generation so that the runtime
+    // takes the keys without sorting: for each position the index of its name in names, by Unicode scalars.
+    static func canonicalOrder(_ names: [String]) -> [Int] { names.indices.sorted { GesText.scalarLess(names[$0], names[$1]) } }
+
+    // Whether the canonical order keeps the declared order.
+    static func declared(_ order: [Int]) -> Bool { order.indices.allSatisfy { order[$0] == $0 } }
+
+    // For each index of a name its canonical position.
+    static func positions(_ order: [Int]) -> [Int] {
+        var positions = [Int](repeating: 0, count: order.count)
+        for position in order.indices { positions[order[position]] = position }
+        return positions
+    }
+
+    // The canonical positions of the given indexes in ascending order, as present walks them.
+    static func positioned(_ indexes: [Int], _ positions: [Int]) -> [Int] { indexes.map { positions[$0] }.sorted() }
+
     // The indexes of a schema's fields that may give nothing although the schema keeps them in its GES value as a Nothing entry,
     // which a lazy Record cannot hold: a record whose such field gives nothing converts to the eager Record.
     static func nothingEntries(_ type: GesModelType, _ fields: [GesModelPlanField]) -> [Int] {

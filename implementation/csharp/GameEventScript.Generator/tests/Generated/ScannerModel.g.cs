@@ -2912,17 +2912,21 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
 
         private static readonly string[] HeatStateKeys = { "temperature", "limit", "ambient", "flow", "margin", "overheated" };
 
+        private static readonly string[] HeatState__Canonical = { "ambient", "flow", "limit", "temperature" };
+
+        private static readonly string[] HeatState__CanonicalKeys = { "ambient", "flow", "limit", "margin", "overheated", "temperature" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Scanner.Model.HeatState record, bool stored)
         {
             var values = new GesValue[stored ? 4 : 6];
-            values[0] = GesValue.GesFloat(record.Temperature, GesQuantityUnit.UnitKelvin);
-            values[1] = GesValue.GesFloat(record.Limit, GesQuantityUnit.UnitKelvin);
-            values[2] = GesValue.GesFloat(record.Ambient, GesQuantityUnit.UnitKelvin);
-            values[3] = GesValue.GesFloat(record.Flow, GesQuantityUnit.UnitWatt);
-            if (stored) return GesValue.GesRecord("HeatState", HeatStateFields, values);
-            values[4] = GesComputed.ToGesValue(GesComputed.Read(record.Margin), GesQuantityUnit.UnitKelvin);
-            values[5] = GesComputed.ToGesValue(GesComputed.Read(record.Overheated), GesQuantityUnit.UnitNone);
-            return GesValue.GesRecord("HeatState", HeatStateKeys, values);
+            values[0] = GesValue.GesFloat(record.Ambient, GesQuantityUnit.UnitKelvin);
+            values[1] = GesValue.GesFloat(record.Flow, GesQuantityUnit.UnitWatt);
+            values[2] = GesValue.GesFloat(record.Limit, GesQuantityUnit.UnitKelvin);
+            values[stored ? 3 : 5] = GesValue.GesFloat(record.Temperature, GesQuantityUnit.UnitKelvin);
+            if (stored) return GesValue.GesRecord("HeatState", HeatState__Canonical, values);
+            values[3] = GesComputed.ToGesValue(GesComputed.Read(record.Margin), GesQuantityUnit.UnitKelvin);
+            values[4] = GesComputed.ToGesValue(GesComputed.Read(record.Overheated), GesQuantityUnit.UnitNone);
+            return GesValue.GesRecord("HeatState", HeatState__CanonicalKeys, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Scanner.Model.HeatState record)
@@ -3012,15 +3016,17 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
 
         private static readonly string[] PartDefinitionFields = { "name", "mass", "range", "cost", "slots" };
 
+        private static readonly string[] PartDefinition__Canonical = { "cost", "mass", "name", "range", "slots" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Scanner.Model.PartDefinition record, bool stored)
         {
             var values = new GesValue[5];
-            values[0] = GesValue.GesText(record.Name);
+            values[0] = GesValue.GesInteger(record.Cost, GesQuantityUnit.UnitNone);
             values[1] = GesValue.GesFloat(record.Mass, GesQuantityUnit.UnitKilogram);
-            values[2] = GesValue.GesFloat(record.Range, GesQuantityUnit.UnitMeter);
-            values[3] = GesValue.GesInteger(record.Cost, GesQuantityUnit.UnitNone);
+            values[2] = GesValue.GesText(record.Name);
+            values[3] = GesValue.GesFloat(record.Range, GesQuantityUnit.UnitMeter);
             values[4] = GesValue.GesInteger(record.Slots, GesQuantityUnit.UnitNone);
-            return GesValue.GesRecord("PartDefinition", PartDefinitionFields, values);
+            return GesValue.GesRecord("PartDefinition", PartDefinition__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Scanner.Model.PartDefinition record) => GesValue.GesRecord(new PartDefinition__Source(record));
@@ -3104,38 +3110,40 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
 
         private static readonly string[] PartViewFields = { "key", "name", "kind", "mount", "groups", "primary", "facing", "heat", "scanner", "wear", "drain", "supply", "battery", "weapon", "turret", "shield", "proximity", "listener", "controller", "journal", "readings", "contacts", "signals", "queue", "aim", "definition" };
 
-        private static readonly int[] PartViewAbsentable = { 1, 3, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24 };
+        private static readonly string[] PartView__Canonical = { "aim", "battery", "contacts", "controller", "definition", "drain", "facing", "groups", "heat", "journal", "key", "kind", "listener", "mount", "name", "primary", "proximity", "queue", "readings", "scanner", "shield", "signals", "supply", "turret", "weapon", "wear" };
+
+        private static readonly int[] PartViewAbsentable = { 0, 1, 2, 3, 5, 6, 8, 9, 12, 13, 14, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Scanner.Model.PartView record, bool stored)
         {
             var values = new GesValue[26];
-            values[0] = GesValue.GesText(record.Key);
-            values[1] = record.Name is { } value1_0 ? GesValue.GesText(value1_0) : GesValue.GesNothing();
-            values[2] = __GesModels28d100524ec1ac72.Tag(record.Kind);
-            values[3] = record.Mount is { } value3_0 ? __GesModels28d100524ec1ac72.Tag(value3_0) : GesValue.GesNothing();
-            values[4] = __GesModels28d100524ec1ac72.List(record.Groups, x0 => __GesModels28d100524ec1ac72.Tag(x0));
-            values[5] = GesValue.GesBoolean(record.Primary);
+            values[0] = record.Aim is { } value24_0 ? value24_0.ToValue(false) : GesValue.GesNothing();
+            values[1] = record.Battery is { } value12_0 ? value12_0.ToValue(false) : GesValue.GesNothing();
+            values[2] = record.Contacts is { } value21_0 ? value21_0.ToValue(false) : GesValue.GesNothing();
+            values[3] = record.Controller is { } value18_0 ? value18_0.ToValue(false) : GesValue.GesNothing();
+            values[4] = record.Definition.ToValue(false);
+            values[5] = record.Drain is { } value10_0 ? value10_0.ToValue(false) : GesValue.GesNothing();
             values[6] = record.Facing is { } value6_0 ? GesValue.GesFloat(value6_0, GesQuantityUnit.UnitDegree) : GesValue.GesNothing();
-            values[7] = record.Heat is { } value7_0 ? value7_0.ToValue(false) : GesValue.GesNothing();
-            values[8] = record.Scanner is { } value8_0 ? value8_0.ToValue(false) : GesValue.GesNothing();
-            values[9] = record.Wear is { } value9_0 ? value9_0.ToValue(false) : GesValue.GesNothing();
-            values[10] = record.Drain is { } value10_0 ? value10_0.ToValue(false) : GesValue.GesNothing();
-            values[11] = record.Supply is { } value11_0 ? value11_0.ToValue(false) : GesValue.GesNothing();
-            values[12] = record.Battery is { } value12_0 ? value12_0.ToValue(false) : GesValue.GesNothing();
-            values[13] = record.Weapon is { } value13_0 ? value13_0.ToValue(false) : GesValue.GesNothing();
-            values[14] = record.Turret is { } value14_0 ? value14_0.ToValue(false) : GesValue.GesNothing();
-            values[15] = record.Shield is { } value15_0 ? value15_0.ToValue(false) : GesValue.GesNothing();
+            values[7] = __GesModels28d100524ec1ac72.List(record.Groups, x0 => __GesModels28d100524ec1ac72.Tag(x0));
+            values[8] = record.Heat is { } value7_0 ? value7_0.ToValue(false) : GesValue.GesNothing();
+            values[9] = record.Journal is { } value19_0 ? value19_0.ToValue(false) : GesValue.GesNothing();
+            values[10] = GesValue.GesText(record.Key);
+            values[11] = __GesModels28d100524ec1ac72.Tag(record.Kind);
+            values[12] = record.Listener is { } value17_0 ? value17_0.ToValue(false) : GesValue.GesNothing();
+            values[13] = record.Mount is { } value3_0 ? __GesModels28d100524ec1ac72.Tag(value3_0) : GesValue.GesNothing();
+            values[14] = record.Name is { } value1_0 ? GesValue.GesText(value1_0) : GesValue.GesNothing();
+            values[15] = GesValue.GesBoolean(record.Primary);
             values[16] = record.Proximity is { } value16_0 ? value16_0.ToValue(false) : GesValue.GesNothing();
-            values[17] = record.Listener is { } value17_0 ? value17_0.ToValue(false) : GesValue.GesNothing();
-            values[18] = record.Controller is { } value18_0 ? value18_0.ToValue(false) : GesValue.GesNothing();
-            values[19] = record.Journal is { } value19_0 ? value19_0.ToValue(false) : GesValue.GesNothing();
-            values[20] = record.Readings is { } value20_0 ? value20_0.ToValue(false) : GesValue.GesNothing();
-            values[21] = record.Contacts is { } value21_0 ? value21_0.ToValue(false) : GesValue.GesNothing();
-            values[22] = record.Signals is { } value22_0 ? value22_0.ToValue(false) : GesValue.GesNothing();
-            values[23] = record.Queue is { } value23_0 ? value23_0.ToValue(false) : GesValue.GesNothing();
-            values[24] = record.Aim is { } value24_0 ? value24_0.ToValue(false) : GesValue.GesNothing();
-            values[25] = record.Definition.ToValue(false);
-            return Present("PartView", PartViewFields, values, PartViewAbsentable);
+            values[17] = record.Queue is { } value23_0 ? value23_0.ToValue(false) : GesValue.GesNothing();
+            values[18] = record.Readings is { } value20_0 ? value20_0.ToValue(false) : GesValue.GesNothing();
+            values[19] = record.Scanner is { } value8_0 ? value8_0.ToValue(false) : GesValue.GesNothing();
+            values[20] = record.Shield is { } value15_0 ? value15_0.ToValue(false) : GesValue.GesNothing();
+            values[21] = record.Signals is { } value22_0 ? value22_0.ToValue(false) : GesValue.GesNothing();
+            values[22] = record.Supply is { } value11_0 ? value11_0.ToValue(false) : GesValue.GesNothing();
+            values[23] = record.Turret is { } value14_0 ? value14_0.ToValue(false) : GesValue.GesNothing();
+            values[24] = record.Weapon is { } value13_0 ? value13_0.ToValue(false) : GesValue.GesNothing();
+            values[25] = record.Wear is { } value9_0 ? value9_0.ToValue(false) : GesValue.GesNothing();
+            return Present("PartView", PartView__Canonical, values, PartViewAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Scanner.Model.PartView record) => GesValue.GesRecord(new PartView__Source(record));
@@ -3368,29 +3376,31 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
 
         private static readonly string[] ScannerStateFields = { "bearing", "angle", "distance", "revision", "sweep", "found", "time", "rotor", "placed", "travel", "clockwise", "phase", "arc", "window", "blind", "seed", "origin", "located", "pause" };
 
+        private static readonly string[] ScannerState__Canonical = { "angle", "arc", "bearing", "blind", "clockwise", "distance", "found", "located", "origin", "pause", "phase", "placed", "revision", "rotor", "seed", "sweep", "time", "travel", "window" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerState record, bool stored)
         {
             var values = new GesValue[19];
-            values[0] = GesValue.GesFloat(record.Bearing, GesQuantityUnit.UnitDegree);
-            values[1] = GesValue.GesFloat(record.Angle, GesQuantityUnit.UnitDegree);
-            values[2] = GesValue.GesFloat(record.Distance, GesQuantityUnit.UnitMeter);
-            values[3] = GesValue.GesInteger(record.Revision, GesQuantityUnit.UnitNone);
-            values[4] = GesValue.GesInteger(record.Sweep, GesQuantityUnit.UnitNone);
-            values[5] = GesValue.GesInteger(record.Found, GesQuantityUnit.UnitNone);
-            values[6] = GesValue.GesFloat(record.Time, GesQuantityUnit.UnitSecond);
-            values[7] = GesValue.GesFloat(record.Rotor, GesQuantityUnit.UnitDegree);
-            values[8] = GesValue.GesBoolean(record.Placed);
-            values[9] = GesValue.GesFloat(record.Travel, GesQuantityUnit.UnitDegree);
-            values[10] = GesValue.GesBoolean(record.Clockwise);
-            values[11] = GesValue.GesFloat(record.Phase, GesQuantityUnit.UnitDegree);
-            values[12] = GesValue.GesFloat(record.Arc, GesQuantityUnit.UnitDegree);
-            values[13] = GesValue.GesInteger(record.Window, GesQuantityUnit.UnitNone);
-            values[14] = GesValue.GesBoolean(record.Blind);
-            values[15] = GesValue.GesInteger(record.Seed, GesQuantityUnit.UnitNone);
-            values[16] = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
-            values[17] = GesValue.GesBoolean(record.Located);
-            values[18] = __GesModels28d100524ec1ac72.Tag(record.Pause);
-            return GesValue.GesRecord("ScannerState", ScannerStateFields, values);
+            values[0] = GesValue.GesFloat(record.Angle, GesQuantityUnit.UnitDegree);
+            values[1] = GesValue.GesFloat(record.Arc, GesQuantityUnit.UnitDegree);
+            values[2] = GesValue.GesFloat(record.Bearing, GesQuantityUnit.UnitDegree);
+            values[3] = GesValue.GesBoolean(record.Blind);
+            values[4] = GesValue.GesBoolean(record.Clockwise);
+            values[5] = GesValue.GesFloat(record.Distance, GesQuantityUnit.UnitMeter);
+            values[6] = GesValue.GesInteger(record.Found, GesQuantityUnit.UnitNone);
+            values[7] = GesValue.GesBoolean(record.Located);
+            values[8] = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
+            values[9] = __GesModels28d100524ec1ac72.Tag(record.Pause);
+            values[10] = GesValue.GesFloat(record.Phase, GesQuantityUnit.UnitDegree);
+            values[11] = GesValue.GesBoolean(record.Placed);
+            values[12] = GesValue.GesInteger(record.Revision, GesQuantityUnit.UnitNone);
+            values[13] = GesValue.GesFloat(record.Rotor, GesQuantityUnit.UnitDegree);
+            values[14] = GesValue.GesInteger(record.Seed, GesQuantityUnit.UnitNone);
+            values[15] = GesValue.GesInteger(record.Sweep, GesQuantityUnit.UnitNone);
+            values[16] = GesValue.GesFloat(record.Time, GesQuantityUnit.UnitSecond);
+            values[17] = GesValue.GesFloat(record.Travel, GesQuantityUnit.UnitDegree);
+            values[18] = GesValue.GesInteger(record.Window, GesQuantityUnit.UnitNone);
+            return GesValue.GesRecord("ScannerState", ScannerState__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerState record) => GesValue.GesRecord(new ScannerState__Source(record));
@@ -3576,13 +3586,15 @@ namespace GameEventScript.Tests.Generator.Scanner.Model
 
         private static readonly string[] ScannerSweepFields = { "bearing", "angle", "origin" };
 
+        private static readonly string[] ScannerSweep__Canonical = { "angle", "bearing", "origin" };
+
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerSweep record, bool stored)
         {
             var values = new GesValue[3];
-            values[0] = GesValue.GesFloat(record.Bearing, GesQuantityUnit.UnitDegree);
-            values[1] = GesValue.GesFloat(record.Angle, GesQuantityUnit.UnitDegree);
+            values[0] = GesValue.GesFloat(record.Angle, GesQuantityUnit.UnitDegree);
+            values[1] = GesValue.GesFloat(record.Bearing, GesQuantityUnit.UnitDegree);
             values[2] = record.Origin.ToValue(GesQuantityUnit.UnitMeter);
-            return GesValue.GesRecord("ScannerSweep", ScannerSweepFields, values);
+            return GesValue.GesRecord("ScannerSweep", ScannerSweep__Canonical, values);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Scanner.Model.ScannerSweep record) => GesValue.GesRecord(new ScannerSweep__Source(record));

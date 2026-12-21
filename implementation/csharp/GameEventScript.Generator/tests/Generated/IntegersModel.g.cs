@@ -692,21 +692,23 @@ namespace GameEventScript.Tests.Generator.Integers.Model
     {
         private static readonly string[] CountsFields = { "full", "above", "below", "unbounded", "maybe", "small", "large", "narrow", "wide" };
 
+        private static readonly string[] Counts__Canonical = { "above", "below", "full", "large", "maybe", "narrow", "small", "unbounded", "wide" };
+
         private static readonly int[] CountsAbsentable = { 4 };
 
         internal static GesValue Value(global::GameEventScript.Tests.Generator.Integers.Model.Counts record, bool stored)
         {
             var values = new GesValue[9];
-            values[0] = GesValue.GesInteger(record.Full, GesQuantityUnit.UnitNone);
-            values[1] = GesValue.GesInteger(record.Above, GesQuantityUnit.UnitNone);
-            values[2] = GesValue.GesInteger(record.Below, GesQuantityUnit.UnitNone);
-            values[3] = GesValue.GesInteger(record.Unbounded, GesQuantityUnit.UnitNone);
+            values[0] = GesValue.GesInteger(record.Above, GesQuantityUnit.UnitNone);
+            values[1] = GesValue.GesInteger(record.Below, GesQuantityUnit.UnitNone);
+            values[2] = GesValue.GesInteger(record.Full, GesQuantityUnit.UnitNone);
+            values[3] = __GesModels9148ff68226d4428.List(record.Large, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
             values[4] = record.Maybe is { } value4_0 ? GesValue.GesInteger(value4_0, GesQuantityUnit.UnitNone) : GesValue.GesNothing();
-            values[5] = __GesModels9148ff68226d4428.List(record.Small, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[6] = __GesModels9148ff68226d4428.List(record.Large, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            values[7] = __GesModels9148ff68226d4428.HandleMap(record.Narrow, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[5] = __GesModels9148ff68226d4428.HandleMap(record.Narrow, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[6] = __GesModels9148ff68226d4428.List(record.Small, x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
+            values[7] = GesValue.GesInteger(record.Unbounded, GesQuantityUnit.UnitNone);
             values[8] = __GesModels9148ff68226d4428.HandleMap(record.Wide, k0 => k0.ToValue(false), x0 => GesValue.GesInteger(x0, GesQuantityUnit.UnitNone));
-            return Present("Counts", CountsFields, values, CountsAbsentable);
+            return Present("Counts", Counts__Canonical, values, CountsAbsentable);
         }
 
         internal static GesValue LazyValue(global::GameEventScript.Tests.Generator.Integers.Model.Counts record) => GesValue.GesRecord(new Counts__Source(record));

@@ -109,15 +109,17 @@ extension FillsModel {
     enum __GesModelValues18c87126382f0aed {
         static let Gear__Fields = ["weapons", "ranks", "marks", "flags", "levels", "scales", "names"]
 
+        static let Gear__Canonical = ["flags", "levels", "marks", "names", "ranks", "scales", "weapons"]
+
         static func value(_ record: Gear, stored: Bool) -> GesValue {
-            .record(typeName: "Gear", keys: Gear__Fields, values: [
-                .list(record.weapons.map { __GesModels18c87126382f0aed.tag($0) }),
-                .list(record.ranks.map { __GesModels18c87126382f0aed.tag($0) }),
-                .list(record.marks.map { __GesModels18c87126382f0aed.tag($0) }),
+            .record(typeName: "Gear", keys: Gear__Canonical, values: [
                 .list(record.flags.map { .boolean($0) }),
                 .list(record.levels.map { .integer(Int64($0), unit: .none) }),
-                .list(record.scales.map { .float($0, unit: .none) }),
+                .list(record.marks.map { __GesModels18c87126382f0aed.tag($0) }),
                 .list(record.names.map { .text($0) }),
+                .list(record.ranks.map { __GesModels18c87126382f0aed.tag($0) }),
+                .list(record.scales.map { .float($0, unit: .none) }),
+                .list(record.weapons.map { __GesModels18c87126382f0aed.tag($0) }),
             ])
         }
 

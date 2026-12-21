@@ -17,6 +17,9 @@ public final class GesHandleBinding {
     // Whether the resolver keeps several views, each read through itself (specs/HostRuntime.md#several-views).
     let hasViews: Bool
 
+    // The type's name, which the VM compares without touching the type, whose reference count lives in a side table.
+    let typeName: String
+
     /// Creates a binding.
     /// - Parameters:
     ///   - type: The handle type.
@@ -28,6 +31,7 @@ public final class GesHandleBinding {
         self.resolver = resolver
         self.kind = kind
         hasViews = resolver.hasViews
+        typeName = type.name
     }
 }
 
@@ -343,7 +347,7 @@ public enum GesHandleStates {
     // keeps it as it is; with model checks the host checks its stored value like a Record answer instead.
     private static func modelState(_ type: GesHandleType, _ projection: GesSchema?, _ model: any GesModel, _ symbol: Symbol, checks: Bool) throws -> (GesResolvedDeclaration, GesValue) {
         let named = Swift.type(of: model)
-        guard let declaration = answerDeclaration(type, projection, named.schemaName), declaration.schema?.hash == named.schemaHash else {
+        guard let declaration = answerDeclaration(type, projection, named.schemaName), declaration.schemaHash == named.schemaHash else {
             throw fault(GesDiagnosticCodes.runtimeInvalidHandleState, "The model answering \(symbol) is no \(expected(type, projection)) model of this schema set.", symbol)
         }
         if checks { return try checkedRecord(type, projection, model.toStoredValue(), symbol, derive: true) }

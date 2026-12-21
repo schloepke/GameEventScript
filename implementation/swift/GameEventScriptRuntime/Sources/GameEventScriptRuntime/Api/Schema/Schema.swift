@@ -562,6 +562,7 @@ public final class GesSchema: @unchecked Sendable {
         try GesSchemaCanonical.reach(declaration, &declarations, &reached)
         parameters = reached.keys.sorted(by: GesText.scalarLess).map { GesSchemaParameterInfo(name: $0, kind: reached[$0]!.kind, unit: reached[$0]!.unit) }
         hash = GesSchemaCanonical.hash(try GesSchemaCanonical.form(declaration))
+        declaration.schemaHash = hash
         fields = declaration.fields.map(GesSchemaFieldInfo.init)
         computedFields = declaration.computed.map(GesSchemaComputedFieldInfo.init)
         constants = declaration.lets.map(GesSchemaConstantInfo.init)

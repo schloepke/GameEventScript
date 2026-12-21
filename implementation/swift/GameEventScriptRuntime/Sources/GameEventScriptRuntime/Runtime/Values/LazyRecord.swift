@@ -18,15 +18,17 @@ final class GesLazyRecord: GesValue.Payload {
     // Kept fields; nil until read, Nothing for an absent field.
     private var cells: [GesValue?]?
     // The lazy Records whose fields hold this one, or that this one projects. A build charges the first running target among
-    // this Record and all its holders, transitively. Weak, because a holder keeps this Record in its cells; a projected Record
-    // keeps its parent through its source. Declared beside the 32-bit count, so both take the 16 bytes of two words.
+    // this Record and all its holders, transitively. Unowned and unsafe, because a holder keeps this Record in its cells and
+    // removes itself in its deinit, and a projected Record keeps its parent through its source; a weak link would give every
+    // holder a side table, whose slow retains and releases cost a quarter of a read of nested model values (Doctrine-2, R6).
+    // Declared beside the 32-bit count, so both take the 16 bytes of two words.
     private var holders = Holders.none
     private let presentCount: Int32
     // The budget of the host that last delivered this Record to a handler; the budget holds no value, so this forms no cycle.
     private var target: GesRuntimeBudget?
 
     private struct Holder {
-        weak var record: GesLazyRecord?
+        unowned(unsafe) let record: GesLazyRecord
     }
 
     private enum Holders {
@@ -41,6 +43,16 @@ final class GesLazyRecord: GesValue.Payload {
         presentCount = Int32(count)
     }
 
+    // The Records this one holds outlive it only through other references, so it leaves their holders: the walk over its kept
+    // nested cells finds exactly the Records `adopt` found, since the cells never change once kept. A shape without nested
+    // fields reads none at creation, so it skips the walk.
+    deinit {
+        guard shape.readsAtCreation, let cells else { return }
+        for index in cells.indices where shape.fieldKinds[index] == .nested {
+            if let cell = cells[index] { leave(cell, 0) }
+        }
+    }
+
     // The number of present fields, as the source reports it.
     var count: Int { Int(presentCount) }
 
@@ -50,9 +62,14 @@ final class GesLazyRecord: GesValue.Payload {
     // nested field holds a handle. Reads exactly the fields the shape reads at creation.
     func word() -> UInt64 {
         guard shape.readsAtCreation else { return 1 }
-        var fields: [GesValue] = []
-        for (index, kind) in shape.fieldKinds.enumerated() where kind == .handle || kind == .nested { fields.append(readField(index)) }
-        return UInt64(bitPattern: GesValue.containerDepth(fields))
+        var deepest: Int64 = 0
+        var handles = false
+        for (index, kind) in shape.fieldKinds.enumerated() where kind == .handle || kind == .nested {
+            let field = readField(index)
+            deepest = max(deepest, field.nestingDepth)
+            if field.mayHoldHandle { handles = true }
+        }
+        return UInt64(bitPattern: deepest + 1) | (handles ? GesValue.holdsHandleBit : 0)
     }
 
     // One field by declared index, Nothing when absent: plain and handle fields from the source, the others kept.
@@ -97,7 +114,27 @@ final class GesLazyRecord: GesValue.Payload {
         }
     }
 
-    // Makes a new Record charge the targets of `parent`, as a projection of `parent` does.
+    // Removes this Record from the holders of the lazy Records a kept nested value holds, the walk of `adopt`.
+    private func leave(_ value: GesValue, _ depth: Int) {
+        if depth > Self.adoptDepth { return }
+        switch value.kind {
+        case .record:
+            if let child = value.lazyRecord {
+                child.removeHolder(self)
+            } else {
+                for field in value.asMap!.values { leave(field, depth + 1) }
+            }
+        case .list:
+            for item in value.asList { leave(item, depth + 1) }
+        case .map:
+            for entry in value.asMap!.values { leave(entry, depth + 1) }
+        default:
+            break
+        }
+    }
+
+    // Makes a new Record charge the targets of `parent`, as a projection of `parent` does. The new Record's source keeps
+    // `parent`, so the link stays valid while the new Record lives.
     func chargeTo(_ parent: GesLazyRecord) { addHolder(parent) }
 
     // Adds a Record that holds this one, unless it already does or the link would close a cycle.
@@ -117,9 +154,24 @@ final class GesLazyRecord: GesValue.Payload {
         case .none:
             holders = .one(Holder(record: holder))
         case .one(let existing):
-            holders = existing.record == nil ? .one(Holder(record: holder)) : .several([existing, Holder(record: holder)])
+            holders = .several([existing, Holder(record: holder)])
         case .several(let existing):
             holders = .several(existing + [Holder(record: holder)])
+        }
+    }
+
+    // Removes a holder that is being freed; it is called from the holder's deinit only.
+    private func removeHolder(_ holder: GesLazyRecord) {
+        switch holders {
+        case .none:
+            return
+        case .one(let existing):
+            if existing.record === holder { holders = .none }
+        case .several(var list):
+            guard let index = list.firstIndex(where: { $0.record === holder }) else { return }
+            holders = .none
+            list.remove(at: index)
+            holders = list.count == 1 ? .one(list[0]) : .several(list)
         }
     }
 
@@ -133,12 +185,12 @@ final class GesLazyRecord: GesValue.Payload {
             case .none:
                 return false
             case .one(let holder):
-                guard let next = holder.record else { return false }
+                let next = holder.record
                 if next === record { return true }
                 current = next
             case .several(let list):
                 for holder in list {
-                    guard let held = holder.record else { continue }
+                    let held = holder.record
                     if held === record || held.reaches(record, &visits) { return true }
                 }
                 return false
@@ -163,11 +215,10 @@ final class GesLazyRecord: GesValue.Payload {
             case .none:
                 return false
             case .one(let holder):
-                guard let next = holder.record else { return false }
-                current = next
+                current = holder.record
             case .several(let list):
                 for holder in list {
-                    if let held = holder.record, charge(held, fields, &visits) { return true }
+                    if charge(holder.record, fields, &visits) { return true }
                 }
                 return false
             }

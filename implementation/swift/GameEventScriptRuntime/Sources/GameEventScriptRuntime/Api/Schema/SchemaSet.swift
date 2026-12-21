@@ -697,6 +697,9 @@ final class GesResolvedDeclaration {
     var isFiltered: Bool { filter != nil || source?.isFiltered == true }
     // The public description, which exists once all declarations are resolved. It holds this declaration, so this side is weak.
     weak var schema: GesSchema?
+    // The schema hash of the public description, kept here because the description lives only as long as its set or a
+    // schema that refers to it: a host checks model answers by it after the caller dropped the set.
+    var schemaHash: UInt64 = 0
 
     init(kind: GesSchemaKind, name: String, offset: Int, scope: GesFileScope, syntax: GesSchemaDeclarationSyntax, tags: [String]) {
         self.kind = kind

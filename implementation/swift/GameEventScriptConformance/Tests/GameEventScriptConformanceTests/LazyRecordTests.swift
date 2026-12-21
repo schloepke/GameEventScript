@@ -106,6 +106,67 @@ final class LazyRecordTests: XCTestCase {
         withExtendedLifetime(first) {}
     }
 
+    // A holder links itself to the lazy Records it holds without a reference and leaves them when it is freed (Doctrine-2, R6):
+    // a child that outlives its holders charges a later holder or itself, and walking its holders touches no freed one. A map
+    // is charged once, so each check takes a child of its own. Address Sanitizer reports a missed removal as a use after free.
+    func testANestedLazyRecordOutlivesItsHolders() throws {
+        let held = try GesValue.record(CountingSource())
+        let alone = try GesValue.record(CountingSource())
+        // Read by two holders each, one directly, one through a List; all four are freed.
+        do {
+            for child in [held, alone] {
+                let first = try squad(child)
+                let second = try squad(.list([child, .integer(1)]))
+                XCTAssertEqual(first["leader"].length, 3)
+                XCTAssertEqual(second["leader"].length, 2)
+            }
+        }
+        let script = "on Show(squad) { emit Out(text: squad.leader as :Text) }"
+        let later = try host(script, maxExecutionSteps: 5)
+        try show(later, squad(held))
+        XCTAssertEqual(try later.runToCompletion().state, .runtimeLimitReached)
+
+        let whole = "on Show(squad) { emit Out(text: squad as :Text) }"
+        let eager = try host(whole, maxExecutionSteps: 5)
+        try show(eager, .record(typeName: "Contact", [("label", .text("rock"))]))
+        XCTAssertEqual(try eager.runToCompletion().state, .completed)
+        let itself = try host(whole, maxExecutionSteps: 5)
+        try show(itself, alone)
+        XCTAssertEqual(try itself.runToCompletion().state, .runtimeLimitReached)
+    }
+
+    // A chain of holders whose top is freed: the middle one leaves it, and a new top above it pays for the bottom Record.
+    func testAChainOfLazyRecordsChargesANewTopAfterTheOldOneIsFreed() throws {
+        let script = "on Show(squad) { emit Out(text: squad.leader.leader as :Text) }"
+        let eager = try host(script, maxExecutionSteps: 6)
+        try show(eager, squad(squad(.record(typeName: "Contact", [("label", .text("rock"))]))))
+        XCTAssertEqual(try eager.runToCompletion().state, .completed)
+
+        let child = try GesValue.record(CountingSource())
+        let middle = try squad(child)
+        do {
+            let top = try squad(middle)
+            XCTAssertEqual(top["leader"]["leader"].length, 3)
+        }
+        let lazy = try host(script, maxExecutionSteps: 6)
+        try show(lazy, squad(middle))
+        XCTAssertEqual(try lazy.runToCompletion().state, .runtimeLimitReached)
+    }
+
+    // Many holders of one child, some freed from the front, the middle and the end: the walk over the live ones finds the
+    // delivered holder.
+    func testAChildWithManyHoldersChargesALiveOne() throws {
+        let child = try GesValue.record(CountingSource())
+        var holders: [GesValue] = try (0..<8).map { _ in try squad(child) }
+        for holder in holders { XCTAssertEqual(holder["leader"].length, 3) }
+        holders.remove(at: 3)
+        holders.remove(at: 0)
+        holders.removeLast()
+        let shared = try host("on Show(squad) { emit Out(text: squad.leader as :Text) }", maxExecutionSteps: 5)
+        try show(shared, holders[2])
+        XCTAssertEqual(try shared.runToCompletion().state, .runtimeLimitReached)
+    }
+
     private static let squadShape = try! GesRecordShape(typeName: "Squad", fieldNames: ["leader"], fieldKinds: [.nested])
 
     private final class SquadSource: GesRecordSource {

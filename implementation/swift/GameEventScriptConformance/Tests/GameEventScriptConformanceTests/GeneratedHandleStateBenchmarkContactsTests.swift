@@ -19,19 +19,20 @@ extension GeneratedHandleStateBenchmarkTests {
     // Upper bounds of the allocations per tick by each row. A benchmark that allocates less lowers its bound in the same change.
     // Nested model records and the records of Lists are lazy Records of their own (Doctrine-2 phase A); as eager Records they
     // allocated 30 times for the nested field, 34.8 for the count, 55 as text, 202 for the count and `:min` through the parts
-    // and 101 for the message.
+    // and 101 for the message. Before phase B (holders without weak links, `[:count]` and the nesting word without temporary
+    // arrays) the rows allocated 19, 15.7, 34.7, 46, 1, 107, 107, 53 and 54 times.
     private static let contactBounds: [String: Double] = [
         "empty handler": 0,
         "empty, handle parameters": 0,
-        "nested field": 19,
-        "list count": 16,
-        "both": 35,
-        "nested as :Text": 46,
-        "both, unchanged": 1,
-        "parts → contacts count": 107,
-        "parts → contacts :min": 107,
-        "message, empty handler": 53,
-        "message :min": 54,
+        "nested field": 14,
+        "list count": 13,
+        "both": 27,
+        "nested as :Text": 41,
+        "both, unchanged": 0,
+        "parts → contacts count": 87,
+        "parts → contacts :min": 88,
+        "message, empty handler": 45,
+        "message :min": 46,
     ]
 
     private static let contactParameters = "readings as @Readings, passive as @Passive, bot as @Bot"
@@ -159,16 +160,15 @@ extension GeneratedHandleStateBenchmarkTests {
         return Sample(microseconds: Double(total.nanoseconds) / ticks / 1000, allocations: Double(total.allocations) / ticks, bytes: Double(total.bytes) / ticks)
     }
 
-    // The fixture's schema set, read once and kept: the declarations of a schema set refer to its public schemas weakly, and a
-    // host checks a model answer against the public schema of the state, so the set has to outlive the hosts.
-    static let contactSet: GesSchemaSet = {
+    // The fixture's schema set, read anew for every host; the host keeps working after the set is dropped.
+    static func contactSet() throws -> GesSchemaSet {
         let fixture = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../../../conformance/fixtures/SchemaGeneration/contacts.gess").standardizedFileURL
-        return try! GesSchemaSet(parsing: String(contentsOf: fixture, encoding: .utf8))
-    }()
+        return try GesSchemaSet(parsing: String(contentsOf: fixture, encoding: .utf8))
+    }
 
     // A ready host that loads the script with the fixture's handle types, every type with a state resolved by one resolver.
     static func contactHost(_ script: String) throws -> (GameEventScriptHost, ContactResolver, Out) {
-        let set = contactSet
+        let set = try contactSet()
         let resolver = try ContactResolver()
         let builder = GameEventScriptHost.makeBuilder()
         for type in set.handleTypes where type.hasState { try builder.withHandleResolver(resolver, for: type) }

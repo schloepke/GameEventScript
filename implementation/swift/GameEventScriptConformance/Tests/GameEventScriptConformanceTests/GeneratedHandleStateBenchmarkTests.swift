@@ -32,7 +32,7 @@ final class GeneratedHandleStateBenchmarkTests: XCTestCase {
         "2 fields": 4,
         "19 fields": 4,
         "as :Text": 26,
-        "projection field": 11,
+        "projection field": 10,
         "part → scanner field": 4,
         "computed field": 3,
         "hash(#ges) field": 7,

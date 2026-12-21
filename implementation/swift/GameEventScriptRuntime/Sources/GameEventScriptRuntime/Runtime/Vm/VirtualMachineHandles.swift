@@ -203,7 +203,7 @@ extension GesVirtualMachine {
     // The binding of the handle's type; the last one found is kept for the reads that follow, of its Program.
     private func handleBinding(_ handle: GesHandle) -> GesHandleBinding? {
         let program = linked!
-        if let last = lastBinding, lastBindingProgram === program, last.type.name == handle.typeName { return last }
+        if let last = lastBinding, lastBindingProgram === program, GesText.scalarEqual(last.typeName, handle.typeName) { return last }
         guard let binding = program.handleResolvers?[handle.typeName] else { return nil }
         lastBindingProgram = program
         lastBinding = binding

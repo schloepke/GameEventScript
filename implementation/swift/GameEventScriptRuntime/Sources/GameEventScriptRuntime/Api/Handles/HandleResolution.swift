@@ -271,8 +271,13 @@ public final class GesHandleResolveCall {
 
     // A call is used serially, by one resolver invocation at a time, so its fields need no exclusivity checks.
     @exclusivity(unchecked) private var currentHandle: GesHandle?
-    @exclusivity(unchecked) private var currentHandleType: GesHandleType?
-    @exclusivity(unchecked) private var currentProjection: GesSchema?
+    // The type and projection of the current invocation, without retaining them: the host's binding, or the caller of a batch,
+    // keeps them for the invocation, and a weak link of the schema set gives both a side table, whose retains are slow
+    // (Doctrine-2, R7). A call that native code creates keeps them in the two owned fields below instead.
+    @exclusivity(unchecked) private unowned(unsafe) var currentHandleType: GesHandleType?
+    @exclusivity(unchecked) private unowned(unsafe) var currentProjection: GesSchema?
+    private var ownedHandleType: GesHandleType?
+    private var ownedProjection: GesSchema?
     @exclusivity(unchecked) private var currentParty = 0
     @exclusivity(unchecked) private var repeated = false
     @exclusivity(unchecked) private var currentHeldVersion = GesValue.nothing
@@ -310,6 +315,8 @@ public final class GesHandleResolveCall {
     ///   - partyValues: The party values of the reading party, a Map from name to value
     ///     ([party values](https://gameeventscript.org/docs/reference/network/#party-values)); Nothing passes an empty Map.
     public init(handle: GesHandle, handleType: GesHandleType, projection: GesSchema? = nil, party: Int = 0, heldVersion: GesValue = .nothing, partyValues: GesValue = .nothing) {
+        ownedHandleType = handleType
+        ownedProjection = projection
         begin(handle, handleType, projection, party, heldVersion: heldVersion, partyValues: partyValues)
     }
 

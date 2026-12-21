@@ -129,9 +129,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   costs 312 instead of 1,672 bytes in C# (0.58 instead of 1.39 µs) and 4 instead of 12 allocations in Swift (2.1 instead of
   6.8 µs). A whole use of a nested lazy Record (`as :Text`, equality, storing it) costs one step per declared field of that
   record, once; field reads cost nothing. Reading one field of a nested 16-field record of a state with a new revision per
-  tick now costs 1,656 instead of 3,624 bytes in C# (0.53 instead of 1.84 µs) and 19 instead of 30 allocations in Swift
-  (2.6 instead of 8.1 µs); counting a List of eight such records reached through a Map of part handles costs 12,072 instead
-  of 27,816 bytes in C# (2.4 instead of 12.2 µs) and 107 instead of 202 allocations in Swift (10.6 instead of 56.3 µs).
+  tick now costs 1,656 instead of 3,624 bytes in C# (0.53 instead of 1.84 µs) and 14 instead of 30 allocations in Swift
+  (1.8 instead of 8.1 µs); counting a List of eight such records reached through a Map of part handles costs 12,072 instead
+  of 27,816 bytes in C# (2.4 instead of 12.2 µs) and 87 instead of 202 allocations in Swift (7.8 instead of 56.3 µs).
   Regenerate checked-in models.
 - Lazy message arguments (specs/Schemas.md#lazy-model-values): a generated model message or set passes each model record
   an argument holds, directly, optionally or as a List element, as a lazy Record over a generated source
@@ -140,7 +140,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   once (`GesMessageSignature.CreateMessage`, Swift `makeMessage`); closed tags convert through one checked Tag value per
   case. `init(message:)` and `FromMessage` take such a Record back without reading a map (Swift returns the held copy,
   C# a new model of the snapshot). Messages equal, hash and serialize as before. Building and queueing the 16-field
-  `Sensed` message now costs about 0.45 µs and 760 bytes in C# (eager before: 0.9 µs, 2,636 bytes) and 0.8 µs and 9.5
+  `Sensed` message now costs about 0.45 µs and 760 bytes in C# (eager before: 0.9 µs, 2,636 bytes) and 0.7 µs and 8.5
   allocations in Swift (3.75 µs, 23.5); reading all fields still allocates nothing. Generated code now needs the runtime
   of this release; regenerate checked-in models.
 - Message derivation (specs/PublicApi.md#message-derivation): `GesMessageTags` holds delivery tags checked once
@@ -151,7 +151,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   checked tags. Derived messages equal, hash and serialize like messages created the ordinary way, and lazy Record
   arguments stay lazy. Deriving a delivery from a two-argument message allocates 352 bytes in C# (712 through
   `Create`) and 4 allocations in Swift (9); building the 16-field `Sensed` message from a held signature costs 0.31 µs
-  and 784 bytes in C# (lazy through `Create` 0.39 µs, 1,256 bytes) and 0.85 µs and 10.5 allocations in Swift (1.45 µs,
+  and 784 bytes in C# (lazy through `Create` 0.39 µs, 1,256 bytes) and 0.8 µs and 9.5 allocations in Swift (1.45 µs,
   16.5).
 - Lazy Records (specs/PublicApi.md#lazy-records): `GesValue.GesRecord(IGesRecordSource)` (Swift
   `GesValue.record(_: any GesRecordSource)`) creates a Record whose fields an immutable source reads on demand, described

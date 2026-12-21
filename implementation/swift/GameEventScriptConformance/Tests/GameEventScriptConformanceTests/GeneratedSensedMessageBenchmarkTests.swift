@@ -22,8 +22,8 @@ final class GeneratedSensedMessageBenchmarkTests: XCTestCase {
     // Upper bounds of the allocations per message. A benchmark that allocates less lowers its bound in the same change.
     private static let eagerBuildAllocations = 24.0
     private static let externalBuildAllocations = 11.0
-    private static let generatedBuildAllocations = 10.0
-    private static let preparedBuildAllocations = 11.0
+    private static let generatedBuildAllocations = 9.0
+    private static let preparedBuildAllocations = 10.0
     private static let lazyTextDeliveryAllocations = 24.0
     private static let eagerTextDeliveryAllocations = 22.0
     private static let externalReadThreeDeliveryAllocations = 1.0

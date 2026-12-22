@@ -6,7 +6,9 @@
 // written in fragments, then keeps it with the packet that carried its last fragment until the peer acknowledges that
 // packet; a datagram transport keeps each message until all its bytes are acknowledged, sends new fragments at a cursor
 // and resends lost ranges first. A bulk queue numbers its transfers when
-// they are queued and keeps a cancelled transfer as a placeholder until its cancel is sent in queue order.
+// they are queued and keeps a cancelled transfer as a placeholder until its cancel is sent in queue order. Its fields
+// check no exclusivity at run time, a measurable part of a store push: no access spans another one of the same field,
+// because the bodies that receive the bytes never use the queue.
 final class GesNetworkSendQueue {
     // The most messages a datagram transport has started and still holds.
     static let maximumStarted = 8192
@@ -14,35 +16,35 @@ final class GesNetworkSendQueue {
     // The most reliable messages that wait to be sent, so that empty messages cannot grow the queue without bound.
     static let maximumReliable = 65536
 
-    private var bytes: [UInt8] = []
-    private var head = 0
-    private var tail = 0
-    private var routes = [Int](repeating: 0, count: 8)
-    private var starts = [Int](repeating: 0, count: 8)
-    private var lengths = [Int](repeating: 0, count: 8)
-    private var numbers = [Int](repeating: 0, count: 8)
-    private var ids = [UInt16](repeating: 0, count: 8)
-    private var acknowledged = [Int](repeating: 0, count: 8)
-    private var done = [Bool](repeating: false, count: 8)
-    private var cancelled = [Bool](repeating: false, count: 8)
-    private var codes = [String](repeating: "", count: 8)
-    private var packets = [Int64](repeating: 0, count: 8)
-    private var first = 0
-    private(set) var count = 0
-    private var firstSerial: Int64 = 0
+    @exclusivity(unchecked) private var bytes: [UInt8] = []
+    @exclusivity(unchecked) private var head = 0
+    @exclusivity(unchecked) private var tail = 0
+    @exclusivity(unchecked) private var routes = [Int](repeating: 0, count: 8)
+    @exclusivity(unchecked) private var starts = [Int](repeating: 0, count: 8)
+    @exclusivity(unchecked) private var lengths = [Int](repeating: 0, count: 8)
+    @exclusivity(unchecked) private var numbers = [Int](repeating: 0, count: 8)
+    @exclusivity(unchecked) private var ids = [UInt16](repeating: 0, count: 8)
+    @exclusivity(unchecked) private var acknowledged = [Int](repeating: 0, count: 8)
+    @exclusivity(unchecked) private var done = [Bool](repeating: false, count: 8)
+    @exclusivity(unchecked) private var cancelled = [Bool](repeating: false, count: 8)
+    @exclusivity(unchecked) private var codes = [String](repeating: "", count: 8)
+    @exclusivity(unchecked) private var packets = [Int64](repeating: 0, count: 8)
+    @exclusivity(unchecked) private var first = 0
+    @exclusivity(unchecked) private(set) var count = 0
+    @exclusivity(unchecked) private var firstSerial: Int64 = 0
 
     // On a stream or message transport: the messages, counted from the head, that are completely written and wait for
     // the acknowledgement of their last packet, and the send state of the message after them.
-    var written = 0
-    var started = false
-    var offset = 0
-    var id: UInt16 = 0
+    @exclusivity(unchecked) var written = 0
+    @exclusivity(unchecked) var started = false
+    @exclusivity(unchecked) var offset = 0
+    @exclusivity(unchecked) var id: UInt16 = 0
 
     // On a datagram transport: the message, counted from the head, whose new fragments are sent next, whether it is
     // started, its offset, and the ranges of lost fragments to resend first.
-    var cursor = 0
-    var cursorStarted = false
-    var cursorOffset = 0
+    @exclusivity(unchecked) var cursor = 0
+    @exclusivity(unchecked) var cursorStarted = false
+    @exclusivity(unchecked) var cursorOffset = 0
     let lost = GesNetworkRanges()
 
     // Whether the ids were assigned when the messages were queued.

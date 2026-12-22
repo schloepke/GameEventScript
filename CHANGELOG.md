@@ -10,6 +10,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 
 ## Unreleased
 
+### Performance
+- Swift writes store frames and queues messages without a run-time exclusivity check per access and copies Text ids at once: a
+  written entry costs about a sixth, a queued message likewise. An owner's push of few changed entries to many connections
+  takes less time; bytes and behavior are unchanged.
+
 ## [0.7.0] — 2026-12-21
 
 This release lets scripts work with objects that live outside a Program and share them over the network. Handles such

@@ -357,6 +357,44 @@ final class NetworkPushBenchmarkTests: XCTestCase {
         #endif
     }
 
+    // The wire buffer and the send queue alone: one entry of a page of 64 with a Text id, its version hash, revision and delta,
+    // and one queued message. Neither allocates once warm.
+    func testStoreFrameWriting() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            let buffer = GesWireBuffer()
+            let hash = [UInt8](repeating: 7, count: 32)
+            let delta = [UInt8](repeating: 9, count: 24)
+            let ids = (0..<Self.entries).map { "bot-alpha-\($0)" }
+            let page = try time(5000, Self.entries) {
+                buffer.clear()
+                for id in ids {
+                    buffer.writeByte(0)
+                    buffer.writeText(id)
+                    buffer.writeByte(2)
+                    buffer.writeByte(1)
+                    buffer.writeBytes(hash)
+                    buffer.writeByte(1)
+                    buffer.writeZigzag(123_456)
+                    buffer.writeVarint(UInt64(delta.count))
+                    buffer.writeBytes(delta)
+                }
+            }
+            XCTAssertEqual(buffer.length, ids.reduce(0) { $0 + 65 + $1.utf8.count })
+            let queue = GesNetworkSendQueue()
+            let message = try time(5000, Self.entries) {
+                delta.withUnsafeBytes { payload in
+                    for _ in 0..<Self.entries { queue.enqueue(1, payload) }
+                }
+                queue.clear()
+            }
+            print("Store frame writing (Swift):\npage entry \(page)\nqueued message \(message)")
+            XCTAssertTrue(page.contains(" 0.0 allocations") && message.contains(" 0.0 allocations"), "\(page); \(message)")
+        #endif
+    }
+
     private func format(_ value: Double, _ digits: Int) -> String {
         let scale = Double([1, 10, 100, 1000][digits])
         return "\((value * scale).rounded() / scale)"

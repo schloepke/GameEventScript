@@ -86,10 +86,13 @@ public struct GesEntryRead {
 /// A growable byte buffer for store frames.
 @_spi(Network)
 public final class GesWireBuffer {
+    // The fields check no exclusivity at run time, which cost more than the writes themselves: every access is a single read or
+    // write, or one copy that touches no other field.
+
     /// The written bytes; only the first ``length`` are valid.
-    public private(set) var bytes: [UInt8]
+    @exclusivity(unchecked) public private(set) var bytes: [UInt8]
     /// The number of written bytes.
-    public private(set) var length = 0
+    @exclusivity(unchecked) public private(set) var length = 0
 
     /// Creates a buffer.
     /// - Parameter capacity: The initial capacity, at least 16.
@@ -120,13 +123,14 @@ public final class GesWireBuffer {
     public func writeVarint(_ value: UInt64) {
         ensure(10)
         var rest = value
+        var position = length
         while rest >= 0x80 {
-            bytes[length] = UInt8(truncatingIfNeeded: rest | 0x80)
-            length += 1
+            bytes[position] = UInt8(truncatingIfNeeded: rest | 0x80)
+            position += 1
             rest >>= 7
         }
-        bytes[length] = UInt8(truncatingIfNeeded: rest)
-        length += 1
+        bytes[position] = UInt8(truncatingIfNeeded: rest)
+        length = position + 1
     }
 
     /// Appends a zigzag varint.
@@ -169,8 +173,11 @@ public final class GesWireBuffer {
     /// Appends a Text as its UTF-8 byte count and bytes.
     /// - Parameter text: The Text.
     public func writeText(_ text: String) {
-        writeVarint(UInt64(text.utf8.count))
-        writeBytes(text.utf8)
+        var text = text
+        text.withUTF8 {
+            writeVarint(UInt64($0.count))
+            write(UnsafeRawBufferPointer($0))
+        }
     }
 
     private func ensure(_ count: Int) {

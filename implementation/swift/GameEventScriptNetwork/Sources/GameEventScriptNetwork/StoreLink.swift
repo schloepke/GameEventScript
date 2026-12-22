@@ -60,7 +60,8 @@ final class GesNetworkStoreLink {
 
     // Owner: the resolver of the type and the party it answers for; nil until own.
     var binding: GesHandleBinding?
-    var party = 0
+    // Plain values check no exclusivity at run time, as in GesNetworkConnection.
+    @exclusivity(unchecked) var party = 0
 
     // Owner: the leases that are the source of a lease type's store; nil for every other store.
     var leases: GesNetworkLeaseSession?
@@ -91,7 +92,7 @@ final class GesNetworkStoreLink {
     // count of the store-wide ones, and the other targets, which an end marks stale and the next push round rebuilds once, unless
     // the ended target was the last one added.
     private var coveredTargets: [GesSubscriptionTarget] = []
-    private var storeSubscribers = 0
+    @exclusivity(unchecked) private var storeSubscribers = 0
     private var targetsStale = false
 
     var coversStore: Bool { storeSubscribers > 0 }
@@ -157,7 +158,7 @@ final class GesNetworkStoreLink {
 
     // Owner: requests that wait for room in the send queue, in arrival order.
     var deferred: [[UInt8]] = []
-    var deferredHead = 0
+    @exclusivity(unchecked) var deferredHead = 0
 
     // Receiver: the cache, replaced by a new store on each change.
     var cache: GesStore

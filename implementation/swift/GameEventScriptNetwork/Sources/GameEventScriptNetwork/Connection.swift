@@ -29,7 +29,9 @@ public final class GesNetworkConnection {
     /// The state of the connection. A server connection whose client resumed an earlier session reports the state of that
     /// session, which its transport now carries (specs/Network.md#resuming).
     public var state: GesNetworkState { forward == nil ? ownState : resumeTarget?.ownState ?? .closed }
-    var ownState: GesNetworkState
+    // The plain values that every push round and idle transmit read check no exclusivity at run time: each access is a single
+    // read or write. Collections and references keep the check, since a resolver may call back into the connection.
+    @exclusivity(unchecked) var ownState: GesNetworkState
     /// The current time in microseconds.
     public internal(set) var now: Int64
     /// The smoothed round-trip time in microseconds; -1 before the first sample.
@@ -104,7 +106,7 @@ public final class GesNetworkConnection {
     var partyMap = GesNetworkConnection.noPartyValues.asMap!
     let ruleScope = GesSchemaValues.StateScope()
     // How deep resolvers of this connection's stores are running: a party change from inside one is a usage error.
-    var resolverDepth = 0
+    @exclusivity(unchecked) var resolverDepth = 0
     // Whether a party change re-tests what the other side holds: an entry held at the same content hash takes the version
     // the resolver now answered.
     var retesting = false
@@ -121,25 +123,25 @@ public final class GesNetworkConnection {
     var sightLeases: [GesHandle] = []
     var rootsShown: [Bool] = []
     // The hash of the party values, which groups the connections of a push round (specs/Network.md#push-work).
-    var partyHash = GesNetworkConnection.noPartyValues.asMap!.hashValue
+    @exclusivity(unchecked) var partyHash = GesNetworkConnection.noPartyValues.asMap!.hashValue
     var storeChanges: [GesEntryChange] = []
     var storeIdentities: [GesHandle] = []
     // The entries of the applied store that the last apply evicted, in identity order, for its update event.
     var storeEvicted: [GesStoreRemoval] = []
-    var storeCount = 0
+    @exclusivity(unchecked) var storeCount = 0
     // While a send queues its companion state, the changes of what the receiver holds, so that a send whose message and
     // frames do not fit the send queue can take them back (sendState).
     var stateUndo: [(link: GesNetworkStoreLink, holding: GesNetworkHeld, held: Bool, encoding: GesNetworkEncoding, answer: GesValue)] = []
     var sendingState = false
 
     var token: [UInt8]
-    var helloSent = false
+    @exclusivity(unchecked) var helloSent = false
 
     // Reconnecting (specs/Network.md#reconnecting): whether the client end reconnects this connection, set once before the
     // first transmission; whether the suspended connection has no transport, so it sends nothing, times nothing out and
     // ignores the end of the transport until the end attaches the next one; and the drop that suspended it.
     var reconnects = false
-    var detached = false
+    @exclusivity(unchecked) var detached = false
     var dropCode = ""
     var dropDetail = ""
     var dropByPeer = false
@@ -179,10 +181,10 @@ public final class GesNetworkConnection {
     // Receiver: the change requests sent and not yet answered, by the store index of their first operation, in send order.
     // A new session after a reconnect answers them #unreachable.
     var openChanges: [(store: Int, transaction: Int64)] = []
-    var welcomePending = false
+    @exclusivity(unchecked) var welcomePending = false
     var peerPacketLimit = GesNetworkWire.minimumPacketBytes
 
-    var closePending = false
+    @exclusivity(unchecked) var closePending = false
     var closeCode = ""
     var closeDetail: [UInt8] = []
     var closeCause = ""
@@ -290,7 +292,7 @@ public final class GesNetworkConnection {
     var encrypted = false
     // This side sends sealed packets: from the server's welcome or the client's reading of it on.
     var sealing = false
-    var retryPending = false
+    @exclusivity(unchecked) var retryPending = false
     var retryAccepted = false
     // The hello the client holds is sealed; its next one needs a fresh ephemeral key.
     var helloSealed = false

@@ -9,14 +9,17 @@ struct GesMessageQueue {
     private var head = 0
     private(set) var count = 0
 
-    mutating func enqueue(_ value: GesPendingMessage) {
+    // Moves the entry into the queue: an entry holds several references, and a copy would retain each of them.
+    mutating func enqueue(_ value: consuming GesPendingMessage) {
         if count == items.count {
             var expanded = [GesPendingMessage?](repeating: nil, count: max(1, items.count * 2))
-            for index in 0..<count { expanded[index] = items[(head + index) % items.count] }
+            for index in 0..<count { expanded[index] = items[(head + index) % items.count].take() }
             items = expanded
             head = 0
         }
-        items[(head + count) % items.count] = value
+        var slot = head + count
+        if slot >= items.count { slot -= items.count }
+        items[slot] = consume value
         count += 1
     }
 
@@ -64,11 +67,12 @@ struct GesMessageQueue {
 
     private static func keeps(_ item: GesPendingMessage, discardingOutputsFrom id: Int64) -> Bool { item.initializationOutputID != id && item.hasRecipients }
 
+    // Moves the oldest entry out; its slot keeps no reference.
     mutating func dequeue() -> GesPendingMessage? {
         if count == 0 { return nil }
-        let item = items[head]
-        items[head] = nil
-        head = (head + 1) % items.count
+        let item = items[head].take()
+        head += 1
+        if head == items.count { head = 0 }
         count -= 1
         return item
     }

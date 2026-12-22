@@ -43,7 +43,8 @@ public final class GesContext {
     var wallMilliseconds: Int64 { host!.readWallClock() }
 
     var runtimeObserver: (any GesRuntimeObserver)? { observer }
-    lazy var budget = GesRuntimeBudget(context: self)
+    // Created with the context, which it refers to without retaining it. Set once, so a read needs no exclusivity check.
+    @exclusivity(unchecked) private(set) var budget: GesRuntimeBudget!
 
     init(host: GameEventScriptHost, random: GesRandomGenerator, limits: GesRuntimeLimits, extensions: (any GesExtensionRegistry)?, observer: (any GesRuntimeObserver)?) {
         self.host = host
@@ -51,6 +52,7 @@ public final class GesContext {
         runtimeLimits = limits
         extensionRegistry = extensions ?? GesEmptyExtensionRegistry()
         self.observer = observer
+        budget = GesRuntimeBudget(context: self)
     }
 
     /// Number of queued messages, or zero if the owning host no longer exists.

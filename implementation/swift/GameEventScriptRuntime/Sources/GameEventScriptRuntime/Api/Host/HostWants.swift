@@ -72,7 +72,7 @@ extension GameEventScriptHost {
         wantsRevision = handlerRevision
     }
 
-    private func addWants(_ entries: [GesSubscriptionEntry]) {
+    private func addWants(_ entries: ContiguousArray<GesSubscriptionEntry>) {
         for entry in entries {
             let name = entry.signature.name
             if let want = wantsIndex[name] {
@@ -87,7 +87,7 @@ extension GameEventScriptHost {
 
     // The registrations of one message name: whether one of them takes any tags, else the distinct tag filters.
     final class GesWantEntry {
-        private var filtered: [GesSubscriptionEntry] = []
+        private var filtered: ContiguousArray<GesSubscriptionEntry> = []
         private(set) var acceptsAll = false
 
         func add(_ entry: GesSubscriptionEntry) {

@@ -15,12 +15,16 @@ public final class GameEventScriptHost {
     // Whether the active handler already reported a runtime error; its random-scope cleanup is then expected recovery.
     @exclusivity(unchecked) private var activeHandlerFailed = false
     @exclusivity(unchecked) private var delayed = GesDelayedQueue()
-    // Host-local send IDs start at 1; 0 reports a send without an ID.
-    private var lastSendID: Int64 = 0
+    // Host-local send IDs start at 1; 0 reports a send without an ID. This and the other plain values marked below are read or
+    // written at once, never across a call out of the host, so they need no exclusivity check at run time.
+    @exclusivity(unchecked) private var lastSendID: Int64 = 0
     private let sink: (any GesPublishSink)?
-    private(set) lazy var context = GesContext(host: self, random: random, limits: limits, extensions: extensions, observer: observer)
-    private(set) var exact: [String: [GesSubscriptionEntry]] = [:]
-    private(set) var byName: [String: [GesSubscriptionEntry]] = [:]
+    // Created with the host, which it refers to weakly. Set once, so a read needs no exclusivity check.
+    @exclusivity(unchecked) private(set) var context: GesContext!
+    // The registrations dispatch captures. Contiguous arrays, because a plain array of objects checks at every element whether
+    // it wraps an NSArray, which a message for many handlers pays for each of them.
+    private(set) var exact: [String: ContiguousArray<GesSubscriptionEntry>] = [:]
+    private(set) var byName: [String: ContiguousArray<GesSubscriptionEntry>] = [:]
     // The registrations by message name for wants, rebuilt by the first wants after handlerRevision changed
     // (HostWants.swift).
     var wantsIndex: [String: GesWantEntry] = [:]
@@ -41,7 +45,7 @@ public final class GameEventScriptHost {
     @exclusivity(unchecked) private(set) var activeHandler: GesSubscriptionEntry?
     @exclusivity(unchecked) private(set) var scriptActive = false
     @exclusivity(unchecked) private var startupQueue = GesMessageQueue(capacity: 0)
-    private var startupResult: GesStartResult?
+    @exclusivity(unchecked) private var startupResult: GesStartResult?
     private var initializationFailure: GesStartResult?
     @exclusivity(unchecked) private var initializationOpcodes = 0
     @exclusivity(unchecked) private var initializationEmits = 0
@@ -96,7 +100,7 @@ public final class GameEventScriptHost {
     // The wall clock that `:host.now()` reads, the system's by default, and its reading for the running logical message, which the
     // first call takes (specs/HostRuntime.md#wall-clock).
     var wallClock: any GesWallClock = GesSystemWallClock()
-    private var wallReading: Int64?
+    @exclusivity(unchecked) private var wallReading: Int64?
 
     func readWallClock() -> Int64 {
         if let wallReading { return wallReading }
@@ -141,10 +145,12 @@ public final class GameEventScriptHost {
     // (specs/HostRuntime.md#resolved-arguments).
     private var heldRoutes: [(route: HeldRoute, messages: [HeldMessage])] = []
     private var heldUnrouted: [HeldMessage] = []
+    // Whether any handler registered since the host was built marks an argument `resolved`. Without one no message is ever held.
+    @exclusivity(unchecked) private var anyResolving = false
     @exclusivity(unchecked) private var heldCount = 0
     @exclusivity(unchecked) fileprivate var heldArrived = false
     private lazy var heldWaiter = HeldWaiter(host: self)
-    private var resolvingEntries: [GesSubscriptionEntry] = []
+    private var resolvingEntries: ContiguousArray<GesSubscriptionEntry> = []
     private var heldAsks: [(binding: GesHandleBinding, handle: GesHandle)] = []
     private lazy var heldBatch = GesHandleResolveBatch()
     private lazy var heldCall = GesHandleResolveCall()
@@ -184,6 +190,7 @@ public final class GameEventScriptHost {
         compensationImages.maxImages = limits.maxCompensationImages
         handleResolvers[GesHandleType.transactionTypeName] = GesHandleBinding(type: .transaction, resolver: storage.log)
         handleResolvers[GesHandleType.conflictTypeName] = GesHandleBinding(type: .conflict, resolver: storage.conflicts)
+        context = GesContext(host: self, random: random, limits: limits, extensions: extensions, observer: observer)
     }
 
     /// Creates mutable configuration for independent hosts; equivalent to `GesHostBuilder()`.
@@ -272,7 +279,7 @@ public final class GameEventScriptHost {
         let id = try registrationID()
         linked.profiler = profiler?.createProgramProfiler(program)
         let instance = GesProgramInstance(host: self, id: id, linked: linked)
-        var initialization: [GesSubscriptionEntry] = []
+        var initialization: ContiguousArray<GesSubscriptionEntry> = []
         for handler in linked.handlers {
             let entry = GesSubscriptionEntry(
                 signature: handler.signature,
@@ -295,7 +302,8 @@ public final class GameEventScriptHost {
         if !initialization.isEmpty {
             let message = GameEventScriptMessage(normalizedName: "initialization", arguments: .empty, signatureId: "initialization()", normalizedTags: [])
             lastSendID += 1
-            instance.initialization = initialization.sorted(by: GesSubscriptionEntry.precedes)
+            initialization.sort(by: GesSubscriptionEntry.precedes)
+            instance.initialization = initialization
             let pending = GesPendingMessage(message: message, exact: instance.initialization!, names: [], id: lastSendID, initialization: instance)
             idleSinceMicroseconds = nil
             if isReady { queue.enqueue(pending) } else { startupQueue.enqueue(pending) }
@@ -495,6 +503,9 @@ public final class GameEventScriptHost {
         diagnostic = nil
         var remaining = opcodeBudget
         var limitReached = false
+        // Held for the frame, so that no use below retains them again.
+        let context: GesContext = context
+        let handlerBudget: GesRuntimeBudget = context.budget
         // A handler that resumes sees the leases of this frame.
         if active != nil && !leases.isEmpty { advanceLeases() }
         while remaining > 0 {
@@ -525,14 +536,15 @@ public final class GameEventScriptHost {
                 initializationDiagnostic = nil
             }
             if scriptActive {
+                let vm = vm!
                 executingScript = true
-                let executed = vm!.runSlice(context: context, budget: remaining)
+                let executed = vm.runSlice(context: context, budget: remaining)
                 executingScript = false
                 opcodes += executed
                 if initializationInstance != nil { initializationOpcodes += executed }
                 remaining -= executed
-                if context.budget.isExhausted {
-                    vm!.reset()
+                if handlerBudget.isExhausted {
+                    vm.reset()
                     completeHandler()
                     failInitialization(.runtimeLimitReached)
                     limitReached = true
@@ -540,14 +552,14 @@ public final class GameEventScriptHost {
                 }
                 if let fault = pendingFault {
                     pendingFault = nil
-                    if vm!.error == nil { record(fault.diagnostic) }
-                } else if vm!.processing {
+                    if vm.error == nil { record(fault.diagnostic) }
+                } else if vm.processing {
                     break
                 }
-                if let error = vm!.error { record(error) }
-                vm!.reset()
+                if let error = vm.error { record(error) }
+                vm.reset()
                 completeHandler()
-                if initializationInstance != nil && context.budget.isExhausted {
+                if initializationInstance != nil && handlerBudget.isExhausted {
                     failInitialization(.runtimeLimitReached)
                     limitReached = true
                     break
@@ -586,26 +598,27 @@ public final class GameEventScriptHost {
                     record(fault.diagnostic)
                 }
                 completeHandler()
-                if context.budget.isExhausted {
+                if handlerBudget.isExhausted {
                     limitReached = true
                     break
                 }
             } else {
+                let vm = vm!
                 executingScript = true
                 defer { executingScript = false }
                 do {
-                    try vm!.begin(linked: next.instance!.linked, message: active!.message, matchArguments: next.matchArguments, entry: next.address, signature: next.dispatchSignature, budget: context.budget)
-                    vm!.seedHandleSnapshot(active!.snapshot, context: context)
+                    try vm.begin(linked: next.instance!.linked, message: active!.message, matchArguments: next.matchArguments, entry: next.address, signature: next.dispatchSignature, budget: handlerBudget)
+                    vm.seedHandleSnapshot(active!.snapshot, context: context)
                     scriptActive = true
                 } catch let fault as any GesFatalRuntimeError {
                     record(fault.diagnostic)
-                    vm!.reset()
+                    vm.reset()
                     completeHandler()
                     failInitialization(.runtimeError)
                     if starting { break }
                 } catch {
                     record(runtimeDiagnostic("runtime.preparationFailed", error: error))
-                    vm!.reset()
+                    vm.reset()
                     completeHandler()
                     failInitialization(.runtimeError)
                     if starting { break }
@@ -811,9 +824,13 @@ public final class GameEventScriptHost {
             if fault == .unbalanced { record(runtimeDiagnostic("runtime.randomScopeImbalance")) }
         }
         scriptActive = false
+        guard let observer else {
+            activeHandler = nil
+            return
+        }
         let handler = activeHandler
         activeHandler = nil
-        if let handler { observer?.dispatchCompleted(active!.message, id: active!.id, signatureID: handler.dispatchSignature) }
+        if let handler { observer.dispatchCompleted(active!.message, id: active!.id, signatureID: handler.dispatchSignature) }
     }
 
     // Watchers and the repeats waiting for a pending change request take places in the queue as well.
@@ -857,6 +874,7 @@ public final class GameEventScriptHost {
     }
 
     private func register(_ entry: GesSubscriptionEntry) {
+        if entry.resolvedArguments != nil { anyResolving = true }
         if entry.matchArguments {
             var items = exact[entry.signature.signatureId] ?? []
             items.append(entry)
@@ -1173,7 +1191,7 @@ extension GameEventScriptHost {
         left.deadline != right.deadline ? left.deadline < right.deadline : left.id < right.id
     }
 
-    private func hasMatch(_ message: GameEventScriptMessage, _ exact: [GesSubscriptionEntry], _ names: [GesSubscriptionEntry]) -> Bool {
+    private func hasMatch(_ message: GameEventScriptMessage, _ exact: ContiguousArray<GesSubscriptionEntry>, _ names: ContiguousArray<GesSubscriptionEntry>) -> Bool {
         exact.contains(where: { $0.matches(message) }) || names.contains(where: { $0.matches(message) })
     }
 
@@ -1196,8 +1214,8 @@ extension GameEventScriptHost {
             context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
             return false
         }
-        var exact: [GesSubscriptionEntry] = []
-        var names: [GesSubscriptionEntry] = []
+        var exact: ContiguousArray<GesSubscriptionEntry> = []
+        var names: ContiguousArray<GesSubscriptionEntry> = []
         var local = false
         if !repeats {
             exact = self.exact[message.signatureId] ?? []
@@ -1456,7 +1474,13 @@ extension GameEventScriptHost {
 
     // Queues the message, or holds it while an answer for its `resolved` arguments is pending or an earlier message of its
     // route is held. False when the message was dropped.
-    fileprivate func admit(_ pending: GesPendingMessage) -> Bool {
+    fileprivate func admit(_ pending: consuming GesPendingMessage) -> Bool {
+        if anyResolving { return admitResolving(pending) }
+        queue.enqueue(pending)
+        return true
+    }
+
+    private func admitResolving(_ pending: GesPendingMessage) -> Bool {
         let next = heldNextRoute
         let routeIndex = next.flatMap { next in heldRoutes.firstIndex { $0.route == next.route } }
         if routeIndex == nil && !pending.hasResolving {

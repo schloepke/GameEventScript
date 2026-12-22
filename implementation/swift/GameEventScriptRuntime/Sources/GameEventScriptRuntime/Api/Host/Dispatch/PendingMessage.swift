@@ -3,7 +3,7 @@
 
 struct GesPendingMessage {
     let message: GameEventScriptMessage
-    let exact: [GesSubscriptionEntry], names: [GesSubscriptionEntry]
+    let exact: ContiguousArray<GesSubscriptionEntry>, names: ContiguousArray<GesSubscriptionEntry>
     /// Host-local send ID that observer callbacks report for this message.
     let id: Int64
     var initialization: GesProgramInstance? = nil
@@ -19,7 +19,7 @@ struct GesPendingMessage {
     func canReceive(_ entry: GesSubscriptionEntry) -> Bool { !(entry.instance?.initializationFailed ?? false) && entry.matches(message) }
 
     /// Adds the captured handlers that mark an argument `resolved` to the list; false when there are none.
-    func collectResolving(into entries: inout [GesSubscriptionEntry]) -> Bool {
+    func collectResolving(into entries: inout ContiguousArray<GesSubscriptionEntry>) -> Bool {
         let start = entries.count
         for entry in exact where entry.resolvedArguments != nil && canReceive(entry) { entries.append(entry) }
         for entry in names where entry.resolvedArguments != nil && canReceive(entry) { entries.append(entry) }

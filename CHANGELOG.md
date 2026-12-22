@@ -14,6 +14,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Swift writes store frames and queues messages without a run-time exclusivity check per access and copies Text ids at once: a
   written entry costs about a sixth, a queued message likewise. An owner's push of few changed entries to many connections
   takes less time; bytes and behavior are unchanged.
+- Swift hosts dispatch with fewer retains: queued messages are moved instead of copied, and a handler's start and end clear only
+  what was used. Receiving a message and running its handler takes a little more than half the time in a host of 30 message
+  names, and about a third less where 30 handlers of one name filter by tags; behavior is unchanged.
 
 ## [0.7.0] — 2026-12-21
 

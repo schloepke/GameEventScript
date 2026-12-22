@@ -254,7 +254,7 @@ extension GameEventScriptHost {
         }
 
         private func construct(_ program: GesLinkedProgram, _ constructor: GesBindingSegment.Entry, _ arguments: [GesValue]) -> Result<GesValue, GesRuntimeError> {
-            let context = host.context
+            let context: GesContext = host.context
             let boundary = context.beginHandler()
             defer { _ = context.endBoundary(boundary) }
             return host.vm!.construct(program, entry: Int(constructor.entryAddress), arguments: arguments, context: context)

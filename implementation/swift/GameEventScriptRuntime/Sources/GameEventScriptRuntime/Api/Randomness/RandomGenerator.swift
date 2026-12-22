@@ -22,17 +22,19 @@ public final class GesRandomGenerator {
 
     enum BoundaryFault { case none, limitExceeded, boundaryUnderflow, unbalanced }
 
-    private var state: State
+    // Only this class reads and writes these values, and nothing in it calls out while one is accessed, so no accesses can overlap.
+    // They check no exclusivity at run time, which every handler's boundary would pay several times.
+    @exclusivity(unchecked) private var state: State
     private let maxScopeDepth: Int
-    private var parents: [State?] = []
-    private var boundaries: [(token: Int, depth: Int)] = []
-    private var boundaryDepth = 0
-    private var nextToken = 0
-    private var scopeDepth = 0
-    private var faultState: State?
-    private var faultOwner = 0
-    private var overpushDepth = 0
-    private var fault: BoundaryFault = .none
+    @exclusivity(unchecked) private var parents: [State?] = []
+    @exclusivity(unchecked) private var boundaries: [(token: Int, depth: Int)] = []
+    @exclusivity(unchecked) private var boundaryDepth = 0
+    @exclusivity(unchecked) private var nextToken = 0
+    @exclusivity(unchecked) private var scopeDepth = 0
+    @exclusivity(unchecked) private var faultState: State?
+    @exclusivity(unchecked) private var faultOwner = 0
+    @exclusivity(unchecked) private var overpushDepth = 0
+    @exclusivity(unchecked) private var fault: BoundaryFault = .none
     var hasActiveScopeFault: Bool { faultState != nil }
 
     /// Creates a private deterministic stream from a signed 64-bit seed with up to 16 nested scopes.

@@ -3,15 +3,17 @@
 
 final class GesRuntimeBudget {
     unowned let context: GesContext
-    var executionSteps = 0
-    var loopIterations = 0
-    private(set) var isExhausted = false
+    // Plain counters and flags, each read or written at once: no access can last into the observer, which only `exhaust` and the
+    // range and dice checks call. They check no exclusivity at run time, which every handler and slice would pay.
+    @exclusivity(unchecked) var executionSteps = 0
+    @exclusivity(unchecked) var loopIterations = 0
+    @exclusivity(unchecked) private(set) var isExhausted = false
     // Exhausted, or charged steps wait: the one field the VM loop tests before each instruction.
-    private(set) var interrupted = false
+    @exclusivity(unchecked) private(set) var interrupted = false
     // Set while a script handler executes a slice: only then does building a lazy Record's map charge steps.
-    private var running = false
+    @exclusivity(unchecked) private var running = false
     // Steps charged for lazy Record maps since the last instruction (specs/HostRuntime.md#lazy-records).
-    private var pendingSteps = 0
+    @exclusivity(unchecked) private var pendingSteps = 0
     // Immutable host limits copied once; checks must not retain the unowned context per loop step.
     let limits: GesRuntimeLimits
 

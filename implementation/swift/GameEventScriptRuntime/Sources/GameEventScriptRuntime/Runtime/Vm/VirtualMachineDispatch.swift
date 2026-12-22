@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 extension GesVirtualMachine {
-    func begin(linked: GesLinkedProgram, message: GameEventScriptMessage, matchArguments: Bool, entry: Int, signature: String, budget: GesRuntimeBudget) throws {
+    // Takes over the Program, message and signature it keeps for the handler, so that they are retained once.
+    func begin(linked: consuming GesLinkedProgram, message: consuming GameEventScriptMessage, matchArguments: Bool, entry: Int, signature: consuming String, budget: GesRuntimeBudget) throws {
         if processing { throw GesRuntimeError(diagnostic: .init(phase: .runtime, code: "runtime.vmStateConflict")) }
-        reset()
-        self.linked = linked
-        handlerName = signature
-        processingMessage = message
+        // The host resets the VM when a handler ends; only what a use outside a handler left behind remains to be cleared.
+        if self.linked != nil || error != nil || registersInUse > 0 { reset() } else { clearHandleStates() }
+        self.linked = consume linked
+        handlerName = consume signature
         ip = Int(entry)
         let count = matchArguments ? message.arguments.count : 1
         guard ensureRegisterCapacity(count) else { return }
@@ -17,6 +18,7 @@ extension GesVirtualMachine {
         // The lazy Records among the arguments, and those their fields hold, charge this host's handler when they build their
         // full map (specs/HostRuntime.md#lazy-records).
         for index in 0..<message.arguments.count { message.arguments[index].lazyRecord?.target(budget) }
+        processingMessage = consume message
         processing = true
     }
 
@@ -42,8 +44,8 @@ extension GesVirtualMachine {
     @inline(__always)
     private func executeSlice<Instrumentation: VmInstrumentation>(context: GesContext, budget: Int, instrumentation: Instrumentation) -> Int {
         var executed = 0
-        // The linked Program and the lazily created budget are fixed for the whole slice.
-        let runtimeBudget = context.budget
+        // The linked Program and the budget are fixed for the whole slice.
+        let runtimeBudget: GesRuntimeBudget = context.budget
         useLimits(of: runtimeBudget)
         // The linked Program owns the instruction storage; this reference keeps it alive for the whole slice.
         let program = linked

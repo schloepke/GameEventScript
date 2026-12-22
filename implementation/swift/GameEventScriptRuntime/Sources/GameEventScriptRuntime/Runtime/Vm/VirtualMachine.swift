@@ -29,12 +29,13 @@ final class GesVirtualMachine {
     @exclusivity(unchecked) private var depth = 0
     private let maxRegisters: Int
     @exclusivity(unchecked) private var pendingCapacity = 0
-    @exclusivity(unchecked) private var registersInUse = 0
+    @exclusivity(unchecked) private(set) var registersInUse = 0
     // Advances when an extension call ends, so argument views retained beyond their call can tell.
     var extensionCallGeneration = 0
-    // The running handler's budget and MaxValueDepth, fixed for each slice.
-    private(set) var valueBudget: GesRuntimeBudget?
-    private var maxValueDepth: Int64 = .max
+    // The running handler's budget and MaxValueDepth, fixed for each slice. Plain values without a run-time exclusivity check:
+    // only useLimits writes them, between slices.
+    @exclusivity(unchecked) private(set) var valueBudget: GesRuntimeBudget?
+    @exclusivity(unchecked) private var maxValueDepth: Int64 = .max
     let extensionCall = GesExtensionCall()
     lazy var constructorCall = GesExternalTypeConstructorCall()
     // The states the running handler invocation has read; it survives pauses and ends with the invocation.
@@ -107,7 +108,9 @@ final class GesVirtualMachine {
     @inline(__always)
     var registers: GesRegisterFile { GesRegisterFile(base: registerBase, count: registerCapacity) }
 
+    // A budget's limits never change, so the budget of the previous slice, which a host always passes again, needs nothing.
     func useLimits(of budget: GesRuntimeBudget) {
+        if valueBudget === budget { return }
         valueBudget = budget
         maxValueDepth = budget.limits.maxValueDepth > 0 ? Int64(budget.limits.maxValueDepth) : .max
     }
@@ -439,15 +442,14 @@ final class GesVirtualMachine {
         registersInUse = 0
         linked = nil
         handlerName = nil
-        error = nil
+        if error != nil { error = nil }
         processing = false
         ip = 0
         frameStart = 0
         frameLength = 0
         stageLength = 0
         depth = 0
-        extensionCall.end()
-        constructorCall.end()
+        // The extension and constructor calls end with their instruction, also when the callback throws, so they hold nothing here.
         clearHandleStates()
         processingMessage = nil
         if pendingCapacity > 0 {

@@ -15,6 +15,8 @@ final class GesSubscriptionEntry {
     // The ascending positions of the handler's `resolved` arguments, or nil.
     let resolvedArguments: [UInt16]?
     let dispatchSignature: String
+    /// Whether the entry has no tag filter and so accepts any tags.
+    let acceptsAllTags: Bool
 
     init(
         signature: GesMessageSignature,
@@ -42,10 +44,11 @@ final class GesSubscriptionEntry {
         self.instance = instance
         self.address = address
         self.resolvedArguments = resolvedArguments
+        acceptsAllTags = requiredTags.isEmpty && excludedTags.isEmpty && requiredTagAlternatives == nil
         dispatchSignature = matchArguments ? signature.signatureId : signature.name + "(*)"
     }
 
-    func matches(_ message: GameEventScriptMessage) -> Bool { matches(NormalizedTags(tags: message.tags)) }
+    func matches(_ message: GameEventScriptMessage) -> Bool { acceptsAllTags || matches(NormalizedTags(tags: message.tags)) }
 
     // Whether the filters accept tags. Dispatch and GameEventScriptHost.wants share this rule; the generic probe is
     // specialized, so neither form allocates or dispatches dynamically.
@@ -56,9 +59,6 @@ final class GesSubscriptionEntry {
         for group in alternatives where !group.contains(where: { tags.contains($0) }) { return false }
         return true
     }
-
-    // Whether the entry has no tag filter and so accepts any tags.
-    var acceptsAllTags: Bool { requiredTags.isEmpty && excludedTags.isEmpty && requiredTagAlternatives == nil }
 
     // Whether both entries filter tags identically.
     func hasSameTagFilter(_ other: GesSubscriptionEntry) -> Bool {

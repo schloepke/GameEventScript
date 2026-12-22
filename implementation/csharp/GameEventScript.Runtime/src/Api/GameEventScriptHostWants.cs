@@ -53,7 +53,7 @@ public sealed partial class GameEventScriptHost
     {
         var normalized = CheckWantedName(name);
         _ = tags ?? throw new ArgumentNullException(nameof(tags));
-        return WantsCore(normalized, new GesSubscriptionEntry.NormalizedTags(tags.List));
+        return WantsCore(normalized, new GesSubscriptionEntry.NormalizedTags(tags));
     }
 
     /// <summary>
@@ -69,10 +69,19 @@ public sealed partial class GameEventScriptHost
     public bool Wants(string name, IReadOnlyList<string>? tags = null)
     {
         var normalized = CheckWantedName(name);
-        if (tags is null || tags.Count == 0) return WantsCore(normalized, new GesSubscriptionEntry.NormalizedTags(Array.Empty<string>()));
-        for (var index = 0; index < tags.Count; index++) _ = GameEventScriptMessage.CheckTagName(tags[index], nameof(tags));
+        if (tags is null || tags.Count == 0) return WantsCore(normalized, new GesSubscriptionEntry.NormalizedTags(GesMessageTags.Empty));
         return WantsCore(normalized, new GesSubscriptionEntry.RawTags(tags));
     }
+
+    /// <summary>
+    /// Answers <see cref="Wants(string, GesMessageTags)"/> for one checked tag, without allocating.
+    /// </summary>
+    /// <param name="name">The message name; surrounding ASCII whitespace is removed as message construction does.</param>
+    /// <param name="tag">The only delivery tag of the message; the default value means no tag.</param>
+    /// <returns>The answer of <see cref="Wants(string, GesMessageTags)"/> for that tag.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="name"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="name"/> is not valid Unicode or not a message name, as message construction rejects it.</exception>
+    public bool Wants(string name, GesTagName tag) => WantsCore(CheckWantedName(name), new GesSubscriptionEntry.SingleTag(tag));
 
     private static string CheckWantedName(string name)
     {

@@ -27,4 +27,26 @@ final class TextOrderTests: XCTestCase {
         XCTAssertFalse(GesText.scalarLess(bridged, "unit.\u{FF01}"))
         XCTAssertFalse(GesText.scalarLess(bridged, "unit.\u{1F600}"))
     }
+
+    // Equality and order compare several bytes at a time: a difference at every place of texts of every short length, and one
+    // text being the other's prefix, give what comparing the bytes one by one gives.
+    func testTextComparesAsItsBytesOneByOne() {
+        let base = Array("aZ9\u{E9}b\u{1F600}cdefghijk\u{FF01}mno".utf8)
+        var texts: [String] = []
+        for length in 0...base.count where String(validatingUTF8: base[..<length].map { CChar(bitPattern: $0) } + [0]) != nil {
+            texts.append(String(decoding: base[..<length], as: UTF8.self))
+            for place in 0..<length where base[place] < 0x7F {
+                var changed = Array(base[..<length])
+                changed[place] += 1
+                texts.append(String(decoding: changed, as: UTF8.self))
+            }
+        }
+        for left in texts {
+            for right in texts {
+                XCTAssertEqual(GesText.scalarEqual(left, right), Array(left.utf8) == Array(right.utf8))
+                XCTAssertEqual(GesText.scalarLess(left, right), left.utf8.lexicographicallyPrecedes(right.utf8), "\(left) < \(right)")
+                XCTAssertEqual(GesText.scalarCompare(left, right).signum(), left.utf8.lexicographicallyPrecedes(right.utf8) ? -1 : right.utf8.lexicographicallyPrecedes(left.utf8) ? 1 : 0)
+            }
+        }
+    }
 }

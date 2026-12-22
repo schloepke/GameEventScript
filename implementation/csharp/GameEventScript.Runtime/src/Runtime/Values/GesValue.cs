@@ -132,11 +132,24 @@ public partial struct GesValue : IEquatable<GesValue>
     /// tag name grammar.</exception>
     public static GesValue GesTag(string tag)
     {
-        tag ??= string.Empty;
-        if (!GameEventScript.Syntax.GesText.IsTagValue(tag))
+        if (tag is null || !GesNameWord.IsTag(tag, out var word))
             throw new ArgumentException("Tag values must use the portable ASCII name grammar.", nameof(tag));
         var value = new GesValue();
-        value.SetTag(tag);
+        value.SetTag(tag, word);
+        return value;
+    }
+
+    /// <summary>
+    /// Creates a Tag from a checked name, without checking it again.
+    /// </summary>
+    /// <param name="tag">The tag name.</param>
+    /// <returns>The Tag value, equal to the one of the name's text.</returns>
+    /// <exception cref="ArgumentException">Thrown when <paramref name="tag"/> is the default value, which names no tag.</exception>
+    public static GesValue GesTag(GesTagName tag)
+    {
+        if (tag.Text.Length == 0) throw new ArgumentException("The default tag name names no tag.", nameof(tag));
+        var value = new GesValue();
+        value.SetTag(tag.Text, tag.Word);
         return value;
     }
 
@@ -943,23 +956,57 @@ public partial struct GesValue : IEquatable<GesValue>
         ObjectValue = scalarCount == text.Length ? text : new GesTextPayload(text, scalarCount);
     }
 
+    // The text is a checked tag name, or a string constant of a Program, whose tag names are not validated: without a word
+    // such a text is compared itself.
     internal void SetTag(string tag)
+    {
+        GesNameWord.IsTag(tag, out var word);
+        SetTag(tag, word);
+    }
+
+    // A Tag keeps its text and, in the numeric word it uses for nothing else, the word of that text (GesNameWord).
+    internal void SetTag(string tag, ulong word)
     {
         Kind = Tag;
         Flags = StorageObjectFlag |
                 HasValueFlag |
                 IsFalseFlag;
         Unit = UnitNone;
-        IntegerValue = 0;
+        IntegerValue = (long)word;
         ObjectValue = tag;
     }
 
-    internal void SetTextConstant(in GesValue value, bool tag = false)
+    // The name of a Tag value.
+    internal readonly GesTagName TagName => new(TextValue, (ulong)IntegerValue);
+
+    // Loads a string constant of the linked Program.
+    internal void SetConstant(in GesValue value) => this = value;
+
+    // Whether two Tag values have the same text: the word of a short one decides, and different words mean different Tags. It
+    // stands apart from EqualsText, so that the JIT's profile of Tags does not make the comparison of Texts a rare case.
+    internal readonly bool EqualsTag(in GesValue other)
+        => IntegerValue == other.IntegerValue && (IntegerValue > 0 || EqualsText(in other));
+
+    // Whether two Text values, or two Tag values without a packed word, have the same text.
+    internal readonly bool EqualsText(in GesValue other)
     {
-        this = value;
-        if (!tag) return;
-        Kind = Tag;
-        Flags = StorageObjectFlag | HasValueFlag | IsFalseFlag;
+        // Exact type tests need no runtime call, unlike `is` before the JIT has a profile.
+        var left = ObjectValue;
+        var right = other.ObjectValue;
+        return left is not null && right is not null && left.GetType() == typeof(string) && right.GetType() == typeof(string)
+            ? string.Equals((string)left, (string)right)
+            : string.Equals(TextValue, other.TextValue);
+    }
+
+    // The order of two Text values, or of two Tag values, which is that of their texts; packed words have the same.
+    internal readonly int CompareText(in GesValue other)
+    {
+        if (IntegerValue > 0 && other.IntegerValue > 0) return IntegerValue.CompareTo(other.IntegerValue);
+        var left = ObjectValue;
+        var right = other.ObjectValue;
+        return left is not null && right is not null && left.GetType() == typeof(string) && right.GetType() == typeof(string)
+            ? GameEventScript.Syntax.GesText.CompareScalarOrdinal((string)left, (string)right)
+            : GameEventScript.Syntax.GesText.CompareScalarOrdinal(TextValue, other.TextValue);
     }
 
     internal void SetVector(double x, double y, double z, GesQuantityUnit unit = UnitNone)
@@ -1284,25 +1331,25 @@ public partial struct GesValue : IEquatable<GesValue>
     internal GesNumericWithUnit AsNumericWithUnit()
         => new(AsNumeric, Unit);
 
+    // The frequent kinds stand apart from the other ones, whose method has to clear a larger frame first.
     internal readonly bool EqualsValue(in GesValue other)
     {
-        if (Unit != other.Unit || Kind != other.Kind)
-        {
-            return false;
-        }
+        if (Unit != other.Unit || Kind != other.Kind) return false;
+        if (Kind == Text) return EqualsText(in other);
+        if (Kind == Tag) return EqualsTag(in other);
+        return Kind == Integer ? IntegerValue == other.IntegerValue : EqualsOther(in other);
+    }
 
+    private readonly bool EqualsOther(in GesValue other)
+    {
         switch (Kind)
         {
             case Nothing:
                 return true;
-            case Integer:
-                return IntegerValue == other.IntegerValue;
             case Float or Percentage:
                 return FloatValue.Equals(other.FloatValue);
             case GesBytecodeTypeKind.Boolean:
                 return IsTrue == other.IsTrue;
-            case Text or Tag:
-                return string.Equals(TextValue, other.TextValue, StringComparison.Ordinal);
             case Vector or Point when ObjectValue is GesSpatialValue left && other.ObjectValue is GesSpatialValue right:
                 return left.X.Equals(right.X) && left.Y.Equals(right.Y) && left.Z.Equals(right.Z);
             case Bytes when ObjectValue is byte[] left && other.ObjectValue is byte[] right:
@@ -1371,7 +1418,13 @@ public partial struct GesValue : IEquatable<GesValue>
         }
     }
 
+    // Texts and Tags stand apart from the other kinds, whose method keeps the state of a longer hash.
     internal readonly int GetValueHashCode()
+        => Kind is Text or Tag
+            ? HashCode.Combine(Kind, IntegerValue == 0 ? TextValue.GetHashCode() : IntegerValue.GetHashCode())
+            : GetOtherHashCode();
+
+    private readonly int GetOtherHashCode()
     {
         var hash = new HashCode();
         hash.Add(Kind);
@@ -1388,9 +1441,6 @@ public partial struct GesValue : IEquatable<GesValue>
                 break;
             case GesBytecodeTypeKind.Boolean:
                 hash.Add(IsTrue);
-                break;
-            case Text or Tag:
-                hash.Add(TextValue, StringComparer.Ordinal);
                 break;
             case Vector or Point when ObjectValue is GesSpatialValue vector:
                 hash.Add(vector.X);

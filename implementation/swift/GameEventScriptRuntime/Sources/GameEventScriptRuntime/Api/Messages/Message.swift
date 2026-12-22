@@ -19,7 +19,9 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
     public var arguments: GesMessageArguments { storage.arguments }
 
     /// Unique normalized delivery tags in first-occurrence order.
-    public var tags: [String] { storage.tags }
+    public var tags: [String] { storage.checkedTags.tags }
+
+    var checkedTags: GesMessageTags { storage.checkedTags }
 
     /// The normalized name and ordered labels, excluding delivery tags.
     public var signatureId: String { storage.signatureId }
@@ -33,28 +35,31 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
         guard normalizedName.utf8.first! < 97 else { throw GesMessageError.invalidName }
         let orderedArguments = try GesMessageArguments(arguments)
         let signatureId = normalizedName + "(" + orderedArguments.signatureLabels.joined(separator: ",") + ")"
-        self.init(normalizedName: normalizedName, arguments: orderedArguments, signatureId: signatureId, normalizedTags: try Self.normalizeTags(tags))
+        self.init(normalizedName: normalizedName, arguments: orderedArguments, signatureId: signatureId, tags: try GesMessageTags(tags))
     }
 
     /// Tests for a normalized delivery tag. A leading `#`, surrounding spaces, and tabs are accepted.
     public func hasTag(_ tag: String) throws -> Bool {
-        let normalized = try Self.normalizeTagName(tag)
-        return !normalized.isEmpty && tags.contains { GesText.scalarEqual($0, normalized) }
+        let word = try Self.checkTagName(tag)
+        guard word != GesNameWord.none else { return false }
+        if checkedTags.words.contains(word) && GesNameWord.isPacked(word) { return true }
+        return tags.contains { Self.tagNameEquals(tag, $0) }
     }
+
+    /// Tests for a delivery tag by its checked name.
+    public func hasTag(_ tag: GesTagName) -> Bool { checkedTags.contains(tag) }
 
     /// Creates a value with additional tags merged in first-occurrence order.
     public func withTags(_ tags: [String]) throws -> GameEventScriptMessage {
-        var merged = self.tags
-        for tag in try Self.normalizeTags(tags) where !merged.contains(tag) { merged.append(tag) }
-        return GameEventScriptMessage(normalizedName: name, arguments: arguments, signatureId: signatureId, normalizedTags: merged)
+        GameEventScriptMessage(normalizedName: name, arguments: arguments, signatureId: signatureId, tags: checkedTags.merging(try GesMessageTags(tags)))
     }
 
     /// Creates a value with already checked tags merged in first-occurrence order. The tags are not checked again; only
     /// repeated tags are skipped, and a message without tags of its own shares them. Returns this message when every tag is
     /// already present.
     public func withTags(_ tags: GesMessageTags) -> GameEventScriptMessage {
-        let merged = Self.mergeCheckedTags(self.tags, tags)
-        return merged.count == self.tags.count ? self : GameEventScriptMessage(normalizedName: name, arguments: arguments, signatureId: signatureId, normalizedTags: merged)
+        let merged = checkedTags.merging(tags)
+        return merged.count == checkedTags.count ? self : GameEventScriptMessage(normalizedName: name, arguments: arguments, signatureId: signatureId, tags: merged)
     }
 
     /// Creates a value with one more argument in front of the existing ones and the checked `tags` merged in, as
@@ -94,17 +99,8 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
             normalizedName: name,
             arguments: GesMessageArguments(normalizedNames: names, values: values),
             signatureId: id,
-            normalizedTags: Self.mergeCheckedTags(self.tags, tags)
+            tags: checkedTags.merging(tags)
         )
-    }
-
-    // Checked tags are shared, not copied, when the message has none of its own.
-    static func mergeCheckedTags(_ existing: [String], _ tags: GesMessageTags) -> [String] {
-        if tags.tags.isEmpty { return existing }
-        if existing.isEmpty { return tags.tags }
-        var merged = existing
-        for tag in tags.tags where !merged.contains(tag) { merged.append(tag) }
-        return merged
     }
 
     /// Formats the message name, arguments, and optional delivery tags.
@@ -114,7 +110,7 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
     }
 
     /// Compares signature, argument values, and ordered delivery tags.
-    public static func == (lhs: Self, rhs: Self) -> Bool { GesText.scalarEqual(lhs.signatureId, rhs.signatureId) && lhs.arguments == rhs.arguments && lhs.tags == rhs.tags }
+    public static func == (lhs: Self, rhs: Self) -> Bool { GesText.scalarEqual(lhs.signatureId, rhs.signatureId) && lhs.arguments == rhs.arguments && lhs.checkedTags == rhs.checkedTags }
 
     /// Hashes the message using the same signature, argument, and tag equality semantics.
     public func hash(into hasher: inout Hasher) {
@@ -123,31 +119,30 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
         for tag in tags { GesText.hashScalars(tag, into: &hasher) }
     }
 
-    init(normalizedName: String, arguments: GesMessageArguments, signatureId: String, normalizedTags: [String]) {
-        storage = GesMessageStorage(name: normalizedName, arguments: arguments, tags: normalizedTags, signatureId: signatureId)
+    @inline(__always)
+    init(normalizedName: String, arguments: GesMessageArguments, signatureId: String, tags: GesMessageTags) {
+        storage = GesMessageStorage(name: normalizedName, arguments: arguments, tags: tags, signatureId: signatureId)
     }
 
-    private static func normalizeTagName(_ tag: String) throws -> String {
-        var normalized = GesMessageNames.trim(tag)
-        if normalized.hasPrefix("#") { normalized.removeFirst() }
-        guard !normalized.isEmpty else { return "" }
-        guard GesText.isLowerName(normalized) else { throw GesMessageError.invalidTag }
-        return normalized
-    }
-
-    // Checks a tag as normalizeTagName does, without allocating.
-    static func checkTagName(_ tag: String) throws(GesMessageError) {
+    // Checks a tag as given, without allocating, and returns the word of its normalized text, none for a tag that normalization
+    // skips.
+    static func checkTagName(_ tag: String) throws(GesMessageError) -> UInt64 {
+        var word = GesNameWord.tag(tag)
+        if word != GesNameWord.none { return word }
         let bytes = tag.utf8
         let bounds = tagNameBounds(bytes)
-        var index = bounds.lowerBound
-        guard index < bounds.upperBound else { return }
-        guard (97...122).contains(bytes[index]) else { throw .invalidTag }
-        bytes.formIndex(after: &index)
-        while index < bounds.upperBound {
-            let byte = bytes[index]
-            guard byte >= 65 && byte <= 90 || byte >= 97 && byte <= 122 || byte >= 48 && byte <= 57 else { throw .invalidTag }
-            bytes.formIndex(after: &index)
-        }
+        if bounds.isEmpty { return GesNameWord.none }
+        let start = bytes.distance(from: bytes.startIndex, to: bounds.lowerBound)
+        let count = bytes.distance(from: bounds.lowerBound, to: bounds.upperBound)
+        word = bytes.withContiguousStorageIfAvailable { GesNameWord.tag(UnsafeBufferPointer(rebasing: $0[start..<start + count])) } ?? GesNameWord.tag(String(tag[bounds]))
+        guard word != GesNameWord.none else { throw .invalidTag }
+        return word
+    }
+
+    // The normalized text of a tag checkTagName accepted.
+    static func normalizedTagName(_ tag: String) -> String {
+        let bounds = tagNameBounds(tag.utf8)
+        return bounds == tag.startIndex..<tag.endIndex ? tag : String(tag[bounds])
     }
 
     // Whether a tag checkTagName accepted normalizes to a normalized tag name, compared in place.
@@ -169,32 +164,23 @@ public struct GameEventScriptMessage: Hashable, CustomStringConvertible {
         if start < end && bytes[start] == 35 { bytes.formIndex(after: &start) }
         return start..<end
     }
-
-    static func normalizeTags(_ tags: [String]) throws -> [String] {
-        var normalized: [String] = []
-        normalized.reserveCapacity(tags.count)
-        for tag in tags {
-            let name = try normalizeTagName(tag)
-            if !name.isEmpty && !normalized.contains(name) { normalized.append(name) }
-        }
-        return normalized
-    }
 }
 
 // Shared immutable payload; wrapping a message/signature in a register never allocates.
 final class GesMessageStorage: GesValue.Payload {
     let name: String
     let arguments: GesMessageArguments
-    let tags: [String]
+    let checkedTags: GesMessageTags
     let signatureId: String
     // The numeric word of a Message value: one level deeper than its deepest argument
     // (specs/HostRuntime.md#value-nesting), with GesValue.holdsHandleBit when an argument holds a handle.
     let containerWord: Int64
 
-    init(name: String, arguments: GesMessageArguments, tags: [String], signatureId: String) {
+    @inline(__always)
+    init(name: String, arguments: GesMessageArguments, tags: GesMessageTags, signatureId: String) {
         self.name = name
         self.arguments = arguments
-        self.tags = tags
+        checkedTags = tags
         self.signatureId = signatureId
         containerWord = GesValue.containerDepth(arguments.values)
     }

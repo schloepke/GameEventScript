@@ -31,9 +31,9 @@ internal sealed class GesLinkedProgram
 
     internal readonly struct Handler(
         GesMessageSignature signature,
-        string[] requiredTags,
-        string[][]? requiredTagAlternatives,
-        string[] excludedTags,
+        GesTagName[] requiredTags,
+        GesTagName[][]? requiredTagAlternatives,
+        GesTagName[] excludedTags,
         bool matchArguments,
         ushort entryAddress,
         ushort requiredRegisterCount,
@@ -41,9 +41,9 @@ internal sealed class GesLinkedProgram
         ushort[]? resolvedArguments = null)
     {
         internal GesMessageSignature Signature { get; } = signature;
-        internal string[] RequiredTags { get; } = requiredTags;
-        internal string[][]? RequiredTagAlternatives { get; } = requiredTagAlternatives;
-        internal string[] ExcludedTags { get; } = excludedTags;
+        internal GesTagName[] RequiredTags { get; } = requiredTags;
+        internal GesTagName[][]? RequiredTagAlternatives { get; } = requiredTagAlternatives;
+        internal GesTagName[] ExcludedTags { get; } = excludedTags;
         internal bool MatchArguments { get; } = matchArguments;
         internal ushort EntryAddress { get; } = entryAddress;
         internal ushort RequiredRegisterCount { get; } = requiredRegisterCount;
@@ -62,7 +62,12 @@ internal sealed class GesLinkedProgram
         StringPool = BuildStringPool(program.StringConstants);
         StringScalarCounts = BuildStringScalarCountsIfNeeded(StringPool);
         TextConstants = new GesValue[StringPool.Length];
-        for (var i = 0; i < TextConstants.Length; i++) TextConstants[i].SetText(StringPool[i], FetchStringScalarCount((ushort)i));
+        TagConstants = new GesValue[StringPool.Length];
+        for (var i = 0; i < TextConstants.Length; i++)
+        {
+            TextConstants[i].SetText(StringPool[i], FetchStringScalarCount((ushort)i));
+            TagConstants[i].SetTag(StringPool[i]);
+        }
         CodeSegmentSize = checked((ushort)program.Code.Length);
         RecordConstructors = BuildIdIndexedBindTable(program, Record);
         ExtensionCallBinds = BuildIdIndexedBindTable(program, ExtensionCall);
@@ -184,6 +189,8 @@ internal sealed class GesLinkedProgram
     internal GameEventScriptProgram Program { get; }
     internal string[] StringPool { get; }
     internal GesValue[] TextConstants { get; }
+    // The string constants as Tag values with their words, for the instructions and filters that name a tag.
+    internal GesValue[] TagConstants { get; }
     internal int[]? StringScalarCounts { get; }
     internal ushort CodeSegmentSize { get; }
     internal OutboundMessageSignature[] OutboundMessageSignatures { get; }
@@ -217,7 +224,7 @@ internal sealed class GesLinkedProgram
         if (count == 0) return [];
         var handlers = new Handler[count];
         var handlerIndex = 0;
-        Dictionary<object, string[][]>? alternatives = null;
+        Dictionary<object, GesTagName[][]>? alternatives = null;
         foreach (var bind in program.Bindings.Entries)
         {
             if (bind.Kind is not (MessageHandler or MessageNameHandler)) continue;
@@ -225,9 +232,9 @@ internal sealed class GesLinkedProgram
             var arguments = ReadStrings(bind.ArgumentNames);
             handlers[handlerIndex++] = new Handler(
                 GesMessageSignature.Create(name, arguments),
-                ReadStrings(bind.RequiredTags),
+                ReadTags(bind.RequiredTags),
                 ReadTagAlternatives(bind.RequiredTagAlternatives, ref alternatives),
-                ReadStrings(bind.ExcludedTags),
+                ReadTags(bind.ExcludedTags),
                 bind.Kind == MessageHandler,
                 bind.EntryAddress,
                 bind.RequiredRegisterCount,
@@ -250,16 +257,25 @@ internal sealed class GesLinkedProgram
     }
 
     // Handlers whose entries share one group set (as the Program reader produces) share one resolved copy.
-    private string[][]? ReadTagAlternatives(GesReadOnlyArray<GesReadOnlyArray<ushort>> groups, ref Dictionary<object, string[][]>? resolved)
+    private GesTagName[][]? ReadTagAlternatives(GesReadOnlyArray<GesReadOnlyArray<ushort>> groups, ref Dictionary<object, GesTagName[][]>? resolved)
     {
         if (groups.Count == 0) return null;
         var storage = groups.Storage!;
-        resolved ??= new Dictionary<object, string[][]>(); // Arrays compare by reference.
+        resolved ??= new Dictionary<object, GesTagName[][]>(); // Arrays compare by reference.
         if (resolved.TryGetValue(storage, out var shared)) return shared;
-        var values = new string[groups.Count][];
-        for (var group = 0; group < values.Length; group++) values[group] = ReadStrings(groups[group]);
+        var values = new GesTagName[groups.Count][];
+        for (var group = 0; group < values.Length; group++) values[group] = ReadTags(groups[group]);
         resolved.Add(storage, values);
         return values;
+    }
+
+    // The tags of a handler's filters, which the Program validator has checked.
+    private GesTagName[] ReadTags(GesReadOnlyArray<ushort> pointers)
+    {
+        if (pointers.Count == 0) return [];
+        var tags = new GesTagName[pointers.Count];
+        for (var index = 0; index < tags.Length; index++) tags[index] = TagConstants[pointers[index]].TagName;
+        return tags;
     }
 
     private string[] ReadStrings(System.Collections.Generic.IReadOnlyList<ushort> pointers)

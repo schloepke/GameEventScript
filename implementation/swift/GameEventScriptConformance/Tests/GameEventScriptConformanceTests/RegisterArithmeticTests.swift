@@ -60,10 +60,10 @@ final class RegisterArithmeticTests: XCTestCase {
         XCTAssertEqual(values[0], .nothing)
         XCTAssertEqual(values[0].hashValue, GesValue.nothing.hashValue)
         let text = GesValue.text("true")
-        values[0].setTextConstant(text, tag: true)
+        values[0] = GesValue.tag(constant: text)
         XCTAssertEqual(values[0], try .tag("true"))
         XCTAssertEqual(values[0].truth, false)
-        values[0].setTextConstant(text, tag: false)
+        values[0] = text
         XCTAssertEqual(values[0].truth, true)
     }
 

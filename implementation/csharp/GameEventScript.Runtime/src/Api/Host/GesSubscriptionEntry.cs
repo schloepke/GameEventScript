@@ -14,9 +14,9 @@ internal sealed class GesSubscriptionEntry
 {
     private GesSubscriptionEntry(
         GesMessageSignature signature,
-        string[] requiredTags,
-        string[][]? requiredTagAlternatives,
-        string[] excludedTags,
+        GesTagName[] requiredTags,
+        GesTagName[][]? requiredTagAlternatives,
+        GesTagName[] excludedTags,
         bool matchArguments,
         int priority,
         long registrationOrder,
@@ -42,10 +42,10 @@ internal sealed class GesSubscriptionEntry
     }
 
     internal GesMessageSignature Signature { get; }
-    internal string[] RequiredTags { get; }
+    internal GesTagName[] RequiredTags { get; }
     // Each group needs at least one carried tag; null for native subscriptions and handlers without `|`.
-    internal string[][]? RequiredTagAlternatives { get; }
-    internal string[] ExcludedTags { get; }
+    internal GesTagName[][]? RequiredTagAlternatives { get; }
+    internal GesTagName[] ExcludedTags { get; }
     internal bool MatchArguments { get; }
     internal int Priority { get; }
     internal long RegistrationOrder { get; }
@@ -62,25 +62,25 @@ internal sealed class GesSubscriptionEntry
         long registrationId,
         GesMessageSignature signature,
         IGesNativeMessageHandler handler,
-        IReadOnlyList<string> requiredTags,
-        IReadOnlyList<string> excludedTags,
+        GesMessageTags requiredTags,
+        GesMessageTags excludedTags,
         bool matchArguments,
         int priority,
         long order)
-        => new(signature, Copy(requiredTags), null, Copy(excludedTags), matchArguments, priority, order, registrationId, handler, null, 0);
+        => new(signature, requiredTags.Names.ToArray(), null, excludedTags.Names.ToArray(), matchArguments, priority, order, registrationId, handler, null, 0);
 
     internal static GesSubscriptionEntry ForScript(GesProgramInstance instance, GesLinkedProgram.Handler handler, int priority, long order)
         => new(handler.Signature, handler.RequiredTags, handler.RequiredTagAlternatives, handler.ExcludedTags, handler.MatchArguments, priority, order, 0, null, instance, handler.EntryAddress, handler.ResolvedArguments);
 
-    internal bool Matches(GameEventScriptMessage message) => Matches(new NormalizedTags(message.Tags));
+    internal bool Matches(GameEventScriptMessage message) => Matches(new NormalizedTags(message.CheckedTags));
 
     // Whether the filters accept tags. Dispatch and GameEventScriptHost.Wants share this rule; the struct type parameter keeps
     // the tag probes free of interface dispatch and allocation.
     internal bool Matches<TTags>(TTags tags)
         where TTags : struct, ITagProbe
     {
-        for (var index = 0; index < RequiredTags.Length; index++) if (!tags.Contains(RequiredTags[index])) return false;
-        for (var index = 0; index < ExcludedTags.Length; index++) if (tags.Contains(ExcludedTags[index])) return false;
+        for (var index = 0; index < RequiredTags.Length; index++) if (!tags.Contains(in RequiredTags[index])) return false;
+        for (var index = 0; index < ExcludedTags.Length; index++) if (tags.Contains(in ExcludedTags[index])) return false;
         return RequiredTagAlternatives is null || MatchesAlternatives(RequiredTagAlternatives, tags);
     }
 
@@ -99,34 +99,26 @@ internal sealed class GesSubscriptionEntry
         return true;
     }
 
-    private static bool SameTags(string[] left, string[] right)
+    private static bool SameTags(GesTagName[] left, GesTagName[] right)
     {
         if (ReferenceEquals(left, right)) return true;
         if (left.Length != right.Length) return false;
-        for (var index = 0; index < left.Length; index++) if (!string.Equals(left[index], right[index], StringComparison.Ordinal)) return false;
+        for (var index = 0; index < left.Length; index++) if (!left[index].Equals(right[index])) return false;
         return true;
     }
 
-    private static bool MatchesAlternatives<TTags>(string[][] groups, TTags tags)
+    private static bool MatchesAlternatives<TTags>(GesTagName[][] groups, TTags tags)
         where TTags : struct, ITagProbe
     {
         for (var group = 0; group < groups.Length; group++)
         {
             var alternatives = groups[group];
             var matched = false;
-            for (var index = 0; index < alternatives.Length && !matched; index++) matched = tags.Contains(alternatives[index]);
+            for (var index = 0; index < alternatives.Length && !matched; index++) matched = tags.Contains(in alternatives[index]);
             if (!matched) return false;
         }
 
         return true;
-    }
-
-    private static string[] Copy(IReadOnlyList<string> source)
-    {
-        if (source.Count == 0) return [];
-        var result = new string[source.Count];
-        for (var index = 0; index < result.Length; index++) result[index] = source[index];
-        return result;
     }
 
     internal static int Compare(GesSubscriptionEntry left, GesSubscriptionEntry right)
@@ -135,39 +127,72 @@ internal sealed class GesSubscriptionEntry
         return priority != 0 ? priority : left.RegistrationOrder.CompareTo(right.RegistrationOrder);
     }
 
-    // Answers whether a set of tags contains a normalized tag name.
+    // Answers whether a set of tags contains a tag name.
     internal interface ITagProbe
     {
-        bool Contains(string normalizedTag);
+        bool Contains(in GesTagName name);
     }
 
-    // Tags that are already normalized: those of a message or of GesMessageTags.
+    // Tags that are already checked: those of a message or of GesMessageTags.
     internal readonly struct NormalizedTags : ITagProbe
     {
-        private readonly IReadOnlyList<string> _tags;
+        private readonly GesMessageTags _tags;
 
-        internal NormalizedTags(IReadOnlyList<string> tags) => _tags = tags;
+        internal NormalizedTags(GesMessageTags tags) => _tags = tags;
 
-        public bool Contains(string normalizedTag)
-        {
-            for (var index = 0; index < _tags.Count; index++)
-                if (string.Equals(_tags[index], normalizedTag, StringComparison.Ordinal)) return true;
-            return false;
-        }
+        public bool Contains(in GesTagName name) => _tags.Contains(in name);
     }
 
-    // Tags as given, which GameEventScriptMessage.CheckTagName has accepted: each is compared by its normalized text in place.
+    // One checked tag; the default name matches no filter.
+    internal readonly struct SingleTag : ITagProbe
+    {
+        private readonly GesTagName _tag;
+
+        internal SingleTag(GesTagName tag) => _tag = tag;
+
+        public bool Contains(in GesTagName name) => _tag.Equals(name);
+    }
+
+    // Tags as given, all checked when the probe is made. The words of the first ones are kept; every other comparison takes
+    // the normalized text in place.
     internal readonly struct RawTags : ITagProbe
     {
+        private const int WordCount = 4;
+
         private readonly IReadOnlyList<string> _tags;
+        private readonly ulong _word0, _word1, _word2, _word3;
 
-        internal RawTags(IReadOnlyList<string> tags) => _tags = tags;
-
-        public bool Contains(string normalizedTag)
+        internal RawTags(IReadOnlyList<string> tags)
         {
-            for (var index = 0; index < _tags.Count; index++)
+            _tags = tags;
+            _word0 = _word1 = _word2 = _word3 = GesNameWord.None;
+            for (var index = 0; index < tags.Count; index++)
             {
-                if (_tags[index] is { } tag && GameEventScriptMessage.TagNameSpan(tag).SequenceEqual(normalizedTag.AsSpan())) return true;
+                if (tags[index] is not { } tag) continue;
+                GameEventScriptMessage.CheckTagName(tag, out var word, nameof(tags));
+                switch (index)
+                {
+                    case 0: _word0 = word; break;
+                    case 1: _word1 = word; break;
+                    case 2: _word2 = word; break;
+                    case 3: _word3 = word; break;
+                }
+            }
+        }
+
+        public bool Contains(in GesTagName name)
+        {
+            var word = name.Word;
+            var first = WordCount;
+            if (word == _word0 || word == _word1 || word == _word2 || word == _word3)
+            {
+                if (GesNameWord.IsPacked(word)) return true;
+                first = 0;
+            }
+
+            for (var index = first; index < _tags.Count; index++)
+            {
+                if (_tags[index] is { } tag && GameEventScriptMessage.TagNameSpan(tag).SequenceEqual(name.Text.AsSpan())) return true;
             }
 
             return false;

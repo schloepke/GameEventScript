@@ -589,6 +589,10 @@ signatures may name them, but no Message can be constructed with those names and
 Program validator rejects outbound bindings and message shapes with them, so sending
 needs no check.
 Lowercase names in source are variables or calls of functions and predicates.
+A tag carries a word (C# `GesNameWord`, Swift `NameWord.swift`): up to ten characters packed into 60 bits, whose integer order is
+that of the texts, a longer name a hash with the top bit set, whose equality the texts confirm. Both ports compute the same words
+(the vectors in `GesTagNameTests` and `TagNameTests`), no specification mentions them, and nothing may let one reach bytes, text,
+order or a result. Swift Tag values with a packed word hold no object. `GesTagName` is the public form, without the word.
 `GesMessageTags` holds delivery tags checked once; `WithTags(GesMessageTags)`, `WithLeadingArgument` and
 `GesMessageSignature.CreateMessage(values, tags)` (Swift `makeMessage(_:tags:)`) derive messages without checking
 again what is already checked, and give exactly the ordinary message (specs/PublicApi.md#message-derivation;

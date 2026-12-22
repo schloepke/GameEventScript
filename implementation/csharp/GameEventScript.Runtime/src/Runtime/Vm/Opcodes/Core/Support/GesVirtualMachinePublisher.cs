@@ -219,10 +219,10 @@ internal partial class GesVirtualMachine
 
         try
         {
-            var tags = new GesTagBuffer(tagRegisters.Length);
+            var tags = new GesMessageTags.Builder(tagRegisters.Length);
             for (var index = 0; index < tagRegisters.Length; index++)
             {
-                AddTagsToBuffer(tags, in Register(tagRegisters[index]));
+                AddTags(ref tags, in Register(tagRegisters[index]));
             }
 
             GesMessageArguments arguments;
@@ -241,7 +241,7 @@ internal partial class GesVirtualMachine
                 arguments = GesMessageArguments.CreatePrecomputed(signature.ArgumentNames, values);
             }
 
-            var message = GameEventScriptMessage.CreatePrecomputedWithNormalizedTags(signature.Name, arguments, signature.SignatureId, tags.ToArrayOrEmpty());
+            var message = GameEventScriptMessage.CreatePrecomputedWithNormalizedTags(signature.Name, arguments, signature.SignatureId, tags.ToTags());
             return Deliver(message, publish, context, delay, name, repeat);
         }
         catch (ArgumentException)
@@ -264,12 +264,13 @@ internal partial class GesVirtualMachine
         if (messageValue.Kind is not Message || messageValue.ObjectValue is not GameEventScriptMessage msg) return false;
         try
         {
-            var tags = new GesTagBuffer(tagRegisters.Length);
+            var tags = new GesMessageTags.Builder(tagRegisters.Length);
             for (var index = 0; index < tagRegisters.Length; index++)
             {
-                AddTagsToBuffer(tags, in Register(tagRegisters[index]));
+                AddTags(ref tags, in Register(tagRegisters[index]));
             }
-            var message = msg.WithNormalizedTags(tags.ToArrayOrEmpty());
+            // The clause replaces the tags the message has.
+            var message = GameEventScriptMessage.CreatePrecomputedWithNormalizedTags(msg.Name, msg.Arguments, msg.SignatureId, tags.ToTags());
             return Deliver(message, publish, context, delay, name, repeat);
         }
         catch (ArgumentException)
@@ -278,19 +279,23 @@ internal partial class GesVirtualMachine
         }
     }
 
-    private static void AddTagsToBuffer(GesTagBuffer tags, in GesValue value)
+    private static void AddTags(ref GesMessageTags.Builder tags, in GesValue value)
     {
         if (value.Kind is List && value.ObjectValue is GesValue[] values)
         {
             for (var index = 0; index < values.Length; index++)
             {
-                AddTagsToBuffer(tags, in values[index]);
+                AddTags(ref tags, in values[index]);
             }
+        }
+        else if (value.Kind is Tag)
+        {
+            tags.Add(value.TagName);
         }
         else
         {
             // `_` is no tag name, so `nothing` makes the tag clause invalid.
-            tags.Add(value.IsNothing ? "_" : value.TextValue.Length > 0 || value.Kind is Text or Tag ? value.TextValue : value.ToText);
+            tags.Add(value.IsNothing ? "_" : value.TextValue.Length > 0 || value.Kind is Text ? value.TextValue : value.ToText);
         }
     }
 }

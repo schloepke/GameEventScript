@@ -127,7 +127,7 @@ final class GesValueObject<Value>: GesValue.Payload {
     init(_ value: Value) { self.value = value }
 }
 
-private struct GesTextPayload {
+struct GesTextPayload {
     let text: String
     let count: Int
 }
@@ -289,18 +289,72 @@ public struct GesValue: Hashable, CustomStringConvertible {
         setObject(.text, GesValueObject(GesTextPayload(text: value, count: value.unicodeScalars.count)), hasValue: !value.isEmpty, truth: truth)
     }
 
-    // Linked string constants already own their immutable payload; loading or staging must not box again.
-    mutating func setTextConstant(_ value: GesValue, tag: Bool) {
-        storageKind = tag ? .tag : .text
-        valueUnit = .none
-        flags = tag ? Self.objectFlag | Self.hasValueFlag | Self.falseFlag : value.flags
-        numericBits = value.numericBits
-        object = value.object
+    mutating func setTag(_ value: String) throws {
+        let word = GesNameWord.tag(value)
+        guard word != GesNameWord.none else { throw GesValueError.invalidTag(value) }
+        setTag(word, GesNameWord.isPacked(word) ? nil : GesValueObject(GesTextPayload(text: value, count: value.utf8.count)))
     }
 
-    mutating func setTag(_ value: String) throws {
-        guard GesText.isLowerName(value) else { throw GesValueError.invalidTag(value) }
-        setObject(.tag, GesValueObject(GesTextPayload(text: value, count: value.unicodeScalars.count)), truth: false)
+    // A Tag keeps the word of its name in the numeric word (GesNameWord). A short one is complete with it, a long one has
+    // its text as payload.
+    @inline(__always)
+    private mutating func setTag(_ word: UInt64, _ payload: GesValue.Payload?) {
+        storageKind = .tag
+        valueUnit = .none
+        flags = Self.hasValueFlag | Self.falseFlag | (payload == nil ? 0 : Self.objectFlag)
+        numericBits = word
+        if let payload { object = payload } else { releaseObject() }
+    }
+
+    // The Tag of a linked string constant, which shares the Text's payload when it is long. A Program's tag names are not
+    // validated: without a word such a text is compared itself.
+    static func tag(constant text: GesValue) -> GesValue {
+        var result = Self()
+        let word = GesNameWord.tag(text.textValue!)
+        result.setTag(word, GesNameWord.isPacked(word) ? nil : text.object)
+        return result
+    }
+
+    // Calls body with the texts of two Text or long Tag payloads. They are borrowed, so comparing them retains nothing and
+    // values shared between threads are not contended.
+    @inline(__always)
+    private func withTexts<Result>(_ other: GesValue, _ body: (String, String) -> Result) -> Result {
+        Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesTextPayload>.self))._withUnsafeGuaranteedRef { left in
+            Unmanaged.passUnretained(unsafeDowncast(other.object.unsafelyUnwrapped, to: GesValueObject<GesTextPayload>.self))._withUnsafeGuaranteedRef { right in body(left.value.text, right.value.text) }
+        }
+    }
+
+    // Whether two Text values, or two Tag values without a packed word, have the same text.
+    @inline(__always)
+    func equalsText(_ other: GesValue) -> Bool { object === other.object || withTexts(other, GesText.scalarEqual) }
+
+    // Whether two Tag values have the same name: the word of a short one decides, and different words mean different names.
+    @inline(__always)
+    func equalsTag(_ other: GesValue) -> Bool { numericBits == other.numericBits && (GesNameWord.isPacked(numericBits) || equalsText(other)) }
+
+    // The order of two Text values, or of two Tag values, which is that of their texts; packed words have the same.
+    func compareText(_ other: GesValue) -> Int {
+        guard object != nil && other.object != nil else {
+            if object == nil && other.object == nil { return numericBits < other.numericBits ? -1 : numericBits > other.numericBits ? 1 : 0 }
+            // A short and a long name are never equal.
+            return GesText.scalarLess(textValue!, other.textValue!) ? -1 : 1
+        }
+        return withTexts(other, GesText.scalarCompare).signum()
+    }
+
+    /// The word of a Tag's name (GesNameWord).
+    var tagWord: UInt64 { numericBits }
+
+    /// The name of a Tag, sharing the text of a long one.
+    var tagName: GesTagName { GesTagName(word: numericBits, payload: object.map { unsafeDowncast($0, to: GesValueObject<GesTextPayload>.self) }) }
+
+    /// The position of a Tag's name among tags, or nil, without making the text of a short one.
+    func tagIndex(in tags: [String]) -> Int? {
+        if object != nil {
+            let text = textValue!
+            return tags.firstIndex { GesText.scalarEqual($0, text) }
+        }
+        return GesNameWord.withBytes(numericBits) { name in tags.firstIndex { $0.utf8.count == name.count && $0.utf8.elementsEqual(name) } }
     }
 
     mutating func setVector(x: Double, y: Double = 0, z: Double = 0, unit: GesQuantityUnit = .none) {
@@ -584,6 +638,13 @@ public struct GesValue: Hashable, CustomStringConvertible {
         return result
     }
 
+    /// Creates a tag from its checked name, which is not checked again; equal to the tag of the name's text.
+    public static func tag(_ name: GesTagName) -> Self {
+        var result = Self()
+        result.setTag(name.word, name.payload)
+        return result
+    }
+
     /// Creates a binary64 vector with optional unit. Any NaN coordinate yields Nothing; signed zeros are normalized.
     public static func vector(x: Double, y: Double = 0, z: Double = 0, unit: GesQuantityUnit = .none) -> Self {
         var result = Self()
@@ -817,7 +878,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// An external value counts its declared fields without running a getter, also those a materialized map leaves out.
     public var length: Int {
         switch kind {
-        case .text, .tag: payload(GesTextPayload.self).count
+        case .text: payload(GesTextPayload.self).count
+        case .tag: object == nil ? GesNameWord.length(numericBits) : payload(GesTextPayload.self).count
         case .list: listValue!.count
         case .dice: diceRolls!.count
         case .bytes: bytesValue!.count
@@ -837,7 +899,11 @@ public struct GesValue: Hashable, CustomStringConvertible {
     /// Binary64 payload for Number or Percentage storage, otherwise nil.
     public var floatValue: Double? { kind == .float || kind == .percentage ? Double(bitPattern: numericBits) : nil }
     /// Unquoted text or bare tag name, otherwise nil.
-    public var textValue: String? { kind == .text || kind == .tag ? payload(GesTextPayload.self).text : nil }
+    public var textValue: String? {
+        if kind == .text { return payload(GesTextPayload.self).text }
+        guard kind == .tag else { return nil }
+        return object == nil ? GesNameWord.text(numericBits) : payload(GesTextPayload.self).text
+    }
     /// Coordinates for a Vector or Point, otherwise nil.
     var spatialValue: GesSpatialValue? { kind == .vector || kind == .point ? payload(GesSpatialValue.self) : nil }
     /// Spatial x coordinate, or zero for non-spatial values.
@@ -856,6 +922,14 @@ public struct GesValue: Hashable, CustomStringConvertible {
     // Safety: this value keeps its payload referenced for the whole call, and the payload is immutable, so the lookup
     // borrows the map in place through an unretained reference instead of copying the `GesValueMap` (three array
     // retains and releases). Only the found entry is copied out.
+    /// The entry of a Map named by a Tag, without making the text of a short one; nil for every other pair of kinds.
+    func borrowedMapEntry(tag key: GesValue) -> GesValue? {
+        guard kind == .map, key.kind == .tag, key.object == nil else { return nil }
+        return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { map in
+            GesNameWord.withBytes(key.numericBits) { map.value.get(name: $0.bindMemory(to: UInt8.self)) ?? .nothing }
+        }
+    }
+
     /// The entry of a Map or the field of a Record named `key`, Nothing when absent; nil for every other kind.
     @inline(__always)
     func borrowedMapEntry(_ key: String) -> GesValue? {
@@ -933,7 +1007,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
         switch a.kind {
         case .nothing: return true
         case .boolean, .integer, .float, .percentage: return a.numericBits == b.numericBits
-        case .text, .tag: return GesText.scalarEqual(a.textValue!, b.textValue!)
+        case .text: return a.equalsText(b)
+        case .tag: return a.equalsTag(b)
         case .vector, .point: return a.spatialValue == b.spatialValue
         case .dice: return a.diceRolls == b.diceRolls
         case .bytes: return a.bytesValue == b.bytesValue
@@ -961,7 +1036,8 @@ public struct GesValue: Hashable, CustomStringConvertible {
         switch kind {
         case .nothing: break
         case .boolean, .integer, .float, .percentage: hasher.combine(numericBits)
-        case .text, .tag: GesText.hashScalars(textValue!, into: &hasher)
+        case .text: Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesTextPayload>.self))._withUnsafeGuaranteedRef { GesText.hashScalars($0.value.text, into: &hasher) }
+        case .tag: hasher.combine(numericBits)
         case .vector, .point: hasher.combine(spatialValue!)
         case .dice: hasher.combine(diceRolls!)
         case .bytes: hasher.combine(bytesValue!)
@@ -1010,8 +1086,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
             let value = textValue!
             return value
         case .tag:
-            let value = textValue!
-            return "#" + value
+            return object == nil ? GesNameWord.literal(numericBits) : "#" + textValue!
         case .vector:
             let value = spatialValue!
             return formatSpatial(":Vector", value)

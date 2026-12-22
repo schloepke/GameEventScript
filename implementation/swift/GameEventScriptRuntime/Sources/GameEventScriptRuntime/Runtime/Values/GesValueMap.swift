@@ -184,15 +184,28 @@ public struct GesValueMap: Hashable {
     // A map of the same keys with other values, in the order of the keys.
     func withValues(_ values: [GesValue]) -> GesValueMap { GesValueMap(canonicalKeys: handleStorage.isEmpty ? keyStorage : Array(keyStorage[..<textCount]), handles: handleStorage, values: values) }
 
+    // Looks up a Text key by its UTF-8 bytes, which are contiguous for every key of a Program.
+    func get(name bytes: UnsafeBufferPointer<UInt8>) -> GesValue? {
+        var low = 0
+        var high = textCount
+        while low < high {
+            let middle = low + (high - low) / 2
+            guard let order = keyStorage[middle].utf8.withContiguousStorageIfAvailable({ GesText.compare($0, bytes) }) else { return get(String(decoding: bytes, as: UTF8.self)) }
+            if order == 0 { return valueStorage[middle] }
+            if order < 0 { low = middle + 1 } else { high = middle }
+        }
+        return nil
+    }
+
     // The position of a Text key, or nil.
     func indexOfKey(_ key: String) -> Int? {
         var low = 0
         var high = textCount
         while low < high {
             let middle = low + (high - low) / 2
-            let candidate = keyStorage[middle]
-            if GesText.scalarEqual(candidate, key) { return middle }
-            if GesText.scalarLess(candidate, key) { low = middle + 1 } else { high = middle }
+            let order = GesText.scalarCompare(keyStorage[middle], key)
+            if order == 0 { return middle }
+            if order < 0 { low = middle + 1 } else { high = middle }
         }
         return nil
     }

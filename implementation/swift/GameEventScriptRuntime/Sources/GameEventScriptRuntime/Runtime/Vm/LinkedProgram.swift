@@ -8,14 +8,16 @@ final class GesLinkedProgram {
     struct Handler {
         let signature: GesMessageSignature
         let binding: GesBindingSegment.Entry
-        let requiredTags: [String]
+        let requiredTags: [GesTagName]
         /// The `|` groups of the handler's `matching` clauses; nil when it has none.
-        let requiredTagAlternatives: [[String]]?
-        let excludedTags: [String]
+        let requiredTagAlternatives: [[GesTagName]]?
+        let excludedTags: [GesTagName]
     }
 
     var profiler: (any GesProgramProfiler)?
     let textValues: [GesValue]
+    /// The string constants as Tag values with their words, for the instructions that load a tag.
+    let tagValues: [GesValue]
     /// The Program's instructions in storage this object owns, which the VM's fetch reads after its own range check.
     let code: GesInstructionStore
     let program: GameEventScriptProgram
@@ -153,15 +155,18 @@ final class GesLinkedProgram {
         self.program = program
         self.handleResolvers = handleResolvers
         textValues = program.stringConstants.map(GesValue.text)
+        tagValues = textValues.map(GesValue.tag(constant:))
         mapLayouts = .init(repeating: nil, count: program.uint16IndexLists.count)
         code = GesInstructionStore(program.code.instructions)
         // Handlers whose entries share one group array (as the Program reader produces) share one resolved copy.
-        var resolvedAlternatives: [UnsafeRawPointer: [[String]]] = [:]
+        var resolvedAlternatives: [UnsafeRawPointer: [[GesTagName]]] = [:]
 
-        func resolveAlternatives(_ binding: GesBindingSegment.Entry) -> [[String]]? {
+        func tagName(_ index: UInt16) -> GesTagName { tagValues[Int(index)].tagName }
+
+        func resolveAlternatives(_ binding: GesBindingSegment.Entry) -> [[GesTagName]]? {
             guard let identity = binding.tagAlternativesIdentity else { return nil }
             if let shared = resolvedAlternatives[identity] { return shared }
-            let names = binding.requiredTagAlternatives.map { $0.map { program.stringConstants[Int($0)] } }
+            let names = binding.requiredTagAlternatives.map { $0.map(tagName) }
             resolvedAlternatives[identity] = names
             return names
         }
@@ -177,9 +182,9 @@ final class GesLinkedProgram {
                     try .init(
                         signature: .init(name: name, parameters: labels),
                         binding: binding,
-                        requiredTags: binding.requiredTags.map { program.stringConstants[Int($0)] },
+                        requiredTags: binding.requiredTags.map(tagName),
                         requiredTagAlternatives: resolveAlternatives(binding),
-                        excludedTags: binding.excludedTags.map { program.stringConstants[Int($0)] }
+                        excludedTags: binding.excludedTags.map(tagName)
                     )
                 )
             case .changeRequestHandler: changeRequestHandlers.append((name, binding.entryAddress))

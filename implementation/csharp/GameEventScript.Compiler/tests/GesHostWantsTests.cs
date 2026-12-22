@@ -21,6 +21,7 @@ public sealed class GesHostWantsTests
         on Signal(value) matching #radio without #blocked { }
         on Probe(value) matching #lidar | #ultrasonic, #front | #rear without #stale { }
         on Plain(value) { }
+        on Long(value) matching #contactstatetracked { }
         """;
 
     [TestMethod]
@@ -44,6 +45,8 @@ public sealed class GesHostWantsTests
         Assert.ThrowsExactly<ArgumentNullException>(() => host.Wants(null!));
         Assert.ThrowsExactly<ArgumentNullException>(() => host.Wants("Plain", (GesMessageTags)null!));
         Assert.ThrowsExactly<ArgumentException>(() => host.Wants("plain"));
+        Assert.ThrowsExactly<ArgumentException>(() => host.Wants("plain", new GesTagName("radio")));
+        Assert.ThrowsExactly<ArgumentNullException>(() => host.Wants(null!, new GesTagName("radio")));
         Assert.ThrowsExactly<ArgumentException>(() => host.Wants("Bad Name"));
         Assert.ThrowsExactly<ArgumentException>(() => host.Wants("Bad\uD800"));
         Assert.ThrowsExactly<ArgumentException>(() => host.Wants("Plain", ["Radio"]));
@@ -61,8 +64,8 @@ public sealed class GesHostWantsTests
     public void BothOverloadsGiveTheSameAnswers()
     {
         var host = Started(Filters + "\non undeliverable as rejected matching #wire without #muted { }");
-        string[][] sets = [[], ["radio"], ["radio", "command"], ["radio", "blocked"], ["lidar", "front"], ["ultrasonic", "rear", "stale"], ["wire"], ["wire", "muted"], ["other"]];
-        foreach (var name in new[] { "Signal", "Probe", "Plain", "Unknown" })
+        string[][] sets = [[], ["radio"], ["radio", "command"], ["radio", "blocked"], ["lidar", "front"], ["ultrasonic", "rear", "stale"], ["wire"], ["wire", "muted"], ["other"], ["contactstatetracked"], ["contactstatetracker"]];
+        foreach (var name in new[] { "Signal", "Probe", "Plain", "Long", "Unknown" })
         {
             foreach (var set in sets)
             {
@@ -70,6 +73,7 @@ public sealed class GesHostWantsTests
                 Assert.AreEqual(expected, host.Wants(name, set), $"{name} {string.Join(",", set)}");
                 Assert.AreEqual(expected, host.Wants(name, set.Select(tag => " #" + tag + "\t").ToArray()), $"{name} raw {string.Join(",", set)}");
                 Assert.AreEqual(expected, host.Wants(name, (IReadOnlyList<string>)GesMessageTags.Create(set)));
+                if (set.Length == 1) Assert.AreEqual(expected, host.Wants(name, new GesTagName(set[0])), $"{name} name {set[0]}");
                 if (!expected) Assert.IsFalse(host.Receive(Message(name, set)), $"{name} {string.Join(",", set)}");
             }
         }
@@ -83,6 +87,7 @@ public sealed class GesHostWantsTests
         var host = Started(Filters + "\non undeliverable as rejected matching #wire without #muted { }");
         var checkedTags = GesMessageTags.Create("radio", "command");
         var missTags = GesMessageTags.Create("radio", "blocked");
+        var radio = new GesTagName("radio");
         string[] rawTags = ["#radio", "command"];
         string[] rawMiss = ["#lidar", " front ", "#stale"];
         var answers = 0;
@@ -95,6 +100,7 @@ public sealed class GesHostWantsTests
                 if (host.Wants("Signal", missTags)) answers++;
                 if (host.Wants("Signal", rawTags)) answers++;
                 if (host.Wants("Probe", rawMiss)) answers++;
+                if (host.Wants("Signal", radio)) answers++;
                 if (host.Wants("Unknown", GesMessageTags.Empty)) answers++;
                 if (host.Wants("Plain")) answers++;
             }
@@ -104,7 +110,7 @@ public sealed class GesHostWantsTests
         answers = 0;
         var bytes = AllocationMeasurement.MeasureBytes(Ask);
         Assert.AreEqual(0L, bytes);
-        Assert.AreEqual(3_000, answers);
+        Assert.AreEqual(4_000, answers);
     }
 
     [TestMethod]

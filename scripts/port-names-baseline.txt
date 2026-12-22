@@ -217,9 +217,7 @@ only	csharp	Runtime	GesRuntimeLimitUtilities
 only	csharp	Runtime	GesSeriesCursor
 only	csharp	Runtime	GesSeriesStep
 only	csharp	Runtime	GesSystemEndpoints
-only	csharp	Runtime	GesTagBuffer
 only	csharp	Runtime	GesTagRules
-only	csharp	Runtime	GesTextPayload
 only	csharp	Runtime	GesVirtualMachineDumper
 only	csharp	Runtime	GesVmDistinctBuilder
 only	csharp	Runtime	GesVmError
@@ -278,6 +276,7 @@ only	swift	Runtime	GesStartDiagnostic
 only	swift	Runtime	GesStoredEntries
 only	swift	Runtime	GesTag
 only	swift	Runtime	GesTagSet
+only	swift	Runtime	GesTagWords
 only	swift	Runtime	GesTextSplit
 only	swift	Runtime	GesUtf8
 only	swift	Runtime	GesValueFactory

@@ -494,7 +494,7 @@ when not found. It never converts the collection to unordered semantics.
 `Message.Create(name, arguments?, tags?)` validates and copies the logical
 inputs. Absent arguments/tags mean empty. `WithTags(tags)` returns a new Message
 whose normalized tag set is the stable merge of existing and supplied tags; it does not
-mutate the original. `HasTag(tag)` uses normalized ordinal matching.
+mutate the original. `HasTag(tag)` uses normalized ordinal matching; it also takes a [tag name](#tag-names) (*Since: Unreleased*).
 Public tag and argument-label views cannot modify a message, its signature, or
 any other message sharing its immutable data. This also applies after a message
 has been enqueued: its delivery tags and argument labels remain unchanged.
@@ -515,12 +515,39 @@ not check them again, so no unchecked tag can reach a message.
 | Operation | Contract |
 | --- | --- |
 | `Create(tags)` (Swift `init(_:)`) | Normalizes and checks the tags as `WithTags(tags)` does: a leading `#` and surrounding ASCII whitespace are removed, empty tags are skipped and a repeated tag keeps its first occurrence. An invalid tag is a synchronous argument error (Swift `GesMessageError.invalidTag`). No remaining tag yields `Empty`. |
+| `Create(first, others...)` of [tag names](#tag-names) (Swift `init(_:_:)`) | Takes the names, which are already checked; a repeated one keeps its first occurrence. Swift's form does not throw. *Since: Unreleased.* |
 | `Of(message)` (Swift `init(of:)`) | Takes a message's tags, which are already checked, without checking or copying them. |
 | `Empty` | The tags without any tag. |
 | `Count`, indexed access, iteration | The normalized tag names without `#`, in order. |
 
 Equality and hashing compare the tag names in order, as message equality compares
 tags.
+
+### Tag names
+
+> **Since: Unreleased**
+
+`TagName` (C# `readonly struct GesTagName`, Swift `struct GesTagName`) is one checked tag name, for native code that uses
+the same tag again and again, such as in every message or `Wants` question. The text is checked once, when the name is
+created; every operation that takes a name instead of a text checks nothing again and throws no error about it.
+
+| Operation | Contract |
+| --- | --- |
+| `TagName(text)` (Swift `init(_:) throws(GesMessageError)`) | The name without `#`, by the tag grammar of [Text](Semantics/Text.md#portable-name-grammars). It is not normalized: an absent, empty or malformed text, a leading `#` or white space included, is an `ArgumentException` (Swift `GesMessageError.invalidTag`). |
+| `Text` | The name without `#`. |
+| `ToString()` (Swift `description`) | The tag literal, `#tracked`. |
+| `Value.Tag(TagName)` (C# `GesValue.GesTag(GesTagName)`, Swift `GesValue.tag(_:)`) | The Tag value of the name, equal to that of its text. |
+| `MessageTags.Create(TagName, ...)`, `Host.Wants(name, TagName)`, `Message.HasTag(TagName)` | As the forms with the text; see [message tags](#message-tags) and [Host](#host). |
+
+Names are equal by their text and are ordered by it as Tag values are: by Unicode scalar value. They are immutable and may
+be shared between threads. A port may keep a name in another form that compares faster; such a form is not part of this
+contract, appears in no output, order or result, and native code cannot reach it. The C# `default` value is no tag: its
+`Text` is empty, `GesTag` refuses it with an `ArgumentException`, `Wants` treats it as no tag, `MessageTags` skips it and
+no message has it.
+
+A tag name is one tag of any script or schema. The enum that generated code declares for a closed Tag names the cases of
+that Tag only (Swift `GesTag`, [tag sets](#tag-sets)); its text gives the name, for example
+`try GesTagName(side.rawValue)`.
 
 ### Message derivation
 
@@ -1267,7 +1294,7 @@ rules are in [Host runtime](HostRuntime.md).
 | `Subscribe(signature, handler, matchingTags?, withoutTags?, priority = 0)` | Adds one exact-signature native subscription and returns a Subscription. Inputs are copied/retained as immutable registration data. |
 | `SubscribeMessageName(name, handler, matchingTags?, withoutTags?, priority = 0)` | Adds a native subscription matching every signature of that normalized message name. |
 | `Receive(message)` | Captures current matching subscriptions and attempts to enqueue the logical message locally. Returns whether accepted. Before Start succeeds it returns false. It never pumps and never publishes outbound. |
-| `Wants(name, tags)` | Answers whether a current registration of that name, or an `undeliverable` one, accepts the tags by its tag filters on a ready host; arguments, labels and queue capacity are ignored, so only a false answer is a promise (every `Receive` of that name and those tags is refused until `HandlerRevision` changes). Tags are a `GesMessageTags` or tags as given (`IReadOnlyList<string>?`, with or without `#`, default none); neither form allocates for a normalized name. Malformed names and tags throw `ArgumentException` as message construction does; an empty name and the system endpoints answer false. Swift `wants(_:tags:)` for `GesMessageTags` and `[String]`, throwing `GesMessageError`. See [Message Semantics](HostRuntime.md#message-semantics). *Since: 0.7.0.* |
+| `Wants(name, tags)` | Answers whether a current registration of that name, or an `undeliverable` one, accepts the tags by its tag filters on a ready host; arguments, labels and queue capacity are ignored, so only a false answer is a promise (every `Receive` of that name and those tags is refused until `HandlerRevision` changes). Tags are a `GesMessageTags` or tags as given (`IReadOnlyList<string>?`, with or without `#`, default none); neither form allocates for a normalized name. Malformed names and tags throw `ArgumentException` as message construction does; an empty name and the system endpoints answer false. Swift `wants(_:tags:)` for `GesMessageTags` and `[String]`, throwing `GesMessageError`. `Wants(name, tag)` (Swift `wants(_:tag:)`) asks for one [tag name](#tag-names) (*Since: Unreleased*). See [Message Semantics](HostRuntime.md#message-semantics). *Since: 0.7.0.* |
 | `HandlerRevision` | Int64 that changes on every successful Load, successful detach, native subscribe, successful unsubscribe, successful Start and Reset, and never on receiving, pumping or dispatch; `Wants` answers stay valid while it is unchanged. Swift `handlerRevision`. *Since: 0.7.0.* |
 | `ExecuteFrame(opcodeBudget)` | Synchronously pumps on the caller until the scheduler budget pauses script execution, the Host becomes idle, or a runtime limit/error ends the call. Budget must be positive and the host must be ready. |
 | `RunToCompletion()` | Synchronously pumps until idle, only future messages remain, or a runtime limit/error terminates this pump call. The host must be ready. It creates no worker thread. |

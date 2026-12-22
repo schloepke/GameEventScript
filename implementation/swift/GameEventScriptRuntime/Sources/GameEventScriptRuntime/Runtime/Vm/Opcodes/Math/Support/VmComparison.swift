@@ -22,6 +22,7 @@ enum GesComparison {
     static func equal(_ a: GesValue, _ b: GesValue) -> Bool {
         if a.isNothing || b.isNothing { return false }
         if a.kind == .integer && b.kind == .integer { return a.unit == b.unit && a.integerValue == b.integerValue }
+        if a.kind == .tag && b.kind == .tag { return a.equalsTag(b) }
         if a.numericOnly && b.numericOnly { return a.unit == b.unit && near(a.asNumber, b.asNumber) }
         if let av = a.spatialValue, let bv = b.spatialValue { return a.kind == b.kind && a.unit == b.unit && near(av.x, bv.x) && near(av.y, bv.y) && near(av.z, bv.z) }
         if a.kind == .dice && b.kind == .dice || a.kind == .dice && b.kind == .integer || b.kind == .dice && a.kind == .integer { return !a.hasUnit && !b.hasUnit && a.asInteger == b.asInteger }
@@ -45,7 +46,7 @@ enum GesComparison {
         if left != right { return left < right ? -1 : 1 }
         // Date and time values by kind, then count; Durations by months, days, milliseconds (specs/Semantics/Determinism.md#date-and-time-values).
         if a.isTemporalValue { return GesTemporalOperations.sortCompare(a, b) }
-        if let av = a.textValue, let bv = b.textValue { return GesText.scalarEqual(av, bv) ? 0 : GesText.scalarLess(av, bv) ? -1 : 1 }
+        if a.kind == .text || a.kind == .tag { return a.compareText(b) }
         if let av = a.spatialValue, let bv = b.spatialValue {
             if a.unit != b.unit { return nil }
             for (x, y) in [(av.x, bv.x), (av.y, bv.y), (av.z, bv.z)] { if x != y { return x < y ? -1 : 1 } }

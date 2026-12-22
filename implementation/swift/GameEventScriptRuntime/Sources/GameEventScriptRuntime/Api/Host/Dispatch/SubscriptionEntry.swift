@@ -3,9 +3,9 @@
 
 final class GesSubscriptionEntry {
     let signature: GesMessageSignature
-    let requiredTags: [String], excludedTags: [String]
+    let requiredTags: [GesTagName], excludedTags: [GesTagName]
     /// The `|` groups of a script handler's `matching` clauses; nil for handlers without them and native subscriptions.
-    let requiredTagAlternatives: [[String]]?
+    let requiredTagAlternatives: [[GesTagName]]?
     let matchArguments: Bool
     let priority: Int
     let order: Int64, id: Int64
@@ -20,9 +20,9 @@ final class GesSubscriptionEntry {
 
     init(
         signature: GesMessageSignature,
-        requiredTags: [String],
-        requiredTagAlternatives: [[String]]? = nil,
-        excludedTags: [String],
+        requiredTags: [GesTagName],
+        requiredTagAlternatives: [[GesTagName]]? = nil,
+        excludedTags: [GesTagName],
         matchArguments: Bool,
         priority: Int,
         order: Int64,
@@ -48,15 +48,15 @@ final class GesSubscriptionEntry {
         dispatchSignature = matchArguments ? signature.signatureId : signature.name + "(*)"
     }
 
-    func matches(_ message: GameEventScriptMessage) -> Bool { acceptsAllTags || matches(NormalizedTags(tags: message.tags)) }
+    func matches(_ message: GameEventScriptMessage) -> Bool { acceptsAllTags || matches(NormalizedTags(tags: message.checkedTags)) }
 
     // Whether the filters accept tags. Dispatch and GameEventScriptHost.wants share this rule; the generic probe is
     // specialized, so neither form allocates or dispatches dynamically.
     func matches<Tags: TagProbe>(_ tags: Tags) -> Bool {
-        for tag in requiredTags where !tags.contains(tag) { return false }
-        for tag in excludedTags where tags.contains(tag) { return false }
+        for index in requiredTags.indices where !tags.contains(requiredTags[index]) { return false }
+        for index in excludedTags.indices where tags.contains(excludedTags[index]) { return false }
         guard let alternatives = requiredTagAlternatives else { return true }
-        for group in alternatives where !group.contains(where: { tags.contains($0) }) { return false }
+        for group in alternatives where !group.contains(where: tags.contains) { return false }
         return true
     }
 
@@ -69,27 +69,52 @@ final class GesSubscriptionEntry {
 }
 
 extension GesSubscriptionEntry {
-    // Answers whether a set of tags contains a normalized tag name.
+    // Answers whether a set of tags contains a tag name.
     protocol TagProbe {
-        func contains(_ normalizedTag: String) -> Bool
+        func contains(_ name: GesTagName) -> Bool
     }
 
-    // Tags that are already normalized: those of a message or of GesMessageTags.
+    // Tags that are already checked: those of a message or of GesMessageTags.
     struct NormalizedTags: TagProbe {
-        let tags: [String]
+        let tags: GesMessageTags
 
-        func contains(_ normalizedTag: String) -> Bool {
-            for tag in tags where tag == normalizedTag { return true }
-            return false
-        }
+        @inline(__always)
+        func contains(_ name: GesTagName) -> Bool { tags.contains(name) }
     }
 
-    // Tags as given, which GameEventScriptHost.wants has checked: each is compared by its normalized text in place.
-    struct RawTags: TagProbe {
-        let tags: [String]
+    // One checked tag.
+    struct SingleTag: TagProbe {
+        let tag: GesTagName
 
-        func contains(_ normalizedTag: String) -> Bool {
-            for tag in tags where GameEventScriptMessage.tagNameEquals(tag, normalizedTag) { return true }
+        func contains(_ name: GesTagName) -> Bool { tag == name }
+    }
+
+    // Tags as given, all checked when the probe is made. The words of the first ones are kept; every other comparison takes
+    // the normalized text in place.
+    struct RawTags: TagProbe {
+        private let tags: [String]
+        private var words = GesTagWords()
+        private var isComplete = true
+
+        init(_ tags: [String]) throws(GesMessageError) {
+            self.tags = tags
+            var count = 0
+            for tag in tags {
+                let word = try GameEventScriptMessage.checkTagName(tag)
+                if word == GesNameWord.none { continue }
+                if count == GesTagWords.count { isComplete = false } else { words.append(word) }
+                count = min(count + 1, GesTagWords.count)
+            }
+        }
+
+        func contains(_ name: GesTagName) -> Bool {
+            if words.contains(name.word) {
+                if GesNameWord.isPacked(name.word) { return true }
+            } else if isComplete {
+                return false
+            }
+            let text = name.text
+            for tag in tags where GameEventScriptMessage.tagNameEquals(tag, text) { return true }
             return false
         }
     }

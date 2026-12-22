@@ -110,6 +110,29 @@ public sealed class GesMessageSignature : IEquatable<GesMessageSignature>
         return builder.Append(')').ToString();
     }
 
+    // The signature ID of a normalized name and normalized labels, as one allocation.
+    internal static string JoinSignatureId(string name, IReadOnlyList<string> labels)
+    {
+        var count = labels.Count;
+        var length = name.Length + 2 + (count > 1 ? count - 1 : 0);
+        for (var index = 0; index < count; index++) length += labels[index].Length;
+        return string.Create(length, (name, labels), static (span, state) =>
+        {
+            state.name.AsSpan().CopyTo(span);
+            var position = state.name.Length;
+            span[position++] = '(';
+            for (var index = 0; index < state.labels.Count; index++)
+            {
+                if (index > 0) span[position++] = ',';
+                var label = state.labels[index];
+                label.AsSpan().CopyTo(span[position..]);
+                position += label.Length;
+            }
+
+            span[position] = ')';
+        });
+    }
+
     /// <summary>
     /// Gets the normalized name of the message signature.
     /// The name uniquely identifies the signature within a GameEventScript context.
@@ -223,7 +246,7 @@ public sealed class GesMessageSignature : IEquatable<GesMessageSignature>
         Name = NormalizeMessageName(name);
         _isSystemEndpoint = GesSystemEndpoints.IsSystemEndpointName(Name);
         Parameters = GesReadOnlyArray<string>.FromOwnedArray(NormalizeParameterNames(parameters));
-        SignatureId = CreateSignatureId(Name, Parameters);
+        SignatureId = JoinSignatureId(Name, Parameters);
     }
 
     private static string[] NormalizeParameterNames(IEnumerable<string>? parameters)

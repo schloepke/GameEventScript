@@ -17,6 +17,21 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - Swift hosts dispatch with fewer retains: queued messages are moved instead of copied, and a handler's start and end clear only
   what was used. Receiving a message and running its handler takes a little more than half the time in a host of 30 message
   names, and about a third less where 30 handlers of one name filter by tags; behavior is unchanged.
+- Tags compare, order, hash and filter faster in both runtimes: a tag of up to ten characters is one integer inside, and a
+  longer one is told from others by a number before its text is compared. Swift Tag values of up to ten characters no longer
+  allocate and are not contended between threads. Choosing among 30 handlers of one name by tag filters takes about half
+  the time. Swift Texts and Map keys compare several bytes at a time, Map reads by Text, Tag or a constant key take up to
+  half the time, and `contains` on a List copies no element. C# builds a message from texts with about a quarter less memory. Swift makes the text of a short Tag when
+  it is read, which costs a few nanoseconds; behavior is unchanged.
+
+### Added
+- `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):
+  `new GesTagName("tracked")`, Swift `try GesTagName("tracked")`, taken by `GesValue.GesTag` (Swift `GesValue.tag`),
+  `GesMessageTags`, `Wants` and `HasTag` without checking it again. It gives its text, and is equal and ordered by it.
+
+### Fixed
+- C#: `emit` and `publish` of an existing Message value with a `with` clause replace the message's tags, as specified and as in
+  Swift; they were added to them.
 
 ## [0.7.0] — 2026-12-21
 

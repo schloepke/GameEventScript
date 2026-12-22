@@ -39,6 +39,11 @@ enum GesCollectionOperators {
             return false
         }
         let value = slot.registerValue
+        if let list = value.listValue {
+            // By index, so that no element is copied.
+            for index in list.indices where list[index] == needle { return true }
+            return false
+        }
         if let text = value.textValue {
             guard let part = needle.textValue else { return false }
             let a = Array(text.unicodeScalars)
@@ -47,7 +52,6 @@ enum GesCollectionOperators {
             if b.count > a.count { return false }
             return (0...(a.count - b.count)).contains { a[$0..<($0 + b.count)].elementsEqual(b) }
         }
-        if let list = value.listValue { return list.contains(needle) }
         // A handler set holds Handlers; any other value is no member.
         if let set = value.handlerSetPayload { return needle.signatureValue.map(set.contains) ?? false }
         if let dice = value.diceRolls { return needle.kind == .integer && !needle.hasUnit && dice.contains { Int64($0) == needle.asInteger } }

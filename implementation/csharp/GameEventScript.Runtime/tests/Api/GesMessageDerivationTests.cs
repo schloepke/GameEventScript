@@ -33,8 +33,8 @@ public sealed class GesMessageDerivationTests
         CollectionAssert.AreEqual(new[] { "b", "a" }, taken.ToArray());
         Assert.AreSame(GesMessageTags.Empty, GesMessageTags.Of(GameEventScriptMessage.Create("Ping")));
         // A message without tags shares the checked tags; with tags of its own it merges them.
-        Assert.AreSame(tags.List, GameEventScriptMessage.Create("Ping").WithTags(tags).Tags);
-        Assert.AreSame(message.Tags, taken.List);
+        Assert.AreSame(tags, GameEventScriptMessage.Create("Ping").WithTags(tags).Tags);
+        Assert.AreSame(message.Tags, taken);
         Assert.AreSame(message, message.WithTags(GesMessageTags.Create("a")));
         Assert.AreSame(message, message.WithTags(GesMessageTags.Empty));
         Assert.AreEqual(message.WithTags("radio", "a", "urgent"), message.WithTags(GesMessageTags.Create("radio", "a", "urgent")));

@@ -230,9 +230,9 @@ internal partial class GesVirtualMachine
     internal void SetInteger(ushort index, long value, GesQuantityUnit unit = GesQuantityUnit.UnitNone) => RegisterValues[index + RegisterFrameStart].SetInteger(value, unit);
     internal void SetFloat(ushort index, double value, GesQuantityUnit unit = GesQuantityUnit.UnitNone) => RegisterValues[index + RegisterFrameStart].SetFloat(value, unit);
     internal void SetPercentage(ushort index, double ratio) => RegisterValues[index + RegisterFrameStart].SetPercentage(ratio);
-    internal void SetTextConstant(ushort index, ushort pointer) => RegisterValues[index + RegisterFrameStart].SetTextConstant(ActiveProgram!.TextConstants[pointer]);
+    internal void SetTextConstant(ushort index, ushort pointer) => RegisterValues[index + RegisterFrameStart].SetConstant(ActiveProgram!.TextConstants[pointer]);
     internal void SetText(ushort index, string text) => RegisterValues[index + RegisterFrameStart].SetText(text);
-    internal void SetTagConstant(ushort index, ushort pointer) => RegisterValues[index + RegisterFrameStart].SetTextConstant(ActiveProgram!.TextConstants[pointer], tag: true);
+    internal void SetTagConstant(ushort index, ushort pointer) => RegisterValues[index + RegisterFrameStart].SetConstant(ActiveProgram!.TagConstants[pointer]);
     internal void SetTag(ushort index, string tag) => RegisterValues[index + RegisterFrameStart].SetTag(tag);
     internal void SetVector(ushort index, double x, double y, double z, GesQuantityUnit unit = GesQuantityUnit.UnitNone) => RegisterValues[index + RegisterFrameStart].SetVector(x, y, z, unit);
     internal void SetVector(ushort index, GesSpatialValue vector, GesQuantityUnit unit = GesQuantityUnit.UnitNone) => RegisterValues[index + RegisterFrameStart].SetVector(vector, unit);
@@ -491,12 +491,12 @@ internal partial class GesVirtualMachine
     internal void StageTextConstant(ushort constantIndex)
     {
         var stageRegisterIndex = AddStageRegister();
-        if (stageRegisterIndex >= 0) RegisterValues[stageRegisterIndex].SetTextConstant(ActiveProgram!.TextConstants[constantIndex]);
+        if (stageRegisterIndex >= 0) RegisterValues[stageRegisterIndex].SetConstant(ActiveProgram!.TextConstants[constantIndex]);
     }
     internal void StageTagConstant(ushort constantIndex)
     {
         var stageRegisterIndex = AddStageRegister();
-        if (stageRegisterIndex >= 0) RegisterValues[stageRegisterIndex].SetTextConstant(ActiveProgram!.TextConstants[constantIndex], tag: true);
+        if (stageRegisterIndex >= 0) RegisterValues[stageRegisterIndex].SetConstant(ActiveProgram!.TagConstants[constantIndex]);
     }
     private int AddStageRegister()
     {

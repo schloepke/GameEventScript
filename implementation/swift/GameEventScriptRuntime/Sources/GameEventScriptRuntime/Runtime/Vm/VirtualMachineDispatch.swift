@@ -319,6 +319,8 @@ extension GesVirtualMachine {
             let value = self.value(y)
             if let integer = key.integerValue {
                 value.index(integer, sink: output(d))
+            } else if let entry = value.borrowedMapEntry(tag: key) {
+                setValue(d, entry)
             } else if let text = key.textValue {
                 if let handle = value.handleValue { try readHandleMember(d, text, handle) } else if text.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(text, sink: output(d)) }
             } else if let handle = key.handleValue, value.kind == .map, let field = value.asMap!.get(handle) {

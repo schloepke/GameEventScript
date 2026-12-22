@@ -79,7 +79,7 @@ public sealed class GameEventScriptProgramReaderAllocationTests
 
         var handlers = linked.Handlers.Where(handler => handler.RequiredTagAlternatives is not null).ToArray();
         Assert.HasCount(8, handlers);
-        Assert.AreEqual("d", handlers[^1].RequiredTagAlternatives![1][1]);
+        Assert.AreEqual("d", handlers[^1].RequiredTagAlternatives![1][1].Text);
         foreach (var handler in handlers) Assert.AreSame(handlers[0].RequiredTagAlternatives, handler.RequiredTagAlternatives);
     }
 

@@ -64,6 +64,14 @@ struct GesContentHashWriter {
     }
 
     /// A JSON string as `GesJson.write` quotes it: `"` and `\` escaped, control characters as \u00xx, the rest as UTF-8.
+    // Writes the quoted characters of a packed name (GesNameWord), which need no escape.
+    private mutating func quote(name word: UInt64) {
+        sha.append(34)
+        GesNameWord.withBytes(word) { for byte in $0 { sha.append(byte) } }
+        sha.append(34)
+        length += GesNameWord.length(word) + 2
+    }
+
     private mutating func quote(_ text: String) {
         sha.append(34)
         var count = 2
@@ -255,7 +263,7 @@ struct GesContentHashWriter {
         case .tag:
             jsonItems += 3
             ascii("{\"type\":\"Tag\",\"value\":")
-            quote(value.textValue!)
+            if value.isPayloadFree { quote(name: value.tagWord) } else { quote(value.textValue!) }
             ascii("}")
         case .list:
             jsonItems += 3

@@ -227,9 +227,7 @@ internal partial class GesVirtualMachine
                 comparison = GesText.CompareScalarOrdinal(rightText, leftText);
                 break;
             case Tag when b.Kind is Tag:
-                leftText ??= a.TextValue;
-                rightText ??= b.TextValue;
-                comparison = GesText.CompareScalarOrdinal(rightText, leftText);
+                comparison = b.CompareText(in a);
                 break;
             case Vector when b.Kind is Vector:
             case Point when b.Kind is Point:

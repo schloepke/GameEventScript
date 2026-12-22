@@ -70,7 +70,7 @@ public struct GesMessageSignature: Hashable, CustomStringConvertible, Sendable {
     /// Binds ordered values to this signature, or returns nil for an empty name, a system endpoint or wrong arity.
     public func makeMessage(_ arguments: [GesValue]) -> GameEventScriptMessage? {
         guard !name.isEmpty, !storage.isSystemEndpoint, arguments.count == parameters.count else { return nil }
-        return GameEventScriptMessage(normalizedName: name, arguments: GesMessageArguments(normalizedNames: parameters, values: arguments), signatureId: signatureId, normalizedTags: [])
+        return GameEventScriptMessage(normalizedName: name, arguments: GesMessageArguments(normalizedNames: parameters, values: arguments), signatureId: signatureId, tags: .empty)
     }
 
     /// Binds ordered values to this signature with already checked delivery tags, or returns nil for an empty name, a
@@ -82,7 +82,7 @@ public struct GesMessageSignature: Hashable, CustomStringConvertible, Sendable {
     /// arguments and tags.
     public func makeMessage(_ arguments: [GesValue], tags: GesMessageTags) -> GameEventScriptMessage? {
         guard !name.isEmpty, !storage.isSystemEndpoint, arguments.count == parameters.count else { return nil }
-        return GameEventScriptMessage(normalizedName: name, arguments: GesMessageArguments(normalizedNames: parameters, values: arguments), signatureId: signatureId, normalizedTags: tags.tags)
+        return GameEventScriptMessage(normalizedName: name, arguments: GesMessageArguments(normalizedNames: parameters, values: arguments), signatureId: signatureId, tags: tags)
     }
 
     /// Binds ordered values to this signature, throwing when a concrete message cannot be created.

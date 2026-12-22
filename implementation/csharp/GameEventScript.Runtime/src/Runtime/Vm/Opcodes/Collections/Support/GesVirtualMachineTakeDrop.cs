@@ -485,7 +485,7 @@ internal partial class GesVirtualMachine
         {
             case Text when right.Kind is Text:
             case Tag when right.Kind is Tag:
-                return GesText.CompareScalarOrdinal(left.TextValue, right.TextValue);
+                return left.CompareText(in right);
             case Vector when right.Kind is Vector:
             case Point when right.Kind is Point:
                 if (left.Unit != right.Unit) return left.Unit.CompareTo(right.Unit);

@@ -190,9 +190,12 @@ final class GesVirtualMachine {
 
     func output(_ index: Int) -> GesRegisterOutput { .init(state: self, index: index) }
 
-    func setTextConstant(_ index: Int, constant: UInt16) { registers[frameStart + index].setTextConstant(linked!.textValues[Int(constant)], tag: false) }
+    func setTextConstant(_ index: Int, constant: UInt16) { registers[frameStart + index] = linked!.textValues[Int(constant)] }
 
-    func setTagConstant(_ index: Int, constant: UInt16) { registers[frameStart + index].setTextConstant(linked!.textValues[Int(constant)], tag: true) }
+    func setTagConstant(_ index: Int, constant: UInt16) {
+        let value = linked!.tagValues[Int(constant)]
+        if !registers[frameStart + index].assignPayloadFree(value) { registers[frameStart + index] = value }
+    }
 
     func stageTextConstant(_ constant: UInt16) { if let index = reserveStage() { setTextConstant(index, constant: constant) } }
 

@@ -10,17 +10,52 @@
         let leftBytes = left.utf8
         let rightBytes = right.utf8
         if leftBytes.count != rightBytes.count { return false }
-        if let contiguous = leftBytes.withContiguousStorageIfAvailable({ l in rightBytes.withContiguousStorageIfAvailable { r in l.elementsEqual(r) } }), let equal = contiguous { return equal }
+        if let contiguous = leftBytes.withContiguousStorageIfAvailable({ l in rightBytes.withContiguousStorageIfAvailable { r in firstDifference(l, r) == l.count } }), let equal = contiguous { return equal }
         return leftBytes.elementsEqual(rightBytes)
     }
 
     /// Orders text lexicographically by Unicode scalar value.
     public static func scalarLess(_ left: String, _ right: String) -> Bool {
+        scalarCompare(left, right) < 0
+    }
+
+    /// Compares text lexicographically by Unicode scalar value: negative, 0 or positive, 0 exactly for ``scalarEqual(_:_:)``.
+    public static func scalarCompare(_ left: String, _ right: String) -> Int {
         // UTF-8 byte order preserves scalar value order, including for prefixes.
         let leftBytes = left.utf8
         let rightBytes = right.utf8
-        if let contiguous = leftBytes.withContiguousStorageIfAvailable({ l in rightBytes.withContiguousStorageIfAvailable { r in l.lexicographicallyPrecedes(r) } }), let less = contiguous { return less }
-        return leftBytes.lexicographicallyPrecedes(rightBytes)
+        if let contiguous = leftBytes.withContiguousStorageIfAvailable({ l in rightBytes.withContiguousStorageIfAvailable { r in compare(l, r) } }), let order = contiguous { return order }
+        return Array(leftBytes).withUnsafeBufferPointer { l in Array(rightBytes).withUnsafeBufferPointer { r in compare(l, r) } }
+    }
+
+    /// Compares the UTF-8 bytes of two texts, as ``scalarCompare(_:_:)`` does.
+    public static func compare(_ left: UnsafeBufferPointer<UInt8>, _ right: UnsafeBufferPointer<UInt8>) -> Int {
+        let index = firstDifference(left, right)
+        return index < left.count && index < right.count ? Int(left[index]) - Int(right[index]) : left.count - right.count
+    }
+
+    // The first position at which two texts differ, or the length of the shorter one. Compares eight bytes at a time.
+    private static func firstDifference(_ left: UnsafeBufferPointer<UInt8>, _ right: UnsafeBufferPointer<UInt8>) -> Int {
+        let count = min(left.count, right.count)
+        var index = 0
+        if count >= 8 {
+            let l = UnsafeRawPointer(left.baseAddress!)
+            let r = UnsafeRawPointer(right.baseAddress!)
+            while index <= count - 8 {
+                let difference = UInt64(littleEndian: l.loadUnaligned(fromByteOffset: index, as: UInt64.self) ^ r.loadUnaligned(fromByteOffset: index, as: UInt64.self))
+                if difference != 0 { return index + difference.trailingZeroBitCount / 8 }
+                index += 8
+            }
+        }
+        if index <= count - 4 {
+            let l = UnsafeRawPointer(left.baseAddress!).loadUnaligned(fromByteOffset: index, as: UInt32.self)
+            let r = UnsafeRawPointer(right.baseAddress!).loadUnaligned(fromByteOffset: index, as: UInt32.self)
+            let difference = UInt32(littleEndian: l ^ r)
+            if difference != 0 { return index + difference.trailingZeroBitCount / 8 }
+            index += 4
+        }
+        while index < count && left[index] == right[index] { index += 1 }
+        return index
     }
 
     /// Hashes the exact scalar sequence as its UTF-8 bytes, the byte count first, so that the hash agrees with

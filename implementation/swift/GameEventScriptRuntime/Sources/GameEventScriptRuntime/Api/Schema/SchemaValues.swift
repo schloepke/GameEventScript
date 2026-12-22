@@ -447,7 +447,7 @@ public enum GesSchemaValues {
             try writer.writeBoolean(field, value.asBoolean)
         case .tag:
             if value.valueKind != .tag { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
-            guard let tag = info.tags.firstIndex(of: value.asText) else { throw GesWireError(code: GesWireError.unknownTag, path: info.path) }
+            guard let tag = value.tagIndex(in: info.tags) else { throw GesWireError(code: GesWireError.unknownTag, path: info.path) }
             try writer.writeTag(field, tag)
         case .flags:
             let flags = flagMask(info, value)
@@ -1454,7 +1454,7 @@ public enum GesSchemaValues {
         case .boolean: fits = value.valueKind == .boolean
         case .handle:
             if let handle = value.handleValue { fits = handle.typeName == type.handle!.name && handle.ref.isNothing } else { fits = false }
-        case .tag: fits = value.valueKind == .tag && type.tags!.contains(value.textValue!)
+        case .tag: fits = value.valueKind == .tag && value.tagIndex(in: type.tags!) != nil
         default: fits = partyNumber(type, value)
         }
         if !fits { throw GesApiError.invalidArgument("The value of the party value '\(party.name)' does not fit its type.") }

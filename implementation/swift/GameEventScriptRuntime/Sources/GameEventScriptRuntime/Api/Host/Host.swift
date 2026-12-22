@@ -300,7 +300,7 @@ public final class GameEventScriptHost {
         instances[instance.registrationID] = instance
         changeHandlers()
         if !initialization.isEmpty {
-            let message = GameEventScriptMessage(normalizedName: "initialization", arguments: .empty, signatureId: "initialization()", normalizedTags: [])
+            let message = GameEventScriptMessage(normalizedName: "initialization", arguments: .empty, signatureId: "initialization()", tags: .empty)
             lastSendID += 1
             initialization.sort(by: GesSubscriptionEntry.precedes)
             instance.initialization = initialization
@@ -332,8 +332,8 @@ public final class GameEventScriptHost {
     }
 
     private func subscribe(_ signature: GesMessageSignature, handler: any GesNativeMessageHandler, matchingTags: [String], withoutTags: [String], priority: Int, matchArguments: Bool) throws -> GesSubscription {
-        let required = try GameEventScriptMessage(name: "Tags", tags: matchingTags).tags
-        let excluded = try GameEventScriptMessage(name: "Tags", tags: withoutTags).tags
+        let required = try GesMessageTags(matchingTags).map { GesTagName($0, word: GesNameWord.tag($0)) }
+        let excluded = try GesMessageTags(withoutTags).map { GesTagName($0, word: GesNameWord.tag($0)) }
         let id = try registrationID()
         let entry = GesSubscriptionEntry(signature: signature, requiredTags: required, excludedTags: excluded, matchArguments: matchArguments, priority: priority, order: order(), id: id, native: handler, instance: nil, address: 0)
         register(entry)
@@ -1179,7 +1179,7 @@ extension GameEventScriptHost {
             instance.startResult = nil
             if let entries = instance.initialization, !entries.isEmpty {
                 lastSendID += 1
-                let message = GameEventScriptMessage(normalizedName: "initialization", arguments: .empty, signatureId: "initialization()", normalizedTags: [])
+                let message = GameEventScriptMessage(normalizedName: "initialization", arguments: .empty, signatureId: "initialization()", tags: .empty)
                 startupQueue.enqueue(GesPendingMessage(message: message, exact: entries, names: [], id: lastSendID, initialization: instance))
             }
         }
@@ -2133,7 +2133,7 @@ extension GameEventScriptHost {
                 normalizedName: message.name,
                 arguments: GesMessageArguments(normalizedNames: message.arguments.signatureLabels, values: values),
                 signatureId: message.signatureId,
-                normalizedTags: message.tags
+                tags: message.checkedTags
             )
             if watcher.publish && storage.isInternal(key.typeName) {
                 // A publication would carry an internal handle out of the host: the firing is dropped and reported.

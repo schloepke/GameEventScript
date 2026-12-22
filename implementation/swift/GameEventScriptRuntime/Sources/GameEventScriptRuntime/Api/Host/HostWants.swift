@@ -23,7 +23,7 @@ extension GameEventScriptHost {
     ///   when the host is not ready.
     public func wants(_ name: String, tags: GesMessageTags) throws(GesMessageError) -> Bool {
         let normalized = try Self.wantedName(name)
-        return wants(normalized, GesSubscriptionEntry.NormalizedTags(tags: tags.tags))
+        return wants(normalized, GesSubscriptionEntry.NormalizedTags(tags: tags))
     }
 
     /// Answers `wants(_:tags:)` for tags as given, with or without a leading `#`, checked as `GesMessageTags.init(_:)`
@@ -39,10 +39,17 @@ extension GameEventScriptHost {
     ///   is not a portable lowercase tag name after normalization.
     public func wants(_ name: String, tags: [String] = []) throws(GesMessageError) -> Bool {
         let normalized = try Self.wantedName(name)
-        if tags.isEmpty { return wants(normalized, GesSubscriptionEntry.NormalizedTags(tags: tags)) }
-        for tag in tags { try GameEventScriptMessage.checkTagName(tag) }
-        return wants(normalized, GesSubscriptionEntry.RawTags(tags: tags))
+        return wants(normalized, try GesSubscriptionEntry.RawTags(tags))
     }
+
+    /// Answers `wants(_:tags:)` for a message whose only delivery tag is `tag`, without allocating.
+    ///
+    /// - Parameters:
+    ///   - name: The message name; surrounding ASCII spaces and tabs are removed as message construction does.
+    ///   - tag: The checked name of the tag.
+    /// - Returns: The answer of `wants(_:tags:)` for that tag.
+    /// - Throws: `GesMessageError.invalidName` when `name` is not a message name.
+    public func wants(_ name: String, tag: GesTagName) throws(GesMessageError) -> Bool { wants(try Self.wantedName(name), GesSubscriptionEntry.SingleTag(tag: tag)) }
 
     // Normalizes a message name as GesMessageSignature.normalizeMessageName does; an already normalized name is returned
     // as given, without allocating.

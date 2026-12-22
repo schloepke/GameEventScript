@@ -83,7 +83,7 @@ internal partial class GesVirtualMachine
                         return;
                     case "tags":
                         var tagList = new GesValue[message.Tags.Count];
-                        for (var i = 0; i < tagList.Length; i++) tagList[i].SetTag(message.Tags[i]);
+                        for (var i = 0; i < tagList.Length; i++) tagList[i] = GesValue.GesTag(message.CheckedTags.Names[i]);
                         SetList(destinationRegister, tagList);
                         return;
                     case "signature":

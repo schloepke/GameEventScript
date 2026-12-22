@@ -328,8 +328,8 @@ public sealed partial class GameEventScriptHost
         _ = handler ?? throw new ArgumentNullException(nameof(handler));
         var registrationId = NextRegistrationId();
         var entry = GesSubscriptionEntry.ForNative(registrationId, signature, handler,
-            GameEventScriptMessage.NormalizeTags(matchingTags),
-            GameEventScriptMessage.NormalizeTags(withoutTags),
+            GesMessageTags.Create(matchingTags),
+            GesMessageTags.Create(withoutTags),
             matchArguments: true, priority, _nextRegistrationOrder++);
         Register(entry);
         entry.NextNativeRegistration = _nativeSubscriptions;
@@ -357,8 +357,8 @@ public sealed partial class GameEventScriptHost
         _ = handler ?? throw new ArgumentNullException(nameof(handler));
         var registrationId = NextRegistrationId();
         var entry = GesSubscriptionEntry.ForNative(registrationId, GesMessageSignature.Create(messageName, []), handler,
-            GameEventScriptMessage.NormalizeTags(matchingTags),
-            GameEventScriptMessage.NormalizeTags(withoutTags),
+            GesMessageTags.Create(matchingTags),
+            GesMessageTags.Create(withoutTags),
             matchArguments: false, priority, _nextRegistrationOrder++);
         Register(entry);
         entry.NextNativeRegistration = _nativeSubscriptions;

@@ -16,6 +16,7 @@ final class HostWantsTests: XCTestCase {
         on Signal(value) matching #radio without #blocked { }
         on Probe(value) matching #lidar | #ultrasonic, #front | #rear without #stale { }
         on Plain(value) { }
+        on Long(value) matching #contactstatetracked { }
         """
 
     func testNamesAreNormalizedAsMessageConstructionDoes() throws {
@@ -43,6 +44,7 @@ final class HostWantsTests: XCTestCase {
         assertThrows(.invalidName) { () throws(GesMessageError) in try host.wants("plain") }
         assertThrows(.invalidName) { () throws(GesMessageError) in try host.wants("Bad Name", tags: .empty) }
         assertThrows(.invalidName) { () throws(GesMessageError) in try host.wants(" Bad_ ") }
+        assertThrows(.invalidName) { () throws(GesMessageError) in try host.wants("plain", tag: GesTagName("radio")) }
         assertThrows(.invalidTag) { () throws(GesMessageError) in try host.wants("Plain", tags: ["Radio"]) }
         assertThrows(.invalidTag) { () throws(GesMessageError) in try host.wants("Plain", tags: ["#réady"]) }
         assertThrows(.invalidTag) { () throws(GesMessageError) in try host.wants("Plain", tags: ["ok", "no tag"]) }
@@ -57,13 +59,14 @@ final class HostWantsTests: XCTestCase {
 
     func testBothOverloadsGiveTheSameAnswers() throws {
         let host = try started(Self.filters + "\non undeliverable as rejected matching #wire without #muted { }")
-        let sets: [[String]] = [[], ["radio"], ["radio", "command"], ["radio", "blocked"], ["lidar", "front"], ["ultrasonic", "rear", "stale"], ["wire"], ["wire", "muted"], ["other"]]
-        for name in ["Signal", "Probe", "Plain", "Unknown"] {
+        let sets: [[String]] = [[], ["radio"], ["radio", "command"], ["radio", "blocked"], ["lidar", "front"], ["ultrasonic", "rear", "stale"], ["wire"], ["wire", "muted"], ["other"], ["contactstatetracked"], ["contactstatetracker"]]
+        for name in ["Signal", "Probe", "Plain", "Long", "Unknown"] {
             for set in sets {
                 let expected = try host.wants(name, tags: GesMessageTags(set))
                 XCTAssertEqual(expected, try host.wants(name, tags: set), "\(name) \(set)")
                 XCTAssertEqual(expected, try host.wants(name, tags: set.map { " #" + $0 + "\t" }), "\(name) raw \(set)")
                 XCTAssertEqual(expected, try host.wants(name, tags: Array(GesMessageTags(set))))
+                if set.count == 1 { XCTAssertEqual(expected, try host.wants(name, tag: GesTagName(set[0])), "\(name) name \(set[0])") }
                 if !expected { XCTAssertFalse(try host.receive(message(name, set)), "\(name) \(set)") }
             }
         }
@@ -78,6 +81,7 @@ final class HostWantsTests: XCTestCase {
             let host = try started(Self.filters + "\non undeliverable as rejected matching #wire without #muted { }")
             let checkedTags = try GesMessageTags(["radio", "command"])
             let missTags = try GesMessageTags(["radio", "blocked"])
+            let radio = try GesTagName("radio")
             let rawTags = ["#radio", "command"]
             let rawMiss = ["#lidar", " front ", "#stale"]
             let longName = "Signal_With_A_Name_Longer_Than_Small_Strings"
@@ -89,6 +93,7 @@ final class HostWantsTests: XCTestCase {
                     if try host.wants("Signal", tags: missTags) { answers += 1 }
                     if try host.wants("Signal", tags: rawTags) { answers += 1 }
                     if try host.wants("Probe", tags: rawMiss) { answers += 1 }
+                    if try host.wants("Signal", tag: radio) { answers += 1 }
                     if try host.wants("Unknown", tags: .empty) { answers += 1 }
                     if try host.wants(longName, tags: checkedTags) { answers += 1 }
                     if try host.wants("Plain") { answers += 1 }
@@ -103,7 +108,7 @@ final class HostWantsTests: XCTestCase {
             XCTAssertTrue(sample.valid)
             XCTAssertEqual(sample.allocations, 0)
             XCTAssertEqual(sample.bytes, 0)
-            XCTAssertEqual(answers, 3000)
+            XCTAssertEqual(answers, 4000)
         #endif
     }
 

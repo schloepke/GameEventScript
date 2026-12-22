@@ -508,11 +508,10 @@ internal partial class GesVirtualMachine
         switch (xValue.Kind)
         {
             case Tag:
-                if (GesTagRules.IsValidTagName(xValue.TextValue)) return xValue;
-                else dst.SetNothing();
-                return dst;
+                return xValue;
             case Text:
-                if (GesTagRules.NormalizeTextCast(xValue.TextValue) is { } tag) dst.SetTag(tag);
+                if (GesNameWord.IsTag(xValue.TextValue, out var word)) dst.SetTag(xValue.TextValue, word);
+                else if (GesTagRules.NormalizeTextCast(xValue.TextValue) is { } tag) dst.SetTag(tag);
                 else dst.SetNothing();
                 return dst;
             case GesBytecodeTypeKind.Boolean:

@@ -72,7 +72,10 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
     /// <summary>
     /// Gets an immutable view of the normalized delivery tags associated with this message. Tags do not affect the message signature.
     /// </summary>
-    public IReadOnlyList<string> Tags { get; }
+    public IReadOnlyList<string> Tags => CheckedTags;
+
+    // The tags with their words, shared with the messages and tag sets derived from this one.
+    internal GesMessageTags CheckedTags { get; }
 
     /// <summary>
     /// Represents a unique identifier for the signature of a <see cref="GameEventScriptMessage"/>.
@@ -116,22 +119,23 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
     /// <returns><c>true</c> when the tag is present; otherwise <c>false</c>.</returns>
     public bool HasTag(string tag)
     {
-        var normalized = NormalizeTagName(tag);
-        if (string.IsNullOrEmpty(normalized))
+        if (tag is null) return false;
+        var name = CheckTagName(tag, out var word);
+        if (name.Length == 0) return false;
+        foreach (ref readonly var own in CheckedTags.Names)
         {
-            return false;
-        }
-
-        for (var index = 0; index < Tags.Count; index++)
-        {
-            if (string.Equals(Tags[index], normalized, StringComparison.Ordinal))
-            {
-                return true;
-            }
+            if (own.Word == word && (GesNameWord.IsPacked(word) || name.SequenceEqual(own.Text.AsSpan()))) return true;
         }
 
         return false;
     }
+
+    /// <summary>
+    /// Determines whether the message has a delivery tag.
+    /// </summary>
+    /// <param name="tag">The checked tag name.</param>
+    /// <returns><c>true</c> when the tag is present; otherwise <c>false</c>, also for the default value.</returns>
+    public bool HasTag(GesTagName tag) => CheckedTags.Contains(in tag);
 
     /// <inheritdoc />
     public bool Equals(GameEventScriptMessage? other)
@@ -139,14 +143,7 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
         if (!string.Equals(SignatureId, other.SignatureId, StringComparison.Ordinal)) return false;
-        if (Tags.Count != other.Tags.Count) return false;
-        for (var index = 0; index < Tags.Count; index++)
-        {
-            if (!string.Equals(Tags[index], other.Tags[index], StringComparison.Ordinal))
-            {
-                return false;
-            }
-        }
+        if (!CheckedTags.Equals(other.CheckedTags)) return false;
 
         if (Arguments.Count != other.Arguments.Count) return false;
 
@@ -177,9 +174,9 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
             hash.Add(Arguments.VmValueAt(index).GetValueHashCode());
         }
 
-        for (var index = 0; index < Tags.Count; index++)
+        foreach (ref readonly var tag in CheckedTags.Names)
         {
-            hash.Add(Tags[index], StringComparer.Ordinal);
+            hash.Add(tag.GetHashCode());
         }
 
         return hash.ToHashCode();
@@ -190,7 +187,7 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
     /// </summary>
     /// <param name="tags">The normalized tag names or tag literals using a leading '#'.</param>
     /// <returns>A message copy with the merged tags.</returns>
-    public GameEventScriptMessage WithTags(IEnumerable<string>? tags) => new(Name, Arguments, SignatureId, MergeTags(Tags, tags));
+    public GameEventScriptMessage WithTags(IEnumerable<string>? tags) => new(Name, Arguments, SignatureId, CheckedTags.Merge(GesMessageTags.Create(tags)));
 
     /// <summary>
     /// Creates a copy of this message with the provided delivery tags merged into the existing tag set.
@@ -209,8 +206,8 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
     public GameEventScriptMessage WithTags(GesMessageTags tags)
     {
         if (tags is null) throw new ArgumentNullException(nameof(tags));
-        var merged = MergeCheckedTags(Tags, tags);
-        return ReferenceEquals(merged, Tags) ? this : new GameEventScriptMessage(Name, Arguments, SignatureId, merged);
+        var merged = CheckedTags.Merge(tags);
+        return ReferenceEquals(merged, CheckedTags) ? this : new GameEventScriptMessage(Name, Arguments, SignatureId, merged);
     }
 
     /// <summary>
@@ -253,7 +250,7 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
         values[0] = value;
         Arguments.CopyValuesTo(values, 1);
         var arguments = GesMessageArguments.CreatePrecomputed(GesReadOnlyArray<string>.FromOwnedArray(names), values);
-        var merged = tags is null ? Tags : MergeCheckedTags(Tags, tags);
+        var merged = tags is null ? CheckedTags : CheckedTags.Merge(tags);
         return new GameEventScriptMessage(Name, arguments, LeadingSignatureId(SignatureId, Name.Length, label, count), merged);
     }
 
@@ -272,15 +269,6 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
         });
     }
 
-    internal GameEventScriptMessage WithNormalizedTags(IReadOnlyList<string>? tags) => new(Name, Arguments, SignatureId, MergeNormalizedTags(Tags, tags));
-
-    // Checked tags are shared, not copied, when the message has none of its own.
-    internal static IReadOnlyList<string> MergeCheckedTags(IReadOnlyList<string> existingTags, GesMessageTags tags)
-    {
-        if (tags.Count == 0) return existingTags;
-        return existingTags.Count == 0 ? tags.List : MergeNormalizedTags(existingTags, tags.List);
-    }
-
     private GameEventScriptMessage(string name, GesMessageArguments? arguments = null, IEnumerable<string>? tags = null)
     {
         Name = GesMessageSignature.NormalizeMessageName(name);
@@ -295,11 +283,11 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
         }
 
         Arguments = arguments ?? GesMessageArguments.Empty;
-        SignatureId = GesMessageSignature.CreateSignatureId(Name, Arguments.SignatureLabels);
-        Tags = NormalizeTags(tags);
+        SignatureId = GesMessageSignature.JoinSignatureId(Name, Arguments.SignatureLabels);
+        CheckedTags = GesMessageTags.Create(tags);
     }
 
-    private GameEventScriptMessage(string normalizedName, GesMessageArguments arguments, string signatureId, IReadOnlyList<string>? tags = null)
+    private GameEventScriptMessage(string normalizedName, GesMessageArguments arguments, string signatureId, GesMessageTags tags)
     {
         if (string.IsNullOrWhiteSpace(normalizedName))
         {
@@ -309,35 +297,33 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
         Name = normalizedName;
         Arguments = arguments;
         SignatureId = signatureId;
-        Tags = tags ?? [];
+        CheckedTags = tags;
     }
 
     internal static GameEventScriptMessage CreatePrecomputed(string normalizedName, GesMessageArguments arguments, string signatureId, IEnumerable<string>? tags = null)
-        => new(normalizedName, arguments, signatureId, NormalizeTags(tags));
+        => new(normalizedName, arguments, signatureId, GesMessageTags.Create(tags));
 
     internal static GameEventScriptMessage CreatePrecomputedWithCheckedTags(string normalizedName, GesMessageArguments arguments, string signatureId, GesMessageTags? tags)
-        => new(normalizedName, arguments, signatureId, tags is null || tags.Count == 0 ? null : tags.List);
+        => new(normalizedName, arguments, signatureId, tags is null ? GesMessageTags.Empty : tags);
 
-    internal static GameEventScriptMessage CreatePrecomputedWithNormalizedTags(string normalizedName, GesMessageArguments arguments, string signatureId, string[]? tags = null)
-        => new(normalizedName, arguments, signatureId, FreezeTags(tags ?? []));
+    internal static GameEventScriptMessage CreatePrecomputedWithNormalizedTags(string normalizedName, GesMessageArguments arguments, string signatureId, GesMessageTags tags)
+        => new(normalizedName, arguments, signatureId, tags);
 
-    internal static string NormalizeTagName(string? tag)
+    // The normalized name of a tag as given, checked; empty for a tag that normalization skips.
+    internal static string NormalizeTagName(string tag)
     {
-        var normalized = CheckTagName(tag);
-        if (normalized.Length == 0) return string.Empty;
-        return normalized.Length == tag!.Length ? tag : normalized.ToString();
+        var name = CheckTagName(tag, out _);
+        return name.Length == tag.Length ? tag : name.ToString();
     }
 
-    // Checks a tag as NormalizeTagName does and returns its normalized text inside the tag, without allocating; empty for
-    // a tag that normalization skips.
-    internal static ReadOnlySpan<char> CheckTagName(string? tag, string parameterName = "tag")
+    // Checks a tag as given and returns its normalized text inside the tag, without allocating, with its word; empty for a
+    // tag that normalization skips.
+    internal static ReadOnlySpan<char> CheckTagName(string tag, out ulong word, string parameterName = "tag")
     {
-        if (tag is null) return default;
-        GesText.RequireValidUnicode(tag, parameterName);
         var normalized = TagNameSpan(tag);
-        if (normalized.Length > 0 && !GesText.IsTagName(normalized))
-            throw new ArgumentException("Tag names must use the portable lowercase ASCII name grammar.", parameterName);
-        return normalized;
+        if (GesNameWord.IsTag(normalized, out word) || normalized.Length == 0) return normalized;
+        GesText.RequireValidUnicode(tag, parameterName);
+        throw new ArgumentException("Tag names must use the portable lowercase ASCII name grammar.", parameterName);
     }
 
     // The normalized text of a tag CheckTagName accepted: without surrounding ASCII whitespace and a leading '#'.
@@ -345,126 +331,5 @@ public sealed partial class GameEventScriptMessage : IEquatable<GameEventScriptM
     {
         var normalized = GesText.TrimAsciiWhitespace(tag.AsSpan());
         return normalized.Length > 0 && normalized[0] == '#' ? normalized[1..] : normalized;
-    }
-
-    internal static IReadOnlyList<string> NormalizeTags(IEnumerable<string>? tags)
-    {
-        if (tags is null) return [];
-
-        var buffer = new GesTagBuffer(GetKnownCount(tags));
-        foreach (var tag in tags)
-        {
-            buffer.Add(tag);
-        }
-
-        return FreezeTags(buffer.ToArrayOrEmpty());
-    }
-
-    private static IReadOnlyList<string> MergeTags(IReadOnlyList<string> existingTags, IEnumerable<string>? newTags)
-    {
-        if (newTags is null)
-        {
-            return existingTags;
-        }
-
-        var buffer = new GesTagBuffer(existingTags.Count + GetKnownCount(newTags));
-        for (var index = 0; index < existingTags.Count; index++)
-        {
-            buffer.Add(existingTags[index]);
-        }
-
-        var existingCount = buffer.Count;
-        foreach (var tag in newTags)
-        {
-            buffer.Add(tag);
-        }
-
-        if (buffer.Count == existingCount)
-        {
-            return existingTags;
-        }
-
-        return FreezeTags(buffer.ToArrayOrEmpty());
-    }
-
-    private static IReadOnlyList<string> MergeNormalizedTags(IReadOnlyList<string> existingTags, IReadOnlyList<string>? newTags)
-    {
-        if (newTags is null || newTags.Count == 0)
-        {
-            return existingTags;
-        }
-
-        string[]? result = null;
-        var count = existingTags.Count;
-        for (var tagIndex = 0; tagIndex < newTags.Count; tagIndex++)
-        {
-            var tag = newTags[tagIndex];
-            if (string.IsNullOrEmpty(tag))
-            {
-                continue;
-            }
-
-            var exists = false;
-            for (var index = 0; index < count; index++)
-            {
-                var existingTag = result is null ? existingTags[index] : result[index];
-                if (!string.Equals(existingTag, tag, StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                exists = true;
-                break;
-            }
-
-            if (exists)
-            {
-                continue;
-            }
-
-            if (result is null)
-            {
-                result = new string[existingTags.Count + newTags.Count - tagIndex];
-                for (var index = 0; index < existingTags.Count; index++)
-                {
-                    result[index] = existingTags[index];
-                }
-            }
-
-            if (count == result.Length)
-            {
-                var next = new string[result.Length << 1];
-                Array.Copy(result, next, result.Length);
-                result = next;
-            }
-
-            result[count++] = tag;
-        }
-
-        if (result is null)
-        {
-            return existingTags;
-        }
-
-        if (count == result.Length)
-        {
-            return FreezeTags(result);
-        }
-
-        var compact = new string[count];
-        Array.Copy(result, compact, count);
-        return FreezeTags(compact);
-    }
-
-    private static IReadOnlyList<string> FreezeTags(string[] tags) => tags.Length == 0 ? [] : GesReadOnlyArray<string>.FromOwnedArray(tags);
-
-    private static int GetKnownCount(IEnumerable<string> values)
-    {
-        if (values is ICollection<string> collection)
-        {
-            return collection.Count;
-        }
-
-        return values is IReadOnlyCollection<string> readOnlyCollection ? readOnlyCollection.Count : 4;
     }
 }

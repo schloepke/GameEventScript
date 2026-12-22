@@ -22,8 +22,12 @@ internal partial class GesVirtualMachine
                 return a.Unit == b.Unit && GesNumber.EqualsWithinUlps(a.FloatValue, b.FloatValue, GesNumber.RuntimeEqualityUlps);
             case Integer or Float or Percentage when b.Kind is Integer or Float or Percentage:
                 return a.Unit == b.Unit && GesNumber.EqualsWithinUlps(a.AsNumeric, b.AsNumeric, GesNumber.RuntimeEqualityUlps);
+            case Text when b.Kind is Text:
+                return a.EqualsText(in b);
+            case Tag when b.Kind is Tag:
+                return a.EqualsTag(in b);
             case Text or Tag when b.Kind is Text or Tag:
-                return a.Kind == b.Kind && string.Equals(a.TextValue, b.TextValue, StringComparison.Ordinal);
+                return false;
             case Vector or Point when b.Kind is Vector or Point && a.ObjectValue is GesSpatialValue av && b.ObjectValue is GesSpatialValue bv:
                 return a.Unit == b.Unit && a.Kind == b.Kind &&
                        GesNumber.EqualsWithinUlps(av.X, bv.X, GesNumber.RuntimeEqualityUlps) && GesNumber.EqualsWithinUlps(av.Y, bv.Y, GesNumber.RuntimeEqualityUlps) &&

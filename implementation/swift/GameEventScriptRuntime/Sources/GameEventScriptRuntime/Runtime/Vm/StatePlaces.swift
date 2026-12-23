@@ -277,9 +277,8 @@ enum GesStatePlaces {
 
     // A new record with the literal defaults of its schema; the check of the record rules completes the others.
     private static func created(_ schema: GesResolvedDeclaration) -> GesValue {
-        var fields = GesValueMap([])
-        for field in schema.fields { fields = fields.with(field.name, GesSchemaValues.literalDefault(field)) }
-        return .record(typeName: schema.name, fields: fields)
+        let entries = schema.fields.map { GesMapEntry(key: $0.name, value: GesSchemaValues.literalDefault($0)) }
+        return .record(typeName: schema.name, fields: GesValueMap(entries.filter { !$0.value.isNothing }))
     }
 
     // Whether the path names an element at the step or below it.

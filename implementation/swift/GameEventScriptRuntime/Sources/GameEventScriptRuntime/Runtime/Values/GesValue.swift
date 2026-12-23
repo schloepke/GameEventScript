@@ -406,6 +406,21 @@ public struct GesValue: Hashable, CustomStringConvertible {
         }
     }
 
+    // That word of a container whose items are neither containers nor handles.
+    static let flatContainer: UInt64 = 1
+
+    // The word of a List, Map, Record or Message.
+    var containerWord: UInt64 { numericBits }
+
+    // Whether another value nests at least as deep and holds a handle when this one does, so that a container in which the
+    // other one replaces this one has the word that follows from both containers' words.
+    func nests(within other: GesValue) -> Bool {
+        switch storageKind {
+        case .list, .map, .record, .message, .handle: return nestingDepth <= other.nestingDepth && handleBits & ~other.handleBits == 0
+        default: return true
+        }
+    }
+
     static func containerDepth(_ items: [GesValue], handleKeys: Bool = false) -> Int64 {
         // One kind test per item: a container contributes its word's depth and handle bit, a handle only the bit.
         var deepest: UInt64 = 0
@@ -436,6 +451,21 @@ public struct GesValue: Hashable, CustomStringConvertible {
     mutating func setMap(_ map: GesValueMap) {
         setObject(.map, GesValueObject(map), hasValue: map.length != 0)
         numericBits = UInt64(bitPattern: Self.containerDepth(map.values, handleKeys: map.hasHandleKeys))
+    }
+
+    // Calls body with the maps of two Map values, which are borrowed: copying a map retains three arrays.
+    @inline(__always)
+    func withMaps<Result>(_ other: GesValue, _ body: (borrowing GesValueMap, borrowing GesValueMap) -> Result) -> Result {
+        Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { left in
+            Unmanaged.passUnretained(unsafeDowncast(other.object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { right in body(left.value, right.value) }
+        }
+    }
+
+    // A map whose word, the depth and handle bit of containerDepth, is known without walking its values.
+    mutating func setMap(_ map: consuming GesValueMap, word: UInt64) {
+        let hasValue = map.length != 0
+        setObject(.map, GesValueObject(map), hasValue: hasValue)
+        numericBits = word
     }
 
     mutating func setRecord(typeName: String, entries: [GesMapEntry]) {

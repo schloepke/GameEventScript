@@ -1077,6 +1077,14 @@ public partial struct GesValue : IEquatable<GesValue>
     // HoldsHandleBit of that word marks a container with a handle anywhere inside, so the check for handle refs skips all
     // others without walking them.
     internal const long HoldsHandleBit = 1L << 62;
+    // That word of a container whose items are neither containers nor handles.
+    internal const long FlatContainer = 1;
+
+    // Whether another value nests at least as deep and holds a handle when this one does, so that a container in which the
+    // other one replaces this one has the word that follows from both containers' words.
+    internal readonly bool NestsWithin(in GesValue other)
+        => Kind is not (List or Map or Custom or GesBytecodeTypeKind.Message or GesBytecodeTypeKind.Handle)
+            || NestingDepth <= other.NestingDepth && (HandleBits & ~other.HandleBits) == 0;
 
     internal readonly long NestingDepth => Kind is List or Map or Custom or GesBytecodeTypeKind.Message ? IntegerValue & ~HoldsHandleBit : 0;
 
@@ -1129,6 +1137,16 @@ public partial struct GesValue : IEquatable<GesValue>
         Flags = valueMap.Length > 0 ? StorageObjectFlag | HasValueFlag : StorageObjectFlag;
         Unit = UnitNone;
         IntegerValue = ContainerDepth(valueMap.ValueList, valueMap.HasHandleKeys);
+        ObjectValue = valueMap;
+    }
+
+    // A map whose word, the depth and handle bit of ContainerDepth, is known without walking its values.
+    internal void SetMap(GesValueMap valueMap, long word)
+    {
+        Kind = Map;
+        Flags = valueMap.Length > 0 ? StorageObjectFlag | HasValueFlag : StorageObjectFlag;
+        Unit = UnitNone;
+        IntegerValue = word;
         ObjectValue = valueMap;
     }
 

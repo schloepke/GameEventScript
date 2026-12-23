@@ -146,50 +146,285 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     // A copy of a map without handle keys with one entry set, or left out for Nothing; it shares the keys when they stay.
     internal GesValueMap With(string key, in GesValue value)
     {
-        var index = FindKeyIndex(key);
-        if (index >= 0 && !value.IsNothing)
-        {
-            var replaced = (GesValue[])_values.Clone();
-            replaced[index] = value;
-            return new GesValueMap(_keys, replaced, _shared);
-        }
-
-        if (index < 0 && value.IsNothing) return this;
-        var at = index;
-        if (at < 0)
-            for (at = 0; at < _keys.Length && GesText.CompareScalarOrdinal(_keys[at], key) < 0;) at++;
-        var keys = new string[index < 0 ? _keys.Length + 1 : _keys.Length - 1];
-        var values = new GesValue[keys.Length];
-        Array.Copy(_keys, keys, at);
-        Array.Copy(_values, values, at);
-        if (index < 0)
-        {
-            keys[at] = key;
-            values[at] = value;
-            Array.Copy(_keys, at, keys, at + 1, _keys.Length - at);
-            Array.Copy(_values, at, values, at + 1, _keys.Length - at);
-        }
-        else
-        {
-            Array.Copy(_keys, at + 1, keys, at, keys.Length - at);
-            Array.Copy(_values, at + 1, values, at, keys.Length - at);
-        }
-
-        return new GesValueMap(keys, values);
+        var place = FindPlace(key, 0, Step(0, 1));
+        if (place < 0) return value.IsNothing ? this : Inserting(~place, key, in value);
+        return value.IsNothing ? Without(place) : Replacing(place, in value);
     }
 
     // A copy of a Record's fields with one of them set, where a field keeps its place when it holds Nothing.
     internal GesValueMap WithField(string key, in GesValue value)
     {
         var index = FindKeyIndex(key);
-        if (index < 0) return With(key, value);
-        var replaced = (GesValue[])_values.Clone();
-        replaced[index] = value;
-        return new GesValueMap(_keys, replaced, _shared);
+        return index < 0 ? With(key, value) : Replacing(index, in value);
     }
 
     // A map of the same keys with other values, in the order of the keys.
-    internal GesValueMap WithValues(GesValue[] values) => _handles is null ? new GesValueMap(_keys, values, _shared) : new GesValueMap(_keys[..TextKeyCount], _handles, values);
+    internal GesValueMap WithValues(GesValue[] values) => new(this, values);
+
+    // A map of the same keys, which it shares because no map ever writes to its keys.
+    private GesValueMap(GesValueMap keys, GesValue[] values)
+    {
+        _keys = keys._keys;
+        _handles = keys._handles;
+        _shared = keys._shared;
+        _values = values;
+    }
+
+    // Whether both maps have the very same key array.
+    internal bool SharesKeys(GesValueMap other) => ReferenceEquals(_keys, other._keys);
+
+    private GesValueMap Replacing(int index, in GesValue value)
+    {
+        var values = _values.AsSpan().ToArray();
+        values[index] = value;
+        return new GesValueMap(this, values);
+    }
+
+    private GesValueMap Inserting(int index, string key, in GesValue value)
+    {
+        var keys = new string[_keys.Length + 1];
+        var values = new GesValue[keys.Length];
+        CopyEntries(0, keys, values, 0, index);
+        keys[index] = key;
+        values[index] = value;
+        CopyEntries(index, keys, values, index + 1, _keys.Length - index);
+        return new GesValueMap(keys, values);
+    }
+
+    private GesValueMap Without(int index)
+    {
+        if (_keys.Length == 1) return Empty;
+        var keys = new string[_keys.Length - 1];
+        var values = new GesValue[keys.Length];
+        CopyEntries(0, keys, values, 0, index);
+        CopyEntries(index + 1, keys, values, index, keys.Length - index);
+        return new GesValueMap(keys, values);
+    }
+
+    // Copies a run of entries. The runs between the changed entries are often short, and then a loop is faster than the call.
+    private void CopyEntries(int from, string[] keys, GesValue[] values, int to, int count)
+    {
+        if (count > 8)
+        {
+            Array.Copy(_keys, from, keys, to, count);
+            Array.Copy(_values, from, values, to, count);
+            return;
+        }
+
+        for (var index = 0; index < count; index++)
+        {
+            keys[to + index] = _keys[from + index];
+            values[to + index] = _values[from + index];
+        }
+    }
+
+    // The most places a change of several entries keeps on the stack.
+    private const int StackPlaces = 128;
+
+    // The entries of this map and of `right`, whose value a key in both takes. The result is one of the two maps when it has
+    // the same entries, and shares the keys of this map when `right` adds none. `kept` is whether the
+    // depth and handle bit of the result follow from those of the two maps (GesValue.NestsWithin). Neither map has handle keys. `remembered` is the place
+    // the instruction found its last key, as for IndexOfKey.
+    internal GesValueMap Merged(GesValueMap right, ref ushort remembered, out bool kept)
+    {
+        kept = true;
+        var count = right._keys.Length;
+        if (count == 0) return this;
+        if (SharesKeys(right) || _keys.Length == 0) return right;
+        if (count == 1)
+        {
+            var place = FindOnlyPlace(right, ref remembered);
+            if (place < 0) return Inserting(~place, right._keys[0], in right._values[0]);
+            if (_keys.Length == 1) return right;
+            kept = _values[place].NestsWithin(in right._values[0]);
+            return Replacing(place, in right._values[0]);
+        }
+
+        var places = count <= StackPlaces ? stackalloc int[count] : new int[count];
+        var added = 0;
+        var from = 0;
+        for (var index = 0; index < count; index++)
+        {
+            var place = FindPlace(right, index, from, count - index);
+            places[index] = place;
+            if (place < 0) added++;
+            else if (!_values[place].NestsWithin(in right._values[index])) kept = false;
+            from = place < 0 ? ~place : place + 1;
+        }
+
+        // Every key of this map is one of `right`.
+        if (count - added == _keys.Length) return right;
+        GesValue[] values;
+        if (added == 0)
+        {
+            values = _values.AsSpan().ToArray();
+            for (var index = 0; index < places.Length; index++) values[places[index]] = right._values[index];
+            return new GesValueMap(this, values);
+        }
+
+        var keys = new string[_keys.Length + added];
+        values = new GesValue[keys.Length];
+        from = 0;
+        var to = 0;
+        for (var index = 0; index < places.Length; index++)
+        {
+            var place = places[index];
+            var until = place < 0 ? ~place : place;
+            CopyEntries(from, keys, values, to, until - from);
+            to += until - from;
+            from = place < 0 ? until : until + 1;
+            keys[to] = right._keys[index];
+            values[to++] = right._values[index];
+        }
+
+        CopyEntries(from, keys, values, to, _keys.Length - from);
+        return new GesValueMap(keys, values);
+    }
+
+    // The entries whose key is (`keep`) or is not among scalar-sorted keys, which may repeat; this map when that is all of
+    // them. Neither this map nor the other one has handle keys.
+    internal GesValueMap Selecting(ReadOnlySpan<string> sortedKeys, bool keep)
+    {
+        var places = sortedKeys.Length <= StackPlaces ? stackalloc int[sortedKeys.Length] : new int[sortedKeys.Length];
+        var found = 0;
+        var from = 0;
+        for (var index = 0; index < sortedKeys.Length && from < _keys.Length; index++)
+        {
+            var place = FindPlace(sortedKeys[index], from, Step(from, sortedKeys.Length - index));
+            from = place < 0 ? ~place : place + 1;
+            // A repeated key is not found again, because the search goes on behind its entry.
+            if (place >= 0) places[found++] = place;
+        }
+
+        var count = keep ? found : _keys.Length - found;
+        if (count == _keys.Length) return this;
+        if (count == 0) return Empty;
+        var keys = new string[count];
+        var values = new GesValue[count];
+        if (keep)
+        {
+            for (var index = 0; index < count; index++)
+            {
+                keys[index] = _keys[places[index]];
+                values[index] = _values[places[index]];
+            }
+
+            return new GesValueMap(keys, values);
+        }
+
+        from = 0;
+        var to = 0;
+        foreach (var place in places[..found])
+        {
+            CopyEntries(from, keys, values, to, place - from);
+            to += place - from;
+            from = place + 1;
+        }
+
+        CopyEntries(from, keys, values, to, count - to);
+        return new GesValueMap(keys, values);
+    }
+
+    // The same for the keys of another map or a single one.
+    internal GesValueMap Selecting(GesValueMap other, bool keep)
+        => SharesKeys(other) ? keep ? this : Empty : Selecting(other._keys, keep);
+
+    internal GesValueMap Without(string key)
+    {
+        var place = FindPlace(key, 0, Step(0, 1));
+        return place < 0 ? this : Without(place);
+    }
+
+    // How far a search for the next of `remaining` ascending keys looks first: as far as the keys lie apart when they are
+    // spread evenly, so few keys are found by halving and many by stepping along.
+    private int Step(int from, int remaining) => Math.Max(1, (_keys.Length - from) / (remaining + 1));
+
+    // The place of a Text key at or after `from`, all keys before which are smaller, or the complement of the place where it
+    // belongs. The search looks `step` ahead, doubles that while the key lies behind, and then halves the last stretch.
+    private int FindPlace(string key, int from, int step)
+    {
+        var low = from;
+        var high = _keys.Length;
+        while (low < high)
+        {
+            var probe = low + step - 1;
+            if (probe >= high) break;
+            var comparison = GesText.CompareScalarOrdinal(_keys[probe], key);
+            if (comparison == 0) return probe;
+            if (comparison > 0)
+            {
+                high = probe;
+                break;
+            }
+
+            low = probe + 1;
+            step <<= 1;
+        }
+
+        while (low < high)
+        {
+            var middle = low + ((high - low) >> 1);
+            var comparison = GesText.CompareScalarOrdinal(_keys[middle], key);
+            if (comparison == 0) return middle;
+            if (comparison < 0) low = middle + 1;
+            else high = middle;
+        }
+
+        return ~low;
+    }
+
+    // The place of the only key of `other`, looked for first where the instruction found its last one.
+    private int FindOnlyPlace(GesValueMap other, ref ushort remembered)
+    {
+        var last = remembered;
+        var at = (last & ~DoubtfulPlace) - 1;
+        if ((uint)at < (uint)_keys.Length)
+        {
+            var key = other._keys[0];
+            var found = _keys[at];
+            if (ReferenceEquals(found, key) || last < DoubtfulPlace && string.Equals(found, key)) return at;
+        }
+
+        var place = FindPlace(other, 0, 0, 1);
+        if ((uint)place < DoubtfulPlace - 1) remembered = (ushort)(place == at ? place + 1 : place + 1 | DoubtfulPlace);
+        return place;
+    }
+
+    // The place of the key of `other` at a position, by their words when both maps have them.
+    private int FindPlace(GesValueMap other, int index, int from, int remaining)
+    {
+        var step = Step(from, remaining);
+        if (_shared?.Words is not { } words || other._shared?.Words is not { } others) return FindPlace(other._keys[index], from, step);
+        var word = others[index];
+        var low = from;
+        var high = words.Length;
+        while (low < high)
+        {
+            var probe = low + step - 1;
+            if (probe >= high) break;
+            var found = words[probe];
+            if (found == word) return probe;
+            if (found > word)
+            {
+                high = probe;
+                break;
+            }
+
+            low = probe + 1;
+            step <<= 1;
+        }
+
+        while (low < high)
+        {
+            var middle = low + ((high - low) >> 1);
+            var found = words[middle];
+            if (found == word) return middle;
+            if (found < word) low = middle + 1;
+            else high = middle;
+        }
+
+        return ~low;
+    }
 
     /// <summary>
     /// Determines whether the map has an entry for a key, matching Unicode scalars exactly.

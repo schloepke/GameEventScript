@@ -4,16 +4,15 @@
 extension GesVirtualMachine {
     func executeIntersect(_ target: Int, _ x: Int, _ y: Int) {
         if registers[x].kind == .map {
-            let map = registers[x].asMap!
-            let keys: [String]
+            let selected: GesValueMap?
             if registers[y].kind == .map {
-                keys = registers[y].asMap!.keyStorage
+                selected = registers[x].withMaps(registers[y]) { $0.selecting($1, keep: true) }
             } else if let list = registers[y].listValue, list.allSatisfy({ $0.textValue != nil }) {
-                keys = GesValueMap.sortedKeys(list.map(\.asText))
+                selected = registers[x].asMap!.selecting(sortedKeys: GesValueMap.sortedKeys(list.map(\.asText)), keep: true)
             } else {
                 return registers[target].setNothing()
             }
-            return registers[target].setMap(map.selecting(sortedKeys: keys, keep: true))
+            return setSelectedMap(target, x, selected)
         }
         guard let left = registers[x].listValue ?? registers[x].diceRolls?.map({ .integer(Int64($0)) }),
             let right = registers[y].listValue ?? registers[y].diceRolls?.map({ .integer(Int64($0)) })

@@ -59,6 +59,64 @@ final class GesMapKeys {
     }
 }
 
+// What a change of a map gives (GesValueMap.merged(with:)): one of the two maps as it is, or a new one.
+enum GesMapChange {
+    case unchanged
+    case right
+    // `kept` is whether the depth and handle bit of the new map follow from those of the two maps (GesValue.nests(within:)).
+    case new(GesValueMap, kept: Bool)
+}
+
+// The keys or values of a changed map: those of a map with the ones at some places replaced, left out or put in between.
+private struct GesChangedEntries<Element: GesMapEntryPart>: GesArrayWriter {
+    let base: UnsafeBufferPointer<Element>
+    // Ascending; the complement of a place puts an entry before the one there.
+    let places: UnsafeBufferPointer<Int>
+    // The entries for the places, or nil to leave those there out.
+    let changes: UnsafePointer<Element>?
+    let count: Int
+
+    @inline(__always)
+    func write(to storage: UnsafeMutablePointer<Element>) {
+        var target = storage
+        var from = 0
+        for index in 0..<places.count {
+            let place = places[index]
+            let until = place < 0 ? ~place : place
+            target = copy(from..<until, to: target)
+            if let changes {
+                Element.copy(changes + index, to: target)
+                target += 1
+            }
+            from = place < 0 ? until : until + 1
+        }
+        _ = copy(from..<base.count, to: target)
+    }
+
+    @inline(__always)
+    private func copy(_ range: Range<Int>, to target: UnsafeMutablePointer<Element>) -> UnsafeMutablePointer<Element> {
+        for index in range { Element.copy(base.baseAddress! + index, to: target + (index - range.lowerBound)) }
+        return target + range.count
+    }
+}
+
+// A key or value, which copies itself into new storage in the fastest way.
+private protocol GesMapEntryPart {
+    static func copy(_ source: UnsafePointer<Self>, to target: UnsafeMutablePointer<Self>)
+}
+
+extension String: GesMapEntryPart {
+    @inline(__always)
+    fileprivate static func copy(_ source: UnsafePointer<String>, to target: UnsafeMutablePointer<String>) { target.initialize(to: source.pointee) }
+}
+
+extension GesValue: GesMapEntryPart {
+    @inline(__always)
+    fileprivate static func copy(_ source: UnsafePointer<GesValue>, to target: UnsafeMutablePointer<GesValue>) {
+        if source.pointee.isPayloadFree { target.initialize(to: source.pointee.payloadFreeCopy) } else { target.initialize(to: source.pointee) }
+    }
+}
+
 /// An immutable map in ascending Unicode scalar key order with last-entry-wins duplicates. Handle keys follow every
 /// Text key, in handle order.
 public struct GesValueMap: Hashable {
@@ -69,6 +127,9 @@ public struct GesValueMap: Hashable {
     // The handle keys or the words of the Text keys, or nil. One reference for both: neither may grow every Map and Record
     // payload, and no map with handle keys has words.
     let shared: GesMapKeys?
+
+    // The map without entries.
+    static var empty: GesValueMap { GesValueMap(canonicalKeys: [], values: []) }
 
     // The handle keys after the first textCount Text keys; empty without handle keys.
     var handleStorage: [GesHandle] { shared?.handles ?? [] }
@@ -240,9 +301,12 @@ public struct GesValueMap: Hashable {
     /// Looks up a handle key by type and identity, ignoring its version; nil when absent.
     public func get(_ key: GesHandle) -> GesValue? { indexOfHandle(key).map { valueStorage[$0] } }
 
-    // A map of the same keys with other values, in the order of the keys.
-    func withValues(_ values: [GesValue]) -> GesValueMap {
-        hasHandleKeys ? .init(canonicalKeys: Array(keyStorage[..<textCount]), handles: handleStorage, values: values) : .init(canonicalKeys: keyStorage, values: values, shared: shared)
+    // A map of the same keys with other values, in the order of the keys. It shares the keys, which no map ever changes.
+    func withValues(_ values: [GesValue]) -> GesValueMap { .init(canonicalKeys: keyStorage, values: values, shared: shared) }
+
+    // Whether both maps have the very same key array.
+    func sharesKeys(with other: borrowing GesValueMap) -> Bool {
+        keyStorage.withUnsafeBufferPointer { keys in other.keyStorage.withUnsafeBufferPointer { keys.baseAddress == $0.baseAddress && keys.count == $0.count } }
     }
 
     // Finds a Text key by its UTF-8 bytes, which are contiguous for every key of a Program.
@@ -358,9 +422,152 @@ public struct GesValueMap: Hashable {
     /// The value at a zero-based index, in the same order as `key(at:)`. Invalid indices are caller errors.
     public func value(at index: Int) -> GesValue { valueStorage[index] }
 
-    // The entries whose key is (`keep`) or is not (`!keep`) among `sortedKeys`, found by merging both scalar-sorted key
-    // sequences in one pass as C# does; the result stays in canonical order, so nothing is sorted again.
-    func selecting(sortedKeys: [String], keep: Bool) -> GesValueMap {
+    // A copy of a map without handle keys with one entry set, or left out for Nothing; it shares the keys when they stay.
+    func with(_ key: String, _ value: GesValue) -> GesValueMap {
+        let place = place(of: key, from: 0, step: step(from: 0, remaining: 1))
+        if value.isNothing { return place < 0 ? self : without(at: place) }
+        return changing(at: place, key, value)
+    }
+
+    // A copy of a Record's fields with one of them set, where a field keeps its place when it holds Nothing.
+    func withField(_ key: String, _ value: GesValue) -> GesValueMap {
+        guard let index = indexOfKey(key) else { return with(key, value) }
+        return changing(at: index, key, value)
+    }
+
+    // The map with the entries at ascending places replaced or put in, the complement of a place for one that is put in before
+    // the entry there. It shares the keys when none is put in.
+    private func changing(_ places: UnsafeBufferPointer<Int>, _ changes: borrowing GesValueMap, count: Int) -> GesValueMap {
+        changes.keyStorage.withUnsafeBufferPointer { keys in
+            changes.valueStorage.withUnsafeBufferPointer { changing(places, keys.baseAddress, $0.baseAddress, count: count) }
+        }
+    }
+
+    // The same, where nil for the changed keys and values leaves the entries at the places out.
+    @inline(__always)
+    private func changing(_ places: UnsafeBufferPointer<Int>, _ keys: UnsafePointer<String>?, _ values: UnsafePointer<GesValue>?, count: Int) -> GesValueMap {
+        let changedValues = valueStorage.withUnsafeBufferPointer { [GesValue](writing: GesChangedEntries(base: $0, places: places, changes: values, count: count)) }
+        if count == length { return withValues(changedValues) }
+        let changedKeys = keyStorage.withUnsafeBufferPointer { [String](writing: GesChangedEntries(base: $0, places: places, changes: keys, count: count)) }
+        return .init(canonicalKeys: changedKeys, values: changedValues)
+    }
+
+    private func changing(at place: Int, _ change: borrowing GesValueMap) -> GesValueMap {
+        withUnsafePointer(to: place) { changing(.init(start: $0, count: 1), change, count: place < 0 ? length + 1 : length) }
+    }
+
+    private func changing(at place: Int, _ key: String, _ value: GesValue) -> GesValueMap {
+        withUnsafePointer(to: place) { place in
+            withUnsafePointer(to: key) { key in
+                withUnsafePointer(to: value) { changing(.init(start: place, count: 1), key, $0, count: place.pointee < 0 ? length + 1 : length) }
+            }
+        }
+    }
+
+    private func without(at places: UnsafeBufferPointer<Int>) -> GesValueMap { changing(places, nil, nil, count: length - places.count) }
+
+    private func without(at place: Int) -> GesValueMap { withUnsafePointer(to: place) { without(at: .init(start: $0, count: 1)) } }
+
+    // The most places a change of several entries keeps on the stack.
+    private static let stackPlaces = 128
+
+    // The entries of this map and of `right`, whose value a key in both takes. The result is one of the two maps when it has
+    // the same entries, and shares the keys of this map when `right` adds none. `remembered` is the place the instruction
+    // found its last key, as for indexOfKey.
+    func merged(with right: borrowing GesValueMap, _ remembered: UnsafeMutablePointer<UInt16>) -> GesMapChange {
+        if hasHandleKeys || right.hasHandleKeys { return .new(mergedInOnePass(with: right), kept: false) }
+        let count = right.length
+        if count == 0 { return .unchanged }
+        if length == 0 || sharesKeys(with: right) { return .right }
+        if count == 1 {
+            let place = onlyPlace(of: right, remembered)
+            if place >= 0 && length == 1 { return .right }
+            return .new(changing(at: place, right), kept: place < 0 || valueStorage[place].nests(within: right.valueStorage[0]))
+        }
+        if count > Self.stackPlaces { return .new(mergedInOnePass(with: right), kept: false) }
+        return withUnsafeTemporaryAllocation(of: Int.self, capacity: count) { places in
+            var added = 0
+            var kept = true
+            var from = 0
+            for index in 0..<count {
+                let place = place(of: right, index, from: from, remaining: count - index)
+                places[index] = place
+                if place < 0 { added += 1 } else if !valueStorage[place].nests(within: right.valueStorage[index]) { kept = false }
+                from = place < 0 ? ~place : place + 1
+            }
+
+            // Every key of this map is one of `right`.
+            if count - added == length { return .right }
+            return .new(changing(.init(places), right, count: length + added), kept: kept)
+        }
+    }
+
+    // The same for maps with handle keys, which it takes as their texts, and for many entries, without a List of places.
+    private func mergedInOnePass(with right: borrowing GesValueMap) -> GesValueMap {
+        var keys: [String] = []
+        var values: [GesValue] = []
+        keys.reserveCapacity(length + right.length)
+        values.reserveCapacity(length + right.length)
+        var left = 0
+        var other = 0
+        while left < length || other < right.length {
+            let order = other == right.length ? -1 : left == length ? 1 : GesText.scalarCompare(keyStorage[left], right.keyStorage[other])
+            if order < 0 {
+                keys.append(keyStorage[left])
+                values.append(valueStorage[left])
+                left += 1
+            } else {
+                if order == 0 { left += 1 }
+                keys.append(right.keyStorage[other])
+                values.append(right.valueStorage[other])
+                other += 1
+            }
+        }
+        // As many keys as before are the keys of this map, when it has no handle keys.
+        return keys.count == length && !hasHandleKeys ? withValues(values) : .init(canonicalKeys: keys, values: values)
+    }
+
+    // The entries whose key is (`keep`) or is not one of the other map's; nil when that is all of them. Handle keys take
+    // part as their texts.
+    func selecting(_ other: borrowing GesValueMap, keep: Bool) -> GesValueMap? {
+        if hasHandleKeys || other.hasHandleKeys { return selectingInOnePass(sortedKeys: other.keyStorage, keep: keep) }
+        if sharesKeys(with: other) { return keep ? nil : .empty }
+        return selecting(sortedKeys: other.keyStorage, keep: keep)
+    }
+
+    // The same for scalar-sorted keys, which may repeat.
+    func selecting(sortedKeys: [String], keep: Bool) -> GesValueMap? {
+        if hasHandleKeys || sortedKeys.count > Self.stackPlaces { return selectingInOnePass(sortedKeys: sortedKeys, keep: keep) }
+        return withUnsafeTemporaryAllocation(of: Int.self, capacity: sortedKeys.count) { places in
+            var found = 0
+            var from = 0
+            for index in 0..<sortedKeys.count where from < length {
+                let place = place(of: sortedKeys[index], from: from, step: step(from: from, remaining: sortedKeys.count - index))
+                from = place < 0 ? ~place : place + 1
+                // A repeated key is not found again, because the search goes on behind its entry.
+                if place >= 0 {
+                    places[found] = place
+                    found += 1
+                }
+            }
+
+            let count = keep ? found : length - found
+            if count == length { return nil }
+            if count == 0 { return .empty }
+            if !keep { return without(at: .init(rebasing: places[..<found])) }
+            var keys: [String] = []
+            var values: [GesValue] = []
+            keys.reserveCapacity(count)
+            values.reserveCapacity(count)
+            for index in 0..<count {
+                keys.append(keyStorage[places[index]])
+                values.append(valueStorage[places[index]])
+            }
+            return .init(canonicalKeys: keys, values: values)
+        }
+    }
+
+    private func selectingInOnePass(sortedKeys: [String], keep: Bool) -> GesValueMap? {
         var keys: [String] = []
         var values: [GesValue] = []
         var other = 0
@@ -372,61 +579,75 @@ public struct GesValueMap: Hashable {
                 values.append(valueStorage[index])
             }
         }
-        return .init(canonicalKeys: keys, values: values)
+        return keys.count == length && !hasHandleKeys ? nil : .init(canonicalKeys: keys, values: values)
     }
 
-    // A copy of a map without handle keys with one entry set, or left out for Nothing; it shares the keys when they stay.
-    func with(_ key: String, _ value: GesValue) -> GesValueMap {
-        var keys = keyStorage
-        var values = valueStorage
-        if let index = indexOfKey(key) {
-            if value.isNothing {
-                keys.remove(at: index)
-                values.remove(at: index)
-            } else {
-                values[index] = value
+    // The map without the entry of a key; nil when it has none.
+    func without(_ key: String) -> GesValueMap? {
+        if hasHandleKeys { return selectingInOnePass(sortedKeys: [key], keep: false) }
+        let place = place(of: key, from: 0, step: step(from: 0, remaining: 1))
+        return place < 0 ? nil : length == 1 ? .empty : without(at: place)
+    }
+
+    // How far a search for the next of `remaining` ascending keys looks first: as far as the keys lie apart when they are
+    // spread evenly, so few keys are found by halving and many by stepping along.
+    @inline(__always)
+    private func step(from: Int, remaining: Int) -> Int { Swift.max(1, (keyStorage.count - from) / (remaining + 1)) }
+
+    // The place of a Text key at or after `from`, all keys before which are smaller, or the complement of the place where it
+    // belongs.
+    private func place(of key: String, from: Int, step: Int) -> Int {
+        keyStorage.withUnsafeBufferPointer { keys in Self.place(count: keys.count, from: from, step: step) { GesText.scalarCompare(keys[$0], key) } }
+    }
+
+    // The place of the only key of `other`, looked for first where the instruction found its last one.
+    private func onlyPlace(of other: borrowing GesValueMap, _ remembered: UnsafeMutablePointer<UInt16>) -> Int {
+        let last = remembered.pointee
+        let at = Int(last & ~Self.doubtfulPlace) - 1
+        if UInt(bitPattern: at) < UInt(bitPattern: keyStorage.count) && isKey(other.keyStorage[0], at, last) { return at }
+        let place = place(of: other, 0, from: 0, remaining: 1)
+        remember(place, at, remembered)
+        return place
+    }
+
+    // The place of the key of `other` at a position, by their words when both maps have them.
+    private func place(of other: borrowing GesValueMap, _ index: Int, from: Int, remaining: Int) -> Int {
+        let step = step(from: from, remaining: remaining)
+        guard let shared, let otherShared = other.shared, !shared.words.isEmpty, !otherShared.words.isEmpty else { return place(of: other.keyStorage[index], from: from, step: step) }
+        let word = otherShared.words[index]
+        return shared.words.withUnsafeBufferPointer { words in Self.place(count: words.count, from: from, step: step) { words[$0] < word ? -1 : words[$0] == word ? 0 : 1 } }
+    }
+
+    // The search looks `step` ahead, doubles that while the key lies behind, and then halves the last stretch.
+    @inline(__always)
+    private static func place(count: Int, from: Int, step: Int, _ order: (Int) -> Int) -> Int {
+        var low = from
+        var high = count
+        var step = step
+        while low < high {
+            let probe = low + step - 1
+            if probe >= high { break }
+            let order = order(probe)
+            if order == 0 { return probe }
+            if order > 0 {
+                high = probe
+                break
             }
-        } else if !value.isNothing {
-            let index = keys.firstIndex { GesText.scalarLess(key, $0) } ?? keys.count
-            keys.insert(key, at: index)
-            values.insert(value, at: index)
+            low = probe + 1
+            step <<= 1
         }
-        return .init(canonicalKeys: keys, values: values)
-    }
 
-    // A copy of a Record's fields with one of them set, where a field keeps its place when it holds Nothing.
-    func withField(_ key: String, _ value: GesValue) -> GesValueMap {
-        guard let index = indexOfKey(key) else { return with(key, value) }
-        var values = valueStorage
-        values[index] = value
-        return .init(canonicalKeys: keyStorage, values: values, shared: shared)
+        while low < high {
+            let middle = low + (high - low) / 2
+            let order = order(middle)
+            if order == 0 { return middle }
+            if order < 0 { low = middle + 1 } else { high = middle }
+        }
+        return ~low
     }
 
     // Key operands in scalar order for `selecting`; a map's own keys already are.
     static func sortedKeys(_ keys: [String]) -> [String] { keys.sorted(by: GesText.scalarLess) }
-
-    // Merges two canonical maps in one pass; a key in both takes the right value, as last-entry-wins construction does.
-    func merged(with right: GesValueMap) -> GesValueMap {
-        var keys: [String] = []
-        var values: [GesValue] = []
-        keys.reserveCapacity(length + right.length)
-        values.reserveCapacity(length + right.length)
-        var left = 0
-        var other = 0
-        while left < length || other < right.length {
-            if other == right.length || left < length && GesText.scalarLess(keyStorage[left], right.keyStorage[other]) {
-                keys.append(keyStorage[left])
-                values.append(valueStorage[left])
-                left += 1
-            } else {
-                if left < length && GesText.scalarEqual(keyStorage[left], right.keyStorage[other]) { left += 1 }
-                keys.append(right.keyStorage[other])
-                values.append(right.valueStorage[other])
-                other += 1
-            }
-        }
-        return .init(canonicalKeys: keys, values: values)
-    }
 }
 
 extension GesValueMap: Sequence {

@@ -247,6 +247,7 @@ only	swift	Compiler	GesSource
 only	swift	Compiler	GesStatement
 only	swift	Compiler	GesVerbPathError
 only	swift	Compiler	GesWatch
+only	swift	Runtime	GesArrayWriter
 only	swift	Runtime	GesBinaryCursor
 only	swift	Runtime	GesCallbacks
 only	swift	Runtime	GesCasts
@@ -258,6 +259,7 @@ only	swift	Runtime	GesHandleEnumeration
 only	swift	Runtime	GesHandlerTable
 only	swift	Runtime	GesInstructionStore
 only	swift	Runtime	GesInternalStateFailure
+only	swift	Runtime	GesMapChange
 only	swift	Runtime	GesMapEntry
 only	swift	Runtime	GesMapValueIterator
 only	swift	Runtime	GesMath

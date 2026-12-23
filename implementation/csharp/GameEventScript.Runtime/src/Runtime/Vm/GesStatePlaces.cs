@@ -292,10 +292,19 @@ internal static class GesStatePlaces
     // A new record with the literal defaults of its schema; the check of the record rules completes the others.
     private static GesValue Created(GesResolvedDeclaration schema)
     {
-        var fields = GesValueMap.Empty;
-        foreach (var field in schema.Fields) fields = fields.With(field.Name, GesSchemaValues.LiteralDefault(field));
+        var names = new string[schema.Fields.Length];
+        var values = new GesValue[names.Length];
+        var count = 0;
+        foreach (var field in schema.Fields)
+        {
+            var value = GesSchemaValues.LiteralDefault(field);
+            if (value.IsNothing) continue;
+            names[count] = field.Name;
+            values[count++] = value;
+        }
+
         var record = new GesValue();
-        record.SetRecord(schema.Name, fields);
+        record.SetRecord(schema.Name, new GesValueMap(names, values, count));
         return record;
     }
 

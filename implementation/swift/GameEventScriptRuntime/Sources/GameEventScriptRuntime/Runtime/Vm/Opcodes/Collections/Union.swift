@@ -4,22 +4,41 @@
 extension GesVirtualMachine {
     func executeUnion(_ target: Int, _ x: Int, _ y: Int) {
         if registers[x].kind == .map {
+            if registers[y].kind == .map { return setChangedMap(target, x, y, registers[x].withMaps(registers[y]) { $0.merged(with: $1, linked!.keyPlaces + (ip - 1)) }) }
+            guard let list = registers[y].listValue, list.allSatisfy({ $0.textValue != nil }) else { return registers[target].setNothing() }
             let map = registers[x].asMap!
-            let keys: [String]
-            if registers[y].kind == .map {
-                keys = registers[y].asMap!.keyStorage
-            } else if let list = registers[y].listValue, list.allSatisfy({ $0.textValue != nil }) {
-                keys = list.map(\.asText)
-            } else {
-                return registers[target].setNothing()
-            }
-            if registers[y].kind == .map { return registers[target].setMap(map.merged(with: registers[y].asMap!)) }
-            return registers[target].setMap(map.merged(with: GesValueMap(keys.filter { map.get($0) == nil }.map { .init(key: $0, value: .boolean(true)) })))
+            // The keys the map lacks, each with the value true.
+            let missing = list.compactMap { map.get($0.asText) == nil ? GesMapEntry(key: $0.asText, value: .boolean(true)) : nil }
+            if missing.isEmpty && !map.hasHandleKeys { return setChangedMap(target, x, x, .unchanged) }
+            let flags = GesValue.map(missing)
+            let change = map.merged(with: flags.asMap!, linked!.keyPlaces + (ip - 1))
+            if case .right = change { registers[target] = flags } else { setChangedMap(target, x, x, change) }
+            return
         }
         guard let left = registers[x].listValue ?? registers[x].diceRolls?.map({ .integer(Int64($0)) }),
             let right = registers[y].listValue ?? registers[y].diceRolls?.map({ .integer(Int64($0)) })
         else { return registers[target].setNothing() }
         let result = left + right
         return registers[x].kind == .dice && registers[y].kind == .dice ? registers[target].setDice(result.map { Int32($0.asInteger) }) : registers[target].setList(result)
+    }
+
+    // Stores what a change of the Map `x` with values of the Map `y` gave.
+    func setChangedMap(_ target: Int, _ x: Int, _ y: Int, _ change: GesMapChange) {
+        switch change {
+        case .unchanged: registers[target] = registers[x]
+        case .right: registers[target] = registers[y]
+        case .new(let map, kept: false): registers[target].setMap(map)
+        case .new(let map, kept: true):
+            // The words of the two maps give the depth and handle bit without walking the values.
+            let left = registers[x].containerWord
+            let right = registers[y].containerWord
+            let bit = GesValue.holdsHandleBit
+            registers[target].setMap(map, word: Swift.max(left & ~bit, right & ~bit) | (left | right) & bit)
+        }
+    }
+
+    // Stores the entries of the Map `x` that a selection left, nil for all of them.
+    func setSelectedMap(_ target: Int, _ x: Int, _ selected: GesValueMap?) {
+        setChangedMap(target, x, x, selected.map { .new($0, kept: registers[x].containerWord == GesValue.flatContainer) } ?? .unchanged)
     }
 }

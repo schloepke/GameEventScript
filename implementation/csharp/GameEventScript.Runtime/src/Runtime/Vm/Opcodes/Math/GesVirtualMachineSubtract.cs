@@ -254,6 +254,13 @@ internal partial class GesVirtualMachine
             }
             case Map when b.Kind is not Nothing && a.ObjectValue is GesValueMap aMap:
             {
+                if (!aMap.HasHandleKeys && !(b.ObjectValue is GesValueMap { HasHandleKeys: true }))
+                {
+                    if ((b.Kind is Text or Tag ? aMap.Without(b.TextValue) : SelectedEntries(aMap, in b, keep: false)) is { } left) SetChangedMap(dst, in a, in a, left, a.IntegerValue == GesValue.FlatContainer);
+                    else SetNothing(dst);
+                    return;
+                }
+
                 string? singleKey = null;
                 string[]? keys = null;
                 GesValueMap? bMap = null;

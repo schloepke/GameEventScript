@@ -52,17 +52,13 @@ enum GesMath {
             }
         }
         if a.kind == .map && subtract {
-            let keys: [String]
-            if b.kind == .map {
-                keys = b.asMap!.keyStorage
-            } else if let key = b.textValue {
-                keys = [key]
-            } else if let list = b.listValue, list.allSatisfy({ $0.textValue != nil }) {
-                keys = GesValueMap.sortedKeys(list.map(\.asText))
-            } else {
-                return sink.nothing
+            let map = a.asMap!
+            if b.kind == .map { return sink.map(map.selecting(b.asMap!, keep: false) ?? map) }
+            if let key = b.textValue { return sink.map(map.without(key) ?? map) }
+            if let list = b.listValue, list.allSatisfy({ $0.textValue != nil }) {
+                return sink.map(map.selecting(sortedKeys: GesValueMap.sortedKeys(list.map(\.asText)), keep: false) ?? map)
             }
-            return sink.map(a.asMap!.selecting(sortedKeys: keys, keep: false))
+            return sink.nothing
         }
         if a.spatialValue != nil || b.spatialValue != nil {
             guard a.unit == b.unit else { return sink.nothing }

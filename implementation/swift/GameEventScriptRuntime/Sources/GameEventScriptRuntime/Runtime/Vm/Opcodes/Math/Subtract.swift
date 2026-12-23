@@ -77,15 +77,15 @@ extension GesVirtualMachine {
             }
             return registers[target].setNothing()
         case .map:
-            let keys: [String]
+            let left: GesValueMap?
             switch registers[y].kind {
-            case .map: keys = registers[y].asMap!.keyStorage
-            case .text, .tag: keys = [registers[y].textValue!]
+            case .map: left = registers[x].withMaps(registers[y]) { $0.selecting($1, keep: false) }
+            case .text, .tag: left = registers[x].asMap!.without(registers[y].textValue!)
             case .list where registers[y].listValue!.allSatisfy({ $0.textValue != nil }):
-                keys = GesValueMap.sortedKeys(registers[y].listValue!.map(\.asText))
+                left = registers[x].asMap!.selecting(sortedKeys: GesValueMap.sortedKeys(registers[y].listValue!.map(\.asText)), keep: false)
             default: return registers[target].setNothing()
             }
-            return registers[target].setMap(registers[x].asMap!.selecting(sortedKeys: keys, keep: false))
+            return setSelectedMap(target, x, left)
         case .vector, .point, .percentage:
             return registers[target].setNothing()
         default:

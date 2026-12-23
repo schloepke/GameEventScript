@@ -365,13 +365,9 @@ extension GesVirtualMachine {
         case .createMap:
             let layout = linked!.mapLayout(instruction.word1)
             if layout.inputCount == stageLength {
-                let values = layout.sources.withUnsafeBufferPointer { sources in
-                    let stage = frameStart + frameLength
-                    return [GesValue](unsafeUninitializedCapacity: sources.count) { storage, count in
-                        for index in 0..<sources.count { (storage.baseAddress.unsafelyUnwrapped + index).initialize(to: registers[stage + sources[index]].registerValue) }
-                        count = sources.count
-                    }
-                }
+                let stage = frameStart + frameLength
+                let staged = UnsafeBufferPointer(start: registers.base + stage, count: stageLength)
+                let values = layout.sources.withUnsafeBufferPointer { [GesValue](writing: GesStagedValues(staged: staged, sources: $0)) }
                 setMap(d, GesValueMap(canonicalKeys: layout.keys, values: values, shared: layout.shared))
             } else {
                 setNothing(d)
@@ -577,4 +573,20 @@ private struct ActiveInstrumentation: VmInstrumentation {
     @inline(__always) func instructionStarting(_ address: Int) { profiler.instructionStarting(address) }
 
     @inline(__always) func finishSlice() { profiler.finishSlice() }
+}
+
+// The staged values of a map literal in the order of its keys.
+private struct GesStagedValues: GesArrayWriter {
+    let staged: UnsafeBufferPointer<GesValue>
+    let sources: UnsafeBufferPointer<Int>
+
+    var count: Int { sources.count }
+
+    @inline(__always)
+    func write(to storage: UnsafeMutablePointer<GesValue>) {
+        for index in 0..<sources.count {
+            let source = staged.baseAddress.unsafelyUnwrapped + sources[index]
+            (storage + index).initialize(to: source.pointee.isPayloadFree ? source.pointee.payloadFreeCopy : source.pointee.registerValue)
+        }
+    }
 }

@@ -3,6 +3,7 @@
 
 using System;
 using GameEventScript.Runtime.Values;
+using GameEventScript.Syntax;
 using static GameEventScript.Api.GesBytecodeTypeKind;
 
 namespace GameEventScript.Runtime.Vm;
@@ -25,6 +26,12 @@ internal partial class GesVirtualMachine
                 {
                     case Map when b.ObjectValue is GesValueMap bMap:
                     {
+                        if (!aMap.HasHandleKeys && !bMap.HasHandleKeys)
+                        {
+                            SetChangedMap(dst, in a, in b, aMap.Merged(bMap, ref ActiveProgram!.KeyPlace(InstructionPointer - 1), out var kept), kept);
+                            return;
+                        }
+
                         var map = new GesVmMapBuilder(aMap.Length + bMap.Length);
                         for (var i = 0; i < aMap.Length; i++) map.Set(aMap.KeyAt(i), aMap.ValueAt(i));
                         for (var i = 0; i < bMap.Length; i++) map.Set(bMap.KeyAt(i), bMap.ValueAt(i));
@@ -33,6 +40,13 @@ internal partial class GesVirtualMachine
                     }
                     case List when b.ObjectValue is GesValue[] keys:
                     {
+                        if (!aMap.HasHandleKeys)
+                        {
+                            if (MissingFlags(aMap, keys) is not { } flags) SetNothing(dst);
+                            else SetChangedMap(dst, in a, in a, aMap.Merged(flags, ref ActiveProgram!.KeyPlace(InstructionPointer - 1), out _), kept: true);
+                            return;
+                        }
+
                         var map = new GesVmMapBuilder(aMap.Length + keys.Length);
                         for (var i = 0; i < aMap.Length; i++) map.Set(aMap.KeyAt(i), aMap.ValueAt(i));
                         for (var i = 0; i < keys.Length; i++)
@@ -109,5 +123,57 @@ internal partial class GesVirtualMachine
         }
 
         SetNothing(dst);
+    }
+
+    // The keys of a List a map lacks, each with the value true; null when an item is neither a Text nor a Tag.
+    private static GesValueMap? MissingFlags(GesValueMap map, GesValue[] items)
+    {
+        string[]? missing = null;
+        var count = 0;
+        for (var i = 0; i < items.Length; i++)
+        {
+            if (items[i].Kind is not (Text or Tag)) return null;
+            if (map.ContainsKey(in items[i])) continue;
+            missing ??= new string[items.Length - i];
+            missing[count++] = items[i].TextValue;
+        }
+
+        if (missing is null) return GesValueMap.Empty;
+        if (count > 1)
+        {
+            Array.Sort(missing, 0, count, GesText.ScalarComparer);
+            var unique = 1;
+            for (var i = 1; i < count; i++)
+                if (!string.Equals(missing[unique - 1], missing[i], StringComparison.Ordinal)) missing[unique++] = missing[i];
+            count = unique;
+        }
+
+        if (count < missing.Length) Array.Resize(ref missing, count);
+        var values = new GesValue[count];
+        for (var i = 0; i < count; i++) values[i].SetBoolean(true);
+        return new GesValueMap(missing, values);
+    }
+
+    // Stores the map a change of `a` with values of `b` gave. An operand itself is copied. With `kept` the words of the operands
+    // give its depth and handle bit without walking the values.
+    private void SetChangedMap(ushort dst, in GesValue a, in GesValue b, GesValueMap map, bool kept)
+    {
+        if (ReferenceEquals(map, a.ObjectValue))
+        {
+            SetValue(dst, in a);
+        }
+        else if (ReferenceEquals(map, b.ObjectValue))
+        {
+            SetValue(dst, in b);
+        }
+        else if (kept)
+        {
+            var word = Math.Max(a.NestingDepth, b.NestingDepth) | (a.IntegerValue | b.IntegerValue) & GesValue.HoldsHandleBit;
+            RegisterValues[dst + RegisterFrameStart].SetMap(map, word);
+        }
+        else
+        {
+            SetMap(dst, map);
+        }
     }
 }

@@ -31,6 +31,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   C# and Swift and without intermediate arrays in TypeScript; the bytes on the wire are unchanged. Reading a Text of ten characters
   takes less than half the time in every port and writing it about half, longer ones gain more; a record with several texts encodes
   and decodes about 10 to 50 percent faster, and its delta takes about half the time or less. C# encodes Text values without allocating.
+- Changing a Map takes less time and memory in both runtimes. `map | [k: v]` with keys the Map has shares its keys and copies only the
+  values: for 64 entries it takes about a thirteenth of the time in C# (0.19 instead of 2.5 microseconds, a quarter of the memory)
+  and half in Swift. A new key costs a tenth of the time or less in C# from 64 entries on and about a fifth less in Swift. `|`, `&` and
+  `-` whose result is one of the two Maps, as with an empty Map or keys already there, give that Map without allocating. Results
+  are unchanged; Maps with handle keys are changed the way they were.
 
 ### Added
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):

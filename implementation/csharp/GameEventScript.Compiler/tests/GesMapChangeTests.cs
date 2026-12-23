@@ -60,6 +60,75 @@ public sealed class GesMapChangeTests
         }
     }
 
+    private const string HandleChanges = """
+        module handlechanges
+        on Change(a, b, keys, key) {
+          emit Out(
+            union: a | b, keysAdded: a | keys, common: a & b, listed: a & keys, rest: a - b, unlisted: a - keys, single: a - key, again: a[:entries][:map k, v by k => v],
+            unionValues: [:union a, b][:select v => v], addedValues: [:union a, keys][:select v => v], commonValues: [:intersect a, b][:select v => v], listedValues: [:intersect a, keys][:select v => v],
+            restValues: [:difference a, b][:select v => v], unlistedValues: [:difference a, keys][:select v => v], singleValues: [:difference a, key][:select v => v]
+          )
+        }
+        """;
+
+    // Maps of Text and handle keys against a plain list of entries that is searched one by one.
+    [TestMethod]
+    public void EveryChangeOfHandleKeysGivesWhatAPlainConstructionGives()
+    {
+        var random = new Random(5513);
+        var host = GameEventScriptHost.CreateBuilder().Build();
+        host.Load(new GesProgramBuilder().AddScript(HandleChanges).Compile());
+        var results = new OutHandler();
+        host.SubscribeMessageName("Out", results);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        for (var round = 0; round < 3000; round++)
+        {
+            var a = RandomEntries(random);
+            var b = RandomEntries(random);
+            var keys = Enumerable.Range(0, random.Next(5)).Select(_ => RandomKey(random)).ToArray();
+            var key = RandomKey(random);
+            var (mapA, mapB) = (Plain(a), Plain(b));
+            Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Change", [new("a", mapA), new("b", mapB), new("keys", GesValue.GesList(keys)), new("key", key)])));
+            Assert.IsNull(host.RunToCompletion().Diagnostic);
+
+            Entry[][] expected =
+            [
+                [.. a.Where(entry => !Has(b, entry.Key)), .. b],
+                [.. a, .. keys.Where(other => !Has(a, other)).Select(other => new Entry(other, GesValue.GesBoolean(true)))],
+                [.. a.Where(entry => Has(b, entry.Key))],
+                [.. a.Where(entry => keys.Contains(entry.Key))],
+                [.. a.Where(entry => !Has(b, entry.Key))],
+                [.. a.Where(entry => !keys.Contains(entry.Key))],
+                [.. a.Where(entry => !entry.Key.Equals(key))],
+                a,
+            ];
+            for (var index = 0; index < expected.Length; index++)
+            {
+                var plain = Plain(expected[index]);
+                CheckKeys(plain, results.Last![index]);
+                if (index < 7) Assert.AreEqual(GesValue.GesList(plain.AsMap()!.ValueList), results.Last[8 + index]);
+            }
+
+            CheckKeys(Plain(a), mapA);
+            CheckKeys(Plain(b), mapB);
+        }
+    }
+
+    // Maps with handle keys share the keys where no handle comes from the other side, and are the result where it has their entries.
+    [TestMethod]
+    public void AChangeOfHandleKeysSharesWhatStays()
+    {
+        var handle = GesValue.GesHandle(GesHandle.Parse("@Unit:3~1"));
+        var map = GesValueMap.FromKeyValues([GesValue.GesText("a"), handle], [GesValue.GesInteger(1), GesValue.GesInteger(2)])!;
+        Assert.IsTrue(map.MergedByKeys(new GesValueMap(["a"], [GesValue.GesInteger(3)])).SharesKeys(map));
+        Assert.AreSame(map, map.MergedByKeys(GesValueMap.Empty));
+        Assert.AreSame(map, GesValueMap.OfKeys([handle])!.MergedByKeys(map));
+        Assert.AreSame(map, map.SelectingByKeys(new GesValueMap(["@Unit:3~1"], [handle]), keep: false));
+        Assert.AreSame(map, map.SelectingByKeys(map, keep: true));
+        Assert.AreSame(GesValueMap.Empty, map.SelectingByKeys(map, keep: false));
+        Assert.IsNull(GesValueMap.OfKeys([handle, GesValue.GesInteger(1)]));
+    }
+
     [TestMethod]
     public void OneChangedEntryGivesWhatAPlainConstructionGives()
     {
@@ -141,6 +210,56 @@ public sealed class GesMapChangeTests
     }
 
     private static KeyValuePair<string, GesValue>[] Entries(GesValueMap map) => map.ToArray();
+
+    private readonly record struct Entry(GesValue Key, GesValue Value);
+
+    private static bool Has(Entry[] entries, GesValue key) => entries.Any(entry => entry.Key.Equals(key));
+
+    private static GesValue Plain(Entry[] entries) => GesValue.GesMap(GesValueMap.FromKeyValues(entries.Select(entry => entry.Key).ToArray(), entries.Select(entry => entry.Value).ToArray())!);
+
+    // Equal Maps whose handle keys have the same versions, which equality leaves out.
+    private static void CheckKeys(GesValue plain, GesValue actual)
+    {
+        var (expected, map) = (plain.AsMap()!, actual.AsMap()!);
+        CollectionAssert.AreEqual(Entries(expected), Entries(map));
+        Assert.AreEqual(plain, actual);
+        Assert.AreEqual(plain.GetHashCode(), actual.GetHashCode());
+        Assert.AreEqual(plain.HasValue, actual.HasValue);
+        Assert.AreEqual(plain.NestingDepth, actual.NestingDepth);
+        Assert.AreEqual(plain.MayHoldHandle, actual.MayHoldHandle);
+        for (var index = 0; index < expected.Length; index++)
+        {
+            Assert.AreEqual(expected.HandleKey(index)?.ToString(), map.HandleKey(index)?.ToString());
+            Assert.AreEqual(expected.ValueAt(index), expected.HandleKey(index) is { } handle ? map.Get(handle) : map.Get(expected.KeyAt(index)));
+        }
+    }
+
+    // A Text, among them those of handles, or a handle with or without a version.
+    private static GesValue RandomKey(Random random)
+    {
+        var text = (random.Next(2) == 0 ? "@Unit:" : "@Drone:") + random.Next(1, 5);
+        return random.Next(5) switch
+        {
+            0 => GesValue.GesText("k" + random.Next(4)),
+            1 => GesValue.GesText(text),
+            2 => GesValue.GesHandle(GesHandle.Parse(text)),
+            _ => GesValue.GesHandle(GesHandle.Parse(text + "~" + random.Next(1, 4))),
+        };
+    }
+
+    // Entries of distinct keys; every third time of Texts only.
+    private static Entry[] RandomEntries(Random random)
+    {
+        var textOnly = random.Next(3) == 0;
+        var entries = new List<Entry>();
+        for (var count = random.Next(10); count > 0; count--)
+        {
+            var key = RandomKey(random);
+            if (!Has(entries.ToArray(), key) && !(textOnly && key.Handle is not null)) entries.Add(new Entry(key, RandomValue(random)));
+        }
+
+        return entries.ToArray();
+    }
 
     // Names that are packed as Tags, share a beginning, are longer than a packed name or are no name at all.
     private static string[] Names(Random random, int count)

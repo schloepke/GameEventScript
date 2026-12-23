@@ -2722,7 +2722,9 @@ scalar order; a type with a root orders by its root's identity and then by its p
 
 **Map keys.** A Map key is a Text or a handle. `[:map x by key]` and `[:group by item => key]` keep a handle key as a
 handle instead of its text; `m[h]`, `h in m` and `m[:contains key h]` look one up. A Map literal and member syntax
-name only Text keys. `[:Map]` checks treat both alike.
+name only Text keys. `[:Map]` checks treat both alike. A handle and the Text of the same characters are different keys.
+[`|`, `&` and `-`](#collection-operators) keep handle keys as well; `|` takes an equal handle from the right operand, so
+the key has its version.
 
 **Timers.** A [named timer](#named-timers-and-heartbeats) may be named by a handle, so `emit after 5s named target
 Forget(target: target)` keeps one timer per target. A handle name differs from every Text name.
@@ -3572,14 +3574,15 @@ insert one roll and return sorted dice. Other dice/scalar additions produce
 
 Collection union uses `|`. `list | list` combines both lists. `list | dice` and
 `dice | list` produce a list; `dice | dice` produces sorted dice. `map | map`
-merges keys and values with right-hand keys replacing left-hand keys.
+merges keys and values with right-hand keys replacing left-hand keys, Text keys
+and [handle keys](#handles) each among themselves.
 `map | listOfKeys` adds missing keys as flag entries with value `true` and
-keeps existing values. Other operand combinations produce `nothing`.
+keeps existing keys and values. Other operand combinations produce `nothing`.
 
 Collection intersection uses `&`. `list & list`, `list & dice`, and
 `dice & list` use multiset semantics and produce a list. `dice & dice` produces
-sorted dice. `map & map` keeps keys present in both maps and values from the
-left map. `map & listOfKeys` keeps only listed keys. `dice & integer` and
+sorted dice. `map & map` keeps keys present in both maps, with the keys and
+values of the left map. `map & listOfKeys` keeps only listed keys. `dice & integer` and
 `integer & dice` are not defined; write `dice & :Dice([integer])` when a
 single-roll dice intersection is intended.
 
@@ -3591,8 +3594,8 @@ This collection rule takes precedence over scalar `nothing` propagation.
 and produce a list. `dice - integer` removes one roll and returns dice,
 `dice - dice` performs multiset subtraction and returns dice, and `dice - list`
 returns a list. `scalar - list` and `list - map` produce `nothing`. `map - map`
-removes keys present in the right map. `map - tag`, `map - text`, and
-`map - listOfKeys` remove matching keys. Other unsupported operand
+removes keys present in the right map. `map - tag`, `map - text`, `map - handle`
+and `map - listOfKeys` remove matching keys. Other unsupported operand
 combinations produce `nothing`.
 
 `bytes + bytes` concatenates both Bytes. Bytes with Text follow the Text rule
@@ -3603,8 +3606,11 @@ other operand produces `nothing`.
 operand length and returns a list of maps with `left` and `right` entries.
 Other operand combinations produce `nothing`.
 
-`listOfKeys` means a list containing only text or tag values. A key list
-containing any other value produces `nothing`.
+`listOfKeys` means a list containing only text, tag or handle values. A text or
+tag means the Text key and a handle the handle key, whatever its version; of
+equal handles in the list the last one becomes the key of an added flag entry.
+A key list containing any other value produces `nothing`. *Since: Unreleased —*
+handles in a key list and `map - handle`.
 
 `+` concatenates text when either operand is text. The non-text operand is
 formatted with the same text representation used by `as :Text`, so

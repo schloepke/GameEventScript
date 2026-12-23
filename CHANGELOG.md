@@ -35,7 +35,7 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   values: for 64 entries it takes about a thirteenth of the time in C# (0.19 instead of 2.5 microseconds, a quarter of the memory)
   and half in Swift. A new key costs a tenth of the time or less in C# from 64 entries on and about a fifth less in Swift. `|`, `&` and
   `-` whose result is one of the two Maps, as with an empty Map or keys already there, give that Map without allocating. Results
-  are unchanged; Maps with handle keys are changed the way they were.
+  are unchanged.
 
 ### Added
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):
@@ -43,6 +43,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `GesMessageTags`, `Wants` and `HasTag` without checking it again. It gives its text, and is equal and ordered by it.
 
 ### Fixed
+- `|`, `&` and `-` keep the handle keys of Maps in both runtimes; they turned them into Texts, so `(m | t)[h]` gave `nothing`. A handle
+  and the Text of its characters are different keys, and an equal handle on the right of `|` replaces the left one with its version.
+  `map - handle` removes the entry of the handle, and the key lists of `map | list`, `map & list` and `map - list` may hold handles; all
+  of these gave `nothing`. `[:union]`, `[:intersect]` and `[:difference]` follow the same rules, and `for key, value in map[:entries]`
+  binds the handle instead of its text. C#: `:contains any` and `:contains all` find the handle keys of a Map, and Records whose
+  fields have handle keys compare them without versions inside Lists, as Maps do and as in Swift.
 - A change request handler that computes something after a `refuse` in a loop keeps the issues collected so far, in both compilers; it
   could lose them and end as `#undecided`. Programs with such handlers have to be compiled again.
 - C#: `emit` and `publish` of an existing Message value with a `with` clause replace the message's tags, as specified and as in

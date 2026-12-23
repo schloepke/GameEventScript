@@ -1404,9 +1404,10 @@ public partial struct GesValue : IEquatable<GesValue>
                 var customLeftMap = leftCustom.Map;
                 var customRightMap = rightCustom.Map;
                 if (customLeftMap.Length != customRightMap.Length) return false;
+                var handleKeys = customLeftMap.HasHandleKeys || customRightMap.HasHandleKeys;
                 for (var i = 0; i < customLeftMap.Length; i++)
                 {
-                    if (!string.Equals(customLeftMap.KeyAt(i), customRightMap.KeyAt(i), StringComparison.Ordinal)) return false;
+                    if (!(handleKeys ? customLeftMap.KeyEquals(i, customRightMap, i) : string.Equals(customLeftMap.KeyAt(i), customRightMap.KeyAt(i), StringComparison.Ordinal))) return false;
                     var leftValue = customLeftMap.ValueAt(i);
                     var rightValue = customRightMap.ValueAt(i);
                     if (!leftValue.EqualsValue(in rightValue)) return false;
@@ -1488,7 +1489,7 @@ public partial struct GesValue : IEquatable<GesValue>
                 var customMap = custom.Map;
                 for (var i = 0; i < customMap.Length; i++)
                 {
-                    hash.Add(customMap.KeyAt(i), StringComparer.Ordinal);
+                    customMap.AddKeyHash(ref hash, i);
                     var value = customMap.ValueAt(i);
                     hash.Add(value.GetValueHashCode());
                 }

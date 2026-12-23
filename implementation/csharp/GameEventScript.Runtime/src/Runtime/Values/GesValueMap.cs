@@ -69,6 +69,31 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         _shared = shared;
     }
 
+    // Trusted canonical keys, among them the text forms of the handle keys.
+    private GesValueMap(string[] canonicalKeys, GesValue[] values, GesHandle[]? handles)
+    {
+        _keys = canonicalKeys;
+        _values = values;
+        _handles = handles;
+    }
+
+    // The Texts, Tags and handles of a List as keys with the value true, of which the last equal one wins; null when an item is no
+    // key.
+    internal static GesValueMap? OfKeys(ReadOnlySpan<GesValue> items)
+    {
+        foreach (ref readonly var item in items)
+            if (item.Kind is not (GesBytecodeTypeKind.Text or GesBytecodeTypeKind.Tag or GesBytecodeTypeKind.Handle)) return null;
+        var keys = items.ToArray();
+        var flags = new GesValue[keys.Length];
+        for (var index = 0; index < keys.Length; index++)
+        {
+            if (keys[index].Kind == GesBytecodeTypeKind.Tag) keys[index].SetText(keys[index].TextValue);
+            flags[index].SetBoolean(true);
+        }
+
+        return FromKeyValues(keys, flags);
+    }
+
     // Creates a map of Text and handle keys in any order; the last value of an equal key wins. Null when a key is
     // neither a Text nor a handle.
     internal static GesValueMap? FromKeyValues(ReadOnlySpan<GesValue> keys, ReadOnlySpan<GesValue> values)
@@ -335,6 +360,67 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         return place < 0 ? this : Without(place);
     }
 
+    // Merged for maps of which at least one has handle keys: Text keys and handle keys each in their own part. An equal handle of
+    // `right` replaces the one here, and its version with it.
+    internal GesValueMap MergedByKeys(GesValueMap right)
+    {
+        if (right.Length == 0) return this;
+        if (Length == 0) return right;
+        // The complement of a place is one in `right`.
+        var places = new int[Length + right.Length];
+        var count = 0;
+        var from = 0;
+        var other = 0;
+        while (from < Length || other < right.Length)
+        {
+            var order = other == right.Length ? -1 : from == Length ? 1 : CompareKeys(from, right, other);
+            if (order <= 0) from++;
+            places[count++] = order < 0 ? from - 1 : ~other++;
+        }
+
+        // Every key of this map is one of `right`.
+        if (count == right.Length) return right;
+        var merged = Taking(places.AsSpan(0, count), right);
+        // No new key and no other handle, so the keys are those of this map.
+        return count == Length && !right.HasHandleKeys ? WithValues(merged._values) : merged;
+    }
+
+    // Selecting for maps of which at least one has handle keys, where a handle and its text form are different keys.
+    internal GesValueMap SelectingByKeys(GesValueMap other, bool keep)
+    {
+        var places = new int[Length];
+        var count = 0;
+        var at = 0;
+        for (var index = 0; index < places.Length; index++)
+        {
+            while (at < other.Length && other.CompareKeys(at, this, index) < 0) at++;
+            if ((at < other.Length && KeyEquals(index, other, at)) == keep) places[count++] = index;
+        }
+
+        return count == Length ? this : count == 0 ? Empty : Taking(places.AsSpan(0, count), this);
+    }
+
+    // The entries at ascending places of this map, or of `other` for the complement of a place.
+    private GesValueMap Taking(ReadOnlySpan<int> places, GesValueMap other)
+    {
+        var keys = new string[places.Length];
+        var values = new GesValue[places.Length];
+        GesHandle[]? handles = null;
+        for (var index = 0; index < places.Length; index++)
+        {
+            var map = places[index] < 0 ? other : this;
+            var place = places[index] < 0 ? ~places[index] : places[index];
+            keys[index] = map._keys[place];
+            values[index] = map._values[place];
+            if (map.HandleKey(place) is not { } handle) continue;
+            // The handles are all that follow the first one.
+            handles ??= new GesHandle[places.Length - index];
+            handles[index - (places.Length - handles.Length)] = handle;
+        }
+
+        return new GesValueMap(keys, values, handles);
+    }
+
     // How far a search for the next of `remaining` ascending keys looks first: as far as the keys lie apart when they are
     // spread evenly, so few keys are found by halving and many by stepping along.
     private int Step(int from, int remaining) => Math.Max(1, (_keys.Length - from) / (remaining + 1));
@@ -479,6 +565,16 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         var otherHandle = otherIndex < other.TextKeyCount ? null : other._handles![otherIndex - other.TextKeyCount];
         if (handle is null || otherHandle is null) return handle is null && otherHandle is null && string.Equals(_keys[index], other._keys[otherIndex], StringComparison.Ordinal);
         return handle.Equals(otherHandle);
+    }
+
+    // The order of the keys at two positions: Texts by scalars, then handles by type and identity.
+    private int CompareKeys(int index, GesValueMap other, int otherIndex)
+    {
+        var isText = index < TextKeyCount;
+        if (isText != otherIndex < other.TextKeyCount) return isText ? -1 : 1;
+        return isText
+            ? GesText.CompareScalarOrdinal(_keys[index], other._keys[otherIndex])
+            : _handles![index - TextKeyCount].CompareTo(other._handles![otherIndex - other.TextKeyCount]);
     }
 
     internal void AddKeyHash(ref HashCode hash, int index)

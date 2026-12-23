@@ -24,9 +24,7 @@ internal sealed class GesEntriesIterator(GesValueMap map, GesRuntimeBudget budge
     public GesValue Component(int index)
     {
         if (index == 1) return map.ValueAt(_index);
-        var value = default(GesValue);
-        if (index == 0) value.SetText(map.KeyAt(_index));
-        return value;
+        return index == 0 ? map.KeyValueAt(_index) : default;
     }
 
     public GesIteratorResult Next()

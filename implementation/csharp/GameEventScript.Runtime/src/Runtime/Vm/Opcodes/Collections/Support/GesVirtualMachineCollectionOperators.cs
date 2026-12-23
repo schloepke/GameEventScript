@@ -647,6 +647,7 @@ internal partial class GesVirtualMachine
 
                 return false;
             case Map when b.ObjectValue is GesValueMap map:
+                if (a.Handle is { } handle) return map.ContainsKey(handle);
                 if (a.Kind is not (Text or Tag)) return false;
                 return map.ContainsKey(a.TextValue);
             case Vector or Point when b.ObjectValue is GesSpatialValue triplet:

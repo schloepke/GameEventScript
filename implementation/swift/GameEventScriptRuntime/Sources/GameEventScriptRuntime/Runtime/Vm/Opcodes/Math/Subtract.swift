@@ -81,8 +81,9 @@ extension GesVirtualMachine {
             switch registers[y].kind {
             case .map: left = registers[x].withMaps(registers[y]) { $0.selecting($1, keep: false) }
             case .text, .tag: left = registers[x].asMap!.without(registers[y].textValue!)
-            case .list where registers[y].listValue!.allSatisfy({ $0.textValue != nil }):
-                left = registers[x].asMap!.selecting(sortedKeys: GesValueMap.sortedKeys(registers[y].listValue!.map(\.asText)), keep: false)
+            case .list, .handle:
+                guard let unlisted = registers[x].asMap!.selecting(keys: registers[y].listValue ?? [registers[y].registerValue], keep: false) else { return registers[target].setNothing() }
+                left = unlisted
             default: return registers[target].setNothing()
             }
             return setSelectedMap(target, x, left)

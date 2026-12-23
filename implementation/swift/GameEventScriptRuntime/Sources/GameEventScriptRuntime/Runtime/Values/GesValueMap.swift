@@ -259,6 +259,13 @@ public struct GesValueMap: Hashable {
         )
     }
 
+    // The Texts, Tags and handles of a List as keys with the value true, of which the last equal one wins; nil when an item is no
+    // key.
+    static func ofKeys(_ items: [GesValue]) -> GesValueMap? {
+        guard items.allSatisfy({ $0.kind == .handle || $0.textValue != nil }) else { return nil }
+        return fromKeyValues(items.map { $0.kind == .tag ? .text($0.asText) : $0 }, .init(repeating: .boolean(true), count: items.count))
+    }
+
     /// Maps are equal when their keys match by exact Unicode scalar sequence and their values are equal in order.
     /// Handle keys are equal by type and identity.
     public static func == (left: Self, right: Self) -> Bool {
@@ -475,7 +482,7 @@ public struct GesValueMap: Hashable {
     // the same entries, and shares the keys of this map when `right` adds none. `remembered` is the place the instruction
     // found its last key, as for indexOfKey.
     func merged(with right: borrowing GesValueMap, _ remembered: UnsafeMutablePointer<UInt16>) -> GesMapChange {
-        if hasHandleKeys || right.hasHandleKeys { return .new(mergedInOnePass(with: right), kept: false) }
+        if hasHandleKeys || right.hasHandleKeys { return mergedByKeys(with: copy right) }
         let count = right.length
         if count == 0 { return .unchanged }
         if length == 0 || sharesKeys(with: right) { return .right }
@@ -502,7 +509,7 @@ public struct GesValueMap: Hashable {
         }
     }
 
-    // The same for maps with handle keys, which it takes as their texts, and for many entries, without a List of places.
+    // The same for many entries, without a List of places.
     private func mergedInOnePass(with right: borrowing GesValueMap) -> GesValueMap {
         var keys: [String] = []
         var values: [GesValue] = []
@@ -523,21 +530,81 @@ public struct GesValueMap: Hashable {
                 other += 1
             }
         }
-        // As many keys as before are the keys of this map, when it has no handle keys.
-        return keys.count == length && !hasHandleKeys ? withValues(values) : .init(canonicalKeys: keys, values: values)
+        // As many keys as before are the keys of this map.
+        return keys.count == length ? withValues(values) : .init(canonicalKeys: keys, values: values)
     }
 
-    // The entries whose key is (`keep`) or is not one of the other map's; nil when that is all of them. Handle keys take
-    // part as their texts.
+    // The same for maps of which at least one has handle keys: Text keys and handle keys each in their own part. An equal handle
+    // of `right` replaces the one here, and its version with it.
+    func mergedByKeys(with right: GesValueMap) -> GesMapChange {
+        if right.length == 0 { return .unchanged }
+        if length == 0 { return .right }
+        // The complement of a place is one in `right`.
+        var places: [Int] = []
+        places.reserveCapacity(length + right.length)
+        var from = 0
+        var other = 0
+        while from < length || other < right.length {
+            let order = other == right.length ? -1 : from == length ? 1 : compareKeys(from, right, other)
+            places.append(order < 0 ? from : ~other)
+            if order <= 0 { from += 1 }
+            if order >= 0 { other += 1 }
+        }
+
+        // Every key of this map is one of `right`.
+        if places.count == right.length { return .right }
+        let merged = taking(places, right)
+        // No new key and no other handle, so the keys are those of this map.
+        return .new(places.count == length && !right.hasHandleKeys ? withValues(merged.valueStorage) : merged, kept: false)
+    }
+
+    // selecting(_:keep:) for maps of which at least one has handle keys, where a handle and its text form are different keys.
+    private func selectingByKeys(_ other: GesValueMap, keep: Bool) -> GesValueMap? {
+        var places: [Int] = []
+        places.reserveCapacity(length)
+        var at = 0
+        for index in 0..<length {
+            while at < other.length && other.compareKeys(at, self, index) < 0 { at += 1 }
+            if (at < other.length && other.compareKeys(at, self, index) == 0) == keep { places.append(index) }
+        }
+        return places.count == length ? nil : places.isEmpty ? .empty : taking(places, self)
+    }
+
+    // The entries at ascending places of this map, or of `other` for the complement of a place.
+    private func taking(_ places: [Int], _ other: GesValueMap) -> GesValueMap {
+        let handles = places.compactMap { $0 < 0 ? other.handleKey(at: ~$0) : handleKey(at: $0) }
+        return .init(
+            canonicalKeys: places.map { $0 < 0 ? other.keyStorage[~$0] : keyStorage[$0] },
+            values: places.map { $0 < 0 ? other.valueStorage[~$0] : valueStorage[$0] },
+            shared: handles.isEmpty ? nil : GesMapKeys(handles: handles)
+        )
+    }
+
+    // The order of the keys at two positions: Texts by scalars, then handles by type and identity.
+    private func compareKeys(_ index: Int, _ other: GesValueMap, _ otherIndex: Int) -> Int {
+        let isText = index < textCount
+        if isText != (otherIndex < other.textCount) { return isText ? -1 : 1 }
+        return isText
+            ? GesText.scalarCompare(keyStorage[index], other.keyStorage[otherIndex])
+            : GesHandle.compare(handleStorage[index - textCount], other.handleStorage[otherIndex - other.textCount])
+    }
+
+    // The entries whose key is (`keep`) or is not one of the other map's; nil when that is all of them.
     func selecting(_ other: borrowing GesValueMap, keep: Bool) -> GesValueMap? {
-        if hasHandleKeys || other.hasHandleKeys { return selectingInOnePass(sortedKeys: other.keyStorage, keep: keep) }
+        if hasHandleKeys || other.hasHandleKeys { return selectingByKeys(copy other, keep: keep) }
         if sharesKeys(with: other) { return keep ? nil : .empty }
         return selecting(sortedKeys: other.keyStorage, keep: keep)
     }
 
-    // The same for scalar-sorted keys, which may repeat.
+    // The same for the keys in a List: nil when an item is no key, and a nil map when that is all entries.
+    func selecting(keys items: [GesValue], keep: Bool) -> GesValueMap?? {
+        if !hasHandleKeys && items.allSatisfy({ $0.textValue != nil }) { return .some(selecting(sortedKeys: Self.sortedKeys(items.map(\.asText)), keep: keep)) }
+        return Self.ofKeys(items).map { selectingByKeys($0, keep: keep) }
+    }
+
+    // The same for scalar-sorted keys, which may repeat, of a map without handle keys.
     func selecting(sortedKeys: [String], keep: Bool) -> GesValueMap? {
-        if hasHandleKeys || sortedKeys.count > Self.stackPlaces { return selectingInOnePass(sortedKeys: sortedKeys, keep: keep) }
+        if sortedKeys.count > Self.stackPlaces { return selectingInOnePass(sortedKeys: sortedKeys, keep: keep) }
         return withUnsafeTemporaryAllocation(of: Int.self, capacity: sortedKeys.count) { places in
             var found = 0
             var from = 0
@@ -579,12 +646,12 @@ public struct GesValueMap: Hashable {
                 values.append(valueStorage[index])
             }
         }
-        return keys.count == length && !hasHandleKeys ? nil : .init(canonicalKeys: keys, values: values)
+        return keys.count == length ? nil : .init(canonicalKeys: keys, values: values)
     }
 
     // The map without the entry of a key; nil when it has none.
     func without(_ key: String) -> GesValueMap? {
-        if hasHandleKeys { return selectingInOnePass(sortedKeys: [key], keep: false) }
+        if hasHandleKeys { return selectingByKeys(.init(canonicalKeys: [key], values: [.nothing]), keep: false) }
         let place = place(of: key, from: 0, step: step(from: 0, remaining: 1))
         return place < 0 ? nil : length == 1 ? .empty : without(at: place)
     }

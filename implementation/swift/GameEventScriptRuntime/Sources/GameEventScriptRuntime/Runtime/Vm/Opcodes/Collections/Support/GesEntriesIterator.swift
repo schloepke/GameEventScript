@@ -2,28 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 final class GesEntriesIterator: GesIterator, GesComponentIterator {
-    private let keys: [String]
-    private let values: [GesValue]
+    private let map: GesValueMap
     private let budget: GesRuntimeBudget
     private var position = -1
-    private var closed = false
 
     init(_ map: GesValueMap, budget: GesRuntimeBudget) {
-        keys = map.keyStorage
-        values = map.valueStorage
+        self.map = map
         self.budget = budget
         super.init(patternSequence: false)
     }
 
     func moveNext() -> Bool {
-        if closed { return false }
+        if position >= map.length { return false }
         position += 1
-        return position < keys.count
+        return position < map.length
     }
 
     func component(_ index: Int) -> GesValue {
-        if index == 0 { return .text(keys[position]) }
-        return index == 1 ? values[position] : .nothing
+        if index == 0 { return map.keyValue(at: position) }
+        return index == 1 ? map.valueStorage[position] : .nothing
     }
 
     override func next<Output: GesValueOutput>(sink: Output) -> Output.Result? {
@@ -31,5 +28,5 @@ final class GesEntriesIterator: GesIterator, GesComponentIterator {
         return sink.map([.init(key: "key", value: component(0)), .init(key: "value", value: component(1))])
     }
 
-    override func close() { closed = true }
+    override func close() { position = map.length }
 }

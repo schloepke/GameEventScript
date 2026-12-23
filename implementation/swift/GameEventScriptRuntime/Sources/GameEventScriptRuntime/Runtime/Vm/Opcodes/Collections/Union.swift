@@ -5,11 +5,18 @@ extension GesVirtualMachine {
     func executeUnion(_ target: Int, _ x: Int, _ y: Int) {
         if registers[x].kind == .map {
             if registers[y].kind == .map { return setChangedMap(target, x, y, registers[x].withMaps(registers[y]) { $0.merged(with: $1, linked!.keyPlaces + (ip - 1)) }) }
-            guard let list = registers[y].listValue, list.allSatisfy({ $0.textValue != nil }) else { return registers[target].setNothing() }
+            guard let list = registers[y].listValue else { return registers[target].setNothing() }
             let map = registers[x].asMap!
+            if map.hasHandleKeys || !list.allSatisfy({ $0.textValue != nil }) {
+                // The entries of the map win over the added flags.
+                guard let added = GesValueMap.ofKeys(list) else { return registers[target].setNothing() }
+                let change = added.mergedByKeys(with: map)
+                if case .unchanged = change { registers[target].setMap(added) } else { setChangedMap(target, x, x, change) }
+                return
+            }
             // The keys the map lacks, each with the value true.
             let missing = list.compactMap { map.get($0.asText) == nil ? GesMapEntry(key: $0.asText, value: .boolean(true)) : nil }
-            if missing.isEmpty && !map.hasHandleKeys { return setChangedMap(target, x, x, .unchanged) }
+            if missing.isEmpty { return setChangedMap(target, x, x, .unchanged) }
             let flags = GesValue.map(missing)
             let change = map.merged(with: flags.asMap!, linked!.keyPlaces + (ip - 1))
             if case .right = change { registers[target] = flags } else { setChangedMap(target, x, x, change) }

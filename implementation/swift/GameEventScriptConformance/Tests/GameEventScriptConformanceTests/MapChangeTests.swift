@@ -66,6 +66,70 @@ final class MapChangeTests: XCTestCase {
         }
     }
 
+    private static let handleChanges = """
+        module handlechanges
+        on Change(a, b, keys, key) {
+          emit Out(
+            union: a | b, keysAdded: a | keys, common: a & b, listed: a & keys, rest: a - b, unlisted: a - keys, single: a - key, again: a[:entries][:map k, v by k => v],
+            unionValues: [:union a, b][:select v => v], addedValues: [:union a, keys][:select v => v], commonValues: [:intersect a, b][:select v => v], listedValues: [:intersect a, keys][:select v => v],
+            restValues: [:difference a, b][:select v => v], unlistedValues: [:difference a, keys][:select v => v], singleValues: [:difference a, key][:select v => v]
+          )
+        }
+        """
+
+    // Maps of Text and handle keys against a plain list of entries that is searched one by one.
+    func testEveryChangeOfHandleKeysGivesWhatAPlainConstructionGives() throws {
+        var random = Seeded(state: 5513)
+        let host = try GameEventScriptHost.makeBuilder().build()
+        _ = try host.load(try GesProgramBuilder().addScript(Self.handleChanges).compile())
+        let results = OutHandler()
+        _ = try host.subscribeMessageName("Out", handler: results)
+        _ = try host.startForTest()
+        for _ in 0..<3000 {
+            let a = try Self.randomEntries(&random)
+            let b = try Self.randomEntries(&random)
+            let keys = try (0..<Int.random(in: 0..<5, using: &random)).map { _ in try Self.randomKey(&random) }
+            let key = try Self.randomKey(&random)
+            let (mapA, mapB) = (Self.plain(a), Self.plain(b))
+            let arguments: [GesMessageArgument] = [try .init(name: "a", value: mapA), try .init(name: "b", value: mapB), try .init(name: "keys", value: .list(keys)), try .init(name: "key", value: key)]
+            XCTAssertTrue(try host.receive(try GameEventScriptMessage(name: "Change", arguments: arguments)))
+            XCTAssertNil(try host.runToCompletion().diagnostic)
+
+            let expected: [[Entry]] = [
+                a.filter { !Self.has(b, $0.key) } + b,
+                a + keys.filter { !Self.has(a, $0) }.map { ($0, .boolean(true)) },
+                a.filter { Self.has(b, $0.key) },
+                a.filter { keys.contains($0.key) },
+                a.filter { !Self.has(b, $0.key) },
+                a.filter { !keys.contains($0.key) },
+                a.filter { $0.key != key },
+                a,
+            ]
+            XCTAssertEqual(results.last.count, 15)
+            for index in expected.indices {
+                let plain = Self.plain(expected[index])
+                Self.checkKeys(plain, results.last[index])
+                if index < 7 { XCTAssertEqual(plain.asMap!.values, results.last[8 + index].listValue) }
+            }
+            Self.checkKeys(Self.plain(a), mapA)
+            Self.checkKeys(Self.plain(b), mapB)
+        }
+    }
+
+    // Maps with handle keys share the keys where no handle comes from the other side, and are the result where it has their entries.
+    func testAChangeOfHandleKeysSharesWhatStays() throws {
+        let handle = GesValue.handle(try GesHandle(parsing: "@Unit:3~1"))
+        let map = GesValueMap.fromKeyValues([.text("a"), handle], [.integer(1), .integer(2)])!
+        guard case .new(let changed, _) = map.mergedByKeys(with: Self.single("a", 3)) else { return XCTFail() }
+        XCTAssertTrue(changed.sharesKeys(with: map))
+        guard case .unchanged = map.mergedByKeys(with: .empty) else { return XCTFail() }
+        guard case .right = GesValueMap.ofKeys([handle])!.mergedByKeys(with: map) else { return XCTFail() }
+        XCTAssertNil(map.selecting(Self.single("@Unit:3~1", 1), keep: false))
+        XCTAssertNil(map.selecting(map, keep: true))
+        XCTAssertEqual(map.selecting(map, keep: false), .empty)
+        XCTAssertNil(GesValueMap.ofKeys([handle, .integer(1)]))
+    }
+
     func testOneChangedEntryGivesWhatAPlainConstructionGives() throws {
         var random = Seeded(state: 5512)
         for _ in 0..<6000 {
@@ -152,6 +216,49 @@ final class MapChangeTests: XCTestCase {
         XCTAssertEqual(plain.hasValue, actual.hasValue, line: line)
         XCTAssertEqual(plain.containerWord, actual.containerWord, line: line)
         for entry in expected { XCTAssertEqual(actual.asMap!.get(entry.key), entry.value, line: line) }
+    }
+
+    private typealias Entry = (key: GesValue, value: GesValue)
+
+    private static func has(_ entries: [Entry], _ key: GesValue) -> Bool { entries.contains { $0.key == key } }
+
+    private static func plain(_ entries: [Entry]) -> GesValue { .map(GesValueMap.fromKeyValues(entries.map(\.key), entries.map(\.value))!) }
+
+    // Equal Maps whose handle keys have the same versions, which equality leaves out.
+    private static func checkKeys(_ plain: GesValue, _ actual: GesValue, line: UInt = #line) {
+        let (expected, map) = (plain.asMap!, actual.asMap!)
+        XCTAssertEqual(expected.entries, map.entries, line: line)
+        XCTAssertEqual(plain, actual, line: line)
+        XCTAssertEqual(plain.hashValue, actual.hashValue, line: line)
+        XCTAssertEqual(plain.hasValue, actual.hasValue, line: line)
+        XCTAssertEqual(plain.containerWord, actual.containerWord, line: line)
+        for index in 0..<Swift.min(expected.length, map.length) {
+            let handle = expected.handleKey(at: index)
+            XCTAssertEqual(handle?.description, map.handleKey(at: index)?.description, line: line)
+            XCTAssertEqual(expected.value(at: index), handle.map(map.get) ?? map.get(expected.key(at: index)), line: line)
+        }
+    }
+
+    // A Text, among them those of handles, or a handle with or without a version.
+    private static func randomKey(_ random: inout Seeded) throws -> GesValue {
+        let text = (Bool.random(using: &random) ? "@Unit:" : "@Drone:") + "\(Int.random(in: 1..<5, using: &random))"
+        switch Int.random(in: 0..<5, using: &random) {
+        case 0: return .text("k\(Int.random(in: 0..<4, using: &random))")
+        case 1: return .text(text)
+        case 2: return .handle(try GesHandle(parsing: text))
+        default: return .handle(try GesHandle(parsing: text + "~\(Int.random(in: 1..<4, using: &random))"))
+        }
+    }
+
+    // Entries of distinct keys; every third time of Texts only.
+    private static func randomEntries(_ random: inout Seeded) throws -> [Entry] {
+        let textOnly = Int.random(in: 0..<3, using: &random) == 0
+        var entries: [Entry] = []
+        for _ in 0..<Int.random(in: 0..<10, using: &random) {
+            let key = try randomKey(&random)
+            if !has(entries, key) && !(textOnly && key.handleValue != nil) { entries.append((key, try randomValue(&random))) }
+        }
+        return entries
     }
 
     // Names that are packed as Tags, share a beginning, are longer than a packed name or are no name at all.

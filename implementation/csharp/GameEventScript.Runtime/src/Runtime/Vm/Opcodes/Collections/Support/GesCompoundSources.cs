@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using GameEventScript.Api;
 using GameEventScript.Runtime.Values;
 using static GameEventScript.Api.GesBytecodeTypeKind;
 
@@ -93,13 +94,17 @@ internal static class GesCompoundSources
         var map = (GesValueMap)left.ObjectValue!;
         var other = right.ObjectValue as GesValueMap;
         var list = right.Kind == List ? right.ObjectValue as GesValue[] : null;
-        if (other is null && list is null && !(mode == 3 && right.Kind is Text or Tag)) return default;
+        if (other is null && list is null && !(mode == 3 && right.Kind is Text or Tag or GesBytecodeTypeKind.Handle)) return default;
+        var handleKeys = map.HasHandleKeys || other is { HasHandleKeys: true } || right.Kind == GesBytecodeTypeKind.Handle;
         if (list is not null)
             foreach (var key in list)
             {
                 if (!budget.ConsumeLoopIterationIfAvailable("Map iterator key validation exceeds the configured limit.")) return default;
-                if (key.Kind is not (Text or Tag)) return default;
+                if (key.Kind is Text or Tag) continue;
+                if (key.Kind != GesBytecodeTypeKind.Handle) return default;
+                handleKeys = true;
             }
+        if (handleKeys) return CombineKeys(map, other, other?.KeyList ?? list ?? [right], mode, budget);
         var keys = new List<string>();
         var values = new List<GesValue>();
         for (var index = 0; index < map.Length; index++)
@@ -145,6 +150,63 @@ internal static class GesCompoundSources
                 if (!budget.ConsumeLoopIterationIfAvailable("Map iterator search exceeds the configured limit.")) return -1;
                 var candidate = other is not null ? other.KeyAt(index) : list is not null ? list[index].TextValue : right.TextValue;
                 if (string.Equals(key, candidate, StringComparison.Ordinal)) return index;
+            }
+            return -1;
+        }
+    }
+
+    // CombineMap where an operand has a handle key: the same steps with the keys as values. `rightKeys` are those of `other`, or a
+    // List or single key.
+    private static GesValue CombineKeys(GesValueMap map, GesValueMap? other, GesValue[] rightKeys, int mode, GesRuntimeBudget budget)
+    {
+        rightKeys = Array.ConvertAll(rightKeys, static key => key.Kind == Tag ? GesValue.GesText(key.TextValue) : key);
+        var keys = new List<GesValue>();
+        var values = new List<GesValue>();
+        for (var index = 0; index < map.Length; index++)
+        {
+            if (!budget.ConsumeLoopIterationIfAvailable("Map iterator candidate exceeds the configured limit.")) return default;
+            var key = map.KeyValueAt(index);
+            var found = Find(in key, rightKeys, rightKeys.Length);
+            if (budget.IsExhausted) return default;
+            if (mode == 2 && found < 0 || mode == 3 && found >= 0) continue;
+            if (!budget.CheckGeneratedCollectionItemCountWithinLimit((long)keys.Count + 1)) return default;
+            // The handle on the right replaces an equal one, and its version with it.
+            var replaced = mode == 1 && other is not null && found >= 0;
+            keys.Add(replaced ? rightKeys[found] : key);
+            values.Add(replaced ? other!.ValueAt(found) : map.ValueAt(index));
+        }
+        if (mode == 1)
+        {
+            var kept = keys.Count;
+            for (var index = 0; index < rightKeys.Length; index++)
+            {
+                var key = rightKeys[index];
+                var found = Find(in key, keys, keys.Count);
+                if (budget.IsExhausted) return default;
+                if (found >= 0)
+                {
+                    // The last of equal handles in a List is the key of the added flag.
+                    if (found >= kept) keys[found] = key;
+                    continue;
+                }
+                if (!budget.CheckGeneratedCollectionItemCountWithinLimit((long)keys.Count + 1)) return default;
+                keys.Add(key);
+                var flag = default(GesValue);
+                flag.SetBoolean(true);
+                values.Add(other is not null ? other.ValueAt(index) : flag);
+            }
+        }
+        var result = default(GesValue);
+        result.SetMap(GesValueMap.FromKeyValues(keys.ToArray(), values.ToArray())!);
+        return result;
+
+        int Find(in GesValue key, IReadOnlyList<GesValue> candidates, int count)
+        {
+            for (var index = 0; index < count; index++)
+            {
+                if (!budget.ConsumeLoopIterationIfAvailable("Map iterator search exceeds the configured limit.")) return -1;
+                var candidate = candidates[index];
+                if (key.EqualsValue(in candidate)) return index;
             }
             return -1;
         }

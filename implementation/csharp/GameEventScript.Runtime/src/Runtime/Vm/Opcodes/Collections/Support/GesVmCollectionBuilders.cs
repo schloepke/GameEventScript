@@ -97,8 +97,6 @@ internal sealed class GesVmMapBuilder
 
     internal int Count => _count;
 
-    internal bool ContainsKey(string key) => IndexOf(key) >= 0;
-
     private int IndexOf(string key)
     {
         if (_index is not null) return _index.TryGetValue(key, out var found) ? found : -1;

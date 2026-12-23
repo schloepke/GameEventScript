@@ -32,40 +32,17 @@ internal partial class GesVirtualMachine
                             return;
                         }
 
-                        var map = new GesVmMapBuilder(aMap.Length + bMap.Length);
-                        for (var i = 0; i < aMap.Length; i++) map.Set(aMap.KeyAt(i), aMap.ValueAt(i));
-                        for (var i = 0; i < bMap.Length; i++) map.Set(bMap.KeyAt(i), bMap.ValueAt(i));
-                        SetMap(dst, map.ToMap());
+                        SetChangedMap(dst, in a, in b, aMap.MergedByKeys(bMap), kept: false);
                         return;
                     }
                     case List when b.ObjectValue is GesValue[] keys:
                     {
-                        if (!aMap.HasHandleKeys)
-                        {
-                            if (MissingFlags(aMap, keys) is not { } flags) SetNothing(dst);
-                            else SetChangedMap(dst, in a, in a, aMap.Merged(flags, ref ActiveProgram!.KeyPlace(InstructionPointer - 1), out _), kept: true);
-                            return;
-                        }
-
-                        var map = new GesVmMapBuilder(aMap.Length + keys.Length);
-                        for (var i = 0; i < aMap.Length; i++) map.Set(aMap.KeyAt(i), aMap.ValueAt(i));
-                        for (var i = 0; i < keys.Length; i++)
-                        {
-                            var keyValue = keys[i];
-                            if (keyValue.Kind is not (Text or Tag))
-                            {
-                                SetNothing(dst);
-                                return;
-                            }
-
-                            var key = keyValue.TextValue;
-                            if (map.ContainsKey(key)) continue;
-                            var flag = new GesValue();
-                            flag.SetBoolean(true);
-                            map.Set(key, flag);
-                        }
-
-                        SetMap(dst, map.ToMap());
+                        if (!aMap.HasHandleKeys && MissingFlags(aMap, keys) is { } flags)
+                            SetChangedMap(dst, in a, in a, aMap.Merged(flags, ref ActiveProgram!.KeyPlace(InstructionPointer - 1), out _), kept: true);
+                        // The entries of the map win over the added flags.
+                        else if (GesValueMap.OfKeys(keys) is { } added)
+                            SetChangedMap(dst, in a, in a, added.MergedByKeys(aMap), kept: false);
+                        else SetNothing(dst);
                         return;
                     }
                 }

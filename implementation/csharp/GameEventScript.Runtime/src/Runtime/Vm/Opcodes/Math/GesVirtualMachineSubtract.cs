@@ -254,82 +254,9 @@ internal partial class GesVirtualMachine
             }
             case Map when b.Kind is not Nothing && a.ObjectValue is GesValueMap aMap:
             {
-                if (!aMap.HasHandleKeys && !(b.ObjectValue is GesValueMap { HasHandleKeys: true }))
-                {
-                    if ((b.Kind is Text or Tag ? aMap.Without(b.TextValue) : SelectedEntries(aMap, in b, keep: false)) is { } left) SetChangedMap(dst, in a, in a, left, a.IntegerValue == GesValue.FlatContainer);
-                    else SetNothing(dst);
-                    return;
-                }
-
-                string? singleKey = null;
-                string[]? keys = null;
-                GesValueMap? bMap = null;
-                if (b.Kind is Map && b.ObjectValue is GesValueMap rightMap)
-                {
-                    bMap = rightMap;
-                    // Keys are already sorted in GesValueMap.
-                }
-                else if (b.Kind is Text or Tag)
-                {
-                    singleKey = b.TextValue;
-                }
-                else if (b.Kind is List && b.ObjectValue is GesValue[] keyList)
-                {
-                    keys = new string[keyList.Length];
-                    for (var i = 0; i < keyList.Length; i++)
-                    {
-                        var keyValue = keyList[i];
-                        if (keyValue.Kind is not (Text or Tag))
-                        {
-                            SetNothing(dst);
-                            return;
-                        }
-
-                        keys[i] = keyValue.TextValue;
-                    }
-
-                    Array.Sort(keys, GesText.ScalarComparer);
-                }
-                else
-                {
-                    SetNothing(dst);
-                    return;
-                }
-
-                var map = new GesVmMapBuilder(aMap.Length);
-                if (bMap is not null)
-                {
-                    var bi = 0;
-                    for (var ai = 0; ai < aMap.Length; ai++)
-                    {
-                        var key = aMap.KeyAt(ai);
-                        while (bi < bMap.Length && GesText.CompareScalarOrdinal(bMap.KeyAt(bi), key) < 0) bi++;
-                        if (bi < bMap.Length && string.Equals(bMap.KeyAt(bi), key, StringComparison.Ordinal)) continue;
-                        map.Set(key, aMap.ValueAt(ai));
-                    }
-                }
-                else if (keys is not null)
-                {
-                    var ki = 0;
-                    for (var ai = 0; ai < aMap.Length; ai++)
-                    {
-                        var key = aMap.KeyAt(ai);
-                        while (ki < keys.Length && GesText.CompareScalarOrdinal(keys[ki], key) < 0) ki++;
-                        if (ki < keys.Length && string.Equals(keys[ki], key, StringComparison.Ordinal)) continue;
-                        map.Set(key, aMap.ValueAt(ai));
-                    }
-                }
-                else
-                {
-                    for (var ai = 0; ai < aMap.Length; ai++)
-                    {
-                        var key = aMap.KeyAt(ai);
-                        if (string.Equals(key, singleKey, StringComparison.Ordinal)) continue;
-                        map.Set(key, aMap.ValueAt(ai));
-                    }
-                }
-
-                SetMap(dst, map.ToMap());
+                if ((b.Kind is Text or Tag && !aMap.HasHandleKeys ? aMap.Without(b.TextValue) : SelectedEntries(aMap, in b, keep: false)) is { } left)
+                    SetChangedMap(dst, in a, in a, left, a.IntegerValue == GesValue.FlatContainer);
+                else SetNothing(dst);
                 return;
             }
             case not List and not Map and not Nothing when b.Kind is List or Map:

@@ -462,3 +462,580 @@ steps:
           - { name: rest, value: { type: ":Number.int64", value: "150" } }
           - { name: common, value: { type: ":Number.int64", value: "150" } }
 ```
+
+---
+
+## Test: a union merges Text keys and handle keys
+
+Text keys stand first and handles follow in handle order. A handle on the right replaces an equal one on the left with its value and its version; both Maps stay as they are.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-union
+sources:
+  - name: handle-union.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, new, other) {
+  let map be [["b", 1], [old, 2]][:map entry by entry[1] => entry[2]]
+  let changes be [[new, 3], [other, 4], ["a", 5]][:map entry by entry[1] => entry[2]]
+  let both be map | changes
+  let back be changes | map
+  emit Out(
+    both: both as :Text, seven: both[old], two: both[other], member: other in both, version: both[:keys][4].@version, texts: (map | [b: 6, c: 7]) as :Text,
+    back: back as :Text, backVersion: back[:keys][4].@version, unchanged: (map | [:]) as :Text, map: map as :Text, changes: changes as :Text
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: new, value: { type: ":Handle", value: "@Drone:7~2" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: both, value: { type: ":Text", value: '[a: 5, b: 1, @Drone:2: 4, @Drone:7~2: 3]' } }
+          - { name: seven, value: { type: ":Number.int64", value: "3" } }
+          - { name: two, value: { type: ":Number.int64", value: "4" } }
+          - { name: member, value: { type: ":Boolean", value: "true" } }
+          - { name: version, value: { type: ":Number.int64", value: "2" } }
+          - { name: texts, value: { type: ":Text", value: '[b: 6, c: 7, @Drone:7~1: 2]' } }
+          - { name: back, value: { type: ":Text", value: '[a: 5, b: 1, @Drone:2: 4, @Drone:7~1: 2]' } }
+          - { name: backVersion, value: { type: ":Number.int64", value: "1" } }
+          - { name: unchanged, value: { type: ":Text", value: '[b: 1, @Drone:7~1: 2]' } }
+          - { name: map, value: { type: ":Text", value: '[b: 1, @Drone:7~1: 2]' } }
+          - { name: changes, value: { type: ":Text", value: '[a: 5, @Drone:2: 4, @Drone:7~2: 3]' } }
+```
+
+---
+
+## Test: a handle key and the Text of its characters are different keys
+
+A Text with the characters of a handle neither replaces, keeps nor removes the entry of the handle, and a handle not that of the Text.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-and-text
+sources:
+  - name: handle-and-text.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(other) {
+  let map be [[other, 1], ["a", 2]][:map entry by entry[1] => entry[2]]
+  let texts be [["@Drone:2", 3]][:map entry by entry[1] => entry[2]]
+  let both be map | texts
+  let name be texts[:keys][:first]
+  emit Out(
+    both: both as :Text, handle: both[other], text: name in both, common: (map & texts) as :Text, rest: (map - texts) as :Text, restHandle: (map - texts)[other],
+    withoutText: (both - "@Drone:2") as :Text, withoutHandle: (both - other) as :Text, listed: (both & ["@Drone:2"]) as :Text, unlisted: (both - ["@Drone:2"]) as :Text
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: both, value: { type: ":Text", value: '["@Drone:2": 3, a: 2, @Drone:2: 1]' } }
+          - { name: handle, value: { type: ":Number.int64", value: "1" } }
+          - { name: text, value: { type: ":Boolean", value: "true" } }
+          - { name: common, value: { type: ":Text", value: '[:]' } }
+          - { name: rest, value: { type: ":Text", value: '[a: 2, @Drone:2: 1]' } }
+          - { name: restHandle, value: { type: ":Number.int64", value: "1" } }
+          - { name: withoutText, value: { type: ":Text", value: '[a: 2, @Drone:2: 1]' } }
+          - { name: withoutHandle, value: { type: ":Text", value: '["@Drone:2": 3, a: 2]' } }
+          - { name: listed, value: { type: ":Text", value: '["@Drone:2": 3]' } }
+          - { name: unlisted, value: { type: ":Text", value: '[a: 2, @Drone:2: 1]' } }
+```
+
+---
+
+## Test: intersection and subtraction keep the handle keys on the left
+
+Both compare handles without their versions and keep the keys and values of the Map on the left.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-intersect-subtract
+sources:
+  - name: handle-intersect-subtract.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, new, other, target) {
+  let map be [["a", 1], ["b", 2], [old, 3], [target, 4]][:map entry by entry[1] => entry[2]]
+  let right be [["b", 5], [new, 6], [other, 7]][:map entry by entry[1] => entry[2]]
+  let common be map & right
+  let rest be map - right
+  emit Out(
+    common: common as :Text, seven: common[new], version: common[:keys][2].@version, rest: rest as :Text, target: rest[target], gone: old in rest,
+    all: (map & map) as :Text, none: (map - map) as :Text, texts: (map - [a: 1]) as :Text, map: map as :Text, right: right as :Text
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: new, value: { type: ":Handle", value: "@Drone:7~2" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+        - { name: target, value: { type: ":Handle", value: "@Target:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: common, value: { type: ":Text", value: '[b: 2, @Drone:7~1: 3]' } }
+          - { name: seven, value: { type: ":Number.int64", value: "3" } }
+          - { name: version, value: { type: ":Number.int64", value: "1" } }
+          - { name: rest, value: { type: ":Text", value: '[a: 1, @Target:1: 4]' } }
+          - { name: target, value: { type: ":Number.int64", value: "4" } }
+          - { name: gone, value: { type: ":Boolean", value: "false" } }
+          - { name: all, value: { type: ":Text", value: '[a: 1, b: 2, @Drone:7~1: 3, @Target:1: 4]' } }
+          - { name: none, value: { type: ":Text", value: '[:]' } }
+          - { name: texts, value: { type: ":Text", value: '[b: 2, @Drone:7~1: 3, @Target:1: 4]' } }
+          - { name: map, value: { type: ":Text", value: '[a: 1, b: 2, @Drone:7~1: 3, @Target:1: 4]' } }
+          - { name: right, value: { type: ":Text", value: '[b: 5, @Drone:2: 7, @Drone:7~2: 6]' } }
+```
+
+---
+
+## Test: a list of keys may hold handles
+
+A handle in the List means the handle key, beside Texts and Tags. A flag is added under the handle itself, the last of equal ones, and an entry already there keeps its key and value. Any other item gives `nothing`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-key-lists
+sources:
+  - name: handle-key-lists.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, new, other, target) {
+  let map be [["a", 1], [old, 2]][:map entry by entry[1] => entry[2]]
+  let added be map | [new, target, #b, "a"]
+  emit Out(
+    added: added as :Text, flag: added[target], seven: added[new], repeated: ([a: 1] | [old, new]) as :Text, plain: ([a: 1] | [other])[other], first: ([:] | [other]) as :Text,
+    listed: (added & [new, #a, other]) as :Text, unlisted: (added - [new, #a, other]) as :Text, plainListed: ([a: 1] & [other]) as :Text, plainUnlisted: ([a: 1] - [other]) as :Text,
+    invalidUnion: map | [old, 5], invalidIntersection: map & [old, 5], invalidSubtraction: map - [old, 5], map: map as :Text
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: new, value: { type: ":Handle", value: "@Drone:7~2" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+        - { name: target, value: { type: ":Handle", value: "@Target:1" } }
+    local:
+      - name: Out
+        args:
+          - { name: added, value: { type: ":Text", value: '[a: 1, b: true, @Drone:7~1: 2, @Target:1: true]' } }
+          - { name: flag, value: { type: ":Boolean", value: "true" } }
+          - { name: seven, value: { type: ":Number.int64", value: "2" } }
+          - { name: repeated, value: { type: ":Text", value: '[a: 1, @Drone:7~2: true]' } }
+          - { name: plain, value: { type: ":Boolean", value: "true" } }
+          - { name: first, value: { type: ":Text", value: '[@Drone:2: true]' } }
+          - { name: listed, value: { type: ":Text", value: '[a: 1, @Drone:7~1: 2]' } }
+          - { name: unlisted, value: { type: ":Text", value: '[b: true, @Target:1: true]' } }
+          - { name: plainListed, value: { type: ":Text", value: '[:]' } }
+          - { name: plainUnlisted, value: { type: ":Text", value: '[a: 1]' } }
+          - { name: invalidUnion, value: { type: ":Nothing" } }
+          - { name: invalidIntersection, value: { type: ":Nothing" } }
+          - { name: invalidSubtraction, value: { type: ":Nothing" } }
+          - { name: map, value: { type: ":Text", value: '[a: 1, @Drone:7~1: 2]' } }
+```
+
+---
+
+## Test: a handle is taken away from a Map
+
+`map - handle` removes the entry of the handle, whatever its version, and leaves a Map without it as it is.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-subtract-one
+sources:
+  - name: handle-subtract-one.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, new, other) {
+  let map be [["a", 1], [old, 2], [other, 3]][:map entry by entry[1] => entry[2]]
+  let rest be map - new
+  emit Out(rest: rest as :Text, gone: old in rest, kept: rest[other], text: (map - "a") as :Text, tag: (map - #a)[old], absent: (rest - old) as :Text, last: (rest - #a - other) as :Text, plain: ([a: 1] - old) as :Text, map: map as :Text)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: new, value: { type: ":Handle", value: "@Drone:7~2" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: rest, value: { type: ":Text", value: '[a: 1, @Drone:2: 3]' } }
+          - { name: gone, value: { type: ":Boolean", value: "false" } }
+          - { name: kept, value: { type: ":Number.int64", value: "3" } }
+          - { name: text, value: { type: ":Text", value: '[@Drone:2: 3, @Drone:7~1: 2]' } }
+          - { name: tag, value: { type: ":Number.int64", value: "2" } }
+          - { name: absent, value: { type: ":Text", value: '[a: 1, @Drone:2: 3]' } }
+          - { name: last, value: { type: ":Text", value: '[:]' } }
+          - { name: plain, value: { type: ":Text", value: '[a: 1]' } }
+          - { name: map, value: { type: ":Text", value: '[a: 1, @Drone:2: 3, @Drone:7~1: 2]' } }
+```
+
+---
+
+## Test: combined sources treat handle keys like the operators
+
+`:union`, `:intersect` and `:difference` apply the operand rules of the infix operators, standalone and as the source of a further selector, which iterates the values in key order.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-combined-sources
+sources:
+  - name: handle-combined-sources.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, new, other) {
+  let map be [["@Drone:2", 1], [old, 2]][:map entry by entry[1] => entry[2]]
+  let right be [[new, 3], [other, 4], ["a", 5]][:map entry by entry[1] => entry[2]]
+  let last be [["z", 6], [other, 7]][:map entry by entry[1] => entry[2]]
+  emit Out(
+    union: [:union map, right, last] as :Text, unionValues: [:union map, right, last][:select value => value] as :Text, flagValues: [:union map, [other, new, #a]][:select value => value] as :Text,
+    intersect: [:intersect map, right] as :Text, intersectValues: [:intersect map, right][:select value => value] as :Text, listedValues: [:intersect map, [new, other]][:select value => value] as :Text,
+    difference: [:difference map, right] as :Text, differenceValues: [:difference map, right][:select value => value] as :Text, handleValues: [:difference map, new][:select value => value] as :Text,
+    invalid: [:union map, [old, 5]][:select value => value]
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: new, value: { type: ":Handle", value: "@Drone:7~2" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: union, value: { type: ":Text", value: '["@Drone:2": 1, a: 5, z: 6, @Drone:2: 7, @Drone:7~2: 3]' } }
+          - { name: unionValues, value: { type: ":Text", value: '[1, 5, 6, 7, 3]' } }
+          - { name: flagValues, value: { type: ":Text", value: '[1, true, true, 2]' } }
+          - { name: intersect, value: { type: ":Text", value: '[@Drone:7~1: 2]' } }
+          - { name: intersectValues, value: { type: ":Text", value: '[2]' } }
+          - { name: listedValues, value: { type: ":Text", value: '[2]' } }
+          - { name: difference, value: { type: ":Text", value: '["@Drone:2": 1]' } }
+          - { name: differenceValues, value: { type: ":Text", value: '[1]' } }
+          - { name: handleValues, value: { type: ":Text", value: '[1]' } }
+          - { name: invalid, value: { type: ":Nothing" } }
+```
+
+---
+
+## Test: two names for an entry keep a handle key
+
+`for key, value in map[:entries]` binds the handle, as `entry.key` does, so the key finds its entry again.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-entry-names
+sources:
+  - name: handle-entry-names.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, other) {
+  let map be [["a", 1], [old, 2], [other, 3]][:map entry by entry[1] => entry[2]]
+  let again be map[:entries][:map key, value by key => value]
+  emit Out(kinds: map[:entries][:select key, value => key is @Drone] as :Text, found: map[:entries][:select key, value => map[key]] as :Text, again: again as :Text, version: map[:entries][:select key, value => key][3].@version)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: kinds, value: { type: ":Text", value: '[false, true, true]' } }
+          - { name: found, value: { type: ":Text", value: '[1, 3, 2]' } }
+          - { name: again, value: { type: ":Text", value: '[a: 1, @Drone:2: 3, @Drone:7~1: 2]' } }
+          - { name: version, value: { type: ":Number.int64", value: "1" } }
+```
+
+---
+
+## Test: any and all of several handles are looked up
+
+`:contains any` and `:contains all` look for each handle among the handle keys, like `in`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-contains-several
+sources:
+  - name: handle-contains-several.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, new, other) {
+  let map be [["a", 1], [old, 2], ["@Drone:2", 3]][:map entry by entry[1] => entry[2]]
+  emit Out(any: map[:contains any [other, new]], none: map[:contains any [other]], all: map[:contains all [new, "a", #a]], missing: map[:contains all [new, other]])
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: new, value: { type: ":Handle", value: "@Drone:7~2" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: any, value: { type: ":Boolean", value: "true" } }
+          - { name: none, value: { type: ":Boolean", value: "false" } }
+          - { name: all, value: { type: ":Boolean", value: "true" } }
+          - { name: missing, value: { type: ":Boolean", value: "false" } }
+```
+
+---
+
+## Test: Records compare handle keys without their versions
+
+The fields a Record takes from a Map with handle keys compare like the entries of the Map.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: handle-record-equality
+sources:
+  - name: handle-record-equality.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+on Go(old, new, other) {
+  let left be [["a", 1], [old, 2]][:map entry by entry[1] => entry[2]]
+  let right be [["a", 1], [new, 2]][:map entry by entry[1] => entry[2]]
+  let text be [["@Drone:2", other]][:map entry by entry[1] => entry[2]]
+  let handle be [[other, other]][:map entry by entry[1] => entry[2]]
+  let pairs be [:Record("Pair", left), :Record("Pair", handle)]
+  emit Out(
+    maps: left = right, records: :Record("Pair", left) = :Record("Pair", right), textMaps: text = handle, textRecords: :Record("Pair", text) = :Record("Pair", handle),
+    listed: :Record("Pair", right) in pairs, textListed: :Record("Pair", text) in pairs, distinct: (pairs + :Record("Pair", right))[:distinct][:count]
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: old, value: { type: ":Handle", value: "@Drone:7~1" } }
+        - { name: new, value: { type: ":Handle", value: "@Drone:7~2" } }
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+    local:
+      - name: Out
+        args:
+          - { name: maps, value: { type: ":Boolean", value: "true" } }
+          - { name: records, value: { type: ":Boolean", value: "true" } }
+          - { name: textMaps, value: { type: ":Boolean", value: "false" } }
+          - { name: textRecords, value: { type: ":Boolean", value: "false" } }
+          - { name: listed, value: { type: ":Boolean", value: "true" } }
+          - { name: textListed, value: { type: ":Boolean", value: "false" } }
+          - { name: distinct, value: { type: ":Number.int64", value: "2" } }
+```

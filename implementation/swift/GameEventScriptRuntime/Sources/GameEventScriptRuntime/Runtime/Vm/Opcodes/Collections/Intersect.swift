@@ -7,8 +7,8 @@ extension GesVirtualMachine {
             let selected: GesValueMap?
             if registers[y].kind == .map {
                 selected = registers[x].withMaps(registers[y]) { $0.selecting($1, keep: true) }
-            } else if let list = registers[y].listValue, list.allSatisfy({ $0.textValue != nil }) {
-                selected = registers[x].asMap!.selecting(sortedKeys: GesValueMap.sortedKeys(list.map(\.asText)), keep: true)
+            } else if let list = registers[y].listValue, let listed = registers[x].asMap!.selecting(keys: list, keep: true) {
+                selected = listed
             } else {
                 return registers[target].setNothing()
             }

@@ -23,87 +23,8 @@ internal partial class GesVirtualMachine
         {
             case Map when a.ObjectValue is GesValueMap aMap:
             {
-                if (!aMap.HasHandleKeys && !(b.ObjectValue is GesValueMap { HasHandleKeys: true }))
-                {
-                    if (SelectedEntries(aMap, in b, keep: true) is { } selected) SetChangedMap(dst, in a, in a, selected, a.IntegerValue == GesValue.FlatContainer);
-                    else SetNothing(dst);
-                    return;
-                }
-
-                var map = new GesVmMapBuilder(aMap.Length);
-                switch (b.Kind)
-                {
-                    case Map when b.ObjectValue is GesValueMap bMap:
-                    {
-                        var ai = 0;
-                        var bi = 0;
-                        while (ai < aMap.Length && bi < bMap.Length)
-                        {
-                            var comparison = GesText.CompareScalarOrdinal(aMap.KeyAt(ai), bMap.KeyAt(bi));
-                            if (comparison == 0)
-                            {
-                                map.Set(aMap.KeyAt(ai), aMap.ValueAt(ai));
-                                ai++;
-                                bi++;
-                            }
-                            else if (comparison < 0)
-                            {
-                                ai++;
-                            }
-                            else
-                            {
-                                bi++;
-                            }
-                        }
-
-                        break;
-                    }
-                    case List when b.ObjectValue is GesValue[] keyList:
-                    {
-                        var keys = new string[keyList.Length];
-                        for (var i = 0; i < keyList.Length; i++)
-                        {
-                            var keyValue = keyList[i];
-                            if (keyValue.Kind is not (Text or Tag))
-                            {
-                                SetNothing(dst);
-                                return;
-                            }
-
-                            keys[i] = keyValue.TextValue;
-                        }
-
-                        Array.Sort(keys, GesText.ScalarComparer);
-                        var ai = 0;
-                        var bi = 0;
-                        while (ai < aMap.Length && bi < keys.Length)
-                        {
-                            var comparison = GesText.CompareScalarOrdinal(aMap.KeyAt(ai), keys[bi]);
-                            if (comparison == 0)
-                            {
-                                map.Set(aMap.KeyAt(ai), aMap.ValueAt(ai));
-                                ai++;
-                                bi++;
-                                while (bi < keys.Length && string.Equals(keys[bi], keys[bi - 1], StringComparison.Ordinal)) bi++;
-                            }
-                            else if (comparison < 0)
-                            {
-                                ai++;
-                            }
-                            else
-                            {
-                                bi++;
-                            }
-                        }
-
-                        break;
-                    }
-                    default:
-                        SetNothing(dst);
-                        return;
-                }
-
-                SetMap(dst, map.ToMap());
+                if (SelectedEntries(aMap, in b, keep: true) is { } selected) SetChangedMap(dst, in a, in a, selected, a.IntegerValue == GesValue.FlatContainer);
+                else SetNothing(dst);
                 return;
             }
             case List when a.ObjectValue is GesValue[] leftList:
@@ -257,18 +178,26 @@ internal partial class GesVirtualMachine
         SetNothing(dst);
     }
 
-    // The entries of a map whose key is (`keep`) or is not among the keys of a Map or the Texts and Tags of a List; null for
-    // another operand. Neither map has handle keys.
+    // The entries of a map whose key is (`keep`) or is not among the keys of a Map or a List, or is not a single key; null for
+    // another operand.
     private static GesValueMap? SelectedEntries(GesValueMap map, in GesValue operand, bool keep)
     {
-        if (operand.Kind is Map && operand.ObjectValue is GesValueMap other) return map.Selecting(other, keep);
-        if (operand.Kind is not List || operand.ObjectValue is not GesValue[] items) return null;
-        for (var i = 0; i < items.Length; i++)
-            if (items[i].Kind is not (Text or Tag)) return null;
+        if (operand.Kind is Map && operand.ObjectValue is GesValueMap other)
+            return map.HasHandleKeys || other.HasHandleKeys ? map.SelectingByKeys(other, keep) : map.Selecting(other, keep);
+        if (operand.Kind is not List || operand.ObjectValue is not GesValue[] items)
+            return !keep && operand.Kind is Text or Tag or GesBytecodeTypeKind.Handle ? map.SelectingByKeys(GesValueMap.OfKeys([operand])!, keep) : null;
+        if (map.HasHandleKeys || !AreNames(items)) return GesValueMap.OfKeys(items) is { } named ? map.SelectingByKeys(named, keep) : null;
         if (items.Length == 1 && !keep) return map.Without(items[0].TextValue);
         var keys = new string[items.Length];
         for (var i = 0; i < keys.Length; i++) keys[i] = items[i].TextValue;
         Array.Sort(keys, GesText.ScalarComparer);
         return map.Selecting(keys, keep);
+    }
+
+    private static bool AreNames(GesValue[] items)
+    {
+        for (var i = 0; i < items.Length; i++)
+            if (items[i].Kind is not (Text or Tag)) return false;
+        return true;
     }
 }

@@ -55,9 +55,7 @@ enum GesMath {
             let map = a.asMap!
             if b.kind == .map { return sink.map(map.selecting(b.asMap!, keep: false) ?? map) }
             if let key = b.textValue { return sink.map(map.without(key) ?? map) }
-            if let list = b.listValue, list.allSatisfy({ $0.textValue != nil }) {
-                return sink.map(map.selecting(sortedKeys: GesValueMap.sortedKeys(list.map(\.asText)), keep: false) ?? map)
-            }
+            if let list = b.listValue ?? (b.kind == .handle ? [b] : nil), let left = map.selecting(keys: list, keep: false) { return sink.map(left ?? map) }
             return sink.nothing
         }
         if a.spatialValue != nil || b.spatialValue != nil {

@@ -75,12 +75,17 @@ enum GesCompoundSources {
         let map = left.asMap!
         let other = right.kind == .map ? right.asMap : nil
         let list = right.kind == .list ? right.listValue : nil
-        if other == nil && list == nil && !(mode == 3 && (right.kind == .text || right.kind == .tag)) { return .nothing }
+        if other == nil && list == nil && !(mode == 3 && (right.kind == .text || right.kind == .tag || right.kind == .handle)) { return .nothing }
+        var handleKeys = map.hasHandleKeys || other?.hasHandleKeys == true || right.kind == .handle
         if let list {
             for key in list {
-                guard budget.loop(), key.kind == .text || key.kind == .tag else { return .nothing }
+                guard budget.loop() else { return .nothing }
+                if key.kind == .text || key.kind == .tag { continue }
+                if key.kind != .handle { return .nothing }
+                handleKeys = true
             }
         }
+        if handleKeys { return combineKeys(map, other, other?.keys ?? list ?? [right], mode: mode, budget: budget) }
         var result: [GesMapEntry] = []
         for index in 0..<map.length {
             let entry = map[index]
@@ -115,6 +120,50 @@ enum GesCompoundSources {
                 guard budget.loop() else { return -1 }
                 let candidate = other != nil ? other![index].key : list != nil ? list![index].textValue! : right.textValue!
                 if GesText.scalarEqual(key, candidate) { return index }
+            }
+            return -1
+        }
+    }
+
+    // combineMap where an operand has a handle key: the same steps with the keys as values. `rightKeys` are those of `other`, or
+    // a List or single key.
+    private static func combineKeys(_ map: GesValueMap, _ other: GesValueMap?, _ rightKeys: [GesValue], mode: UInt8, budget: GesRuntimeBudget) -> GesValue {
+        let rightKeys = rightKeys.map { $0.kind == .tag ? .text($0.asText) : $0 }
+        var keys: [GesValue] = []
+        var values: [GesValue] = []
+        for index in 0..<map.length {
+            guard budget.loop() else { return .nothing }
+            let key = map.keyValue(at: index)
+            let found = find(key, rightKeys)
+            if budget.isExhausted { return .nothing }
+            if mode == 2 && found < 0 || mode == 3 && found >= 0 { continue }
+            guard budget.generated(keys.count + 1) else { return .nothing }
+            // The handle on the right replaces an equal one, and its version with it.
+            let replacement = mode == 1 && found >= 0 ? other : nil
+            keys.append(replacement == nil ? key : rightKeys[found])
+            values.append(replacement?.value(at: found) ?? map.value(at: index))
+        }
+        if mode == 1 {
+            let kept = keys.count
+            for (index, key) in rightKeys.enumerated() {
+                let found = find(key, keys)
+                if budget.isExhausted { return .nothing }
+                if found >= 0 {
+                    // The last of equal handles in a List is the key of the added flag.
+                    if found >= kept { keys[found] = key }
+                    continue
+                }
+                guard budget.generated(keys.count + 1) else { return .nothing }
+                keys.append(key)
+                values.append(other?.value(at: index) ?? .boolean(true))
+            }
+        }
+        return .map(GesValueMap.fromKeyValues(keys, values)!)
+
+        func find(_ key: GesValue, _ candidates: [GesValue]) -> Int {
+            for index in candidates.indices {
+                guard budget.loop() else { return -1 }
+                if candidates[index] == key { return index }
             }
             return -1
         }

@@ -1004,7 +1004,11 @@ internal static partial class GesCompiler
             switch (access.Selector)
             {
                 case GesExpressionSelectorNode { Expression: GesIntegerLiteralExpressionNode { Value: >= 0 and <= ushort.MaxValue } integer }: _builder.IndexAccess(destination, (ushort)integer.Value, target); return;
-                case GesExpressionSelectorNode { Expression: GesTextLiteralExpressionNode text }: _builder.MemberAccess(destination, text.Value, target); return;
+                // A MemberAccess of `@Name` is the root of a handle and needs a handle type binding, so any other Text such as
+                // "@Drone:2" reads as a property; `@name` stays a meta member (specs/Bytecode.md).
+                case GesExpressionSelectorNode { Expression: GesTextLiteralExpressionNode text } when text.Value is not ['@', not (>= 'a' and <= 'z'), ..]:
+                    _builder.MemberAccess(destination, text.Value, target);
+                    return;
                 case GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "keys" } }: _builder.KeysOfMap(destination, target); return;
                 case GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "values" } }: _builder.ValuesOfMap(destination, target); return;
                 case GesExpressionSelectorNode { Expression: GesTagLiteralExpressionNode { Name: "entries" } }: _builder.EntriesOfMap(destination, target); return;

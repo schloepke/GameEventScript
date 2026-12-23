@@ -323,7 +323,9 @@ extension GesVirtualMachine {
                 setValue(d, entry)
             } else if let text = key.textValue {
                 if let handle = value.handleValue {
-                    try readHandleMember(d, text, handle)
+                    // `@Root` reads the root only as the member the compiler names; a key a script holds names no type.
+                    let second = text.utf8.first == UInt8(ascii: "@") ? text.utf8.dropFirst().first ?? 0 : 0
+                    if second >= UInt8(ascii: "A") && second <= UInt8(ascii: "Z") { setNothing(d) } else { try readHandleMember(d, text, handle) }
                 } else if text.utf8.first == UInt8(ascii: "@") {
                     setNothing(d)
                 } else if let entry = value.borrowedMapEntry(text, linked!.keyPlaces + (ip - 1)) {

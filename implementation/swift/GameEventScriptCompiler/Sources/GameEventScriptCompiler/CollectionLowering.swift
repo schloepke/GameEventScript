@@ -91,11 +91,19 @@ extension GesCompiler {
         // As in C#, only a unitless integer literal is an immediate index; `values[3m]` reads the property.
         if case .literal(let v) = index.kind, v.valueKind == .integer, !v.hasUnit, let n = v.integerValue, (0...65535).contains(n) {
             r.emit(.indexAccess, d, Int(n), input)
-        } else if case .literal(let v) = index.kind, v.valueKind == .tag || v.valueKind == .text, let tag = v.textValue {
+        } else if case .literal(let v) = index.kind, v.valueKind == .tag || v.valueKind == .text, let tag = v.textValue, !namesHandleType(tag) {
             r.emit(.memberAccess, d, builder.text(tag), input)
         } else {
             r.emit(.propertyAccess, d, try expression(index, r, scope), input)
         }
+    }
+
+    // A memberAccess of `@Name` is the root of a handle and needs a handle type binding, so any other Text such as
+    // "@Drone:2" reads as a property; `@name` stays a meta member (specs/Bytecode.md).
+    private func namesHandleType(_ key: String) -> Bool {
+        let scalars = key.unicodeScalars
+        guard scalars.first == "@", let second = scalars.dropFirst().first else { return false }
+        return !("a"..."z").contains(second)
     }
 
     func dicePattern(_ input: Int, _ s: GesSelector, _ d: Int, _ r: GesRoutine, _ scope: GesScope) throws {

@@ -598,6 +598,74 @@ steps:
 
 ---
 
+## Test: a constant Text key with the characters of a handle
+
+A constant key is a Text also where it starts with `@` and an uppercase letter or a digit: it compiles, finds no handle key and reads
+`nothing` on every Map, Record and handle, exactly like the same key in a variable.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: constant-handle-text
+sources:
+  - name: constant-handle-text.ges
+    program: main
+handles:
+  schemas: ["schema :Contact as { label: :Text max 16, strength: :Number integer between 0 and 100 }\nschema :DroneState as { altitude: :Number integer between 0 and 1000, callsign: :Text max 16 }\nschema :Source as { text: :Text }\nhandle @Drone of :DroneState with id :Number integer between 0 and 255 versioned by revision max 1000\nhandle @Target of :Contact with id :Number integer between 0 and 65535\nhandle @Contacted of :Contact with id :Number integer between 0 and 65535 versioned by hash(#ges)\nhandle @Repository of :Source with id :Text max 64 versioned by hash(#sha1)\nhandle @RepoFile of :Contact attached to @Repository with part :Text max 256\n"]
+  resolvers: []
+```
+
+### Source code under test
+
+```ges
+module main
+constant $name be "@Drone:2"
+record :Row as { a: :Number }
+on Go(other, file as @RepoFile) {
+  let map be [[other, 1], ["a", 2]][:map entry by entry[1] => entry[2]]
+  let texts be [["@Drone:2", 3], ["@Drone", 4], ["@9", 5], ["@", 6]][:map entry by entry[1] => entry[2]]
+  let key be texts[:keys][3]
+  let row be :Row(a: 1)
+  let none be nothing
+  let files be ["@Repository"][1]
+  emit Out(
+    handles: [map["@Drone:2"], map["@Drone"], map["@9"], map["@"], map[$name], map["a"], map[other]] as :Text,
+    texts: [texts["@Drone:2"], texts["@Drone"], texts["@9"], texts["@"], texts[$name], texts[key]] as :Text,
+    others: [row["@Drone:2"], none["@Drone:2"], [1]["@Drone:2"], "x"["@Drone:2"], other["@Drone:2"], other["@Repository"]] as :Text,
+    attached: [file["@Repository"], file["@Drone:2"], file[$name], file[files]] as :Text, root: file.@root
+  )
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| go | Go | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  go:
+    input:
+      args:
+        - { name: other, value: { type: ":Handle", value: "@Drone:2" } }
+        - { name: file, value: { type: ":Handle", value: "@RepoFile:r/p" } }
+    local:
+      - name: Out
+        args:
+          - { name: handles, value: { type: ":Text", value: '[nothing, nothing, nothing, nothing, nothing, 2, 1]' } }
+          - { name: texts, value: { type: ":Text", value: '[nothing, nothing, nothing, nothing, nothing, nothing]' } }
+          - { name: others, value: { type: ":Text", value: '[nothing, nothing, nothing, nothing, nothing, nothing]' } }
+          - { name: attached, value: { type: ":Text", value: '[nothing, nothing, nothing, nothing]' } }
+          - { name: root, value: { type: ":Handle", value: "@Repository:r" } }
+```
+
+---
+
 ## Test: intersection and subtraction keep the handle keys on the left
 
 Both compare handles without their versions and keep the keys and values of the Map on the left.

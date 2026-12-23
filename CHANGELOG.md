@@ -49,6 +49,9 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   of these gave `nothing`. `[:union]`, `[:intersect]` and `[:difference]` follow the same rules, and `for key, value in map[:entries]`
   binds the handle instead of its text. C#: `:contains any` and `:contains all` find the handle keys of a Map, and Records whose
   fields have handle keys compare them without versions inside Lists, as Maps do and as in Swift.
+- A constant key that starts with `@` and an uppercase letter or a digit, such as `map["@Drone:2"]`, compiles in both compilers and reads
+  like the same key in a variable; it failed with `decode.invalidOperand`. On a handle such a key gives `nothing` in both runtimes; in a
+  variable it gave a handle that does not exist.
 - A change request handler that computes something after a `refuse` in a loop keeps the issues collected so far, in both compilers; it
   could lose them and end as `#undecided`. Programs with such handlers have to be compiled again.
 - C#: `emit` and `publish` of an existing Message value with a `with` clause replace the message's tags, as specified and as in

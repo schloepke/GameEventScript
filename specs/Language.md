@@ -2763,6 +2763,7 @@ other handle.
 
 An unknown meta member, such as `h.@name`, and `.@` on a value whose static type is no handle type are
 `validate.invalidHandleUse`. Without a static type a meta member of a value that is no handle gives `nothing`.
+A key such as `h["@Drone:2"]` or `h["@Repository"]`, constant or not, names no meta member and gives `nothing`.
 
 **Not deterministic.** `@cached`, `@resolved` and `@missing` describe the receiving host's cache, which depends on
 arrival times, eviction and the network. Two hosts that receive the same messages may read different values, so a

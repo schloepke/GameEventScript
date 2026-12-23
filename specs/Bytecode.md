@@ -1203,7 +1203,9 @@ compiler-assigned iterator register.
 `IndexAccess` is reserved for non-negative literal selectors that fit the
 unsigned 16-bit `Index` operand. Negative literal selectors and larger numeric
 selectors lower through `PropertyAccess`, so they keep the normal runtime
-selector semantics.
+selector semantics. A constant Text selector lowers to `MemberAccess`, except one that starts with `@` and a
+character other than a lowercase ASCII letter, such as `"@Drone:2"`: `MemberAccess` of `@Root` reads a handle's root
+and needs a `HandleType` import, so such a selector lowers through `PropertyAccess` too.
 - `CreateRangeWithStep dst fromRegister toRegister stepRegister`
 - `RandomTake dst fromRegister toRegister`
 - `RandomTakeFloat dst fromRegister toRegister`
@@ -1591,7 +1593,7 @@ nibble is a format convention, not a second runtime dispatch step.
 | 0x1E | `Move` | Numeric 0x40 | result register | `XRegister`=source | - | - | Copies a register value/reference; the source register remains unchanged. |
 | 0x1F | `MemberAccess` | - | result register | `StringIndex`=member name | `YRegister`=object | - | Reads a named member. |
 | 0x20 | `IndexAccess` | - | result register | `Index`=1-based index | `YRegister`=object | - | Reads a statically known positional element. |
-| 0x21 | `PropertyAccess` | - | result register | `XRegister`=property/index selector | `YRegister`=object | - | Reads a dynamic property: integer selectors use index semantics; text/tag selectors use member semantics. |
+| 0x21 | `PropertyAccess` | - | result register | `XRegister`=property/index selector | `YRegister`=object | - | Reads a dynamic property: integer selectors use index semantics; text/tag selectors use member semantics, but `@Name` with an uppercase letter reads no root and gives `nothing`. |
 | 0x22 | `BindHandler` | - | result register | `XRegister`=handler/signature register | `ListIndex`=argument register-list index | - | Binds ordered argument values to a handler signature. Argument names come from the signature. |
 | 0x23 | `LoadNothing` | - | result register | - | - | - | Loads `nothing`. |
 | 0x24 | `LoadTrue` | - | result register | - | - | - | Loads boolean `true`. |

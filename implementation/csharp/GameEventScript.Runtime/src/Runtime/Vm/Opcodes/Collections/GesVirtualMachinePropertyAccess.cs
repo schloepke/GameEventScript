@@ -35,7 +35,9 @@ internal partial class GesVirtualMachine
         var fields = obj.ObjectValue is GesCustomObject record ? record.Fields : obj.ObjectValue;
         if (fields is not (GesValueMap or GesLazyRecord))
         {
-            ExecuteMemberAccess(destinationRegister, key.TextValue, in obj);
+            // `@Root` reads the root only as the member the compiler names; a key a script holds names no type.
+            if (obj.Kind == GesBytecodeTypeKind.Handle && key.TextValue is ['@', >= 'A' and <= 'Z', ..]) SetNothing(destinationRegister);
+            else ExecuteMemberAccess(destinationRegister, key.TextValue, in obj);
             return;
         }
 

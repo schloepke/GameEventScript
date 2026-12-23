@@ -793,3 +793,244 @@ steps:
       - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, issues: [{ operation: 0, detail: favoritesFull }] }
     changeProposals: []
 ```
+
+---
+
+## Test: a condition in a loop keeps the issues before it
+
+What a handler computes after a `refuse` leaves the collected issues alone, also when the loop's next iteration reaches the
+next `refuse`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusals-after-a-condition
+sources:
+  - name: refusals-after-a-condition.ges
+    program: main
+handles:
+  schemas: ["schema :Step as { name: :Text max 8 }\nschema :Profile as { steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, limit: :Number integer between 0 and 100 optional }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\n"]
+  resolvers: []
+  sources: [Profile]
+  access: { Profile: writable }
+  answers:
+    - { handle: "@Profile:1", document: ":Schema(:Profile)\nsteps: [:Record('Step', [name: 'one']), :Record('Step', [name: 'two'])]\nlevel: 1\n" }
+    - { handle: "@Profile:2", document: ":Schema(:Profile)\nsteps: [:Record('Step', [name: 'one']), :Record('Step', [name: 'two'])]\nlevel: 1\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "level", value: "2" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: "level", value: "3" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "level", value: "2" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes { if change.proposed has value { refuse change with #x } }
+  accept
+}
+on Read(target as @Profile) { emit Out(level: target.level) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Profile:1" } }]
+    local:
+      - { name: Out, args: [{ name: level, value: { type: ":Number.int64", value: "1" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: refused, issues: [{ operation: 0, detail: x }, { operation: 1, detail: x }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, issues: [{ operation: 0, detail: x }] }
+    changeProposals: []
+```
+
+---
+
+## Test: nested loops with a computed index keep the issues
+
+A `refuse` in an inner loop collects across the iterations of both loops; the index of its place is computed each time.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusals-in-nested-loops
+sources:
+  - name: refusals-in-nested-loops.ges
+    program: main
+handles:
+  schemas: ["schema :Step as { name: :Text max 8 }\nschema :Profile as { steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, limit: :Number integer between 0 and 100 optional }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\n"]
+  resolvers: []
+  sources: [Profile]
+  access: { Profile: writable }
+  answers:
+    - { handle: "@Profile:1", document: ":Schema(:Profile)\nsteps: [:Record('Step', [name: 'one']), :Record('Step', [name: 'two'])]\nlevel: 1\n" }
+    - { handle: "@Profile:2", document: ":Schema(:Profile)\nsteps: [:Record('Step', [name: 'one']), :Record('Step', [name: 'two'])]\nlevel: 1\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "steps[1].name", value: "''" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "steps[2].name", value: "''" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: "steps[2].name", value: "''" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "steps[2].name", value: "''" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: "level", value: "4" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes {
+    for at from 0 to change.proposed.steps[:count] - 1 {
+      if change.proposed.steps[at + 1].name = '' { refuse change at steps[at + 1].name with #stepNameEmpty }
+    }
+  }
+  accept
+}
+on Read(target as @Profile) { emit Out(level: target.level) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Profile:1" } }]
+    local:
+      - { name: Out, args: [{ name: level, value: { type: ":Number.int64", value: "1" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: refused, issues: [{ operation: 0, detail: stepNameEmpty }, { operation: 1, detail: stepNameEmpty }, { operation: 2, detail: stepNameEmpty }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, issues: [{ operation: 0, detail: stepNameEmpty }] }
+    changeProposals: []
+```
+
+---
+
+## Test: computations between two refusals keep the issues
+
+Two `refuse` statements with computations between them collect every issue of every entry, whichever of them runs first, and
+`reject` after the loop adds its detail.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: refusals-with-computations-between
+sources:
+  - name: refusals-with-computations-between.ges
+    program: main
+handles:
+  schemas: ["schema :Step as { name: :Text max 8 }\nschema :Profile as { steps: :List(:Step) max 4 default [], level: :Number integer between 0 and 100 default 0, limit: :Number integer between 0 and 100 optional }\nhandle @Profile of :Profile with id :Number integer between 0 and 999\n"]
+  resolvers: []
+  sources: [Profile]
+  access: { Profile: writable }
+  answers:
+    - { handle: "@Profile:1", document: ":Schema(:Profile)\nsteps: [:Record('Step', [name: 'one']), :Record('Step', [name: 'two'])]\nlevel: 1\n" }
+    - { handle: "@Profile:2", document: ":Schema(:Profile)\nsteps: [:Record('Step', [name: 'one']), :Record('Step', [name: 'two'])]\nlevel: 1\n" }
+stepActions:
+  write:
+    - submitChangeRequest:
+        author: 2
+        transaction: 1
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "level", value: "60" }
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "steps[1].name", value: "'bad'" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: "level", value: "70" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: "steps[2].name", value: "'bad'" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 2
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "steps[1].name", value: "'bad'" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: "level", value: "70" }
+      expectResult: true
+    - submitChangeRequest:
+        author: 2
+        transaction: 3
+        operations:
+          - { verb: set, type: Profile, entry: "@Profile:1", path: "level", value: "5" }
+          - { verb: set, type: Profile, entry: "@Profile:2", path: "level", value: "6" }
+      expectResult: true
+```
+
+### Source code under test
+
+```ges
+module main
+on changeRequest(request) for @Profile {
+  for change in request.changes {
+    if change.proposed.level > 50 { refuse change at level with #tooHigh }
+    let names be change.proposed.steps[:select step => step.name]
+    let wrong be names[:count name where name = 'bad'] * 2 + 1
+    if wrong > 1 { refuse change at steps with #badName }
+  }
+  if request.changes[:count] * 3 > 5 { reject #tooMany }
+  accept
+}
+on Read(target as @Profile) { emit Out(level: target.level) }
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| write | Read | completion | |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  write:
+    input:
+      args: [{ name: target, value: { type: ":Handle", value: "@Profile:1" } }]
+    local:
+      - { name: Out, args: [{ name: level, value: { type: ":Number.int64", value: "1" } }] }
+    changeAnswers:
+      - { id: 1, author: 2, transaction: 1, status: rejected, reason: refused, detail: tooMany, issues: [{ operation: 0, detail: tooHigh }, { operation: 1, detail: badName }, { operation: 2, detail: tooHigh }, { operation: 3, detail: badName }] }
+      - { id: 2, author: 2, transaction: 2, status: rejected, reason: refused, detail: tooMany, issues: [{ operation: 0, detail: badName }, { operation: 1, detail: tooHigh }] }
+      - { id: 3, author: 2, transaction: 3, status: rejected, reason: refused, detail: tooMany }
+    changeProposals: []
+```

@@ -38,6 +38,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `GesMessageTags`, `Wants` and `HasTag` without checking it again. It gives its text, and is equal and ordered by it.
 
 ### Fixed
+- A change request handler that computes something after a `refuse` in a loop keeps the issues collected so far, in both compilers; it
+  could lose them and end as `#undecided`. Programs with such handlers have to be compiled again.
 - C#: `emit` and `publish` of an existing Message value with a `with` clause replace the message's tags, as specified and as in
   Swift; they were added to them.
 - Swift: a constant key that starts with `@`, such as `map["@id"]`, gives `nothing` on a Map that has such a Text key, as specified and

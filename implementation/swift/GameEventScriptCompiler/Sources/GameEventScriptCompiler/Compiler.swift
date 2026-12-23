@@ -248,11 +248,13 @@ final class GesCompiler {
         } else {
             // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag that says
             // whether it holds any (specs/Bytecode.md#entry-tables); a builder may only be added to or finished, so the flag
-            // answers that. A handler without `refuse` compiles as it did before.
+            // answers that. The register allocator keeps a value through a loop only when it is written before the loop, so the
+            // builder's register is written here too. A handler without `refuse` compiles as it did before.
             if definition.kind == "changeRequestHandler" && Self.containsRefusal(definition.statements) {
                 let refusalBuilder = r.temporary()
                 let refused = r.temporary()
                 refusals = (refusalBuilder, refused)
+                r.emit(.loadNothing, refusalBuilder)
                 r.emit(.loadFalse, refused)
             }
             defer { refusals = nil }

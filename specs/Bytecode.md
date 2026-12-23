@@ -646,7 +646,7 @@ Nothing for `accept` and a plain `reject`), which rejects with `#refused`. Each 
 entry operand, the place as Text in the `[]` template spelling of `TransactionPath` (`steps[].name`; Nothing
 for the whole entry), the detail Tag or Nothing, and one Integer index per `[]` of the template, in order.
 The compiler collects the issues with the list builder opcodes and creates the builder at the first
-`refuse`; a handler without `refuse` compiles as before. The host treats any other List as `#undecided`.
+`refuse`, in a register that holds Nothing from the handler's start and that no other value uses; a handler without `refuse` compiles as before. The host treats any other List as `#undecided`.
 No routine reachable
 from its entry through local calls may contain a store write (`0xE4..0xEA`, `0xED`, `0xF3`), a send
 or cancel (`0x0C..0x13`, `0xDA..0xDD`, `0xE1..0xE3`, `0xEE`, `0xEF`), a subscription (`0xF0`, `0xF1`) or a random draw

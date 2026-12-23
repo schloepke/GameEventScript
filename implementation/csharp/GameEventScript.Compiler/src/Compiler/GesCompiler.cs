@@ -285,10 +285,13 @@ internal static partial class GesCompiler
 
                     // A handler that refuses collects its issues in a list builder, made at the first `refuse`, and a flag
                     // that says whether it holds any (specs/Bytecode.md#entry-tables); a builder may only be added to or
-                    // finished, so the flag answers that. A handler without `refuse` compiles as it did before.
+                    // finished, so the flag answers that. The register allocator keeps a value through a loop only when it is
+                    // written before the loop, so the builder's register is written here too. A handler without `refuse`
+                    // compiles as it did before.
                     if (handler.DispatchKind == GesEventHandlerDispatchKind.ChangeRequest && ContainsRefusal(handler.Statements))
                     {
                         _refusals = (context.AddTemporary(), context.AddTemporary());
+                        _builder.LoadNothing(_refusals.Value.Builder);
                         _builder.LoadFalse(_refusals.Value.Refused);
                     }
 

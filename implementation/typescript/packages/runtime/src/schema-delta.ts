@@ -9,6 +9,7 @@
 import { GesBitReader, GesBitWriter } from "./bits.js";
 import { GesWireError } from "./errors.js";
 import { NodeKind, type GesBoundSchema, type SchemaNode } from "./schema-layout.js";
+import { GesWireRules } from "./wire-rules.js";
 
 /** The result of {@link GesSchemaDelta.decode}: the bytes of the full record written and of the delta read. */
 export interface GesSchemaDeltaDecoded {
@@ -131,23 +132,17 @@ function fullValue(source: GesBitReader, nodes: readonly SchemaNode[], index: nu
     }
 }
 
-// The bytes need not start at a byte boundary, so they are checked as they pass, without a buffer.
 function fullText(source: GesBitReader, node: SchemaNode, target: GesBitWriter, write: boolean): void {
     const count = node.fixed ? node.maxCount : source.read(node.width, node.path);
     if (count > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
+    // Before the buffer for the bytes, which a hostile count must not size.
     source.require(count * 8, node.path);
     if (write) target.write(count, node.width);
-    const text = new Utf8Scanner();
-    let valid = node.isBytes || !node.isTagText || count > 0;
-    for (let index = 0; index < count; index++) {
-        const value = source.read(8, node.path);
-        if (write) target.write(value, 8);
-        if (!valid || node.isBytes) continue;
-        if (node.isTagText) valid = (value >= 0x61 && value <= 0x7a) || (index > 0 && ((value >= 0x30 && value <= 0x39) || (value >= 0x41 && value <= 0x5a)));
-        else valid = text.next(value);
-    }
-    if (!valid) throw new GesWireError(node.isTagText ? GesWireError.invalidTag : GesWireError.invalidText, node.path);
-    if (!node.isTagText && !node.isBytes && !text.isComplete) throw new GesWireError(GesWireError.invalidText, node.path);
+    const bytes = new Uint8Array(count);
+    source.readBytes(bytes, node.path);
+    if (write) target.writeBytes(bytes);
+    if (node.isBytes) return;
+    if (node.isTagText ? !GesWireRules.isTagName(bytes) : !GesWireRules.isValidUtf8(bytes)) throw new GesWireError(node.isTagText ? GesWireError.invalidTag : GesWireError.invalidText, node.path);
 }
 
 // The sort value of a key: an integer without a range compares with its sign, every other key by its index.
@@ -183,11 +178,16 @@ function compareKeys(key: SchemaNode, first: GesBitReader, a: KeyMark, second: G
     const secondAt = second.bitPosition;
     let result = 0;
     const shared = Math.min(a.count, b.count);
-    for (let index = 0; index < shared && result === 0; index++) {
+    for (let index = 0; index < shared && result === 0; index += 4) {
+        const width = Math.min(shared - index, 4) * 8;
         first.seek(a.bytes + index * 8);
-        const left = first.read(8, key.path);
+        const left = first.read(width, key.path);
         second.seek(b.bytes + index * 8);
-        result = left - second.read(8, key.path);
+        const right = second.read(width, key.path);
+        const differing = left ^ right;
+        // The first byte that differs holds the lowest bit that does.
+        const shift = (31 - Math.clz32(differing & -differing)) & 24;
+        if (differing !== 0) result = ((left >>> shift) & 0xff) - ((right >>> shift) & 0xff);
     }
     first.seek(firstAt);
     second.seek(secondAt);
@@ -203,8 +203,17 @@ function writeKey(key: SchemaNode, source: GesBitReader, mark: KeyMark, target: 
     if (!key.fixed) target.write(mark.count, key.width);
     const at = source.bitPosition;
     source.seek(mark.bytes);
-    for (let index = 0; index < mark.count; index++) target.write(source.read(8, key.path), 8);
+    copyBits(source, mark.count * 8, target);
     source.seek(at);
+}
+
+// Copies bits that an earlier pass validated.
+function copyBits(source: GesBitReader, count: number, target: GesBitWriter): void {
+    for (let left = count; left > 0; ) {
+        const width = Math.min(left, 32);
+        target.write(source.read(width, ""), width);
+        left -= width;
+    }
 }
 
 // A keyed list in its full encoding, validated and written only when asked for; returns whether its keys ascend strictly.
@@ -246,13 +255,9 @@ function skipRest(source: GesBitReader, nodes: readonly SchemaNode[], index: num
 function copyRest(source: GesBitReader, nodes: readonly SchemaNode[], index: number, target: GesBitWriter): void {
     const start = source.bitPosition;
     skipRest(source, nodes, index);
-    const end = source.bitPosition;
+    const count = source.bitPosition - start;
     source.seek(start);
-    for (let left = end - start; left > 0; ) {
-        const width = Math.min(left, 32);
-        target.write(source.read(width, ""), width);
-        left -= width;
-    }
+    copyBits(source, count, target);
 }
 
 function skip(source: GesBitReader, nodes: readonly SchemaNode[], index: number): void {
@@ -298,30 +303,6 @@ function equal(first: GesBitReader, firstStart: number, firstEnd: number, second
     first.seek(firstEnd);
     second.seek(secondEnd);
     return same;
-}
-
-class Utf8Scanner {
-    private more = 0;
-    private least = 0;
-    private value = 0;
-
-    get isComplete(): boolean {
-        return this.more === 0;
-    }
-
-    next(next: number): boolean {
-        if (this.more > 0) {
-            if ((next & 0xc0) !== 0x80) return false;
-            this.value = (this.value << 6) | (next & 0x3f);
-            return --this.more > 0 || (this.value >= this.least && this.value <= 0x10ffff && (this.value < 0xd800 || this.value > 0xdfff));
-        }
-        if (next < 0x80) return true;
-        if (next >= 0xc2 && next <= 0xdf) [this.more, this.least, this.value] = [1, 0x80, next & 0x1f];
-        else if (next >= 0xe0 && next <= 0xef) [this.more, this.least, this.value] = [2, 0x800, next & 0x0f];
-        else if (next >= 0xf0 && next <= 0xf4) [this.more, this.least, this.value] = [3, 0x10000, next & 0x07];
-        else return false;
-        return true;
-    }
 }
 
 const removed = 0;

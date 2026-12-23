@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 
 namespace GameEventScript.Api;
 
@@ -15,12 +17,19 @@ public static class GesWireRules
     // 2^50, the largest step count of a quantized value.
     private const double LargestSteps = 1125899906842624d;
 
+    // One in each of eight bytes, their high bits, and the high bits of four UTF-16 units that are not ASCII.
+    private const ulong Ones = 0x0101010101010101;
+    private const ulong HighBits = 0x8080808080808080;
+    private const ulong NotAsciiUnits = 0xFF80FF80FF80FF80;
+
     /// <summary>Gets whether bytes are well-formed UTF-8 without surrogates or overlong forms.</summary>
     /// <param name="bytes">The bytes.</param>
     /// <returns>Whether the bytes are valid.</returns>
     public static bool IsValidUtf8(ReadOnlySpan<byte> bytes)
     {
+        // The ASCII at the start passes a word at a time.
         var index = 0;
+        while (index + 8 <= bytes.Length && IsAscii(BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(index)))) index += 8;
         while (index < bytes.Length)
         {
             var first = bytes[index];
@@ -58,9 +67,59 @@ public static class GesWireRules
     public static bool IsTagName(ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length == 0 || bytes[0] is < 0x61 or > 0x7A) return false;
-        for (var index = 1; index < bytes.Length; index++)
-            if (bytes[index] is not (>= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or >= 0x61 and <= 0x7A)) return false;
-        return true;
+        if (bytes.Length < 4)
+        {
+            for (var index = 1; index < bytes.Length; index++)
+                if (bytes[index] is not (>= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A or >= 0x61 and <= 0x7A)) return false;
+            return true;
+        }
+
+        if (bytes.Length < 8) return AreLettersOrDigits(LastBytes(bytes, bytes.Length), bytes.Length);
+        for (var index = 0; index + 8 <= bytes.Length; index += 8)
+            if (!AreLettersOrDigits(BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(index)), 8)) return false;
+        return AreLettersOrDigits(BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(bytes.Length - 8)), 8);
+    }
+
+    // Whether all eight bytes of a word are ASCII.
+    internal static bool IsAscii(ulong word) => (word & HighBits) == 0;
+
+    // Whether the first 1 to 8 bytes of a word are ASCII letters or digits; the bytes after them are zero. Each comparison adds
+    // a number that carries into the high bit of a byte from its bound on.
+    internal static bool AreLettersOrDigits(ulong word, int count)
+    {
+        if (!IsAscii(word)) return false;
+        if (count < 8) word |= (Ones * 0x30) << (count * 8);
+        var lower = word | (Ones * 0x20);
+        var digits = (word + (Ones * (0x80 - 0x30))) & ~(word + (Ones * (0x80 - 0x3A)));
+        var letters = (lower + (Ones * (0x80 - 0x61))) & ~(lower + (Ones * (0x80 - 0x7B)));
+        return ((digits | letters) & HighBits) == HighBits;
+    }
+
+    // The last 1 to 7 bytes in Little Endian order, without reading before or after the bytes.
+    internal static ulong LastBytes(ReadOnlySpan<byte> bytes, int count)
+    {
+        if (bytes.Length >= 8) return BinaryPrimitives.ReadUInt64LittleEndian(bytes.Slice(bytes.Length - 8)) >> (64 - (count * 8));
+        bytes = bytes.Slice(bytes.Length - count);
+        if (count >= 4) return BinaryPrimitives.ReadUInt32LittleEndian(bytes) | ((ulong)BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(count - 4)) << ((count - 4) * 8));
+        var middle = count >> 1;
+        return bytes[0] | ((ulong)bytes[middle] << (middle * 8)) | ((ulong)bytes[count - 1] << ((count - 1) * 8));
+    }
+
+    // Four UTF-16 units of a text, the first one lowest.
+    internal static ulong FourUnits(string text, int index)
+    {
+        var units = text.AsSpan(index, 4);
+        return BitConverter.IsLittleEndian ? MemoryMarshal.Read<ulong>(MemoryMarshal.AsBytes(units)) : units[0] | ((ulong)units[1] << 16) | ((ulong)units[2] << 32) | ((ulong)units[3] << 48);
+    }
+
+    // Whether four UTF-16 units are ASCII.
+    internal static bool AreAscii(ulong units) => (units & NotAsciiUnits) == 0;
+
+    // The low bytes of four UTF-16 units.
+    internal static uint Narrow(ulong units)
+    {
+        units |= units >> 8;
+        return (uint)(units & 0xFFFF) | (uint)((units >> 16) & 0xFFFF0000);
     }
 
     /// <summary>Gets the index of a value in a closed quantized range.</summary>
@@ -195,8 +254,127 @@ public static class GesWireRules
     /// <exception cref="GesWireException"><c>wire.tooLong</c> when the text has more bytes, or <c>wire.bufferTooSmall</c>.</exception>
     public static void WriteText(ref GesBitWriter writer, string text, int width, int maxCount, string path)
     {
-        var count = 0L;
-        for (var index = 0; index < text.Length; index++)
+        var ascii = 0;
+        if (text.Length < 8)
+        {
+            // A short text, the usual id, is one word, collected while its bytes are counted.
+            var word = 0UL;
+            var index = 0;
+            for (; index < text.Length; index++)
+            {
+                var unit = text[index];
+                if (unit >= 0x80) break;
+                word |= (ulong)unit << (index * 8);
+            }
+
+            if (index < text.Length) WriteShortText(ref writer, text, width, maxCount, path, word, index);
+            else
+            {
+                if (index > maxCount) throw new GesWireException(GesWireException.TooLong, path);
+                writer.Write((ulong)index, width);
+                writer.PutWord(word, index);
+            }
+
+            return;
+        }
+
+        while (ascii + 4 <= text.Length && AreAscii(FourUnits(text, ascii))) ascii += 4;
+        var count = Utf8Length(text, ascii);
+        if (count > maxCount) throw new GesWireException(GesWireException.TooLong, path);
+        writer.Write((ulong)count, width);
+        writer.PutText(text, (int)count, ascii);
+    }
+
+    // Writes up to 7 characters, of which the first are ASCII and collected in a word: their bytes are at most three words.
+    private static void WriteShortText(ref GesBitWriter writer, string text, int width, int maxCount, string path, ulong first, int index)
+    {
+        var second = 0UL;
+        var third = 0UL;
+        var bits = index * 8;
+        while (index < text.Length)
+        {
+            uint bytes = text[index];
+            var size = 8;
+            if (bytes < 0x80) index++;
+            else if (bytes < 0x800)
+            {
+                bytes = TwoBytes(bytes);
+                size = 16;
+                index++;
+            }
+            else if (!char.IsSurrogate((char)bytes))
+            {
+                bytes = ThreeBytes(bytes);
+                size = 24;
+                index++;
+            }
+            else (bytes, size) = ScalarBytes(text, ref index);
+
+            if (bits + size <= 64)
+            {
+                first |= (ulong)bytes << bits;
+                bits += size;
+                continue;
+            }
+
+            var shift = bits & 63;
+            var low = (ulong)bytes << shift;
+            var high = ((ulong)bytes >> 1) >> (63 - shift);
+            if (bits < 64)
+            {
+                first |= low;
+                second |= high;
+            }
+            else if (bits < 128)
+            {
+                second |= low;
+                third |= high;
+            }
+            else third |= low;
+            bits += size;
+        }
+
+        var count = bits >> 3;
+        if (count > maxCount) throw new GesWireException(GesWireException.TooLong, path);
+        writer.Write((ulong)count, width);
+        writer.PutWord(first, Math.Min(count, 8));
+        if (count <= 8) return;
+        writer.PutWord(second, Math.Min(count - 8, 8));
+        if (count > 16) writer.PutWord(third, count - 16);
+    }
+
+    // The UTF-8 bytes of the scalar at an index, the first one lowest, and their bits; a lone surrogate becomes U+FFFD.
+    internal static (uint Bytes, int Width) ScalarBytes(string text, ref int index)
+    {
+        uint scalar = text[index++];
+        if (scalar < 0x80) return (scalar, 8);
+        if (scalar < 0x800) return (TwoBytes(scalar), 16);
+        if (scalar is >= 0xD800 and <= 0xDFFF)
+        {
+            if (scalar < 0xDC00 && index < text.Length && char.IsLowSurrogate(text[index]))
+            {
+                scalar = 0x10000 + ((scalar - 0xD800) << 10) + (text[index++] - 0xDC00U);
+                return (0x808080F0 | (scalar >> 18) | (((scalar >> 12) & 0x3F) << 8) | (((scalar >> 6) & 0x3F) << 16) | ((scalar & 0x3F) << 24), 32);
+            }
+
+            scalar = 0xFFFD;
+        }
+
+        return (ThreeBytes(scalar), 24);
+    }
+
+    // The UTF-8 bytes of a scalar from U+0080 to U+07FF.
+    internal static uint TwoBytes(uint scalar) => 0x80C0 | (scalar >> 6) | ((scalar & 0x3F) << 8);
+
+    // The UTF-8 bytes of a scalar from U+0800 to U+FFFF.
+    internal static uint ThreeBytes(uint scalar) => 0x8080E0 | (scalar >> 12) | (((scalar >> 6) & 0x3F) << 8) | ((scalar & 0x3F) << 16);
+
+    // The UTF-8 byte count of a text that starts with so many ASCII characters, where a lone surrogate counts as U+FFFD; the
+    // text's length when it is all ASCII.
+    private static long Utf8Length(string text, int ascii)
+    {
+        var count = (long)ascii;
+        for (var index = ascii; index < text.Length; index++)
         {
             var unit = text[index];
             if (unit < 0x80) count += 1;
@@ -209,38 +387,7 @@ public static class GesWireRules
             else count += 3;
         }
 
-        if (count > maxCount) throw new GesWireException(GesWireException.TooLong, path);
-        writer.Write((ulong)count, width);
-        for (var index = 0; index < text.Length; index++)
-        {
-            int scalar = text[index];
-            if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))
-            {
-                scalar = char.ConvertToUtf32(text[index], text[index + 1]);
-                index++;
-            }
-            else if (char.IsSurrogate(text[index])) scalar = 0xFFFD;
-
-            if (scalar < 0x80) writer.Write((ulong)scalar, 8);
-            else if (scalar < 0x800)
-            {
-                writer.Write((ulong)(0xC0 | (scalar >> 6)), 8);
-                writer.Write((ulong)(0x80 | (scalar & 0x3F)), 8);
-            }
-            else if (scalar < 0x10000)
-            {
-                writer.Write((ulong)(0xE0 | (scalar >> 12)), 8);
-                writer.Write((ulong)(0x80 | ((scalar >> 6) & 0x3F)), 8);
-                writer.Write((ulong)(0x80 | (scalar & 0x3F)), 8);
-            }
-            else
-            {
-                writer.Write((ulong)(0xF0 | (scalar >> 18)), 8);
-                writer.Write((ulong)(0x80 | ((scalar >> 12) & 0x3F)), 8);
-                writer.Write((ulong)(0x80 | ((scalar >> 6) & 0x3F)), 8);
-                writer.Write((ulong)(0x80 | (scalar & 0x3F)), 8);
-            }
-        }
+        return count;
     }
 
     /// <summary>
@@ -261,7 +408,7 @@ public static class GesWireRules
         if (count > (ulong)maxCount) throw new GesWireException(GesWireException.InvalidCount, path);
         reader.Require((long)count * 8L, path);
         Span<byte> bytes = count <= 256 ? stackalloc byte[(int)count] : new byte[count];
-        for (var index = 0; index < bytes.Length; index++) bytes[index] = (byte)reader.Read(8, path);
+        reader.GetBytes(bytes, path);
         if (!IsValidUtf8(bytes)) throw new GesWireException(GesWireException.InvalidText, path);
         if (current is not null && SameUtf8(current, bytes)) return current;
         return System.Text.Encoding.UTF8.GetString(bytes);
@@ -270,8 +417,16 @@ public static class GesWireRules
     // Whether a string's UTF-8 form equals valid UTF-8 bytes, without allocating.
     private static bool SameUtf8(string text, ReadOnlySpan<byte> bytes)
     {
-        var at = 0;
-        for (var index = 0; index < text.Length; index++)
+        var start = 0;
+        for (; start + 4 <= text.Length && start + 4 <= bytes.Length; start += 4)
+        {
+            var units = FourUnits(text, start);
+            if (!AreAscii(units)) break;
+            if (Narrow(units) != BinaryPrimitives.ReadUInt32LittleEndian(bytes.Slice(start))) return false;
+        }
+
+        var at = start;
+        for (var index = start; index < text.Length; index++)
         {
             int scalar = text[index];
             if (char.IsHighSurrogate(text[index]) && index + 1 < text.Length && char.IsLowSurrogate(text[index + 1]))

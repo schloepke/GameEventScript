@@ -121,10 +121,11 @@ export class GesWireRules {
 
     /** Writes a Text as its UTF-8 byte count and bytes; a lone surrogate becomes U+FFFD. */
     static writeText(writer: GesBitWriter, text: string, width: number, maxCount: number, path: string): void {
-        const bytes = utf8Encode(text);
-        if (bytes.length > maxCount) throw new GesWireError(GesWireError.tooLong, path);
-        writer.write(bytes.length, width);
-        writer.writeBytes(bytes);
+        const count = utf8Length(text);
+        if (count > maxCount) throw new GesWireError(GesWireError.tooLong, path);
+        writer.write(count, width);
+        if (count === text.length) writer.writeAscii(text);
+        else writer.writeBytes(utf8Encode(text, count));
     }
 
     /** Reads a Text; `current` is returned when it has the same bytes, so a reused field keeps its string. */
@@ -132,20 +133,21 @@ export class GesWireRules {
         const count = reader.read(width, path);
         if (count > maxCount) throw new GesWireError(GesWireError.invalidCount, path);
         reader.require(count * 8, path);
-        const bytes = new Uint8Array(count);
+        const ascii = reader.readAscii(count, current);
+        if (ascii.length === count) return ascii;
+        const bytes = new Uint8Array(count - ascii.length);
         reader.readBytes(bytes, path);
         if (!GesWireRules.isValidUtf8(bytes)) throw new GesWireError(GesWireError.invalidText, path);
-        const text = utf8Decode(bytes);
+        const text = ascii + utf8Decode(bytes);
         return current === text ? current : text;
     }
 
     /** Writes a tag name without `#` as its UTF-8 byte count and bytes; `wire.invalidTag` when it is no tag name. */
     static writeTagName(writer: GesBitWriter, text: string, width: number, maxCount: number, path: string): void {
-        const bytes = utf8Encode(text);
-        if (bytes.length > maxCount) throw new GesWireError(GesWireError.tooLong, path);
-        if (!GesWireRules.isTagName(bytes)) throw new GesWireError(GesWireError.invalidTag, path);
-        writer.write(bytes.length, width);
-        writer.writeBytes(bytes);
+        if (utf8Length(text) > maxCount) throw new GesWireError(GesWireError.tooLong, path);
+        if (!isTagText(text)) throw new GesWireError(GesWireError.invalidTag, path);
+        writer.write(text.length, width);
+        writer.writeAscii(text);
     }
 
     /** Reads a tag name without `#`; `current` is returned when it has the same bytes. */
@@ -153,11 +155,10 @@ export class GesWireRules {
         const count = reader.read(width, path);
         if (count > maxCount) throw new GesWireError(GesWireError.invalidCount, path);
         reader.require(count * 8, path);
-        const bytes = new Uint8Array(count);
-        reader.readBytes(bytes, path);
-        if (!GesWireRules.isTagName(bytes)) throw new GesWireError(GesWireError.invalidTag, path);
-        const text = utf8Decode(bytes);
-        return current === text ? current : text;
+        const text = reader.readAscii(count, current);
+        reader.seek(reader.bitPosition + (count - text.length) * 8);
+        if (text.length < count || !isTagText(text)) throw new GesWireError(GesWireError.invalidTag, path);
+        return text;
     }
 
     /** Writes Bytes as their count and the bytes; `wire.tooLong` beyond the maximum. */
@@ -271,6 +272,14 @@ export class GesWireRules {
         const negative = forward >= period - Math.floor(period / 2);
         return [negative ? period - forward : forward, negative];
     }
+}
+
+function isTagText(text: string): boolean {
+    for (let index = 0; index < text.length; index++) {
+        const unit = text.charCodeAt(index);
+        if (!((unit >= 0x61 && unit <= 0x7a) || (index > 0 && ((unit >= 0x30 && unit <= 0x39) || (unit >= 0x41 && unit <= 0x5a))))) return false;
+    }
+    return text !== "";
 }
 
 function hasSurrogate(text: string): boolean {

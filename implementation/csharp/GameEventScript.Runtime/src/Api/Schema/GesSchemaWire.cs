@@ -238,7 +238,16 @@ public ref struct GesSchemaWriter
     /// <summary>Writes a Text from its UTF-8 bytes, or a <c>:Tag max n</c> from its name.</summary>
     /// <param name="field">The field's handle.</param>
     /// <param name="utf8">The bytes, which must be valid UTF-8, or a tag name for a <c>:Tag max n</c>, without its <c>#</c>.</param>
-    public void WriteText(GesSchemaField field, ReadOnlySpan<byte> utf8)
+    public void WriteText(GesSchemaField field, ReadOnlySpan<byte> utf8) => WriteUtf8(field, utf8);
+
+    // Writes a Text or the name of a tag from a string, for the value path; a lone surrogate becomes U+FFFD.
+    internal void WriteTextValue(GesSchemaField field, string text)
+    {
+        Span<byte> bytes = text.Length <= 85 ? stackalloc byte[text.Length * 3] : new byte[Encoding.UTF8.GetByteCount(text)];
+        WriteUtf8(field, bytes.Slice(0, Encoding.UTF8.GetBytes(text, bytes)));
+    }
+
+    private void WriteUtf8(GesSchemaField field, scoped ReadOnlySpan<byte> utf8)
     {
         ref readonly var node = ref Current(field);
         if (node.Kind != GesSchemaNodeKind.Text || node.IsBytes) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
@@ -250,7 +259,7 @@ public ref struct GesSchemaWriter
         else if (!GesWireRules.IsValidUtf8(utf8) || (node.IdForm is not null && !node.IdForm.Accepts(utf8))) throw new GesWireException(GesWireException.InvalidText, node.Path);
         Presence(in node);
         Put((ulong)utf8.Length, node.Width);
-        _bits.WriteBytes(utf8);
+        _bits.PutBytes(utf8);
         Leave(node.After);
     }
 
@@ -340,6 +349,8 @@ public ref struct GesSchemaWriter
     internal readonly long BitPosition => _bits.BitPosition;
 
     internal void PutBits(ulong value, int width) => _bits.Write(value, width);
+
+    internal void PutBytes(scoped ReadOnlySpan<byte> bytes) => _bits.PutBytes(bytes);
 
     internal void SetBit(long bit) => _bits.SetBit(bit);
 
@@ -580,21 +591,21 @@ public ref struct GesSchemaReader
         return bytes;
     }
 
-    // Allocates only what the data holds, for the rare paths that build a string.
+    // Allocates only what the data holds, for the paths that build a string.
     internal string ReadTextValue(GesSchemaField field)
     {
         ref readonly var node = ref Enter(field, GesSchemaNodeKind.Text);
         var count = Get(node.Width, node.Path);
         if (count > (ulong)node.MaxCount) throw new GesWireException(GesWireException.InvalidCount, node.Path);
         _bits.Require((long)count * 8, node.Path);
-        var bytes = new byte[(int)count];
+        Span<byte> bytes = count <= 256 ? stackalloc byte[(int)count] : new byte[count];
         ReadTextBytes(in node, bytes);
         return Encoding.UTF8.GetString(bytes);
     }
 
-    private void ReadTextBytes(in GesSchemaNode node, Span<byte> destination)
+    private void ReadTextBytes(in GesSchemaNode node, scoped Span<byte> destination)
     {
-        _bits.ReadBytes(destination, node.Path);
+        _bits.GetBytes(destination, node.Path);
         if (node.IsTagText)
         {
             if (!GesWireRules.IsTagName(destination)) throw new GesWireException(GesWireException.InvalidTag, node.Path);
@@ -656,6 +667,8 @@ public ref struct GesSchemaReader
     internal readonly long BitPosition => _bits.BitPosition;
 
     internal ulong GetBits(int width, string path) => _bits.Read(width, path);
+
+    internal void GetBytes(scoped Span<byte> destination, string path) => _bits.GetBytes(destination, path);
 
     // Fails like reading when the data ends before these bits do.
     internal readonly void Require(long bits, string path) => _bits.Require(bits, path);

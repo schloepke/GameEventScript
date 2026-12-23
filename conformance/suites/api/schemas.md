@@ -28318,6 +28318,214 @@ schema:
 
 ---
 
+## Test: a Text and a tag name of many bytes within a byte
+
+The bytes of a Text follow the bits before them without padding, characters of one to four bytes alike.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-long-unaligned
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Note as { shift: :Boolean, text: :Text max 40, tag: :Tag max 20 }\n"]
+  root: "Note"
+  encode:
+    type: ":Note"
+    entries:
+      - key: "shift"
+        value:
+          type: ":Boolean"
+          value: true
+      - key: "tag"
+        value:
+          type: ":Tag"
+          value: "hovercraftNorth2"
+      - key: "text"
+        value:
+          type: ":Text"
+          value: "Überwacht die Grenze 日本 😀"
+  decode: "c3614eb132b9bbb031343a10b2b4329023b93237bd3210f3cb52734e5610f84f4c4088f66657263726176646e7f42647872603"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  encoded:
+    bytes: "c3614eb132b9bbb031343a10b2b4329023b93237bd3210f3cb52734e5610f84f4c4088f66657263726176646e7f42647872603"
+  decoded:
+    value:
+      type: ":Note"
+      entries:
+        - key: "shift"
+          value:
+            type: ":Boolean"
+            value: true
+        - key: "tag"
+          value:
+            type: ":Tag"
+            value: "hovercraftNorth2"
+        - key: "text"
+          value:
+            type: ":Text"
+            value: "Überwacht die Grenze 日本 😀"
+    byteCount: 51
+```
+
+---
+
+## Test: a Text with an invalid byte far behind its start
+
+Every byte of a Text is checked, however many valid ones come before it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-long-invalid-byte
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Note as { shift: :Boolean, text: :Text max 40, tag: :Tag max 20 }\n"]
+  root: "Note"
+  decode: "a927bb32b9bb30ba313490189919c01a9b1b9c1c1888f66657263726176646e7f42647872603"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  decoded:
+    error:
+      code: "wire.invalidText"
+      path: "text"
+```
+
+---
+
+## Test: a Text that ends within a character
+
+The last character of a Text needs all its bytes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-long-cut-character
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Note as { shift: :Boolean, text: :Text max 40, tag: :Tag max 20 }\n"]
+  root: "Note"
+  decode: "9d27bb32b9bb30ba3134901819f34b88f66657263726176646e7f42647872603"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  decoded:
+    error:
+      code: "wire.invalidText"
+      path: "text"
+```
+
+---
+
+## Test: a tag name with an invalid byte far behind its start
+
+Every byte of a tag name is checked, however many valid ones come before it.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: tag-name-long-invalid-byte
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Note as { shift: :Boolean, text: :Text max 40, tag: :Tag max 20 }\n"]
+  root: "Note"
+  decode: "c3614eb132b9bbb031343a10b2b4329023b93237bd3210f3cb52734e5610f84f4cc088f66657263726176646e7f4264787d62203"
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  decoded:
+    error:
+      code: "wire.invalidTag"
+      path: "tag"
+```
+
+---
+
+## Test: keys that differ only far behind their start
+
+Text-keyed list delta: `waypoint-1`, `waypoint-10` and `waypoint-2` ascend, a prefix first.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-long
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 24 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 3\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "abbbb03cb8b73437ba969858776179706f696e742d3130a3eec2f2e0ded2dce85a6408", "baseline": "aabbb03cb8b73437ba969858776179706f696e742d313002"}
+  deltaDecode: {"delta": "91ba0bcb837b4b73a36b91a13a", "baseline": "aabbb03cb8b73437ba969858776179706f696e742d313002"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "91ba0bcb837b4b73a36b91a13a"}
+  deltaDecoded: {"record": "abbbb03cb8b73437ba969858776179706f696e742d3130a3eec2f2e0ded2dce85a6408", "deltaByteCount": 13}
+```
+
+---
+
+## Test: long keys that do not ascend
+
+Text-keyed list delta: `waypoint-2` before `waypoint-10` is not ascending, so the whole list goes.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: text-key-long-not-ascending
+kind: schemaApi
+level: atomic
+schemaApi:
+  sources: ["schema :Item as {\n  name: :Text max 24 key\n  hp: :Number integer between 0 and 15\n}\n\nschema :World as {\n  items: :List(:Item) max 3\n}\n"]
+  root: "World"
+  deltaEncode: {"record": "aabbb03cb8b73437ba169958776179706f696e742d313003", "baseline": "aabbb03cb8b73437ba169958776179706f696e742d313002"}
+  deltaDecode: {"delta": "abeec2f2e0ded2dce85a6462dd85e5c1bda5b9d1b5c4c00c", "baseline": "aabbb03cb8b73437ba169958776179706f696e742d313002"}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+schema:
+  deltaEncoded: {"bytes": "abeec2f2e0ded2dce85a6462dd85e5c1bda5b9d1b5c4c00c"}
+  deltaDecoded: {"record": "aabbb03cb8b73437ba169958776179706f696e742d313003", "deltaByteCount": 24}
+```
+
+---
+
 ## Test: an open Tag key leads its delta
 
 A top-level key that is a Tag without a set comes first in a delta, in its full encoding, like an integer key.

@@ -325,6 +325,23 @@ public struct GesSchemaWriter {
 
     mutating func putBits(_ value: UInt64, _ width: Int) throws(GesWireError) { try bits.write(value, width: width) }
 
+    mutating func putBytes(_ bytes: UnsafeRawBufferPointer) throws(GesWireError) { try bits.writeBytes(bytes) }
+
+    // Writes a Text or the name of a tag from a string, for the value path.
+    mutating func writeTextValue(_ field: GesSchemaField, _ text: String) throws(GesWireError) {
+        // The closure returns its error: Swift 6.4 miscompiles one stored in a captured variable here in Release.
+        let written = text.utf8.withContiguousStorageIfAvailable { bytes -> GesWireError? in
+            do throws(GesWireError) { try writeText(field, UnsafeRawBufferPointer(bytes)) } catch { return error }
+            return nil
+        }
+        if let failure = written {
+            if let failure { throw failure }
+            return
+        }
+        // Only a bridged string has no contiguous bytes.
+        try Array(text.utf8).withUnsafeBufferPointer { (bytes) throws(GesWireError) in try writeText(field, UnsafeRawBufferPointer(bytes)) }
+    }
+
     mutating func setBit(_ bit: Int) { bits.setBit(bit) }
 
     mutating func rewind(_ bit: Int) { bits.rewind(to: bit) }
@@ -546,31 +563,31 @@ public struct GesSchemaReader {
         if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.path) }
         try bits.require(Int(count) * 8, path: field.path)
         var bytes = [UInt8](repeating: 0, count: Int(count))
-        var index = 0
-        while index < bytes.count {
-            bytes[index] = UInt8(truncatingIfNeeded: try get(8, field.index))
-            index += 1
-        }
+        try bytes.withUnsafeMutableBufferPointer { (bytes) throws(GesWireError) in try bits.readBytes(into: UnsafeMutableRawBufferPointer(bytes), path: "") }
         leave(node.after)
         return bytes
     }
 
-    /// Reads a Text and allocates only what the data holds, for the rare paths that build a string.
+    /// Reads a Text and allocates only what the data holds, for the paths that build a string.
     mutating func readTextValue(_ field: GesSchemaField) throws(GesWireError) -> String {
         try enter(field, .text)
         let node = schema.nodes[field.index]
         let count = try get(node.width, field.index)
         if count > UInt64(node.maxCount) { throw GesWireError(GesWireError.invalidCount, field.path) }
         try bits.require(Int(count) * 8, path: field.path)
-        var bytes = [UInt8](repeating: 0, count: Int(count))
-        var index = 0
-        while index < bytes.count {
-            bytes[index] = UInt8(truncatingIfNeeded: try get(8, field.index))
-            index += 1
+        let read = withUnsafeTemporaryAllocation(byteCount: Int(count), alignment: 1) { buffer -> Result<String, GesWireError> in
+            let target = UnsafeMutableRawBufferPointer(rebasing: buffer[0..<Int(count)])
+            do throws(GesWireError) {
+                try bits.readBytes(into: target, path: "")
+                if let code = GesSchemaNumbers.textError(schema, field.index, UnsafeRawBufferPointer(target)) { throw GesWireError(code, field.path) }
+            } catch {
+                return .failure(error)
+            }
+            return .success(String(decoding: target, as: UTF8.self))
         }
-        if let code = bytes.withUnsafeBytes({ GesSchemaNumbers.textError(schema, field.index, $0) }) { throw GesWireError(code, field.path) }
+        let text = try read.get()
         leave(node.after)
-        return String(decoding: bytes, as: UTF8.self)
+        return text
     }
 
     /// Starts a list; its elements follow.
@@ -628,6 +645,9 @@ public struct GesSchemaReader {
     var bitPosition: Int { bits.bitPosition }
 
     mutating func getBits(_ width: Int, _ nodeIndex: Int) throws(GesWireError) -> UInt64 { try get(width, nodeIndex) }
+
+    // Reads bytes that `require` found present.
+    mutating func getBytes(into destination: UnsafeMutableRawBufferPointer) throws(GesWireError) { try bits.readBytes(into: destination, path: "") }
 
     // Fails like reading when the data ends before these bits do.
     func require(_ bits: Int, _ nodeIndex: Int) throws(GesWireError) {

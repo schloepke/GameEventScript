@@ -543,7 +543,7 @@ public static class GesSchemaValues
                 break;
             case GesSchemaNodeKind.Text:
                 if (value.ValueKind != (node.IsTagText ? GesBytecodeTypeKind.Tag : GesBytecodeTypeKind.Text)) throw new GesWireException(GesWireException.TypeMismatch, node.Path);
-                writer.WriteText(field, Encoding.UTF8.GetBytes(value.AsText()));
+                writer.WriteTextValue(field, value.AsText());
                 break;
             case GesSchemaNodeKind.List when node.ValueKind == GesSchemaTypeKind.Dice:
                 if (value.ValueKind != GesBytecodeTypeKind.Dice) throw new GesWireException(GesWireException.TypeMismatch, node.Path);

@@ -159,18 +159,23 @@ struct GesSchemaFullCopy {
         if node.holdsIdValues { return try idText(&source, index, &target, write: write, Int(count)) }
         var text = GesSchemaUtf8Scanner()
         var valid = node.isBytes || !node.isTagText || count > 0
-        var position: UInt64 = 0
-        while position < count {
-            let value = UInt8(truncatingIfNeeded: try source.getBits(8, index))
-            if write { try target.putBits(UInt64(value), 8) }
+        var left = Int(count)
+        while left > 0 {
+            var bytes = min(left, 8)
+            var word = try source.getBits(bytes * 8, index)
+            if write { try target.putBits(word, bytes * 8) }
             if valid && !node.isBytes {
                 if node.isTagText {
-                    valid = (0x61...0x7A).contains(value) || (position > 0 && ((0x30...0x39).contains(value) || (0x41...0x5A).contains(value)))
-                } else {
-                    valid = text.next(value)
+                    valid = (left < Int(count) || (0x61...0x7A).contains(word & 0xFF)) && GesWireRules.areLettersOrDigits(word, bytes)
+                } else if !text.isComplete || !GesWireRules.isASCII(word) {
+                    while bytes > 0 && valid {
+                        valid = text.next(UInt8(truncatingIfNeeded: word))
+                        word >>= 8
+                        bytes -= 1
+                    }
                 }
             }
-            position += 1
+            left -= 8
         }
         if !valid { throw GesWireError(node.isTagText ? GesWireError.invalidTag : GesWireError.invalidText, path(index)) }
         if !node.isTagText && !node.isBytes && !text.isComplete { throw GesWireError(GesWireError.invalidText, path(index)) }
@@ -180,11 +185,9 @@ struct GesSchemaFullCopy {
     private func idText(_ source: inout GesSchemaReader, _ index: Int, _ target: inout GesSchemaWriter, write: Bool, _ count: Int) throws(GesWireError) {
         let failure: GesWireError? = withUnsafeTemporaryAllocation(byteCount: count, alignment: 1) { text in
             do throws(GesWireError) {
-                for position in 0..<count {
-                    let value = try source.getBits(8, index)
-                    text[position] = UInt8(truncatingIfNeeded: value)
-                    if write { try target.putBits(value, 8) }
-                }
+                let bytes = UnsafeMutableRawBufferPointer(rebasing: text[0..<count])
+                try source.getBytes(into: bytes)
+                if write { try target.putBytes(UnsafeRawBufferPointer(bytes)) }
             } catch {
                 return error
             }
@@ -220,14 +223,17 @@ struct GesSchemaFullCopy {
         if nodes[key].kind != .text { return first.order < second.order ? -1 : first.order > second.order ? 1 : 0 }
         let at = source.bitPosition
         defer { source.seek(at) }
+        let shared = min(first.count, second.count)
         var index = 0
-        while index < min(first.count, second.count) {
+        while index < shared {
+            let width = min(shared - index, 8) * 8
             source.seek(first.bytes + index * 8)
-            let left = try source.getBits(8, key)
+            let left = try source.getBits(width, key)
             source.seek(second.bytes + index * 8)
-            let right = try source.getBits(8, key)
-            if left != right { return left < right ? -1 : 1 }
-            index += 1
+            let right = try source.getBits(width, key)
+            // The first byte is the lowest of a word and the highest of its order.
+            if left != right { return left.byteSwapped < right.byteSwapped ? -1 : 1 }
+            index += 8
         }
         return first.count < second.count ? -1 : first.count > second.count ? 1 : 0
     }
@@ -241,14 +247,16 @@ struct GesSchemaFullCopy {
             first.seek(firstAt)
             second.seek(secondAt)
         }
+        let shared = min(a.count, b.count)
         var index = 0
-        while index < min(a.count, b.count) {
+        while index < shared {
+            let width = min(shared - index, 8) * 8
             first.seek(a.bytes + index * 8)
-            let left = try first.getBits(8, key)
+            let left = try first.getBits(width, key)
             second.seek(b.bytes + index * 8)
-            let right = try second.getBits(8, key)
-            if left != right { return left < right ? -1 : 1 }
-            index += 1
+            let right = try second.getBits(width, key)
+            if left != right { return left.byteSwapped < right.byteSwapped ? -1 : 1 }
+            index += 8
         }
         return a.count < b.count ? -1 : a.count > b.count ? 1 : 0
     }
@@ -264,11 +272,7 @@ struct GesSchemaFullCopy {
         let at = source.bitPosition
         defer { source.seek(at) }
         source.seek(mark.bytes)
-        var index = 0
-        while index < mark.count {
-            try target.putBits(try source.getBits(8, key), 8)
-            index += 1
-        }
+        try copyBits(&source, mark.count * 8, &target)
     }
 
     // A keyed list in its full encoding, validated and written only when asked for; returns whether its keys ascend strictly.
@@ -331,8 +335,14 @@ struct GesSchemaFullCopy {
     func copyRest(_ source: inout GesSchemaReader, _ index: Int, _ target: inout GesSchemaWriter) throws(GesWireError) {
         let start = source.bitPosition
         try skipRest(&source, index)
-        var left = source.bitPosition - start
+        let count = source.bitPosition - start
         source.seek(start)
+        try copyBits(&source, count, &target)
+    }
+
+    // Copies bits that an earlier pass validated.
+    func copyBits(_ source: inout GesSchemaReader, _ count: Int, _ target: inout GesSchemaWriter) throws(GesWireError) {
+        var left = count
         while left > 0 {
             let width = min(left, 64)
             try target.putBits(source.getBits(width, -1), width)

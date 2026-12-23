@@ -458,8 +458,7 @@ public enum GesSchemaValues {
             try bytes.withUnsafeBytes { try writer.writeBytes(field, $0) }
         case .text:
             if value.valueKind != (node.isTagText ? .tag : .text) { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
-            let bytes = Array(value.asText.utf8)
-            try bytes.withUnsafeBytes { try writer.writeText(field, $0) }
+            try writer.writeTextValue(field, value.asText)
         case .list where info.valueKind == .dice:
             guard value.valueKind == .dice else { throw GesWireError(code: GesWireError.typeMismatch, path: info.path) }
             let rolls = value.asDice

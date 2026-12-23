@@ -27,6 +27,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   key, and maps of one literal are searched by numbers instead of texts for Tags and constant names of up to ten characters. A
   constant name costs the same in a Map of 4 and of 64 entries, up to half as much as before. Swift hosts find the handlers of a
   message and answer `wants` 3 to 11 percent faster, and `in` on a Map takes about a third less time for a Tag.
+- Texts, tag names and Bytes of schema records, deltas and store frames are written, read and checked up to eight bytes at a time in
+  C# and Swift and without intermediate arrays in TypeScript; the bytes on the wire are unchanged. Reading a Text of ten characters
+  takes less than half the time in every port and writing it about half, longer ones gain more; a record with several texts encodes
+  and decodes about 10 to 50 percent faster, and its delta takes about half the time or less. C# encodes Text values without allocating.
 
 ### Added
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):

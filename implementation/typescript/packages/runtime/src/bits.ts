@@ -81,7 +81,40 @@ export class GesBitWriter {
             this.note();
             return;
         }
-        for (const value of bytes) this.write32(value, 8);
+        const buffer = this.buffer;
+        const shift = this.position & 7;
+        let index = this.position >>> 3;
+        let carry = shift === 0 ? 0 : buffer[index]! & ((1 << shift) - 1);
+        for (let at = 0; at < bytes.length; at++) {
+            carry |= bytes[at]! << shift;
+            if (index >= buffer.length) this.full();
+            buffer[index++] = carry;
+            carry >>>= 8;
+        }
+        this.end(bytes.length, index, carry, shift);
+    }
+
+    /**
+     * Writes a text of ASCII characters as `writeBytes` writes their bytes, without an array of them.
+     * @internal
+     */
+    writeAscii(text: string): void {
+        if (this.isCounting) {
+            this.position += text.length * 8;
+            this.note();
+            return;
+        }
+        const buffer = this.buffer;
+        const shift = this.position & 7;
+        let index = this.position >>> 3;
+        let carry = shift === 0 ? 0 : buffer[index]! & ((1 << shift) - 1);
+        for (let at = 0; at < text.length; at++) {
+            carry |= text.charCodeAt(at) << shift;
+            if (index >= buffer.length) this.full();
+            buffer[index++] = carry;
+            carry >>>= 8;
+        }
+        this.end(text.length, index, carry, shift);
     }
 
     /** Sets a bit that was written already, such as a change bit of a delta written before its fields. */
@@ -112,6 +145,21 @@ export class GesBitWriter {
         return bytes;
     }
 
+    // The last bits of whole bytes that began within a byte.
+    private end(count: number, index: number, carry: number, shift: number): void {
+        if (shift !== 0 && count > 0) {
+            if (index >= this.buffer.length) this.full();
+            this.buffer[index] = carry;
+        }
+        this.position += count * 8;
+    }
+
+    // Everything up to the end of the buffer is written.
+    private full(): never {
+        this.position = this.buffer.length * 8;
+        throw new GesWireError(GesWireError.bufferTooSmall, "");
+    }
+
     private note(): void {
         const bytes = Math.ceil(this.position / 8);
         if (bytes > this.required) this.required = bytes;
@@ -124,19 +172,17 @@ export class GesBitWriter {
             this.note();
             return;
         }
-        let rest = width === 32 ? value >>> 0 : (value >>> 0) & ((1 << width) >>> 0) - 1;
-        let left = width;
-        while (left > 0) {
-            const index = this.position >>> 3;
-            if (index >= this.buffer.length) throw new GesWireError(GesWireError.bufferTooSmall, "");
-            const shift = this.position & 7;
-            const take = Math.min(8 - shift, left);
-            const mask = (1 << take) - 1;
-            this.buffer[index] = (this.buffer[index]! & ((1 << shift) - 1)) | ((rest & mask) << shift);
-            rest >>>= take;
-            left -= take;
-            this.position += take;
+        const rest = width === 32 ? value >>> 0 : (value >>> 0) & ((1 << width) >>> 0) - 1;
+        const buffer = this.buffer;
+        const shift = this.position & 7;
+        let index = this.position >>> 3;
+        if (index >= buffer.length) this.full();
+        buffer[index] = (buffer[index]! & ((1 << shift) - 1)) | (rest << shift);
+        for (let written = 8 - shift; written < width; written += 8) {
+            if (++index >= buffer.length) this.full();
+            buffer[index] = rest >>> written;
         }
+        this.position += width;
     }
 }
 
@@ -196,8 +242,42 @@ export class GesBitReader {
 
     /** Fills the destination with bytes, eight bits each. */
     readBytes(destination: Uint8Array, path: string): void {
-        this.require(destination.length * 8, path);
-        for (let index = 0; index < destination.length; index++) destination[index] = this.read32(8);
+        const count = destination.length;
+        this.require(count * 8, path);
+        const data = this.data;
+        const shift = this.bit & 7;
+        let index = this.bit >>> 3;
+        if (shift === 0) for (let at = 0; at < count; at++) destination[at] = data[index++]!;
+        else for (let at = 0; at < count; at++) destination[at] = (data[index]! >>> shift) | (data[++index]! << (8 - shift));
+        this.bit += count * 8;
+    }
+
+    /**
+     * Reads bytes that `require` found present as ASCII characters, without an array of them, up to the first byte that is
+     * not ASCII; `current` is returned when it is the text of all of them.
+     * @internal
+     */
+    readAscii(count: number, current: string | undefined): string {
+        const data = this.data;
+        const shift = this.bit & 7;
+        const start = this.bit >>> 3;
+        let text = "";
+        let at = 0;
+        if (current !== undefined && current.length === count) {
+            while (at < count) {
+                const value = shift === 0 ? data[start + at]! : ((data[start + at]! >>> shift) | (data[start + at + 1]! << (8 - shift))) & 0xff;
+                if (value >= 0x80 || value !== current.charCodeAt(at)) break;
+                at++;
+            }
+            text = at === count ? current : current.slice(0, at);
+        }
+        for (; at < count; at++) {
+            const value = shift === 0 ? data[start + at]! : ((data[start + at]! >>> shift) | (data[start + at + 1]! << (8 - shift))) & 0xff;
+            if (value >= 0x80) break;
+            text += String.fromCharCode(value);
+        }
+        this.bit += at * 8;
+        return text;
     }
 
     /** Fails like reading when the data ends before these bits do. */
@@ -218,16 +298,11 @@ export class GesBitReader {
     }
 
     private read32(width: number): number {
-        let value = 0;
-        let done = 0;
-        while (done < width) {
-            const shift = this.bit & 7;
-            const take = Math.min(8 - shift, width - done);
-            const bits = (this.data[this.bit >>> 3]! >>> shift) & ((1 << take) - 1);
-            value += bits * 2 ** done;
-            done += take;
-            this.bit += take;
-        }
-        return value;
+        const shift = this.bit & 7;
+        let index = this.bit >>> 3;
+        let value = this.data[index]! >>> shift;
+        for (let read = 8 - shift; read < width; read += 8) value |= this.data[++index]! << read;
+        this.bit += width;
+        return width === 32 ? value >>> 0 : value & ((1 << width) - 1);
     }
 }

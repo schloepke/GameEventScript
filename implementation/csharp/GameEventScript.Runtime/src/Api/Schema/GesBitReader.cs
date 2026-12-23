@@ -75,10 +75,61 @@ public ref struct GesBitReader
     /// <param name="destination">The buffer that receives exactly its length in bytes.</param>
     /// <param name="path">The field path for an error.</param>
     /// <exception cref="GesWireException">The data ends before the bytes do; nothing is read then.</exception>
-    public void ReadBytes(Span<byte> destination, string path)
+    public void ReadBytes(Span<byte> destination, string path) => GetBytes(destination, path);
+
+    // No or one byte is read faster without the look for words.
+    internal void GetBytes(scoped Span<byte> destination, string path)
     {
         Require(destination.Length * 8L, path);
-        for (var index = 0; index < destination.Length; index++) destination[index] = (byte)Read(8, path);
+        if (destination.Length > 1) GetWords(destination);
+        else if (destination.Length == 1) destination[0] = (byte)Read(8, path);
+    }
+
+    // Reads 2 or more bytes that are present a word at a time, whatever the bit position is; the last word overlaps the one
+    // before.
+    private void GetWords(scoped Span<byte> destination)
+    {
+        var length = destination.Length;
+        var start = (int)(_bit >> 3);
+        var shift = (int)(_bit & 7);
+        if (length < 8)
+        {
+            ulong word;
+            if (start + 8 > _data.Length) word = Read(length * 8, "");
+            else
+            {
+                word = BinaryPrimitives.ReadUInt64LittleEndian(_data.Slice(start)) >> shift;
+                _bit += length * 8;
+            }
+
+            if (length >= 4)
+            {
+                BinaryPrimitives.WriteUInt32LittleEndian(destination, (uint)word);
+                BinaryPrimitives.WriteUInt32LittleEndian(destination.Slice(length - 4), (uint)(word >> ((length - 4) * 8)));
+                return;
+            }
+
+            destination[0] = (byte)word;
+            for (var index = 1; index < destination.Length; index++) destination[index] = (byte)(word >> (index * 8));
+            return;
+        }
+
+        _bit += length * 8L;
+        if (shift == 0)
+        {
+            _data.Slice(start, length).CopyTo(destination);
+            return;
+        }
+
+        // The bits reach into the byte after each word, so that byte is part of the data.
+        for (var index = 0; index + 8 <= length; index += 8) CopyWord(destination, index, start, shift);
+        if ((length & 7) != 0) CopyWord(destination, length - 8, start, shift);
+    }
+
+    private readonly void CopyWord(scoped Span<byte> destination, int index, int start, int shift)
+    {
+        var source = _data.Slice(start + index, 9);
+        BinaryPrimitives.WriteUInt64LittleEndian(destination.Slice(index), (BinaryPrimitives.ReadUInt64LittleEndian(source) >> shift) | ((ulong)source[8] << (64 - shift)));
     }
 
     /// <summary>Fails like a read when fewer than <paramref name="bits"/> bits remain, without reading them.</summary>

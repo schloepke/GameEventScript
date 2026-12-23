@@ -271,13 +271,14 @@ function encodeNode(writer: GesBitWriter, nodes: readonly SchemaNode[], index: n
         }
         case NodeKind.Text: {
             if (value.k !== (node.isBytes ? Kind.Bytes : node.isTagText ? Kind.Tag : Kind.Text)) mismatch(path);
-            const bytes = node.isBytes ? value.asBytes : utf8Encode(value.asText);
-            if (bytes.length > node.maxCount) throw new GesWireError(GesWireError.tooLong, path);
-            // A hash has exactly its length; one of another algorithm is another type.
-            if (node.isBytes && node.fixed && bytes.length !== node.maxCount) mismatch(path);
-            if (node.isTagText && !GesWireRules.isTagName(bytes)) throw new GesWireError(GesWireError.invalidTag, path);
-            writer.write(bytes.length, node.width);
-            writer.writeBytes(bytes);
+            if (node.isTagText) GesWireRules.writeTagName(writer, value.asText, node.width, node.maxCount, path);
+            else if (!node.isBytes) GesWireRules.writeText(writer, value.asText, node.width, node.maxCount, path);
+            else {
+                const bytes = value.asBytes;
+                // A hash has exactly its length; one of another algorithm is another type.
+                if (node.fixed && bytes.length < node.maxCount) mismatch(path);
+                GesWireRules.writeBytes(writer, bytes, node.width, node.maxCount, path);
+            }
             return;
         }
         case NodeKind.List:

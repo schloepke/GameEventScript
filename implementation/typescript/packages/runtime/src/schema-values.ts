@@ -9,7 +9,6 @@
 import { GesBitReader } from "./bits.js";
 import { GesApiError, GesWireError } from "./errors.js";
 import { GesHandle } from "./handle.js";
-import { utf8Decode } from "./utf8.js";
 import { geometryUnsupported, withComputed, type ComputedField } from "./computed.js";
 import { trustedMessage, type GameEventScriptMessage } from "./message.js";
 import { NodeKind, NodeShape, type GesBoundSchema, type SchemaNode } from "./schema-layout.js";
@@ -137,15 +136,14 @@ function value(reader: GesBitReader, nodes: readonly SchemaNode[], index: number
             return GesValue.map(entries);
         }
         case NodeKind.Text: {
+            if (node.isTagText) return GesValue.tag(GesWireRules.readTagName(reader, node.width, node.maxCount, undefined, node.path));
+            if (!node.isBytes) return GesValue.text(GesWireRules.readText(reader, node.width, node.maxCount, undefined, node.path));
+            // Only a hash has a fixed count.
             const count = node.fixed ? node.maxCount : reader.read(node.width, node.path);
             if (count > node.maxCount) throw new GesWireError(GesWireError.invalidCount, node.path);
             const bytes = new Uint8Array(count);
             reader.readBytes(bytes, node.path);
-            if (node.isBytes) return GesValue.bytes(bytes);
-            if (node.isTagText ? !GesWireRules.isTagName(bytes) : !GesWireRules.isValidUtf8(bytes))
-                throw new GesWireError(node.isTagText ? GesWireError.invalidTag : GesWireError.invalidText, node.path);
-            const text = utf8Decode(bytes);
-            return node.isTagText ? GesValue.tag(text) : GesValue.text(text);
+            return GesValue.bytes(bytes);
         }
         case NodeKind.Union: {
             const position = Number(checked(reader, node));

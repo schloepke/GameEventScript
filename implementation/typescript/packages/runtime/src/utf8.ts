@@ -27,9 +27,9 @@ export function utf8Length(text: string): number {
     return length;
 }
 
-/** @internal The UTF-8 bytes of a string; a lone surrogate becomes U+FFFD. */
-export function utf8Encode(text: string): Uint8Array {
-    const bytes = new Uint8Array(utf8Length(text));
+/** @internal The UTF-8 bytes of a string, whose number the caller may know; a lone surrogate becomes U+FFFD. */
+export function utf8Encode(text: string, length = utf8Length(text)): Uint8Array {
+    const bytes = new Uint8Array(length);
     let position = 0;
     for (let index = 0; index < text.length; index++) {
         let scalar = text.charCodeAt(index);

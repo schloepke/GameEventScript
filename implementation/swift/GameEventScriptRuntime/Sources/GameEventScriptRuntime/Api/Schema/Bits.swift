@@ -70,10 +70,60 @@ public struct GesBitWriter {
     /// - Parameter bytes: The bytes.
     /// - Throws: `GesWireError` with `wire.bufferTooSmall` when the buffer is full.
     public mutating func writeBytes(_ bytes: UnsafeRawBufferPointer) throws(GesWireError) {
-        if isCounting { return skip(bytes.count) }
+        // No or one byte is written faster without the look for words.
+        if bytes.count > 1 {
+            try writeWords(bytes)
+        } else if bytes.count == 1 {
+            try write(UInt64(bytes[0]), width: 8)
+        }
+    }
+
+    // Writes the bytes a word at a time, whatever the bit position is. A full buffer fails at the byte that fills it, as
+    // writing the bytes one by one does, so the position is the same then.
+    private mutating func writeWords(_ bytes: UnsafeRawBufferPointer) throws(GesWireError) {
+        let count = bytes.count
         var index = 0
-        while index < bytes.count {
+        if count < 8 && pendingBits + count * 8 < 64 {
+            var collected = pending
+            var shift = UInt64(pendingBits)
+            while index < count {
+                collected |= UInt64(bytes[index]) << shift
+                shift += 8
+                index += 1
+            }
+            pending = collected
+            pendingBits = Int(shift)
+            return
+        }
+        if isCounting { return skip(count) }
+        if count >= 8 {
+            let shift = UInt64(pendingBits)
+            while index + 8 <= count && position + 8 <= buffer.count {
+                let word = UInt64(littleEndian: bytes.loadUnaligned(fromByteOffset: index, as: UInt64.self))
+                buffer.storeBytes(of: (pending | (word << shift)).littleEndian, toByteOffset: position, as: UInt64.self)
+                pending = (word >> 1) >> (63 - shift)
+                position += 8
+                index += 8
+            }
+        }
+        let rest = count - index
+        if rest == 0 { return }
+        if rest < 8 { return try writeWord(GesWireRules.lastBytes(bytes, rest), rest) }
+        while index < count {
             try write(UInt64(bytes[index]), width: 8)
+            index += 1
+        }
+    }
+
+    // Writes the first 1 to 7 bytes of a word like the bytes above; the bytes after them are zero.
+    private mutating func writeWord(_ word: UInt64, _ count: Int) throws(GesWireError) {
+        let total = pendingBits + count * 8
+        if total < 64 || isCounting || position + 8 <= buffer.count { return try write(word, width: count * 8) }
+        var rest = word
+        var index = 0
+        while index < count {
+            try write(rest & 0xFF, width: 8)
+            rest >>= 8
             index += 1
         }
     }
@@ -82,8 +132,7 @@ public struct GesBitWriter {
     /// - Parameter bytes: The bytes.
     /// - Throws: `GesWireError` with `wire.bufferTooSmall` when the buffer is full.
     public mutating func writeBytes(_ bytes: [UInt8]) throws(GesWireError) {
-        if isCounting { return skip(bytes.count) }
-        for byte in bytes { try write(UInt64(byte), width: 8) }
+        try bytes.withUnsafeBufferPointer { (bytes) throws(GesWireError) in try writeBytes(UnsafeRawBufferPointer(bytes)) }
     }
 
     // Only the count matters, so a counting writer skips the bytes at once.
@@ -210,11 +259,62 @@ public struct GesBitReader {
     /// - Throws: `GesWireError` when the data ends before the bytes do; nothing is read then.
     public mutating func readBytes(into destination: UnsafeMutableRawBufferPointer, path: @autoclosure () -> String) throws(GesWireError) {
         try require(destination.count * 8, path: path())
-        var index = 0
-        while index < destination.count {
-            destination[index] = UInt8(truncatingIfNeeded: try read(8, path: ""))
-            index += 1
+        // No or one byte is read faster without the look for words.
+        if destination.count < 2 {
+            if destination.count == 1 { destination[0] = UInt8(truncatingIfNeeded: try read(8, path: "")) }
+            return
         }
+        readWords(into: destination)
+    }
+
+    // Reads 2 or more bytes that are present a word at a time, whatever the bit position is; the last word overlaps the one
+    // before.
+    private mutating func readWords(into destination: UnsafeMutableRawBufferPointer) {
+        let count = destination.count
+        let start = bitPosition >> 3
+        let shift = UInt64(bitPosition & 7)
+        bitPosition += count * 8
+        if count < 8 {
+            var word: UInt64 = 0
+            if start + 8 <= data.count {
+                word = UInt64(littleEndian: data.loadUnaligned(fromByteOffset: start, as: UInt64.self)) >> shift
+            } else {
+                // The bits end within the data, in at most 8 bytes.
+                var index = start
+                while index < data.count {
+                    word |= UInt64(data[index]) << UInt64(8 * (index - start))
+                    index += 1
+                }
+                word >>= shift
+            }
+            if count >= 4 {
+                destination.storeBytes(of: UInt32(truncatingIfNeeded: word).littleEndian, as: UInt32.self)
+                destination.storeBytes(of: UInt32(truncatingIfNeeded: word >> UInt64((count - 4) * 8)).littleEndian, toByteOffset: count - 4, as: UInt32.self)
+                return
+            }
+            var index = 0
+            while index < count {
+                destination[index] = UInt8(truncatingIfNeeded: word >> UInt64(index * 8))
+                index += 1
+            }
+            return
+        }
+        if shift == 0 {
+            destination.copyMemory(from: UnsafeRawBufferPointer(rebasing: data[start..<(start + count)]))
+            return
+        }
+        var index = 0
+        while index + 8 <= count {
+            copyWord(into: destination, index, start, shift)
+            index += 8
+        }
+        if index < count { copyWord(into: destination, count - 8, start, shift) }
+    }
+
+    // The bits reach into the byte after the word, so that byte is part of the data.
+    private func copyWord(into destination: UnsafeMutableRawBufferPointer, _ index: Int, _ start: Int, _ shift: UInt64) {
+        let word = UInt64(littleEndian: data.loadUnaligned(fromByteOffset: start + index, as: UInt64.self)) >> shift | UInt64(data[start + index + 8]) << (64 - shift)
+        destination.storeBytes(of: word.littleEndian, toByteOffset: index, as: UInt64.self)
     }
 
     /// Reads bytes of eight bits each into an array, which keeps its capacity, as generated code reads a Text or Bytes field.
@@ -225,20 +325,20 @@ public struct GesBitReader {
     /// - Throws: `GesWireError` when the data ends before the bytes do; nothing is read and the array is unchanged then.
     public mutating func readBytes(_ count: Int, into storage: inout [UInt8], path: @autoclosure () -> String) throws(GesWireError) {
         try require(count * 8, path: path())
-        storage.removeAll(keepingCapacity: true)
-        let start = bitPosition >> 3
         if bitPosition & 7 == 0 {
             // Byte-aligned bytes are copied at once.
+            let start = bitPosition >> 3
+            storage.removeAll(keepingCapacity: true)
             storage.append(contentsOf: UnsafeRawBufferPointer(rebasing: data[start..<(start + count)]))
             bitPosition += count * 8
             return
         }
-        storage.reserveCapacity(count)
-        var index = 0
-        while index < count {
-            storage.append(UInt8(truncatingIfNeeded: try read(8, path: "")))
-            index += 1
+        if storage.count > count {
+            storage.removeLast(storage.count - count)
+        } else if storage.count < count {
+            storage.append(contentsOf: repeatElement(0, count: count - storage.count))
         }
+        try storage.withUnsafeMutableBufferPointer { (bytes) throws(GesWireError) in try readBytes(into: UnsafeMutableRawBufferPointer(bytes), path: "") }
     }
 
     /// Fails like a read when fewer than `bits` bits remain, without reading them.

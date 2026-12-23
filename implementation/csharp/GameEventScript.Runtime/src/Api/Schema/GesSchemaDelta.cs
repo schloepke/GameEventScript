@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 using System;
+using System.Buffers.Binary;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Api;
@@ -172,13 +173,15 @@ public static class GesSchemaDelta
 
         var text = new Utf8Scanner();
         var valid = node.IsBytes || !node.IsTagText || count > 0;
-        for (var index = 0UL; index < count; index++)
+        for (var left = (long)count; left > 0; left -= 8)
         {
-            var value = (byte)source.GetBits(8, node.Path);
-            if (write) target.PutBits(value, 8);
+            var bytes = (int)Math.Min(left, 8);
+            var word = source.GetBits(bytes * 8, node.Path);
+            if (write) target.PutBits(word, bytes * 8);
             if (!valid || node.IsBytes) continue;
-            if (node.IsTagText) valid = value is >= 0x61 and <= 0x7A || (index > 0 && value is >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A);
-            else valid = text.Next(value);
+            if (node.IsTagText) valid = (left < (long)count || (byte)word is >= 0x61 and <= 0x7A) && GesWireRules.AreLettersOrDigits(word, bytes);
+            else if (!text.IsComplete || !GesWireRules.IsAscii(word))
+                for (; bytes > 0 && valid; bytes--, word >>= 8) valid = text.Next((byte)word);
         }
 
         if (!valid) throw new GesWireException(node.IsTagText ? GesWireException.InvalidTag : GesWireException.InvalidText, node.Path);
@@ -189,12 +192,8 @@ public static class GesSchemaDelta
     private static void IdText(ref GesSchemaReader source, in GesSchemaNode node, ref GesSchemaWriter target, bool write, int count)
     {
         Span<byte> text = stackalloc byte[count];
-        for (var index = 0; index < count; index++)
-        {
-            text[index] = (byte)source.GetBits(8, node.Path);
-            if (write) target.PutBits(text[index], 8);
-        }
-
+        source.GetBytes(text, node.Path);
+        if (write) target.PutBytes(text);
         if (!GesWireRules.IsValidUtf8(text) || !node.IdForm!.Accepts(text)) throw new GesWireException(GesWireException.InvalidText, node.Path);
     }
 
@@ -233,12 +232,15 @@ public static class GesSchemaDelta
         var secondAt = second.BitPosition;
         var result = 0;
         var shared = Math.Min(a.Count, b.Count);
-        for (var index = 0UL; index < shared && result == 0; index++)
+        for (var index = 0UL; index < shared && result == 0; index += 8)
         {
+            var width = (int)Math.Min(shared - index, 8) * 8;
             first.Seek(a.Bytes + (long)index * 8);
-            var left = first.GetBits(8, key.Path);
+            var left = first.GetBits(width, key.Path);
             second.Seek(b.Bytes + (long)index * 8);
-            result = left.CompareTo(second.GetBits(8, key.Path));
+            var right = second.GetBits(width, key.Path);
+            // The first byte is the lowest of a word and the highest of its order.
+            if (left != right) result = BinaryPrimitives.ReverseEndianness(left).CompareTo(BinaryPrimitives.ReverseEndianness(right));
         }
 
         first.Seek(firstAt);
@@ -258,7 +260,7 @@ public static class GesSchemaDelta
         if (!key.Fixed) target.PutBits(mark.Count, key.Width);
         var at = source.BitPosition;
         source.Seek(mark.Bytes);
-        for (var index = 0UL; index < mark.Count; index++) target.PutBits(source.GetBits(8, key.Path), 8);
+        CopyBits(ref source, (long)mark.Count * 8, ref target);
         source.Seek(at);
     }
 
@@ -311,7 +313,13 @@ public static class GesSchemaDelta
         SkipRest(ref source, nodes, index);
         var end = source.BitPosition;
         source.Seek(start);
-        for (var left = end - start; left > 0;)
+        CopyBits(ref source, end - start, ref target);
+    }
+
+    // Copies bits that an earlier pass validated.
+    internal static void CopyBits(ref GesSchemaReader source, long count, ref GesSchemaWriter target)
+    {
+        for (var left = count; left > 0;)
         {
             var width = (int)Math.Min(left, 64);
             target.PutBits(source.GetBits(width, ""), width);

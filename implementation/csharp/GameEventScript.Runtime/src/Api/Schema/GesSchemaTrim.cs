@@ -100,13 +100,7 @@ internal static class GesSchemaTrim
         for (int width; start < last && (width = Trailing(ref source, start, last)) > 0;) last -= width * 8;
         target.PutBits((ulong)(last - start) / 8, node.Width);
         source.Seek(start);
-        for (var left = last - start; left > 0;)
-        {
-            var width = (int)Math.Min(left, 64);
-            target.PutBits(source.GetBits(width, node.Path), width);
-            left -= width;
-        }
-
+        GesSchemaDelta.CopyBits(ref source, last - start, ref target);
         source.Seek(end);
     }
 

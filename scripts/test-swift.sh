@@ -129,8 +129,9 @@ run_conformance() {
         "$ges_root/artifacts/swift/runtime-fixtures/requests.json" "$ges_root/artifacts/swift/runtime-fixtures"
 
     swift_test Conformance GameEventScriptConformance "$ges_scratch" release
-    # Debug frames are several times larger, so the nesting limits must also fit the 512 KB stack there.
-    swift_test Conformance GameEventScriptConformance "$ges_root/artifacts/swift/conformance-debug" debug --filter CompilerStackDepthTests
+    # Debug frames are several times larger, so the nesting limits must also fit the 512 KB stack there. The topic states
+    # assert there that nothing uses a pooled one.
+    swift_test Conformance GameEventScriptConformance "$ges_root/artifacts/swift/conformance-debug" debug --filter "CompilerStackDepthTests|NetworkTopicSharingTests"
     ges_step "python3 conformance runner --kind supported" python3 "$ges_root/conformance/runner/main.py" run --kind supported \
         --output "$ges_root/artifacts/swift/conformance-results/ConformanceResults.json" \
         --adapter "$ges_scratch/release/ges-conformance-adapter"

@@ -399,11 +399,17 @@ internal sealed class GesNetworkRanges
 }
 
 // The message of a latest route being sent and the newer one waiting in its place. On a datagram transport the
-// current message stays after it is sent once, so its lost ranges can be resent until a newer message replaces it.
+// current message stays after it is sent once, so its lost ranges can be resent until a newer message replaces it. A send
+// route's slot copies the payloads, a topic's refers to the published states.
 internal sealed class GesNetworkLatestSlot(bool datagram)
 {
     private byte[] _current = [];
     private byte[] _waiting = [];
+    private GesNetworkTopicState? _currentState;
+    private GesNetworkTopicState? _waitingState;
+
+    // The states of a topic; null for a send route.
+    internal GesNetworkStateShare? Share { get; set; }
 
     internal int CurrentLength;
     internal bool HasCurrent;
@@ -419,6 +425,8 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
     internal readonly GesNetworkRanges Lost = new();
 
     internal ReadOnlySpan<byte> Current => _current.AsSpan(0, CurrentLength);
+
+    internal GesNetworkTopicState CurrentState => _currentState!;
 
     // Whether the current message has fragments to send, new or lost.
     internal bool HasPending => (HasCurrent && !Sent) || Lost.Count > 0;
@@ -442,28 +450,50 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
 
     internal void Set(ReadOnlySpan<byte> payload, bool member = false, long barrier = 0)
     {
+        ref byte[] target = ref _current;
+        if (Queue(payload.Length, member, barrier)) target = ref _waiting;
+        if (target.Length < payload.Length) target = new byte[Math.Max(payload.Length, target.Length * 2)];
+        payload.CopyTo(target);
+    }
+
+    internal void Set(GesNetworkTopicState state, bool member = false, long barrier = 0)
+    {
+        if (Queue(state.Length, member, barrier)) Share!.Put(ref _waitingState, state);
+        else Share!.Put(ref _currentState, state);
+    }
+
+    // Makes room for a new message: true when it waits behind the one being sent, false when it is the current one.
+    private bool Queue(int length, bool member, long barrier)
+    {
+        Lost.Clear();
         if (HasCurrent && Started && !Sent)
         {
             WaitingBarrier = barrier;
-            if (_waiting.Length < payload.Length) _waiting = new byte[Math.Max(payload.Length, _waiting.Length * 2)];
-            payload.CopyTo(_waiting);
-            WaitingLength = payload.Length;
+            WaitingLength = length;
             WaitingMember = member || (HasWaiting && WaitingMember);
             HasWaiting = true;
-            Lost.Clear();
-            return;
+            return true;
         }
 
-        if (_current.Length < payload.Length) _current = new byte[Math.Max(payload.Length, _current.Length * 2)];
-        payload.CopyTo(_current);
         _resendable = false;
         CurrentMember = member || (HasCurrent && !Started && CurrentMember);
         Barrier = barrier;
-        CurrentLength = payload.Length;
+        CurrentLength = length;
         HasCurrent = true;
         Started = Sent = false;
         Offset = 0;
-        Lost.Clear();
+        return false;
+    }
+
+    // Moves the waiting message into the place of the current one.
+    private void TakeWaiting()
+    {
+        (_current, _waiting) = (_waiting, _current);
+        Share?.Drop(ref _currentState);
+        (_currentState, _waitingState) = (_waitingState, null);
+        CurrentLength = WaitingLength;
+        Barrier = WaitingBarrier;
+        HasWaiting = false;
     }
 
     // Ends the current message once every fragment is sent and moves the waiting one in its place. On a datagram
@@ -475,11 +505,8 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         HasSent = true;
         if (HasWaiting)
         {
-            (_current, _waiting) = (_waiting, _current);
-            CurrentLength = WaitingLength;
+            TakeWaiting();
             CurrentMember = WaitingMember;
-            Barrier = WaitingBarrier;
-            HasWaiting = false;
             Lost.Clear();
             return;
         }
@@ -506,6 +533,8 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
         HasCurrent = HasWaiting = Started = Sent = CurrentMember = WaitingMember = HasSent = _resendable = false;
         Offset = 0;
         Lost.Clear();
+        Share?.Drop(ref _currentState);
+        Share?.Drop(ref _waitingState);
     }
 
     // A resumed session (specs/Network.md#resuming): the newest state, sent or not, is sent again in full under a restarted
@@ -514,10 +543,7 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
     {
         if (HasWaiting)
         {
-            (_current, _waiting) = (_waiting, _current);
-            CurrentLength = WaitingLength;
-            Barrier = WaitingBarrier;
-            HasWaiting = false;
+            TakeWaiting();
             HasCurrent = true;
         }
         else if (_resendable)
@@ -543,9 +569,15 @@ internal sealed class GesNetworkLatestSlot(bool datagram)
     {
         var member = HasWaiting && WaitingMember;
         HasWaiting = WaitingMember = false;
+        Share?.Drop(ref _waitingState);
         if (Started) return member;
         member |= HasCurrent && CurrentMember;
-        if (HasCurrent) _resendable = false;
+        if (HasCurrent)
+        {
+            _resendable = false;
+            Share?.Drop(ref _currentState);
+        }
+
         HasCurrent = CurrentMember = false;
         return member;
     }

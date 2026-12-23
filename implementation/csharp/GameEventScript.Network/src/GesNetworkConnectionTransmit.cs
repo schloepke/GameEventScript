@@ -231,44 +231,63 @@ public sealed partial class GesNetworkConnection
     }
 
     // Writes fragments of a latest route's current message and of the newer one that then takes its place. A topic
-    // state is encoded when its first fragment is written and numbered only when that fragment fits.
+    // state is encoded when its first fragment is written, unless not even its first byte fits, and numbered only when that
+    // fragment fits.
     private int WriteLatest(int route, GesNetworkLatestSlot slot, Span<byte> packet, int position, int limit)
     {
         var topic = _topics[route];
         while (slot.HasCurrent && !Barred(slot))
         {
-            var message = slot.Current;
-            if (topic is not null)
+            var id = slot.Started ? slot.Id : slot.NextId;
+            int length;
+            int chunk;
+            int next;
+            if (topic is null)
             {
-                if (!slot.Started)
-                {
-                    topic.MessageLength = EncodeState(topic, message, slot.NextId, slot.CurrentMember);
-                    topic.Message ??= new byte[topic.Scratch.Length];
-                    topic.Scratch.AsSpan(0, topic.MessageLength).CopyTo(topic.Message);
-                }
-
-                message = topic.Message.AsSpan(0, topic.MessageLength);
+                length = slot.CurrentLength;
+                next = WriteFrame(packet, position, limit, (uint)route + 1, id, slot.Offset, slot.Current, out chunk);
+            }
+            else
+            {
+                if (!slot.Started && !EncodeState(topic, slot, route, limit - position)) break;
+                length = topic.Message.Length;
+                next = WriteFrame(packet, position, limit, (uint)route + 1, id, slot.Offset, length, in topic.Message, out chunk);
             }
 
-            var id = slot.Started ? slot.Id : slot.NextId;
-            var next = WriteFrame(packet, position, limit, (uint)route + 1, id, slot.Offset, message, out var chunk);
             if (next < 0) break;
             position = next;
-            if (!slot.Started)
+            if (!slot.Started) StartLatest(topic, slot);
+            slot.Offset += chunk;
+            if (slot.Offset < length) break;
+            if (topic is not null)
             {
-                slot.Started = true;
-                slot.Id = slot.NextId++;
-                topic?.Add(slot.Current, _baselineLimit, slot.Id);
+                topic.MarkSent(_sentCount);
+                topic.Share!.Release(ref topic.Message);
             }
 
-            slot.Offset += chunk;
-            if (slot.Offset < message.Length) break;
-            topic?.MarkSent(_sentCount);
             if (slot.CurrentMember) CompleteMember(route, slot.Id);
             slot.Complete();
         }
 
         return position;
+    }
+
+    // Makes the message of a topic's unstarted current state; false, without encoding, when no byte of it fits the room.
+    private bool EncodeState(GesNetworkTopic topic, GesNetworkLatestSlot slot, int route, int room)
+    {
+        // The channel, the number, one byte each for the offset, total and length, and the first byte.
+        if (room < Wire.VarintSize((uint)route + 1) + 6) return false;
+        topic.Share!.Release(ref topic.Message);
+        topic.Message = topic.Encode(slot.CurrentState, Acknowledged, slot.NextId, slot.CurrentMember ? Wire.TickMember : (byte)0);
+        return true;
+    }
+
+    // Numbers a latest message whose first fragment is written; a topic's state enters its ring.
+    private void StartLatest(GesNetworkTopic? topic, GesNetworkLatestSlot slot)
+    {
+        slot.Started = true;
+        slot.Id = slot.NextId++;
+        topic?.Add(slot.CurrentState, _baselineLimit, slot.Id);
     }
 
     // Writes the largest fragment of a message at its offset that fits; -1 when none fits.
@@ -278,8 +297,33 @@ public sealed partial class GesNetworkConnection
     // Writes the largest fragment of the message's bytes from the offset before the end that fits; -1 when none fits.
     private static int WriteFrame(Span<byte> packet, int position, int limit, uint channel, ushort id, int offset, int end, ReadOnlySpan<byte> message, out int chunk)
     {
+        position = WriteFrameHead(packet, position, limit, channel, id, offset, end, message.Length, out chunk);
+        if (position < 0) return -1;
+        message.Slice(offset, chunk).CopyTo(packet.Slice(position));
+        return position + chunk;
+    }
+
+    // Writes the largest fragment of a topic message, its mode byte and the body behind it; -1 when none fits.
+    private static int WriteFrame(Span<byte> packet, int position, int limit, uint channel, ushort id, int offset, int end, in GesNetworkStateMessage message, out int chunk)
+    {
+        position = WriteFrameHead(packet, position, limit, channel, id, offset, end, message.Length, out chunk);
+        if (position < 0) return -1;
+        if (chunk == 0) return position;
+        if (offset > 0)
+        {
+            message.Body.Slice(offset - 1, chunk).CopyTo(packet.Slice(position));
+            return position + chunk;
+        }
+
+        packet[position] = message.Mode;
+        message.Body.Slice(0, chunk - 1).CopyTo(packet.Slice(position + 1));
+        return position + chunk;
+    }
+
+    // Writes the head of the largest fragment that fits, whose bytes the caller writes behind it; -1 when none fits.
+    private static int WriteFrameHead(Span<byte> packet, int position, int limit, uint channel, ushort id, int offset, int end, int total, out int chunk)
+    {
         chunk = 0;
-        var total = message.Length;
         var space = limit - position - Wire.VarintSize(channel) - 2 - Wire.VarintSize((uint)offset) - Wire.VarintSize((uint)total);
         if (space < 1) return -1;
         var remaining = end - offset;
@@ -290,9 +334,7 @@ public sealed partial class GesNetworkConnection
         Wire.WriteUInt16(packet, position, id);
         position = Wire.WriteVarint(packet, position + 2, (uint)offset);
         position = Wire.WriteVarint(packet, position, (uint)total);
-        position = Wire.WriteVarint(packet, position, (uint)length);
-        message.Slice(offset, length).CopyTo(packet.Slice(position));
         chunk = length;
-        return position + length;
+        return Wire.WriteVarint(packet, position, (uint)length);
     }
 }

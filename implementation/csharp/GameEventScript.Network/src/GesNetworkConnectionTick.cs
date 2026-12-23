@@ -15,17 +15,15 @@ public sealed partial class GesNetworkConnection
     private const byte StagePublished = 1;
     private const byte StageIncluded = 2;
 
-    // The last published record of each latest topic this side publishes.
-    private readonly byte[]?[] _lastRecords;
-    private readonly int[] _lastLengths;
+    // The last published state of each latest topic this side publishes; a closed connection holds none.
+    private readonly GesNetworkTopicState?[] _lastStates;
     private readonly bool[] _hasLast;
 
-    // The members of the open tick, or of the closed tick that waits, with the records of the published ones.
+    // The members of the open tick, or of the closed tick that waits, with the states of the published ones.
     private bool _tickOpen;
     private bool _tickWaiting;
     private readonly byte[] _stageKinds;
-    private readonly byte[]?[] _stageRecords;
-    private readonly int[] _stageLengths;
+    private readonly GesNetworkTopicState?[] _stageStates;
     private int _stageCount;
 
     // The tick in transmission: its members, the states they name, the members whose state is not yet completely
@@ -111,19 +109,17 @@ public sealed partial class GesNetworkConnection
     }
 
     // Publishes a state of a latest topic as a member of the open tick: it waits in the stage until the tick starts.
-    private void StageState(int route, ReadOnlySpan<byte> payload)
+    private void StageState(int route, GesNetworkTopicState state)
     {
-        Keep(ref _stageRecords[route], payload);
-        _stageLengths[route] = payload.Length;
+        _stateShare!.Put(ref _stageStates[route], state);
         if (_stageKinds[route] == StageNone) _stageCount++;
         _stageKinds[route] = StagePublished;
     }
 
-    // Keeps the last published record of a latest topic.
-    private void KeepLast(int route, ReadOnlySpan<byte> payload)
+    // Keeps the last published state of a latest topic.
+    private void KeepLast(int route, GesNetworkTopicState state)
     {
-        Keep(ref _lastRecords[route], payload);
-        _lastLengths[route] = payload.Length;
+        _stateShare!.Put(ref _lastStates[route], state);
         _hasLast[route] = true;
     }
 
@@ -139,7 +135,7 @@ public sealed partial class GesNetworkConnection
     {
         for (var route = 0; route < _routeCount; route++)
         {
-            if (_stageKinds[route] == StagePublished && _topics[route]!.Subscribed) _sendLatest[route]!.Set(_stageRecords[route].AsSpan(0, _stageLengths[route]), false, _storeBarrier);
+            if (_stageKinds[route] == StagePublished && _topics[route]!.Subscribed) _sendLatest[route]!.Set(_stageStates[route]!, false, _storeBarrier);
         }
 
         ClearStage();
@@ -178,7 +174,7 @@ public sealed partial class GesNetworkConnection
                 continue;
             }
 
-            slot.Set(kind == StagePublished ? _stageRecords[route].AsSpan(0, _stageLengths[route]) : _lastRecords[route].AsSpan(0, _lastLengths[route]), true, _storeBarrier);
+            slot.Set((kind == StagePublished ? _stageStates[route] : _lastStates[route])!, true, _storeBarrier);
             _tickUnsent[route] = true;
             _tickPending++;
         }

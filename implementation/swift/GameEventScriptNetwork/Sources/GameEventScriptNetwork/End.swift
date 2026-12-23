@@ -351,7 +351,8 @@ extension GesNetworkConnection {
 
     /// Whether the last published state of a latest topic is the record.
     func lastIs(_ route: Int, _ record: [UInt8], _ length: Int) -> Bool {
-        hasLast[route] && lastLengths[route] == length && lastRecords[route][0..<length] == record[0..<length]
+        guard hasLast[route], let last = lastStates[route]?.record else { return false }
+        return last.count == length && gesNetworkWith(record, length) { GesNetworkStateShare.equal($0, last) }
     }
 
     func isSubscribed(_ route: Int) -> Bool { topics[route]?.subscribed == true }

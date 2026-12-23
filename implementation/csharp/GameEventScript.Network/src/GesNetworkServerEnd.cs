@@ -144,6 +144,17 @@ public sealed class GesNetworkServerEnd : IDisposable
     private readonly GesNetworkOwnerShare _share = new();
     private readonly List<GesNetworkConnection> _pushConnections = [];
 
+    // The published states all clients' connections share, which are encoded once per state and base.
+    private GesNetworkStateShare _states = new(true);
+
+    internal GesNetworkStateShare States => _states;
+
+    // Off, each connection encodes for itself, as the tests compare; set before the first client.
+    internal bool SharesStates
+    {
+        init => _states = new GesNetworkStateShare(value);
+    }
+
     // Hands store changes to the connections of all clients at once; one a push closes leaves the end at the next poll.
     private sealed class ClientsListener(GesNetworkServerEnd end) : IGesStoreListener
     {
@@ -232,11 +243,16 @@ public sealed class GesNetworkServerEnd : IDisposable
         _hasKept[route] = true;
         if (_tickOpen && _check.IsLatest(route)) _members[route] = true;
 
+        GesNetworkTopicState? state = null;
         foreach (var client in _clients)
         {
-            if (!client.Merged) status = Merge(status, client.Connection.Publish(route, payload));
+            if (client.Merged) continue;
+            // An acceptor may bind its connections to a network of its own.
+            if (!ReferenceEquals(client.Connection.Network, _network)) status = Merge(status, client.Connection.Publish(route, payload));
+            else status = Merge(status, client.Connection.Publish(route, payload, ref state));
         }
 
+        if (state is not null) _states.Release(state);
         return After(status);
     }
 
@@ -544,6 +560,7 @@ public sealed class GesNetworkServerEnd : IDisposable
                 var client = new Client(_nextId++, link);
                 client.Connection.KeySource = _keys;
                 client.Connection.OwnerShare = _share;
+                if (ReferenceEquals(client.Connection.Network, _network)) client.Connection.ShareStates(_states);
                 foreach (var feed in _leases) client.Connection.AddLeases(feed, 0);
                 _clients.Add(client);
                 _byId.Add(client.Id, client);
@@ -597,6 +614,7 @@ public sealed class GesNetworkServerEnd : IDisposable
                 client.Link?.Dispose();
             }
 
+            if (_clients.Count == 0) _states.Clear();
             if (received) handler.Handle(new GesNetworkEndEvent(GesNetworkEndEventKind.Received, -1, GesNetworkSecurity.None));
             foreach (var client in _clients) client.Link?.Transmit();
             _transmitDue = false;

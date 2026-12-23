@@ -57,25 +57,22 @@ extension GesNetworkConnection {
     }
 
     // Publishes a state of a latest topic as a member of the open tick: it waits in the stage until the tick starts.
-    func stageState(_ route: Int, _ payload: UnsafeRawBufferPointer) {
-        gesNetworkKeep(&stageRecords[route], payload)
-        stageLengths[route] = payload.count
+    func stageState(_ route: Int, _ state: GesNetworkTopicState) {
+        topics[route]!.share!.put(&stageStates[route], state)
         if stageKinds[route] == Self.stageNone { stageCount += 1 }
         stageKinds[route] = Self.stagePublished
     }
 
-    // Keeps the last published record of a latest topic.
-    func keepLast(_ route: Int, _ payload: UnsafeRawBufferPointer) {
-        gesNetworkKeep(&lastRecords[route], payload)
-        lastLengths[route] = payload.count
+    // Keeps the last published state of a latest topic.
+    func keepLast(_ route: Int, _ state: GesNetworkTopicState) {
+        topics[route]!.share!.put(&lastStates[route], state)
         hasLast[route] = true
     }
 
     /// Turns the published members of the waiting tick into latest states of their routes and clears the stage.
     private func releaseStage() {
         for route in 0..<routeCount where stageKinds[route] == Self.stagePublished && topics[route]!.subscribed {
-            let length = stageLengths[route]
-            stageRecords[route].withUnsafeBytes { sendLatest[route]!.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), barrier: storeBarrier) }
+            sendLatest[route]!.set(stageStates[route]!, barrier: storeBarrier)
         }
         clearStage()
     }
@@ -108,9 +105,7 @@ extension GesNetworkConnection {
                 tickNames[route] = named
                 continue
             }
-            let length = kind == Self.stagePublished ? stageLengths[route] : lastLengths[route]
-            let record = kind == Self.stagePublished ? stageRecords[route] : lastRecords[route]
-            record.withUnsafeBytes { slot.set(UnsafeRawBufferPointer(rebasing: $0[0..<length]), member: true, barrier: storeBarrier) }
+            slot.set((kind == Self.stagePublished ? stageStates[route] : lastStates[route])!, member: true, barrier: storeBarrier)
             tickUnsent[route] = true
             tickPending += 1
         }

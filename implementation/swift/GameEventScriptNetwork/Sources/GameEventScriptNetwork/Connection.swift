@@ -326,17 +326,19 @@ public final class GesNetworkConnection {
     /// The id of the transfer the latest successful `send(route:payload:)` on a bulk route queued; -1 before the first.
     public internal(set) var lastTransferId = -1
 
-    // Ticks, see ConnectionTick.swift. The last published record of each latest topic this side publishes.
-    var lastRecords: [[UInt8]]
-    var lastLengths: [Int]
+    // The published states: those of the server end, which sets them before the connection publishes, else the connection's own.
+    private var stateShare: GesNetworkStateShare?
+
+    // Ticks, see ConnectionTick.swift. The last published state of each latest topic this side publishes; a closed
+    // connection holds none.
+    var lastStates: [GesNetworkTopicState?]
     var hasLast: [Bool]
 
-    // The members of the open tick, or of the closed tick that waits, with the records of the published ones.
+    // The members of the open tick, or of the closed tick that waits, with the states of the published ones.
     var tickOpen = false
     var tickWaiting = false
     var stageKinds: [UInt8]
-    var stageRecords: [[UInt8]]
-    var stageLengths: [Int]
+    var stageStates: [GesNetworkTopicState?]
     var stageCount = 0
 
     // The tick in transmission: its members, the states they name, the members whose state is not yet completely sent,
@@ -436,6 +438,7 @@ public final class GesNetworkConnection {
         var receiveLatest: [GesNetworkReassembly?] = []
         var partialLatest: [GesNetworkPartial?] = []
         var topics: [GesNetworkTopic?] = []
+        var stateShare: GesNetworkStateShare?
         for (index, route) in routes.enumerated() {
             let local = (route.side == .client) == client
             classes.append(route.deliveryClass)
@@ -444,13 +447,14 @@ public final class GesNetworkConnection {
             if route.verb == .publishes {
                 // A topic message adds its mode byte; a client's own topics are always subscribed.
                 maxBytes.append(Int64(root.maxByteCount) + 1)
-                topics.append(GesNetworkTopic(root, subscribed: client))
+                if local && stateShare == nil { stateShare = GesNetworkStateShare(keeps: false) }
+                topics.append(GesNetworkTopic(root, subscribed: client, share: local ? stateShare : nil))
             } else {
                 maxBytes.append(Int64(root.maxByteCount))
                 topics.append(nil)
             }
             let latest = route.deliveryClass == .latest
-            sendLatest.append(latest && local ? GesNetworkLatestSlot(datagram: datagram) : nil)
+            sendLatest.append(latest && local ? GesNetworkLatestSlot(datagram: datagram, share: topics[index]?.share) : nil)
             receiveLatest.append(latest && !local && !datagram ? GesNetworkReassembly() : nil)
             if datagram { partialLatest.append(latest && !local ? GesNetworkPartial() : nil) }
         }
@@ -476,15 +480,14 @@ public final class GesNetworkConnection {
         trimsChanges = !client && network.network.trimsText
         self.maxBytes = maxBytes
         self.topics = topics
+        self.stateShare = stateShare
         self.sendLatest = sendLatest
         self.receiveLatest = receiveLatest
         self.partialLatest = partialLatest
-        lastRecords = [[UInt8]](repeating: [], count: routeCount)
-        lastLengths = [Int](repeating: 0, count: routeCount)
+        lastStates = [GesNetworkTopicState?](repeating: nil, count: routeCount)
         hasLast = [Bool](repeating: false, count: routeCount)
         stageKinds = [UInt8](repeating: 0, count: routeCount)
-        stageRecords = [[UInt8]](repeating: [], count: routeCount)
-        stageLengths = [Int](repeating: 0, count: routeCount)
+        stageStates = [GesNetworkTopicState?](repeating: nil, count: routeCount)
         tickMembers = [Bool](repeating: false, count: routeCount)
         tickUnsent = [Bool](repeating: false, count: routeCount)
         tickNames = [UInt16](repeating: 0, count: routeCount)
@@ -679,6 +682,15 @@ public final class GesNetworkConnection {
     /// - Returns: Whether the state is queued, and why not; `notSubscribed` for a server topic the client is not
     ///   subscribed to.
     public func publish(route: Int, payload: UnsafeRawBufferPointer) -> GesNetworkSendStatus {
+        var state: GesNetworkTopicState?
+        let status = publish(route, payload, &state)
+        if let state { stateShare!.release(state) }
+        return status
+    }
+
+    // Publishes a record; the first connection that takes it finds or makes its state, which the caller hands to the further
+    // connections of the end and releases.
+    func publish(_ route: Int, _ payload: UnsafeRawBufferPointer, _ state: inout GesNetworkTopicState?) -> GesNetworkSendStatus {
         if route < 0 || route >= routeCount || !localSends[route] { return .invalidRoute }
         guard let topic = topics[route] else { return .invalidRoute }
         if !live { return .notConnected }
@@ -687,18 +699,51 @@ public final class GesNetworkConnection {
         if let slot = sendLatest[route] {
             let status = sendState(route, payload, 0, 0)
             if status != .queued { return status }
-            keepLast(route, payload)
-            if tickOpen { stageState(route, payload) } else { slot.set(payload, barrier: storeBarrier) }
+            let published = state ?? topic.share!.take(route, payload)
+            state = published
+            keepLast(route, published)
+            if tickOpen { stageState(route, published) } else { slot.set(published, barrier: storeBarrier) }
             return .queued
         }
-        let length = encodeState(topic, payload, topic.next)
+        let published = state ?? topic.share!.take(route, payload)
+        state = published
+        var message = topic.encode(published, acknowledged, topic.next, 0)
+        defer { topic.share!.release(&message) }
+        let length = message.length
         if sendReliable.count >= GesNetworkSendQueue.maximumReliable || sendReliable.byteCount + Int64(length) > maxSendQueue { return .queueFull }
         let status = sendState(route, payload, 1, Int64(length))
         if status != .queued { return status }
-        sendReliable.enqueue(route, UnsafeRawBufferPointer(rebasing: topic.scratch[0..<length]), Int(topic.next))
-        topic.add(payload, baselineLimit, topic.next)
+        sendReliable.reserve(route, length, Int(topic.next))
+        sendReliable.withNewest { bytes in
+            bytes[0] = message.mode
+            let body = message.body
+            if body.count > 0 { (bytes.baseAddress! + 1).copyMemory(from: body.baseAddress!, byteCount: body.count) }
+        }
+        topic.add(published, baselineLimit, topic.next)
         topic.next &+= 1
         return .queued
+    }
+
+    // The newest packet whose acknowledgement confirms topic states; a datagram transport confirms each state itself.
+    var acknowledged: Int64 { datagram ? -1 : ackedIndex }
+
+    func shareStates(_ share: GesNetworkStateShare) {
+        stateShare = share
+        for route in 0..<routeCount {
+            guard let topic = topics[route], topic.share != nil else { continue }
+            topic.share = share
+            sendLatest[route]?.share = share
+        }
+    }
+
+    // A closed session holds no published state.
+    private func releaseStates() {
+        guard let share = stateShare else { return }
+        for route in 0..<routeCount {
+            topics[route]?.releaseStates()
+            share.drop(&lastStates[route])
+            share.drop(&stageStates[route])
+        }
     }
 
     /// Publishes a state on a topic this side publishes. The receiver gets the full record; on the wire it travels as
@@ -739,27 +784,6 @@ public final class GesNetworkConnection {
         if route < 0 || route >= routeCount || !localSends[route] { throw GesApiError.invalidArgument("The route is no topic the server publishes.") }
         guard let topic = topics[route] else { throw GesApiError.invalidArgument("The route is no topic the server publishes.") }
         return topic
-    }
-
-    // Writes the message of a new state into the topic's scratch: a delta against the newest confirmed state when it
-    // is shorter than the full record, else the full record. The number is the new state's. Returns the message length.
-    func encodeState(_ topic: GesNetworkTopic, _ record: UnsafeRawBufferPointer, _ number: UInt16, member: Bool = false) -> Int {
-        let flag = member ? GesNetworkWire.tickMember : 0
-        let message = topic.scratch
-        var baseline = UnsafeRawBufferPointer(start: nil, count: 0)
-        let distance = topic.base(datagram ? -1 : ackedIndex, number, &baseline)
-        if distance > 0 {
-            // A record without a delta, such as one with another key or an invalid one, travels in full.
-            if let length = try? GesSchemaDelta.encode(topic.schema, record: record, baseline: baseline, into: UnsafeMutableRawBufferPointer(rebasing: message[1...])),
-                length < record.count
-            {
-                message[0] = UInt8(distance) | flag
-                return length + 1
-            }
-        }
-        message[0] = flag
-        if record.count > 0 { (message.baseAddress! + 1).copyMemory(from: record.baseAddress!, byteCount: record.count) }
-        return record.count + 1
     }
 
     /// Accepts a connecting client; the server sends its welcome next.
@@ -958,6 +982,7 @@ public final class GesNetworkConnection {
         ownState = .closed
         detached = false
         dropSending()
+        releaseStates()
         forgetParty()
         notifyStoreWaiters()
         endStoreSubscriptions()

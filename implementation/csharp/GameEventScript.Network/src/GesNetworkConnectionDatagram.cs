@@ -741,9 +741,10 @@ public sealed partial class GesNetworkConnection
         var lost = slot.Lost;
         while (lost.Count > 0 && _fragmentRoom > 0)
         {
-            var message = topic is null ? slot.Current : topic.Message.AsSpan(0, topic.MessageLength);
             var offset = lost.Offset;
-            var next = WriteFrame(packet, position, limit, (uint)route + 1, slot.Id, offset, offset + lost.Length, message, out var chunk);
+            var next = topic is null
+                ? WriteFrame(packet, position, limit, (uint)route + 1, slot.Id, offset, offset + lost.Length, slot.Current, out var chunk)
+                : WriteFrame(packet, position, limit, (uint)route + 1, slot.Id, offset, offset + lost.Length, in topic.Message, out chunk);
             if (next < 0) return position;
             position = next;
             RecordFragment(lane, slot.Id, offset, chunk);
@@ -752,34 +753,29 @@ public sealed partial class GesNetworkConnection
 
         while (slot.HasCurrent && !slot.Sent && _fragmentRoom > 0 && !Barred(slot))
         {
-            var message = slot.Current;
-            if (topic is not null)
-            {
-                if (!slot.Started)
-                {
-                    topic.MessageLength = EncodeState(topic, message, slot.NextId, slot.CurrentMember);
-                    topic.Message ??= new byte[topic.Scratch.Length];
-                    topic.Scratch.AsSpan(0, topic.MessageLength).CopyTo(topic.Message);
-                }
-
-                message = topic.Message.AsSpan(0, topic.MessageLength);
-            }
-
             var id = slot.Started ? slot.Id : slot.NextId;
             var offset = slot.Offset;
-            var next = WriteFrame(packet, position, limit, (uint)route + 1, id, offset, message.Length, message, out var chunk);
-            if (next < 0) break;
-            position = next;
-            if (!slot.Started)
+            int length;
+            int chunk;
+            int next;
+            if (topic is null)
             {
-                slot.Started = true;
-                slot.Id = slot.NextId++;
-                topic?.Add(slot.Current, _baselineLimit, slot.Id);
+                length = slot.CurrentLength;
+                next = WriteFrame(packet, position, limit, (uint)route + 1, id, offset, slot.Current, out chunk);
+            }
+            else
+            {
+                if (!slot.Started && !EncodeState(topic, slot, route, limit - position)) break;
+                length = topic.Message.Length;
+                next = WriteFrame(packet, position, limit, (uint)route + 1, id, offset, length, in topic.Message, out chunk);
             }
 
+            if (next < 0) break;
+            position = next;
+            if (!slot.Started) StartLatest(topic, slot);
             RecordFragment(lane, slot.Id, offset, chunk);
             slot.Offset += chunk;
-            if (slot.Offset < message.Length) break;
+            if (slot.Offset < length) break;
             if (slot.CurrentMember) CompleteMember(route, slot.Id);
             slot.Complete();
         }

@@ -185,11 +185,12 @@ public sealed partial class GesNetworkConnection
             {
                 // A topic message adds its mode byte; a client's own topics are always subscribed.
                 _maxBytes[index]++;
-                _topics[index] = new GesNetworkTopic(network.Roots[index], client);
+                if (_localSends[index]) _stateShare ??= new GesNetworkStateShare(false);
+                _topics[index] = new GesNetworkTopic(network.Roots[index], client, _localSends[index] ? _stateShare : null);
             }
 
             if (route.DeliveryClass != GesNetworkClass.Latest) continue;
-            if (_localSends[index]) _sendLatest[index] = new GesNetworkLatestSlot(_datagram);
+            if (_localSends[index]) _sendLatest[index] = new GesNetworkLatestSlot(_datagram) { Share = _topics[index]?.Share };
             else if (_datagram) _partialLatest[index] = new GesNetworkPartial();
             else _receiveLatest[index] = new GesNetworkReassembly();
         }
@@ -211,12 +212,10 @@ public sealed partial class GesNetworkConnection
         _maxStoreBytes = options.MaxStoreBytes;
         _maxSubscriptions = options.MaxSubscriptions;
         _maxSubscribedBytes = options.MaxSubscribedBytes;
-        _lastRecords = new byte[]?[_routeCount];
-        _lastLengths = new int[_routeCount];
+        _lastStates = new GesNetworkTopicState?[_routeCount];
         _hasLast = new bool[_routeCount];
         _stageKinds = new byte[_routeCount];
-        _stageRecords = new byte[]?[_routeCount];
-        _stageLengths = new int[_routeCount];
+        _stageStates = new GesNetworkTopicState?[_routeCount];
         _tickMembers = new bool[_routeCount];
         _tickUnsent = new bool[_routeCount];
         _tickNames = new ushort[_routeCount];
@@ -434,6 +433,16 @@ public sealed partial class GesNetworkConnection
     /// <returns>The send status; <see cref="GesNetworkSendStatus.NotSubscribed"/> for a server topic the client is not subscribed to.</returns>
     public GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload)
     {
+        GesNetworkTopicState? state = null;
+        var status = Publish(route, payload, ref state);
+        if (state is not null) _stateShare!.Release(state);
+        return status;
+    }
+
+    // Publishes a record; the first connection that takes it finds or makes its state, which the caller hands to the further
+    // connections of the end and releases.
+    internal GesNetworkSendStatus Publish(int route, ReadOnlySpan<byte> payload, ref GesNetworkTopicState? state)
+    {
         if ((uint)route >= (uint)_routeCount || !_localSends[route] || _topics[route] is not { } topic) return GesNetworkSendStatus.InvalidRoute;
         if (!Live) return GesNetworkSendStatus.NotConnected;
         if (!topic.Subscribed) return GesNetworkSendStatus.NotSubscribed;
@@ -442,18 +451,59 @@ public sealed partial class GesNetworkConnection
         if (_sendLatest[route] is { } slot)
         {
             if ((status = SendState(route, payload, 0, 0)) != GesNetworkSendStatus.Queued) return status;
-            KeepLast(route, payload);
-            if (_tickOpen) StageState(route, payload);
-            else slot.Set(payload, false, _storeBarrier);
+            state ??= StateOf(topic, route, payload);
+            KeepLast(route, state);
+            if (_tickOpen) StageState(route, state);
+            else slot.Set(state, false, _storeBarrier);
             return GesNetworkSendStatus.Queued;
         }
 
-        var length = EncodeState(topic, payload, topic.Next);
-        if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable || _sendReliable.Bytes + length > _maxSendQueue) return GesNetworkSendStatus.QueueFull;
-        if ((status = SendState(route, payload, 1, length)) != GesNetworkSendStatus.Queued) return status;
-        _sendReliable.Enqueue(route, topic.Scratch.AsSpan(0, length), topic.Next);
-        topic.Add(payload, _baselineLimit, topic.Next++);
-        return GesNetworkSendStatus.Queued;
+        state ??= StateOf(topic, route, payload);
+        var message = topic.Encode(state, Acknowledged, topic.Next, 0);
+        var length = message.Length;
+        if (_sendReliable.Count >= GesNetworkSendQueue.MaximumReliable || _sendReliable.Bytes + length > _maxSendQueue) status = GesNetworkSendStatus.QueueFull;
+        else status = SendState(route, payload, 1, length);
+        if (status == GesNetworkSendStatus.Queued)
+        {
+            var bytes = _sendReliable.Reserve(route, length, topic.Next);
+            bytes[0] = message.Mode;
+            message.Body.CopyTo(bytes.Slice(1));
+            topic.Add(state, _baselineLimit, topic.Next++);
+        }
+
+        topic.Share!.Release(ref message);
+        return status;
+    }
+
+    private static GesNetworkTopicState StateOf(GesNetworkTopic topic, int route, ReadOnlySpan<byte> payload) => topic.Share!.Take(route, payload);
+
+    // The newest packet whose acknowledgement confirms topic states; a datagram transport confirms each state itself.
+    private long Acknowledged => _datagram ? -1 : _ackedIndex;
+
+    // The published states: those of the server end, which sets them before the connection publishes, else the connection's own.
+    private GesNetworkStateShare? _stateShare;
+
+    internal void ShareStates(GesNetworkStateShare share)
+    {
+        _stateShare = share;
+        for (var route = 0; route < _routeCount; route++)
+        {
+            if (_topics[route] is not { Share: not null } topic) continue;
+            topic.Share = share;
+            if (_sendLatest[route] is { } slot) slot.Share = share;
+        }
+    }
+
+    // A closed session holds no published state.
+    private void ReleaseStates()
+    {
+        if (_stateShare is not { } share) return;
+        for (var route = 0; route < _routeCount; route++)
+        {
+            _topics[route]?.ReleaseStates();
+            share.Drop(ref _lastStates[route]);
+            share.Drop(ref _stageStates[route]);
+        }
     }
 
     /// <summary>Subscribes the client to a topic the server publishes. Sends nothing by itself; does nothing when subscribed.</summary>
@@ -484,35 +534,6 @@ public sealed partial class GesNetworkConnection
         if ((uint)route >= (uint)_routeCount || !_localSends[route] || _topics[route] is not { } topic)
             throw new ArgumentException("The route is no topic the server publishes.", nameof(route));
         return topic;
-    }
-
-    // Writes the message of a new state into the topic's scratch: a delta against the newest confirmed state when it is
-    // shorter than the full record, else the full record. The number is the new state's. Returns the message length.
-    private int EncodeState(GesNetworkTopic topic, ReadOnlySpan<byte> record, ushort number, bool member = false)
-    {
-        var flag = member ? GesNetworkWire.TickMember : (byte)0;
-        var message = topic.Scratch;
-        var distance = topic.Base(_datagram ? -1 : _ackedIndex, number, out var baseline);
-        if (distance > 0)
-        {
-            try
-            {
-                var length = GesSchemaDelta.Encode(topic.Schema, record, baseline, message.AsSpan(1));
-                if (length < record.Length)
-                {
-                    message[0] = (byte)(distance | flag);
-                    return length + 1;
-                }
-            }
-            catch (GesWireException)
-            {
-                // A record without a delta, such as one with another key or an invalid one, travels in full.
-            }
-        }
-
-        message[0] = flag;
-        record.CopyTo(message.AsSpan(1));
-        return record.Length + 1;
     }
 
     /// <summary>Accepts the client of a <c>connecting</c> event: the server sends <c>welcome</c> and reports <c>connected</c>.</summary>
@@ -689,6 +710,7 @@ public sealed partial class GesNetworkConnection
         State = GesNetworkState.Closed;
         _detached = false;
         DropSending();
+        ReleaseStates();
         ForgetParty();
         NotifyStoreWaiters();
         EndStoreSubscriptions();

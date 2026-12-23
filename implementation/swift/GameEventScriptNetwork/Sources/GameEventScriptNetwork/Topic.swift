@@ -4,7 +4,8 @@
 import GameEventScriptRuntime
 
 // The states of one topic in one direction: their numbers and the ring of recent full records. Both sides apply the
-// same ring rule, so the receiver's ring holds every state from a base on that the sender's ring holds.
+// same ring rule, so the receiver's ring holds every state from a base on that the sender's ring holds. The receiver's ring
+// copies the records; the sender's refers to the published states, which the connections of a server end share.
 final class GesNetworkTopic {
     static let maximumStates = 32
 
@@ -18,12 +19,15 @@ final class GesNetworkTopic {
     private var packets = [Int64](repeating: 0, count: GesNetworkTopic.maximumStates)
     // Whether the receiver confirmed the state; datagram transports confirm through it.
     private var confirmed = [Bool](repeating: false, count: GesNetworkTopic.maximumStates)
+    private var states: [GesNetworkTopicState?]
     private var bytes = UnsafeMutableRawBufferPointer(start: nil, count: 0)
     private var end = 0
     private var first = 0
     private var count = 0
     private var held: Int64 = 0
 
+    // The states of a topic this side publishes; nil for a topic it receives.
+    var share: GesNetworkStateShare?
     // Whether the server's host subscribed the client to this topic; a client's own topics always are.
     var subscribed: Bool
     // The number of the next reliable state.
@@ -31,45 +35,70 @@ final class GesNetworkTopic {
     // The count of states added and of states whose last fragment is sent.
     private var added: Int64 = 0
     private var completed: Int64 = 0
-    // The message being encoded or decoded: the mode byte and up to one record.
+    // The record being decoded from a received delta.
     let scratch: UnsafeMutableRawBufferPointer
-    // The message of the latest state being sent and its length.
-    var message = UnsafeMutableRawBufferPointer(start: nil, count: 0)
-    var messageLength = 0
+    // The message of the latest state being sent; on a datagram transport it stays for the fragments to resend.
+    var message = GesNetworkStateMessage()
 
-    init(_ schema: GesBoundSchema, subscribed: Bool) {
+    init(_ schema: GesBoundSchema, subscribed: Bool, share: GesNetworkStateShare?) {
         self.schema = schema
         self.subscribed = subscribed
+        self.share = share
         maxRecord = schema.maxByteCount
-        scratch = UnsafeMutableRawBufferPointer.allocate(byteCount: maxRecord + 1, alignment: 8)
+        states = share == nil ? [] : [GesNetworkTopicState?](repeating: nil, count: Self.maximumStates)
+        scratch = share == nil ? .allocate(byteCount: maxRecord, alignment: 8) : UnsafeMutableRawBufferPointer(start: nil, count: 0)
     }
 
     deinit {
         scratch.deallocate()
-        message.deallocate()
         bytes.deallocate()
     }
 
-    // Adds a state with its number and full record; older states leave while the ring would exceed its limits.
+    // The message of a new state with its number: the delta to the newest confirmed state when it is shorter than the full
+    // record, else the full record. The caller releases it.
+    func encode(_ state: GesNetworkTopicState, _ acknowledged: Int64, _ number: UInt16, _ flag: UInt8) -> GesNetworkStateMessage {
+        let slot = newest(acknowledged)
+        let distance = slot < 0 ? 0 : Int(number &- numbers[slot])
+        return share!.encode(schema, state, base: distance == 0 ? nil : states[slot], distance: distance, flag: flag)
+    }
+
+    // Adds a received state with its number and full record.
     func add(_ record: UnsafeRawBufferPointer, _ limit: Int64, _ number: UInt16) {
-        while count > 0 && (count + 1 > Self.maximumStates || held + Int64(record.count) > limit) {
+        evict(record.count, limit)
+        if count == 0 { end = 0 }
+        if bytes.count - end < record.count { makeRoom(record.count, limit) }
+        if record.count > 0 { (bytes.baseAddress! + end).copyMemory(from: record.baseAddress!, byteCount: record.count) }
+        offsets[append(record.count, number)] = end
+        end += record.count
+    }
+
+    // Adds a published state with its number; the ring holds it.
+    func add(_ state: GesNetworkTopicState, _ limit: Int64, _ number: UInt16) {
+        evict(state.length, limit)
+        GesNetworkStateShare.hold(state)
+        states[append(state.length, number)] = state
+    }
+
+    // Older states leave while the ring would exceed its limits with one of the length.
+    private func evict(_ length: Int, _ limit: Int64) {
+        while count > 0 && (count + 1 > Self.maximumStates || held + Int64(length) > limit) {
             held -= Int64(lengths[first])
+            share?.drop(&states[first])
             first = (first + 1) % Self.maximumStates
             count -= 1
         }
-        if count == 0 { end = 0 }
-        if bytes.count - end < record.count { makeRoom(record.count, limit) }
+    }
+
+    private func append(_ length: Int, _ number: UInt16) -> Int {
         let slot = (first + count) % Self.maximumStates
-        if record.count > 0 { (bytes.baseAddress! + end).copyMemory(from: record.baseAddress!, byteCount: record.count) }
-        offsets[slot] = end
-        lengths[slot] = record.count
+        lengths[slot] = length
         numbers[slot] = number
         packets[slot] = -1
         confirmed[slot] = false
-        end += record.count
-        held += Int64(record.count)
+        held += Int64(length)
         count += 1
         added += 1
+        return slot
     }
 
     // Moves the held records to the start and grows the storage up to the most the ring can hold.
@@ -125,24 +154,20 @@ final class GesNetworkTopic {
         }
     }
 
-    // Finds the newest confirmed state: confirmed directly or carried completely by a packet up to the acknowledged
-    // one. Returns the distance of its number to the given number of the new state, or 0 when none is confirmed. The
-    // record stays valid until the next change of the ring.
-    func base(_ acknowledged: Int64, _ number: UInt16, _ record: inout UnsafeRawBufferPointer) -> Int {
+    // The slot of the newest confirmed state, confirmed directly or carried completely by a packet up to the acknowledged one;
+    // -1 when none is confirmed.
+    private func newest(_ acknowledged: Int64) -> Int {
         var index = count - 1
         while index >= 0 {
             let slot = (first + index) % Self.maximumStates
             let packet = packets[slot]
-            if confirmed[slot] || (packet >= 0 && packet <= acknowledged) {
-                record = UnsafeRawBufferPointer(rebasing: bytes[offsets[slot]..<offsets[slot] + lengths[slot]])
-                return Int(number &- numbers[slot])
-            }
+            if confirmed[slot] || (packet >= 0 && packet <= acknowledged) { return slot }
             index -= 1
         }
-        return 0
+        return -1
     }
 
-    // Finds the held state with the number; false when the ring does not hold it.
+    // Finds the held received state with the number; false when the ring does not hold it.
     func find(_ number: UInt16, _ record: inout UnsafeRawBufferPointer) -> Bool {
         var index = count - 1
         while index >= 0 {
@@ -158,6 +183,9 @@ final class GesNetworkTopic {
 
     // Empties the ring; the numbering continues.
     func clear() {
+        if let share {
+            for index in 0..<count { share.drop(&states[(first + index) % Self.maximumStates]) }
+        }
         first = 0
         count = 0
         end = 0
@@ -175,9 +203,17 @@ final class GesNetworkTopic {
         completed = added - min(Int64(unsent), added)
     }
 
+    // Lets every published state go.
+    func releaseStates() {
+        guard let share else { return }
+        clear()
+        share.release(&message)
+    }
+
     // Empties the ring and restarts the numbering, as for a new session.
     func reset() {
         clear()
+        share?.release(&message)
         next = 0
         added = 0
         completed = 0

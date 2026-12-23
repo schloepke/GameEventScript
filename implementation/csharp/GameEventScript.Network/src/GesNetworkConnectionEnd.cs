@@ -47,7 +47,7 @@ public sealed partial class GesNetworkConnection
     internal static long QueuedTransferBytes(int length) => 1 + GesNetworkWire.VarintSize64((ulong)length) + GesNetworkWire.HashBytes + length;
 
     // Whether the last published state of a latest topic is the record.
-    internal bool LastIs(int route, ReadOnlySpan<byte> record) => _hasLast[route] && record.SequenceEqual(_lastRecords[route].AsSpan(0, _lastLengths[route]));
+    internal bool LastIs(int route, ReadOnlySpan<byte> record) => _hasLast[route] && _lastStates[route] is { } last && record.SequenceEqual(last.Record);
 
     internal bool IsSubscribed(int route) => _topics[route]?.Subscribed == true;
 

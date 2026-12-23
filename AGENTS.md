@@ -461,6 +461,13 @@ view, models `GesBox`, `GesPoly` and `GesDisc`, and
 `conformance/fixtures/SchemaGeneration/geometry.gess` has goldens (`GeometryWire`, `GeometryModel`) and native tests in both
 ports.
 
+Connections send topic states from the `GesNetworkStateShare` of their server end (Swift `StateShare.swift`): a state is immutable, found
+again by its bytes and holds its deltas per base, so each is encoded once; a connection without a server end has a share that keeps
+nothing. Holds are counted by hand in both ports: every field that keeps a state takes it with `Put`/`Hold` and lets it go with
+`Drop`/`Release`, and a closed session releases all. Debug builds assert that no pooled state is used. Nothing per client may enter a state or
+delta; the mode byte stays in the message. `GesNetworkTopicSharingTests` (Swift `NetworkTopicSharingTests`, in Conformance) compare the
+packets with checked-in digests, which change only with the wire format.
+
 `trim text from client` of a network and `untrimmed` of a Text (specs/Network.md#trimmed-text, specs/Schemas.md#untrimmed-text) are
 contextual words in hashes and layouts only; they change no encoding. White space is the one list of specs/Semantics/Text.md#white-space
 (C# `GesDataConstruction.IsWhitespace`, Swift `GesTextSplit.whitespace`, TypeScript in `encode.ts`), never a platform's trim.
@@ -823,7 +830,7 @@ native Swift compilation, checks the performance scenarios for correctness witho
 measuring them, and runs the native Conformance, SwiftBridge and CLI tests. The
 Syntax, SwiftBridge, Generator and CLI packages build and test in Debug, which
 compiles several times faster; the Conformance package and its adapter stay in
-Release (only `CompilerStackDepthTests` also runs in Debug, whose frames are larger),
+Release (only `CompilerStackDepthTests`, whose frames are larger in Debug, and `NetworkTopicSharingTests` also run in Debug),
 and the comparison scripts use the Debug `ges`. Its `packages` part (Debug
 packages, CLI and the cross-port checks of both CLIs) and `conformance` part (Release
 adapter, corpus and adapter-based cross-port checks) run as the parallel Swift CI jobs

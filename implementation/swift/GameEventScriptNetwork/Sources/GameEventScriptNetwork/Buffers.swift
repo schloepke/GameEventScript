@@ -405,11 +405,17 @@ final class GesNetworkRanges {
 }
 
 // The message of a latest route being sent and the newer one waiting in its place. On a datagram transport the
-// current message stays after it is sent once, so its lost ranges can be resent until a newer message replaces it.
+// current message stays after it is sent once, so its lost ranges can be resent until a newer message replaces it. A send
+// route's slot copies the payloads, a topic's refers to the published states.
 final class GesNetworkLatestSlot {
     private let datagram: Bool
     private var current: [UInt8] = []
     private var waiting: [UInt8] = []
+    private(set) var currentState: GesNetworkTopicState?
+    private var waitingState: GesNetworkTopicState?
+
+    // The states of a topic; nil for a send route.
+    var share: GesNetworkStateShare?
 
     var currentLength = 0
     var hasCurrent = false
@@ -424,8 +430,9 @@ final class GesNetworkLatestSlot {
     var sent = false
     let lost = GesNetworkRanges()
 
-    init(datagram: Bool) {
+    init(datagram: Bool, share: GesNetworkStateShare?) {
         self.datagram = datagram
+        self.share = share
     }
 
     // Whether the current message has fragments to send, new or lost.
@@ -448,32 +455,49 @@ final class GesNetworkLatestSlot {
     // resumed session sends again.
     private var resendable = false
 
-    // Calls the body with the current message's bytes.
+    // Calls the body with the current message's bytes; a topic's message is its current state.
     func withCurrent<Result>(_ body: (UnsafeRawBufferPointer) -> Result) -> Result {
         let length = currentLength
         return current.withUnsafeBytes { body(UnsafeRawBufferPointer(rebasing: $0[0..<length])) }
     }
 
     func set(_ payload: UnsafeRawBufferPointer, member: Bool = false, barrier: Int64 = 0) {
+        if queue(payload.count, member, barrier) { Self.copy(payload, into: &waiting) } else { Self.copy(payload, into: &current) }
+    }
+
+    func set(_ state: GesNetworkTopicState, member: Bool = false, barrier: Int64 = 0) {
+        if queue(state.length, member, barrier) { share!.put(&waitingState, state) } else { share!.put(&currentState, state) }
+    }
+
+    // Makes room for a new message: true when it waits behind the one being sent, false when it is the current one.
+    private func queue(_ length: Int, _ member: Bool, _ barrier: Int64) -> Bool {
+        lost.clear()
         if hasCurrent && started && !sent {
             waitingBarrier = barrier
-            Self.copy(payload, into: &waiting)
-            waitingLength = payload.count
+            waitingLength = length
             waitingMember = member || (hasWaiting && waitingMember)
             hasWaiting = true
-            lost.clear()
-            return
+            return true
         }
-        Self.copy(payload, into: &current)
         resendable = false
         currentMember = member || (hasCurrent && !started && currentMember)
         self.barrier = barrier
-        currentLength = payload.count
+        currentLength = length
         hasCurrent = true
         started = false
         sent = false
         offset = 0
-        lost.clear()
+        return false
+    }
+
+    // Moves the waiting message into the place of the current one.
+    private func takeWaiting() {
+        swap(&current, &waiting)
+        share?.drop(&currentState)
+        swap(&currentState, &waitingState)
+        currentLength = waitingLength
+        barrier = waitingBarrier
+        hasWaiting = false
     }
 
     // Ends the current message once every fragment is sent and moves the waiting one in its place. On a datagram
@@ -483,11 +507,8 @@ final class GesNetworkLatestSlot {
         offset = 0
         hasSent = true
         if hasWaiting {
-            swap(&current, &waiting)
-            currentLength = waitingLength
+            takeWaiting()
             currentMember = waitingMember
-            barrier = waitingBarrier
-            hasWaiting = false
             lost.clear()
             return
         }
@@ -517,16 +538,15 @@ final class GesNetworkLatestSlot {
         resendable = false
         offset = 0
         lost.clear()
+        share?.drop(&currentState)
+        share?.drop(&waitingState)
     }
 
     // A resumed session (specs/Network.md#resuming): the newest state, sent or not, is sent again in full under a restarted
     // numbering, since the drop may have lost it; no state is a tick member any longer.
     func resume() {
         if hasWaiting {
-            swap(&current, &waiting)
-            currentLength = waitingLength
-            barrier = waitingBarrier
-            hasWaiting = false
+            takeWaiting()
             hasCurrent = true
         } else if resendable {
             hasCurrent = true
@@ -555,9 +575,13 @@ final class GesNetworkLatestSlot {
         var member = hasWaiting && waitingMember
         hasWaiting = false
         waitingMember = false
+        share?.drop(&waitingState)
         if started { return member }
         member = member || (hasCurrent && currentMember)
-        if hasCurrent { resendable = false }
+        if hasCurrent {
+            resendable = false
+            share?.drop(&currentState)
+        }
         hasCurrent = false
         currentMember = false
         return member

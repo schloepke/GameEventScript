@@ -216,7 +216,8 @@ extension GesNetworkConnection {
     }
 
     // Writes fragments of a latest route's current message and of the newer one that then takes its place. A topic
-    // state is encoded when its first fragment is written and numbered only when that fragment fits.
+    // state is encoded when its first fragment is written, unless not even its first byte fits, and numbered only when that
+    // fragment fits.
     private func writeLatest(_ route: Int, _ slot: GesNetworkLatestSlot, _ packet: UnsafeMutableRawBufferPointer, _ position: Int, _ limit: Int) -> Int {
         let topic = topics[route]
         var position = position
@@ -227,32 +228,43 @@ extension GesNetworkConnection {
             let next: Int
             let length: Int
             if let topic {
-                if !slot.started {
-                    topic.messageLength = slot.withCurrent { encodeState(topic, $0, slot.nextId, member: slot.currentMember) }
-                    if topic.message.baseAddress == nil { topic.message = .allocate(byteCount: topic.scratch.count, alignment: 8) }
-                    topic.message.baseAddress!.copyMemory(from: topic.scratch.baseAddress!, byteCount: topic.messageLength)
-                }
-                length = topic.messageLength
-                next = Self.writeFrame(packet, position, limit, UInt32(route) + 1, id, offset, UnsafeRawBufferPointer(rebasing: topic.message[0..<length]), &chunk)
+                if !slot.started && !encodeState(topic, slot, route, limit - position) { break }
+                length = topic.message.length
+                next = Self.writeFrame(packet, position, limit, UInt32(route) + 1, id, offset, length, topic.message, &chunk)
             } else {
                 length = slot.currentLength
                 next = slot.withCurrent { Self.writeFrame(packet, position, limit, UInt32(route) + 1, id, offset, $0, &chunk) }
             }
             if next < 0 { break }
             position = next
-            if !slot.started {
-                slot.started = true
-                slot.id = slot.nextId
-                slot.nextId &+= 1
-                if let topic { slot.withCurrent { topic.add($0, baselineLimit, slot.id) } }
-            }
+            if !slot.started { startLatest(topic, slot) }
             slot.offset += chunk
             if slot.offset < length { break }
-            topic?.markSent(sentCount)
+            if let topic {
+                topic.markSent(sentCount)
+                topic.share!.release(&topic.message)
+            }
             if slot.currentMember { completeMember(route, slot.id) }
             slot.complete()
         }
         return position
+    }
+
+    // Makes the message of a topic's unstarted current state; false, without encoding, when no byte of it fits the room.
+    func encodeState(_ topic: GesNetworkTopic, _ slot: GesNetworkLatestSlot, _ route: Int, _ room: Int) -> Bool {
+        // The channel, the number, one byte each for the offset, total and length, and the first byte.
+        if room < Wire.varintSize(UInt32(route) + 1) + 6 { return false }
+        topic.share!.release(&topic.message)
+        topic.message = topic.encode(slot.currentState!, acknowledged, slot.nextId, slot.currentMember ? Wire.tickMember : 0)
+        return true
+    }
+
+    // Numbers a latest message whose first fragment is written; a topic's state enters its ring.
+    func startLatest(_ topic: GesNetworkTopic?, _ slot: GesNetworkLatestSlot) {
+        slot.started = true
+        slot.id = slot.nextId
+        slot.nextId &+= 1
+        topic?.add(slot.currentState!, baselineLimit, slot.id)
     }
 
     // Writes the largest fragment of a message at its offset that fits; -1 when none fits.
@@ -281,8 +293,51 @@ extension GesNetworkConnection {
         _ message: UnsafeRawBufferPointer,
         _ chunk: inout Int
     ) -> Int {
+        let position = writeFrameHead(packet, position, limit, channel, id, offset, end, message.count, &chunk)
+        if position < 0 { return -1 }
+        if chunk > 0 { (packet.baseAddress! + position).copyMemory(from: message.baseAddress! + offset, byteCount: chunk) }
+        return position + chunk
+    }
+
+    // Writes the largest fragment of a topic message, its mode byte and the body behind it; -1 when none fits.
+    static func writeFrame(
+        _ packet: UnsafeMutableRawBufferPointer,
+        _ position: Int,
+        _ limit: Int,
+        _ channel: UInt32,
+        _ id: UInt16,
+        _ offset: Int,
+        _ end: Int,
+        _ message: GesNetworkStateMessage,
+        _ chunk: inout Int
+    ) -> Int {
+        let position = writeFrameHead(packet, position, limit, channel, id, offset, end, message.length, &chunk)
+        if position < 0 { return -1 }
+        if chunk == 0 { return position }
+        let target = packet.baseAddress! + position
+        let body = message.body
+        if offset > 0 {
+            target.copyMemory(from: body.baseAddress! + offset - 1, byteCount: chunk)
+            return position + chunk
+        }
+        packet[position] = message.mode
+        if chunk > 1 { (target + 1).copyMemory(from: body.baseAddress!, byteCount: chunk - 1) }
+        return position + chunk
+    }
+
+    // Writes the head of the largest fragment that fits, whose bytes the caller writes behind it; -1 when none fits.
+    private static func writeFrameHead(
+        _ packet: UnsafeMutableRawBufferPointer,
+        _ position: Int,
+        _ limit: Int,
+        _ channel: UInt32,
+        _ id: UInt16,
+        _ offset: Int,
+        _ end: Int,
+        _ total: Int,
+        _ chunk: inout Int
+    ) -> Int {
         chunk = 0
-        let total = message.count
         let space = limit - position - Wire.varintSize(channel) - 2 - Wire.varintSize(UInt32(offset)) - Wire.varintSize(UInt32(total))
         if space < 1 { return -1 }
         let remaining = end - offset
@@ -293,9 +348,7 @@ extension GesNetworkConnection {
         Wire.writeUInt16(packet, position, id)
         position = Wire.writeVarint(packet, position + 2, UInt32(offset))
         position = Wire.writeVarint(packet, position, UInt32(total))
-        position = Wire.writeVarint(packet, position, UInt32(length))
-        if length > 0 { (packet.baseAddress! + position).copyMemory(from: message.baseAddress! + offset, byteCount: length) }
         chunk = length
-        return position + length
+        return Wire.writeVarint(packet, position, UInt32(length))
     }
 }

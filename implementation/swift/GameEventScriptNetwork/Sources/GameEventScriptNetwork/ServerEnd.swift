@@ -149,7 +149,16 @@ public final class GesNetworkServerEnd {
         keptLengths[route] = payload.count
         hasKept[route] = true
         if tickOpen && checker.isLatest(route) { members[route] = true }
-        for client in clients where !client.merged { status = Self.merge(status, client.connection.publish(route: route, payload: payload)) }
+        var state: GesNetworkTopicState?
+        for client in clients where !client.merged {
+            // An acceptor may bind its connections to a network of its own.
+            if client.connection.network !== network {
+                status = Self.merge(status, client.connection.publish(route: route, payload: payload))
+            } else {
+                status = Self.merge(status, client.connection.publish(route, payload, &state))
+            }
+        }
+        if let state { states.release(state) }
         return after(status)
     }
 
@@ -168,6 +177,15 @@ public final class GesNetworkServerEnd {
 
     // The owner entry tables and push rounds all clients' connections share.
     private let share = GesNetworkOwnerShare()
+
+    // The published states all clients' connections share, which are encoded once per state and base.
+    private(set) var states = GesNetworkStateShare(keeps: true)
+
+    // Off, each connection encodes for itself, as the tests compare; set before the first client.
+    var sharesStates: Bool {
+        get { states.keeps }
+        set { states = GesNetworkStateShare(keeps: newValue) }
+    }
 
     // Hands store changes to the connections of all clients at once; one a push closes leaves the end at the next poll.
     private final class ClientsListener: GesStoreListener {
@@ -499,6 +517,7 @@ public final class GesNetworkServerEnd {
                 let client = Client(id: nextId, link: link)
                 client.connection.keySource = keys
                 client.connection.ownerShare = share
+                if client.connection.network === network { client.connection.shareStates(states) }
                 for feed in leaseFeeds { client.connection.addLeases(feed, 0) }
                 nextId += 1
                 clients.append(client)
@@ -540,6 +559,7 @@ public final class GesNetworkServerEnd {
                 try client.link?.transmit()
                 client.link?.close()
             }
+            if clients.isEmpty { states.clear() }
             if received { try handler(GesNetworkEndEvent(.received, client: -1, security: .none)) }
             for client in clients { try client.link?.transmit() }
             transmitDue = false

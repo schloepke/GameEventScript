@@ -660,7 +660,7 @@ extension GesNetworkConnection {
             var chunk = 0
             let next: Int
             if let topic {
-                next = Self.writeFrame(packet, position, limit, channel, id, offset, end, UnsafeRawBufferPointer(rebasing: topic.message[0..<topic.messageLength]), &chunk)
+                next = Self.writeFrame(packet, position, limit, channel, id, offset, end, topic.message, &chunk)
             } else {
                 next = slot.withCurrent { Self.writeFrame(packet, position, limit, channel, id, offset, end, $0, &chunk) }
             }
@@ -677,25 +677,16 @@ extension GesNetworkConnection {
             let next: Int
             let length: Int
             if let topic {
-                if !slot.started {
-                    topic.messageLength = slot.withCurrent { encodeState(topic, $0, slot.nextId, member: slot.currentMember) }
-                    if topic.message.baseAddress == nil { topic.message = .allocate(byteCount: topic.scratch.count, alignment: 8) }
-                    topic.message.baseAddress!.copyMemory(from: topic.scratch.baseAddress!, byteCount: topic.messageLength)
-                }
-                length = topic.messageLength
-                next = Self.writeFrame(packet, position, limit, channel, id, offset, length, UnsafeRawBufferPointer(rebasing: topic.message[0..<length]), &chunk)
+                if !slot.started && !encodeState(topic, slot, route, limit - position) { break }
+                length = topic.message.length
+                next = Self.writeFrame(packet, position, limit, channel, id, offset, length, topic.message, &chunk)
             } else {
                 length = slot.currentLength
                 next = slot.withCurrent { Self.writeFrame(packet, position, limit, channel, id, offset, length, $0, &chunk) }
             }
             if next < 0 { break }
             position = next
-            if !slot.started {
-                slot.started = true
-                slot.id = slot.nextId
-                slot.nextId &+= 1
-                if let topic { slot.withCurrent { topic.add($0, baselineLimit, slot.id) } }
-            }
+            if !slot.started { startLatest(topic, slot) }
             recordFragment(lane, Int64(slot.id), offset, chunk)
             slot.offset += chunk
             if slot.offset < length { break }

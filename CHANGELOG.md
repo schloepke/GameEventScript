@@ -36,6 +36,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and half in Swift. A new key costs a tenth of the time or less in C# from 64 entries on and about a fifth less in Swift. `|`, `&` and
   `-` whose result is one of the two Maps, as with an empty Map or keys already there, give that Map without allocating. Results
   are unchanged.
+- A server end encodes a published topic state once for all clients that need the same bytes instead of once per client, in both
+  runtimes, whether the application publishes through the end or through each client's connection. With 64 clients that confirmed the
+  same state, publishing and sending a record of 8 KiB of which 5 percent changed takes about a fortieth of the time and the end keeps
+  one copy of a state instead of one per client. States that differ per client cost what they did; the bytes on the wire are unchanged.
+  Two connections of one server end must not be driven in parallel (specs/Network.md#ends), which they now share memory for.
+- A topic state that finds no room in a packet is no longer encoded for nothing, on client ends and single connections too.
 
 ### Added
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):

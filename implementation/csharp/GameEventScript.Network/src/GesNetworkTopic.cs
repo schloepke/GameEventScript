@@ -7,7 +7,8 @@ using GameEventScript.Api;
 namespace GameEventScript.Network;
 
 // The states of one topic in one direction: their numbers and the ring of recent full records. Both sides apply the
-// same ring rule, so the receiver's ring holds every state from a base on that the sender's ring holds.
+// same ring rule, so the receiver's ring holds every state from a base on that the sender's ring holds. The receiver's ring
+// copies the records; the sender's refers to the published states, which the connections of a server end share.
 internal sealed class GesNetworkTopic
 {
     internal const int MaximumStates = 32;
@@ -21,21 +22,27 @@ internal sealed class GesNetworkTopic
     private readonly long[] _packets = new long[MaximumStates];
     // Whether the receiver confirmed the state; datagram transports confirm through it.
     private readonly bool[] _confirmed = new bool[MaximumStates];
+    private readonly GesNetworkTopicState?[] _states;
     private byte[] _bytes = [];
     private int _end;
     private int _first;
     private int _count;
     private long _held;
 
-    internal GesNetworkTopic(GesBoundSchema schema, bool subscribed)
+    internal GesNetworkTopic(GesBoundSchema schema, bool subscribed, GesNetworkStateShare? share)
     {
         Schema = schema;
         Subscribed = subscribed;
+        Share = share;
         _maxRecord = (int)schema.MaxByteCount;
-        Scratch = new byte[_maxRecord + 1];
+        _states = share is null ? [] : new GesNetworkTopicState?[MaximumStates];
+        Scratch = share is null ? new byte[_maxRecord] : [];
     }
 
     internal GesBoundSchema Schema { get; }
+
+    // The states of a topic this side publishes; null for a topic it receives.
+    internal GesNetworkStateShare? Share { get; set; }
 
     // Whether the server's host subscribed the client to this topic; a client's own topics always are.
     internal bool Subscribed;
@@ -47,36 +54,63 @@ internal sealed class GesNetworkTopic
     private long _added;
     private long _completed;
 
-    // The message being encoded or decoded: the mode byte and up to one record.
+    // The record being decoded from a received delta.
     internal byte[] Scratch { get; }
 
-    // The message of the latest state being sent and its length.
-    internal byte[]? Message;
-    internal int MessageLength;
+    // The message of the latest state being sent; on a datagram transport it stays for the fragments to resend.
+    internal GesNetworkStateMessage Message;
 
-    // Adds a state with its number and full record; older states leave while the ring would exceed its limits.
+    // The message of a new state with its number: the delta to the newest confirmed state when it is shorter than the full
+    // record, else the full record. The caller releases it.
+    internal GesNetworkStateMessage Encode(GesNetworkTopicState state, long acknowledged, ushort number, byte flag)
+    {
+        var slot = Newest(acknowledged);
+        var distance = slot < 0 ? 0 : (ushort)(number - _numbers[slot]);
+        return Share!.Encode(Schema, state, distance == 0 ? null : _states[slot], distance, flag);
+    }
+
+    // Adds a received state with its number and full record.
     internal void Add(ReadOnlySpan<byte> record, long limit, ushort number)
     {
-        while (_count > 0 && (_count + 1 > MaximumStates || _held + record.Length > limit))
+        Evict(record.Length, limit);
+        if (_count == 0) _end = 0;
+        if (_bytes.Length - _end < record.Length) MakeRoom(record.Length, limit);
+        record.CopyTo(_bytes.AsSpan(_end));
+        _offsets[Append(record.Length, number)] = _end;
+        _end += record.Length;
+    }
+
+    // Adds a published state with its number; the ring holds it.
+    internal void Add(GesNetworkTopicState state, long limit, ushort number)
+    {
+        Evict(state.Length, limit);
+        GesNetworkStateShare.Hold(state);
+        _states[Append(state.Length, number)] = state;
+    }
+
+    // Older states leave while the ring would exceed its limits with one of the length.
+    private void Evict(int length, long limit)
+    {
+        while (_count > 0 && (_count + 1 > MaximumStates || _held + length > limit))
         {
             _held -= _lengths[_first];
+            Share?.Drop(ref _states[_first]);
             _first = (_first + 1) % MaximumStates;
             _count--;
         }
+    }
 
-        if (_count == 0) _end = 0;
-        if (_bytes.Length - _end < record.Length) MakeRoom(record.Length, limit);
+    private int Append(int length, ushort number)
+    {
         var slot = (_first + _count) % MaximumStates;
-        record.CopyTo(_bytes.AsSpan(_end));
-        _offsets[slot] = _end;
-        _lengths[slot] = record.Length;
+        _lengths[slot] = length;
         _numbers[slot] = number;
         _packets[slot] = -1;
         _confirmed[slot] = false;
-        _end += record.Length;
-        _held += record.Length;
+        _held += length;
         _count++;
         _added++;
+        return slot;
     }
 
     // Moves the held records to the start and grows the storage up to the most the ring can hold.
@@ -129,24 +163,21 @@ internal sealed class GesNetworkTopic
         }
     }
 
-    // Finds the newest confirmed state: confirmed directly or carried completely by a packet up to the acknowledged one.
-    // Returns the distance of its number to the given number of the new state, or 0 when none is confirmed.
-    internal int Base(long acknowledged, ushort number, out ReadOnlySpan<byte> record)
+    // The slot of the newest confirmed state, confirmed directly or carried completely by a packet up to the acknowledged one;
+    // -1 when none is confirmed.
+    private int Newest(long acknowledged)
     {
         for (var index = _count - 1; index >= 0; index--)
         {
             var slot = (_first + index) % MaximumStates;
             var packet = _packets[slot];
-            if (!_confirmed[slot] && (packet < 0 || packet > acknowledged)) continue;
-            record = _bytes.AsSpan(_offsets[slot], _lengths[slot]);
-            return (ushort)(number - _numbers[slot]);
+            if (_confirmed[slot] || (packet >= 0 && packet <= acknowledged)) return slot;
         }
 
-        record = default;
-        return 0;
+        return -1;
     }
 
-    // Finds the held state with the number; false when the ring does not hold it.
+    // Finds the held received state with the number; false when the ring does not hold it.
     internal bool Find(ushort number, out ReadOnlySpan<byte> record)
     {
         for (var index = _count - 1; index >= 0; index--)
@@ -164,6 +195,8 @@ internal sealed class GesNetworkTopic
     // Empties the ring; the numbering continues.
     internal void Clear()
     {
+        if (Share is { } share)
+            for (var index = 0; index < _count; index++) share.Drop(ref _states[(_first + index) % MaximumStates]);
         _first = _count = _end = 0;
         _held = 0;
     }
@@ -183,10 +216,19 @@ internal sealed class GesNetworkTopic
         _completed = _added - Math.Min(unsent, _added);
     }
 
+    // Lets every published state go.
+    internal void ReleaseStates()
+    {
+        if (Share is null) return;
+        Clear();
+        Share.Release(ref Message);
+    }
+
     // Empties the ring and restarts the numbering, as for a new session.
     internal void Reset()
     {
         Clear();
+        Share?.Release(ref Message);
         Next = 0;
         _added = _completed = 0;
     }

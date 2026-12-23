@@ -2455,7 +2455,9 @@ polled.
 **Isolation.** An end belongs to one caller at a time, like a Host, and is not
 thread-affine. Swift ends are not `Sendable`; `poll` takes a non-escaping closure, which
 inherits the caller's isolation, so an end lives inside a `@MainActor` type or any actor
-and its handler reads that actor's state directly. C#
+and its handler reads that actor's state directly. The connections of a server end belong to it: they share the
+states they publish and what they encode, so nobody may drive two connections of one end in parallel, not even through
+their own API. Connections of different ends share nothing. C#
 `Poll<THandler>(ref THandler handler)` calls a struct handler without allocating; a class
 handler works through the same interface.
 

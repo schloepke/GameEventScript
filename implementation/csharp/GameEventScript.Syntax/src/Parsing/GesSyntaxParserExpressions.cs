@@ -132,6 +132,7 @@ internal sealed partial class GesSyntaxParser
         _tree.StartNodeAt(start, GesSyntaxNodeKind.GuardedChoiceExpression);
         _tree.StartNodeAt(start, GesSyntaxNodeKind.ChoiceBranch);
         Advance();
+        SkipNewLines();
         var depth = Deepest(expression.Depth, ParseImplicationExpression().Depth);
         _tree.FinishNode();
 

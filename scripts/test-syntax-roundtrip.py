@@ -66,6 +66,8 @@ SYNTHETIC = [
     "on Start(a, c) { let x be a has value + 1 }",
     "on Start(a, c) { let x be a²² }",
     "on Start(a, c) { let x be a² ^ c }",
+    # A line break after `when` belongs to the choice, not to its condition.
+    "on Start(a, b) { let x be 1 when\na <= 0, or 2 when\nb > a + 1,\notherwise\nb * 2 }",
     # A unary intrinsic with a parenthesized operand is a power base; a prefix operation without one takes no power.
     "on Start(a, c) { let x be floor(a) ^ 2; let y be floor (a)²; let z be -√(a) ^ c ^ 2; let w be round half even(a) ^ 2 * c }",
     "on Start(a, c) { let x be floor a ^ 2; let y be 2 ^ floor(a) ^ c; let z be wrap degree\n(a)³; let w be hypot(a, c) ^ 2 }",

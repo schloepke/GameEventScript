@@ -14,6 +14,16 @@
         return leftBytes.elementsEqual(rightBytes)
     }
 
+    /// Whether two texts share their storage or are the same few bytes held in place, which makes them equal; false says nothing.
+    @inlinable @inline(__always)
+    public static func sameStorage(_ left: String, _ right: String) -> Bool {
+        #if _pointerBitWidth(_64)
+            return unsafeBitCast(left, to: (UInt64, UInt64).self) == unsafeBitCast(right, to: (UInt64, UInt64).self)
+        #else
+            return scalarEqual(left, right)
+        #endif
+    }
+
     /// Orders text lexicographically by Unicode scalar value.
     public static func scalarLess(_ left: String, _ right: String) -> Bool {
         scalarCompare(left, right) < 0
@@ -26,6 +36,12 @@
         let rightBytes = right.utf8
         if let contiguous = leftBytes.withContiguousStorageIfAvailable({ l in rightBytes.withContiguousStorageIfAvailable { r in compare(l, r) } }), let order = contiguous { return order }
         return Array(leftBytes).withUnsafeBufferPointer { l in Array(rightBytes).withUnsafeBufferPointer { r in compare(l, r) } }
+    }
+
+    /// Compares a text with the UTF-8 bytes of another, as ``scalarCompare(_:_:)`` does.
+    public static func compare(_ left: String, _ right: UnsafeBufferPointer<UInt8>) -> Int {
+        if let order = left.utf8.withContiguousStorageIfAvailable({ compare($0, right) }) { return order }
+        return Array(left.utf8).withUnsafeBufferPointer { compare($0, right) }
     }
 
     /// Compares the UTF-8 bytes of two texts, as ``scalarCompare(_:_:)`` does.

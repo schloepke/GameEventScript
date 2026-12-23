@@ -40,7 +40,14 @@ final class GesLinkedProgram {
     private var dataPositions: [UInt32: [Int]?] = [:]
     private var typeReferences: [GesValueObject<GesTypeReference>?] = []
 
-    deinit { code.deallocate() }
+    /// Per instruction, where the member or key it reads was found last in a Map or Record that holds its fields
+    /// (`GesValueMap.indexOfKey(_:_:)`). Like the caches above it belongs to this host's use of the Program.
+    let keyPlaces: UnsafeMutablePointer<UInt16>
+
+    deinit {
+        code.deallocate()
+        keyPlaces.deallocate()
+    }
 
     /// Argument positions of a constant data-construction type and label list, resolved on first use;
     /// nil when the shape is invalid and construction yields Nothing.
@@ -158,6 +165,8 @@ final class GesLinkedProgram {
         tagValues = textValues.map(GesValue.tag(constant:))
         mapLayouts = .init(repeating: nil, count: program.uint16IndexLists.count)
         code = GesInstructionStore(program.code.instructions)
+        keyPlaces = .allocate(capacity: Swift.max(code.count, 1))
+        keyPlaces.initialize(repeating: 0, count: Swift.max(code.count, 1))
         // Handlers whose entries share one group array (as the Program reader produces) share one resolved copy.
         var resolvedAlternatives: [UnsafeRawPointer: [[GesTagName]]] = [:]
 
@@ -276,6 +285,8 @@ final class GesLinkedProgram {
 final class GesMapLayout {
     let inputCount: Int
     let keys: [String]
+    /// The words of the keys, or nil when a key is no packed name.
+    let shared: GesMapKeys?
     /// Input (staged) position supplying each canonical entry.
     let sources: [Int]
 
@@ -283,6 +294,7 @@ final class GesMapLayout {
         inputCount = inputKeys.count
         let canonical = GesValueMap(inputKeys.enumerated().map { GesMapEntry(key: $0.element, value: .integer(Int64($0.offset))) })
         keys = canonical.keyStorage
+        shared = GesMapKeys(words: keys)
         sources = canonical.valueStorage.map { Int($0.integerValue!) }
     }
 }

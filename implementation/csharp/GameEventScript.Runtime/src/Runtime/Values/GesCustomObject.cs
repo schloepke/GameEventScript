@@ -24,6 +24,9 @@ internal sealed class GesCustomObject
 
     internal string TypeName { get; }
 
+    // The fields as they are held: a GesValueMap or a GesLazyRecord.
+    internal object Fields => _fields;
+
     internal GesValueMap Map => _fields as GesValueMap ?? ((GesLazyRecord)_fields).Map;
 
     // The lazy form, also after its map is built, otherwise null.

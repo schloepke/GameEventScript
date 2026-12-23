@@ -23,6 +23,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   the time. Swift Texts and Map keys compare several bytes at a time, Map reads by Text, Tag or a constant key take up to
   half the time, and `contains` on a List copies no element. C# builds a message from texts with about a quarter less memory. Swift makes the text of a short Tag when
   it is read, which costs a few nanoseconds; behavior is unchanged.
+- Reads of Map entries and Record fields by name take less time in both runtimes: an instruction looks first where it found its last
+  key, and maps of one literal are searched by numbers instead of texts for Tags and constant names of up to ten characters. A
+  constant name costs the same in a Map of 4 and of 64 entries, up to half as much as before. Swift hosts find the handlers of a
+  message and answer `wants` 3 to 11 percent faster, and `in` on a Map takes about a third less time for a Tag.
 
 ### Added
 - `GesTagName` in both runtimes, a tag name checked once for native code that uses it again and again (specs/PublicApi.md#tag-names):
@@ -32,6 +36,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ### Fixed
 - C#: `emit` and `publish` of an existing Message value with a `with` clause replace the message's tags, as specified and as in
   Swift; they were added to them.
+- Swift: a constant key that starts with `@`, such as `map["@id"]`, gives `nothing` on a Map that has such a Text key, as specified and
+  as in C# and for a key in a variable; it gave the entry.
 
 ## [0.7.0] — 2026-12-21
 

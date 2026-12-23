@@ -18,6 +18,6 @@ internal partial class GesVirtualMachine
 
         var values = new GesValue[layout.Keys.Length];
         for (var i = 0; i < values.Length; i++) values[i] = RegisterStaged((ushort)layout.Sources[i]);
-        SetMap(destinationRegister, new GesValueMap(layout.Keys, values));
+        SetMap(destinationRegister, new GesValueMap(layout.Keys, values, layout.Shared));
     }
 }

@@ -159,7 +159,7 @@ enum GesStatePlaces {
             target = created(schema)
         }
 
-        guard let fields = target.asMap, fields.handleStorage.isEmpty else { return rejected(storage, .fieldRule) }
+        guard let fields = target.asMap, !fields.hasHandleKeys else { return rejected(storage, .fieldRule) }
         let field = field(schema, path.step(position).name)!
         var value = held(schema, field, fields)
         if !write(storage, field, &value, path, position, verb, operand) { return false }

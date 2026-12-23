@@ -36,6 +36,86 @@ public sealed class GesDispatchBenchmarkTests
         MeasureAll(true);
     }
 
+    // Reading by name in a handler: a constant name of one Map and of Maps that hold it at different places in turn, and the
+    // keys of a List as Texts and as Tags. A read allocates nothing, so wide Maps cost the bytes of narrow ones.
+    [TestMethod]
+    [TestCategory("Performance")]
+    [TestCategory("Allocation")]
+    public void ReadByName()
+    {
+        MeasureReads(false);
+        Thread.Sleep(300);
+        MeasureReads(true);
+    }
+
+    private static void MeasureReads(bool print)
+    {
+        foreach (var (row, read) in new[]
+                 {
+                     ("constant name", ":Range(1, 992)[:sum index => map.speed]"),
+                     ("constant name, two layouts in turn", ":Range(1, 62)[:sum index => maps[:sum each => each.speed]]"),
+                     ("Texts in turn", ":Range(1, 124)[:sum index => texts[:sum key => map[key]]]"),
+                     ("Tags in turn", ":Range(1, 124)[:sum index => tags[:sum key => map[key]]]"),
+                 })
+        {
+            var narrow = MeasureRead(row, read, 4, print);
+            Assert.AreEqual(narrow, MeasureRead(row, read, 64, print), row);
+        }
+    }
+
+    private static long MeasureRead(string row, string read, int width, bool print)
+    {
+        var keys = Enumerable.Range(0, width - 1).Select(index => $"k{index}").Append("speed").ToArray();
+        var literal = "[" + string.Join(", ", keys.Select(key => key + ": 1")) + "]";
+        var other = "[" + string.Join(", ", keys.Select(key => (key == "speed" ? key : "z" + key) + ": 1")) + "]";
+        var asked = Enumerable.Range(0, 8).Select(index => keys[index * width / 8]).ToArray();
+        var host = GameEventScriptHost.CreateBuilder().WithRuntimeLimits(new GesRuntimeLimits { MaxExecutionSteps = 0, MaxLoopIterations = 0 }).Build();
+        host.Load(new GesProgramBuilder().AddScript($$"""
+            module bench
+            on Make {
+              let map be {{literal}}
+              let other be {{other}}
+              emit Made(map: map, maps: [map, other, map, other, map, other, map, other, map, other, map, other, map, other, map, other])
+            }
+            on Go(texts, tags, map, maps) { if {{read}} < 0 { emit Out(value: 0) } }
+            """).Compile());
+        // The Maps of the literals are made once, outside the measured handler.
+        var made = new MadeHandler();
+        host.SubscribeMessageName("Made", made);
+        Assert.AreEqual(GesStartState.Ready, host.Start().State);
+        Assert.IsTrue(host.Receive(GameEventScriptMessage.Create("Make")));
+        host.RunToCompletion();
+        var message = GameEventScriptMessage.Create("Go", [
+            new GesMessageArgument("texts", GesValue.GesList(asked.Select(GesValue.GesText).ToArray())),
+            new GesMessageArgument("tags", GesValue.GesList(asked.Select(GesValue.GesTag).ToArray())),
+            .. made.Arguments,
+        ]);
+
+        void Run()
+        {
+            if (!host.Receive(message) || host.RunToCompletion().ProcessedMessages != 1) Assert.Fail(row);
+        }
+
+        for (var warmup = 0; warmup < 200; warmup++) Run();
+        var best = long.MaxValue;
+        for (var sample = 0; sample < 100; sample++)
+        {
+            var start = Stopwatch.GetTimestamp();
+            Run();
+            best = Math.Min(best, Stopwatch.GetTimestamp() - start);
+        }
+
+        if (print) Console.WriteLine($"{width} keys, {row}: {best * 1e9 / Stopwatch.Frequency / 992:0.0} ns per read with its loop");
+        return AllocationMeasurement.MeasureBytes(Run);
+    }
+
+    private sealed class MadeHandler : IGesNativeMessageHandler
+    {
+        internal GesMessageArgument[] Arguments { get; private set; } = [];
+
+        public void Handle(GameEventScriptMessage message, GesContext context) => Arguments = message.Arguments.ToArray();
+    }
+
     private static void MeasureAll(bool print)
     {
         foreach (var (kind, tags) in new[] { ("short tags", ShortTags), ("long tags", LongTags) })

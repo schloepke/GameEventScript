@@ -17,6 +17,48 @@ struct GesMapEntry: Hashable {
     }
 }
 
+/// What a map knows of its keys beside their texts. Maps of one literal share it with their key array; it is immutable and equal
+/// for every host.
+final class GesMapKeys {
+    /// The handle keys after the Text keys.
+    let handles: [GesHandle]
+    /// The words of the keys, ascending like the keys, when all of them are packed names (GesNameWord); otherwise empty.
+    let words: ContiguousArray<UInt64>
+
+    init(handles: [GesHandle]) {
+        self.handles = handles
+        words = []
+    }
+
+    /// The words of the canonical keys of a layout; nil when a key is no packed name.
+    init?(words keys: [String]) {
+        var words = ContiguousArray<UInt64>()
+        words.reserveCapacity(keys.count)
+        for key in keys {
+            let word = GesNameWord.pack(key)
+            if word == GesNameWord.none { return nil }
+            words.append(word)
+        }
+        self.words = words
+        handles = []
+    }
+
+    /// The position of a packed name among the words, or -1.
+    func index(of word: UInt64) -> Int {
+        words.withUnsafeBufferPointer { words in
+            var low = 0
+            var high = words.count
+            while low < high {
+                let middle = (low &+ high) &>> 1
+                let other = words[middle]
+                if other == word { return middle }
+                if other < word { low = middle &+ 1 } else { high = middle }
+            }
+            return -1
+        }
+    }
+}
+
 /// An immutable map in ascending Unicode scalar key order with last-entry-wins duplicates. Handle keys follow every
 /// Text key, in handle order.
 public struct GesValueMap: Hashable {
@@ -24,11 +66,22 @@ public struct GesValueMap: Hashable {
     // one constant key layout share its key array. Handle keys follow the Text keys; keyStorage holds their text forms.
     let keyStorage: [String]
     let valueStorage: [GesValue]
-    // The handle keys after the first textCount Text keys; empty without handle keys.
-    let handleStorage: [GesHandle]
+    // The handle keys or the words of the Text keys, or nil. One reference for both: neither may grow every Map and Record
+    // payload, and no map with handle keys has words.
+    let shared: GesMapKeys?
 
-    // Derived rather than stored: handle keys must not grow every Map and Record payload.
-    var textCount: Int { keyStorage.count - handleStorage.count }
+    // The handle keys after the first textCount Text keys; empty without handle keys.
+    var handleStorage: [GesHandle] { shared?.handles ?? [] }
+
+    var hasHandleKeys: Bool {
+        guard let shared else { return false }
+        return !shared.handles.isEmpty
+    }
+
+    var textCount: Int {
+        guard let shared else { return keyStorage.count }
+        return keyStorage.count - shared.handles.count
+    }
 
     // Entries in canonical key order, the last input value of each duplicate key winning. Keys already in strictly ascending
     // scalar order, which one comparison per key detects, are taken as they are; others are sorted.
@@ -50,7 +103,7 @@ public struct GesValueMap: Hashable {
         } else {
             (keyStorage, valueStorage) = Self.sorted(keys, values, entries.count)
         }
-        handleStorage = []
+        shared = nil
     }
 
     // Parallel keys and values in canonical key order, the last value of each duplicate key winning; extra keys or values
@@ -73,7 +126,7 @@ public struct GesValueMap: Hashable {
         } else {
             (keyStorage, valueStorage) = Self.sorted(keys, values, count)
         }
-        handleStorage = []
+        shared = nil
     }
 
     // Sorts the first count keys through an array of their positions, not through entries, and keeps the last input value
@@ -103,14 +156,14 @@ public struct GesValueMap: Hashable {
     init(canonical entries: [GesMapEntry]) {
         keyStorage = entries.map(\.key)
         valueStorage = entries.map(\.value)
-        handleStorage = []
+        shared = nil
     }
 
     // Trusted canonical keys (shared layout) and values at the same positions.
-    init(canonicalKeys: [String], values: [GesValue]) {
+    init(canonicalKeys: [String], values: [GesValue], shared: GesMapKeys? = nil) {
         keyStorage = canonicalKeys
         valueStorage = values
-        handleStorage = []
+        self.shared = shared
     }
 
     // Trusted canonical keys with handle keys: unique Text keys in scalar order, then unique handles in handle order,
@@ -118,7 +171,7 @@ public struct GesValueMap: Hashable {
     init(canonicalKeys: [String], handles: [GesHandle], values: [GesValue]) {
         keyStorage = handles.isEmpty ? canonicalKeys : canonicalKeys + handles.map(\.description)
         valueStorage = values
-        handleStorage = handles
+        shared = handles.isEmpty ? nil : GesMapKeys(handles: handles)
     }
 
     // A map of Text and handle keys in any order; the last value of an equal key wins. Nil when a key is neither a
@@ -165,7 +218,7 @@ public struct GesValueMap: Hashable {
 
     var entries: [GesMapEntry] { zip(keyStorage, valueStorage).map { GesMapEntry(key: $0, value: $1) } }
 
-    var keys: [GesValue] { keyStorage.indices.map(keyValue(at:)) }
+    var keys: [GesValue] { hasHandleKeys ? keyStorage.indices.map(keyValue(at:)) : keyStorage.map(GesValue.text) }
 
     // The key at a position as a value: a Text or a handle.
     func keyValue(at index: Int) -> GesValue { index < textCount ? .text(keyStorage[index]) : .handle(handleStorage[index - textCount]) }
@@ -176,38 +229,102 @@ public struct GesValueMap: Hashable {
     public func get(_ key: String) -> GesValue? { indexOfKey(key).map { valueStorage[$0] } }
 
     /// Tests whether a scalar-exact key is present, including keys storing Nothing.
-    public func containsKey(_ key: String) -> Bool { get(key) != nil }
+    public func containsKey(_ key: String) -> Bool { indexOfKey(key) != nil }
+
+    // Whether the name of a packed Tag is a key.
+    func containsKey(packed word: UInt64) -> Bool {
+        if let index = indexOfPacked(word) { return index >= 0 }
+        return GesNameWord.withBytes(word) { indexOfKey(name: $0.bindMemory(to: UInt8.self)) } != nil
+    }
 
     /// Looks up a handle key by type and identity, ignoring its version; nil when absent.
     public func get(_ key: GesHandle) -> GesValue? { indexOfHandle(key).map { valueStorage[$0] } }
 
     // A map of the same keys with other values, in the order of the keys.
-    func withValues(_ values: [GesValue]) -> GesValueMap { GesValueMap(canonicalKeys: handleStorage.isEmpty ? keyStorage : Array(keyStorage[..<textCount]), handles: handleStorage, values: values) }
+    func withValues(_ values: [GesValue]) -> GesValueMap {
+        hasHandleKeys ? .init(canonicalKeys: Array(keyStorage[..<textCount]), handles: handleStorage, values: values) : .init(canonicalKeys: keyStorage, values: values, shared: shared)
+    }
 
-    // Looks up a Text key by its UTF-8 bytes, which are contiguous for every key of a Program.
-    func get(name bytes: UnsafeBufferPointer<UInt8>) -> GesValue? {
+    // Finds a Text key by its UTF-8 bytes, which are contiguous for every key of a Program.
+    func indexOfKey(name bytes: UnsafeBufferPointer<UInt8>) -> Int? {
         var low = 0
         var high = textCount
         while low < high {
             let middle = low + (high - low) / 2
-            guard let order = keyStorage[middle].utf8.withContiguousStorageIfAvailable({ GesText.compare($0, bytes) }) else { return get(String(decoding: bytes, as: UTF8.self)) }
-            if order == 0 { return valueStorage[middle] }
+            let order = GesText.compare(keyStorage[middle], bytes)
+            if order == 0 { return middle }
             if order < 0 { low = middle + 1 } else { high = middle }
         }
         return nil
     }
 
-    // The position of a Text key, or nil.
+    // The bit of a remembered place that says the instruction has not found two keys in a row there.
+    private static let doubtfulPlace: UInt16 = 0x8000
+
+    // The position of a Text key, or -1, for an instruction that reads Maps again and again. `place` is what the instruction
+    // remembers: one more than the position where it found its last key, 0 for none, with `doubtfulPlace` unless it found two
+    // keys in a row there. Only this map's own key at that position decides, so a place found in another map is no more than
+    // a guess: it refers to no map, keeps none alive and is never wrong. Maps of one literal and Records of one type hold the
+    // very Text of a constant key; another Text there is compared only without doubt, so keys that change with every read
+    // cost no comparison more than a plain search.
+    @inline(__always)
+    func indexOfKey(_ key: String, _ place: UnsafeMutablePointer<UInt16>) -> Int {
+        let last = place.pointee
+        let at = Int(last & ~Self.doubtfulPlace) - 1
+        if UInt(bitPattern: at) < UInt(bitPattern: textCount) && isKey(key, at, last) { return at }
+        let index = indexOfKey(key) ?? -1
+        remember(index, at, place)
+        return index
+    }
+
+    // The same for the one constant key of an instruction, whose place holds for no other key. A key with `@` names a meta
+    // member, which only handles have, and never gets a place; so a position with a handle key, whose stored text starts
+    // with `@`, needs no check of its own. `tag` gives the word of the key as a Tag, which the words of a map literal's keys
+    // find without comparing texts.
+    @inline(__always)
+    func indexOfConstantKey(_ key: String, _ place: UnsafeMutablePointer<UInt16>, tag: () -> UInt64) -> Int {
+        let last = place.pointee
+        let at = Int(last & ~Self.doubtfulPlace) - 1
+        if UInt(bitPattern: at) < UInt(bitPattern: keyStorage.count) && isKey(key, at, last) { return at }
+        return searchConstantKey(key, tag(), at, place)
+    }
+
+    private func searchConstantKey(_ key: String, _ tag: UInt64, _ last: Int, _ place: UnsafeMutablePointer<UInt16>) -> Int {
+        if key.utf8.first == UInt8(ascii: "@") { return -1 }
+        let index = indexOfPacked(tag) ?? indexOfKey(key) ?? -1
+        remember(index, last, place)
+        return index
+    }
+
+    @inline(__always)
+    private func isKey(_ key: String, _ index: Int, _ place: UInt16) -> Bool {
+        GesText.sameStorage(keyStorage[index], key) || place < Self.doubtfulPlace && GesText.scalarEqual(keyStorage[index], key)
+    }
+
+    @inline(__always)
+    private func remember(_ index: Int, _ last: Int, _ place: UnsafeMutablePointer<UInt16>) {
+        if index >= 0 && index < Int(Self.doubtfulPlace) - 1 { place.pointee = UInt16(truncatingIfNeeded: index + 1) | (index == last ? 0 : Self.doubtfulPlace) }
+    }
+
+    // The entry named by a packed Tag. It remembers no place: comparing the bytes there costs a map without words more than
+    // it saves for the Tags of a loop, and one with words searches those.
+    func get(packed word: UInt64) -> GesValue? {
+        if let index = indexOfPacked(word) { return index < 0 ? nil : valueStorage[index] }
+        return GesNameWord.withBytes(word) { indexOfKey(name: $0.bindMemory(to: UInt8.self)) }.map { valueStorage[$0] }
+    }
+
+    // The position of a packed name, or -1; nil when the word or this map has none.
+    @inline(__always)
+    func indexOfPacked(_ word: UInt64) -> Int? {
+        guard GesNameWord.isPacked(word), let shared, !shared.words.isEmpty else { return nil }
+        return shared.index(of: word)
+    }
+
+    // The position of a Text key, or nil. The bytes of the key are taken once for the whole search.
     func indexOfKey(_ key: String) -> Int? {
-        var low = 0
-        var high = textCount
-        while low < high {
-            let middle = low + (high - low) / 2
-            let order = GesText.scalarCompare(keyStorage[middle], key)
-            if order == 0 { return middle }
-            if order < 0 { low = middle + 1 } else { high = middle }
-        }
-        return nil
+        if let index = key.utf8.withContiguousStorageIfAvailable({ indexOfKey(name: $0) }) { return index }
+        // Only a bridged text has no contiguous bytes.
+        return Array(key.utf8).withUnsafeBufferPointer { indexOfKey(name: $0) }
     }
 
     // The position of a handle key, or nil.
@@ -282,7 +399,7 @@ public struct GesValueMap: Hashable {
         guard let index = indexOfKey(key) else { return with(key, value) }
         var values = valueStorage
         values[index] = value
-        return .init(canonicalKeys: keyStorage, values: values)
+        return .init(canonicalKeys: keyStorage, values: values, shared: shared)
     }
 
     // Key operands in scalar order for `selecting`; a map's own keys already are.

@@ -99,7 +99,7 @@ extension GesVirtualMachine {
                     }
                     let key = text(instruction.word1)
                     // Map and Record fields are read in place; only the found entry is copied.
-                    if let entry = registers[frameStart + y].borrowedMapEntry(key) {
+                    if let entry = registers[frameStart + y].borrowedMapEntry(constant: key, program.unsafelyUnwrapped.keyPlaces + (ip - 1), tag: { program.unsafelyUnwrapped.tagValues[Int(instruction.word1)].tagWord }) {
                         setValue(d, entry)
                     } else {
                         let value = self.value(y)
@@ -322,7 +322,15 @@ extension GesVirtualMachine {
             } else if let entry = value.borrowedMapEntry(tag: key) {
                 setValue(d, entry)
             } else if let text = key.textValue {
-                if let handle = value.handleValue { try readHandleMember(d, text, handle) } else if text.utf8.first == UInt8(ascii: "@") { setNothing(d) } else { try value.member(text, sink: output(d)) }
+                if let handle = value.handleValue {
+                    try readHandleMember(d, text, handle)
+                } else if text.utf8.first == UInt8(ascii: "@") {
+                    setNothing(d)
+                } else if let entry = value.borrowedMapEntry(text, linked!.keyPlaces + (ip - 1)) {
+                    setValue(d, entry)
+                } else {
+                    try value.member(text, sink: output(d))
+                }
             } else if let handle = key.handleValue, value.kind == .map, let field = value.asMap!.get(handle) {
                 setValue(d, field)
             } else {
@@ -357,10 +365,14 @@ extension GesVirtualMachine {
         case .createMap:
             let layout = linked!.mapLayout(instruction.word1)
             if layout.inputCount == stageLength {
-                var values: [GesValue] = []
-                values.reserveCapacity(layout.keys.count)
-                for source in layout.sources { values.append(staged(source)) }
-                setMap(d, GesValueMap(canonicalKeys: layout.keys, values: values))
+                let values = layout.sources.withUnsafeBufferPointer { sources in
+                    let stage = frameStart + frameLength
+                    return [GesValue](unsafeUninitializedCapacity: sources.count) { storage, count in
+                        for index in 0..<sources.count { (storage.baseAddress.unsafelyUnwrapped + index).initialize(to: registers[stage + sources[index]].registerValue) }
+                        count = sources.count
+                    }
+                }
+                setMap(d, GesValueMap(canonicalKeys: layout.keys, values: values, shared: layout.shared))
             } else {
                 setNothing(d)
             }

@@ -154,6 +154,12 @@ internal sealed class GesLinkedProgram
         return slot.Index;
     }
 
+    // Per instruction address: where the member or key that instruction reads was found last in a Map or Record that holds
+    // its fields (GesValueMap.IndexOfKey). Like the caches above it belongs to this host's use of the Program.
+    private ushort[]? _keyPlaces;
+
+    internal ref ushort KeyPlace(int address) => ref (_keyPlaces ??= new ushort[CodeSegmentSize])[address];
+
     private GesMapLayout?[]? _mapLayouts;
     private GesTypeReference?[]? _typeReferences;
 
@@ -481,11 +487,13 @@ internal sealed class GesMapLayout
 
         Keys = new string[count];
         for (var i = 0; i < count; i++) Keys[i] = keys[sources[i]];
+        Shared = GesMapKeys.Create(Keys);
         Sources = sources.AsSpan(0, count).ToArray();
     }
 
     internal int InputCount { get; }
     internal string[] Keys { get; }
+    internal GesMapKeys Shared { get; }
     // Staged input position supplying each canonical entry.
     internal int[] Sources { get; }
 }

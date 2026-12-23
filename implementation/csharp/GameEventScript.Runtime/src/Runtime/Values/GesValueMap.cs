@@ -25,7 +25,8 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     private readonly GesValue[] _values;
     // The handle keys, which follow the Text keys; _keys holds their text forms. Null without handle keys.
     private readonly GesHandle[]? _handles;
-    private GesValue[]? _keyList;
+    // What maps of the same key array share, or null: given by the layout of a map literal, else made when it is asked for.
+    private GesMapKeys? _shared;
     private GesValue[]? _entries;
 
     internal GesValueMap(string[] keys, GesValue[] values, int count)
@@ -61,10 +62,11 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
 
     // Trusted canonical keys: validated, scalar-sorted and unique, and never written to afterwards. A GesMapLayout and
     // an external type definition share one key array between all their maps; the value factories own theirs.
-    internal GesValueMap(string[] canonicalKeys, GesValue[] values)
+    internal GesValueMap(string[] canonicalKeys, GesValue[] values, GesMapKeys? shared = null)
     {
         _keys = canonicalKeys;
         _values = values;
+        _shared = shared;
     }
 
     // Creates a map of Text and handle keys in any order; the last value of an equal key wins. Null when a key is
@@ -120,7 +122,7 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
 
     internal bool HasHandleKeys => _handles is not null;
 
-    internal GesValue[] KeyList => _keyList ??= CreateListOfKeys();
+    internal GesValue[] KeyList => (_shared ??= new GesMapKeys(null)).List ??= CreateListOfKeys();
     // Values are never mutated after construction, so value lists and iterators share the storage array.
     internal GesValue[] ValueList => _values;
     internal GesValue[] EntryList => _entries ??= CreateListOfEntries();
@@ -149,7 +151,7 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         {
             var replaced = (GesValue[])_values.Clone();
             replaced[index] = value;
-            return new GesValueMap(_keys, replaced);
+            return new GesValueMap(_keys, replaced, _shared);
         }
 
         if (index < 0 && value.IsNothing) return this;
@@ -183,11 +185,11 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         if (index < 0) return With(key, value);
         var replaced = (GesValue[])_values.Clone();
         replaced[index] = value;
-        return new GesValueMap(_keys, replaced);
+        return new GesValueMap(_keys, replaced, _shared);
     }
 
     // A map of the same keys with other values, in the order of the keys.
-    internal GesValueMap WithValues(GesValue[] values) => _handles is null ? new GesValueMap(_keys, values) : new GesValueMap(_keys[..TextKeyCount], _handles, values);
+    internal GesValueMap WithValues(GesValue[] values) => _handles is null ? new GesValueMap(_keys, values, _shared) : new GesValueMap(_keys[..TextKeyCount], _handles, values);
 
     /// <summary>
     /// Determines whether the map has an entry for a key, matching Unicode scalars exactly.
@@ -320,6 +322,90 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
     // The position of a handle key, or -1.
     internal int IndexOfHandle(GesHandle key) => FindHandleIndex(key);
 
+    // The position of a Text key, or -1, for an instruction that reads Maps again and again. `place` is what the instruction
+    // remembers: one more than the position where it found its last key, 0 for none, with DoubtfulPlace unless it found two
+    // keys in a row there. Only this map's own key at that position decides, so a place found in another map is no more than
+    // a guess: it refers to no map, keeps none alive and is never wrong. Maps of one literal and Records of one type hold the
+    // very Text of a constant key; another Text there is compared only without doubt, so keys that change with every read
+    // cost no comparison more than a plain search.
+    internal int IndexOfKey(string key, ref ushort place)
+    {
+        var last = place;
+        var at = (last & ~DoubtfulPlace) - 1;
+        if ((uint)at < (uint)TextKeyCount)
+        {
+            var found = _keys[at];
+            if (ReferenceEquals(found, key) || last < DoubtfulPlace && string.Equals(found, key)) return at;
+        }
+
+        var index = FindKeyIndex(key);
+        if ((uint)index < DoubtfulPlace - 1) place = (ushort)(index == at ? index + 1 : index + 1 | DoubtfulPlace);
+        return index;
+    }
+
+    // The same for the one constant key of an instruction, whose place holds for no other key. A key with `@` names a meta
+    // member, which only handles have, and never gets a place; so a position with a handle key, whose stored text starts
+    // with `@`, needs no check of its own. `tag` is the key as a Tag, whose word the words of a map literal's keys find
+    // without comparing texts.
+    internal int IndexOfConstantKey(string key, in GesValue tag, ref ushort place)
+    {
+        var last = place;
+        var at = (last & ~DoubtfulPlace) - 1;
+        if ((uint)at < (uint)_keys.Length)
+        {
+            var found = _keys[at];
+            if (ReferenceEquals(found, key) || last < DoubtfulPlace && string.Equals(found, key)) return at;
+        }
+
+        return SearchConstantKey(key, (ulong)tag.IntegerValue, at, ref place);
+    }
+
+    private int SearchConstantKey(string key, ulong word, int last, ref ushort place)
+    {
+        if (key is ['@', ..]) return -1;
+        var index = GesNameWord.IsPacked(word) && _shared?.Words is { } words ? FindWordIndex(words, word) : FindKeyIndex(key);
+        if ((uint)index < DoubtfulPlace - 1) place = (ushort)(index == last ? index + 1 : index + 1 | DoubtfulPlace);
+        return index;
+    }
+
+    // The position of the key a Text or Tag names, or -1, as above. The words of a map literal's keys find a packed tag
+    // without comparing texts.
+    internal int IndexOfKey(in GesValue key, ref ushort place)
+    {
+        var word = (ulong)key.IntegerValue;
+        if (key.Kind != GesBytecodeTypeKind.Tag || !GesNameWord.IsPacked(word) || _shared?.Words is not { } words) return IndexOfKey(key.TextValue, ref place);
+        var at = (place & ~DoubtfulPlace) - 1;
+        if ((uint)at < (uint)words.Length && words[at] == word) return at;
+        at = FindWordIndex(words, word);
+        if ((uint)at < DoubtfulPlace - 1) place = (ushort)(at + 1);
+        return at;
+    }
+
+    // Whether the map has the key a Text or Tag names.
+    internal bool ContainsKey(in GesValue key)
+    {
+        var word = (ulong)key.IntegerValue;
+        return (key.Kind == GesBytecodeTypeKind.Tag && GesNameWord.IsPacked(word) && _shared?.Words is { } words ? FindWordIndex(words, word) : FindKeyIndex(key.TextValue)) >= 0;
+    }
+
+    private static int FindWordIndex(ulong[] words, ulong word)
+    {
+        var min = 0;
+        var max = words.Length - 1;
+        while (min <= max)
+        {
+            var mid = min + ((max - min) >> 1);
+            var other = words[mid];
+            if (other == word) return mid;
+            if (other < word) min = mid + 1;
+            else max = mid - 1;
+        }
+
+        return -1;
+    }
+
+    private const int DoubtfulPlace = 0x8000;
+
     private int FindKeyIndex(string key)
     {
         var min = 0;
@@ -366,5 +452,28 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
 
         return list;
     }
+}
 
+/// <summary>
+/// What the maps of one key array share: the words of the keys, for a layout whose keys are all packed names, and the keys as a
+/// List, made when it is first asked for. Equal for every host, so hosts on several threads may share it.
+/// </summary>
+internal sealed class GesMapKeys(ulong[]? words)
+{
+    // Ascending like the keys, because packed names order as their words do (GesNameWord).
+    internal ulong[]? Words { get; } = words;
+
+    internal GesValue[]? List { get; set; }
+
+    internal static GesMapKeys Create(string[] canonicalKeys)
+    {
+        var words = new ulong[canonicalKeys.Length];
+        for (var index = 0; index < words.Length; index++)
+        {
+            words[index] = GesNameWord.Pack(canonicalKeys[index]);
+            if (words[index] == GesNameWord.None) return new GesMapKeys(null);
+        }
+
+        return new GesMapKeys(words);
+    }
 }

@@ -101,7 +101,7 @@ enum GesDocumentFormatter {
 
     // Only documents read handles back, as values and as Map keys.
     private static func isPrintable(_ map: GesValueMap, handles: Bool, geometry: Bool) -> Bool {
-        (handles || map.handleStorage.isEmpty) && map.values.allSatisfy { isPrintable($0, handles: handles, geometry: geometry) }
+        (handles || !map.hasHandleKeys) && map.values.allSatisfy { isPrintable($0, handles: handles, geometry: geometry) }
     }
 
     // A Box as the Map of its corners, a Poly as the List of its points and a Disc as the Map of its centre and radius, in

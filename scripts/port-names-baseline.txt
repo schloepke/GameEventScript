@@ -255,6 +255,7 @@ only	swift	Runtime	GesCollectionBuilder
 only	swift	Runtime	GesCollectionOperators
 only	swift	Runtime	GesComparison
 only	swift	Runtime	GesHandleEnumeration
+only	swift	Runtime	GesHandlerTable
 only	swift	Runtime	GesInstructionStore
 only	swift	Runtime	GesInternalStateFailure
 only	swift	Runtime	GesMapEntry
@@ -262,6 +263,7 @@ only	swift	Runtime	GesMapValueIterator
 only	swift	Runtime	GesMath
 only	swift	Runtime	GesMessageNames
 only	swift	Runtime	GesMessageStorage
+only	swift	Runtime	GesNamedHandlers
 only	swift	Runtime	GesOperand
 only	swift	Runtime	GesRegisterFile
 only	swift	Runtime	GesRegisterOutput

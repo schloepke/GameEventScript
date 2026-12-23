@@ -593,6 +593,12 @@ A tag carries a word (C# `GesNameWord`, Swift `NameWord.swift`): up to ten chara
 that of the texts, a longer name a hash with the top bit set, whose equality the texts confirm. Both ports compute the same words
 (the vectors in `GesTagNameTests` and `TagNameTests`), no specification mentions them, and nothing may let one reach bytes, text,
 order or a result. Swift Tag values with a packed word hold no object. `GesTagName` is the public form, without the word.
+Reads by name of a Map or a Record that holds its fields remember per instruction where they found their last key (`KeyPlace`,
+Swift `keyPlaces`, of `GesLinkedProgram`): a position, never a map or key array, which each map confirms with its own key there
+(`GesValueMap.IndexOfKey`). Maps of one literal share a `GesMapKeys` with the words of their keys when all are packed names, which
+Tags and constant names search instead of the texts. Neither shows in a result (`GesNamedReadTests`, Swift `NamedReadTests`). The
+Swift host finds handlers and `wants` answers in its own table by name (`GesHandlerTable`), because a Dictionary's SipHash costs a
+name more than the rest of the lookup; C# keeps its dictionaries, where one group per name measured no gain.
 `GesMessageTags` holds delivery tags checked once; `WithTags(GesMessageTags)`, `WithLeadingArgument` and
 `GesMessageSignature.CreateMessage(values, tags)` (Swift `makeMessage(_:tags:)`) derive messages without checking
 again what is already checked, and give exactly the ordinary message (specs/PublicApi.md#message-derivation;

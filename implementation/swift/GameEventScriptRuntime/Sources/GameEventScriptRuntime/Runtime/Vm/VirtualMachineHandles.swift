@@ -283,7 +283,7 @@ extension GesVirtualMachine {
             if index < 0 { setNothing(destination) } else { setValue(destination, lazy.readField(index)) }
             return
         }
-        setValue(destination, state.borrowedMapEntry(key) ?? .nothing)
+        setValue(destination, state.borrowedMapEntry(key, linked!.keyPlaces + (ip - 1)) ?? .nothing)
     }
 
     private func readHandleMetaMember(_ destination: Int, _ key: String, _ handle: GesHandle) throws {

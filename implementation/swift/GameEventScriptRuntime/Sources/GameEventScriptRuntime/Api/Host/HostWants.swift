@@ -64,32 +64,10 @@ extension GameEventScriptHost {
 
     private func wants<Tags: GesSubscriptionEntry.TagProbe>(_ name: String, _ tags: Tags) -> Bool {
         if !isReady || name.isEmpty || GesNames.systemEndpoint(name) { return false }
-        if wantsRevision != handlerRevision { rebuildWants() }
-        if let undeliverable = undeliverableWants, undeliverable.acceptsAll { return true }
-        if let entry = wantsIndex[name], entry.accepts(tags) { return true }
-        if let undeliverable = undeliverableWants { return undeliverable.accepts(tags) }
+        if let undeliverable = undeliverableHandlers, undeliverable.wants.acceptsAll { return true }
+        if let named = handlers.find(name), named.wants.accepts(tags) { return true }
+        if let undeliverable = undeliverableHandlers { return undeliverable.wants.accepts(tags) }
         return false
-    }
-
-    private func rebuildWants() {
-        wantsIndex.removeAll(keepingCapacity: true)
-        for entries in exact.values { addWants(entries) }
-        for entries in byName.values { addWants(entries) }
-        undeliverableWants = wantsIndex["undeliverable"]
-        wantsRevision = handlerRevision
-    }
-
-    private func addWants(_ entries: ContiguousArray<GesSubscriptionEntry>) {
-        for entry in entries {
-            let name = entry.signature.name
-            if let want = wantsIndex[name] {
-                want.add(entry)
-            } else {
-                let want = GesWantEntry()
-                want.add(entry)
-                wantsIndex[name] = want
-            }
-        }
     }
 
     // The registrations of one message name: whether one of them takes any tags, else the distinct tag filters.

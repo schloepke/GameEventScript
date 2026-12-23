@@ -435,7 +435,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     mutating func setMap(_ map: GesValueMap) {
         setObject(.map, GesValueObject(map), hasValue: map.length != 0)
-        numericBits = UInt64(bitPattern: Self.containerDepth(map.values, handleKeys: !map.handleStorage.isEmpty))
+        numericBits = UInt64(bitPattern: Self.containerDepth(map.values, handleKeys: map.hasHandleKeys))
     }
 
     mutating func setRecord(typeName: String, entries: [GesMapEntry]) {
@@ -444,7 +444,7 @@ public struct GesValue: Hashable, CustomStringConvertible {
 
     mutating func setRecord(typeName: String, fields: GesValueMap) {
         setObject(.record, GesValueObject(GesRecordPayload(name: typeName, fields: fields)), hasValue: fields.length != 0)
-        numericBits = UInt64(bitPattern: Self.containerDepth(fields.values, handleKeys: !fields.handleStorage.isEmpty))
+        numericBits = UInt64(bitPattern: Self.containerDepth(fields.values, handleKeys: fields.hasHandleKeys))
     }
 
     mutating func setLazyRecord(_ lazy: GesLazyRecord) {
@@ -926,9 +926,34 @@ public struct GesValue: Hashable, CustomStringConvertible {
     func borrowedMapEntry(tag key: GesValue) -> GesValue? {
         guard kind == .map, key.kind == .tag, key.object == nil else { return nil }
         return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { map in
-            GesNameWord.withBytes(key.numericBits) { map.value.get(name: $0.bindMemory(to: UInt8.self)) ?? .nothing }
+            map.value.get(packed: key.numericBits) ?? .nothing
         }
     }
+
+    /// `borrowedMapEntry(_:)` for an instruction, which remembers at `place` where it found its last key.
+    @inline(__always)
+    func borrowedMapEntry(_ key: String, _ place: UnsafeMutablePointer<UInt16>) -> GesValue? { borrowedMapEntry(key) { $0.indexOfKey(key, place) } }
+
+    /// The same for the one constant key of an instruction, whose word as a Tag `tag` gives.
+    @inline(__always)
+    func borrowedMapEntry(constant key: String, _ place: UnsafeMutablePointer<UInt16>, tag: () -> UInt64) -> GesValue? {
+        borrowedMapEntry(key) { $0.indexOfConstantKey(key, place, tag: tag) }
+    }
+
+    @inline(__always)
+    private func borrowedMapEntry(_ key: String, _ index: (borrowing GesValueMap) -> Int) -> GesValue? {
+        switch kind {
+        case .map:
+            return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesValueMap>.self))._withUnsafeGuaranteedRef { Self.entry($0.value, index($0.value)) }
+        case .record:
+            if flags & Self.lazyFlag != 0 { return unsafeDowncast(object.unsafelyUnwrapped, to: GesLazyRecord.self).field(named: key) }
+            return Unmanaged.passUnretained(unsafeDowncast(object.unsafelyUnwrapped, to: GesValueObject<GesRecordPayload>.self))._withUnsafeGuaranteedRef { Self.entry($0.value.fields, index($0.value.fields)) }
+        default: return nil
+        }
+    }
+
+    @inline(__always)
+    private static func entry(_ map: borrowing GesValueMap, _ index: Int) -> GesValue { index < 0 ? .nothing : map.valueStorage[index] }
 
     /// The entry of a Map or the field of a Record named `key`, Nothing when absent; nil for every other kind.
     @inline(__always)

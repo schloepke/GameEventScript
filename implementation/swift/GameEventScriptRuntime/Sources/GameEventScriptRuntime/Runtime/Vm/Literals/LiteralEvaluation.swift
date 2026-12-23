@@ -76,7 +76,7 @@ final class GesLiteralEvaluation {
         if value.customTypeName == "@literal", let id = value.asMap?.get("id")?.integerValue, id >= 0, id < nodes.count { return nodes[Int(id)] }
         if let list = value.listValue { return .init(type: "@list", labels: [], arguments: list) }
         if value.kind == .map, let map = value.asMap {
-            let keys = map.handleStorage.isEmpty ? nil : (0..<map.length).map { map.keyValue(at: $0) }
+            let keys = map.hasHandleKeys ? (0..<map.length).map { map.keyValue(at: $0) } : nil
             return .init(type: "@map", labels: map.keyStorage, arguments: map.valueStorage, keys: keys)
         }
         return .init(type: "@value", labels: [], arguments: [value])

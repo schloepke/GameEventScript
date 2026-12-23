@@ -21,15 +21,10 @@ public final class GameEventScriptHost {
     private let sink: (any GesPublishSink)?
     // Created with the host, which it refers to weakly. Set once, so a read needs no exclusivity check.
     @exclusivity(unchecked) private(set) var context: GesContext!
-    // The registrations dispatch captures. Contiguous arrays, because a plain array of objects checks at every element whether
-    // it wraps an NSArray, which a message for many handlers pays for each of them.
-    private(set) var exact: [String: ContiguousArray<GesSubscriptionEntry>] = [:]
-    private(set) var byName: [String: ContiguousArray<GesSubscriptionEntry>] = [:]
-    // The registrations by message name for wants, rebuilt by the first wants after handlerRevision changed
-    // (HostWants.swift).
-    var wantsIndex: [String: GesWantEntry] = [:]
-    var undeliverableWants: GesWantEntry?
-    var wantsRevision: Int64 = -1
+    // The registrations of each message name, which answer dispatch and wants with one lookup. Read or changed at once, never
+    // across a call out of the host.
+    @exclusivity(unchecked) var handlers = GesHandlerTable()
+    @exclusivity(unchecked) private(set) var undeliverableHandlers: GesNamedHandlers?
     /// A number that changes whenever the answers of `wants(_:tags:)` may change: on every successful `load(_:priority:)`,
     /// successful detach (also the detaches of a failed `start()` and of a failed later initialization), native subscribe, successful
     /// unsubscribe, a `start()` that makes the host ready, and `reset(keepStorage:)`.
@@ -677,9 +672,7 @@ public final class GameEventScriptHost {
     private func sendCore(_ message: GameEventScriptMessage, publish: Bool, microseconds: Int64) throws(GesRuntimeError) -> Bool {
         guard microseconds >= 0 && !random.hasActiveScopeFault else { return false }
         if microseconds == 0 {
-            let matches = (exact[message.signatureId] ?? []).contains { $0.matches(message) } || (byName[message.name] ?? []).contains { $0.matches(message) }
-            let fallback = message.name != "undeliverable" && ((exact["undeliverable(message)"] ?? []).contains { $0.matches(message) } || (byName["undeliverable"] ?? []).contains { $0.matches(message) })
-            if queueFull && (matches || fallback) {
+            if queueFull && findRecipients(message).local {
                 context.budget.exhaust("MaxQueuedMessages", limits.maxQueuedMessages)
                 return false
             }
@@ -694,14 +687,7 @@ public final class GameEventScriptHost {
         if publish { try rejectInternal(message) }
         let now = elapsedMicroseconds
         guard now >= 0 && microseconds <= Int64.max - now else { return false }
-        var exact = self.exact[message.signatureId] ?? []
-        var names = byName[message.name] ?? []
-        var local = exact.contains(where: { $0.matches(message) }) || names.contains(where: { $0.matches(message) })
-        if !local && message.name != "undeliverable" {
-            exact = self.exact["undeliverable(message)"] ?? []
-            names = byName["undeliverable"] ?? []
-            local = exact.contains(where: { $0.matches(message) }) || names.contains(where: { $0.matches(message) })
-        }
+        let (local, exact, names) = findRecipients(message)
         // An emit without recipients can never be delivered; like the instant emit it is observed as not queued.
         if !local && !publish {
             _ = emit(message)
@@ -838,14 +824,8 @@ public final class GameEventScriptHost {
 
     // Enqueues under a fresh send ID, or under the ID a publish reserved. Returns that ID, or 0 when nothing was enqueued.
     private func enqueue(_ message: GameEventScriptMessage, initializationOutput: Bool = false, reservedID: Int64 = 0) -> Int64 {
-        var exact = self.exact[message.signatureId] ?? []
-        var names = byName[message.name] ?? []
-        if !exact.contains(where: { $0.matches(message) }) && !names.contains(where: { $0.matches(message) }) {
-            if message.name == "undeliverable" { return 0 }
-            exact = self.exact["undeliverable(message)"] ?? []
-            names = byName["undeliverable"] ?? []
-            if !exact.contains(where: { $0.matches(message) }) && !names.contains(where: { $0.matches(message) }) { return 0 }
-        }
+        let (local, exact, names) = findRecipients(message)
+        if !local { return 0 }
         replaceLatest(message.signatureId)
         if queueFull {
             if initializationOutput {
@@ -875,27 +855,23 @@ public final class GameEventScriptHost {
 
     private func register(_ entry: GesSubscriptionEntry) {
         if entry.resolvedArguments != nil { anyResolving = true }
-        if entry.matchArguments {
-            var items = exact[entry.signature.signatureId] ?? []
-            items.append(entry)
-            items.sort(by: GesSubscriptionEntry.precedes)
-            exact[entry.signature.signatureId] = items
-        } else {
-            var items = byName[entry.signature.name] ?? []
-            items.append(entry)
-            items.sort(by: GesSubscriptionEntry.precedes)
-            byName[entry.signature.name] = items
-        }
+        let named = handlers.findOrAdd(entry.signature.name)
+        if entry.signature.name == "undeliverable" { undeliverableHandlers = named }
+        let key = entry.matchArguments ? entry.signature.signatureId : nil
+        var items = named.entries(key)
+        items.append(entry)
+        items.sort(by: GesSubscriptionEntry.precedes)
+        named.set(key, items)
         changeHandlers()
     }
 
-    // Records a change of the registrations or of readiness, which invalidates the wants index and cached answers. The
-    // index is dropped at once, so the registrations it keeps for their tag filters are not kept beyond their removal.
-    private func changeHandlers() {
-        handlerRevision &+= 1
-        if wantsIndex.isEmpty { return }
-        wantsIndex.removeAll(keepingCapacity: true)
-        undeliverableWants = nil
+    // Records a change of the registrations or of readiness, which invalidates cached answers of wants.
+    private func changeHandlers() { handlerRevision &+= 1 }
+
+    private func removeEntries(_ signature: GesMessageSignature, matchArguments: Bool, where removed: (GesSubscriptionEntry) -> Bool) {
+        guard let named = handlers.find(signature.name) else { return }
+        let key = matchArguments ? signature.signatureId : nil
+        named.set(key, named.entries(key).filter { !removed($0) })
     }
 
     func isAttached(_ id: Int64) -> Bool { instances[id] != nil }
@@ -905,15 +881,7 @@ public final class GameEventScriptHost {
     func detach(_ id: Int64) -> Bool {
         guard let instance = instances.removeValue(forKey: id) else { return false }
         for handler in instance.linked.handlers where handler.signature.name != "initialization" {
-            if handler.binding.kind == .messageHandler {
-                let key = handler.signature.signatureId
-                exact[key] = exact[key]?.filter { $0.instance !== instance }
-                if exact[key]?.isEmpty == true { exact[key] = nil }
-            } else {
-                let key = handler.signature.name
-                byName[key] = byName[key]?.filter { $0.instance !== instance }
-                if byName[key]?.isEmpty == true { byName[key] = nil }
-            }
+            removeEntries(handler.signature, matchArguments: handler.binding.kind == .messageHandler) { $0.instance === instance }
         }
         changeHandlers()
         callbackDepth += 1
@@ -926,15 +894,7 @@ public final class GameEventScriptHost {
 
     func unsubscribe(_ id: Int64) -> Bool {
         guard let entry = native.removeValue(forKey: id) else { return false }
-        if entry.matchArguments {
-            let key = entry.signature.signatureId
-            exact[key] = exact[key]?.filter { $0 !== entry }
-            if exact[key]?.isEmpty == true { exact[key] = nil }
-        } else {
-            let key = entry.signature.name
-            byName[key] = byName[key]?.filter { $0 !== entry }
-            if byName[key]?.isEmpty == true { byName[key] = nil }
-        }
+        removeEntries(entry.signature, matchArguments: entry.matchArguments) { $0 === entry }
         changeHandlers()
         return true
     }
@@ -1191,6 +1151,20 @@ extension GameEventScriptHost {
         left.deadline != right.deadline ? left.deadline < right.deadline : left.id < right.id
     }
 
+    // The registrations a message captures: those of its signature and its name when one of them takes it, else those of
+    // `undeliverable`; `local` tells whether one of them takes it.
+    private func findRecipients(_ message: GameEventScriptMessage) -> (local: Bool, exact: ContiguousArray<GesSubscriptionEntry>, names: ContiguousArray<GesSubscriptionEntry>) {
+        if let found = handlers.find(message.name) {
+            let exact = found.entries(message.signatureId)
+            let names = found.names
+            if hasMatch(message, exact, names) { return (true, exact, names) }
+        }
+        guard let undeliverable = undeliverableHandlers, message.name != "undeliverable" else { return (false, [], []) }
+        let exact = undeliverable.entries("undeliverable(message)")
+        let names = undeliverable.names
+        return (hasMatch(message, exact, names), exact, names)
+    }
+
     private func hasMatch(_ message: GameEventScriptMessage, _ exact: ContiguousArray<GesSubscriptionEntry>, _ names: ContiguousArray<GesSubscriptionEntry>) -> Bool {
         exact.contains(where: { $0.matches(message) }) || names.contains(where: { $0.matches(message) })
     }
@@ -1218,14 +1192,7 @@ extension GameEventScriptHost {
         var names: ContiguousArray<GesSubscriptionEntry> = []
         var local = false
         if !repeats {
-            exact = self.exact[message.signatureId] ?? []
-            names = byName[message.name] ?? []
-            local = hasMatch(message, exact, names)
-            if !local && message.name != "undeliverable" {
-                exact = self.exact["undeliverable(message)"] ?? []
-                names = byName["undeliverable"] ?? []
-                local = hasMatch(message, exact, names)
-            }
+            (local, exact, names) = findRecipients(message)
         }
         if let old { removeTimer(old, report: true) }
         if let oldWatcher { removeWatcher(oldWatcher, report: true) }
@@ -1317,12 +1284,7 @@ extension GameEventScriptHost {
         var pending = entry.pending
         if timer.repeats {
             let message = timer.message
-            var exact = self.exact[message.signatureId] ?? []
-            var names = byName[message.name] ?? []
-            if !hasMatch(message, exact, names) && message.name != "undeliverable" {
-                exact = self.exact["undeliverable(message)"] ?? []
-                names = byName["undeliverable"] ?? []
-            }
+            let (_, exact, names) = findRecipients(message)
             pending = GesPendingMessage(message: message, exact: exact, names: names, id: timer.id, initializationOutputID: entry.owner?.registrationID ?? 0)
             pending.timer = timer
         }
@@ -2159,13 +2121,7 @@ extension GameEventScriptHost {
             return
         }
 
-        var exact = self.exact[message.signatureId] ?? []
-        var names = byName[message.name] ?? []
-        if !hasMatch(message, exact, names) && message.name != "undeliverable" {
-            exact = self.exact["undeliverable(message)"] ?? []
-            names = byName["undeliverable"] ?? []
-        }
-
+        let (_, exact, names) = findRecipients(message)
         lastSendID += 1
         let id = lastSendID
         var firing = GesPendingMessage(message: message, exact: exact, names: names, id: id, initializationOutputID: watcher.owner?.registrationID ?? 0)

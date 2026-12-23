@@ -10,20 +10,33 @@ namespace GameEventScript.Runtime.Vm;
 internal partial class GesVirtualMachine
 {
     // A constant member name: a lazy Record, and a handle whose state is one, reads the field by the index its shape gives,
-    // which the linked Program resolves once per name and shape (specs/PublicApi.md#lazy-records); every other value reads
-    // by name.
+    // which the linked Program resolves once per name and shape (specs/PublicApi.md#lazy-records); a Map, and a Record that
+    // holds its fields, looks first where this instruction found the name last; every other value reads by name.
     private void ExecuteMemberAccess(ushort destinationRegister, ushort keyPointer, in GesValue obj)
     {
-        if (obj.ObjectValue is GesCustomObject { Lazy: { } lazy })
+        var fields = obj.ObjectValue;
+        if (fields is GesCustomObject record)
         {
-            var index = ActiveProgram!.MemberIndex(keyPointer, lazy.Shape);
-            if (index < 0) SetNothing(destinationRegister);
-            else
+            fields = record.Fields;
+            if (fields is GesLazyRecord lazy)
             {
-                var field = lazy.ReadField(index);
-                SetValue(destinationRegister, in field);
-            }
+                var index = ActiveProgram!.MemberIndex(keyPointer, lazy.Shape);
+                if (index < 0) SetNothing(destinationRegister);
+                else
+                {
+                    var field = lazy.ReadField(index);
+                    SetValue(destinationRegister, in field);
+                }
 
+                return;
+            }
+        }
+
+        if (fields is GesValueMap map)
+        {
+            var index = map.IndexOfConstantKey(FetchStringByPointer(keyPointer), in ActiveProgram!.TagConstants[keyPointer], ref ActiveProgram.KeyPlace(InstructionPointer - 1));
+            if (index < 0) SetNothing(destinationRegister);
+            else SetValue(destinationRegister, in map.ValueList[index]);
             return;
         }
 
@@ -37,6 +50,7 @@ internal partial class GesVirtualMachine
         ExecuteMemberAccess(destinationRegister, FetchStringByPointer(keyPointer), in obj);
     }
 
+    // A member by name of any value but a Map or Record, which the callers read.
     private void ExecuteMemberAccess(ushort destinationRegister, string key, in GesValue obj)
     {
         switch (obj.Kind)
@@ -47,12 +61,6 @@ internal partial class GesVirtualMachine
             // The meta members `@...` belong to handles only; no other value has them.
             case not GesBytecodeTypeKind.Handle when key.Length > 0 && key[0] == '@':
                 SetNothing(destinationRegister);
-                return;
-            case Map when obj.ObjectValue is GesValueMap map && map.Get(key) is { } value:
-                SetValue(destinationRegister, in value);
-                return;
-            case Custom when obj.ObjectValue is GesCustomObject customObject && customObject.Get(key) is { } value:
-                SetValue(destinationRegister, in value);
                 return;
             case Custom when obj.ObjectValue is GesExternalStorage externalValue && externalValue.ReadField(key) is { } value:
                 SetValue(destinationRegister, in value);

@@ -288,6 +288,15 @@ internal partial class GesVirtualMachine
                     return;
                 }
             }
+            else if (record.Fields is GesValueMap fields)
+            {
+                var index = fields.IndexOfKey(key, ref ActiveProgram!.KeyPlace(InstructionPointer - 1));
+                if (index >= 0)
+                {
+                    SetValue(destinationRegister, in fields.ValueList[index]);
+                    return;
+                }
+            }
             else if (record.Get(key) is { } field)
             {
                 SetValue(destinationRegister, in field);

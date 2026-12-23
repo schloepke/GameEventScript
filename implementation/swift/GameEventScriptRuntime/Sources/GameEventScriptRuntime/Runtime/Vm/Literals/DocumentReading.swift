@@ -95,7 +95,7 @@ struct GesDocumentReading {
             values.append(node(fields.value(at: index), start))
         }
         let offsets = [Int](repeating: start, count: keys.count)
-        let handleKeys = fields.handleStorage.isEmpty ? [] : (0..<fields.length).map { $0 >= fields.textCount }
+        let handleKeys = fields.hasHandleKeys ? (0..<fields.length).map { $0 >= fields.textCount } : []
         return .map(keys: keys, values: values, keyOffsets: offsets, valueOffsets: offsets, handleKeys: handleKeys)
     }
 

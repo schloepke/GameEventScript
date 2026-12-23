@@ -33,7 +33,80 @@ final class DispatchBenchmarkTests: XCTestCase {
         #endif
     }
 
+    // Reading by name in a handler: a constant name of one Map and of Maps that hold it at different places in turn, and the
+    // keys of a List as Texts and as Tags. A read allocates nothing, so wide Maps cost the bytes of narrow ones.
+    func testReadByName() throws {
+        #if !canImport(Darwin)
+            throw XCTSkip("The allocation counter uses libmalloc.")
+        #else
+            guard ges_allocation_install(), ges_allocation_controls() else { throw XCTSkip("The allocation counter is not available.") }
+            var lines: [String] = []
+            for (row, read) in [
+                ("constant name", ":Range(1, 992)[:sum index => map.speed]"),
+                ("constant name, two layouts in turn", ":Range(1, 62)[:sum index => maps[:sum each => each.speed]]"),
+                ("Texts in turn", ":Range(1, 124)[:sum index => texts[:sum key => map[key]]]"),
+                ("Tags in turn", ":Range(1, 124)[:sum index => tags[:sum key => map[key]]]"),
+            ] {
+                let narrow = try measureRead(row, read, 4)
+                let wide = try measureRead(row, read, 64)
+                XCTAssertEqual(narrow.allocations, wide.allocations, row)
+                lines += [narrow.line, wide.line]
+            }
+            print("Reads by name (Swift), per read with its loop:\n" + lines.joined(separator: "\n"))
+        #endif
+    }
+
     #if canImport(Darwin)
+        private final class MadeHandler: GesNativeMessageHandler {
+            var arguments: [GesMessageArgument] = []
+
+            func handle(_ message: GameEventScriptMessage, context: GesContext) throws { arguments = Array(message.arguments) }
+        }
+
+        private func measureRead(_ row: String, _ read: String, _ width: Int) throws -> (line: String, allocations: Int64) {
+            let keys = (0..<width - 1).map { "k\($0)" } + ["speed"]
+            let literal = "[" + keys.map { $0 + ": 1" }.joined(separator: ", ") + "]"
+            let other = "[" + keys.map { ($0 == "speed" ? $0 : "z" + $0) + ": 1" }.joined(separator: ", ") + "]"
+            let asked = (0..<8).map { keys[$0 * width / 8] }
+            var limits = GesRuntimeLimits()
+            limits.maxExecutionSteps = 0
+            limits.maxLoopIterations = 0
+            let host = try GameEventScriptHost.makeBuilder().withRuntimeLimits(limits).build()
+            let source = """
+                module bench
+                on Make {
+                  let map be \(literal)
+                  let other be \(other)
+                  emit Made(map: map, maps: [map, other, map, other, map, other, map, other, map, other, map, other, map, other, map, other])
+                }
+                on Go(texts, tags, map, maps) { if \(read) < 0 { emit Out(value: 0) } }
+                """
+            _ = try host.load(try GesProgramBuilder().addScript(source).compile())
+            // The Maps of the literals are made once, outside the measured handler.
+            let made = MadeHandler()
+            _ = try host.subscribeMessageName("Made", handler: made)
+            _ = try host.startForTest()
+            XCTAssertTrue(try host.receive(try GameEventScriptMessage(name: "Make", arguments: [])))
+            _ = try host.runToCompletion()
+            let lists = [try GesMessageArgument(name: "texts", value: .list(asked.map(GesValue.text))), try GesMessageArgument(name: "tags", value: .list(try asked.map { try GesValue.tag($0) }))]
+            let message = try GameEventScriptMessage(name: "Go", arguments: lists + made.arguments)
+
+            func run() throws { guard try host.receive(message), try host.runToCompletion().processedMessages == 1 else { return XCTFail(row) } }
+
+            for _ in 0..<20 { try run() }
+            var best = UInt64.max
+            for _ in 0..<100 {
+                let start = ges_monotonic_nanoseconds()
+                try run()
+                best = min(best, ges_monotonic_nanoseconds() - start)
+            }
+            XCTAssertTrue(ges_allocation_begin())
+            try run()
+            let sample = ges_allocation_end()
+            XCTAssertTrue(sample.valid)
+            return ("\(width) keys, \(row): \(best / 992) ns", Int64(sample.allocations))
+        }
+
         private func measure(_ row: String, _ handlers: [String], _ tags: [String]) throws -> String {
             let host = try GameEventScriptHost.makeBuilder().build()
             _ = try host.load(try GesProgramBuilder().addScript("module bench\n" + handlers.joined(separator: "\n")).compile())

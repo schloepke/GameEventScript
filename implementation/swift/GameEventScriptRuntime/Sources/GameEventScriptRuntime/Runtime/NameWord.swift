@@ -37,6 +37,13 @@ enum GesNameWord {
         return word &<< UInt64(6 &* (maxLength &- bytes.count))
     }
 
+    /// Packs a text, or returns `none` for one that has no packed word.
+    static func pack(_ text: String) -> UInt64 {
+        if let word = text.utf8.withContiguousStorageIfAvailable(pack) { return word }
+        // Only a bridged text has no contiguous bytes.
+        return Array(text.utf8).withUnsafeBufferPointer(pack)
+    }
+
     /// The word of a tag name: the packed name up to `maxLength` characters, otherwise a hash with the top bit set, which
     /// only two different names can share; `none` when the bytes are no tag name.
     static func tag(_ bytes: UnsafeBufferPointer<UInt8>) -> UInt64 {

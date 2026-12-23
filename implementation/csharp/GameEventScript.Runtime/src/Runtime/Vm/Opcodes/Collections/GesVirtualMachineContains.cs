@@ -85,7 +85,7 @@ internal partial class GesVirtualMachine
                     return;
                 }
 
-                SetBoolean(dst, map.ContainsKey(a.TextValue));
+                SetBoolean(dst, map.ContainsKey(in a));
                 return;
             case Vector or Point when b.ObjectValue is GesSpatialValue triplet:
                 if (!a.IsNumeric)

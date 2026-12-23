@@ -294,6 +294,58 @@ public sealed class GesNetworkTopicSharingTests
         Assert.AreEqual(0, share.HeldStates);
     }
 
+    // The kept states follow the number of clients: eight or 128 KiB per client, one per client whatever its size up to the
+    // bound of the route, and only the newest for a single client.
+    [TestMethod]
+    public void TheKeptStatesFollowTheClients()
+    {
+        var share = new GesNetworkStateShare(true);
+        void Fill(int count)
+        {
+            for (var number = 0; number < count; number++) share.Release(share.Take(0, BitConverter.GetBytes((long)number)));
+        }
+
+        foreach (var (clients, kept) in new[] { (1, 1), (2, 16), (15, 120), (16, 128), (1000, 128) })
+        {
+            share.Fit(clients, false);
+            Fill(200);
+            Assert.AreEqual(kept, share.Kept(0)!.Count);
+        }
+
+        foreach (var (clients, kept) in new[] { (3, 24), (1, 1), (0, 0) })
+        {
+            share.Fit(clients, true);
+            Assert.AreEqual(kept, share.Kept(0)!.Count);
+            Assert.AreEqual(kept, share.HeldStates);
+        }
+
+        foreach (var (length, kept) in new[] { (50_000, 7), (200_000, 3), (500_000, 2) })
+        {
+            share.Fit(3, false);
+            for (var number = 0; number < 30; number++)
+            {
+                var record = new byte[length];
+                BitConverter.TryWriteBytes(record, number);
+                share.Release(share.Take(0, record));
+            }
+
+            Assert.AreEqual(kept, share.Kept(0)!.Count);
+            share.Fit(1, true);
+            Assert.AreEqual(1, share.HeldStates);
+        }
+
+        using var session = new TopicSession(1, 1);
+        var records = new TopicRecords(200, 20, 48, 1);
+        for (var round = 0; round < 20; round++)
+        {
+            session.End.Publish(World, records[session.Next()]);
+            session.Poll();
+            session.Deliver();
+        }
+
+        Assert.AreEqual(1, session.End.States.Kept(World)!.Count);
+    }
+
     [TestMethod]
     public void LookingForAStateComparesAtMostFourWholeRecords()
     {

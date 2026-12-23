@@ -462,11 +462,12 @@ view, models `GesBox`, `GesPoly` and `GesDisc`, and
 ports.
 
 Connections send topic states from the `GesNetworkStateShare` of their server end (Swift `StateShare.swift`): a state is immutable, found
-again by its bytes and holds its deltas per base, so each is encoded once; a connection without a server end has a share that keeps
-nothing. Holds are counted by hand in both ports: every field that keeps a state takes it with `Put`/`Hold` and lets it go with
-`Drop`/`Release`, and a closed session releases all. Debug builds assert that no pooled state is used. Nothing per client may enter a state or
-delta; the mode byte stays in the message. `GesNetworkTopicSharingTests` (Swift `NetworkTopicSharingTests`, in Conformance) compare the
-packets with checked-in digests, which change only with the wire format.
+again by its bytes and holds its deltas per base, so each is encoded once; a connection without a server end has a share that keeps nothing.
+How many states a route keeps follows the end's client count (`Fit`, Swift `fit`), one for a single client. Holds are counted by hand in
+both ports: every field that keeps a state takes it with `Put`/`Hold` and lets it go with `Drop`/`Release`, and a closed session releases
+all. Debug builds assert that no pooled state is used. Nothing per client may enter a state or delta; the mode byte stays in the message.
+`GesNetworkTopicSharingTests` (Swift `NetworkTopicSharingTests`, in Conformance) compare the packets with checked-in digests, which change
+only with the wire format.
 
 `trim text from client` of a network and `untrimmed` of a Text (specs/Network.md#trimmed-text, specs/Schemas.md#untrimmed-text) are
 contextual words in hashes and layouts only; they change no encoding. White space is the one list of specs/Semantics/Text.md#white-space

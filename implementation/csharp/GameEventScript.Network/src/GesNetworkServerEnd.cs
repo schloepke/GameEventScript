@@ -564,6 +564,7 @@ public sealed class GesNetworkServerEnd : IDisposable
                 foreach (var feed in _leases) client.Connection.AddLeases(feed, 0);
                 _clients.Add(client);
                 _byId.Add(client.Id, client);
+                _states.Fit(_clients.Count, false);
             }
 
             // A suspended client whose resume window passed ends; its disconnect is reported below.
@@ -603,18 +604,20 @@ public sealed class GesNetworkServerEnd : IDisposable
                 Drain(client, ref handler, report, now, ref received);
             }
 
+            var left = false;
             for (var index = _clients.Count - 1; index >= 0; index--)
             {
                 var client = _clients[index];
                 if (!client.Left && !client.Merged) continue;
                 _clients.RemoveAt(index);
+                left = true;
                 if (client.Merged) continue;
                 _byId.Remove(client.Id);
                 client.Link?.Transmit();
                 client.Link?.Dispose();
             }
 
-            if (_clients.Count == 0) _states.Clear();
+            if (left) _states.Fit(_clients.Count, true);
             if (received) handler.Handle(new GesNetworkEndEvent(GesNetworkEndEventKind.Received, -1, GesNetworkSecurity.None));
             foreach (var client in _clients) client.Link?.Transmit();
             _transmitDue = false;

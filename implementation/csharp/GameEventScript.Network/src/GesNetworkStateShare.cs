@@ -84,9 +84,13 @@ internal sealed class GesNetworkKeptStates
 // bytes. A connection without a server end has a share that keeps nothing: every publish makes a state.
 internal sealed class GesNetworkStateShare(bool keeps)
 {
-    // The bounds per route: the newest state stays whatever its size.
+    // The bounds per route: the newest state stays whatever its size. Fewer clients publish fewer different states, so that
+    // an end keeps a few states and bytes per client, but as many states as it has clients within the whole bounds, and only
+    // the newest for a single client, which shares with nobody.
     internal const int MaximumStates = 128;
+    private const int StatesPerClient = 8;
     internal const long MaximumBytes = 1 << 20;
+    private const long BytesPerClient = 128 << 10;
 
     // As many deltas per state as a ring holds bases.
     internal const int MaximumDeltas = GesNetworkTopic.MaximumStates;
@@ -103,6 +107,8 @@ internal sealed class GesNetworkStateShare(bool keeps)
     private readonly GesNetworkStateBuffers _buffers = new();
     private byte[] _scratch = [];
     private long _serial;
+    private int _states = MaximumStates;
+    private int _clients = MaximumStates;
 
     // The states and deltas outside the pool and the deltas encoded so far, for tests.
     internal int HeldStates { get; private set; }
@@ -124,7 +130,7 @@ internal sealed class GesNetworkStateShare(bool keeps)
         var state = Find(kept, key, record);
         if (state is null)
         {
-            if (kept.Count == MaximumStates) DropOldest(kept);
+            while (kept.Count >= _states) DropOldest(kept);
             state = Make(record);
             state.Holds++;
             state.Kept = kept;
@@ -190,7 +196,7 @@ internal sealed class GesNetworkStateShare(bool keeps)
 
     private void Trim(GesNetworkKeptStates kept)
     {
-        while (kept.Bytes > MaximumBytes && kept.Count > 1) DropOldest(kept);
+        while (kept.Count > 1 && (kept.Bytes > MaximumBytes || (kept.Bytes > _clients * BytesPerClient && kept.Count > _clients))) DropOldest(kept);
     }
 
     private void DropOldest(GesNetworkKeptStates kept)
@@ -222,7 +228,30 @@ internal sealed class GesNetworkStateShare(bool keeps)
         Release(state);
     }
 
-    // Lets every kept state and the pool go, once the end has no client.
+    // Fits the bounds to the clients of the end. When some left, the states beyond the bounds and the free buffers go, which
+    // the clients that stay would not fill again; without a client everything goes.
+    internal void Fit(int clients, bool left)
+    {
+        _clients = clients;
+        _states = clients <= 1 ? 1 : Math.Min(MaximumStates, clients * StatesPerClient);
+        if (!left) return;
+        if (clients == 0)
+        {
+            Clear();
+            return;
+        }
+
+        foreach (var kept in _routes)
+        {
+            if (kept is null) continue;
+            while (kept.Count > _states) DropOldest(kept);
+            Trim(kept);
+        }
+
+        _buffers.Clear();
+    }
+
+    // Lets every kept state and the pool go.
     internal void Clear()
     {
         foreach (var kept in _routes)

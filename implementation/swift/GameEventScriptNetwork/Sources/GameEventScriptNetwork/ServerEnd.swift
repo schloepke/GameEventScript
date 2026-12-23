@@ -522,6 +522,7 @@ public final class GesNetworkServerEnd {
                 nextId += 1
                 clients.append(client)
                 byId[client.id] = client
+                states.fit(clients: clients.count, left: false)
             }
             // A suspended client whose resume window passed ends; its disconnect is reported below.
             for client in clients where Self.waitsSuspended(client) && now - client.suspendedAt >= client.connection.resumeWindow {
@@ -552,14 +553,16 @@ public final class GesNetworkServerEnd {
                 client.ended = false
                 try drain(client, handler, report, now, &received)
             }
+            var left = false
             for index in clients.indices.reversed() where clients[index].left || clients[index].merged {
                 let client = clients.remove(at: index)
+                left = true
                 if client.merged { continue }
                 byId[client.id] = nil
                 try client.link?.transmit()
                 client.link?.close()
             }
-            if clients.isEmpty { states.clear() }
+            if left { states.fit(clients: clients.count, left: true) }
             if received { try handler(GesNetworkEndEvent(.received, client: -1, security: .none)) }
             for client in clients { try client.link?.transmit() }
             transmitDue = false

@@ -37,10 +37,11 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   `-` whose result is one of the two Maps, as with an empty Map or keys already there, give that Map without allocating. Results
   are unchanged.
 - A server end encodes a published topic state once for all clients that need the same bytes instead of once per client, in both
-  runtimes, whether the application publishes through the end or through each client's connection. With 64 clients that confirmed the
-  same state, publishing and sending a record of 8 KiB of which 5 percent changed takes about a fortieth of the time and the end keeps
-  one copy of a state instead of one per client. States that differ per client cost what they did; the bytes on the wire are unchanged.
-  Two connections of one server end must not be driven in parallel (specs/Network.md#ends), which they now share memory for.
+  runtimes, whether the application publishes through the end or through each client's connection. With 64 clients that confirmed
+  the same state, publishing and sending a record of 8 KiB of which 5 percent changed takes about a fortieth of the time and the end
+  keeps one copy of a state instead of one per client. What it keeps to find a state again follows the number of clients. States
+  that differ per client cost what they did; the bytes on the wire are unchanged. Two connections of one server end must not be
+  driven in parallel (specs/Network.md#ends), which they now share memory for.
 - A topic state that finds no room in a packet is no longer encoded for nothing, on client ends and single connections too.
 
 ### Added

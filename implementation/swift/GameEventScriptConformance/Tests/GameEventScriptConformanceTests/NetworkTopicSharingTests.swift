@@ -273,6 +273,43 @@ final class NetworkTopicSharingTests: XCTestCase {
         XCTAssertEqual(share.heldStates, 0)
     }
 
+    // The kept states follow the number of clients: eight or 128 KiB per client, one per client whatever its size up to the
+    // bound of the route, and only the newest for a single client.
+    func testTheKeptStatesFollowTheClients() throws {
+        let share = GesNetworkStateShare(keeps: true)
+        for (clients, kept) in [(1, 1), (2, 16), (15, 120), (16, 128), (1000, 128)] {
+            share.fit(clients: clients, left: false)
+            for number in 0..<200 { _ = take(share, 0, withUnsafeBytes(of: Int64(number)) { Array($0) }) }
+            XCTAssertEqual(share.kept(0)!.count, kept)
+        }
+        for (clients, kept) in [(3, 24), (1, 1), (0, 0)] {
+            share.fit(clients: clients, left: true)
+            XCTAssertEqual(share.kept(0)!.count, kept)
+            XCTAssertEqual(share.heldStates, kept)
+        }
+        for (length, kept) in [(50_000, 7), (200_000, 3), (500_000, 2)] {
+            share.fit(clients: 3, left: false)
+            for number in 0..<30 {
+                var record = [UInt8](repeating: 0, count: length)
+                record[0] = UInt8(number)
+                _ = take(share, 0, record)
+            }
+            XCTAssertEqual(share.kept(0)!.count, kept)
+            share.fit(clients: 1, left: true)
+            XCTAssertEqual(share.heldStates, 1)
+        }
+
+        let session = try TopicSession(clients: 1, bases: 1)
+        defer { session.dispose() }
+        let records = try TopicRecords(200, 20, 48, 1)
+        for _ in 0..<20 {
+            _ = session.end.publish(route: world, payload: records[try session.next()])
+            try session.poll()
+            try session.deliver()
+        }
+        XCTAssertEqual(session.end.states.kept(world)!.count, 1)
+    }
+
     func testLookingForAStateComparesAtMostFourWholeRecords() {
         let share = GesNetworkStateShare(keeps: true)
 

@@ -69,9 +69,13 @@ final class GesNetworkKeptStates {
 // base decide the bytes, so they are the same for every client (specs/Network.md#topics). A state is found again by its
 // bytes. A connection without a server end has a share that keeps nothing: every publish makes a state.
 final class GesNetworkStateShare {
-    // The bounds per route: the newest state stays whatever its size.
+    // The bounds per route: the newest state stays whatever its size. Fewer clients publish fewer different states, so that
+    // an end keeps a few states and bytes per client, but as many states as it has clients within the whole bounds, and only
+    // the newest for a single client, which shares with nobody.
     static let maximumStates = 128
+    private static let statesPerClient = 8
     static let maximumBytes = 1 << 20
+    private static let bytesPerClient = 128 << 10
     // As many deltas per state as a ring holds bases.
     static let maximumDeltas = GesNetworkTopic.maximumStates
     // The whole comparisons of one publish; those of records below the length do not count, because their key covers them.
@@ -86,6 +90,8 @@ final class GesNetworkStateShare {
     private let buffers = GesNetworkStateBuffers()
     @exclusivity(unchecked) private var scratch = UnsafeMutableRawBufferPointer(start: nil, count: 0)
     @exclusivity(unchecked) private var serial: Int64 = 0
+    @exclusivity(unchecked) private var bound = maximumStates
+    @exclusivity(unchecked) private var clients = maximumStates
 
     // The states and deltas outside the pool and the deltas encoded so far, for tests.
     @exclusivity(unchecked) private(set) var heldStates = 0
@@ -115,7 +121,7 @@ final class GesNetworkStateShare {
             state.holds += 1
             return state
         }
-        if kept.count == Self.maximumStates { dropOldest(kept) }
+        while kept.count >= bound { dropOldest(kept) }
         let state = make(record)
         state.holds += 1
         state.kept = kept
@@ -200,7 +206,7 @@ final class GesNetworkStateShare {
     }
 
     private func trim(_ kept: GesNetworkKeptStates) {
-        while kept.bytes > Self.maximumBytes && kept.count > 1 { dropOldest(kept) }
+        while kept.count > 1 && (kept.bytes > Self.maximumBytes || (kept.bytes > clients * Self.bytesPerClient && kept.count > clients)) { dropOldest(kept) }
     }
 
     private func dropOldest(_ kept: GesNetworkKeptStates) {
@@ -224,7 +230,21 @@ final class GesNetworkStateShare {
         release(state)
     }
 
-    // Lets every kept state and the pool go, once the end has no client.
+    // Fits the bounds to the clients of the end. When some left, the states beyond the bounds and the free buffers go, which
+    // the clients that stay would not fill again; without a client everything goes.
+    func fit(clients: Int, left: Bool) {
+        self.clients = clients
+        bound = clients <= 1 ? 1 : min(Self.maximumStates, clients * Self.statesPerClient)
+        if !left { return }
+        if clients == 0 { return clear() }
+        for case let kept? in routes {
+            while kept.count > bound { dropOldest(kept) }
+            trim(kept)
+        }
+        buffers.clear()
+    }
+
+    // Lets every kept state and the pool go.
     func clear() {
         for case let kept? in routes {
             for state in kept.states { forget(kept, state) }

@@ -307,6 +307,28 @@ final class CommitWriterTests: XCTestCase {
         XCTAssertEqual(Array(source.states.keys), [try Self.flow(3)], label)
     }
 
+    // An answer that does not fit the type rejects the load like an ordinary failure; the same failure of another host that
+    // the source asks is the source's own fatal error.
+    func testAnInvalidAnswerRejectsALoadAndTheOneOfAnotherHostReachesTheCaller() throws {
+        let source = Objects()
+        source.states[try Self.flow(1)] = .integer(1)
+        let host = try GameEventScriptHost.makeBuilder().withHandleSource(source, for: types["Flow"]!).build().startForTest()
+        XCTAssertEqual(try host.loadStores(":Store(@Flow)\n").reason, .sourceFailed)
+
+        let other = try GameEventScriptHost.makeBuilder().withHandleSource(source, for: types["Flow"]!).build().startForTest()
+        for lists in [true, false] {
+            let outer = Objects()
+            outer.states[try Self.flow(1)] = Self.flowState("one", 1)
+            let ask = { _ = try other.printStores(["Flow"]) }
+            if lists { outer.onList = ask } else { outer.onResolve = ask }
+            let asking = try GameEventScriptHost.makeBuilder().withHandleSource(outer, for: types["Flow"]!).build().startForTest()
+            XCTAssertThrowsError(try asking.loadStores(":Store(@Flow)\n")) { error in
+                XCTAssertEqual((error as? any GesFatalRuntimeError)?.diagnostic.code, GesDiagnosticCodes.runtimeInvalidHandleState)
+            }
+            XCTAssertEqual(asking.lastTransactionId, 0)
+        }
+    }
+
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.
     func testAFailedWriteFreesTheKey() throws {
         for native in [false, true] {

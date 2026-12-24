@@ -12,7 +12,12 @@ using static GameEventScript.Runtime.Vm.GesVirtualMachine.StateValue;
 namespace GameEventScript.Runtime.Vm;
 
 internal sealed class GesVmException(GesDiagnostic diagnostic, Exception? innerException = null)
-    : GesFatalRuntimeException(diagnostic, innerException);
+    : GesFatalRuntimeException(diagnostic, innerException)
+{
+    // Whether the host made it of an invalid answer or an ordinary error of a resolver, which ends a handler, but rejects a
+    // store load; a fatal error the resolver throws itself passes through both.
+    internal bool IsAnswerFailure { get; init; }
+}
 
 internal partial class GesVirtualMachine
 {

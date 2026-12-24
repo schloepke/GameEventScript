@@ -256,7 +256,7 @@ public sealed partial class GameEventScriptHost
 
             return true;
         }
-        catch (Exception exception) when (exception is not GesFatalRuntimeException)
+        catch (Exception exception) when (exception is not GesFatalRuntimeException or GesVmException { IsAnswerFailure: true })
         {
             Storage.Reject(GesTransactionReason.SourceFailed);
             return false;

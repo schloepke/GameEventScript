@@ -145,6 +145,10 @@ internal static class GesHandleStates
             {
                 binding.Resolver.Resolve(call);
             }
+            catch (GesVmException exception) when (exception.IsAnswerFailure)
+            {
+                throw Fatal(exception);
+            }
             catch (GesFatalRuntimeException)
             {
                 throw;
@@ -489,6 +493,10 @@ internal static class GesHandleStates
         {
             handles = binding.HasViews ? binding.Resolver.Handles(root, projection) : binding.Resolver.Handles(root);
         }
+        catch (GesVmException exception) when (exception.IsAnswerFailure)
+        {
+            throw Fatal(exception);
+        }
         catch (GesFatalRuntimeException)
         {
             throw;
@@ -548,7 +556,11 @@ internal static class GesHandleStates
 
     internal static GesVmException Fault(string code, string message, string symbol, Exception? inner = null)
         => new(new GesDiagnostic(GesDiagnosticPhase.Runtime, code, message, Symbol: symbol,
-            TechnicalDetails: inner is null ? null : GesRuntimeExceptionText.Describe(inner)), inner);
+            TechnicalDetails: inner is null ? null : GesRuntimeExceptionText.Describe(inner)), inner)
+        { IsAnswerFailure = true };
+
+    // A fatal error a resolver threw that another host made of an answer of its own resolver.
+    private static GesVmException Fatal(GesVmException thrown) => new(thrown.Diagnostic, thrown);
 
     // Values that hold a handle with a ref, which never enter the VM. The walk enters only containers that hold a handle;
     // beyond RecursionDepth levels it continues on an explicit stack, so no nesting escapes the check.

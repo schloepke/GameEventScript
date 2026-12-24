@@ -264,11 +264,14 @@ public sealed class GesCommitWriterTests
     }
 
     // A fatal error a source throws while a load lists or resolves its current entries reaches the caller of the load, which
-    // changes nothing and leaves no open block behind: the host prints, reads and loads as before.
+    // changes nothing and leaves no open block behind, while an ordinary one rejects the load: the host prints, reads and
+    // loads as before.
     [TestMethod]
-    [DataRow(true)]
-    [DataRow(false)]
-    public void AFatalErrorWhileALoadReadsItsSourceChangesNothing(bool lists)
+    [DataRow(true, true)]
+    [DataRow(true, false)]
+    [DataRow(false, true)]
+    [DataRow(false, false)]
+    public void AFatalErrorWhileALoadReadsItsSourceChangesNothing(bool lists, bool fatal)
     {
         var source = new Objects();
         var listener = new Listener();
@@ -278,13 +281,25 @@ public sealed class GesCommitWriterTests
         var before = host.PrintStores(["Flow", "Plain"]);
         var (id, calls, transactions, commits) = (host.LastTransactionId, listener.Calls, observer.Transactions, source.Commits);
 
-        void Fail() => throw new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.");
+        void Fail() => throw (fatal ? new GesExtensionFaultException("disk.unknown", "The files are in an unknown state.") : new IOException("The disk is full."));
         // The second entry fails, so the first one's shadow already stands.
         var resolved = 0;
         if (lists) source.OnList = Fail;
         else source.OnResolve = () => { if (++resolved == 2) Fail(); };
-        var fault = Assert.ThrowsExactly<GesExtensionFaultException>(() => host.LoadStores(":Store(@Flow, @Plain)\n@Flow {\n  3: [name: 'three']\n}\n@Plain {\n  'p': [rank: 1]\n}\n"));
-        Assert.AreEqual("disk.unknown", fault.Diagnostic.Code);
+        const string document = ":Store(@Flow, @Plain)\n@Flow {\n  3: [name: 'three']\n}\n@Plain {\n  'p': [rank: 1]\n}\n";
+        if (fatal)
+        {
+            var fault = Assert.ThrowsExactly<GesExtensionFaultException>(() => host.LoadStores(document));
+            Assert.AreEqual("disk.unknown", fault.Diagnostic.Code);
+        }
+        else
+        {
+            // The rejected load takes the next id, as every rejected transaction.
+            var result = host.LoadStores(document);
+            Assert.AreEqual((++id, GesTransactionReason.SourceFailed), (result.TransactionId, result.Reason));
+            transactions++;
+        }
+
         source.OnList = source.OnResolve = null;
 
         Assert.IsFalse(host.Storage.InBlock);
@@ -293,6 +308,31 @@ public sealed class GesCommitWriterTests
         Assert.IsEmpty(observer.Errors);
         Assert.AreEqual(id + 1, host.LoadStores(":Store(@Flow)\n3: [name: 'three']\n").TransactionId);
         CollectionAssert.AreEqual(new[] { Flow(3) }, source.States.Keys.ToArray());
+    }
+
+    // An answer that does not fit the type rejects the load like an ordinary failure; the same failure of another host that
+    // the source asks is the source's own fatal error.
+    [TestMethod]
+    public void AnInvalidAnswerRejectsALoadAndTheOneOfAnotherHostReachesTheCaller()
+    {
+        var source = new Objects();
+        var host = Start(GameEventScriptHost.CreateBuilder().WithHandleSource(FlowType, source));
+        source.States[Flow(1)] = GesValue.GesInteger(1);
+        Assert.AreEqual(GesTransactionReason.SourceFailed, host.LoadStores(":Store(@Flow)\n").Reason);
+
+        var other = Start(GameEventScriptHost.CreateBuilder().WithHandleSource(FlowType, source));
+        foreach (var lists in new[] { true, false })
+        {
+            var outer = new Objects();
+            outer.States[Flow(1)] = FlowState("one", 1);
+            void Ask() => other.PrintStores(["Flow"]);
+            if (lists) outer.OnList = Ask;
+            else outer.OnResolve = Ask;
+            var asking = Start(GameEventScriptHost.CreateBuilder().WithHandleSource(FlowType, outer));
+            var fault = Assert.Throws<GesFatalRuntimeException>(() => asking.LoadStores(":Store(@Flow)\n"));
+            Assert.AreEqual(GesDiagnosticCodes.RuntimeInvalidHandleState, fault.Diagnostic.Code);
+            Assert.AreEqual(0, asking.LastTransactionId);
+        }
     }
 
     // An ordinary failure of a writer or a source frees the key of the request, so a repeat tries again.

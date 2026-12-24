@@ -356,6 +356,10 @@
         "YearMonth", "Duration",
     ]
 
+    // What starts a quantity unit: uppercase unit symbols such as N or Hz read as message-name tokens, and `deg` is the only
+    // keyword that names a unit.
+    static let quantityUnitStartKinds: Set<GesTokenKind> = [.identifier, .message, .intrinsicDeg]
+
     // A unit number covers `3/s` in `m^3/s`.
     static let quantityUnitKinds: Set<GesTokenKind> = [.identifier, .message, .operatorDivide, .operatorMultiply, .operatorPower, .superscriptInteger, .float, .unitNumber]
 
@@ -388,8 +392,7 @@
         var name = String(typeToken.text.dropFirst())
         if name == "Numeric" { throw failure("The numeric type helper is a keyword; use numeric without ':'.", typeToken) }
         if Self.builtinTypeNames.contains(name) { name = GesLiteralForms.formName(name) }
-        // Uppercase unit symbols such as N or Hz read as message-name tokens.
-        if name == "Quantity", currentKind == .leftParen, peek().isWord || peekKind() == .identifier || peekKind() == .message, quantityUnitAhead() {
+        if name == "Quantity", currentKind == .leftParen, Self.quantityUnitStartKinds.contains(peekKind()), quantityUnitAhead() {
             advance()
             newlines()
             var depth = 0

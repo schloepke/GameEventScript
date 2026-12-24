@@ -2425,3 +2425,56 @@ steps:
               type: ":Number.int64"
               value: "-12"
 ```
+
+---
+
+## Test: the keyword deg names the degree unit
+
+`deg` is the only keyword that names a unit, in casts, checks and parameter hints, also across lines.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keyword-deg-names-the-degree-unit
+kind: scriptApi
+level: scenario
+sources:
+  - name: keyword-deg-names-the-degree-unit.ges
+    program: main
+```
+
+### Source code under test
+
+```ges
+function pass(turn as :Quantity(deg)) be turn
+on Start {
+  let cast be 90 as :Quantity(
+    deg
+  )
+  emit Done(turn: pass(turn: 45°), cast: cast, check: cast is :Quantity(deg), same: cast is :Quantity(°))
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| start | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  start:
+    input:
+      args: []
+    local:
+      - name: Done
+        args:
+          - { name: turn, value: { type: ":Quantity.int64", value: "45", unit: ":degree" } }
+          - { name: cast, value: { type: ":Quantity.int64", value: "90", unit: ":degree" } }
+          - { name: check, value: { type: ":Boolean", value: true } }
+          - { name: same, value: { type: ":Boolean", value: true } }
+```

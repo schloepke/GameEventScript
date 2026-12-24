@@ -2965,3 +2965,262 @@ error:
   line: 1
   column: 51
 ```
+
+---
+
+## Test: a keyword names no quantity unit in any type position
+
+A unit starts with a name, so after `:Quantity` a keyword in parentheses leaves the parenthesis itself unexpected, in casts, checks,
+parameter hints, record fields, constructors and type values alike, also across lines and inside a compound unit.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: keyword-is-no-quantity-unit
+kind: compileError
+level: scenario
+sources:
+  - name: "keyword-is-no-quantity-unit.ges"
+    program: main
+```
+
+### Source code under test
+
+```ges
+module m
+record :R as { a: :Quantity(when) }
+record :L as { a: :List(:Quantity(when)) }
+on Hint(a as :Quantity(when)) {
+  emit Out(value: a)
+}
+on Start(a) {
+  let cast be a as :Quantity(when)
+  let check be a is :Quantity(when)
+  let negated be a is not :Quantity(when)
+  let made be :Quantity(when)(5)
+  let bare be :Quantity(when)
+  let kind be :Type(:Quantity(when))
+  let product be a as :Quantity(when*m)
+  let quotient be a as :Quantity(m/when)
+  let nested be a as :Quantity(J/(when))
+  let lines be a as :Quantity(
+    when
+  )
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: "parse", code: "parse.syntax", line: 2, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 3, column: 34 }
+  - { phase: "parse", code: "parse.syntax", line: 4, column: 23 }
+  - { phase: "parse", code: "parse.syntax", line: 8, column: 29 }
+  - { phase: "parse", code: "parse.syntax", line: 9, column: 30 }
+  - { phase: "parse", code: "parse.syntax", line: 10, column: 36 }
+  - { phase: "parse", code: "parse.syntax", line: 11, column: 29 }
+  - { phase: "parse", code: "parse.syntax", line: 12, column: 29 }
+  - { phase: "parse", code: "parse.syntax", line: 13, column: 30 }
+  - { phase: "parse", code: "parse.syntax", line: 14, column: 32 }
+  - { phase: "parse", code: "parse.syntax", line: 15, column: 33 }
+  - { phase: "parse", code: "parse.syntax", line: 16, column: 31 }
+  - { phase: "parse", code: "parse.syntax", line: 17, column: 30 }
+```
+
+---
+
+## Test: no keyword names a quantity unit
+
+Every keyword except `deg`, which names the degree, fails at the parenthesis after `:Quantity`.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: no-keyword-names-a-quantity-unit
+kind: compileError
+level: scenario
+sources:
+  - name: "no-keyword-names-a-quantity-unit.ges"
+    program: main
+```
+
+### Source code under test
+
+```ges
+module m
+on Start(a) {
+  let v0 be a as :Quantity(abs)
+  let v1 be a as :Quantity(acos)
+  let v2 be a as :Quantity(and)
+  let v3 be a as :Quantity(angle)
+  let v4 be a as :Quantity(as)
+  let v5 be a as :Quantity(asin)
+  let v6 be a as :Quantity(atan)
+  let v7 be a as :Quantity(be)
+  let v8 be a as :Quantity(cancel)
+  let v9 be a as :Quantity(cbrt)
+  let v10 be a as :Quantity(ceil)
+  let v11 be a as :Quantity(chance)
+  let v12 be a as :Quantity(clamp)
+  let v13 be a as :Quantity(constant)
+  let v14 be a as :Quantity(cos)
+  let v15 be a as :Quantity(cross)
+  let v16 be a as :Quantity(default)
+  let v17 be a as :Quantity(distance)
+  let v18 be a as :Quantity(div)
+  let v19 be a as :Quantity(dot)
+  let v20 be a as :Quantity(e)
+  let v21 be a as :Quantity(else)
+  let v22 be a as :Quantity(emit)
+  let v23 be a as :Quantity(empty)
+  let v24 be a as :Quantity(ends)
+  let v25 be a as :Quantity(exp)
+  let v26 be a as :Quantity(factorial)
+  let v27 be a as :Quantity(false)
+  let v28 be a as :Quantity(fibonacci)
+  let v29 be a as :Quantity(floor)
+  let v30 be a as :Quantity(for)
+  let v31 be a as :Quantity(function)
+  let v32 be a as :Quantity(has)
+  let v33 be a as :Quantity(hypot)
+  let v34 be a as :Quantity(if)
+  let v35 be a as :Quantity(in)
+  let v36 be a as :Quantity(infinity)
+  let v37 be a as :Quantity(is)
+  let v38 be a as :Quantity(length)
+  let v39 be a as :Quantity(let)
+  let v40 be a as :Quantity(ln)
+  let v41 be a as :Quantity(matching)
+  let v42 be a as :Quantity(max)
+  let v43 be a as :Quantity(min)
+  let v44 be a as :Quantity(mod)
+  let v45 be a as :Quantity(module)
+  let v46 be a as :Quantity(normalize)
+  let v47 be a as :Quantity(not)
+  let v48 be a as :Quantity(nothing)
+  let v49 be a as :Quantity(numeric)
+  let v50 be a as :Quantity(of)
+  let v51 be a as :Quantity(on)
+  let v52 be a as :Quantity(or)
+  let v53 be a as :Quantity(otherwise)
+  let v54 be a as :Quantity(parse)
+  let v55 be a as :Quantity(pi)
+  let v56 be a as :Quantity(predicate)
+  let v57 be a as :Quantity(publish)
+  let v58 be a as :Quantity(rad)
+  let v59 be a as :Quantity(random)
+  let v60 be a as :Quantity(record)
+  let v61 be a as :Quantity(rem)
+  let v62 be a as :Quantity(roll)
+  let v63 be a as :Quantity(round)
+  let v64 be a as :Quantity(series)
+  let v65 be a as :Quantity(sin)
+  let v66 be a as :Quantity(sqrt)
+  let v67 be a as :Quantity(squared)
+  let v68 be a as :Quantity(starts)
+  let v69 be a as :Quantity(tan)
+  let v70 be a as :Quantity(tau)
+  let v71 be a as :Quantity(to)
+  let v72 be a as :Quantity(transaction)
+  let v73 be a as :Quantity(true)
+  let v74 be a as :Quantity(truncate)
+  let v75 be a as :Quantity(when)
+  let v76 be a as :Quantity(with)
+  let v77 be a as :Quantity(without)
+  let v78 be a as :Quantity(wrap)
+  let v79 be a as :Quantity(xor)
+  let v80 be a as :Quantity(zip)
+}
+```
+
+### Expectation
+
+```yaml
+gesBlock: expect
+errors:
+  - { phase: "parse", code: "parse.syntax", line: 3, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 4, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 5, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 6, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 7, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 8, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 9, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 10, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 11, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 12, column: 27 }
+  - { phase: "parse", code: "parse.syntax", line: 13, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 14, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 15, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 16, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 17, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 18, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 19, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 20, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 21, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 22, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 23, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 24, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 25, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 26, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 27, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 28, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 29, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 30, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 31, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 32, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 33, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 34, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 35, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 36, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 37, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 38, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 39, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 40, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 41, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 42, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 43, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 44, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 45, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 46, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 47, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 48, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 49, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 50, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 51, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 52, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 53, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 54, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 55, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 56, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 57, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 58, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 59, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 60, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 61, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 62, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 63, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 64, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 65, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 66, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 67, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 68, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 69, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 70, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 71, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 72, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 73, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 74, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 75, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 76, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 77, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 78, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 79, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 80, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 81, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 82, column: 28 }
+  - { phase: "parse", code: "parse.syntax", line: 83, column: 28 }
+```

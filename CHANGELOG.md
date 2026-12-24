@@ -91,6 +91,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   runtimes, and the load changes nothing. Swift answered `#sourceFailed`; the C# host refused to load and print stores until its next transaction.
 - C#: `LoadStores` rejects a load with `#sourceFailed` when a writable native source fails with an ordinary exception or gives an
   invalid answer while the load lists or resolves its entries, as specified and as in Swift; it threw the failure.
+- Swift: a keyword as a quantity unit, such as `:Quantity(when)`, is `parse.syntax` at the parenthesis, as in C#, also inside a
+  compound unit; it was reported as `compile.unsupportedConstruct` or `validate.invalidTypeConstructor` at another place.
 - Swift: a document or store printed with the line width `Int.max` puts a value with a line feed in block form, as in C#.
 
 ## [0.7.0] — 2026-12-21
